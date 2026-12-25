@@ -179,6 +179,34 @@ describe("managed start notice", () => {
         );
     });
 
+    it("names the stop ahead of the advice where a daemon that is not confirmed as ours runs", () => {
+        const seen: string[] = [];
+        for (const [state, reason, remediation, said] of [
+            ["running", "native_payload_invalid", "reinstall_eidnara", true],
+            ["running", "incompatible_daemon", "align_versions", true],
+            ["running", "authentication_failed", "inspect_daemon_process", false],
+            ["stopped", "native_payload_invalid", "reinstall_eidnara", false],
+            [undefined, "native_payload_invalid", "reinstall_eidnara", false],
+        ] as const) {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            announcer.listen((notice) => seen.push(notice));
+            announcer.refused(reason, remediation, undefined, state);
+            const notice = seen.pop();
+            if (said) {
+                expect(notice).toBe(
+                    `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's. ` +
+                        "It can be from before an upgrade. Close every harness, run `eidnara daemon stop` " +
+                        "with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back " +
+                        "and you use two harnesses, install the same release for both. " +
+                        `Suggested fix: ${remediation.replaceAll("_", " ")}.`,
+                );
+            } else {
+                expect(notice).toContain(`Suggested fix: ${remediation.replaceAll("_", " ")}.`);
+                expect(notice).not.toContain("daemon stop");
+            }
+        }
+    });
+
     it("prefers the native harness remediation over the AWS profile hint", () => {
         const env = awsEnv("[profile midway]\ncredential_process = ada\n", "midway");
         const notice = managedStartNotice(
@@ -345,7 +373,12 @@ describe("managed start notice", () => {
             { result: started, storage: null },
             { result: started, storage: "unavailable", storageReported: false },
             {
-                result: { ok: false, reason: "harness_unavailable", remediation: null },
+                result: {
+                    ok: false,
+                    state: "stopped",
+                    reason: "harness_unavailable",
+                    remediation: null,
+                },
                 storage: null,
             },
             { result: started, storage: "unavailable", storageReported: true },
@@ -360,7 +393,8 @@ describe("managed start notice", () => {
                 const start = createLazyManagedDemandStart({
                     declaringModuleUrl: pathToFileURL(join(dir, "dist", "index.js")).href,
                     parentPackageName: "@eidnara/opencode",
-                    onRefusal: (reason) => events.push(`refused:${reason}`),
+                    onRefusal: (reason, _remediation, _attempt, state) =>
+                        events.push(`refused:${reason}:${state}`),
                     onStorageUnavailable: () => events.push("storage_unavailable"),
                 });
                 for (let demand = 0; demand < demands; demand += 1) {
@@ -371,7 +405,7 @@ describe("managed start notice", () => {
             policy.mockRestore();
         }
         expect(outcomes).toEqual([]);
-        expect(events).toEqual(["refused:harness_unavailable", "storage_unavailable"]);
+        expect(events).toEqual(["refused:harness_unavailable:stopped", "storage_unavailable"]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

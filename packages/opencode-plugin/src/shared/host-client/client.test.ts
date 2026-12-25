@@ -5,6 +5,7 @@ import {
     beforeEach,
     describe,
     expect,
+    mock,
     setSystemTime,
     spyOn,
     test,
@@ -13,6 +14,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { RING_FULL_MESSAGE } from "@eidnara/shm-native";
 import {
     DAEMON_ID,
     FakeDaemon,
@@ -24,9 +26,12 @@ import {
 } from "./__tests__/fake-daemon";
 import { selectAwsSource } from "./aws-source";
 import { HostClient, type HostClientOptions, type HostDiagnosticsEvent } from "./client";
+import { Deadline } from "./deadline";
 import { HostCallError, HostClientError } from "./errors";
 import { exactCount, exactI64, exactU64 } from "./exact-json";
+import type { ByteBudget } from "./frame-channel";
 import { FrameType } from "./protocol";
+import type { RouteHandle } from "./route-handle";
 import { serializedJsonText, serializeJsonBody } from "./serialized-json-body";
 import { sourceClaims } from "./source-claim";
 import { AdmissionClass, type BindIdentity } from "./types";
@@ -130,6 +135,75 @@ describe("HostClient", () => {
         expect(frame.body).toEqual(expected);
         daemon.respond(frame.header, { ok: true });
         await waiting;
+    });
+
+    test("a route.open that is written has the client's own time to be answered, whatever end its caller gives for the write", async () => {
+        const { client, daemon } = await connected();
+        const sendBy = Deadline.start(20);
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, { sendBy });
+        const open = await daemon.nextRequest();
+        await Bun.sleep(40);
+        expect(sendBy.isExpired()).toBe(true);
+        daemon.respond(open.header, {
+            op: "route.open",
+            route_channel: ROUTE_CHANNEL,
+            route_epoch: ROUTE_EPOCH,
+        });
+        expect((await opening).channel).toBe(ROUTE_CHANNEL);
+        expect(client.authenticated).not.toBeNull();
+    });
+
+    test("a route.open without an answer gives the connection up at the end of that time", async () => {
+        const { client, daemon } = await connected({ routeOpenDeadlineMs: 50 });
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        opening.catch(() => {});
+        expect((await daemon.nextRequest()).json.op).toBe("route.open");
+        await expect(opening).rejects.toMatchObject({ kind: "outcome_unknown" });
+        expect(client.authenticated).toBeNull();
+    });
+
+    test("a request that is aborted behind its write is cancelled once", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const route = await opening;
+        const caller = new AbortController();
+        const waiting = client
+            .request(route, { method: "ping" }, { signal: caller.signal })
+            .catch((error: unknown) => error);
+        const { header } = await daemon.next();
+        caller.abort();
+        const aborted = (await waiting) as HostCallError;
+        expect(aborted).toMatchObject({ kind: "outcome_unknown", code: "aborted" });
+        await Bun.sleep(5);
+        const sent: unknown[] = [];
+        for (let frame = daemon.drain(); frame; frame = daemon.drain())
+            sent.push([frame.header.ty, frame.header.corr]);
+        expect(sent).toEqual([[FrameType.Cancel, header.corr]]);
+        daemon.respond(header, { ok: true });
+        await aborted.cleanup;
+    });
+
+    test("a body that is written behind the end to send it is not sent, whatever time is left for the answer", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const route = await opening;
+        let now = 0;
+        const sendBy = Deadline.start(50, () => now);
+        const slow = {
+            toJSON: () => {
+                now = 50;
+                return { method: "ping" };
+            },
+        };
+        await expect(client.request(route, slow, { sendBy })).rejects.toMatchObject({
+            kind: "not_sent",
+            code: "deadline_expired",
+        });
+        await Bun.sleep(5);
+        expect(daemon.drain()).toBeNull();
+        expect(client.authenticated).not.toBeNull();
     });
 
     test("encodes a serialized snapshot without another body stringify", async () => {
@@ -632,6 +706,249 @@ describe("HostClient", () => {
         expect(terminal.retry_after_ms).toBe(50);
     });
 
+    /** A client with a request that is with the host, one that waits for a full ring, and one more route than control frames can wait. */
+    async function behindFullRing(overrides: Partial<HostClientOptions> = {}, own?: FakeDaemon) {
+        const { client, daemon: dialed } = await connected(overrides);
+        const daemon = own ?? dialed;
+        const open = async (channel: number): Promise<RouteHandle> => {
+            const session = `session-${channel}`;
+            const opening = client.routeOpen(MANAGED_TARGET, { ...IDENTITY, session });
+            const request = await daemon.nextRequest();
+            daemon.respond(request.header, {
+                op: "route.open",
+                route_channel: channel,
+                route_epoch: epochOf(channel),
+            });
+            return await opening;
+        };
+        const [first, second] = [await open(1), await open(2)];
+        const leaving: RouteHandle[] = [];
+        for (let channel = 3; channel <= 35; channel += 1) leaving.push(await open(channel));
+        const sent = client.request(first, { method: "ping" });
+        const { header } = await daemon.nextRequest();
+
+        const { native } = daemon.link;
+        const produce = native.produce;
+        native.armCapacity = () => true;
+        /** Lets `frames` more frames into the ring, which is full behind them. */
+        const free = (frames = Number.POSITIVE_INFINITY): void => {
+            let left = frames;
+            native.produce = (...args: Parameters<typeof produce>) => {
+                if (left <= 0) throw new Error(RING_FULL_MESSAGE);
+                left -= 1;
+                produce(...args);
+            };
+        };
+        free(0);
+        const waiting = client.request(second, { method: "ping" });
+        return { client, daemon, leaving, sent, header, waiting, free, second };
+    }
+
+    /** An epoch for each route here, none of them the first: the host closes no route for a Goodbye with another epoch. */
+    const epochOf = (channel: number): number => 100 + channel;
+
+    /** The channels of the Goodbyes that the host has not read yet, of a queue that holds nothing else. Each names its route whole. */
+    function goodbyes(daemon: FakeDaemon): number[] {
+        const channels: number[] = [];
+        for (let frame = daemon.drain(); frame; frame = daemon.drain()) {
+            const { ty, channel, epoch, corr } = frame.header;
+            expect({ ty, epoch, corr }).toEqual({
+                ty: FrameType.Goodbye,
+                epoch: epochOf(channel),
+                corr: 0n,
+            });
+            channels.push(channel);
+        }
+        return channels;
+    }
+
+    test("the closes of many routes go one behind the other, so a full ring does not cost the connection", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free } = await behindFullRing();
+        const closes = leaving.map((route) => client.closeRoute(route));
+        await delay(5);
+        expect(client.authenticated).not.toBeNull();
+
+        // The ring takes the request that waits, and is full again as the closes see an empty queue.
+        free(1);
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        const behind = await daemon.nextRequest();
+        await delay(5);
+        expect(client.authenticated).not.toBeNull();
+
+        free();
+        daemon.respond(behind.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        await Promise.all(closes);
+        expect(goodbyes(daemon)).toEqual(leaving.map((route) => route.channel));
+    });
+
+    test("closes that begin while the first Goodbye goes out at once send each Goodbye once", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free } = await behindFullRing();
+        free();
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        const behind = await daemon.nextRequest();
+        // The first Goodbye takes the room for one frame, and the second waits for the ring.
+        free(1);
+        const three = leaving.slice(0, 3);
+        const channels = three.map((route) => route.channel);
+        const closes = Promise.all(three.map((route) => client.closeRoute(route)));
+        await delay(5);
+        expect(goodbyes(daemon)).toEqual(channels.slice(0, 1));
+        free();
+        daemon.respond(behind.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        await closes;
+        expect(goodbyes(daemon)).toEqual(channels.slice(1));
+        expect(client.authenticated).not.toBeNull();
+    });
+
+    test("a close whose time ends before a full ring has room keeps its turn, and the host hears of it then", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free } = await behindFullRing({
+            shutdownDeadlineMs: 20,
+        });
+        // Begun at one time they end at one time, whatever their number.
+        const began = performance.now();
+        await Promise.all(leaving.map((route) => client.closeRoute(route)));
+        expect(performance.now() - began).toBeLessThan(20 * leaving.length);
+        expect(client.authenticated).not.toBeNull();
+
+        free();
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        const behind = await daemon.nextRequest();
+        daemon.respond(behind.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        await delay(5);
+        expect(goodbyes(daemon)).toEqual(leaving.map((route) => route.channel));
+        expect(client.authenticated).not.toBeNull();
+    });
+
+    test("a Goodbye passes with the frames ahead of it, also where the queue is never empty", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free, second } =
+            await behindFullRing();
+        const [route] = leaving as [RouteHandle];
+        const closing = client.closeRoute(route);
+        const later = client.request(second, { method: "ping" });
+        // Room for the request that waited before the close and for one frame more.
+        free(2);
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        await closing;
+        const ahead = await daemon.nextRequest();
+        expect(goodbyes(daemon)).toEqual([route.channel]);
+
+        free();
+        daemon.respond(ahead.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        daemon.respond((await daemon.nextRequest()).header, { ok: true });
+        expect(await later).toEqual({ ok: true });
+    });
+
+    test("a Goodbye that the ring refuses for another reason does not hold up the ones behind it", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free } = await behindFullRing();
+        free();
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        daemon.respond((await daemon.nextRequest()).header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        const { native } = daemon.link;
+        const produce = native.produce;
+        native.produce = () => {
+            native.produce = produce;
+            throw new Error("the ring went wrong once");
+        };
+        await Promise.all(leaving.map((route) => client.closeRoute(route)));
+        expect(goodbyes(daemon)).toEqual(leaving.slice(1).map((route) => route.channel));
+        expect(client.authenticated).not.toBeNull();
+    });
+
+    /** The overrides of a client whose memory for waiting frames a test can fill, and the wait between two looks at it. */
+    function withBudget() {
+        const daemon = new FakeDaemon();
+        let budget: ByteBudget | undefined;
+        const pause = Promise.withResolvers<void>();
+        const sleep = mock(() => pause.promise);
+        const channelFactory: typeof daemon.channelFactory = (options) => {
+            budget = options.budget;
+            return daemon.channelFactory(options);
+        };
+        /** Takes what is left of the memory, and answers with the way to give it back. */
+        const fill = (): (() => void) => {
+            const { cap, used } = budget as ByteBudget;
+            budget?.charge(cap - used);
+            return () => budget?.release(cap - used);
+        };
+        return { daemon, fill, sleep, pause, overrides: { channelFactory, sleep } };
+    }
+
+    test("a Goodbye for which there is no memory waits for it, and costs the connection nothing", async () => {
+        const { daemon, fill, sleep, pause, overrides } = withBudget();
+        const { client } = await connected(overrides);
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        daemon.respond((await daemon.nextRequest()).header, {
+            op: "route.open",
+            route_channel: ROUTE_CHANNEL,
+            route_epoch: epochOf(ROUTE_CHANNEL),
+        });
+        const route = await opening;
+        const empty = fill();
+        const closing = client.closeRoute(route);
+        await delay(5);
+        // Nothing waits in the queue, so only the pause keeps the sender from asking without end.
+        expect(sleep).toHaveBeenCalledTimes(1);
+        expect(client.authenticated).not.toBeNull();
+        expect(goodbyes(daemon)).toEqual([]);
+
+        empty();
+        pause.resolve();
+        await closing;
+        expect(goodbyes(daemon)).toEqual([ROUTE_CHANNEL]);
+        expect(client.authenticated).not.toBeNull();
+    });
+
+    test("a Goodbye goes out as soon as the frames that held the memory are in the ring, without a pause", async () => {
+        const { daemon, fill, sleep, overrides } = withBudget();
+        const { client, leaving, sent, header, waiting, free, second } = await behindFullRing(
+            overrides,
+            daemon,
+        );
+        const empty = fill();
+        const [route] = leaving as [RouteHandle];
+        const closing = client.closeRoute(route);
+        await delay(5);
+        expect(goodbyes(daemon)).toEqual([]);
+
+        // The request that waits goes out, and its memory is all that is free.
+        free();
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        const behind = await daemon.nextRequest();
+        await closing;
+        expect(goodbyes(daemon)).toEqual([route.channel]);
+        expect(sleep).not.toHaveBeenCalled();
+
+        empty();
+        daemon.respond(behind.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        const later = client.request(second, { method: "ping" });
+        daemon.respond((await daemon.nextRequest()).header, { ok: true });
+        expect(await later).toEqual({ ok: true });
+    });
+
+    test("the closes that wait end with the connection", async () => {
+        const { client, daemon, leaving, sent, waiting } = await behindFullRing({
+            shutdownDeadlineMs: 60_000,
+        });
+        for (const request of [sent, waiting]) request.catch(() => undefined);
+        const closes = Promise.all(leaving.map((route) => client.closeRoute(route)));
+        await delay(1);
+        daemon.send({ ty: FrameType.Goodbye, channel: 0, epoch: 0 });
+        await closes;
+        expect(client.authenticated).toBeNull();
+    });
+
     test("closeAsync retires the generation even when connection Goodbye cannot be queued", async () => {
         const { client, daemon } = await connected();
         daemon.link.native.produce = () => {
@@ -641,6 +958,62 @@ describe("HostClient", () => {
         await client.closeAsync();
         expect(client.authenticated).toBeNull();
         expect(client.isClosed).toBe(true);
+    });
+
+    test("a route.open that waits for a full ring is not written behind the end to send it, or behind its own", async () => {
+        for (const [sendByMs, later] of [
+            [100, 500],
+            [5_000, 1_500],
+        ] as const) {
+            let passed = 0;
+            const clock = (): number => performance.now() + passed;
+            const { client, daemon, sent, header, waiting, free } = await behindFullRing({
+                clock,
+                routeOpenDeadlineMs: 1_000,
+            });
+            const opening = rejection(
+                client.routeOpen(MANAGED_TARGET, IDENTITY, {
+                    sendBy: Deadline.start(sendByMs, clock),
+                }),
+            );
+            // One of the two ends has passed as the ring has room again, and no timer has said so yet.
+            await delay(1);
+            passed = later;
+            free();
+            daemon.respond(header, { ok: true });
+            expect(await sent).toEqual({ ok: true });
+            const behind = await daemon.nextRequest();
+            expect(behind.json).toEqual({ method: "ping" });
+            daemon.respond(behind.header, { ok: true });
+            expect(await waiting).toEqual({ ok: true });
+            expect((await opening).kind).toBe("not_sent");
+            expect(daemon.drain()).toBeNull();
+            expect(client.authenticated).not.toBeNull();
+        }
+    });
+
+    test("a route.open connects no longer than its own time, whatever end its caller gives for the write", async () => {
+        const daemon = new FakeDaemon();
+        let dials = 0;
+        const { client } = await connected({
+            routeOpenDeadlineMs: 500,
+            handshakeTimeoutMs: 4_000,
+            channelFactory: (options) => {
+                const channel = daemon.channelFactory(options);
+                dials += 1;
+                if (dials > 1) channel.start = () => new Promise(() => {});
+                return channel;
+            },
+        });
+        daemon.send({ ty: FrameType.Goodbye, channel: 0, epoch: 0 });
+        await waitUntil(() => client.publication === null);
+        const began = performance.now();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, {
+            sendBy: Deadline.start(4_000),
+        });
+        await expect(opening).rejects.toThrow();
+        expect(performance.now() - began).toBeLessThan(3_000);
+        expect(dials).toBe(2);
     });
 
     test("a route.open success that reuses a live channel retires the generation", async () => {

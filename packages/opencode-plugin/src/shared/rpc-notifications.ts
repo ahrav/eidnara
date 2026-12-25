@@ -142,60 +142,103 @@ export function broadcastLiveNotification(type: string, payload: Record<string, 
     return true;
 }
 
-/** An answer that no TUI has taken yet, and the timer that gives it up. */
+/** An answer that no TUI has acknowledged. */
 interface WaitingAnswer {
     notification: RpcNotification;
-    timer: ReturnType<typeof setTimeout>;
+    /** Of one command and session the newest answer waits and no other. */
+    command: string;
+    /** The user's prompt that the answer gives back, since it was not sent or may not have been. */
+    prompt: string | undefined;
+    /** Runs `onUnshown`; `undefined` once that has happened. */
+    timer: ReturnType<typeof setTimeout> | undefined;
+    onUnshown: (waits: boolean) => void;
 }
 
 let waitingAnswers: WaitingAnswer[] = [];
+const MAX_WAITING_ANSWERS = 25;
 
-/** A TUI looks once a second which session it shows; the rest is for its hello to arrive. */
+/** A TUI looks once a second which session it shows; the rest is for its hello and its acknowledgement. */
 const ANSWER_WAIT_MS = 1_500;
 let answerWaitMs = ANSWER_WAIT_MS;
 
-/** Takes the answers that wait and match out of the list, so none of their timers fires. */
+/** Takes the answers that match out of the list, so none of their timers fires. */
 function takeWaitingAnswers(matches: (answer: WaitingAnswer) => boolean): void {
     for (const answer of waitingAnswers) if (matches(answer)) clearTimeout(answer.timer);
     waitingAnswers = waitingAnswers.filter((answer) => !matches(answer));
 }
 
 /**
- * Sends the text that answers a command of `sessionId` to every TUI that names the session, for its
- * dialog. An answer can quote stored memory, so a legacy TUI that names no session does not get it. It
- * is not queued, since the request that ran the command carries it too. True when a socket took it.
- *
- * The first command of a new session comes ahead of the hello that names the session. So where a TUI is
- * connected, the answer waits a moment for one, and `onUnshown` runs once that has passed; where none is,
- * it runs at once. The deletion of the session ends the wait, and neither follows.
+ * Sends a notification to every TUI that names its session and to no other: it can quote stored memory
+ * or the user, so a legacy TUI that names no session does not get it. True when the socket of a TUI that
+ * `counts` took it.
  */
-export function showAnswerDialog(
-    answer: { title: string; message: string },
-    sessionId: string,
-    onUnshown: () => void = () => undefined,
+function sendToSession(
+    notification: RpcNotification,
+    counts: (sink: NotificationSink) => boolean = () => true,
 ): boolean {
-    const payload = { action: "show-result-dialog", ...answer };
-    const notification = { ...liveNotification("action", payload), sessionId };
     let taken = false;
     for (const sink of sinks) {
-        if (sink.sessionId !== sessionId) continue;
+        if (sink.sessionId !== notification.sessionId) continue;
         try {
-            if (sink.send(notification) !== false) taken = true;
+            if (sink.send(notification) !== false && counts(sink)) taken = true;
         } catch {
             // Another TUI on the session can still show it.
         }
     }
-    if (taken) return true;
-    if (![...sinks].some((sink) => !isLegacySink(sink))) {
-        onUnshown();
-        return false;
+    return taken;
+}
+
+/** Tells the TUIs of a session something that is of use at once or not at all. True when one took it. */
+export function notifySession(
+    type: string,
+    payload: Record<string, unknown>,
+    sessionId: string,
+): boolean {
+    return sendToSession({ ...liveNotification(type, payload), sessionId });
+}
+
+/**
+ * Sends what shows the answer to a command of `sessionId` to every TUI that names the session. It is not
+ * queued, since the request that ran the command carries the answer too, and since a legacy TUI reads and
+ * prunes the queue for every session.
+ *
+ * The answer has been shown when a TUI of protocol 2 acknowledges it, and at no other time: a socket can
+ * take a frame that its TUI declines, for its route or for an open dialog. Until then it waits, and each
+ * TUI that names the session is offered it. A legacy TUI cannot acknowledge one by its id, so there the
+ * socket that took it counts. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
+ * at once where no TUI of protocol 2 is connected, and for an answer that a cap drops while that time
+ * runs; its argument says whether the answer still waits. The deletion of the session drops its answers,
+ * and the end of the server all, without a word.
+ */
+export function answerSession(answer: {
+    command: string;
+    sessionId: string;
+    type: string;
+    payload: Record<string, unknown>;
+    prompt?: string | undefined;
+    onUnshown: (waits: boolean) => void;
+}): void {
+    const { command, sessionId, prompt, onUnshown } = answer;
+    takeWaitingAnswers(
+        (waiting) => waiting.command === command && waiting.notification.sessionId === sessionId,
+    );
+    const payload = { ...answer.payload, answer: true };
+    const notification = { ...liveNotification(answer.type, payload), sessionId };
+    if (sendToSession(notification, isLegacySink)) return;
+    const waiting: WaitingAnswer = { notification, command, prompt, timer: undefined, onUnshown };
+    waitingAnswers.push(waiting);
+    if ([...sinks].some((sink) => !isLegacySink(sink))) {
+        waiting.timer = setTimeout(() => {
+            waiting.timer = undefined;
+            onUnshown(true);
+        }, answerWaitMs);
+    } else {
+        onUnshown(true);
     }
-    const timer = setTimeout(() => {
-        waitingAnswers = waitingAnswers.filter((waiting) => waiting.timer !== timer);
-        onUnshown();
-    }, answerWaitMs);
-    waitingAnswers.push({ notification, timer });
-    return false;
+    if (waitingAnswers.length <= MAX_WAITING_ANSWERS) return;
+    const [oldest] = waitingAnswers;
+    if (oldest?.timer !== undefined) oldest.onUnshown(false);
+    takeWaitingAnswers((candidate) => candidate === oldest);
 }
 
 /** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. */
@@ -203,15 +246,33 @@ export function offerWaitingAnswers(
     sessionId: string,
     send: (notification: RpcNotification) => boolean,
 ): void {
-    for (const answer of waitingAnswers) {
-        if (answer.notification.sessionId !== sessionId) continue;
-        if (!send(answer.notification)) return;
-        takeWaitingAnswers((waiting) => waiting === answer);
+    for (const { notification } of waitingAnswers) {
+        if (notification.sessionId === sessionId && !send(notification)) return;
     }
 }
 
 export function dropWaitingAnswers(sessionId: string): void {
     takeWaitingAnswers(({ notification }) => notification.sessionId === sessionId);
+}
+
+/**
+ * Takes back the answer of `command` that still waits to give `prompt` back, once that prompt went out.
+ * One that a terminal has opened already stays open.
+ */
+export function dropGivenBackPrompt(command: string, sessionId: string, prompt: string): void {
+    takeWaitingAnswers(
+        (waiting) =>
+            waiting.command === command &&
+            waiting.prompt === prompt &&
+            waiting.notification.sessionId === sessionId,
+    );
+}
+
+/** What waits for a TUI of the session. */
+export function __waitingAnswersForTests(sessionId: string): RpcNotification[] {
+    return waitingAnswers
+        .map(({ notification }) => notification)
+        .filter((notification) => notification.sessionId === sessionId);
 }
 
 /** Shortens the wait of an answer until the next reset of this module's state. */
@@ -254,6 +315,10 @@ export function acknowledgeNotifications(ids: readonly number[], scope?: Notific
     if (!Array.isArray(ids)) return;
     const acknowledged = new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0));
     if (acknowledged.size === 0) return;
+    takeWaitingAnswers(
+        ({ notification }) =>
+            notification.sessionId === scope?.sessionId && acknowledged.has(notification.id),
+    );
     for (const notification of queue) {
         if (isGlobal(notification) && acknowledged.has(notification.id)) {
             acknowledgeGlobal(notification, scope?.sessionId);

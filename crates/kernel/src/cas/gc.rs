@@ -288,6 +288,9 @@ impl KernelStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
         check_fence(&tx, self.lease_epoch())?;
+        // The commit that let these bytes go is recorded ahead of the unlink: a store that lost it with its log would
+        // hold a live reference to bytes that are gone.
+        self.record_acknowledged_tip(&tx)?;
         let (removed, bytes) = self.unlink_artifact(&candidate.digest)?;
         if faults.after_unlink {
             return Err(KernelError::Fault);

@@ -20,7 +20,6 @@ import {
 function fakeClient() {
     return {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {
@@ -35,18 +34,15 @@ describe("RPC server project gate in the plugin entry", () => {
     let directory: string;
     let configHome: string;
     let dataHome: string;
-    const savedEnv: Record<string, string | undefined> = {};
+    let restoreEnv: () => void;
 
     beforeEach(() => {
         directory = mkdtempSync(join(tmpdir(), "eidnara-rpc-gate-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-rpc-gate-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-rpc-gate-data-"));
-        for (const key of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "EIDNARA_MODEL_EXECUTION_CHILD"]) {
-            savedEnv[key] = process.env[key];
-        }
+        restoreEnv = isolateEnv(HOST_CONFIG_ENV);
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
-        delete process.env.EIDNARA_MODEL_EXECUTION_CHILD;
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
             async () => {},
         );
@@ -56,10 +52,7 @@ describe("RPC server project gate in the plugin entry", () => {
         rpcStartSpy.mockRestore();
         __setProjectIdentityTestHooks({});
         __resetProjectIdentityForTests();
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
+        restoreEnv();
         for (const dir of [directory, configHome, dataHome]) {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -236,6 +229,7 @@ describe("RPC server project gate in the plugin entry", () => {
                     "~effect/http/HttpServerResponse",
                 );
                 expect(error?.status).toBe(400);
+                expect(error?.headers).toEqual({ "content-type": "text/plain; charset=utf-8" });
                 expect(error?.message).toMatch(/^__CONTEXT_MANAGEMENT_[A-Z-]+_HANDLED__$/);
                 const { _tag, body } = error?.body as { _tag: string; body: Uint8Array };
                 expect(_tag).toBe("Uint8Array");

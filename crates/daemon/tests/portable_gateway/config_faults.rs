@@ -16,8 +16,8 @@ use daemon::kernel_route_fixtures::read_request;
 use serde_json::json;
 
 use super::memory_off::{
-    KEPT, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool, project_tier,
-    served, switch_memory, user_tier,
+    KEPT, ON, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool,
+    project_tier, served, switch_memory, user_tier,
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
@@ -110,13 +110,13 @@ async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
     let file = tier(&daemon, &project);
     if !matches!(before, Before::Nothing) {
-        switch_memory(&daemon, &project, &file, false).await;
+        switch_memory(&daemon, &project, &file, OFF).await;
         assert_none(&served(&daemon, &request, KEPT).await);
     }
     if let Before::WholeAndOthers(others) = before {
         for other in 0..others {
             let other = checkout(&daemon, &format!("other-{other}"));
-            switch_memory(&daemon, &other, &project_tier(&daemon, &other), false).await;
+            switch_memory(&daemon, &other, &project_tier(&daemon, &other), OFF).await;
         }
     }
 
@@ -186,7 +186,7 @@ async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_o
     let project = checkout(&daemon, "checkout");
     daemon.plugin_put(&project, KEPT).await;
     let file = user_tier(&daemon, &project);
-    switch_memory(&daemon, &project, &file, true).await;
+    switch_memory(&daemon, &project, &file, ON).await;
     Fault::Empty.begin(&file);
     let request = mapped("b-1", "ws-fault", &project);
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
@@ -204,7 +204,7 @@ async fn a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves
     let request = mapped("b-1", "ws-fault", &project);
     let mut inside = daemon.gateway().with_clock(start);
     let handle = handle_of(&inside.bind(&request).await);
-    switch_memory(&daemon, &project, &file, true).await;
+    switch_memory(&daemon, &project, &file, ON).await;
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
     assert_none(&answers(&inside, &handle, KEPT).await);
     end(&daemon, inside).await;

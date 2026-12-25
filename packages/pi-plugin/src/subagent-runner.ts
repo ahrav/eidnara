@@ -1164,7 +1164,14 @@ export function buildArgs(
         // The shared config stores the canonical (OpenCode) provider form.
         // Pi names the auth-plugin provider `openai` as `openai-codex`.
         // Translate to Pi's form when adding `--model` so `options.model` stays canonical elsewhere.
-        args.push("--model", opts?.modelRef ?? resolveModelRefForPi(options.model));
+        const modelRef = opts?.modelRef ?? resolveModelRefForPi(options.model);
+        // `--provider` keeps the prompt with the provider that the config names. Without it Pi reads `openai/<model>` as
+        // an id of another provider too, as OpenRouter lists it, and takes that one where it alone has a key.
+        // The ref keeps its prefix: Pi drops it, and an id such as `openrouter/free` begins with it. Pi trims the provider
+        // in a ref and not the one in the flag, and compares either without regard to case.
+        const provider = providerPrefix(modelRef)?.trim();
+        if (provider) args.push("--provider", provider);
+        args.push("--model", modelRef);
     }
 
     // Without an explicit level, Pi resolves the level.

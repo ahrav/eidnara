@@ -343,11 +343,11 @@ candidate was not committed and has no immutable source revision.
 [ryu-bound]: https://docs.rs/ryu/1.0.23/ryu/raw/fn.format64.html
 [unpaged-regression]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1509
 [carrier]: ../../../../../packages/opencode-plugin/src/shared/host-client/serialized-json-body.ts#L1-L26
-[carrier-encoder]: ../../../../../packages/opencode-plugin/src/shared/host-client/client.ts#L1516-L1521
+[carrier-encoder]: ../../../../../packages/opencode-plugin/src/shared/host-client/client.ts#L1612-L1617
 [growth-bound]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L637-L676
 [snapshot-test]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L97
 [pager-spy]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1427
-[carrier-hook]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L1850
+[carrier-hook]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L4443
 [carrier-corpus]: ../../../../../packages/opencode-plugin/src/hooks/context/__tests__/serialized-transform-corpus.ts
 [writer-test]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L55
 [host-runner]: ../../../../../packages/e2e-tests/scripts/verify-serialized-transform-pages.ts
@@ -355,8 +355,8 @@ candidate was not committed and has no immutable source revision.
 [host-test]: ../../../../../crates/daemon/tests/serialized_transform_pages.rs#L11
 
 [current-page-check]: ../../../../../crates/daemon/src/lib.rs#L9394-L9416
-[current-parse]: ../../../../../crates/daemon/src/lib.rs#L11898-L11919
-[current-shape]: ../../../../../crates/daemon/src/lib.rs#L12798-L12810
+[current-parse]: ../../../../../crates/daemon/src/lib.rs#L11891-L11912
+[current-shape]: ../../../../../crates/daemon/src/lib.rs#L12791-L12803
 [prior-record]: https://github.com/ahrav/eidnara/blob/90f75bbe5606c4f6b52ffa3bdc4fe52dcce59253/docs/properties/hot-path-optimization/latency-audit/catalog.md#L1024-L1073
 
 [paged]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L635-L640

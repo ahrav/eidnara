@@ -12,9 +12,10 @@ use host_runtime::TargetKind;
 use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
+use support::direct_host::cargo_build::without_the_tests_package;
 use support::direct_host::{
-    BUDGET, FixtureProcess, REDACTION_SENTINEL, mode, request_json, send_body, wait_for_store,
-    workspace_root,
+    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, mode, request_json, send_body,
+    wait_for_store, workspace_root,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -54,6 +55,8 @@ async fn readiness_permissions_catalog_and_real_unary_transform() {
     assert_eq!(mode(fixture.root()), 0o700);
     assert_eq!(mode(&fixture.control_path()), 0o600);
     assert_eq!(mode(&fixture.connection_file()), 0o600);
+    let sqlite_temporary = fixture.root().join("eidnara").join("sqlite-tmp");
+    assert_eq!(mode(&sqlite_temporary), 0o700);
 
     host_runtime::read_connection_file(fixture.connection_file())
         .expect("strict connection publication");
@@ -586,6 +589,33 @@ async fn sigterm_releases_blocked_backend_and_cleans_runtime_state() {
     assert!(!output.stderr.contains(REDACTION_SENTINEL));
 }
 
+/// `cargo_build.rs` says what a build that saw them would cost. A name is taken out only where the test has it, so
+/// each name that is asked for here was there.
+#[test]
+fn a_cargo_that_a_test_starts_sees_nothing_of_the_tests_package() {
+    let command = without_the_tests_package(Command::new("cargo"));
+    let taken: Vec<&str> = (command.get_envs())
+        .map(|(name, value)| {
+            assert_eq!(value, None, "{name:?} is taken out and not set");
+            name.to_str().expect("a UTF-8 name")
+        })
+        .collect();
+    // The build script of `ring` reads these.
+    for name in [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_PKG_NAME",
+        "CARGO_PKG_VERSION_MAJOR",
+        "CARGO_PKG_VERSION_MINOR",
+        "CARGO_PKG_VERSION_PATCH",
+        "CARGO_PKG_VERSION_PRE",
+    ] {
+        assert!(taken.contains(&name), "{name} is left: {taken:?}");
+    }
+    for name in ["PATH", "HOME", "CARGO_TARGET_DIR", "RUSTUP_TOOLCHAIN"] {
+        assert!(!taken.contains(&name), "{name} is taken out");
+    }
+}
+
 #[test]
 fn cargo_metadata_has_only_the_eidnara_host_binary() {
     let output = Command::new("cargo")
@@ -788,4 +818,34 @@ async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_
     );
     client.close().await.expect("managed client closes");
     fixture.shutdown();
+}
+
+/// The fixture daemon ends at a temporary directory of SQLite's that it cannot secure. Its cassette destination is
+/// taken, which the fixture refuses further on, so a fixture that passed over the directory would end with those words.
+#[test]
+fn the_fixture_daemon_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().expect("state root");
+    let directory = root.path().join("eidnara").join("sqlite-tmp");
+    fs::create_dir_all(&directory).expect("a standing directory");
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o777))
+        .expect("a directory others can write");
+    let occupied = root.path().join("occupied.cassette.json");
+    fs::write(&occupied, b"trusted").expect("a cassette at the destination");
+    let output = Command::new(fixture_binary())
+        .arg("--state-root")
+        .arg(root.path())
+        .arg("--cassette-record")
+        .arg(&occupied)
+        .args(["--cassette-namespace", "eval-run:refused-start:1"])
+        .output()
+        .expect("the fixture runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("SQLite temporary directory could not be secured")
+            && !stderr.contains("cassette destination exists"),
+        "{stderr}"
+    );
+    assert_eq!(mode(&directory), 0o777);
 }

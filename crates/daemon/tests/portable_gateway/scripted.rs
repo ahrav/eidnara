@@ -690,6 +690,106 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     );
 }
 
+/// A Find counts and asks with the terms of its query that are no stop word, where another term stands. The newest of
+/// three memories holds `the` alone, and inside `then` too; of `the notes` it is no result, and the two that hold
+/// `notes` are, the newer first, where a count of both terms leads with the oldest, which holds both, and answers all
+/// three. Both pages are asked with `notes` alone, also where the query writes its stop words in capitals among other
+/// marks. A query of stop words alone keeps them: `the` answers the two memories that hold it, and `is the` leads with
+/// the older of them, whose `list` holds `is` too. A query whose terms less its stop words pass the query's byte bound
+/// once lowered is counted and asked as it stands, by one byte too and also where it holds no stop word, and one whose
+/// terms, each once, take just the bound is not: `Ⱥ`, of two bytes, lowers to a letter of three. At limit 1 the first
+/// page settles the scan with a row that holds `notes` and no `the`, and no second page is asked.
+///
+/// Every word of the contract's list is left out around `notes`, ahead of it and behind it, so a rule that passes
+/// over one of them asks for it.
+/// A term is compared whole: `theory`, `main` and `store` hold a listed word at their start, at their end and
+/// inside, `here` ends one and `int` starts one, and each is asked. Where the kept terms find no row, the
+/// Find answers none and asks no page with the words it left out: no record decides whether a listed word counts.
+#[tokio::test]
+async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let long = format!("the {}", "Ⱥ".repeat(2_046));
+    assert_eq!(long.len(), 4_096);
+    let edge = format!("the notes Notes {}x", "Ⱥ".repeat(1_363));
+    let edge_kept = format!("notes {}x", "ⱥ".repeat(1_363));
+    assert_eq!(edge_kept.len(), 4_096);
+    let past = format!("the kiwi {}xxx", "Ⱥ".repeat(1_363));
+    assert_eq!(past["the ".len()..].to_lowercase().len(), 4_097);
+    let unlisted = format!("notes {}", "Ⱥ".repeat(2_045));
+    assert_eq!(unlisted.len(), 4_096);
+    // The 32 words of the contract's sentence, written out here as the document lists them, around `notes`.
+    let listed = "an and are as at be but by for if in into is it no not notes of on or such that the their then \
+                  there these they this to was will with";
+    let whole = "theory main store here int notes";
+    for (query, kept, asked) in [
+        ("the notes", ["m-8", "m-7"], "notes"),
+        ("Is THE, and then: Notes?", ["m-8", "m-7"], "notes"),
+        (listed, ["m-8", "m-7"], "notes"),
+        (whole, ["m-8", "m-7"], whole),
+        ("the", ["m-9", "m-7"], "the"),
+        ("is the", ["m-7", "m-9"], "is the"),
+        ("Build NOTES, notes", ["m-8", "m-7"], "build notes"),
+        (edge.as_str(), ["m-8", "m-7"], edge_kept.as_str()),
+        (past.as_str(), ["m-7", "m-9"], past.as_str()),
+        (unlisted.as_str(), ["m-8", "m-7"], unlisted.as_str()),
+        (long.as_str(), ["m-9", "m-7"], long.as_str()),
+    ] {
+        let first = vec![memory(9, "m-9", "then the tree")];
+        let second = vec![
+            memory(8, "m-8", "build notes"),
+            memory(7, "m-7", "the kiwi release notes list"),
+        ];
+        fixture.script(vec![
+            read(0, page(first, true)),
+            read(0, page(second, false)),
+            lookup(0, &kept),
+            heads(0, &kept),
+        ]);
+        let found = fixture.find(&find_request(&handle, query, 10, 1000)).await;
+        assert_eq!(
+            found,
+            answer(kept.map(result).to_vec(), complete()),
+            "{} bytes of query",
+            query.len()
+        );
+        let behind = Some((90, 9, "m-9".to_owned()));
+        assert_eq!(
+            fixture.calls()[..2],
+            [
+                Call::Read(None, asks(asked, 512), limit_ms(1000)),
+                Call::Read(behind, asks(asked, 1_024), limit_ms(1000)),
+            ],
+            "{} bytes of query",
+            query.len()
+        );
+    }
+    let first = vec![
+        memory(9, "m-9", "build notes"),
+        memory(8, "m-8", "release notes"),
+    ];
+    fixture.script(vec![
+        read(0, page(first, true)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "the notes", 1, 1000))
+        .await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+
+    fixture.calls();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let found = fixture
+        .find(&find_request(&handle, "the zebra", 10, 1000))
+        .await;
+    assert_eq!(found, answer(vec![], complete()));
+    assert_eq!(
+        fixture.calls(),
+        [Call::Read(None, asks("zebra", 512), limit_ms(1000))]
+    );
+}
+
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
 /// terms match no row reads every page and answers zero results with `complete`, with no chain lookup.
 #[tokio::test]
@@ -959,9 +1059,9 @@ async fn a_scan_stopped_by_its_bound_is_partial_unless_its_rows_are_settled() {
     );
 }
 
-/// The scan bound bounds the rows ranked and no page: a bound of two rows falls at the first page's end, over three
+/// The scan bound bounds the rows counted and no page: a bound of two rows falls at the first page's end, over three
 /// visible memories, at limit 1. The two the bound admits each hold one of the query's two terms, so the position the
-/// page answers settles nothing, and the page holds no row the bound leaves unranked: the gateway asks the next page
+/// page answers settles nothing, and the page holds no row the bound leaves uncounted: the gateway asks the next page
 /// behind the first page's last row, meets the third memory there and answers `partial` with `scan_bound`, beside
 /// the better of the two rows it ranked. The third memory holds both terms, so a scan that ranked it would answer it.
 /// A scan that stopped once it had read as many rows as its bound would ask one page, and the script's second page
@@ -1324,9 +1424,9 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
-    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: its
-    // rows are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit is, and
-    // also where the scan bound leaves a row of the page unranked.
+    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: the
+    // rows counted are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit
+    // is, and also where the scan bound leaves a row of the page uncounted.
     for (scan_bound, limit) in [(usize::MAX, 1), (1, 1), (1, 2)] {
         let (fixture, handle) = Fixture::bound(scan_bound).await;
         let rows = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];

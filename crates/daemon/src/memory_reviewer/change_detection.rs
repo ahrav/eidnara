@@ -5,11 +5,12 @@
 //! A session is read once it has ended: when a caller drains the worker at a session's end (a host that knows the session ended), when its newest message is [`QUIET`] old, or when a newer session of the project has started. Each pass reads at most one session, the oldest of the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that holds user messages no pass covered. The worker's loop leaves unread a session that ended more than [`HISTORY`] before the project's review began.
 //!
 //! The daemon checks each answer against the stores before it writes: the statement is one the request listed, the message is one the request listed and no earlier pass covered, the message was written after the statement and is not the message the statement was taken from, and the words are copied from that message exactly. Each change is written in a commit that first checks the message's blocks are still live and served below `Secret`, so a session deleted or reclassified while the request waited writes nothing. A change is written so it can be undone, and the changed row stays on explicit search with what changed it:
-//! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of a message that is one block (one run of lines, as capture counts it), and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
+//! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of a plain-prose paragraph of the message, and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
 //! - narrowed: the statement stays delivered and its line is marked contested by the sentence, with both dates.
-//! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences of such a message; otherwise it is contested.
-//! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences of such a message; otherwise it is contested.
-//! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, words of a message that is not one block, or words that end where the message was cut, mark the statement contested at most.
+//! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences of such a paragraph; otherwise it is contested.
+//! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences of such a paragraph; otherwise it is contested.
+//! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
+//! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
 //! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
@@ -370,7 +371,7 @@ pub struct SessionMessage {
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
-    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: the pass asks it how many blocks the message holds (`settle_speakers`, [`action`]), and [`action`] asks whose words a sentence is in it as well as in the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
+    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: `keep_linkable` asks it which words stand in a plain-prose paragraph, and [`action`] asks whether they are whole sentences of it as well as of the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
     pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
@@ -453,7 +454,7 @@ impl Effect {
 pub enum Speaker {
     /// The user's own words.
     User,
-    /// Words the user passes on from another source, or a `user` reading of a message that is not one block, which the pass settles as another source's (`settle_speakers`).
+    /// Words the user passes on from another source.
     Other,
     /// The answer named no speaker, or the pass settled a `user` reading away because an overlapping finding of the same message did not read the words as the user's.
     Unknown,
@@ -726,7 +727,7 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut, or when the whole message, its uncut text where it was cut, is not one block. A message marked cut that carries no uncut text is held to a contest. The text the model was shown is asked first, so this function parses no uncut text for a finding that text holds to a contest, nor for one that narrows; the settlement parses the whole text of each message a `user` reading names once for the pass (`settle_speakers`).
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. A message marked cut that carries no uncut text is held to a contest. The text the model was shown is asked first, so this function parses no uncut text for a finding that text holds to a contest, nor for one that narrows. The pass asks this only of the findings that `keep_linkable` leaves, which stand in a plain-prose paragraph of the whole text.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
@@ -736,9 +737,7 @@ pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     let whole = || {
         states(&message.text)
             && !(message.cut && ends_at_cut(&message.text, &finding.sentence))
-            && full.is_some_and(|full| {
-                memory_capture::is_one_block(full) && (!message.cut || states(full))
-            })
+            && full.is_some_and(|full| !message.cut || states(full))
     };
     match finding.effect {
         Effect::Narrowed => Action::Contest,
@@ -1981,6 +1980,8 @@ pub async fn pass(
         let now = crate::now_ms();
         let answered = findings.len();
         findings.retain(|finding| grounded(finding, &statements, &read, &recorded));
+        // Ahead of the choice of each statement's latest change, so a finding dropped here leaves an earlier message's in its place.
+        keep_linkable(&mut findings, &read.messages);
         outcome.ungrounded = answered - findings.len();
         // The latest message's change of a statement is the one written.
         order_findings(&mut findings);
@@ -2106,17 +2107,17 @@ fn order_findings(findings: &mut Vec<Finding>) {
     }
 }
 
-/// Settles whose words each finding cites, as capture settles its extractor's readings: a finding of a message that is not one block never reads as the user's, and one of a message of one block reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
+/// Drops each finding whose words stand where no quotation is linked to a stored statement, whoever is read as their speaker, as capture drops the links of its own quotations: words outside the message's plain-prose paragraphs ([`memory_capture::Prose::in_a_paragraph`]). The whole text is asked, the uncut text of a cut message, and the text the model was shown where a cut message carries none. Each text is parsed once, however many findings name its message.
+fn keep_linkable(findings: &mut Vec<Finding>, messages: &[SessionMessage]) {
+    let proses: Vec<memory_capture::Prose<'_>> = messages
+        .iter()
+        .map(|message| memory_capture::Prose::of(whole_text(message).unwrap_or(&message.text)))
+        .collect();
+    findings.retain(|finding| proses[finding.message].in_a_paragraph(&finding.sentence));
+}
+
+/// Settles whose words each finding cites, as capture settles its extractor's readings: a finding reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
 fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
-    // A reading that names the user in a message that is not one block is read as another source's before the readings settle, as capture reads a quotation of such a message ([`memory_capture::is_one_block`]): beside a second block nothing tells the user's own words from text the user pasted. The whole text is asked, the uncut text of a cut message, and a cut message that carries none is not one block. The settlement parses each message's whole text once a pass, however many readings name it.
-    let mut blocks = vec![None; messages.len()];
-    for finding in findings.iter_mut().filter(|finding| finding.by_user()) {
-        let whole = whole_text(&messages[finding.message]);
-        let one_block = || whole.is_some_and(memory_capture::is_one_block);
-        if !*blocks[finding.message].get_or_insert_with(one_block) {
-            finding.speaker = Speaker::Other;
-        }
-    }
     // Every stretch of the words in the message, as capture compares them ([`memory_capture::each_stretch`]). `None` past [`MAX_PLACES`] stretches, which bounds the settlement's work.
     let places = |finding: &Finding| -> Option<Vec<(usize, usize)>> {
         let mut found = Vec::new();
@@ -2754,9 +2755,9 @@ mod tests {
         );
     }
 
-    /// A sentence of a message of several blocks is a contest whatever the finding's effect, and one of a message of one block replaces, retires or ends. The uncut text of a cut message counts its blocks as well: a paragraph or a wrapped file that stands past the cut makes the sentence ahead of it a contest, where the cut text alone is one block.
+    /// A sentence of a plain paragraph replaces, retires or ends whatever other blocks the message holds, also blocks that stand past the cut. The uncut text of a cut message says where the paragraph ends as well: a wrapped file that touches it past the cut makes the sentence ahead of it a contest, where the cut text alone reads as plain prose.
     #[test]
-    fn a_sentence_of_a_message_of_several_blocks_is_a_contest_whatever_its_effect() {
+    fn a_sentence_of_a_plain_paragraph_acts_whatever_blocks_stand_beside_it() {
         let head = "Ship from main.\nMore notes.";
         let whole = |text: &str| message("n2", text, 1);
         let cut_at = |shown: &str| SessionMessage {
@@ -2767,12 +2768,12 @@ mod tests {
             uncut: Some(format!("{head}{tail}")),
             ..cut_at(head)
         };
-        for (case, message, one_block) in [
+        for (case, message, acts) in [
             ("one block", whole(head), true),
             (
                 "two paragraphs",
                 whole("Ship from main.\n\nMore notes."),
-                false,
+                true,
             ),
             ("one block past the cut", cut("\nStill more."), true),
             (
@@ -2786,17 +2787,17 @@ mod tests {
             (
                 "a fence",
                 whole("Ship from main.\n\n```\nmake release\n```"),
-                false,
+                true,
             ),
             (
                 "a file past the cut behind a blank line",
                 cut("\n\n<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>"),
-                false,
+                true,
             ),
             (
                 "a paragraph past the cut",
                 cut("\n\nDeploy from tags."),
-                false,
+                true,
             ),
             (
                 "a file past the cut",
@@ -2811,14 +2812,14 @@ mod tests {
             ] {
                 assert_eq!(
                     action(&finding(0, effect, 0, "Ship from main."), &message),
-                    if one_block { own } else { Action::Contest },
+                    if acts { own } else { Action::Contest },
                     "{effect:?}, {case}"
                 );
             }
         }
     }
 
-    /// The words must read as whole sentences in the text the model was shown as well: a cut that falls inside a line can leave a last line that sets the shown lines apart as a heading, and the finding is held to a contest, although the uncut text reads the sentence as the user's.
+    /// [`action`] asks that the words read as whole sentences in the text the model was shown as well: a cut that falls inside a line can leave a last line that sets the shown lines apart as a heading, and the finding is held to a contest, although the uncut text reads the sentence as the user's. The pass writes that contest, since the words stand in a paragraph of the uncut text.
     #[test]
     fn words_the_shown_text_reads_otherwise_are_a_contest_though_the_uncut_text_reads_them() {
         let head = "Deploy from tags.\n--";
@@ -2837,7 +2838,7 @@ mod tests {
         }
     }
 
-    /// What the uncut text costs the user, as the same message under 6 KiB does: a sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The head alone, as a whole message, reads the sentence as the user's in both, and a head marked cut with no uncut text is held to a contest.
+    /// What [`action`] answers by itself for a sentence that the uncut text takes out of the plain-prose paragraphs. A pass writes nothing for it: [`keep_linkable`] drops the finding first. A sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The head alone, as a whole message, reads the sentence as the user's in both, and a head marked cut with no uncut text is held to a contest.
     #[test]
     fn text_past_the_cut_holds_a_sentence_typed_at_the_head_to_a_contest() {
         for (head, rest) in [
@@ -2863,52 +2864,34 @@ mod tests {
         }
     }
 
-    /// A reading that names the user settles as another source's in a message that is not one block, whatever its effect and confidence, and ahead of the overlaps: beside an overlapping reading of another source it reads `Other`, where a build that asks the blocks behind the overlaps leaves it `Unknown` and the recorded row without a speaker. The whole text is asked: a cut message whose second block stands past the cut, and one that carries no uncut text, settle the same way. A message of one block, also a cut one, keeps the reading, and one message's answer does not carry to another's. A reading that names no speaker stays as it is.
+    /// A finding on words outside the plain paragraphs is dropped whoever is read as their speaker, also where a list is the whole message, and one on a paragraph stays. The uncut text of a cut message is asked: a file whose closing line stands past the cut keeps its sentence out, where the cut text ends the file ahead of it. A cut message that carries no uncut text is judged by the text the model was shown. One message's answer does not carry to another's.
     #[test]
-    fn a_users_reading_of_a_message_of_several_blocks_settles_as_another_sources() {
-        let cut = |id: &str, uncut: Option<&str>| SessionMessage {
+    fn a_finding_on_words_outside_plain_prose_links_nothing() {
+        let file = "<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nShip on Fridays.";
+        let cut = |id: &str, uncut: Option<String>| SessionMessage {
             cut: true,
-            uncut: uncut.map(str::to_string),
-            ..message(id, "Ship on Fridays.", 3)
+            uncut,
+            ..message(id, file, 3)
         };
         let messages = vec![
             message("n1", "The team wrote this.\n\nShip on Fridays.", 1),
-            message("n2", "Ship on Fridays.", 2),
-            cut("n3", Some("Ship on Fridays.\n\nA second block.")),
-            cut("n4", None),
-            cut("n5", Some("Ship on Fridays. More of the same block.")),
+            message("n2", "The team wrote this.\n\n- Ship on Fridays.", 1),
+            message("n3", "The team wrote this.\n\n> Ship on Fridays.", 1),
+            message("n4", "See the log.\n\n```\nShip on Fridays.\n```", 1),
+            message("n5", "- Ship on Fridays.\n- Tag from main.", 1),
+            cut("n6", Some(format!("{file}\n\nMore.\n</file>\nok go"))),
+            cut("n7", None),
         ];
-        let reading = |message, effect, speaker, high| Finding {
-            speaker,
-            high,
-            ..finding(0, effect, message, "Ship on Fridays.")
-        };
-        let mut findings = vec![
-            reading(0, Effect::Replaced, Speaker::User, true),
-            reading(0, Effect::Narrowed, Speaker::User, false),
-            reading(0, Effect::Replaced, Speaker::Other, true),
-            reading(0, Effect::Replaced, Speaker::Unknown, true),
-            reading(1, Effect::Replaced, Speaker::User, true),
-            reading(2, Effect::Replaced, Speaker::User, true),
-            reading(3, Effect::Replaced, Speaker::User, true),
-            reading(4, Effect::Replaced, Speaker::User, true),
-        ];
-        settle_speakers(&mut findings, &messages);
-        let settled: Vec<Speaker> = findings.iter().map(|finding| finding.speaker).collect();
-        let (user, other) = (Speaker::User, Speaker::Other);
-        assert_eq!(
-            settled,
-            [
-                other,
-                other,
-                other,
-                Speaker::Unknown,
-                user,
-                other,
-                other,
-                user
-            ]
-        );
+        let mut findings = Vec::new();
+        for speaker in [Speaker::User, Speaker::Other, Speaker::Unknown] {
+            findings.extend((0..messages.len()).map(|at| Finding {
+                speaker,
+                ..finding(0, Effect::Replaced, at, "Ship on Fridays.")
+            }));
+        }
+        keep_linkable(&mut findings, &messages);
+        let kept: Vec<usize> = findings.iter().map(|finding| finding.message).collect();
+        assert_eq!(kept, [0, 6].repeat(3));
     }
 
     #[test]

@@ -391,11 +391,11 @@ pub(crate) enum ToolBlock<'a> {
     Other,
 }
 
-/// `ToolPairs` supplies call summaries for result digests across one chunk's messages.
+/// Pairs across the whole window, including calls before the rendered range.
 #[derive(Default)]
 pub(crate) struct ToolPairs<'a> {
-    /// The paired call's summary, keyed by the result block's id.
-    pub(crate) call_summaries: std::collections::HashMap<&'a str, String>,
+    /// Borrowed call names and inputs. Only a rendered result needs its call summary.
+    calls_by_result: std::collections::HashMap<&'a str, (&'a str, &'a Value)>,
     /// Ids of call blocks paired with a result in the call's own message.
     pub(crate) answered_in_message: std::collections::HashSet<&'a str>,
 }
@@ -432,32 +432,21 @@ where
                 if call_index == index {
                     pairs.answered_in_message.insert(call_id);
                 }
-                pairs.call_summaries.insert(
-                    id,
-                    crate::history_summarizer_chunk::format_tool_summary(name, input),
-                );
+                pairs.calls_by_result.insert(id, (name, input));
             }
         }
     }
     pairs
 }
 
-/// `call_summary` supplies the call half of a result digest, using the paired call's summary when available and formatting `tool_name` with `Value::Null` otherwise.
-pub(crate) fn call_summary<'p>(
-    pairs: &'p ToolPairs<'_>,
-    id: &str,
-    tool_name: &str,
-) -> Cow<'p, str> {
-    pairs
-        .call_summaries
+/// Formats the call half of a result digest, using just `tool_name` for an unpaired result.
+pub(crate) fn call_summary(pairs: &ToolPairs<'_>, id: &str, tool_name: &str) -> String {
+    let (name, input) = pairs
+        .calls_by_result
         .get(id)
-        .map(|summary| Cow::Borrowed(summary.as_str()))
-        .unwrap_or_else(|| {
-            Cow::Owned(crate::history_summarizer_chunk::format_tool_summary(
-                tool_name,
-                &Value::Null,
-            ))
-        })
+        .copied()
+        .unwrap_or((tool_name, &Value::Null));
+    crate::history_summarizer_chunk::format_tool_summary(name, input)
 }
 
 fn push_clipped(out: &mut String, text: &str, max: usize) {

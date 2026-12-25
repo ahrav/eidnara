@@ -10,9 +10,7 @@
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
-use crate::canonical_memory::{
-    CanonicalMemory, CanonicalMemoryRead, InventoryCheck, InventoryReads, MemoryInventory,
-};
+use crate::canonical_memory::{CanonicalMemory, CanonicalMemoryRead, MemoryInventory};
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
 };
@@ -602,10 +600,6 @@ pub struct ProducerContext<'a> {
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
-    /// Checks every fact, quoted contest and file line of an m0 inventory against the kernel at
-    /// the given commits and history.
-    pub memory_inventory_served:
-        &'a (dyn Fn(&MemoryInventory, InventoryReads) -> InventoryCheck + Sync),
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -700,16 +694,14 @@ enum EpochHold {
     /// The pass's read is withheld and m0 holds no kernel memory: no change, and m0 and the
     /// observed revision stay.
     Withheld,
-    /// The block's revision moved, or a state-sync epoch arrived, or a read newer than m0's
-    /// freeze was checked, and every fact, quoted contest and file line of m0's inventory is
-    /// still served: m0 stays as rendered.
+    /// The pass's own read shows every line of m0's inventory: m0 stays as rendered.
     Held,
 }
 
-/// The hold an epoch or an inventory check takes on an additive Pi or OpenCode pass; `None`
-/// sends it to its HARD: no inventory, an inventory of another project or an oversized one,
-/// memory no longer injected, an available read after an m0 frozen from no canonical read, or a
-/// check that failed or found an item withdrawn.
+/// The hold an epoch or the per-pass inventory check takes on an additive Pi or OpenCode pass;
+/// `None` sends it to its HARD: no inventory, an inventory of another project or an oversized
+/// one, memory no longer injected, an available read after an m0 frozen from no canonical read,
+/// or a read that does not show every line the inventory records.
 fn memory_epoch_hold(
     meta: &ModuleMeta,
     ctx: &ProducerContext<'_>,
@@ -727,12 +719,7 @@ fn memory_epoch_hold(
     ) {
         return None;
     }
-    let reads = InventoryReads {
-        read: read.known_as_of(),
-        history: read.history(),
-    };
-    ((ctx.memory_inventory_served)(inventory, reads) == InventoryCheck::Served)
-        .then_some(EpochHold::Held)
+    read.shows(inventory).then_some(EpochHold::Held)
 }
 
 /// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
@@ -754,15 +741,14 @@ fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     serde_json::from_str(&unit.frozen_payload).ok()
 }
 
-/// The m0 inventory unit an additive HARD freezes: the pass's project, its read's history, and
-/// what that read's block serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
+/// The m0 inventory unit an additive HARD freezes: the pass's project and what that read's block
+/// serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
 fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> FrozenUnit {
-    let (mut inventory, history) = match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => (read.inventory().clone(), read.history()),
-        _ => (MemoryInventory::default(), 0),
+    let mut inventory = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => read.inventory().clone(),
+        _ => MemoryInventory::default(),
     };
     inventory.project = ctx.memory_project.to_owned();
-    inventory.history = history;
     inventory_unit(&inventory)
 }
 
@@ -773,7 +759,7 @@ fn inventory_unit(inventory: &MemoryInventory) -> FrozenUnit {
         .ok()
         .filter(|payload| payload.len() <= MAX_M0_INVENTORY_BYTES);
     let payload = listed.unwrap_or_else(|| {
-        let oversized = MemoryInventory::oversized(inventory.project.clone(), inventory.history);
+        let oversized = MemoryInventory::oversized(inventory.project.clone());
         serde_json::to_string(&oversized).unwrap_or_default()
     });
     FrozenUnit {
@@ -805,7 +791,7 @@ fn bound_core_with_inventory(core: &mut CoreState) {
     if !inventory.holds_memory() {
         return;
     }
-    let oversized = MemoryInventory::oversized(inventory.project, inventory.history);
+    let oversized = MemoryInventory::oversized(inventory.project);
     if let Ok(payload) = serde_json::to_string(&oversized) {
         unit.frozen_payload = payload;
     }
@@ -2214,8 +2200,8 @@ fn pass_scheduler_observation(
         .as_ref()
         .filter(|usage| usage.is_non_zero())
         .or(persisted_usage);
-    let pressure = reported.map(|reported| {
-        let usage = effective_usage(Some(reported), None);
+    let pressure = reported.map(|_| {
+        let usage = effective_usage(req.usage.as_ref(), persisted_usage, req.geometry.as_ref());
         let soft_limit_tokens =
             effective_context_limit_tokens(&usage, req.geometry.as_ref()) as u64;
         let percent =
@@ -3181,40 +3167,28 @@ fn apply_additive_only(
             .as_ref()
             .is_some_and(|inventory| inventory.project != ctx.memory_project);
     let memory_disable_due = memory_disable_due(&loaded.meta, ctx);
-    let frozen_as_of = match &loaded.meta.project_memory {
-        Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) => Some(*known_as_of),
-        _ => None,
-    };
-    let available_read = match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => Some(read),
-        _ => None,
-    };
-    // A Pi or OpenCode m0 is held only on proof: an m0 with no readable inventory, one that holds
-    // kernel memory under a withheld read, and one read from another kernel history or past a
-    // rewound tip rebuild at this pass.
-    let unproven_m0 = native
-        && loaded.meta.initialized
-        && match &inventory {
-            None => true,
-            Some(inventory) => {
-                (read_withheld && inventory.holds_memory())
-                    || frozen_as_of
-                        .zip(available_read)
-                        .is_some_and(|(frozen, read)| {
-                            read.history() != inventory.history || read.known_as_of() < frozen
-                        })
-            }
-        };
+    // An m0 with no readable inventory rebuilds at this pass on every profile, so the HARD
+    // records the project the move check reads. A Pi or OpenCode m0 is held only on proof, so one
+    // that holds kernel memory under a withheld read rebuilds too.
+    let unproven_m0 = loaded.meta.initialized
+        && inventory
+            .as_ref()
+            .is_none_or(|inventory| native && read_withheld && inventory.holds_memory());
     let epoch_due = external_revision_changed || project_memory_epoch_hard_due;
-    // Every Pi or OpenCode pass whose read is newer than m0's freeze checks the inventory, so a
-    // fact m0 holds that a later block leaves out still takes its HARD when it is withdrawn.
+    // Every Pi or OpenCode pass checks the inventory against its own read, so a fact m0 holds that
+    // a later block leaves out still takes its HARD when the read no longer shows it.
     let inventory_check_due = native
         && inventory
             .as_ref()
             .is_some_and(|inventory| !inventory.oversized)
-        && frozen_as_of
-            .zip(available_read)
-            .is_some_and(|(frozen, read)| read.known_as_of() > frozen);
+        && matches!(
+            loaded.meta.project_memory,
+            Some(ProjectMemoryComposition::Canonical { .. })
+        )
+        && matches!(
+            ctx.injected_memory(),
+            Some(CanonicalMemoryRead::Available(_))
+        );
     let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
         memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
     } else {
@@ -3231,7 +3205,11 @@ fn apply_additive_only(
     // m1 refresh.
     let m1_revision = m1_signal.in_session_revision(frozen_memory_revision);
 
-    let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
@@ -4237,7 +4215,11 @@ fn apply_once(
         Some(&mut m1_revision_read_timings),
         ctx,
     )?;
-    let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
@@ -4461,6 +4443,8 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    let ceiling_tokens =
+        context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
     if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
         let excluded_arcs =
             crate::selection::reasoning_ineligible_arc_ids(&tail_for_selection).len();
@@ -4494,9 +4478,7 @@ fn apply_once(
             &SelectionContext {
                 pass_class: selection_class,
                 current_total_input_tokens: usage_input_tokens,
-                ceiling_tokens: context_limit_tokens
-                    * ctx.execute_threshold_percentage.clamp(1.0, 100.0)
-                    / 100.0,
+                ceiling_tokens,
                 protected_cutoff_ordinal: protected_tail_cutoff_ordinal(
                     &projection,
                     &protected_block_ids,
@@ -4509,6 +4491,7 @@ fn apply_once(
                 scheduler_pressure_execute: scheduler_outcome.pressure_execute,
                 prior_input_sample: loaded.meta.last_emergency_input_sample,
                 has_prior_drop: loaded.meta.has_prior_emergency_drop,
+                prior_ceiling_tokens: loaded.meta.last_emergency_ceiling_tokens,
                 agent_drop_ids,
                 agent_drop_command_ids,
                 first_applied_agent_drop_ids,
@@ -4644,8 +4627,7 @@ fn apply_once(
         scheduler_outcome.pass,
         scheduler::PassDecision::Force85 | scheduler::PassDecision::Emergency95
     ) {
-        meta.last_emergency_input_sample = usage_input_tokens;
-        meta.has_prior_emergency_drop = true;
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
     let mut commit_expected = loaded.row_version;
     if clear_pending_rewrite_on_present {
@@ -5419,8 +5401,7 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
     if is_bust_pass && selection_class == PassClass::EmergencyForce {
-        meta.last_emergency_input_sample = usage_input_tokens;
-        meta.has_prior_emergency_drop = true;
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
 
     if tail_reclaim_enabled {
@@ -6199,15 +6180,23 @@ fn apply_ingress_identities(
     }
 }
 
+/// The usage a pass counts with: the one it brings, else the session's saved one. A saved limit is
+/// that of the model and the configuration of its time, so the pass's own geometry replaces it.
 pub(crate) fn effective_usage(
     request: Option<&ModuleUsage>,
     persisted: Option<&ModuleUsage>,
+    geometry: Option<&TransformGeometry>,
 ) -> ModuleUsage {
-    request
-        .filter(|usage| usage.is_non_zero())
-        .or(persisted)
-        .cloned()
-        .unwrap_or_default()
+    if let Some(usage) = request.filter(|usage| usage.is_non_zero()) {
+        return usage.clone();
+    }
+    let mut usage = persisted.cloned().unwrap_or_default();
+    if let Some(geometry) = geometry
+        .filter(|geometry| geometry.usable_soft >= crate::scheduler::MIN_PLAUSIBLE_CONTEXT_LIMIT)
+    {
+        usage.context_limit_tokens = geometry.usable_soft;
+    }
+    usage
 }
 
 pub(crate) fn effective_context_limit_tokens(
@@ -6415,6 +6404,23 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
     !matches!(pass, scheduler::PassDecision::Defer) || hard_advisory
+}
+
+/// Saves what an emergency pass counted with, for the repeat guard of the emergency selection. Behind
+/// the same count the lowest ceiling stays, or two limits in turn would open the selection each time.
+/// The ceiling is saved as a whole number: a long fraction can read back one step higher, and the same
+/// limit would then open the selection at every pass.
+fn record_emergency_sample(meta: &mut ModuleMeta, input_tokens: f64, ceiling_tokens: f64) {
+    let ceiling_tokens = ceiling_tokens.floor();
+    let same_sample =
+        meta.has_prior_emergency_drop && meta.last_emergency_input_sample == input_tokens;
+    let lowest = meta
+        .last_emergency_ceiling_tokens
+        .filter(|_| same_sample)
+        .map_or(ceiling_tokens, |prior| prior.min(ceiling_tokens));
+    meta.last_emergency_input_sample = input_tokens;
+    meta.last_emergency_ceiling_tokens = Some(lowest);
+    meta.has_prior_emergency_drop = true;
 }
 
 fn selection_pass_class(pass: scheduler::PassDecision) -> PassClass {
@@ -14303,14 +14309,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// A kernel that still serves every fact of any m0 inventory.
-    pub(crate) fn inventory_served(
-        _inventory: &MemoryInventory,
-        _reads: InventoryReads,
-    ) -> InventoryCheck {
-        InventoryCheck::Served
-    }
-
     /// The project digest of the producer context [`pctx`] builds.
     pub(crate) const PROJECT_DIGEST: &str = "test-project-digest";
 
@@ -14336,7 +14334,6 @@ pub(crate) mod tests {
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
             memory_project: PROJECT_DIGEST,
-            memory_inventory_served: &inventory_served,
             smart_drops: false,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
@@ -14369,14 +14366,10 @@ pub(crate) mod tests {
                 content: content.to_string(),
             })
             .collect();
-        // The read renders each row as a fact served at source revision 1.
-        let inventory = MemoryInventory {
-            facts: rows.iter().map(|row| (row.object_id.clone(), 1)).collect(),
-            ..MemoryInventory::default()
-        };
+        // The read hands the trim these rows alone, and its block renders each of them.
         Some(CanonicalMemoryRead::Available(
             crate::canonical_memory::CanonicalMemorySnapshot::new(known_as_of, false, rows)
-                .with_inventory(inventory),
+                .showing_its_rows(),
         ))
     }
 
@@ -16898,8 +16891,8 @@ pub(crate) mod tests {
             assert_eq!(parsed.usage, pressure, "{cache:?}");
             for fallback in [None, Some(&persisted)] {
                 assert_eq!(
-                    effective_usage(parsed.usage.as_ref(), fallback),
-                    effective_usage(without.usage.as_ref(), fallback),
+                    effective_usage(parsed.usage.as_ref(), fallback, None),
+                    effective_usage(without.usage.as_ref(), fallback, None),
                     "{cache:?}"
                 );
             }
@@ -17649,6 +17642,70 @@ pub(crate) mod tests {
         );
     }
 
+    /// A start of OpenCode behind a changed limit brings the new geometry and no usage, and a request
+    /// that the provider refuses brings none either, so no answer would ever replace the saved limit.
+    #[test]
+    fn a_saved_usage_is_counted_against_the_limit_that_the_pass_brings() {
+        let of = |tokens, limit| ModuleUsage {
+            current_total_input_tokens: tokens,
+            context_limit_tokens: limit,
+            ..ModuleUsage::default()
+        };
+        let soft = |usable_soft| TransformGeometry {
+            usable_soft,
+            usable_hard: usable_soft,
+            derivation: String::new(),
+        };
+        let saved = of(31_000, 128_000);
+        for (request, geometry, counted) in [
+            (None, Some(soft(24_000)), (31_000, 24_000.0)),
+            (Some(of(0, 0)), Some(soft(24_000)), (31_000, 24_000.0)),
+            (None, Some(soft(500_000)), (31_000, 500_000.0)),
+            (None, None, (31_000, 128_000.0)),
+            (None, Some(soft(12)), (31_000, 128_000.0)),
+            (
+                Some(of(9_000, 32_000)),
+                Some(soft(24_000)),
+                (9_000, 32_000.0),
+            ),
+        ] {
+            let usage = effective_usage(request.as_ref(), Some(&saved), geometry.as_ref());
+            assert_eq!(
+                (
+                    usage.current_total_input_tokens,
+                    effective_context_limit_tokens(&usage, geometry.as_ref())
+                ),
+                counted,
+                "{request:?} {geometry:?}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let mut answered = req("limit", "cfg0", vec![item("a", 1, "x")]);
+        answered.usage = Some(saved);
+        run(&s, &answered, &spine());
+        let mut restarted = req("limit", "cfg0", vec![item("a", 1, "x")]);
+        restarted.geometry = Some(TransformGeometry {
+            usable_hard: 40_000,
+            ..soft(24_000)
+        });
+        let pass =
+            transform_with_projection(&s, &restarted, &pctx("git:proj", "/nonexistent-docs", 0))
+                .unwrap();
+        assert_eq!(pass.pass_observation.usage_soft_limit_tokens, Some(24_000));
+        assert_eq!(
+            pass.scheduler_pass,
+            scheduler::PassDecision::Force85,
+            "31,000 tokens are past a limit of 24,000"
+        );
+        assert_eq!(
+            s.load("limit").unwrap().meta.last_usage,
+            Some(of(31_000, 128_000)),
+            "the saved usage stays as the answer reported it"
+        );
+    }
+
     #[test]
     fn trusted_final_wire_disarms_only_an_existing_emergency_latch() {
         let dir = tempfile::tempdir().unwrap();
@@ -18088,6 +18145,84 @@ pub(crate) mod tests {
             .collect::<Vec<_>>();
         assert_eq!(second_red, first_red);
         assert_eq!(serde_json::to_vec(&second.messages).unwrap(), first_bytes);
+    }
+
+    /// A start of OpenCode with a corrected limit brings no usage, so the count is the saved one again.
+    #[test]
+    fn a_lower_limit_opens_the_emergency_selection_once_behind_the_same_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let output = "x".repeat(900);
+        let mut messages = vec![item("head", 1, "raw")];
+        for n in 0..12 {
+            let call_id = format!("call_{n}");
+            messages.push(assistant_tool_call(
+                &format!("arc_{n}"),
+                2 * n + 2,
+                &call_id,
+            ));
+            messages.push(tool_result(
+                &format!("result_{n}"),
+                2 * n + 3,
+                &call_id,
+                &output,
+            ));
+        }
+        let mut request = with_usage(req("subagent", "cfg0", messages), 2_400, 2_800);
+        request.is_subagent = true;
+        let context = pctx("git:proj", "/nonexistent-docs", 0);
+        let mut reductions_under = |usable_soft, usable_hard| {
+            request.geometry = Some(TransformGeometry {
+                usable_soft,
+                usable_hard,
+                derivation: String::new(),
+            });
+            transform(&s, &request, &context).unwrap();
+            request.usage = None;
+            let loaded = s.load("subagent").unwrap();
+            // Without a watermark the age selector takes no arc, so the emergency selection acts alone.
+            let mut meta = loaded.meta.clone();
+            meta.last_execute_ordinal = 0;
+            s.commit("subagent", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            loaded
+                .core
+                .frozen_units
+                .iter()
+                .filter(|unit| unit.key.starts_with("red:"))
+                .count()
+        };
+
+        assert_eq!(
+            reductions_under(2_800, 3_200),
+            0,
+            "1,854 tokens are under the least that a selection reclaims"
+        );
+        let dropped = reductions_under(1_600, 1_600);
+        assert!(dropped > 0, "the lower limit asks for 2,088 tokens");
+        for (soft, hard) in [(1_600, 1_600), (2_800, 3_200), (1_600, 1_600)] {
+            assert_eq!(
+                reductions_under(soft, hard),
+                dropped,
+                "a limit of {soft} is handled"
+            );
+        }
+    }
+
+    /// The ceiling is stored as text, and a long fraction can come back from it one step higher.
+    #[test]
+    fn a_saved_emergency_ceiling_reads_back_no_higher_than_it_was() {
+        for n in 1..20_000_u32 {
+            let ceiling = 1_024.0 + f64::from(n) / 7.0;
+            let mut meta = ModuleMeta::default();
+            record_emergency_sample(&mut meta, 2_400.0, ceiling);
+            let stored = serde_json::to_string(&meta.last_emergency_ceiling_tokens).unwrap();
+            let read: Option<f64> = serde_json::from_str(&stored).unwrap();
+            assert!(
+                read.unwrap() <= ceiling,
+                "{ceiling} was read back as {read:?}"
+            );
+        }
     }
 
     #[test]
@@ -29768,6 +29903,7 @@ pub(crate) mod tests {
                 scheduler_pressure_execute: true,
                 prior_input_sample: 0.0,
                 has_prior_drop: false,
+                prior_ceiling_tokens: None,
                 agent_drop_ids: Vec::new(),
                 agent_drop_command_ids: HashMap::new(),
                 first_applied_agent_drop_ids: HashSet::new(),

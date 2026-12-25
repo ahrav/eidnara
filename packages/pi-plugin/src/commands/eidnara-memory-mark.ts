@@ -5,11 +5,7 @@ import {
     type KernelClientResolver,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import {
-    MEMORY_LIST_TITLE,
-    parseMemoryListArgs,
-    renderMemoryList,
-} from "@eidnara/opencode/shared/memory-list";
+import { parseMemoryListArgs, renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
@@ -109,7 +105,7 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(
                     host,
                     ctx,
-                    { title, text: `## ${MEMORY_LIST_TITLE}\n\n${list}`, level: "info" },
+                    { title, text: `## ${list.title}\n\n${list.text}`, level: "info" },
                     "listed stored memories",
                     { sessionId },
                 );

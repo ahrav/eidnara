@@ -7,7 +7,12 @@ import { join } from "node:path";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
 import { isCompactionEnabled } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
-import { type ConfigAdmission, normalizeSummarizerChain } from "./fold-authority";
+import {
+    type ConfigAdmission,
+    findTierFile,
+    normalizeSummarizerChain,
+    unresolvedConfigurationWarning,
+} from "./fold-authority";
 import {
     loadPluginConfig,
     loadPluginConfigDetailed,
@@ -852,6 +857,109 @@ describe("tier readers name the refused file and key path", () => {
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    /** A user's file with an accented comment, as an editor that is set to Latin-1 saves it. */
+    const LATIN_1 = Buffer.from(
+        '{\n  // r\u00e9glages\n  "memory": { "enabled": false },\n  "history_summarizer": { "model": "a/b" }\n}\n',
+        "latin1",
+    );
+
+    function withTierDir(check: (dir: string) => void): void {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-config-refused-"));
+        try {
+            check(dir);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
+    it("a user file that is not UTF-8 folds nothing, as in the daemon, and keeps what it turns off", () => {
+        withTierDir((dir) => {
+            const configPath = join(dir, "eidnara.jsonc");
+            const reason = `${configPath}: not valid UTF-8, so Eidnara's daemon does not read it`;
+            writeFileSync(configPath, LATIN_1);
+            const refused = loadUserTierConfigDetailed(configPath);
+            expect(refused.admission).toEqual({ status: "unresolved", reason });
+            expect(isCompactionEnabled(refused.config)).toBe(false);
+            expect(refused.config.memory.enabled).toBe(false);
+
+            writeFileSync(configPath, LATIN_1.toString("latin1"));
+            const repaired = loadUserTierConfigDetailed(configPath);
+            expect(repaired.admission).toEqual({ status: "admitted" });
+            expect(isCompactionEnabled(repaired.config)).toBe(true);
+        });
+    });
+
+    it("names the encoding of a file that does not parse for it", () => {
+        withTierDir((dir) => {
+            const configPath = join(dir, "eidnara.jsonc");
+            writeFileSync(configPath, Buffer.from("\ufeff{}", "utf16le"));
+            expect(loadUserTierConfigDetailed(configPath).admission).toEqual({
+                status: "unresolved",
+                reason: `${configPath}: failed to load config: not valid UTF-8, so Eidnara's daemon does not read it; Invalid JSONC`,
+            });
+        });
+    });
+
+    it("a link is refused in the place of a project's file alone", () => {
+        withTierDir((dir) => {
+            const target = join(dir, "settings.jsonc");
+            const user = join(dir, "eidnara.jsonc");
+            const project = join(dir, ".eidnara", "eidnara.jsonc");
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(dir, ".eidnara"));
+            writeFileSync(target, '{ "history_summarizer": { "model": "a/b" } }');
+            fs.symlinkSync(target, user);
+            fs.symlinkSync(target, project);
+
+            expect(loadUserTierConfigDetailed(user).admission).toEqual({ status: "admitted" });
+            expect(loadProjectTierAdmission(dir)).toEqual({
+                status: "unresolved",
+                reason: `${project}: a symbolic link in the place of a project's file, so Eidnara's daemon does not read it`,
+            });
+        });
+    });
+
+    it("a tier that cannot be looked at is refused, and one that is not there is no refusal", () => {
+        withTierDir((dir) => {
+            expect(loadProjectTierAdmission(dir)).toEqual({ status: "admitted" });
+            expect(findTierFile(join(dir, "eidnara"))).toBeUndefined();
+            const missing = loadUserTierConfigDetailed(join(dir, "eidnara.jsonc"));
+            expect(missing.admission).toEqual({ status: "admitted" });
+            writeFileSync(join(dir, "eidnara.json"), "{}");
+            expect(findTierFile(join(dir, "eidnara"))).toBe(join(dir, "eidnara.json"));
+
+            // A file in the place of the directory fails each look below it, for root as well.
+            writeFileSync(join(dir, ".eidnara"), "");
+            const path = join(dir, ".eidnara", "eidnara.jsonc");
+            const refused = loadProjectTierAdmission(dir);
+            expect(refused.status === "unresolved" && refused.reason).toStartWith(
+                `${path}: failed to read config: ENOTDIR`,
+            );
+            expect(loadUserTierConfigDetailed(path).admission.status).toBe("unresolved");
+        });
+    });
+
+    it("a project's link whose target cannot be looked up is chosen and refused, as in the daemon", () => {
+        withTierDir((dir) => {
+            const base = join(dir, ".eidnara", "eidnara");
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(dir, ".eidnara"));
+            // A link that names itself fails the look for root as well.
+            fs.symlinkSync("eidnara.json", `${base}.json`);
+            for (const beside of [undefined, "gone"]) {
+                if (beside !== undefined) fs.symlinkSync(beside, `${base}.jsonc`);
+                expect(findTierFile(base)).toBe(`${base}.json`);
+                const refused = loadProjectTierAdmission(dir);
+                expect(refused.status === "unresolved" && refused.reason).toStartWith(
+                    `${base}.json: failed to read config: ELOOP`,
+                );
+            }
+            fs.rmSync(`${base}.jsonc`);
+            fs.symlinkSync("eidnara.jsonc", `${base}.jsonc`);
+            expect(findTierFile(base)).toBe(`${base}.jsonc`);
+        });
     });
 });
 
@@ -1712,6 +1820,7 @@ describe("fold-authority parity fixture", () => {
             JSON.stringify({
                 compaction: { enabled: "false" },
                 memory: { enabled: false },
+                toast_duration_ms: "slow",
                 history_summarizer: { model: "a/b" },
             }),
         );
@@ -1719,11 +1828,16 @@ describe("fold-authority parity fixture", () => {
         expect(result.admission.status).toBe("unresolved");
         expect(isCompactionEnabled(result.config)).toBe(false);
         expect(result.config.memory.enabled).toBe(false);
-        expect(
-            result.config.configWarnings?.some((warning) =>
-                warning.includes("leaves folding to the host's native compaction"),
-            ),
-        ).toBe(true);
+        // Ahead of the other warnings, of which the hosts and doctor show a few alone.
+        expect(result.config.configWarnings?.length).toBeGreaterThan(1);
+        expect(result.config.configWarnings?.[0]).toStartWith(
+            "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can go on;",
+        );
+        expect(result.config.configWarnings?.join("\n")).not.toContain("native compaction");
+        // A host shows the first 512 characters, so a long path takes none of these words away.
+        expect(unresolvedConfigurationWarning("x".repeat(600)).slice(0, 512)).toContain(
+            "by the defaults. (xxx",
+        );
     });
 
     it("skips substitution of an excluded chain value, so a FIFO target never blocks", () => {

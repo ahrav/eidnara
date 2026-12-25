@@ -4,7 +4,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
@@ -141,7 +141,8 @@ export function createIsolatedEnv(): IsolatedEnv {
     // The prefix is what `reapRecordedRustProcesses` scans for; the rest stays short because
     // the direct host binds a Unix socket under `dataDir` and the path is bounded by `SUN_LEN`.
     const unique = `opencode-e2e-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const base = join(tmpdir(), unique);
+    // The real path, as the daemon and the plugin name it where the temporary directory lies behind a link.
+    const base = join(realpathSync(tmpdir()), unique);
     const configDir = join(base, "config");
     const dataDir = join(base, "data");
     const cacheDir = join(base, "cache");

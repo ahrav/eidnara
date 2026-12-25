@@ -1,0 +1,30 @@
+{
+  "about": "How a data root is read with a link on the way to it. The host (crates/host-runtime/src/data_root.rs) and the clients (packages/opencode-plugin/src/shared/host-lifecycle/paths.ts) have to find the same directory, so the tests of both build each tree in an empty directory of mode 0700 and expect `found` for `root`. In a tree, a name that ends in a slash is a directory with its mode, and any other name is a link with its target, where @ stands for the empty directory, or an empty file where no target is given. A `found` that is `root` again, character for character, says that no link was followed.",
+  "cases": [
+    { "name": "no link", "tree": { "home/": "0700" }, "root": "home/.local/share", "found": "home/.local/share" },
+    { "name": "no link, and a spelling of its own", "tree": { "home/": "0755" }, "root": "./home//", "found": "./home//" },
+    { "name": "no link, a spelling of its own, and nothing there yet", "tree": { "home/": "0755" }, "root": "./home//.local/share/", "found": "./home//.local/share/" },
+    { "name": "a home behind a link to an absolute path", "tree": { "disk/": "0755", "disk/home/": "0755", "home": "@/disk/home" }, "root": "home/.local/share", "found": "disk/home/.local/share" },
+    { "name": "a home behind a link to a relative path", "tree": { "disk/": "0755", "disk/home/": "0755", "users/": "0755", "users/home": "../disk/./home/" }, "root": "users/home/.local/share", "found": "disk/home/.local/share" },
+    { "name": "a data root that is a link", "tree": { "disk/": "0755", "home/": "0755", "home/share": "@/disk" }, "root": "home/share/", "found": "disk" },
+    { "name": "a link to a link, and one more below them", "tree": { "a": "b", "b": "@/c", "c/": "0755", "c/d/": "0755", "c/e": "d" }, "root": "a/e/share", "found": "c/d/share" },
+    { "name": "a parent segment behind a link, from the directory that the link leads to", "tree": { "disk/": "0755", "disk/inner/": "0755", "in": "disk/inner", "out": "in/../share" }, "root": "out", "found": "disk/share" },
+    { "name": "a link to a directory that is not there yet", "tree": { "disk/": "0755", "home": "@/disk/new" }, "root": "home/.local/share", "found": "disk/new/.local/share" },
+    { "name": "a link through the parent of a directory that is not there", "tree": { "disk/": "0755", "home": "@/disk/new/../home" }, "root": "home/share", "found": "home/share" },
+    { "name": "a link to what is no directory", "tree": { "file": "", "home": "file" }, "root": "home/share", "found": "home/share" },
+    { "name": "a link through the parent of what is no directory", "tree": { "disk/": "0755", "file": "", "home": "file/../disk" }, "root": "home/share", "found": "home/share" },
+    { "name": "a link through the parent of a directory that others can write", "tree": { "disk/": "0755", "home": "open/../disk", "open/": "0777" }, "root": "home/share", "found": "home/share" },
+    { "name": "the same, to a directory that is not there yet", "tree": { "home": "open/../disk", "open/": "0777" }, "root": "home/share", "found": "home/share" },
+    { "name": "a link to a name with a replacement character of its own", "tree": { "disk\ufffd/": "0755", "home": "disk\ufffd" }, "root": "home/share", "found": "disk\ufffd/share" },
+    { "name": "a parent segment in the root as it is spelled", "tree": { "disk/": "0755", "home": "disk" }, "root": "home/../home/share", "found": "home/../home/share" },
+    { "name": "a link in a directory that others can write", "tree": { "disk/": "0755", "open/": "0777", "open/home": "../disk" }, "root": "open/home/share", "found": "open/home/share" },
+    { "name": "a link in one that others can write, with the sticky bit", "tree": { "disk/": "0755", "open/": "1777", "open/home": "../disk" }, "root": "open/home/share", "found": "open/home/share" },
+    { "name": "a link in a directory of its own below one with the sticky bit", "tree": { "disk/": "0755", "open/": "1777", "open/own/": "0755", "open/own/home": "@/disk" }, "root": "open/own/home/share", "found": "disk/share" },
+    { "name": "a second link, in a directory with the sticky bit", "tree": { "disk/": "0755", "home": "open/home", "open/": "1777", "open/home": "@/disk" }, "root": "home/share", "found": "home/share" },
+    { "name": "the same, reached by a parent segment", "tree": { "disk/": "0755", "home": "open/own/../home", "open/": "1777", "open/own/": "0755", "open/home": "@/disk" }, "root": "home/share", "found": "home/share" },
+    { "name": "a link further below a directory that others can write", "tree": { "disk/": "0755", "open/": "0777", "open/safe/": "0755", "open/safe/home": "@/disk" }, "root": "open/safe/home/share", "found": "open/safe/home/share" },
+    { "name": "a second link, in a directory that others can write", "tree": { "disk/": "0755", "home": "open/home", "open/": "0777", "open/home": "@/disk" }, "root": "home/share", "found": "home/share" },
+    { "name": "a link to a directory that others can write, which the walk then refuses", "tree": { "home": "open", "open/": "0777" }, "root": "home/share", "found": "open/share" },
+    { "name": "a link to itself", "tree": { "home": "home" }, "root": "home/share", "found": "home/share" }
+  ]
+}

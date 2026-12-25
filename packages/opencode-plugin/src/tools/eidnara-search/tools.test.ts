@@ -5,7 +5,12 @@ import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory"
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
 import type { KernelClientResolver } from "../eidnara-memory/types";
-import { MAX_RENDER_FIELD_BYTES, MAX_RENDERED_RESULT_TOKENS } from "./bounds";
+import {
+    MAX_QUERY_BYTES,
+    MAX_QUERY_TOKENS,
+    MAX_RENDER_FIELD_BYTES,
+    MAX_RENDERED_RESULT_TOKENS,
+} from "./bounds";
 import {
     createEidnaraSearchTools,
     EIDNARA_SEARCH_LIGHT_DESCRIPTION,
@@ -111,7 +116,7 @@ describe("createEidnaraSearchTools", () => {
         expect(routedRoots).toEqual([pinnedRoot]);
     });
 
-    it("rejects an over-cap query with the native string error before any work", async () => {
+    it("rejects an over-byte-cap query with the native string error before any work", async () => {
         const harness = kernelHarness();
         const resolveCalls: string[] = [];
         const tools = createEidnaraSearchTools({
@@ -126,15 +131,44 @@ describe("createEidnaraSearchTools", () => {
             toolContext(),
         );
         expect(byteResult).toStartWith("Error: query is too large:");
-
-        const atomResult = await tools.eidnara_search.execute(
-            { query: Array.from({ length: 65 }, (_, index) => `a${index}`).join(" ") },
-            toolContext(),
-        );
-        expect(atomResult).toStartWith("Error: query is too complex:");
-
         expect(harness.transport.calls).toHaveLength(0);
         expect(resolveCalls).toHaveLength(0);
+    });
+
+    it("uses the first 16 distinct words across snapshot pages and the final order", async () => {
+        const harness = kernelHarness();
+        harness.kernel.readRowCap = 1;
+        seed(harness.kernel, OBJECT_B, "東京 tailword");
+        seed(harness.kernel, OBJECT_A, "東京");
+        const omittedOnly = `mem_${"c".repeat(32)}`;
+        seed(harness.kernel, omittedOnly, "lateonly");
+        const filler = Array.from({ length: 14 }, (_, index) => `term${index}`);
+        const query = ["CAFÉ", "x", ...filler, "café", "東京", "東京", "tailword", "lateonly"].join(
+            " ",
+        );
+        const result = await executeEidnaraSearch(harness.deps, { query, limit: 2 }, toolContext());
+        if (result.status !== "complete") throw new Error(result.text);
+        expect(result.prePack.map((entry) => [entry.objectId, entry.score])).toEqual([
+            [OBJECT_A, 1 / 16],
+            [OBJECT_B, 1 / 16],
+        ]);
+        expect(result.text).toContain(
+            "searched 16 of 18 words; ask again with fewer words for the rest",
+        );
+        expect(result.text).not.toContain(omittedOnly);
+        expect(result.text).not.toContain("older memories were not searched");
+        expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.read", "kernel.read"]);
+    });
+
+    it("does not report omitted words when a long query repeats the same search term", async () => {
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "Retry memory.");
+        const tools = createEidnaraSearchTools(harness.deps);
+        const query = "retry ".repeat(17).trim();
+        const text = await tools.eidnara_search.execute({ query }, toolContext());
+        expect(text).toContain(`id=${OBJECT_A}`);
+        expect(text).not.toContain("ask again with fewer words");
+        expect(harness.transport.methods()).toEqual(["kernel.read"]);
     });
 
     it("clamps an over-cap limit to the route's 32 results instead of rejecting", async () => {
@@ -356,6 +390,34 @@ describe("createEidnaraSearchTools", () => {
         expect(execution.status).toBe("invalid");
         expect(execution.text).toStartWith("Error: query is too complex:");
         expect(harness.transport.calls).toHaveLength(0);
+    });
+
+    it("rejects oversized prefixed ID lists before project lookup or calls", async () => {
+        const harness = kernelHarness();
+        const directories: string[] = [];
+        const deps = {
+            ...harness.deps,
+            resolveProjectPath: (directory: string) => {
+                directories.push(directory);
+                return "git:repo-project";
+            },
+        };
+        const query = Array.from({ length: 17 }, () => `id:${OBJECT_A}`).join(" ");
+        expect(Buffer.byteLength(query, "utf8")).toBeLessThan(MAX_QUERY_BYTES);
+        expect(estimateTokens(query)).toBeLessThan(MAX_QUERY_TOKENS);
+        expect(await executeEidnaraSearch(deps, { query }, toolContext())).toEqual({
+            status: "invalid",
+            text: "Error: query is too complex: 34 search terms exceeds the 16-term maximum",
+        });
+        expect(directories).toHaveLength(0);
+        expect(harness.transport.calls).toHaveLength(0);
+
+        const short = `id:"${OBJECT_A}"`;
+        await executeEidnaraSearch(deps, { query: short }, toolContext());
+        expect(harness.transport.calls[0]).toMatchObject({
+            method: "retrieval.query",
+            body: { query: short },
+        });
     });
 
     it("honors the requested limit for a multi-id query", async () => {

@@ -10,10 +10,14 @@
 
 mod support;
 
+#[path = "portable_gateway/captured.rs"]
+mod captured;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/draws.rs"]
+mod draws;
 #[path = "portable_gateway/find.rs"]
 mod find;
 #[path = "portable_gateway/held.rs"]
@@ -28,6 +32,10 @@ mod memory_off;
 mod planted;
 #[path = "portable_gateway/process.rs"]
 mod process;
+#[path = "portable_gateway/questions.rs"]
+mod questions;
+#[path = "portable_gateway/race.rs"]
+mod race;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]
@@ -102,18 +110,15 @@ struct Daemon {
 impl Daemon {
     /// A fixture daemon whose user configuration tier is an empty directory of the test's own.
     async fn start() -> Self {
-        let state = tempfile::tempdir().expect("state root");
+        Self::start_over(tempfile::tempdir().expect("state root")).await
+    }
+
+    /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.
+    async fn start_over(state: tempfile::TempDir) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
-        let fixture = Launch::at(state.path().to_path_buf())
-            .config_home(&scratch.path().join("config-home"))
-            .start();
-        let client = fixture.client().await;
-        let route = fixture
-            .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
-            .await;
-        wait_for_store(&client, route, "readiness").await;
+        let (fixture, client) = open_stores(state.path(), scratch.path()).await;
         Self {
             fixture,
             client,
@@ -135,14 +140,7 @@ impl Daemon {
 
     /// A route opened at `root` with `harness`, as a plugin opens one with `opencode`.
     async fn route(&self, root: &Path, harness: &str, session: &str) -> ClientRoute {
-        let target = RouteTarget {
-            module_id: "context".to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        self.client
-            .open_route(target, route_identity(root, harness, session))
-            .await
-            .expect("route opens")
+        route_on(&self.client, root, harness, session).await
     }
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
@@ -224,11 +222,7 @@ impl Daemon {
         key: &str,
         operations: Vec<Value>,
     ) -> Value {
-        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, session, key, operations, vec![]);
-        request["intent"]["actor"] = json!("agent:opencode");
-        request["intent"]["request_digest"] = json!(digest);
-        request_json(&self.client, route, request).await
+        commit_answer(&self.client, route, root, session, key, operations).await
     }
 
     /// The object id and scope id of each row a read through `route` at `root` serves.
@@ -335,6 +329,48 @@ impl Daemon {
         }
         answer
     }
+}
+
+/// A fixture daemon on the state under `state`, whose user configuration tier is `scratch/config-home`, once its
+/// stores are open, and a client on it.
+async fn open_stores(state: &Path, scratch: &Path) -> (FixtureProcess, Client) {
+    let fixture = Launch::at(state.to_path_buf())
+        .config_home(&scratch.join("config-home"))
+        .start();
+    let client = fixture.client().await;
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+        .await;
+    wait_for_store(&client, route, "readiness").await;
+    (fixture, client)
+}
+
+/// [`Daemon::route`] on `client`.
+async fn route_on(client: &Client, root: &Path, harness: &str, session: &str) -> ClientRoute {
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    client
+        .open_route(target, route_identity(root, harness, session))
+        .await
+        .expect("route opens")
+}
+
+/// [`Daemon::commit_answer`] on `client`.
+async fn commit_answer(
+    client: &Client,
+    route: ClientRoute,
+    root: &Path,
+    session: &str,
+    key: &str,
+    operations: Vec<Value>,
+) -> Value {
+    let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+    let mut request = commit_request(root, session, key, operations, vec![]);
+    request["intent"]["actor"] = json!("agent:opencode");
+    request["intent"]["request_digest"] = json!(digest);
+    request_json(client, route, request).await
 }
 
 /// Fields in `extra` override matching fields in the spec.
@@ -741,7 +777,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         [
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends; the host's native compaction owns folding"
+                "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends; no session newly takes Eidnara's folding"
             ),
         ]
     })

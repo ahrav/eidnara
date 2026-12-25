@@ -307,6 +307,8 @@ struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
     first_pass_settled: bool,
+    /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
+    scope_lists: Arc<kernel::ScopeListSlot>,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -381,6 +383,7 @@ impl RouteBindings {
                     seq,
                     binding,
                     first_pass_settled: false,
+                    scope_lists: Arc::default(),
                 },
             )
             .map(|previous| previous.binding)
@@ -2620,6 +2623,9 @@ pub const STORAGE_CONNECTIONS: u64 = 2;
 /// Search projection connections open at once at the peak: the selected family's while a rebuild's staged replacement is built and verified beside it (`crates/daemon/src/search_lifecycle_owner.rs`). Each retains its own page cache and schema snapshot, so the declaration counts both.
 pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 
+/// Slots of the lists of scopes the kernel reads work by, one for each route: the host's limit on routes, which `eidnara-host` leaves at its default.
+const SCOPE_LIST_SLOTS: u64 = 1_024;
+
 /// The component declares every resident byte it retains through [`ResourceDeclaration::retained_resident_bytes`].
 ///
 /// `max_resident_bytes` bounds process retention only when `retained_resident_bytes` is truthful.
@@ -2636,6 +2642,7 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
+/// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
 /// A ready transform snapshot holds the CK input and scalar fields, never native messages or a delta fallback, so the snapshot and lease budgets bound what `TransformRequest::snapshot_retained_bytes` charges.
@@ -2662,6 +2669,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::ingest::PAGE_DECODE_BYTES_MAX
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
     + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
+    + SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED_BYTES_BOUND
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
@@ -6643,6 +6651,10 @@ impl HandlerCore {
         loaded: &memory_store::LoadedState,
         reason: &str,
     ) {
+        // With no row a delete removed it, or the pass committed none, and a commit here would make one.
+        if loaded.row_version.is_none() {
+            return;
+        }
         let reason = history_summarizer::bounded_detail(reason);
         let stored = memory_store::redacted_prefix_within_serialized_bytes(
             &reason,
@@ -6882,7 +6894,8 @@ impl HandlerCore {
                         ),
                     )
                     | history_summarizer::HistorySummarizerDriveError::State(
-                        history_summarizer::HistorySummarizerStateError::Store(
+                        history_summarizer::HistorySummarizerStateError::SessionRowMissing
+                        | history_summarizer::HistorySummarizerStateError::Store(
                             MemoryStoreError::CasConflict { .. },
                         ),
                     ) => RetryableWrapupReason::SnapshotStale,
@@ -7435,11 +7448,12 @@ impl HandlerCore {
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session:
-    /// - `{ok: true, deleted_rows}` once both steps completed. A repeat answers `ok` again.
+    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
+    /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched, and a retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched, and a retry meets the same fault until the Kernel is repaired.
-    /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2.
-    /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed. A retry converges.
+    /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
+    /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken while the gate keeps its id.
     async fn handle_session_delete_value(
@@ -7532,6 +7546,13 @@ impl HandlerCore {
                 .expect("recomp sessions mutex")
                 .remove(&session_id);
             core.purge_session_state(&session_id, "session_delete");
+            // The write-ahead log holds the session's text until this checkpoint, so `ok` waits for it. It stands last: one that another connection holds off skips none of the work above.
+            store
+                .truncate_write_ahead_log()
+                .map_err(|error| PreparedOutcome::Error {
+                    code: "store_write_failed".to_string(),
+                    message: error.to_string(),
+                })?;
             Ok(deleted)
         })
         .await;
@@ -10209,12 +10230,6 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
-        let (kernel, project) = (&self.kernel, &binding.kernel_project);
-        let memory_inventory_served =
-            |inventory: &canonical_memory::MemoryInventory,
-             reads: canonical_memory::InventoryReads| {
-                canonical_memory::inventory_served(kernel, project, inventory, reads)
-            };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             project_path,
@@ -10243,7 +10258,6 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
-            memory_inventory_served: &memory_inventory_served,
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -14269,7 +14283,6 @@ impl CompositeComponent for Handler {
         {
             // The gate closes admission and the tracker together, preventing admitted spawns from escaping tracker observation.
             // The gate prevents a spawn that passed admission from landing after tracker observation stops.
-            // `TaskTracker::wait` observes only tasks spawned before `close`.
             let _gate = self.spawn_gate.lock().expect("module spawn gate mutex");
             self.cancel.cancel();
             self.tasks.close();
@@ -14280,7 +14293,9 @@ impl CompositeComponent for Handler {
         if let Some(owner) = &owner {
             owner.admission().close();
         }
+        // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
+        kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
         let mut unresolved = None;
         let owner = self.lifecycle_owner().or(owner);
@@ -19199,7 +19214,8 @@ fn scheduler_usage_numbers(
     parsed: &TransformRequest,
     persisted: Option<&memory_store::ModuleUsage>,
 ) -> (f64, f64, f64) {
-    let usage = transform::effective_usage(parsed.usage.as_ref(), persisted);
+    let usage =
+        transform::effective_usage(parsed.usage.as_ref(), persisted, parsed.geometry.as_ref());
     usage_numbers(Some(&usage), parsed.geometry.as_ref())
 }
 
@@ -19216,7 +19232,7 @@ fn scheduler_execute_threshold(parsed: &TransformRequest, bound: &DaemonConfig) 
     )
 }
 
-/// Records a pass that reached the proactive percentage while no run could start, with `reason`; the caller writes it only while none is pending, and the next pressure-path fire moves it into its timeline entry. Returns whether it wrote. A lost CAS race drops the write, as `record_no_fire` does.
+/// Records a pass that reached the proactive percentage while no run could start, with `reason`; the caller writes it only while none is pending, and the next pressure-path fire moves it into its timeline entry. Returns whether it wrote. A lost CAS race and an absent row drop the write, as `record_no_fire` does.
 fn record_blocked_eligibility(
     store: &MemoryStore,
     parsed: &TransformRequest,
@@ -19232,6 +19248,9 @@ fn record_blocked_eligibility(
             boundary::PrepareLead::configured(),
         )
     {
+        return false;
+    }
+    if loaded.row_version.is_none() {
         return false;
     }
     let mut meta = loaded.meta.clone();
@@ -19288,15 +19307,19 @@ fn firing_trigger(
     }
 }
 
+/// Records a failed producer connect on the session's row. Each attempt refuses where no row stands, as `persist_history_summarizer_state` does. The first attempt's conflict is tried again from a new load; the second's is returned.
 fn record_history_summarizer_connect_failure(
     store: &MemoryStore,
     session_id: &str,
     failure_backoff_at_ms: i64,
     detail: &str,
     before_commit: &ConnectFailureCommitHook,
-) -> Result<(), MemoryStoreError> {
+) -> Result<(), history_summarizer::HistorySummarizerStateError> {
     for attempt in 0..2 {
         let loaded = store.load(session_id)?;
+        if loaded.row_version.is_none() {
+            return Err(history_summarizer::HistorySummarizerStateError::SessionRowMissing);
+        }
         let mut meta = loaded.meta.clone();
         if meta.history_summarizer.state == HistorySummarizerPhase::Idle {
             meta.history_summarizer.last_failure = Some(history_summarizer::bounded_detail(detail));
@@ -19321,7 +19344,7 @@ fn record_history_summarizer_connect_failure(
         match store.commit(session_id, loaded.row_version, &loaded.core, &meta) {
             Ok(_) => return Ok(()),
             Err(MemoryStoreError::CasConflict { .. }) if attempt == 0 => continue,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         }
     }
     unreachable!("the connect-failure CAS loop returns from both attempts")
@@ -19374,6 +19397,44 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
         .to_str()
         .ok_or("data directory is not valid UTF-8")?;
     Ok(dev_descriptor_at(data_dir))
+}
+
+/// Makes `<data_dir>/eidnara/sqlite-tmp` and names it to SQLite as this process's directory for temporary files.
+///
+/// SQLite writes a statement journal past 64 KiB, and a sort past the page cache, to such a file. With no directory
+/// named it takes `SQLITE_TMPDIR`, `TMPDIR` or `/var/tmp`, so pages of a store would leave the data root. A process
+/// that serves the stores calls this before its first store connection opens, because SQLite asks that the setting
+/// change only while no other thread uses SQLite. A directory that becomes unusable later is passed over for those
+/// places with no error.
+///
+/// # Errors
+///
+/// Returns a message when `data_dir` is relative, not UTF-8 or, with its links followed, too long for a data root, when
+/// the directory cannot be made, is another user's, can be written by others or lies behind an unsafe ancestor or a link
+/// that [`host_runtime::data_dir_path`] does not follow, or when SQLite does not take it. The message of a directory not
+/// secured names the refused entry and the reason. One of this user's that others can only read is closed to them.
+pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), String> {
+    let path = host_runtime::managed_dir_path(Some(data_dir))
+        .map_err(|_| "managed directory path failed")?
+        .join("sqlite-tmp");
+    host_runtime::secure_runtime_dir(&path)
+        .map_err(|error| format!("SQLite temporary directory could not be secured: {error}"))?;
+    Ok(set_sqlite_temporary_directory(&path)?)
+}
+
+fn set_sqlite_temporary_directory(path: &Path) -> Result<(), &'static str> {
+    const REFUSED: &str = "SQLite refused its temporary directory";
+    let name = path.to_str().ok_or("data directory is not valid UTF-8")?;
+    // SQLite passes over a directory it cannot search, and its pragma does not check that.
+    rustix::fs::access(path, rustix::fs::Access::EXEC_OK).map_err(|_| REFUSED)?;
+    let named = rusqlite::Connection::open_in_memory().and_then(|connection| {
+        connection.pragma_update(None, "temp_store_directory", name)?;
+        connection.pragma_query_value(None, "temp_store_directory", |row| row.get::<_, String>(0))
+    });
+    if named.as_deref() != Ok(name) {
+        return Err(REFUSED);
+    }
+    Ok(())
 }
 
 pub const STORE_FILE_NAME: &str = "memory.sqlite";
@@ -20289,7 +20350,11 @@ mod tests {
             (&base, None),
         ] {
             let request = parsed(request.clone());
-            let scheduler_usage = transform::effective_usage(request.usage.as_ref(), persisted);
+            let scheduler_usage = transform::effective_usage(
+                request.usage.as_ref(),
+                persisted,
+                request.geometry.as_ref(),
+            );
             let limit = transform::effective_context_limit_tokens(
                 &scheduler_usage,
                 request.geometry.as_ref(),
@@ -21544,6 +21609,54 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "unavailable");
     }
 
+    /// A request that a stop cancels drops its wait for a blocking store job, and the job runs on. The job here starts
+    /// behind the cancel, from a task the shutdown joins. A shutdown that waits for the handler's own tasks alone, or
+    /// for the store jobs ahead of them, returns while that job still holds its store.
+    #[tokio::test]
+    async fn shutdown_returns_only_once_a_blocking_store_job_has_ended() {
+        let handler = Handler::new();
+        let (entered, running) = tokio::sync::oneshot::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let cancel = handler.cancel.clone();
+        handler
+            .spawn_tracked_task(async move {
+                cancel.cancelled().await;
+                let job = kernel_routes::blocking(move || {
+                    let _ = entered.send(());
+                    let _ = held.recv();
+                });
+                let _ = tokio::time::timeout(Duration::ZERO, job).await;
+            })
+            .expect("the task is admitted");
+
+        let mut shutdown = std::pin::pin!(<Handler as CompositeComponent>::shutdown(&handler));
+        let own_tasks_ended = async {
+            running.await.expect("the job runs");
+            handler.tasks.wait().await;
+        };
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => panic!("the shutdown returned while the blocking job still ran"),
+            () = own_tasks_ended => {}
+        }
+        tokio::time::pause();
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_secs(60)).await;
+            let polled =
+                std::future::poll_fn(|cx| std::task::Poll::Ready(shutdown.as_mut().poll(cx)));
+            assert!(
+                polled.await.is_pending(),
+                "the shutdown returned while the blocking job still ran"
+            );
+        }
+        tokio::time::resume();
+        release.send(()).expect("the job still waits");
+        tokio::time::timeout(Duration::from_secs(20), shutdown)
+            .await
+            .expect("the shutdown returns once the job has ended")
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn shutdown_cancels_and_joins_tracked_history_summarizer_worker() {
         let handler = Handler::new();
@@ -21651,8 +21764,9 @@ mod tests {
         handler: &Handler,
         state: &BlockingLifecycleState,
     ) {
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
         tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_secs(20),
             <Handler as CompositeComponent>::shutdown(handler),
         )
         .await
@@ -21780,6 +21894,28 @@ mod tests {
             by_name["eidnara_search"].execution_mode,
             prompt_surface::ExecutionMode::Pure
         );
+    }
+
+    /// The close of a route frees its slot of scope lists, also while a copy of its binding lives on, as the review switch keeps one; and the slots the daemon declares are as many as the routes the host allows.
+    #[test]
+    fn a_closed_routes_slot_is_freed_and_each_route_has_a_declared_one() {
+        let limits = host_runtime::HostLimits::default();
+        assert_eq!(SCOPE_LIST_SLOTS, limits.max_routes as u64);
+        let (_, declared) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .unwrap();
+        let (declared, _) = declared.split_once(';').unwrap();
+        assert!(declared.contains("+ SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED"));
+        let mut bindings = RouteBindings::default();
+        let route = RouteHandle {
+            channel: 7,
+            epoch: 1,
+        };
+        bindings.insert(route, binding("/project", "session"));
+        let slot = Arc::downgrade(&bindings.by_route[&route].scope_lists);
+        assert!(slot.upgrade().is_some());
+        let copy = bindings.remove(&route);
+        assert!(copy.is_some() && slot.upgrade().is_none());
     }
 
     fn binding(root: &str, session: &str) -> SessionBinding {
@@ -26676,32 +26812,43 @@ mod tests {
         assert_eq!(issued, [reading, reading, changes, changes, extraction]);
         assert_eq!(delivered(), ["User stated: we deploy on Thursdays now"]);
 
-        // A later message of two blocks replaces nothing, so its change
-        // leaves the earlier message's replacement in place.
-        let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
-            {"id":"u8","role":"user","text":"we deploy on Tuesdays again"},
-            {"id":"u9","role":"user","text":"Does the note below hold?\n\nwe deploy on Sundays now"}
-        ]});
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
-            "accepted"
-        );
-        let issued = drain_capture(&handler, &|system, prompt| {
-            if system == reading {
-                Ok(json!({"statements":[]}).to_string())
-            } else if system == changes {
-                let words = prompt["message"].as_str().unwrap().lines().last();
-                Ok(json!({"changes":[
-                    {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
-                ]})
-                .to_string())
-            } else {
-                Ok(nothing(prompt))
-            }
-        })
-        .await;
-        assert_eq!(issued, [reading, reading, changes, changes, extraction]);
-        assert_eq!(delivered(), ["User stated: we deploy on Tuesdays again"]);
+        // A list item of a later message of two blocks replaces nothing, so
+        // its change leaves the earlier message's replacement in place. In a
+        // paragraph of its own the same line is the latest word.
+        for (ids, mark, day) in [
+            (["u8", "u9"], "- ", "Tuesdays"),
+            (["u10", "u11"], "", "Sundays"),
+        ] {
+            let later = format!("Does the note below hold?\n\n{mark}we deploy on Sundays now");
+            let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+                {"id":ids[0],"role":"user","text":"we deploy on Tuesdays now"},
+                {"id":ids[1],"role":"user","text":later}
+            ]});
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
+                "accepted"
+            );
+            let issued = drain_capture(&handler, &|system, prompt| {
+                if system == reading {
+                    Ok(json!({"statements":[]}).to_string())
+                } else if system == changes {
+                    let words = prompt["message"].as_str().unwrap().lines().last();
+                    let words = words.map(|line| line.trim_start_matches("- "));
+                    Ok(json!({"changes":[
+                        {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
+                    ]})
+                    .to_string())
+                } else {
+                    Ok(nothing(prompt))
+                }
+            })
+            .await;
+            assert_eq!(issued, [reading, reading, changes, changes, extraction]);
+            assert_eq!(
+                delivered(),
+                [format!("User stated: we deploy on {day} now")]
+            );
+        }
 
         // The extractor quotes the same sentence as a request while the
         // change reading names it as a sure replacement. The two freeze as
@@ -27464,6 +27611,139 @@ mod tests {
         }
         assert_eq!(jobs(&capture(8, "another", "staging").await), Some(1));
         assert_eq!(pending(), 1);
+    }
+
+    /// A deletion whose checkpoint a foreign reader holds off is not answered `ok`: the session's rows are gone
+    /// and the gate refuses its captures, while the log still holds its text. The next deletion, with the
+    /// reader gone, deletes nothing twice and leaves none of the text in the store's three files. Ahead of both
+    /// stands the passing sibling: the deletion of another session, which nothing holds off, is answered `ok`
+    /// for the rows it removed with none of their text in the three files. It fails a checkpoint that runs ahead
+    /// of the store's delete, which the held-off deletion and its repeat let pass.
+    #[tokio::test]
+    async fn a_deletion_whose_checkpoint_a_reader_holds_off_is_not_ok_until_the_next_one() {
+        const MARKER: &str = "zebra-quartz-7731";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        handler.bind_route(
+            test_route(8),
+            SessionBinding {
+                session: "another".to_owned(),
+                ..capture_binding(&project, "opencode")
+            },
+        );
+        let database =
+            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
+        let marks = |suffix: &str| {
+            let bytes = std::fs::read(format!("{database}{suffix}")).unwrap();
+            memchr::memmem::find_iter(&bytes, MARKER).count()
+        };
+        let capture = |route: u16, session: &str, id: &str| {
+            let request = json!({"method":"memory.capture","session_id":session,"messages":[
+                {"id":id,"role":"user","text":format!("{MARKER}: use port 4321 for {id}.")}]});
+            let handler = &handler;
+            async move {
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(route), &request)
+                        .await,
+                )
+            }
+        };
+        let delete = |route: u16, session: &str| {
+            let request = json!({"method":"session.delete","session_id":session});
+            let handler = &handler;
+            async move {
+                handler
+                    .core
+                    .handle_session_delete_value(test_route(route), &request)
+                    .await
+            }
+        };
+        let pending = || {
+            store
+                .memory_capture_status(&capture_key(&project))
+                .unwrap()
+                .pending
+        };
+
+        assert_eq!(
+            capture(8, "another", "canary").await["jobs"]
+                .as_array()
+                .map(Vec::len),
+            Some(1)
+        );
+        // A checkpoint ahead of the deletion moves the text into the database file.
+        store.truncate_write_ahead_log().unwrap();
+        assert!(
+            marks("") > 0,
+            "the search finds the text in the database file while its session stands"
+        );
+        let unhindered = tool_body(delete(8, "another").await);
+        assert_eq!(unhindered["ok"], json!(true), "{unhindered}");
+        assert!(
+            unhindered["deleted_rows"].as_u64() > Some(0),
+            "{unhindered}"
+        );
+        assert_eq!(
+            ["", "-wal", "-shm"].map(marks),
+            [0, 0, 0],
+            "behind an `ok` for rows that the deletion removed"
+        );
+
+        assert_eq!(
+            capture(7, "ses", "staging").await["jobs"]
+                .as_array()
+                .map(Vec::len),
+            Some(1)
+        );
+        assert_eq!(pending(), 1);
+        let reader = rusqlite::Connection::open(&database).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let read: i64 = reader
+            .query_row("SELECT COUNT(*) FROM memory_capture_jobs", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(read, 1, "the reader's snapshot holds the session");
+        handler
+            .transform_session_roots
+            .lock()
+            .unwrap()
+            .insert("ses".to_owned(), HashSet::from([project.clone()]));
+
+        let held_off = delete(7, "ses").await;
+        assert!(
+            matches!(&held_off, PreparedOutcome::Error { code, .. } if code == "store_write_failed"),
+            "{held_off:?}"
+        );
+        assert_eq!(pending(), 0, "the session's rows are gone");
+        assert!(marks("-wal") > 0, "the reader keeps the text in the log");
+        assert!(
+            !handler
+                .transform_session_roots
+                .lock()
+                .unwrap()
+                .contains_key("ses"),
+            "the session's state in memory is purged"
+        );
+        assert_eq!(
+            capture(7, "ses", "production").await,
+            json!({"state":"accepted","jobs":[]}),
+            "the gate knows the session as deleted"
+        );
+        assert_eq!(pending(), 0);
+
+        reader.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(
+            tool_body(delete(7, "ses").await),
+            json!({"ok": true, "deleted_rows": 0})
+        );
+        assert_eq!(
+            ["", "-wal", "-shm"].map(marks),
+            [0, 0, 0],
+            "in the database file, the log and the shared-memory file"
+        );
     }
 
     /// Leaves `lock` as a holder that panics under it leaves it.
@@ -44047,6 +44327,7 @@ mod tests {
     fn an_idle_connect_failure_records_its_detail_cut_to_the_detail_bound() {
         let producer = Arc::new(ProducerState::default());
         let (_handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        seed_idle(&store);
         assert_eq!(
             store.load("ses").unwrap().meta.history_summarizer.state,
             HistorySummarizerPhase::Idle
@@ -44064,6 +44345,60 @@ mod tests {
         );
         assert_eq!(state.failure_backoff_at_ms, Some(5));
         assert_eq!(state.counters.connect_failed, 1);
+    }
+
+    #[test]
+    fn a_connect_failure_whose_row_is_deleted_ahead_of_its_commit_writes_no_state_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (_handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+        seed_idle(&store);
+        assert!(session_rows(&store).contains(&("cache_state".to_string(), 1)));
+        let deleting = Arc::clone(&store);
+        let hook: ConnectFailureCommitHook = Arc::new(Mutex::new(Some(Box::new(move || {
+            deleting
+                .delete_session("ses", project.to_str().unwrap())
+                .unwrap();
+        }))));
+        let refused = record_history_summarizer_connect_failure(&store, "ses", 5, "detail", &hook);
+        assert!(
+            matches!(
+                refused,
+                Err(history_summarizer::HistorySummarizerStateError::SessionRowMissing)
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// A failed firing counts its chunk in a write of its own, behind the producer's close. What stops that write for a deleted session is its comparison with the stored block identities, which the delete removes with the row.
+    #[test]
+    fn a_chunk_failure_counted_behind_a_session_delete_writes_no_state_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (_handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+        let fired = vec![memory_store::HistorySummarizerSelectedMessageIdentity {
+            mid: "m1".to_string(),
+            block_identities: vec![memory_store::BlockIdentity {
+                kind_tag: "text".to_string(),
+                byte_fingerprint: "fired".to_string(),
+            }],
+        }];
+        store.upsert_block_identities_for_test(
+            "ses",
+            [("m1".to_string(), fired[0].block_identities.clone())],
+        );
+        let chain = default_test_config().model_chain;
+        let count = || {
+            record_history_summarizer_chunk_failure(&store, "ses", 1, 1, &chain, 8_000, &fired);
+        };
+        count();
+        let counted = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(counted.chunk_retry.map(|retry| retry.failures), Some(1));
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        assert_eq!(session_rows(&store), []);
+        count();
+        assert_eq!(session_rows(&store), []);
     }
 
     #[test]
@@ -45855,6 +46190,309 @@ mod tests {
         );
     }
 
+    /// The tables with a `session_id` column that hold rows of `ses`, each with its count.
+    fn session_rows(store: &MemoryStore) -> Vec<(String, i64)> {
+        store
+            .with_conn_for_test(|conn| {
+                let tables = conn
+                    .prepare(
+                        "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND EXISTS(
+                           SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'session_id')
+                         ORDER BY m.name",
+                    )?
+                    .query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let mut held = Vec::new();
+                for table in tables {
+                    let rows = conn.query_row(
+                        &format!("SELECT COUNT(*) FROM \"{table}\" WHERE session_id = 'ses'"),
+                        [],
+                        |row| row.get(0),
+                    )?;
+                    if rows > 0 {
+                        held.push((table, rows));
+                    }
+                }
+                Ok(held)
+            })
+            .unwrap()
+    }
+
+    /// Runs `beside` while `session.delete` of `ses` is at work behind its commit, which has removed the session's row. The delete takes `capture_memo` there, ahead of its request to stop and its purge, and waits for it until `beside` has ended.
+    async fn inside_a_session_delete<T>(
+        handler: &Handler,
+        store: &MemoryStore,
+        beside: impl std::future::Future<Output = T>,
+    ) -> T {
+        assert!(session_rows(store).contains(&("cache_state".to_string(), 1)));
+        let release = hold(&handler.capture_memo);
+        let core = Arc::clone(&handler.core);
+        let delete = tokio::spawn(async move {
+            core.handle_session_delete_value(
+                test_route(7),
+                &json!({ "method": "session.delete", "session_id": "ses" }),
+            )
+            .await
+        });
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while store.load("ses").unwrap().row_version.is_some() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the delete never committed"
+            );
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        let output = beside.await;
+        assert!(
+            !delete.is_finished(),
+            "the call beside the delete must have ended inside it"
+        );
+        release();
+        let deleted = tool_body(delete.await.unwrap());
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        output
+    }
+
+    /// The call of a firing that waits while `session.delete` commits.
+    enum HeldCall {
+        Connect,
+        Start,
+        Output,
+    }
+
+    impl HeldCall {
+        /// The flag that holds the call in `producer`, and the count that shows the firing has reached it.
+        fn of(self, producer: &ProducerState) -> (&std::sync::atomic::AtomicBool, &AtomicUsize) {
+            match self {
+                HeldCall::Connect => (&producer.block_connect, &producer.connects),
+                HeldCall::Start => (&producer.block_start, &producer.starts),
+                HeldCall::Output => (&producer.block_output, &producer.await_outputs),
+            }
+        }
+    }
+
+    /// Ends a firing between the commit of its session's delete and the delete's request to stop, and asserts that the deleted session holds no row. `script` sets how the held call ends.
+    async fn a_firing_that_ends_inside_a_session_delete_leaves_no_row(
+        held_call: HeldCall,
+        script: impl FnOnce(&ProducerState),
+    ) {
+        let producer = Arc::new(ProducerState::default());
+        script(&producer);
+        let (blocked, reached) = held_call.of(&producer);
+        blocked.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let transformed = call_transform(&handler, big_messages()).await;
+        assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
+        wait_for_count(reached, 1).await;
+        let starts = producer.starts.load(Ordering::SeqCst);
+
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .unwrap();
+
+        inside_a_session_delete(&handler, &store, async {
+            blocked.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+                .await
+                .expect("the firing never ended");
+        })
+        .await;
+        assert!(
+            producer.await_results.lock().unwrap().is_empty()
+                && producer.connect_errors.lock().unwrap().is_empty(),
+            "the firing must have met the scripted end"
+        );
+        let rows = session_rows(&store);
+        assert!(
+            rows.is_empty(),
+            "the deleted session holds rows again: {rows:?}, last_failure {:?}",
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .history_summarizer
+                .last_failure
+        );
+        assert_eq!(
+            producer.starts.load(Ordering::SeqCst),
+            starts,
+            "a firing with no row to write must start no model call"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summarizer_answer_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Output, |_| {}).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_summarizer_call_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Output, |producer| {
+            producer.await_results.lock().unwrap().push_back(Err(
+                HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+            ));
+        })
+        .await;
+    }
+
+    /// The second scripted timeout answers the re-drain, so the firing tries to record its failure and not an answer.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_timed_out_summarizer_call_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Output, |producer| {
+            producer.await_results.lock().unwrap().extend([
+                Err(HistorySummarizerProducerError::TimedOut),
+                Err(HistorySummarizerProducerError::TimedOut),
+            ]);
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summarizer_connect_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Connect, |_| {}).await;
+    }
+
+    /// The model call's start returns behind the commit, so the write that records the started run is the one that finds no row. No end in a connect or an output reaches that write with no row.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summarizer_start_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Start, |_| {}).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_summarizer_connect_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Connect, |producer| {
+            producer.connect_errors.lock().unwrap().push_back(
+                HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+            );
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_that_ends_inside_a_session_delete_writes_no_row_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(5, 80));
+        let request = json!({
+            "method": "session.wrapup",
+            "session_id": "ses",
+            "command_id": "inside-the-delete"
+        });
+        let wrapup = handler.dispatch_value(test_route(7), request);
+        let response = tool_body(inside_a_session_delete(&handler, &store, wrapup).await);
+        assert_eq!(session_rows(&store), [], "{response}");
+        assert_eq!(response["reason"], json!("snapshot_stale"), "{response}");
+    }
+
+    /// The answer of a `session.wrapup` whose firing waits at `held_call` while the session's delete commits, and ends inside the delete as `script` sets. The deleted session holds no row behind it.
+    async fn a_wrapup_whose_firing_ends_inside_a_session_delete(
+        held_call: HeldCall,
+        script: impl FnOnce(&ProducerState),
+    ) -> Value {
+        let producer = Arc::new(ProducerState::default());
+        script(&producer);
+        let (blocked, reached) = held_call.of(&producer);
+        blocked.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let request = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 5 });
+        let mut wrapup = Box::pin(handler.dispatch_value(test_route(7), request));
+        tokio::select! {
+            early = &mut wrapup => panic!("the wrapup ended ahead of its firing: {early:?}"),
+            () = wait_for_count(reached, 1) => {}
+        }
+        let response = inside_a_session_delete(&handler, &store, async {
+            blocked.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            tool_body(wrapup.await)
+        })
+        .await;
+        assert!(
+            producer.connect_errors.lock().unwrap().is_empty(),
+            "the firing must have met the scripted end"
+        );
+        assert_eq!(session_rows(&store), [], "{response}");
+        assert_eq!(response["disposition"], json!("retryable"), "{response}");
+        response
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_whose_firing_answers_inside_a_session_delete_reports_a_stale_snapshot() {
+        let response =
+            a_wrapup_whose_firing_ends_inside_a_session_delete(HeldCall::Output, |_| {}).await;
+        assert_eq!(response["reason"], json!("snapshot_stale"), "{response}");
+    }
+
+    /// The connect failure's writer refuses there, so the wrapup may name no backoff: no row holds one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_whose_connect_fails_inside_a_session_delete_reports_no_backoff() {
+        let response =
+            a_wrapup_whose_firing_ends_inside_a_session_delete(HeldCall::Connect, |producer| {
+                producer.connect_errors.lock().unwrap().push_back(
+                    HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+                );
+            })
+            .await;
+        assert_eq!(
+            response["reason"],
+            json!("snapshot_unavailable"),
+            "{response}"
+        );
+    }
+
+    /// Commits a delete of `ses` between the next pass's own commit and its summarizer preparation.
+    fn delete_ahead_of_the_preparation(
+        handler: &Handler,
+        store: &Arc<MemoryStore>,
+        project: PathBuf,
+    ) {
+        let store = Arc::clone(store);
+        *handler.between_transform_and_prepare.lock().unwrap() = Some(Box::new(move || {
+            assert!(session_rows(&store).contains(&("cache_state".to_string(), 1)));
+            store
+                .delete_session("ses", project.to_str().unwrap())
+                .unwrap();
+            assert_eq!(session_rows(&store), []);
+        }));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_records_no_firing_behind_a_session_delete_writes_no_row_back() {
+        let mut config = default_test_config();
+        config.model_chain.clear();
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), config);
+        delete_ahead_of_the_preparation(&handler, &store, project);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"],
+            json!("no_models")
+        );
+        assert_eq!(session_rows(&store), []);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_records_its_eligibility_behind_a_session_delete_writes_no_row_back() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let first = call_transform(&handler, big_messages()).await;
+        assert_eq!(first["history_summarizer"]["fired"], json!(true));
+        wait_for_count(&producer.await_outputs, 1).await;
+        // 65% is the execute threshold, past the proactive percentage from which a busy pass records its eligibility.
+        call_transform_with_usage(&handler, big_messages(), 130_000, 200_000).await;
+        let recorded = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(recorded.pending_eligibility.is_some());
+        delete_ahead_of_the_preparation(&handler, &store, project);
+        let eligible = call_transform_with_usage(&handler, big_messages(), 130_000, 200_000).await;
+        assert_eq!(eligible["history_summarizer"]["no_fire"], json!("busy"));
+        assert_eq!(session_rows(&store), []);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn session_delete_cancels_a_live_history_summarizer_firing() {
         let producer = Arc::new(ProducerState::default());
@@ -46840,7 +47478,6 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
-                memory_inventory_served: &transform::tests::inventory_served,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
@@ -48454,7 +49091,7 @@ mod tests {
         let payload = &memories.decisions.values().next().unwrap().payload;
         assert_eq!(
             payload.summary,
-            "Relayed text: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
+            "User stated: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
             "the stored memory carries the reference and the error identity together"
         );
         let rationale: Value = serde_json::from_str(&payload.rationale).unwrap();
@@ -48507,7 +49144,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             memories.decisions.values().next().unwrap().payload.summary,
-            format!("Relayed text: {framing}")
+            format!("User stated: {framing}")
         );
     }
 
@@ -48672,11 +49309,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
+            "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3"
+            "c2a363d9aee7bde3b0e1332dac85cf389c9f37069ea2a46b0c1c75920429d12a"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
@@ -48787,6 +49424,25 @@ mod release_contract_tests {
             coordination["lifetime_lock"],
             json!(release_contract::LIFETIME_LOCK_NAME)
         );
+    }
+
+    /// SQLite's pragma refuses the directory it cannot write and accepts the one it cannot search.
+    #[test]
+    fn a_directory_that_sqlite_cannot_write_or_search_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for mode in [0o500, 0o600] {
+            let directory = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(mode))
+                .unwrap();
+            assert_eq!(
+                super::set_sqlite_temporary_directory(directory.path()),
+                Err("SQLite refused its temporary directory"),
+                "mode {mode:o}"
+            );
+        }
     }
 
     #[test]

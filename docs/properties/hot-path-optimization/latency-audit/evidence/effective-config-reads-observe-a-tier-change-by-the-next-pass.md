@@ -29,7 +29,7 @@ privilege rules that a project tier must never bypass.
   bounded read of the override file on every call, no mtime gate), and
   returned a clone of the merged config on every call. At HEAD that work is
   the memo miss path of [`effective_from_sources`][eff-warn], which returns
-  a new `Arc` at [`:908`][eff-clone]. Its doc at [`:800-804`][eff-warn-doc]
+  [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
   says tier read failures are reported on every load so a long-running
   daemon keeps surfacing them.
 - One [`ConfigCache`][cache-struct] holds one `user` and one `project`
@@ -41,9 +41,9 @@ privilege rules that a project tier must never bypass.
   project value only when it tightens the user value.
 - Per-pass callers: [`maybe_spawn_reattach`][call-reattach],
   [`prepare_history_summarizer_fire`][call-fire] after the state load, pending-rewrite,
-  and live-history_summarizer early returns ([`:5462-5549`][fire-early]), and the
-  wrapup path at [`:5956`][call-wrapup]. [`bind`][call-bind] freezes a copy
-  into `SessionBinding`, whose doc at [`:248-249`][binding-doc] says config
+  and live-history_summarizer [early returns][fire-early], and
+  [`prepare_wrapup_fire`][call-wrapup]. [`bind`][call-bind] freezes a copy
+  into `SessionBinding`, whose [doc][binding-doc] says config
   can change while the route stays open.
 - The mtime test at [`:2165-2202`][t-mtime] rewrites the user file with the
   original mtime restored and asserts the old value is returned, then
@@ -86,7 +86,7 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 
 ### Q: Keep reporting tier read failures on every load?
 
-- Sources examined: [`:800-804`][eff-warn-doc], [`:805-922`][eff-warn],
+- Sources examined: the [doc of `merge_load`][eff-warn-doc], [`effective_from_sources`][eff-warn],
   [`read_tier_cached:368-398`][tier-cached].
 - Findings: The cache bypasses its hit path when `warning` is set, so a
   failing file is re-read and re-warned on every call. The doc states this as
@@ -97,8 +97,8 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 
 ### Q: Should the history_summarizer read the bind-frozen config instead?
 
-- Sources examined: [`:5550`][call-fire], [`:13073-13074`][call-bind],
-  [`:248-249`][binding-doc].
+- Sources examined: [`prepare_history_summarizer_fire`][call-fire], [`bind`][call-bind],
+  the [binding doc][binding-doc].
 - Findings: The binding doc freezes the fallback history budget because
   config can change while the route stays open; the history_summarizer deliberately
   reads a fresh merge per pass. Switching it to the frozen copy removes the
@@ -159,25 +159,41 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
   per-pass merge stays, served from the memo while every source identity
   matches.
 
-[eff-cfg]: ../../../../../crates/daemon/src/lib.rs#L4892-L4901
-[binding-doc]: ../../../../../crates/daemon/src/lib.rs#L249-L250
-[call-reattach]: ../../../../../crates/daemon/src/lib.rs#L5153
-[fire-early]: ../../../../../crates/daemon/src/lib.rs#L5474-L5561
-[call-fire]: ../../../../../crates/daemon/src/lib.rs#L5562
-[call-wrapup]: ../../../../../crates/daemon/src/lib.rs#L5968
-[call-bind]: ../../../../../crates/daemon/src/lib.rs#L13098-L13099
+### Q: Whose stamp does a source behind a final link take? (in the current tree)
+
+- Sources examined: `FinalLink`, `SourceIdentity::looked_up` and
+  `read_bounded_file` in `crates/daemon/src/config.rs`.
+- Findings: The entry above describes the memo head, where every source took the
+  link's own `lstat` stamp and a read refused the link. Since then a final link in
+  the place of the user's file is followed: the identity keeps the link's path
+  and takes the stamp of the file that the link names, the read opens that file,
+  and the merge is memoized once it settles. The project tier and the guidance
+  override keep `lstat` and the `NOFOLLOW` read, so a link there is never
+  memoized. Witnesses:
+  `a_user_file_behind_a_link_is_read_and_memoized_by_the_file_it_names` and
+  `a_tier_whose_entry_is_a_final_symlink_is_never_memoized`.
+- Missing evidence: None.
+- Conclusion: resolved with answer.
+
+[eff-cfg]: ../../../../../crates/daemon/src/lib.rs#L5336-L5338
+[binding-doc]: ../../../../../crates/daemon/src/lib.rs#L258-L263
+[call-reattach]: ../../../../../crates/daemon/src/lib.rs#L5683
+[fire-early]: ../../../../../crates/daemon/src/lib.rs#L6031-L6118
+[call-fire]: ../../../../../crates/daemon/src/lib.rs#L6119
+[call-wrapup]: ../../../../../crates/daemon/src/lib.rs#L6532
+[call-bind]: ../../../../../crates/daemon/src/lib.rs#L14089-L14090
 [tier-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L222-L228
 [cache-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L230-L235
-[eff-proj]: ../../../../../crates/daemon/src/config.rs#L690-L698
-[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#L800-L804
-[eff-warn]: ../../../../../crates/daemon/src/config.rs#L805-L922
-[eff-clone]: ../../../../../crates/daemon/src/config.rs#L908
+[eff-proj]: ../../../../../crates/daemon/src/config.rs#L767-L782
+[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#L923-L927
+[eff-warn]: ../../../../../crates/daemon/src/config.rs#L887-L1054
+[eff-clone]: ../../../../../crates/daemon/src/config.rs#L1040
 [tier-cached]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L368-L398
 [guidance]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L414-L496
-[merge]: ../../../../../crates/daemon/src/config.rs#L1462
-[raise-only]: ../../../../../crates/daemon/src/config.rs#L1486-L1497
+[merge]: ../../../../../crates/daemon/src/config.rs#L1619
+[raise-only]: ../../../../../crates/daemon/src/config.rs#L1643-L1654
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
-[memo-head]: ../../../../../crates/daemon/src/config.rs#L567-L685
-[identity-head]: ../../../../../crates/daemon/src/config.rs#L508-L565
-[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L805-L922
-[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L3979-L4367
+[memo-head]: ../../../../../crates/daemon/src/config.rs#L649-L762
+[identity-head]: ../../../../../crates/daemon/src/config.rs#L551-L641
+[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L887-L1054
+[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L4064-L4539
