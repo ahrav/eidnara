@@ -10007,7 +10007,21 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     let mut by_ids = page.clone();
     by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
     let gated = gated_read_request(&daemon.project, "explicit_search", 1);
-    for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
+    // Both rows hold the term. A page asked with `top` counts them and reads the newer by id, or reads best first.
+    let mut counts = page.clone();
+    counts["matching"] = json!("because");
+    counts["decisions_of"] = json!(DOMAIN);
+    counts["top"] = json!(1);
+    let mut best_first = counts.clone();
+    best_first["room"] = json!(2);
+    let both = ["decision-object-1", LARGE_ID];
+    for (name, request, ids, count) in [
+        ("page", page, &both[..], None),
+        ("by ids", by_ids, &both, None),
+        ("gated", gated, &both, None),
+        ("counts", counts, &both[1..], Some("ranked")),
+        ("best first", best_first, &both[1..], Some("ranked_at_most")),
+    ] {
         // This fixture turns the facts sampler off. One pass of the memory reviewer's lifecycle takes the plain lock
         // several times and can span reads in a row; its passes stand five seconds apart at the least, so the reads go
         // on until one runs clear of a pass, for twice that at the most. A route that takes a plain reader moves the
@@ -10018,7 +10032,10 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
             let before = plain();
             let read = daemon.call(daemon.route, request.clone()).await;
             assert_state(&read, "available", None);
-            assert_eq!(object_ids(&read), ["decision-object-1", LARGE_ID], "{name}");
+            assert_eq!(object_ids(&read), ids, "{name}");
+            if let Some(count) = count {
+                assert_eq!(read[count], 2, "{name}");
+            }
             let large = read["rows"]
                 .as_array()
                 .unwrap()

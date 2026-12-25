@@ -56,7 +56,8 @@ pub trait Provider {
     fn build_identity(&self) -> String;
 
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
-    /// rows of a binding's memory one Find reads, or `None` for the provider's own setting.
+    /// rows of a binding's memory one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
+    /// provider's own setting.
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
 
     /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
