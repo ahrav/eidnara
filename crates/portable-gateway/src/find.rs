@@ -147,7 +147,7 @@ impl Payload {
 /// where neither does. `None` for every other rationale.
 ///
 /// The record alone decides, not the row's lineage or source kind: the daemon's matching page is handed a decision's
-/// payload alone and tests this text beside the stored one (`Matching::holds` in the daemon's
+/// payload alone and tests this text beside the stored one (`Matching::count` in the daemon's
 /// `kernel_routes/read.rs`), so one rule that reads nothing else serves the page and Read. Section 7.13 of
 /// `docs/host-wire-protocol.md` states the rule for that page and changes with it. Each of the
 /// three members is decoded from its own JSON text and the others are not, so no other member's value decides
