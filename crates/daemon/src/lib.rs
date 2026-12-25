@@ -8351,13 +8351,25 @@ impl HandlerCore {
         let (wrapup_context_limit, _, _) =
             usage_numbers(parsed.usage.as_ref(), parsed.geometry.as_ref());
         let wrapup_threshold = parsed.execute_threshold_or(wrapup_cfg.execute_threshold_percentage);
-        let plan = boundary::resolve_wrapup_boundary(
+        let mut plan = boundary::resolve_wrapup_boundary(
             &boundary_messages,
             initial_end,
             keep,
             wrapup_context_limit,
             wrapup_threshold,
         );
+        // The last request can stand behind the newest answer, which it kept no identity of: a
+        // summary that holds that answer is paid for and refused. It stays until the next request.
+        if let Some(ordinal) = transform::provisional_tail_ordinal(&parsed)
+            && ordinal >= plan.boundary.eligible_head.start
+        {
+            let end = &mut plan.boundary.eligible_head.end;
+            *end = ordinal.min(*end);
+            // A chunk that ends on a host summary message goes on past the end of the head, up to here.
+            let limit = &mut plan.boundary.protected_start_ordinal;
+            *limit = ordinal.min(*limit);
+            plan.target_protected_start_ordinal = ordinal.min(plan.target_protected_start_ordinal);
+        }
         let target = plan.target_protected_start_ordinal;
         match self.wrapup_snapshot_is_current(
             &store,
@@ -8379,7 +8391,8 @@ impl HandlerCore {
                 };
             }
         }
-        if plan.raw_messages_above_last_history_segment <= keep
+        let raw_messages = plan.raw_messages_above_last_history_segment;
+        if raw_messages <= keep
             || !wrapup_has_remaining_messages(&parsed.messages, initial_end, target)
         {
             return self.terminal_wrapup_response(
@@ -8391,10 +8404,15 @@ impl HandlerCore {
                 TerminalWrapupResponse {
                     disposition: "nothing_to_compact",
                     rounds: 0,
-                    summary: format!(
-                        "nothing to compact; {} raw messages already fit within the keep watermark of {keep}",
-                        plan.raw_messages_above_last_history_segment,
-                    ),
+                    summary: if raw_messages <= keep {
+                        format!(
+                            "nothing to compact; {raw_messages} raw messages already fit within the keep watermark of {keep}"
+                        )
+                    } else {
+                        format!(
+                            "nothing to compact yet; none of the {raw_messages} raw messages left can be summarized before your next message"
+                        )
+                    },
                     reason: None,
                     detail: None,
                     include_rounds_without_command: true,
@@ -46228,6 +46246,92 @@ mod tests {
             "{large}"
         );
         assert_eq!(producer_large.starts.load(Ordering::SeqCst), 0);
+    }
+
+    /// The last request of a plain chat stands behind its newest answer and in front of the one that the
+    /// user reads. No identity of the former is kept while the turn is under way, so a wrapup that keeps
+    /// one message has to leave it out as well, or its last summary is refused each time.
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_leaves_out_the_answer_whose_identity_is_not_kept() {
+        for (mid_turn, end, left) in [
+            (
+                false,
+                20,
+                "1 raw messages already fit within the keep watermark of 1",
+            ),
+            (
+                true,
+                19,
+                "none of the 2 raw messages left can be summarized before your next message",
+            ),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut messages = wrapup_messages(20, 400);
+            messages.push(ck("m21", 21, "and the next prompt"));
+            let mut request = request_with_usage(messages, 1, 200_000);
+            request["mid_turn"] = json!(mid_turn);
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+            assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 1 });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup.clone()).await);
+            assert_eq!(body["disposition"], json!("completed"), "{body}");
+            assert_eq!(
+                store
+                    .load_history_segments("ses")
+                    .unwrap()
+                    .last()
+                    .map(|segment| segment.end_message),
+                Some(end),
+                "mid_turn={mid_turn} {body}"
+            );
+
+            let starts = producer.starts.load(Ordering::SeqCst);
+            let again = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+            assert_eq!(again["disposition"], json!("nothing_to_compact"), "{again}");
+            assert!(again["summary"].as_str().unwrap().contains(left), "{again}");
+            assert_eq!(producer.starts.load(Ordering::SeqCst), starts);
+        }
+    }
+
+    /// Behind a host's own summary the chunk goes on to the first message that a segment can end on, past one
+    /// that holds a reminder alone. Where that is the answer whose identity is not kept, no summary is made.
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_behind_a_host_summary_leaves_out_the_answer_whose_identity_is_not_kept()
+    {
+        for (mid_turn, ends) in [(false, vec![4]), (true, vec![])] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let long = |what: &str| format!("{what} {}", "word ".repeat(400));
+            let mut compaction = ck("m1", 1, "");
+            compaction.ck.content_mut().clear();
+            let mut summary = wire_with_role("m2", 2, "assistant", &long("what came before"));
+            summary.ck.meta.summary = true;
+            let messages = vec![
+                compaction,
+                summary,
+                ck("m3", 3, "<system-reminder>unread</system-reminder>"),
+                wire_with_role("m4", 4, "assistant", &long("the answer")),
+                ck("m5", 5, "and the next prompt"),
+            ];
+            let mut request = request_with_usage(messages, 1, 200_000);
+            request["mid_turn"] = json!(mid_turn);
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 1 });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+
+            let segments = store.load_history_segments("ses").unwrap();
+            let stored: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
+            assert_eq!(stored, ends, "mid_turn={mid_turn} {body}");
+            let has_run = producer.starts.load(Ordering::SeqCst) > 0;
+            assert_eq!(has_run, !mid_turn, "mid_turn={mid_turn} {body}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
