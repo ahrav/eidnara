@@ -418,11 +418,16 @@ again.
 
 ## What the measurements say
 
-Measured on public coding-agent histories, replayed through the real Pi agent loop:
+Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
+Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:
 
 - Probes about standing statements, open work, and named documents, asked late in 54 held-out projects of 15 or
   more sessions: Pi alone answers 8% correctly, Pi with Eidnara 80%, and Pi with the answer in its prompt 98%.
-- The same probes on the ten projects of more than 1,000 turns: 73% with Eidnara.
+  Two thirds of these probes ask about statements that we had put into the histories. For the other third, about
+  statements that stood in them already, Pi alone answers 12% correctly, Pi with Eidnara 56%, and Pi with the answer in
+  its prompt 97%.
+- The same probes on the ten projects of more than 1,000 turns: 73% with Eidnara, and 52% of those about statements that
+  stood in the histories already.
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
 
