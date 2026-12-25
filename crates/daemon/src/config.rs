@@ -229,7 +229,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this: a tier's file could not be read whole, or holds no object, and no document of it is held, so `memory_enabled` may miss a `false`. A gateway's route reaches no memory then.
+    /// A route's load alone sets this: a tier's file could not be read whole, or holds no object, and no document of that file is held, so `memory_enabled` may miss a `false`. A gateway's route reaches no memory then.
     pub tier_unread: bool,
     /// A route's load alone sets this: it found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted. The route's open then loads once more.
     pub opt_out_missing: bool,
@@ -1009,10 +1009,10 @@ impl ConfigCache {
             .position(|(root, _)| root == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
-        // For each tier, whether an admission is held, and whether it holds a document or an absence.
-        let holds = |held: &Admitted| held.tier.value.is_some();
-        let user_held = self.admitted_user.as_ref().map(holds);
-        let project_held = retained.as_ref().map(holds);
+        // What each tier's admission holds: a document, or an absence.
+        let of = |held: &Admitted| Arc::clone(&held.tier);
+        let user_held = self.admitted_user.as_ref().map(of);
+        let project_held = retained.as_ref().map(of);
         let mut admits = true;
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
@@ -1050,9 +1050,11 @@ impl ConfigCache {
                 continue;
             }
             let whole = tier.value.as_ref().is_some_and(Value::is_object);
-            clauses.push(match (whole, held) {
-                (false, None | Some(false)) => {
-                    unread = true;
+            let document = held.as_ref().filter(|held| held.value.is_some());
+            // A document of the tier's other filename gives the settings and is no version of the unread file.
+            unread |= !whole && document.is_none_or(|held| held.path != tier.path);
+            clauses.push(match (whole, &held) {
+                (false, _) if document.is_none() => {
                     format!("no admitted document of the {name} tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends")
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
@@ -5545,6 +5547,51 @@ mod memory_switch {
         assert!(!load().memory_enabled, "the second gap");
         std::fs::write(&file, "{").unwrap();
         assert!(!load().memory_enabled, "the document is held");
+    }
+
+    /// The document that stands in for an unread file is its own last version alone. An `eidnara.json` that leaves memory on is held when an `eidnara.jsonc` that cannot be read comes to stand beside it: the settings stay the held document's, and the route is flagged. The same holds where the `eidnara.jsonc` was held as an opt-out, an old miss let a load admit the `eidnara.json` in its place, and the next lookup finds the `eidnara.jsonc` back and broken.
+    #[test]
+    fn a_document_of_the_other_filename_does_not_stand_in_for_an_unread_file() {
+        const KEPT: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (user_tier, opt_out_ahead) in
+            [(true, false), (true, true), (false, false), (false, true)]
+        {
+            let row = format!("user tier: {user_tier}, opt-out ahead: {opt_out_ahead}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = if user_tier {
+                home.path().join("eidnara")
+            } else {
+                project.path().join(".eidnara")
+            };
+            let jsonc = dir.join("eidnara.jsonc");
+            write_tier(dir.clone(), opt_out_ahead.then_some(OFF), 1_000);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("eidnara.json"), KEPT).unwrap();
+            let cache = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+            if opt_out_ahead {
+                assert!(!load().memory_enabled, "{row}");
+                std::fs::remove_file(&jsonc).unwrap();
+                assert!(!load().memory_enabled, "{row}: it stands in");
+                let mut cache = cache.lock().unwrap();
+                let held = if user_tier {
+                    cache.admitted_user.as_mut().unwrap()
+                } else {
+                    &mut cache.admitted_projects[0].1
+                };
+                Arc::make_mut(&mut held.tier).missed =
+                    Instant::now().checked_sub(Duration::from_secs(1));
+            }
+            let kept = load();
+            assert!(kept.memory_enabled && !kept.tier_unread, "{row}");
+            std::fs::write(&jsonc, "{").unwrap();
+            let broken = load();
+            assert_eq!(broken.execute_threshold_percentage, 70.0, "{row}");
+            assert!(broken.memory_enabled, "{row}: a plugin's route reads on");
+            assert!(broken.tier_unread, "{row}");
+        }
     }
 
     /// A settled file that parses is one whose merge the cache keeps, and the next load is answered from it.
