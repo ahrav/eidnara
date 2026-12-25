@@ -1220,6 +1220,38 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
     }
 }
 
+/// G1: two records whose object ids are longer than a key and begin alike are two records where the second pass fails.
+/// The first pass holds `m-68` and such a record, of two terms each, and the second `m-80` and the other, of one term
+/// each. The two of the first pass are the best of the four; the one the gateway does not name is left out, with no
+/// memory from below the cut in its place.
+#[tokio::test]
+async fn long_ids_that_begin_alike_are_two_records_of_a_failed_second_pass() {
+    let long = |end| format!("{}{end}", "i".repeat(600));
+    let counted = |rows, seq, member, count| {
+        let page = page_to(rows, seq, "");
+        read(0, counting(page, member, count))
+    };
+    let newest = || vec![memory(80, "m-80", "alpha"), memory(79, &long("a"), "alpha")];
+    let older = vec![
+        memory(69, &long("b"), "alpha beta"),
+        memory(68, "m-68", "alpha beta"),
+    ];
+    let past = vec![memory(59, "m-59", "alpha"), memory(58, "m-58", "alpha")];
+    let (fixture, handle) = Fixture::bound(10).await;
+    fixture.script(vec![
+        counted(newest(), 70, "ranked_at_most", 4),
+        counted(older, 60, "ranked_at_most", 4),
+        counted(past, 50, "ranked", 5),
+        counted(newest(), 70, "ranked", 4),
+        read(0, None),
+        lookup(0, &["m-68"]),
+        heads(0, &["m-68"]),
+    ]);
+    let request = find_request(&handle, "alpha beta gamma", 2, 1000);
+    let expected = answer(vec![result("m-68")], partial("read_interrupted"));
+    assert_eq!(fixture.find(&request).await, expected);
+}
+
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
 /// terms match no row reads every page and answers zero results with `complete`, with no chain lookup.
 #[tokio::test]

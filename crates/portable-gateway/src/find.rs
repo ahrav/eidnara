@@ -377,6 +377,7 @@ struct Memory {
     /// ([`Payload::answered`]) contain.
     matched: usize,
     recency: u64,
+    /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
     revision: u64,
 }
@@ -395,14 +396,10 @@ impl Memory {
         text.push('\n');
         text.push_str(&rationale);
         let matched = terms.matched(&text);
-        let mut object_id = row.object.object_id;
-        // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
-        // key's length decide against every id that is named.
-        object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
         (matched > 0).then_some(Self {
             matched,
             recency: row.object.created_commit_seq,
-            object_id,
+            object_id: row.object.object_id,
             revision,
         })
     }
