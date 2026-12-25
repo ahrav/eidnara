@@ -117,7 +117,7 @@ Reachability: default-production - the production caller of this route's
 installs the production set in its serve path with no `#[cfg]` attribute
 (`crates/daemon/src/bin/eidnara_host/serve.rs:1359-1361`). The budget type
 also runs in a default production build outside this route:
-`kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:640`)
+`kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:641`)
 derives the request budget of `kernel.read` and `kernel.chain` with no limit
 set. The other callers are
 `crates/daemon/src/request_budget/host_tests.rs` and
