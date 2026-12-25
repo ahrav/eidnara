@@ -127,6 +127,14 @@
             ]
         },
         {
+            "path": "tests/opencode-own-compaction.test.ts",
+            "tier": "rust-only",
+            "rationale": "OpenCode's own compaction (`POST /session/:id/summarize`) inside a session Eidnara serves: with Eidnara folding and with its compaction off, also where OpenCode starts the compaction itself at a refusal for length, the requests behind the compaction hold what the user typed ahead of OpenCode's tail, in the fold or in OpenCode's summary; with Eidnara disabled OpenCode's requests hold its summary (the control); the summary tests are repeated with the setting given to the daemon and the plugin alike; the request behind a compaction OpenCode starts at a full window ends with OpenCode's own message to go on where the two agree and with Eidnara disabled",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/opencode-sidebar-proxy.test.ts",
             "tier": "rust-only",
             "rationale": "the TUI part of the plugin finds the plugin's server on loopback where HTTP_PROXY is set and NO_PROXY names no loopback address, in the Bun that the pinned OpenCode embeds, which a plain request to the same address shows to use the proxy",
@@ -368,6 +376,14 @@
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
             "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/whole-history.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",
             "contract_refs": [
                 "U5-PORT"
             ]

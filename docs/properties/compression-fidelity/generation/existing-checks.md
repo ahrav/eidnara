@@ -18,7 +18,7 @@ retry, tier-floor, and renderer checks retain their endpoint ownership.
 | --- | --- | --- |
 | [config.rs:139-145][config]; [lib.rs:5685-5692][lib] | An empty model chain produces `no_models`; configuration defaults to an empty chain. This is a reachability gate, not a fidelity check. | unaudited |
 | [chunk.rs:197-221,271-274][chunk], `Builder::part` and `push_message` | Native marker brackets are escaped; only unchanged single text blocks are marked verbatim. No material-obligation check occurs. | unaudited |
-| [chunk.rs:368-395][chunk], `flush_current_block` | A nonfirst block over budget returns its aliases and stops admission. The first block may exceed budget. | unaudited |
+| [chunk.rs:368-395][chunk], `flush_current_block` | A nonfirst block over budget returns its aliases and stops admission. The first block, and from #1739 on the block behind a host summary message, may exceed budget. | unaudited |
 | [chunk.rs:1309-1340][chunk], `presented_input` | A truncated prefix keeps an alias only if its marker and complete presented bytes survive. It does not say which material facts survive. | unaudited |
 | [validate.rs:271-289,588-643][validator] | One complete output root, usable segments, mapped boundaries, and no split terminal tool arc are required; failures return validation errors. | unaudited |
 | [validate.rs:1136-1225][validator], `validate_parsed_history_segments` | Nonempty P1, legal ranges, coverage, and `unprocessed_from` are checked. The missing-tier message asks for P1-P4 although absent P2/P3 have already fallen back. | unaudited |
@@ -74,7 +74,7 @@ retry, tier-floor, and renderer checks retain their endpoint ownership.
 | [tool-registry.test.ts:272-319][registry-tests], `keeps guidance within the registered memory address and search-source contracts` | Checks memory addresses and memory-only search guidance in four named daemon assets. The summarizer prompt and generated hint footer are not among those assets. | unaudited |
 | [search tools.test.ts:151-182,202-232][search-tests] | Empty sources issue no read, unsupported sources report errors, and text search ranks canonical memory summaries through `explicit_search`. | unaudited |
 | [search tools.test.ts:452-463][search-tests], `advertises only the memory source in both the full and light descriptions` | Pins memory-only description strings. It does not establish arbitrary guidance meaning or exact-source recovery. | unaudited |
-| [transform.rs:8609-8634][transform], `render_user_hint` | The UTF-16 cap assertion bounds hint size. Since #926 the footer offers a project-memory search for the fragments' topic instead of full-context recovery; the cap does not validate the footer's meaning. | unaudited |
+| `crates/daemon/src/transform.rs#render_user_hint` | The UTF-16 cap assertion bounds hint size. Since #926 the footer offers a project-memory search for the fragments' topic instead of full-context recovery; the cap does not validate the footer's meaning. | unaudited |
 | [history_summarizer.rs:3234-3267][driver], `stored_history_segment_importance_is_clamped_before_narrowing` | Checks default/clamp conversion of importance. It does not compare real importance outputs or effective serving after rubric changes. | unaudited |
 
 The contradiction is inspected, not inferred from test names: prompt lines

@@ -31,7 +31,7 @@ use crate::history_summarizer_prompt::{
 };
 use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
-    boundary_splits_completed_tool_arc,
+    boundary_splits_completed_tool_arc, is_host_summary,
 };
 use crate::wire::{BlockKind, FlatBlock, IngressMessage, fingerprint_digest};
 use std::sync::Arc;
@@ -426,7 +426,7 @@ impl<'a> Builder<'a> {
                 .is_none_or(|identities| identities.has_room_for(block.meta_through(count)))
     }
 
-    /// How many of the first parts of a run that does not fit go into the chunk: as many as fit, with every tool call beside its result. A chunk that holds nothing yet takes the first part, or the first call through its result, however long it is, so that it is never empty. `0` leaves the run to the next chunk.
+    /// How many of the first parts of a run that does not fit go into the chunk: as many as fit, with every tool call beside its result, and never up to a host summary message. A chunk that cannot end where it stands, for it holds nothing yet or its last message is a host summary, takes the first part it can end on, or the first call through its result, however long that is. `0` leaves the run to the next chunk.
     fn leading_parts(&self, block: &ChunkBlock, markers: &[Option<String>]) -> usize {
         let all = block.parts.len();
         let (mut fitting, mut over) = (0, all);
@@ -439,17 +439,23 @@ impl<'a> Builder<'a> {
                 over = count;
             }
         }
-        let splits_no_arc = |count: &usize| {
-            let next = block.end_ordinal(*count).saturating_add(1);
-            !boundary_splits_completed_tool_arc(next, &self.completed_tool_arcs)
+        let can_end = |count: &usize| {
+            let last = block.meta_through(*count).last();
+            last.is_some_and(|meta| {
+                meta.anchorable
+                    && !boundary_splits_completed_tool_arc(
+                        meta.ordinal.saturating_add(1),
+                        &self.completed_tool_arcs,
+                    )
+            })
         };
-        if let Some(count) = (1..=fitting).rev().find(splits_no_arc) {
+        if let Some(count) = (1..=fitting).rev().find(can_end) {
             return count;
         }
-        if !self.lines.is_empty() {
+        if self.line_meta.last().is_some_and(|line| line.anchorable) {
             return 0;
         }
-        (1..=all).find(splits_no_arc).unwrap_or(all)
+        (1..=all).find(can_end).unwrap_or(all)
     }
 }
 
@@ -507,7 +513,7 @@ pub(crate) fn tool_arcs(blocks: &[FlatBlock]) -> ToolArcs {
 /// Builds the next history_summarizer chunk before `eligible_end_ordinal`.
 ///
 /// `token_budget` bounds the chunk, which ends on the last message its text shows: a run of one side that does not fit is split between its messages, never between a tool call and its result.
-/// The one exception is a first message, or a first call through its result, that exceeds the budget alone. It is emitted whole so the chunk is never empty.
+/// The one exception is a first message, or a first call through its result, that exceeds the budget alone. It is emitted whole so the chunk is never empty. The first one behind a host summary message is emitted whole too, since no history_segment can end on the summary.
 /// A caller that must respect a provider context limit still truncates the result.
 pub fn build_history_summarizer_chunk(
     messages: &[Arc<IngressMessage>],
@@ -718,7 +724,7 @@ pub struct AssembledHistorySummarizerFiring {
     pub model_chain: Vec<String>,
     /// The configured chunk token budget this firing was assembled under, before any retry shrink.
     pub configured_token_budget: usize,
-    /// The budget the prompt was presented under, after the retry shrink.
+    /// The budget the prompt was presented under: the chunk budget after the retry shrink, or twice the configured one for a chunk that holds a host summary message.
     pub token_budget: usize,
     pub chunk: HistorySummarizerBuiltChunk,
     /// The transcript the store keeps for `chunk`, built by [`stored_chunk_transcript`].
@@ -785,7 +791,7 @@ pub fn chunk_failures(
         .map_or(0, |retry| retry.failures)
 }
 
-/// The budget a firing on the chunk starting at `chunk_start` builds and presents its input under.
+/// The budget a firing on the chunk starting at `chunk_start` builds its input under and presents it under, but for a chunk that holds a host summary message, which is presented under twice the configured budget.
 /// A reattachment uses the same budget because an in-flight firing does not change the durable count.
 pub fn firing_token_budget(
     configured_budget: usize,
@@ -1045,6 +1051,44 @@ pub fn assemble_history_summarizer_firing(
         Some(IdentitySelection::new(block_identities_by_mid)),
         crate::tool_outcome::output_outcome,
     );
+    // The head cap or the live prompt can end the head behind a host summary message, or right ahead of one. The chunk then goes on to the first later message ahead of the protected tail that a segment can end on, else it stops at its own last such message.
+    if !ends_on_anchor(&chunk) && messages.iter().any(|message| message.ck.meta.summary) {
+        let build_to = |end| {
+            build_chunk(
+                messages,
+                live,
+                chunk_start,
+                token_budget,
+                end,
+                Some(IdentitySelection::new(block_identities_by_mid)),
+                crate::tool_outcome::output_outcome,
+            )
+        };
+        let (ahead_of_tail, _) = build_to(config.boundary.protected_start_ordinal);
+        let mut later =
+            rendered_lines(&ahead_of_tail.chunk).filter(|line| line.ordinal >= eligible_end);
+        // An empty head that stops ahead of another message stays as the head cap left it.
+        let cut_at_summary =
+            !chunk.chunk.lines.is_empty() || later.next().is_some_and(|line| !line.anchorable);
+        // Behind the head's end no fence has looked, so a call ends the chunk only with its result.
+        let can_end = |line: &&ChunkLine| {
+            line.anchorable
+                && !boundary_splits_completed_tool_arc(
+                    line.ordinal.saturating_add(1),
+                    &ahead_of_tail.chunk.completed_tool_arcs,
+                )
+        };
+        let end = later
+            .find(can_end)
+            .or_else(|| rendered_lines(&chunk.chunk).rfind(can_end))
+            .map(|line| line.ordinal + 1);
+        if cut_at_summary && let Some(end) = end {
+            // The rebuild measures `has_more` against its own end; what the first build left ahead of the head's end is still to come.
+            let cut_short = chunk.has_more && end <= eligible_end;
+            (chunk, identities) = build_to(end);
+            chunk.has_more |= cut_short;
+        }
+    }
     // A placeholder firing calls no model, so its chunk can spend the configured budget the retry shrink withheld on reaching the result of a tool arc that opens the chunk; a result even that budget cannot hold leaves the chunk as built.
     if chunk_failures >= PLACEHOLDER_AFTER_FAILURES
         && let Some(reach) = placeholder_reach(&chunk.chunk, eligible_end)
@@ -1072,12 +1116,18 @@ pub fn assemble_history_summarizer_firing(
             },
         ));
     }
-    let input_source = presented_input(&mut chunk, token_budget);
-    if chunk.text.is_empty() || chunk.chunk.lines.is_empty() {
+    // A chunk that ends on a host summary message, or holds no line, waits for a later message.
+    if !ends_on_anchor(&chunk) {
         return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
             HistorySummarizerNoFireReason::EmptyChunk,
         ));
     }
+    // The chunk covers the summary and the block behind it, so both are presented where each fits the configured budget; a retry shrink could drop neither of them.
+    let presented_budget = match chunk.chunk.lines.iter().any(is_host_summary) {
+        true => config.token_budget.saturating_mul(2),
+        false => token_budget,
+    };
+    let input_source = presented_input(&mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES
         && !config.in_emergency
@@ -1138,7 +1188,7 @@ pub fn assemble_history_summarizer_firing(
             prompt,
             model_chain: config.model_chain,
             configured_token_budget: config.token_budget,
-            token_budget,
+            token_budget: presented_budget,
             from_ordinal: chunk.chunk.start_index,
             to_ordinal: chunk.chunk.end_index,
 
@@ -1249,13 +1299,24 @@ fn grouped_blocks_by_mid(blocks: &[FlatBlock]) -> BTreeMap<&str, Vec<&FlatBlock>
     grouped
 }
 
+/// The lines of the messages whose text the chunk holds; a message that renders nothing has a line too.
+fn rendered_lines(chunk: &HistorySummarizerChunk) -> impl DoubleEndedIterator<Item = &ChunkLine> {
+    let parts = &chunk.aliases.aliases;
+    let lines = chunk.lines.iter();
+    lines.filter(|line| parts.iter().any(|part| part.ordinal == line.ordinal))
+}
+
+fn ends_on_anchor(built: &HistorySummarizerBuiltChunk) -> bool {
+    built.chunk.lines.last().is_some_and(|line| line.anchorable)
+}
+
 fn message_meta(message: &FlatMessage<'_>) -> MessageMeta {
     let last_block_id = last_block_id(message);
     MessageMeta {
         ordinal: message.ordinal,
         mid: message.mid.to_string(),
         message_id: last_block_id.clone().unwrap_or_default(),
-        anchorable: last_block_id.is_some(),
+        anchorable: matches!(message.blocks.last(), Some(block) if !block.is_host_summary()),
     }
 }
 
@@ -1748,6 +1809,264 @@ mod tests {
         assert!(!built.chunk.lines[0].anchorable);
     }
 
+    fn host_summary(mid: &str, ordinal: u64) -> Arc<IngressMessage> {
+        let mut message = msg(mid, ordinal, "assistant", vec![text("what came before")]);
+        Arc::make_mut(&mut message).ck.meta.summary = true;
+        message
+    }
+
+    #[test]
+    fn a_host_summary_message_is_a_line_that_ends_no_segment() {
+        let messages = vec![
+            msg("c1", 1, "user", vec![]),
+            host_summary("s2", 2),
+            msg("t3", 3, "user", vec![text("tail")]),
+        ];
+        let built = project_and_build(&messages, 1, 1_000, 4);
+        assert!(built.text.contains("what came before"), "{}", built.text);
+        let lines = built.chunk.lines.iter();
+        let anchorable: Vec<(u64, bool)> =
+            lines.map(|line| (line.ordinal, line.anchorable)).collect();
+        assert_eq!(anchorable, [(1, false), (2, false), (3, true)]);
+    }
+
+    #[test]
+    fn a_budget_cut_moves_past_a_host_summary_message_by_one_block() {
+        let long = "tail ".repeat(400);
+        let messages = vec![
+            msg("c1", 1, "user", vec![]),
+            host_summary("s2", 2),
+            msg("t3", 3, "user", vec![text(&long)]),
+            msg("a4", 4, "assistant", vec![text(&long)]),
+        ];
+        let built = project_and_build(&messages, 1, 10, 5);
+        assert_eq!((built.chunk.start_index, built.chunk.end_index), (1, 3));
+        assert_eq!(built.end_message_id, "t3#0");
+        assert!(built.has_more);
+    }
+
+    fn read_call(id: &str) -> BlockKind {
+        BlockKind::ToolCall {
+            id: id.to_string(),
+            name: "read".to_string(),
+            input: json!({ "path": "one.rs" }),
+            provider_executed: false,
+        }
+    }
+
+    fn read_result(id: &str) -> BlockKind {
+        BlockKind::ToolResult {
+            id: id.to_string(),
+            tool_name: "read".to_string(),
+            output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
+                text: "one".to_string(),
+            }),
+            provider_executed: false,
+        }
+    }
+
+    /// Answers behind a summary are one run with it, since both have the role of the assistant.
+    #[test]
+    fn a_run_with_a_host_summary_is_split_behind_it_and_never_on_it() {
+        let long = "tail ".repeat(400);
+        let blank = || msg("c1", 1, "user", vec![]);
+        let long_as =
+            |role: &str, ordinal| msg(&format!("m{ordinal}"), ordinal, role, vec![text(&long)]);
+        for (case, messages, end) in [
+            (
+                "answers behind the summary",
+                vec![
+                    blank(),
+                    host_summary("s2", 2),
+                    long_as("assistant", 3),
+                    long_as("assistant", 4),
+                ],
+                3,
+            ),
+            (
+                "messages of the user behind it",
+                vec![
+                    blank(),
+                    host_summary("s2", 2),
+                    long_as("user", 3),
+                    long_as("user", 4),
+                ],
+                3,
+            ),
+            (
+                "a call behind it goes with its result",
+                vec![
+                    blank(),
+                    host_summary("s2", 2),
+                    msg("m3", 3, "assistant", vec![text(&long), read_call("call")]),
+                    msg("m4", 4, "user", vec![read_result("call")]),
+                    long_as("assistant", 5),
+                ],
+                4,
+            ),
+            (
+                "an answer ahead of it is where the chunk can end",
+                vec![
+                    msg("m1", 1, "assistant", vec![text("typed")]),
+                    host_summary("s2", 2),
+                    long_as("assistant", 3),
+                ],
+                1,
+            ),
+        ] {
+            let built = project_and_build(&messages, 1, 100, messages.len() as u64 + 1);
+            let lines = &built.chunk.lines;
+            assert_eq!(built.chunk.end_index, end, "{case}");
+            assert!(lines.last().is_some_and(|line| line.anchorable), "{case}");
+            assert_eq!(lines.len() as u64, end, "{case}");
+            assert!(built.has_more, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_summary_and_a_block_that_each_fit_the_budget_are_presented_whole() {
+        let fire = |summary_words: usize, tail_words: usize| {
+            let mut case = BudgetCase::new(&[("assistant", "s1"), ("user", "t2")]);
+            let summary = format!("{} the summary ends", "word ".repeat(summary_words));
+            case.messages[0] = msg("s1", 1, "assistant", vec![text(&summary)]);
+            Arc::make_mut(&mut case.messages[0]).ck.meta.summary = true;
+            let tail = format!("{} the tail ends", "word ".repeat(tail_words));
+            case.messages[1] = msg("t2", 2, "user", vec![text(&tail)]);
+            case.token_budget = 200;
+            let AssembleHistorySummarizerFiringOutcome::Fire(firing) = case.assemble() else {
+                panic!("the pair fires");
+            };
+            assert_eq!((firing.from_ordinal, firing.to_ordinal), (1, 2));
+            assert_eq!(firing.configured_token_budget, 200);
+            assert_eq!(firing.token_budget, 400);
+            let seen = |words: &str| firing.prompt.contains(words);
+            (seen("the summary ends"), seen("the tail ends"))
+        };
+        assert_eq!(fire(150, 150), (true, true));
+        assert_eq!(fire(150, 500), (true, false));
+        assert_eq!(fire(500, 20), (false, false));
+    }
+
+    #[test]
+    fn a_chunk_moved_back_off_a_summary_keeps_what_the_budget_left() {
+        let mut case = BudgetCase::new(&[("user", "u1"), ("assistant", "s2"), ("user", "u3")]);
+        case.messages[1] = host_summary("s2", 2);
+        for identities in case.identities.values_mut() {
+            identities[1].byte_fingerprint = "f".repeat(100_000);
+        }
+        let more = |head_end| match case.assemble_head(head_end, 4) {
+            AssembleHistorySummarizerFiringOutcome::Fire(firing) => {
+                (firing.to_ordinal, firing.chunk.has_more)
+            }
+            outcome => panic!("the head fires: {outcome:?}"),
+        };
+        assert_eq!(more(4), (1, true));
+        assert_eq!(more(3), (1, false));
+    }
+
+    #[test]
+    fn a_firing_waits_until_a_message_stands_behind_the_host_summary() {
+        let mut pair = BudgetCase::new(&[("user", "c1"), ("assistant", "s2")]);
+        pair.messages[0] = msg("c1", 1, "user", vec![]);
+        pair.messages[1] = host_summary("s2", 2);
+        assert!(matches!(
+            pair.assemble(),
+            AssembleHistorySummarizerFiringOutcome::NoFire(
+                HistorySummarizerNoFireReason::EmptyChunk
+            )
+        ));
+        let mut tail = BudgetCase::new(&[("user", "c1"), ("assistant", "s2"), ("user", "t3")]);
+        tail.messages[0] = msg("c1", 1, "user", vec![]);
+        tail.messages[1] = host_summary("s2", 2);
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = tail.assemble() else {
+            panic!("a message behind the summary fires");
+        };
+        assert_eq!((firing.from_ordinal, firing.to_ordinal), (1, 3));
+        assert_eq!(firing.chunk.end_message_id, "t3#0");
+    }
+
+    #[test]
+    fn an_eligible_head_that_ends_on_a_host_summary_moves_off_it() {
+        let user = |mid: &str, ordinal| msg(mid, ordinal, "user", vec![text("typed")]);
+        let unread = |mid: &str, ordinal| {
+            let reminder = "<system-reminder>unread</system-reminder>";
+            msg(mid, ordinal, "user", vec![text(reminder)])
+        };
+        let range = |messages: &[Arc<IngressMessage>], head_end, protected_start| {
+            let mids: Vec<_> = messages.iter().map(|m| ("user", m.mid.as_str())).collect();
+            let mut case = BudgetCase::new(&mids);
+            case.messages = messages.to_vec();
+            match case.assemble_head(head_end, protected_start) {
+                AssembleHistorySummarizerFiringOutcome::Fire(firing) => {
+                    let last = firing.selected_range_identities.last().unwrap();
+                    assert_eq!(last.mid, messages[firing.to_ordinal as usize - 1].mid);
+                    Some((firing.from_ordinal, firing.to_ordinal))
+                }
+                AssembleHistorySummarizerFiringOutcome::NoFire(reason) => {
+                    assert_eq!(reason, HistorySummarizerNoFireReason::EmptyChunk);
+                    None
+                }
+            }
+        };
+        let two = [
+            user("u1", 1),
+            host_summary("s2", 2),
+            user("u3", 3),
+            host_summary("s4", 4),
+            user("u5", 5),
+        ];
+        assert_eq!(range(&two, 3, 6), Some((1, 3)));
+        assert_eq!(range(&two, 3, 3), Some((1, 1)));
+        assert_eq!(range(&two, 4, 6), Some((1, 3)));
+        assert_eq!(range(&two, 5, 5), Some((1, 3)));
+
+        // Ahead of the call the head ends; behind it nothing has asked where its result is.
+        let with_call = [
+            msg("c1", 1, "user", vec![]),
+            host_summary("s2", 2),
+            msg("a3", 3, "assistant", vec![text("reads"), read_call("call")]),
+            msg("r4", 4, "user", vec![read_result("call")]),
+            user("u5", 5),
+        ];
+        assert_eq!(range(&with_call, 3, 6), Some((1, 4)));
+        assert_eq!(range(&with_call, 3, 4), None);
+
+        let first = [
+            msg("c1", 1, "user", vec![]),
+            host_summary("s2", 2),
+            user("u3", 3),
+        ];
+        assert_eq!(range(&first, 2, 4), Some((1, 3)));
+        assert_eq!(range(&first, 3, 3), None);
+
+        let behind = [
+            user("u1", 1),
+            host_summary("s2", 2),
+            unread("n3", 3),
+            user("u4", 4),
+        ];
+        assert_eq!(range(&behind, 3, 5), Some((1, 4)));
+        assert_eq!(range(&behind, 4, 5), Some((1, 4)));
+        assert_eq!(range(&behind, 4, 4), Some((1, 1)));
+
+        let between = [
+            user("u1", 1),
+            host_summary("s2", 2),
+            unread("n3", 3),
+            host_summary("s4", 4),
+        ];
+        assert_eq!(range(&between, 5, 5), Some((1, 1)));
+
+        let elsewhere = [
+            msg("c1", 1, "user", vec![]),
+            user("u2", 2),
+            host_summary("s3", 3),
+            user("u4", 4),
+        ];
+        assert_eq!(range(&elsewhere[..2], 2, 3), None);
+        assert_eq!(range(&elsewhere, 2, 5), None);
+    }
+
     #[test]
     fn filtered_noise_adjacent_to_boundary_does_not_create_validation_gap() {
         let messages = vec![
@@ -1901,6 +2220,7 @@ mod tests {
         identities: BTreeMap<String, Vec<BlockIdentity>>,
         /// What a chunk holds whole or not at all, by message index: one message, or a tool call and its result, with the messages without text ahead of it.
         blocks: Vec<Vec<usize>>,
+        token_budget: usize,
     }
 
     impl BudgetCase {
@@ -1940,6 +2260,7 @@ mod tests {
                 messages,
                 identities,
                 blocks,
+                token_budget: 1_000_000,
             }
         }
 
@@ -1984,9 +2305,17 @@ mod tests {
         }
 
         fn assemble(&self) -> AssembleHistorySummarizerFiringOutcome {
+            let end = self.messages.len() as u64 + 1;
+            self.assemble_head(end, end)
+        }
+
+        fn assemble_head(
+            &self,
+            head_end: u64,
+            protected_start: u64,
+        ) -> AssembleHistorySummarizerFiringOutcome {
             let (_dir, store) = store_for_tests();
             let projection = project_messages(&self.messages).unwrap();
-            let end = self.messages.len() as u64 + 1;
             let outcome = assemble_history_summarizer_firing(
                 &store,
                 &self.messages,
@@ -1997,10 +2326,10 @@ mod tests {
                     project_path: "/proj".to_string(),
                     project_slug: "proj".to_string(),
                     model_chain: vec!["prov/model".to_string()],
-                    token_budget: 1_000_000,
+                    token_budget: self.token_budget,
                     boundary: crate::boundary::BoundaryResolution {
-                        protected_start_ordinal: end,
-                        eligible_head: 0..end,
+                        protected_start_ordinal: protected_start,
+                        eligible_head: 0..head_end,
                         n_tokens: 0.0,
                         floored_by_live_prompt: false,
                         fenced_by_open_arc: false,
@@ -2299,6 +2628,7 @@ mod tests {
             }
         }
         BudgetCase {
+            token_budget: 1_000_000,
             messages,
             identities,
             blocks,
@@ -2731,6 +3061,16 @@ mod tests {
         );
 
         let shrunk = assemble_after_failures(SHRINK_CHUNK_AFTER_FAILURES);
+        let behind_summary = assemble_messages_after_failures(
+            vec![
+                host_summary("s0", 0),
+                msg("u1", 1, "user", vec![text("typed")]),
+                msg("a2", 2, "assistant", vec![text("answered")]),
+            ],
+            SHRINK_CHUNK_AFTER_FAILURES,
+        );
+        assert_eq!(behind_summary.chunk_failures, SHRINK_CHUNK_AFTER_FAILURES);
+        assert_eq!(behind_summary.token_budget, 16_000);
         assert_eq!(
             shrunk.prompt,
             assemble_after_failures(SHRINK_CHUNK_AFTER_FAILURES).prompt

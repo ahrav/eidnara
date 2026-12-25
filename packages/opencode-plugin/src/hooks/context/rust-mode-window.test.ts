@@ -917,9 +917,10 @@ describe("boundary discovery", () => {
         const sessionId = `callid-position-${Date.now()}`;
         const host: MessageLike[] = [
             message(sessionId, "m-0"),
+            message(sessionId, "m-1"),
             {
                 info: {
-                    id: "m-1",
+                    id: "m-2",
                     role: "assistant",
                     sessionID: sessionId,
                     summary: true,
@@ -928,7 +929,7 @@ describe("boundary discovery", () => {
                 parts: [{ type: "text", text: "summary" }],
             },
             {
-                info: { id: "m-2", role: "assistant", sessionID: sessionId },
+                info: { id: "m-3", role: "assistant", sessionID: sessionId },
                 parts: [{ type: "tool", tool: "read", state: { status: "pending", input: {} } }],
             },
         ];
@@ -938,9 +939,17 @@ describe("boundary discovery", () => {
         expect(bodies[0]?.native_messages).toEqual(host);
         // The daemon derives this CK from the native window (opencode-codec-parity.json).
         const ck = encodeOpenCodeWindowToCk(host);
-        expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-2"]);
-        // The native decoder numbers the tool part's message 3, counting the summary.
-        expect(JSON.stringify(ck[1]?.ck.content)).toContain('"id":"synth-tool-3-0-read-');
+        expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-1", "m-3"]);
+        const headed = encodeOpenCodeWindowToCk(host.slice(2));
+        expect(headed.map((entry) => entry.mid)).toEqual(["m-2", "m-3"]);
+        for (const role of [undefined, 7, "user", "assistant"]) {
+            const summary = { info: { id: "s", role, summary: true, finish: "stop" }, parts: [] };
+            const unnamed = { info: { id: "u" }, parts: [] };
+            const roles = encodeOpenCodeWindowToCk([summary, unnamed]).map((e) => e.ck.role);
+            expect(roles).toEqual(["assistant", "user"]);
+        }
+        // The native decoder numbers the tool part's message 4, counting the summary.
+        expect(JSON.stringify(ck[2]?.ck.content)).toContain('"id":"synth-tool-4-0-read-');
     });
 
     it("keeps a later tool call whose callID a dropped compaction summary also carries", async () => {
@@ -952,9 +961,11 @@ describe("boundary discovery", () => {
             state: { status: "pending", input: {} },
         };
         const host: MessageLike[] = [
+            message(sessionId, "m-0"),
+            message(sessionId, "m-1"),
             {
                 info: {
-                    id: "m-0",
+                    id: "m-2",
                     role: "assistant",
                     sessionID: sessionId,
                     summary: true,
@@ -962,15 +973,15 @@ describe("boundary discovery", () => {
                 },
                 parts: [tool],
             },
-            { info: { id: "m-1", role: "assistant", sessionID: sessionId }, parts: [tool] },
+            { info: { id: "m-3", role: "assistant", sessionID: sessionId }, parts: [tool] },
         ];
         const { client, bodies } = fakeDaemon({});
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         await transform.run(sessionId, { messages: [...host] });
         expect(bodies[0]?.native_messages).toEqual(host);
         const ck = encodeOpenCodeWindowToCk(host);
-        expect(ck.map((entry) => entry.mid)).toEqual(["m-1"]);
-        expect(JSON.stringify(ck[0]?.ck.content)).toContain('"type":"tool_call","id":"call-1"');
+        expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-1", "m-3"]);
+        expect(JSON.stringify(ck[2]?.ck.content)).toContain('"type":"tool_call","id":"call-1"');
     });
 
     it("serves raw when the daemon refuses the pass", async () => {

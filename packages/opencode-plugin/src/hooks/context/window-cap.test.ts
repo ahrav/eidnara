@@ -3,6 +3,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import cap from "./__fixtures__/window-cap.json";
 import * as moduleWire from "./module-wire";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
+import { encodeOpenCodeWindowToCk } from "./opencode-transform-adapter";
 import { copyWindow, inspectReferenceableMessages } from "./transform-capture";
 import { openCodeMessageSize, openCodeSlotSizes, type TransformWindowSize } from "./window-cap";
 
@@ -35,6 +36,34 @@ describe("OpenCode window-cap size", () => {
             expect({ index, blocks: size.blocks }).toEqual({ index, blocks: parity.blocks });
             expect(size.bytes).toBeGreaterThanOrEqual(parity.bytes);
         }
+    });
+
+    it("counts a window behind OpenCode's own compaction as the daemon does, and an older summary beside it", () => {
+        const typed = (id: string) => ({
+            info: { id, role: "user" },
+            parts: [{ id: `${id}-p`, type: "text", text: `text of ${id}` }],
+        });
+        const compaction = (id: string) => [
+            {
+                info: { id, role: "user" },
+                parts: [{ id: `${id}-p`, type: "compaction", auto: true }],
+            },
+            {
+                info: { id: `${id}-sum`, role: "assistant", summary: true, finish: "stop" },
+                parts: [{ id: `${id}-s`, type: "text", text: "what came before" }],
+            },
+        ];
+        const plugin = (rows: unknown[]) =>
+            rows.reduce<number>((sum, row) => sum + openCodeMessageSize(row).blocks, 0);
+        const daemon = (rows: unknown[]) =>
+            encodeOpenCodeWindowToCk(rows).reduce(
+                (sum, { ck }) => sum + (ck as { content: unknown[] }).content.length,
+                0,
+            );
+        const once = [...compaction("c1"), typed("u1"), typed("u2")];
+        expect([plugin(once), daemon(once)]).toEqual([3, 3]);
+        const twice = [...compaction("c2"), typed("u1"), ...compaction("c1"), typed("u2")];
+        expect([plugin(twice), daemon(twice)]).toEqual([4, 3]);
     });
 
     it("gives each slot of an oldest-first walk the size its own inspection gives it", () => {
