@@ -535,7 +535,7 @@ describe("createEidnaraCommandHandler", () => {
                 "Eidnara Flush: Done\n\nFlushed: your next message takes in what it can of whatever was waiting. It could not be counted.";
             expect(await answerOf(run("eidnara-flush", "ses-flush-unread"))).toBe(counted);
             expect(await answerOf(run("eidnara-flush", "ses-flush-refused"))).toBe(
-                `${counted}\n\nThe model refused a recent request as too long. Eidnara tries to make room ahead of your next message; if that is refused as well, send it once more.`,
+                `${counted}\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.`,
             );
         });
 

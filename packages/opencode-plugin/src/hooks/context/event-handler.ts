@@ -92,14 +92,15 @@ export interface EventHandlerDeps {
 
 /** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */
 export const REFUSED_FOR_LENGTH_NOTICE =
-    "The model refused this request as too long. Send it again: Eidnara tries to make room ahead of your " +
-    "next message, and a long session can need a second try. If that does not help, start a new session.";
+    "The model refused this request as too long. Your message is still in the session, so send a short one, " +
+    'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
+    "that does not help, start a new session.";
 
 /** The same for the terminals of other sessions, where no terminal shows the one that was refused. */
 export const REFUSED_ELSEWHERE_NOTICE =
-    "The model refused a request as too long. Send it again in that session: Eidnara tries to make room " +
-    "ahead of its next message, and a long session can need a second try. If that does not help, start a " +
-    "new one.";
+    "The model refused a request as too long. Your message is still in that session, so send a short one " +
+    'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
+    "try. If that does not help, start a new session.";
 
 /**
  * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a

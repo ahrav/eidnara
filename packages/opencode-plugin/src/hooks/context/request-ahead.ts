@@ -13,7 +13,8 @@ export const SUMMARY_WAIT_NOTICES = {
         "before the next request goes out, a minute and a half at most.",
     without:
         "There is no summary that makes enough room yet, so the request goes out as it is. If the " +
-        "model refuses it as too long, send your message again in a minute.",
+        "model refuses it as too long, your message stays in the session: send a short one in a " +
+        'minute, such as "go on".',
 } as const;
 export type SummaryWait = keyof typeof SUMMARY_WAIT_NOTICES;
 
