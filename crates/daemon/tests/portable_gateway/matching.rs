@@ -610,6 +610,92 @@ async fn a_page_the_daemon_does_not_rank_answers_as_a_whole_page() {
     same_rows(&daemon, usize::MAX, "pageterm bestterm", 32).await;
 }
 
+/// Writes `memories` in `ws-alpha`, oldest first, each in a commit of its own: an object id, a summary and a rationale.
+async fn texts(daemon: &Daemon, memories: &[(&str, &str, &str)]) {
+    for (id, summary, rationale) in memories {
+        let payload = json!({"payload": {"summary": summary, "rationale": rationale}});
+        let memory = insert_decision(id, "", payload);
+        daemon.commit(Path::new(ALPHA_ROOT), id, vec![memory]).await;
+    }
+}
+
+/// The answer of a Find with the results `keys`, in rank order.
+fn ranked_as(keys: &[&str], report: Value) -> Value {
+    let result = |key| json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
+    let results: Vec<Value> = keys.iter().map(result).collect();
+    json!({"request_id": "f-1", "results": results, "sources": [report]})
+}
+
+/// G1: a capture's record ranks by what was said in it, on a ranked page as through whole ones. Oldest first: a record
+/// whose lead and quotation hold the three terms, one of them spelled with a letter's code, so its stored text holds
+/// two; a plain memory of two; and a record whose quotation holds one and whose session's id is the other two. By what
+/// was said they lead in that order; by the stored texts, of two, two and three terms, in the reverse one. A page that
+/// ranks by the stored texts holds other rows at limits 1 and 2, and a gateway that does puts its rows in another order.
+#[tokio::test]
+async fn a_captures_record_ranks_by_what_was_said_in_it_through_ranked_pages() {
+    let daemon = Daemon::start().await;
+    let said = r#"{"source":"memory_capture","lead":"kilnterm","quote":"gateterm y\u0061rdterm"}"#;
+    let named = r#"{"source":"memory_capture","session":"gateterm yardterm","quote":"kilnterm"}"#;
+    let memories = [
+        ("alpha-said", "a note", said),
+        ("alpha-plain", "gateterm yardterm", ""),
+        ("alpha-named", "a note", named),
+    ];
+    texts(&daemon, &memories).await;
+    let whole = Asker::bound(&daemon, false, usize::MAX).await;
+    let ranked = Asker::ranked(&daemon, usize::MAX).await;
+    let query = "kilnterm gateterm yardterm";
+    for limit in [1, 2, 3] {
+        let order = ["alpha-said", "alpha-plain", "alpha-named"];
+        let expected = ranked_as(&order[..limit as usize], complete());
+        for (asker, rows) in [(&whole, 3), (&ranked, limit as usize)] {
+            let (found, read) = asker.find(query, limit).await;
+            assert_eq!(found, expected, "limit {limit}, {rows} rows");
+            assert_eq!((read.pages, read.rows), ((1, 0), rows), "limit {limit}");
+        }
+    }
+}
+
+/// G1, G2: a capture's record that holds a term in its own words alone, in its session's id or in a member's name, is
+/// counted, stands behind every row that holds one, and is no result. It is the newest of four rows; the others are
+/// plain memories of the word, and the oldest holds `rareterm` too. At limits 2 and 3 a ranked page leaves it out, so
+/// no page is asked again. Under a bound of three it takes a place: a scan stops ahead of the oldest memory and leads
+/// with the newest plain one. Under a bound of four the oldest leads. A page or a gateway that leaves the record out of
+/// its count reaches the oldest memory under a bound of three, and a page that ranks the record by its stored text
+/// holds it at limits 2 and 3.
+#[tokio::test]
+async fn a_record_of_a_term_in_its_own_words_alone_is_counted_last_and_no_result() {
+    let daemon = Daemon::start().await;
+    let record = r#"{"source":"memory_capture","session":"duskmarten","quote":"Shut the gate."}"#;
+    let memories = [
+        ("alpha-rare", "duskmarten quote rareterm", ""),
+        ("alpha-older", "duskmarten quote", ""),
+        ("alpha-newer", "duskmarten quote", ""),
+        ("alpha-record", "a note", record),
+    ];
+    texts(&daemon, &memories).await;
+    let order = ["alpha-rare", "alpha-newer", "alpha-older"];
+    for (bound, limit, keys, report, pages, rows) in [
+        (usize::MAX, 2, &order[..2], complete(), 1, 2),
+        (usize::MAX, 3, &order[..], complete(), 1, 3),
+        (usize::MAX, 32, &order[..], complete(), 1, 4),
+        (3, 1, &order[1..2], scan_bound(), 2, 1 + 4),
+        (4, 1, &order[..1], complete(), 1, 1),
+    ] {
+        let whole = Asker::bound(&daemon, false, bound).await;
+        let ranked = Asker::ranked(&daemon, bound).await;
+        for word in ["duskmarten", "quote"] {
+            let query = format!("{word} rareterm");
+            let case = format!("{query:?} at limit {limit} under a bound of {bound}");
+            let expected = ranked_as(keys, report.clone());
+            assert_eq!(whole.find(&query, limit).await.0, expected, "whole, {case}");
+            let (found, read) = ranked.find(&query, limit).await;
+            assert_eq!(found, expected, "ranked, {case}");
+            assert_eq!((read.pages, read.rows), ((pages, 0), rows), "{case}");
+        }
+    }
+}
+
 /// Holds a ranked scan to the answer of a scan of whole pages and to the rows it is served.
 async fn same_rows(daemon: &Daemon, scan_bound: usize, query: &str, limit: u32) {
     let whole = Asker::bound(daemon, false, scan_bound).await;
