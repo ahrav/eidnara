@@ -995,8 +995,8 @@ Receipt state, which here excludes the Kernel's stored `kernel.commit` receipts 
 
 ### 7.9 Native automatic memory capture
 
-`memory.capture`, `memory.capture.next`, `memory.capture.submit`, and
-`memory.capture.status` use the Context route. These are harness lifecycle
+`memory.capture`, `memory.capture.next`, `memory.capture.submit`,
+`memory.capture.status`, and `memory.capture.drop` use the Context route. These are harness lifecycle
 calls, not model tools. The route supplies project, harness, and session
 identity. Unknown fields, including a field named `v`, are refused with
 `invalid_params`. Optional `project_root` must be an absolute path matching the route,
@@ -2042,11 +2042,26 @@ The normal drains at each prompt and after each run still apply. A judging run t
 `next` started (above) is the daemon's own and can outlive the harness that
 called.
 
+`memory.capture.drop` drops, at the wish of the user, the pending sources that
+hold no frozen plan: those that `waiting_messages` of `session.status` counts,
+or with `all` those of every project of the route's harness. The booleans `all`
+and `preview` are both required, and `preview` counts and writes nothing. A
+source is dropped as one that expires (`memory.capture`, above): its text is
+released, its identity is retained for 30 days, and an extraction that is out
+stores nothing for it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
+up, and the capture switches are not asked. The answer is
+`{"state":"waiting","count":3,"elsewhere":5}`, with `dropped` as its state behind
+a drop: `count` is what the request covers, and `elsewhere` what waits in the other
+projects of the harness, always 0 with `all`. Where the store refuses, the answer
+is `store_failed`. No model tool sends this call; both plugins send it for
+`/eidnara-memory-mark drop-waiting`.
+
 `memory.capture.status` returns `available` with project-level `pending`,
 `prepared`, `completed`, and `failed` source counts, or `store_failed`. On a
 route whose memory is off (Section 7.12) it reads no store and returns
 `available` with `0` for each count, whatever the project's queue holds.
-Abandoned sources count as `failed`, not `pending`. Completed sources may
+Abandoned sources count as `failed`, not `pending`, but for those that the
+user dropped, which count as neither. Completed sources may
 contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
 permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier

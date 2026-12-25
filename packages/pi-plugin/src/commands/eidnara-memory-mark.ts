@@ -1,6 +1,11 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import type { CommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import {
+    type DropWaitingAnswer,
+    dropWaitingMessages,
+    parseDropWaitingArgs,
+} from "@eidnara/opencode/shared/drop-waiting";
+import {
     type DispositionPreview,
     type KernelClientResolver,
     stateKey,
@@ -18,6 +23,7 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "@eidnara/opencode/shared/memory-mark-command";
+import { callDaemonSession, type DaemonSessionDeps } from "./daemon-session-routes";
 import { answerCommand, type CtxStatusLevel, resolveSessionId } from "./pi-command-utils";
 
 export const PI_MEMORY_MARK_ACTOR = "user:pi";
@@ -28,7 +34,17 @@ const NO_PROJECT =
 /** What the session keeps of a list: its rows quote what the user said in other sessions of the project. */
 const LIST_NOT_STORED = `## Eidnara Memory\n\nThe answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them again, run /${MEMORY_MARK_COMMAND} list.`;
 
+const DROP_LEVEL: Record<DropWaitingAnswer["kind"], CtxStatusLevel> = {
+    dropped: "success",
+    nothing_waits: "info",
+    needs_confirmation: "warning",
+    declined: "warning",
+    failed: "error",
+};
+
 export interface RegisterEidnaraMemoryMarkDeps {
+    /** For `drop-waiting`, which the daemon answers on the session's own route. */
+    daemon: DaemonSessionDeps;
     kernelClient: KernelClientResolver;
     /** Ended where the session's routes are released, which Pi does before it invalidates a command's `ctx`. */
     lifetimes: CommandLifetimes;
@@ -119,7 +135,35 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
-            const parsed = parseMemoryMarkArgs(args ?? "");
+            const drops = parseDropWaitingArgs(args ?? "");
+            if (drops?.ok) {
+                const method = "memory.capture.drop";
+                const answer = await deps.lifetimes.run(sessionId, async (signal) =>
+                    dropWaitingMessages({
+                        args: drops.args,
+                        harness: "Pi",
+                        call: (body) =>
+                            callDaemonSession(deps.daemon, ctx, method, {
+                                method,
+                                session_id: sessionId,
+                                ...body,
+                            }),
+                        isCancelled: () => signal.aborted || isCancelled(),
+                        ...(ctx.hasUI
+                            ? {
+                                  confirm: (heading: string, question: string) =>
+                                      ctx.ui.confirm(heading, question),
+                              }
+                            : {}),
+                    }),
+                );
+                if (answer === undefined || isCancelled()) return;
+                const { kind, text } = answer;
+                const shown = { title, text, level: DROP_LEVEL[kind] };
+                answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
+                return;
+            }
+            const parsed = drops ?? parseMemoryMarkArgs(args ?? "");
             if (!parsed.ok) {
                 const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");

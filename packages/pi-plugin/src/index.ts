@@ -957,6 +957,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
+        daemon: daemonSessionDeps,
         projectRoot: (ctx) => {
             const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
             return identity ? root : undefined;

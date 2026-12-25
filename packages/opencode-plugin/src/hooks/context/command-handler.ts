@@ -10,6 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
+import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
@@ -627,11 +628,27 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (isMemoryMark) {
                 const listed = parseMemoryListArgs(input.arguments);
-                const answer = await lifetimes.run(sessionId, async (signal) =>
-                    listed
-                        ? memoryListReply(await executeMemoryList(deps, sessionId, listed, signal))
-                        : executeMemoryMark(deps, sessionId, input.arguments, signal),
-                );
+                const drops = parseDropWaitingArgs(input.arguments);
+                const answer = await lifetimes.run(sessionId, async (signal) => {
+                    if (listed) {
+                        return memoryListReply(
+                            await executeMemoryList(deps, sessionId, listed, signal),
+                        );
+                    }
+                    if (!drops) return executeMemoryMark(deps, sessionId, input.arguments, signal);
+                    if (!drops.ok)
+                        return `## Eidnara Memory: Invalid Arguments\n\n${drops.message}`;
+                    const method = "memory.capture.drop";
+                    const dropped = await dropWaitingMessages({
+                        args: drops.args,
+                        harness: "OpenCode",
+                        call: (body) =>
+                            callRust(method, { method, session_id: sessionId, ...body }),
+                        isCancelled: () =>
+                            signal.aborted || deps.isSessionDeleted?.(sessionId) === true,
+                    });
+                    return dropped?.text ?? throwSentinel(input.command);
+                });
                 reply(deps, target, answer, "text");
             }
 

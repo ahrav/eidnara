@@ -297,7 +297,8 @@ folds, setup has turned OpenCode's own compaction off, and without the package n
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
 `memory.auto_capture` was off: the messages of the last 48 hours, and in Pi any reply of the assistant that is still in
-the context window, however old. To prevent that, begin a new session in its place. Or set `memory.auto_capture` to
+the context window, however old. It can also read a message with more than 16 KiB of text that you dropped with
+`/eidnara-memory-mark drop-waiting`. To prevent that, begin a new session in its place. Or set `memory.auto_capture` to
 `false` in your own file before you open the harness, and leave it so for as long as you go on with such a session.
 Where you turned `memory_reviewer.enabled` on, turn it off first in either case, since the review of that release can
 send your model what was said while capture was off. Where `host.connection_file` names a daemon that reads another user
@@ -419,9 +420,13 @@ What a fresh install does:
   A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
   one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
   can be sent with the second one: Eidnara does not keep two accounts apart in one project folder. Look at that count
-  before you change a key or a sign-in. The daemon compares the keys when a session opens, for the models that your
-  configuration names at that time. So before you name a model of another provider or turn the review on, know that what
-  was kept until then can be sent to it under the key of any session of the project. What it compares are
+  before you change a key or a sign-in. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of
+  every project of this harness; it asks first, or tells you the line that ends in `--yes`. No memory is made of what it
+  dropped, also when its session is opened again. What a model has read already stays. What is at a model at that moment
+  has been sent, and no memory is made of it either. The harness still has its sessions: one that you open again sends
+  its history to whatever model you then use. The daemon compares the keys when a session opens, for the models that
+  your configuration names at that time. So before you name a model of another provider or turn the review on, know that
+  what was kept until then can be sent to it under the key of any session of the project. What it compares are
   `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other
   provider is not compared, and neither is a sign-in of a harness: two sessions of one project with two of these can
   send each other's messages. Two accounts that must not see each other's text need a store each: open the harness with

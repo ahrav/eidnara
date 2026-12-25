@@ -1163,6 +1163,36 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("drops what waits for a model behind --yes, on the route of the session", async () => {
+            const { run, calls } = setup(
+                ({ body }) => ({
+                    state: body.preview ? "waiting" : "dropped",
+                    count: 2,
+                    elsewhere: 1,
+                }),
+                { resolveProjectRoot: () => "/repo/project" },
+            );
+            const asked = await answerOf(run(COMMAND, "ses-drop", "drop-waiting"));
+            expect(asked).toContain("Confirmation Needed");
+            expect(asked).toContain("/eidnara-memory-mark drop-waiting --yes");
+            const dropped = await answerOf(run(COMMAND, "ses-drop", "drop-waiting --yes"));
+            expect(dropped).toContain("2 messages dropped.");
+            expect(dropped).toContain("/eidnara-memory-mark drop-waiting all");
+            const wrong = await answerOf(run(COMMAND, "ses-drop", "drop-waiting --all"));
+            expect(wrong).toContain("Usage: /eidnara-memory-mark drop-waiting [all] [--yes]");
+            const sent = (preview: boolean) => ({
+                method: "memory.capture.drop",
+                projectRoot: "/repo/project",
+                body: {
+                    method: "memory.capture.drop",
+                    session_id: "ses-drop",
+                    all: false,
+                    preview,
+                },
+            });
+            expect(calls).toMatchObject([sent(true), sent(false)]);
+        });
+
         it("says what an empty project waits for", async () => {
             const { run } = setup(undefined, {
                 kernelClient: kernelResolver(new FakeKernel()),

@@ -15899,6 +15899,7 @@ impl HandlerCore {
                     self.handle_review_classify_submit(channel, &request)
                 }
                 "memory.capture.status" => self.handle_memory_capture_status(channel, &request),
+                "memory.capture.drop" => self.handle_memory_capture_drop(channel, &request).await,
                 "memory_classifier.run_task" => {
                     self.handle_memory_classifier_run_task(channel, &request)
                         .await
@@ -26838,6 +26839,7 @@ mod tests {
             "memory.capture.next",
             "memory.capture.submit",
             "memory.capture.status",
+            "memory.capture.drop",
         ] {
             for (field, value) in [
                 ("project_root", json!("/another-project")),
@@ -26862,6 +26864,11 @@ mod tests {
                     "memory.capture.submit" => {
                         handler
                             .handle_native_capture_submit(test_route(7), &request)
+                            .await
+                    }
+                    "memory.capture.drop" => {
+                        handler
+                            .handle_memory_capture_drop(test_route(7), &request)
                             .await
                     }
                     _ => handler.handle_memory_capture_status(test_route(7), &request),
@@ -46090,7 +46097,7 @@ mod tests {
         assert_eq!(validity(&restarted), (false, true), "after a restart");
     }
 
-    /// The status counts what a session of this project and harness would send to a model: not what waits elsewhere, and nothing where the queue is empty.
+    /// The status counts what a session of this project and harness would send to a model: not what waits elsewhere, and nothing where the queue is empty. The user can drop that, or what waits in every project of the harness.
     #[tokio::test]
     async fn session_status_counts_the_messages_that_wait_for_a_model() {
         let (handler, store, _dir, project) =
@@ -46123,6 +46130,34 @@ mod tests {
         queue(&key, "pi", "m1", 7);
         queue(&key, "pi", "m2", 8);
         assert_eq!(waiting(), Some(json!({ "count": 2, "oldest_at_ms": 7 })));
+
+        let ask = |all: Value, preview: Value| {
+            let request = json!({"method":"memory.capture.drop","session_id":"ses","all":all,"preview":preview});
+            handler.dispatch_value_for_test(test_route(7), request)
+        };
+        for (all, preview) in [(Value::Null, json!(true)), (json!(true), json!("no"))] {
+            let refused = ask(all, preview).await;
+            assert!(
+                matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+                "{refused:?}"
+            );
+        }
+        for (all, preview, state, count, elsewhere) in [
+            (false, true, "waiting", 2, 1),
+            (true, true, "waiting", 3, 0),
+            (false, false, "dropped", 2, 1),
+            (true, false, "dropped", 1, 0),
+            (true, false, "dropped", 0, 0),
+        ] {
+            let outcome = ask(json!(all), json!(preview)).await;
+            assert_eq!(
+                tool_body(outcome),
+                json!({"state":state,"count":count,"elsewhere":elsewhere}),
+                "all {all}, preview {preview}"
+            );
+        }
+        assert_eq!(waiting(), None);
+        assert_eq!(store.unprepared_in_queue(&key, "opencode").unwrap().0, 1);
     }
 
     #[tokio::test(flavor = "current_thread")]

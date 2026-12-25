@@ -40,7 +40,9 @@ use context_core::redaction::{
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, UnpreparedCaptures,
+};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -2623,6 +2625,58 @@ impl HandlerCore {
             ),
             Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. No tool of
+    /// a model reaches this.
+    pub(crate) async fn handle_memory_capture_drop(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let (_, binding) = match self.memory_capture_binding(
+            channel,
+            request,
+            "memory.capture.drop",
+            &["all", "preview"],
+        ) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let flag = |name: &str| request.get(name).and_then(Value::as_bool);
+        let (Some(all), Some(preview)) = (flag("all"), flag("preview")) else {
+            return invalid_params_error(
+                "memory.capture.drop requires the booleans all and preview",
+            );
+        };
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        kernel_routes::blocking(move || {
+            let (project, harness) = (capture_project(&binding), &binding.harness);
+            let (state, waited) = if preview {
+                ("waiting", store.unprepared_by_project(&project, harness))
+            } else {
+                let dropped = store.drop_unprepared_captures(&project, harness, all, now_ms());
+                ("dropped", dropped)
+            };
+            match waited {
+                Ok(UnpreparedCaptures {
+                    in_project,
+                    elsewhere,
+                }) => {
+                    let (count, elsewhere) = if all {
+                        (in_project + elsewhere, 0)
+                    } else {
+                        (in_project, elsewhere)
+                    };
+                    respond(json!({"state":state,"count":count,"elsewhere":elsewhere}))
+                }
+                Err(_) => respond(json!({"state":"store_failed"})),
+            }
+        })
+        .await
+        .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
     /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks

@@ -67,7 +67,18 @@ function harness(
     } as unknown as ExtensionAPI;
     const resolver = fakeKernelResolver();
     const lifetimes = createCommandLifetimes();
+    /** What the daemon got for `drop-waiting`. */
+    const drops: unknown[] = [];
     registerEidnaraMemoryMarkCommand(pi, {
+        daemon: {
+            moduleClient: {
+                call: async ({ body }) => {
+                    drops.push(body);
+                    const { preview } = body as { preview: boolean };
+                    return { state: preview ? "waiting" : "dropped", count: 2, elsewhere: 0 };
+                },
+            },
+        },
         drawsEntries: registerCtxStatusEntryRenderer(pi),
         kernelClient: resolver.kernelClient,
         lifetimes,
@@ -112,6 +123,7 @@ function harness(
         return drawn as CtxStatusEntryData;
     };
     return {
+        drops,
         kernel: resolver.kernel,
         entries,
         notified,
@@ -129,6 +141,48 @@ function harness(
 }
 
 describe("Pi /eidnara-memory-mark", () => {
+    it("asks in the dialog before it drops what waits for a model, and the log keeps no text", async () => {
+        const h = harness();
+        const sent = (preview: boolean) => ({
+            method: "memory.capture.drop",
+            session_id: "ses-1",
+            all: false,
+            preview,
+        });
+        h.setAnswer(false);
+        expect((await h.run("drop-waiting")).text).toContain("Nothing was dropped.");
+        expect(h.confirmations).toEqual([
+            {
+                title: "Drop 2 messages",
+                message:
+                    "Drop 2 messages of this project that wait to be read for memory? Nothing of them is remembered.",
+            },
+        ]);
+        expect(h.drops).toEqual([sent(true)]);
+
+        h.setAnswer(true);
+        const logged = await loggedBy(() => h.run("drop-waiting"));
+        expect(h.drops).toEqual([sent(true), sent(true), sent(false)]);
+        expect(h.entries.at(-1)?.text).toContain("2 messages dropped.");
+        expect(h.entries.at(-1)?.level).toBe("success");
+        expect(JSON.stringify(logged)).toContain("drop-waiting: dropped");
+        expect(JSON.stringify(logged)).not.toContain("2 messages");
+    });
+
+    it("drops nothing where Pi has no dialog, the session went during it, or a word is wrong", async () => {
+        const h = harness();
+        expect((await h.run("drop-waiting", false)).text).toContain("drop-waiting --yes");
+        await h.run("drop-waiting", true, true);
+        const wrong = await h.run("drop-waiting everything");
+        expect(wrong.text).toContain(
+            "Invalid Arguments\n\nUsage: /eidnara-memory-mark drop-waiting [all] [--yes]",
+        );
+        expect(h.drops).toHaveLength(2);
+        const homeless = harness({ project: null });
+        await homeless.run("drop-waiting --yes");
+        expect(homeless.drops).toEqual([]);
+    });
+
     it("applies a tightening on a labeled memory without a dialog", async () => {
         const h = harness();
         h.kernel.seedDecision({
