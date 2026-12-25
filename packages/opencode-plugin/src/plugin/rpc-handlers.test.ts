@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,6 +9,7 @@ import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
+import { HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
@@ -37,6 +38,7 @@ import {
 import { resetSidebarSnapshotCache } from "./sidebar-snapshot-cache";
 
 type Handler = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
+type Polls = { poll: () => Promise<SidebarSnapshot>; calls: string[] };
 
 const MISSING_CONNECTION_FILE = "/nonexistent/eidnara-rpc-handlers-test/host.json";
 const DAEMON_STATUS: RustSessionStatus = {
@@ -64,6 +66,7 @@ function register(
     status: RustSessionStatus | Error = {},
     liveSessionState = createLiveSessionState(),
     foldAuthority?: PluginFoldAuthority,
+    lifetime?: AbortSignal,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -91,6 +94,7 @@ function register(
         liveSessionState,
         rustModeModuleClient,
         foldAuthority,
+        lifetime,
     });
     return { handlers, calls, roots };
 }
@@ -674,6 +678,58 @@ describe("registerRpcHandlers", () => {
         expect(await pending).toEqual({ error: "sidebar snapshot unavailable" });
         await handlers.get("sidebar-snapshot")?.({ sessionId });
         expect(calls).toBe(4);
+    });
+
+    test("what an instance reads as it ends is shown by no other, neither to a poll beside it nor to one behind it", async () => {
+        const kernel = new FakeKernel();
+        seedMemories(kernel);
+        let reads = 0;
+        // The first read is not answered, and ends with its caller.
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                reads += 1;
+                if (reads > 1) return kernel.reply(request);
+                return await new Promise((_, reject) => {
+                    request.signal?.addEventListener("abort", () =>
+                        reject(new Error("the call was cancelled")),
+                    );
+                });
+            },
+        );
+        try {
+            const ends = new AbortController();
+            const [ending, staying] = [ends.signal, new AbortController().signal].map(
+                (lifetime) => {
+                    // A connection file has to exist, and nobody reads it.
+                    const config = { host: { connection_file: import.meta.path } };
+                    const { handlers, calls } = register(
+                        config,
+                        DAEMON_STATUS,
+                        createLiveSessionState(),
+                        undefined,
+                        lifetime,
+                    );
+                    const poll = async (): Promise<SidebarSnapshot> =>
+                        (await handlers.get("sidebar-snapshot")?.({
+                            sessionId: "ses-instance-ends",
+                        })) as unknown as SidebarSnapshot;
+                    return { poll, calls };
+                },
+            ) as [Polls, Polls];
+            const last = ending.poll();
+            while (reads === 0) await Bun.sleep(1);
+            const beside = staying.poll();
+            await Bun.sleep(5);
+            ends.abort();
+            expect((await last).memoryState).toBe("unavailable:daemon_absent");
+            const held = { memoryCount: 2, memoryState: "available" };
+            expect(await beside).toMatchObject(held);
+            expect(await staying.poll()).toMatchObject(held);
+            // Each instance asks for its own status once in the time that an answer is kept.
+            expect([ending.calls, staying.calls]).toEqual([["session.status"], ["session.status"]]);
+        } finally {
+            call.mockRestore();
+        }
     });
 
     test("the snapshot carries the host's compaction ownership only while Eidnara compaction is off", async () => {

@@ -1343,7 +1343,7 @@ pub struct KeyedWrite<'a> {
 ///
 /// # Errors
 ///
-/// Returns the kernel's refusal of the batch, including any unit [`SourcePublisher::publish_within`] would refuse and an exhausted `budget`. Nothing commits. The refusal names the unit whose identity, scope, stored receipt, or descriptor refused it. A receipt stored under another request digest for the unit's key, or an earlier unit of the batch under the same key with another request, is [`KernelError::Conflict`] naming that unit.
+/// Returns the kernel's refusal of the batch, including any unit [`SourcePublisher::publish_within`] would refuse and an exhausted `budget`. The batch is not acknowledged, and nothing commits but behind [`KernelError::Io`], where its commit can be durable: a repeat under the same intents then replays it. The refusal names the unit whose identity, scope, stored receipt, or descriptor refused it. A receipt stored under another request digest for the unit's key, or an earlier unit of the batch under the same key with another request, is [`KernelError::Conflict`] naming that unit.
 pub fn publish_batch(
     kernel: &KernelStore,
     writes: Vec<KeyedWrite<'_>>,
@@ -1599,9 +1599,9 @@ fn publish_prepared(
         .collect())
 }
 
-/// A batch attempt that committed nothing.
+/// A batch attempt that acknowledged nothing. Behind [`KernelError::Io`] its commit can be durable, and a repeat replays it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the batch committed nothing: {error}")]
+#[error("the batch was not acknowledged: {error}")]
 pub struct BatchRefusal {
     /// The cause: [`KernelError::Conflict`] when `unit`'s key already holds a receipt under another request digest.
     pub error: KernelError,
@@ -2118,7 +2118,10 @@ fn plan_reruns(
                             publisher,
                         ) {
                             Ok(Some(_)) => Reconciled::Kept,
-                            Ok(None) => Reconciled::Superseded,
+                            // The newer generation that settles this one can be the caller's own earlier write.
+                            Ok(None) => preview
+                                .record_acknowledged_tip()
+                                .map(|()| Reconciled::Superseded)?,
                             Err(KernelError::Conflict) => Reconciled::Conflicting,
                             Err(error) => return Err(error),
                         }

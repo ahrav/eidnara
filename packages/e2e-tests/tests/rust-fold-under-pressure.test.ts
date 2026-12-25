@@ -89,3 +89,54 @@ describe.skipIf(!rustPrereqs.ok)("rust invariant: fold under pressure", () => {
         300_000,
     );
 });
+
+describe.skipIf(!rustPrereqs.ok)("rust invariant: a limit that the user corrects", () => {
+    it("folds a session that the provider refuses once OpenCode starts with the right limit", async () => {
+        const window = 32_000;
+        const eidnaraConfig = {
+            execute_threshold_percentage: 65,
+            history_summarizer: { model: "fixture/deterministic" },
+        };
+        const corrected = await RustTestHarness.create({
+            modelContextLimit: 128_000,
+            eidnaraConfig,
+        });
+        try {
+            /** Whether the provider refused each request of the conversation as too long. */
+            const refused: boolean[] = [];
+            corrected.mock.addMatcher(({ system, tools, messages }) => {
+                if (!JSON.stringify(system ?? "").includes("## Eidnara")) return null;
+                const bytes = Buffer.byteLength(JSON.stringify({ system, tools, messages }));
+                const tokens = Math.ceil(bytes / 4);
+                refused.push(tokens > window);
+                return tokens > window
+                    ? {
+                          error: {
+                              status: 400,
+                              type: "invalid_request_error",
+                              message: `This model's maximum context length is ${window} tokens. However, you requested ${tokens} tokens.`,
+                          },
+                      }
+                    : { text: "ok", usage: { input_tokens: tokens, output_tokens: 10 } };
+            });
+            const sessionId = await corrected.createSession();
+            for (let turn = 1; turn <= 40 && refused.at(-1) !== true; turn += 1)
+                await corrected.sendPrompt(sessionId, `turn ${turn}: ${corrected.ballast(1_000)}`);
+            expect(refused.filter(Boolean)).toHaveLength(1);
+            expect(refused.length).toBeGreaterThan(2);
+            // By the wrong limit the window is a quarter full.
+            await corrected.sendPrompt(sessionId, "Go on, in short.");
+            expect(refused.at(-1)).toBe(true);
+
+            await corrected.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
+            await corrected.restart({ eidnaraConfig, modelContextLimit: window });
+            await corrected.waitForSavedLimit(sessionId, window);
+            const before = refused.length;
+            await corrected.sendPrompt(sessionId, "Go on, in short, please.");
+            expect(refused.slice(before)).toEqual([false]);
+            expect(JSON.stringify(corrected.lastMainMessages()[0])).toContain("Fixture-authored");
+        } finally {
+            await corrected.dispose();
+        }
+    }, 300_000);
+});

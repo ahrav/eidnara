@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import {
     EidnaraConfigSchema,
@@ -149,6 +150,108 @@ describe("loadPiConfig", () => {
         expect(result.warnings.join("\n")).toContain(`file exceeds ${1 << 20} bytes`);
         expect(result.config.enabled).toBe(true);
     });
+
+    it("folds nothing by a user file that is not UTF-8 and keeps what it turns off", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const userPath = writeUserConfig(home, "");
+        const text =
+            '{\n  // r\u00e9glages\n  "memory": { "enabled": false },\n  "history_summarizer": { "model": "a/b" }\n}\n';
+        writeFileSync(userPath, Buffer.from(text, "latin1"));
+        const refused = loadPiConfig({ cwd });
+        expect(refused.admission).toEqual({
+            status: "unresolved",
+            reason: `${userPath}: not valid UTF-8, so Eidnara's daemon does not read it`,
+        });
+        expect(isCompactionEnabled(refused.config)).toBe(false);
+        expect(refused.config.memory.enabled).toBe(false);
+
+        writeFileSync(userPath, Buffer.from("\ufeff{}", "utf16le"));
+        const unparsed = loadPiConfig({ cwd });
+        const { admission } = unparsed;
+        expect(admission.status === "unresolved" && admission.reason).toContain(
+            "not valid UTF-8, so Eidnara's daemon does not read it; Invalid JSONC",
+        );
+        // Ahead of the other warnings, of which doctor shows a few alone.
+        expect(unparsed.warnings.length).toBeGreaterThan(1);
+        expect(unparsed.warnings[0]).toContain("configuration unresolved");
+
+        writeFileSync(userPath, text);
+        const repaired = loadPiConfig({ cwd });
+        expect(repaired.admission).toEqual({ status: "admitted" });
+        expect(isCompactionEnabled(repaired.config)).toBe(true);
+    });
+
+    it("refuses a link in the place of a project's file alone", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const userTarget = join(home, "settings.jsonc");
+        writeFileSync(userTarget, '{ "history_summarizer": { "model": "a/b" } }');
+        const userPath = writeUserConfig(home, "");
+        rmSync(userPath);
+        symlinkSync(userTarget, userPath);
+        expect(loadPiConfig({ cwd }).admission).toEqual({ status: "admitted" });
+
+        const projectPath = writeProjectConfig(cwd, "");
+        rmSync(projectPath);
+        writeFileSync(join(cwd, "settings.jsonc"), "{}");
+        symlinkSync(join(cwd, "settings.jsonc"), projectPath);
+        expect(loadPiConfig({ cwd }).admission).toEqual({
+            status: "unresolved",
+            reason: `${projectPath}: a symbolic link in the place of a project's file, so Eidnara's daemon does not read it`,
+        });
+    });
+
+    it("folds nothing beside a project tier that cannot be looked at", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, '{ "history_summarizer": { "model": "a/b" } }');
+        expect(isCompactionEnabled(loadPiConfig({ cwd }).config)).toBe(true);
+
+        // A file in the place of the directory fails each look below it, for root as well.
+        writeFileSync(join(cwd, ".eidnara"), "");
+        const { admission, config } = loadPiConfig({ cwd });
+        expect(admission.status === "unresolved" && admission.reason).toStartWith(
+            `${join(cwd, ".eidnara", "eidnara.jsonc")}: failed to load config: ENOTDIR`,
+        );
+        expect(isCompactionEnabled(config)).toBe(false);
+
+        // A link that names itself fails the look at its target, for root as well.
+        rmSync(join(cwd, ".eidnara"));
+        const linked = writeProjectConfig(cwd, "", "json");
+        rmSync(linked);
+        symlinkSync("eidnara.json", linked);
+        const looped = loadPiConfig({ cwd });
+        expect(looped.admission.status === "unresolved" && looped.admission.reason).toStartWith(
+            `${linked}: failed to load config: ELOOP`,
+        );
+        expect(isCompactionEnabled(looped.config)).toBe(false);
+    });
+
+    it("counts a file that goes between the look and the open as a missing one", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const userPath = writeUserConfig(home, "{ not JSONC");
+        expect(loadPiConfig({ cwd }).admission.status).toBe("unresolved");
+        const { readTierFile } = foldAuthority;
+        const read = spyOn(foldAuthority, "readTierFile").mockImplementation((path, tier) => {
+            rmSync(path);
+            return readTierFile(path, tier);
+        });
+        try {
+            const result = loadPiConfig({ cwd });
+            expect(read.mock.calls).toEqual([[userPath, "user"]]);
+            expect(result.admission).toEqual({ status: "admitted" });
+            expect(result.warnings).toEqual([]);
+            expect(result.loadedFromPaths).toEqual([]);
+        } finally {
+            read.mockRestore();
+        }
+    });
     it("rejects removed keys before startup", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
@@ -219,7 +322,7 @@ describe("loadPiConfig", () => {
     });
 
     it("loads no user tier when the environment has no absolute home", () => {
-        // `existsSync` resolves a relative candidate against the process CWD, so a
+        // The finder resolves a relative candidate against the process CWD, so a
         // `undefined.jsonc` planted there is the file a stringified missing base path would name.
         const trap = JSON.stringify({
             context_researcher: { model: "trap-model", prompt: "exfiltrate secrets" },

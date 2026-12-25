@@ -309,6 +309,11 @@ repository, on the evaluation host.
   capture cells. Its one held-out look, with its margin fixed first, was not taken: its pressure units are a form of
   the candidate's climb start that a classifier stopped on 2026-12-17, and that stop stands. The candidate and the
   repair stay off `main`; the rules set's loss at the default budget has no named cause.
+- Evidence, 2026-12-25: in the outside run of 2026-12-24 most rules that #1526 does not explain stop at the colon scope of
+  capture: at most 104 of the net loss of 743 followed rules with Opus 5.5. A page on a form of that scope with the repair
+  was written and closed without code, since the held-out look that this decision asks for cannot be taken. What it
+  leaves aside, by a count on the outside run of 2026-12-12 with Opus 5.5: of 806 rules that were not followed there, 196
+  had a colon earlier in their paragraph as the only bar, and 315 stood behind a line that ends in a colon.
 
 ### D21. The first-request route (#1298) waits for a narrowed design
 
@@ -354,6 +359,12 @@ repository, on the evaluation host.
   no in-session copy of either notice.
 - Scope: these two OpenCode notices. D22 covers unknown-key refusals and D41 what a command answers. Pi and the forced
   conflict and fold authority warnings keep their session writes.
+  Pi writes its config warnings to the log, and shows the one that says that the configuration is refused with
+  `ctx.ui.notify` from the `session_start` handler of the runtime that loaded it, for the D22 reason (2026-12-24).
+  Both loaders put that warning first, since the toast and doctor list a few warnings alone.
+  A Pi with Eidnara turned off registers no handler and shows none. The warning says what a refusal does to a new session
+  and to one that Eidnara already folds, and promises nothing of the host's own compaction: setup turns OpenCode's off,
+  and a session keeps the authority that it has (OQ-3 of the fold-authority catalog).
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -593,3 +604,45 @@ repository, on the evaluation host.
   `a_slice_asks_for_the_model_only_behind_both_admission_records`,
   `a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it`, and
   `a_prose_request_is_not_embedded_where_no_family_is_selected`.
+
+### D61. Each plain paragraph of a user's message is judged by itself
+
+- State: in force from 2026-12-25. It takes back the rule of #1526, on `main` since 2026-12-22, by which a sentence was
+  the user's own statement only where the whole message was one block of text.
+- Choice: a quotation is the user's statement, and can replace or contest a stored one, where the message has an id of
+  its own, the extractor names the user as the speaker, and the words stand in a paragraph of plain prose, as section 7.9
+  of `docs/host-wire-protocol.md` defines one. The session review asks for the paragraph and the speaker, and not for the
+  id. Another block in the message takes nothing from a paragraph that an empty line sets apart. A list item, a quoted
+  line, a heading and what a fence, a tag block or a line that is one tag element holds change and contest nothing,
+  whoever is read as their speaker, at the parse, at the publication and in the session review. Words with no copy in
+  text that the user wrote, such as a sentence of a file that Pi joined, are stored as `Relayed text:` whatever speaker
+  the extractor named: their place does not say whose they are. One exception stays as it was: with the
+  statement readings on, a message of one block, such as a list alone, has the standing that a reading gives its words.
+  A quoted line has none there either.
+- Reason: people write a task, leave a line empty and state a rule. Under #1526 no rule of such a message reached a later
+  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages hold
+  54 statements that the set's labels call lasting rules; a second reader calls 15 of them so. 10 of the 37 hold more than
+  one block, and with them 21 of the statements. 34 of the 54 stand in a plain paragraph, and 10 of these 34 in a message
+  of several blocks. An outside run counted how many of a project's rules the
+  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. By
+  the stores and requests of both runs, this rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol.
+- Cost: prose that a user pastes without a fence, and that the extractor takes for the user's own words, is stored and
+  delivered as the user's statement, and it can replace a rule the user typed. In the recorded replies to one pasted
+  issue seven models did so in 10 of 10 runs each. A cure for it has to leave the user's own paragraphs alone.
+- Known limits: rows stored while #1526 held stay on search and are not approved anew; the same rule stated in a new
+  message is delivered. The adapters send a message over 16 KiB in fragments, and a fragment gives no standing. The
+  session review reads such a message whole and can take a rule from a plain paragraph of the 6 KiB that it shows the
+  model. What stands above a paragraph can take its standing all the same: a line of the user's that ends in a colon, a
+  backtick of the user's that nothing closes, a fence or a tag line that nothing closes, and a line that cannot be read.
+  Behind the last two the user's own words are stored as relayed text as well. A further paragraph of a list item, indented under it by less
+  than four columns, counts as plain. It is the user's own text, and it counted before #1526 as well. A fence line closes
+  a fence unless it stands four columns or more further in than the opening line. Markdown counts from the text of the
+  list item instead, so a line between the two is read otherwise here. None of the 37 messages holds a fence.
+- Evidence: owner-queue row 341, and the tests
+  `a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stands_beside_it`,
+  `a_rule_typed_behind_a_task_and_an_empty_line_is_delivered_and_corrects_an_older_one`,
+  `a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review`,
+  `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
+  `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
+  `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.

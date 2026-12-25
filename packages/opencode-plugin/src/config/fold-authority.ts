@@ -1,7 +1,11 @@
+import { lstatSync, statSync } from "node:fs";
+
 import { visit } from "jsonc-parser";
 
 import { parseConfigJsonc } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
+import { readRegularFileBytesSync } from "../shared/regular-file";
+import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 
 export type ConfigAdmission = { status: "admitted" } | { status: "unresolved"; reason: string };
 
@@ -157,6 +161,49 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
     return spans;
 }
 
+/**
+ * The file of a tier that a loader has to read, `.jsonc` ahead of `.json`, or `undefined` where neither is there. As in
+ * the daemon (`discover` in `crates/daemon/src/config.rs`), a path that cannot be looked at, such as one below a
+ * directory that nobody may search, is no missing file: the read of it fails and names the cause.
+ */
+export function findTierFile(basePath: string): string | undefined {
+    const unseen: string[] = [];
+    for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
+        try {
+            statSync(path);
+            return path;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") unseen.push(path);
+        }
+    }
+    return unseen[0];
+}
+
+/**
+ * The text of a tier file as the plugins use it, and why the daemon refuses the whole file, if it does: it takes UTF-8
+ * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
+ * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority alone. The other settings stay in force
+ * here, so a switch that the file turns off is off in the plugin.
+ */
+export function readTierFile(
+    path: string,
+    tier: "user" | "project",
+): { rawText: string; rejections: string[] } {
+    const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
+    const rejections: string[] = [];
+    try {
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+        rejections.push("not valid UTF-8, so Eidnara's daemon does not read it");
+    }
+    if (tier === "project" && lstatSync(path).isSymbolicLink()) {
+        rejections.push(
+            "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it",
+        );
+    }
+    return { rawText: bytes.toString("utf8"), rejections };
+}
+
 export function screenUserTier(rawText: string): {
     text: string;
     rejections: string[];
@@ -194,16 +241,26 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
     );
 }
 
-/** Unresolved configuration leaves folding to the host's native compaction. */
+/**
+ * What a loader says of a configuration that the daemon refuses. The hosts show it at the start, and doctor among the
+ * warnings. The reason comes last, since a host cuts a long text. It promises nothing of the host's own compaction, which
+ * setup turns off in OpenCode.
+ */
+export function unresolvedConfigurationWarning(reason: string): string {
+    return (
+        "configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can " +
+        `go on; its daemon can go by older settings or by the defaults. (${reason})`
+    );
+}
+
+/** The plugin withdraws its own fold authority alone. The daemon keeps the one that a session has already. */
 export function withdrawUnresolvedFoldAuthority(
     config: { compaction?: { enabled?: boolean } },
     admission: ConfigAdmission,
 ): string[] {
     if (admission.status === "admitted") return [];
     config.compaction = { ...config.compaction, enabled: false };
-    return [
-        `configuration unresolved (${admission.reason}); Eidnara leaves folding to the host's native compaction until the configuration is fixed.`,
-    ];
+    return [unresolvedConfigurationWarning(admission.reason)];
 }
 
 export type FoldAuthority =

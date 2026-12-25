@@ -100,8 +100,11 @@ One `doctor` run observes the daemon once for every harness. It writes nothing.
   `eidnara.jsonc`, which names no setting.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-current directory with secrets and personal paths redacted, and offers to open a
-GitHub issue through `gh` when it is installed and authenticated.
+current directory with secrets and personal paths redacted, and offers to post it
+as a GitHub issue through `gh` when it is installed and authenticated. The issue
+is public, and you may not be able to delete it yourself, so read the file first.
+Enter means no. For OpenCode without such a `gh`, a yes opens GitHub's form in
+the browser and posts nothing by itself.
 
 ## Daemon lifecycle
 
@@ -139,7 +142,9 @@ the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
 starts it. A `start` with other API keys or another AWS profile answers
 `harness_unavailable`, and that session runs with the product off until the
-daemon is stopped.
+daemon is stopped. A `start` from a Pi session behind an upgrade of Pi answers
+`already_running` too, and the daemon goes on with the release that it started
+with, also through `restart`, until it is stopped and a Pi session starts it.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

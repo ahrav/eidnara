@@ -1238,7 +1238,7 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
     };
     let by_ids = |budget: &EvalBudget| {
         store
-            .visible_as_of_in_scope_within_budget(surface, tip, Some(&named), None, budget)
+            .visible_as_of_in_scope_within_budget(surface, tip, Some(&named), None, None, budget)
             .map(|visible| object_ids(visible.rows))
     };
     let lookup = |budget: &EvalBudget| {

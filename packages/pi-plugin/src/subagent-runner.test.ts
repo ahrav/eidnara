@@ -221,6 +221,8 @@ describe("subagent-runner pure helpers", () => {
             "read,grep,find,ls,eidnara_search",
             "--system-prompt",
             TEST_SYSTEM_PROMPT_PATH,
+            "--provider",
+            "anthropic",
             "--model",
             "anthropic/claude-sonnet",
             // `baseOptions` leaves `thinkingLevel` unset, so Pi resolves thinking for Anthropic.
@@ -291,6 +293,24 @@ describe("subagent-runner pure helpers", () => {
         expect(buildArgsForTest({ ...baseOptions, model: "anthropic/claude-opus-4-8" })).toEqual(
             expect.arrayContaining(["--model", "anthropic/claude-opus-4-8"]),
         );
+    });
+
+    it("holds Pi to the provider that the model names, and to none where it names none", () => {
+        // Pi reads a ref as an id of any provider that lists it whole, unless `--provider` names the one.
+        const chosen = (model: string | undefined) => {
+            const args = buildArgsForTest({ ...baseOptions, model });
+            return args.slice(args.indexOf("--system-prompt") + 2, -1);
+        };
+        for (const [model, provider, ref] of [
+            ["openai/gpt-5.5", "openai-codex", "openai-codex/gpt-5.5"],
+            ["google-antigravity/gemini-3", "google-antigravity", "google-antigravity/gemini-3"],
+            ["openrouter/openai/gpt-5.5", "openrouter", "openrouter/openai/gpt-5.5"],
+            ["openrouter/free", "openrouter", "openrouter/free"],
+            ["anthropic /claude-sonnet", "anthropic", "anthropic /claude-sonnet"],
+        ] as const)
+            expect(chosen(model)).toEqual(["--provider", provider, "--model", ref]);
+        expect(chosen("gpt-5.5")).toEqual(["--model", "gpt-5.5"]);
+        expect(chosen(undefined)).toEqual([]);
     });
 
     it("emits an explicit tool gate for every known Pi subagent agent", () => {
@@ -1315,6 +1335,12 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             expect(spawnImpl.mock.calls[2]?.[1]).toEqual(
                 expect.arrayContaining(["--model", "openai/gpt-5.5"]),
             );
+            // Each attempt is held to its own form of the provider.
+            const providers = spawnImpl.mock.calls.map((call) => {
+                const args = call[1] as string[];
+                return args[args.indexOf("--provider") + 1];
+            });
+            expect(providers).toEqual(["openai-codex", "openai", "openai"]);
             expect(spawnImpl.mock.calls[2]?.[1]).toContain("--no-extensions");
         } finally {
             logSpy.mockRestore();
@@ -1993,6 +2019,8 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "read,grep,find,ls,eidnara_search",
             "--system-prompt",
             expect.stringMatching(/system-prompt\.txt$/),
+            "--provider",
+            "anthropic",
             "--model",
             "anthropic/primary",
             "summarize this session",
@@ -2223,10 +2251,11 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             ...baseOptions,
             model: "anthropic/primary",
             fallbackModels: ["anthropic/fallback"],
-            timeoutMs: 120,
+            timeoutMs: 1_200,
         });
-        // The primary spends most of the budget before failing; the fallback never answers.
-        await new Promise((resolve) => setTimeout(resolve, 70));
+        // The primary spends most of the budget before failing; the fallback never answers. A timer can
+        // fire late on a loaded machine, so either side of each bound has half a second.
+        await new Promise((resolve) => setTimeout(resolve, 700));
         first.writeStdoutLine(
             agentEnd([
                 {
@@ -2243,11 +2272,11 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(result.ok).toBe(false);
         if (!result.ok) {
             expect(result.reason).toBe("timeout");
-            expect(result.error).toContain("120ms");
+            expect(result.error).toContain("1200ms");
         }
         expect(spawnImpl).toHaveBeenCalledTimes(2);
-        // A fresh per-attempt budget would run to at least 70 + 120 ms.
-        expect(result.durationMs).toBeLessThan(170);
+        // A fresh per-attempt budget would run to at least 700 + 1,200 ms.
+        expect(result.durationMs).toBeLessThan(1_700);
         expect(second.kill).toHaveBeenCalledWith("SIGTERM");
     });
 

@@ -134,11 +134,11 @@ pub struct Case {
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find reads, set through the provider when the case opens. A provider
     /// that can vouch for its results at the bound may answer `complete` there, by a rule of its own: the gateway does
-    /// once it holds `limit` rows that each hold every term and the first row past the bound is of an older commit than
-    /// each, and the scripted provider never does. A case that expects `scan_bound` of every provider asks for a limit
-    /// above its bound, or holds fewer rows of every term inside the bound than its limit. The gateway counts toward the
-    /// bound only the rows that hold a term of the Find's query, and the scripted provider every row, so the two stop
-    /// at the same row only where each row inside the bound and the first past it holds a term.
+    /// once it holds `limit` rows that each hold every term it takes from the query and the first row past the bound is
+    /// of an older commit than each, and the scripted provider never does. A case that expects `scan_bound` of every
+    /// provider asks for a limit above its bound, or holds fewer rows of every such term inside the bound than its
+    /// limit. The gateway counts toward the bound only the rows that hold such a term, and the scripted provider every
+    /// row, so the two stop at the same row only where each row inside the bound and the first past it holds one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan_bound: Option<u32>,
     pub steps: Vec<Step>,

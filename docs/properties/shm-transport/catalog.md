@@ -1779,11 +1779,11 @@ The 11 unresolved pointers classify into three groups, and only the first is a
 defect:
 
 - **Definitively stale, 2 distinct across 5 citation instances.** The record
-  cites `tests/ring.rs#lease_limit_rejects_then_recovers_after_release` where the
+  cites `lease_limit_rejects_then_recovers_after_release` in `tests/ring.rs` where the
   test is `lease_limit_reports_backpressure_then_recovers_after_release`
   (`tests/ring.rs:214`), and
-  `tests/shm_transport.rs#omitted_and_unqualified_profiles_fall_back_without_side_effects`
-  where the test is
+  `omitted_and_unqualified_profiles_fall_back_without_side_effects` in
+  `tests/shm_transport.rs` where the test is
   `omitted_and_unqualified_profiles_fall_back_reasonless_without_side_effects`
   (`shm_transport.rs:117`). The second is cited by three separate requirement
   rows.

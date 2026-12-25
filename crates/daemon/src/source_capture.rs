@@ -1240,6 +1240,8 @@ impl CaptureJob {
                 .collect()
         };
         let (_, plan) = store.preview(self.preview_deadline(), |preview| {
+            // A repeat that finds its documents published or retired confirms the writes of the attempts before it.
+            preview.record_acknowledged_tip()?;
             let (mut settled, mut swept) = (Vec::new(), Vec::new());
             let mut steps = Vec::with_capacity(documents.len());
             for ((path, read), key) in documents.into_iter().zip(unswept) {
@@ -1540,6 +1542,8 @@ fn list_session_pages(
     while remaining > 0 {
         let snapshot_pages = remaining.min(SESSION_INVENTORY_PAGES);
         let (_, listed) = store.preview(Instant::now() + PREVIEW_WAIT, |preview| {
+            // A repeat that finds no page left confirms the retirements of the attempts before it.
+            preview.record_acknowledged_tip()?;
             let mut cursor = cursor.clone();
             let mut left = snapshot_pages;
             let mut pending: Vec<(i64, String)> = Vec::new();

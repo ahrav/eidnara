@@ -236,7 +236,9 @@ impl KernelStore {
     /// `PurgeUnlinkPending`; retrying the purge completes pending cleanup.
     /// Reusing an operation key with a different digest or deletion payload
     /// returns `ReferenceCommit`, and so does a new deletion ahead of which a
-    /// reservation that an earlier ingest left could not be removed.
+    /// reservation that an earlier ingest left could not be removed. So does a
+    /// deletion that is durable and that the store could not record as
+    /// acknowledged; a repeat reports it.
     pub fn delete_artifact(
         &self,
         request: ArtifactDeletionRequest,
@@ -287,6 +289,10 @@ impl KernelStore {
                 .transpose()?;
             // The bytes of a committed purge wait for no other artifact's reservation.
             let _ = self.remove_owed_reservations(&mut writer);
+            // The purge this answers with is recorded ahead of the unlink too: a store that lost it with its log would
+            // hold a live reference to bytes that are gone.
+            self.record_acknowledged_tip(&writer)
+                .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
             let repair =
                 crate::slice::rebuild_alignment_with_writer(&mut writer, self.lease_epoch());
             if state.pending_unlink {
@@ -319,12 +325,14 @@ impl KernelStore {
                     self.record_noop_deletion(&mut writer, &intent, &state)?
                 }
             };
+            self.record_acknowledged_tip(&writer)
+                .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
             // Do not report a durable deletion as failed when alignment rebuild fails.
             let _ = crate::slice::rebuild_alignment_with_writer(&mut writer, self.lease_epoch());
             return Ok(receipt.into_result());
         }
 
-        // A deletion that is already recorded replays its receipt below, which writes nothing.
+        // A deletion that is already recorded replays its receipt below, which writes nothing to the log.
         if load_deletion_receipt(&writer, &intent)?.is_none() {
             self.remove_owed_reservations(&mut writer)
                 .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
@@ -500,11 +508,13 @@ impl KernelStore {
         )
         .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
 
+        // A replayed delete answers with the barrier it committed, which may have completed since.
         let committed = serde_json::from_str::<DeletionReceiptPayload>(&receipt.result)
             .ok()
             .filter(|payload| {
+                let replayed_delete = receipt.replayed && kind == ArtifactDeletionKind::Delete;
                 payload.digest == state.digest
-                    && payload.barrier_id == state.barrier_id
+                    && (replayed_delete || payload.barrier_id == state.barrier_id)
                     && payload.kind == kind
             })
             .ok_or_else(|| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;

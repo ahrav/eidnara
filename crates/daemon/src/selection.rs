@@ -139,6 +139,8 @@ pub struct SelectionContext {
     /// `prior_input_sample` records the prior emergency-drop input-token reading, or 0 if none; `has_prior_drop` records whether any emergency drop occurred.
     pub prior_input_sample: f64,
     pub has_prior_drop: bool,
+    /// The lowest ceiling that `prior_input_sample` was handled against; `None` where the session has none saved.
+    pub prior_ceiling_tokens: Option<f64>,
     /// Caller-owned IDs marked for dropping.
     /// `agent_drop_ids` contains canonical flat block IDs.
     pub agent_drop_ids: Vec<String>,
@@ -798,7 +800,14 @@ fn select_emergency<'a>(
     if !ctx.current_total_input_tokens.is_finite() || ctx.current_total_input_tokens <= 0.0 {
         return HashSet::new();
     }
-    if ctx.has_prior_drop && ctx.current_total_input_tokens == ctx.prior_input_sample {
+    // The count is that of the last answer, whatever was dropped since, so a repeat selects nothing. A
+    // lower ceiling is no repeat. Neither is a sample saved without one, which costs one more selection.
+    if ctx.has_prior_drop
+        && ctx.current_total_input_tokens == ctx.prior_input_sample
+        && ctx
+            .prior_ceiling_tokens
+            .is_some_and(|prior| ctx.ceiling_tokens >= prior)
+    {
         return HashSet::new();
     }
 
@@ -1292,6 +1301,7 @@ mod tests {
             scheduler_pressure_execute: pass == PassClass::Execute,
             prior_input_sample: 0.0,
             has_prior_drop: false,
+            prior_ceiling_tokens: None,
             agent_drop_ids: Vec::new(),
             agent_drop_command_ids: HashMap::new(),
             first_applied_agent_drop_ids: HashSet::new(),
@@ -1549,6 +1559,8 @@ mod tests {
                 scheduler_pressure_execute: case.ctx.scheduler_pressure_execute,
                 prior_input_sample: case.ctx.prior_input_sample,
                 has_prior_drop: case.ctx.has_prior_drop,
+                // A golden repeat is one under the same ceiling.
+                prior_ceiling_tokens: case.ctx.has_prior_drop.then_some(case.ctx.ceiling_tokens),
                 agent_drop_ids: case.ctx.agent_drop_ids.clone(),
                 agent_drop_command_ids: HashMap::new(),
                 first_applied_agent_drop_ids: HashSet::new(),

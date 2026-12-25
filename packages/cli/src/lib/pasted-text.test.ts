@@ -103,15 +103,22 @@ describe("doctor's line on pasted blocks", () => {
         expect(saidOf(text('{ "enabled": true, "{env:SWITCH}": false }'))).toBe(KEPT);
     });
 
-    it("says that the daemon does not read a file behind a link, and takes a link to nothing as no file", () => {
+    it("reads a file behind a link, as the daemon does, and takes a link to nothing as no file", () => {
         const target = join(root, "dotfiles.jsonc");
         writeFileSync(target, JSON.stringify(ON));
         symlinkSync(target, file);
-        expect(said()).toBe(
-            `${BY_THE_FILES} no new one is kept: the daemon does not read ${file}, which is a link.`,
-        );
+        expect(said()).toBe(KEPT);
         renameSync(target, join(root, "elsewhere.jsonc"));
         expect(said()).toStartWith(OFF);
+    });
+
+    it("names a file that no longer reads behind the look that loaded it", () => {
+        writeFileSync(file, JSON.stringify(ON));
+        const loaded = loadUserTierConfigDetailed(file);
+        writeFileSync(file, "[");
+        expect(describePastedText(loaded)).toBe(
+            `${BY_THE_FILES} no new one is kept: the daemon does not read ${file}.`,
+        );
     });
 
     it("cannot tell from a configuration that does not load", () => {

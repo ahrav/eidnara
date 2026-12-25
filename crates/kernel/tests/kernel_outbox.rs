@@ -614,12 +614,35 @@ fn a_retired_consumer_leaves_past_commits_after_its_certified_checkpoint() {
             .unwrap_err(),
         KernelError::ConsumerPending
     );
-    store
-        .commit(intent("retire"), |envelope| {
+    // The release is durable while its commit record's write fails, and neither it nor a consumer's absence or
+    // presence, which prove its release or registration to a caller, is answered until the write passes.
+    let retire = || {
+        store.commit(intent("retire"), |envelope| {
             envelope.retire_outbox_consumer("retiring", registered, 13)?;
             Ok("retired".to_string())
         })
-        .unwrap();
+    };
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    store.fail_commit_record_writes_for_test(true);
+    assert_eq!(retire().unwrap_err(), KernelError::Io);
+    for consumer in ["retiring", "successor"] {
+        let checkpoint = store.outbox_consumer_checkpoint(consumer);
+        assert_eq!(checkpoint, Err(KernelError::Io), "{consumer}");
+        let snapshot = store.capture_consumer_tip_within_budget(&budget, consumer);
+        assert_eq!(snapshot.map(drop), Err(KernelError::Io), "{consumer}");
+    }
+    store.fail_commit_record_writes_for_test(false);
+    let combined = store.capture_consumer_tip_within_budget(&budget, "successor");
+    assert!(combined.unwrap().consumer_checkpoint.is_some());
+    let recorded = std::fs::read(directory.path().join("acknowledged-commits")).unwrap();
+    let tip = store.tip().unwrap();
+    let slot = [tip.to_le_bytes(), (!tip).to_le_bytes()].concat();
+    let slots = [&recorded[..16], &recorded[16..]];
+    assert!(
+        slots.contains(&slot.as_slice()),
+        "the read recorded the tip"
+    );
+    assert!(retire().unwrap().replayed);
     assert_eq!(store.outbox_consumer_checkpoint("retiring").unwrap(), None);
     let payload: String = inspect(directory.path())
         .query_row(

@@ -173,7 +173,7 @@ pub enum AcceptanceRefusal {
     Invalid,
 }
 
-/// A refused acceptance, or a store failure that decided nothing.
+/// A refused acceptance, or a store failure that acknowledges nothing; behind [`KernelError::Io`] a repeat can find the proposal settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AcceptanceError {
     #[error(transparent)]
@@ -189,7 +189,9 @@ impl From<KernelError> for AcceptanceError {
 }
 
 impl KernelStore {
-    /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. A read, so a caller can answer a settled proposal before it touches any expirable state.
+    /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. It takes no writer, so a caller can answer a settled proposal before it touches any expirable state.
+    ///
+    /// A settlement proves its commit, so the tip is recorded as acknowledged ahead of that answer: a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock. Where the record cannot take that write, also where its lock is not released in time, the answer is [`AcceptanceError::Store`] of [`KernelError::Io`], and a repeat answers once it does. `None` writes nothing.
     pub fn review_settlement(
         &self,
         run: &MemoryReviewerHoldBinding,
@@ -202,7 +204,10 @@ impl KernelStore {
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(map_sqlite)?;
         recorded_receipt(&tx, &PreparedIntent::new(intent)?)?
-            .map(|receipt| decode(&receipt.result))
+            .map(|receipt| {
+                self.record_acknowledged_tip(&tx)?;
+                decode(&receipt.result)
+            })
             .transpose()
     }
 
@@ -230,6 +235,8 @@ impl KernelStore {
             if super::open::database_incarnation_id_via(&tx)? != acceptance.run.kernel_incarnation {
                 return Err(AcceptanceRefusal::Unavailable.into());
             }
+            // Each answer below from a stored receipt, a refusal among them, rests on that receipt's commit.
+            self.record_acknowledged_tip(&tx)?;
             let caller_receipt = match recorded_receipt(&tx, &caller) {
                 Err(KernelError::Conflict) => return Err(AcceptanceRefusal::Conflict.into()),
                 other => other?,

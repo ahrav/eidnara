@@ -793,6 +793,28 @@ fn commit_failure_cleans_reference_and_errors_never_leak_payload() {
     );
 }
 
+/// A first ingest that is durable and whose commit record's write failed answers a failure and keeps the object its
+/// reference names; its repeat answers the handle.
+#[test]
+fn a_first_ingest_whose_commit_record_was_not_written_keeps_its_object() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let ingest = || store.ingest_artifact(request("unrecorded", b"unrecorded".to_vec()));
+    let tip = store.tip().unwrap() + 1;
+    store.fail_commit_record_writes_for_test(true);
+    let refused = ingest().map_err(|error| error.kind());
+    assert_eq!(refused.map(drop), Err(ArtifactErrorKind::ReferenceCommit));
+    // Ahead of the repeat, which would put missing bytes back.
+    let digest = format!("{:x}", Sha256::digest(b"unrecorded"));
+    let object = artifact_path(root.path(), &digest);
+    assert_eq!(fs::read(object).unwrap(), b"unrecorded");
+    store.fail_commit_record_writes_for_test(false);
+    let handle = ingest().unwrap();
+    assert_eq!(store.tip().unwrap(), tip, "one reference");
+    assert!(artifact_path(root.path(), &handle.digest).is_file());
+}
+
 #[test]
 fn failed_repopulation_commit_keeps_invalidated_retained_object_bytes() {
     let root = tempfile::tempdir().unwrap();
@@ -1584,8 +1606,20 @@ fn a_replayed_stricter_classification_reaches_the_served_surface() {
 
     // An idempotent replay tightens the artifact to secret. The tightening is a
     // change of its own, so it commits one log row; repeating it commits none.
+    // While the store cannot record that row's position, neither answers: the
+    // repeat's own receipt is an earlier commit's, and the answer rests on this one.
     let mut stricter = request("served", payload.clone());
     stricter.asserted_sensitivity = Sensitivity::Secret;
+    store.fail_commit_record_writes_for_test(true);
+    for attempt in ["the tightening", "its repeat"] {
+        let refused = store.ingest_artifact(stricter.clone()).unwrap_err();
+        assert_eq!(
+            refused.kind(),
+            ArtifactErrorKind::ReferenceCommit,
+            "{attempt}"
+        );
+    }
+    store.fail_commit_record_writes_for_test(false);
     let replayed = store.ingest_artifact(stricter.clone()).unwrap();
     assert_eq!(replayed.digest, handle.digest);
     let tightened_tip = store.tip().unwrap();
