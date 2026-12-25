@@ -576,12 +576,21 @@ export class ShmFrameChannel implements SetupFrameChannel {
         );
     }
 
-    sendControl(header: EnvelopeHeader): void {
+    /** Whether a bare header has a place among the waiting control frames now, and room in the memory that waiting frames hold. */
+    takesControl(): boolean {
+        return (
+            !this.closed &&
+            this.queuedControlFrames < PENDING_CONTROL_FRAMES &&
+            !this.options.budget.wouldExceed(HEADER_LEN)
+        );
+    }
+
+    sendControl(header: EnvelopeHeader, hooks?: FrameSendHooks): void {
         if (this.closed) return;
         // A refused `Cancel` is reported to the caller without closing the channel; any other
         // control refused for capacity or budget exhausts the control reserve.
         try {
-            this.produce(header, { byteLength: 0, fill: () => {} });
+            this.produce(header, { byteLength: 0, fill: () => {} }, hooks);
         } catch (error) {
             if (
                 error instanceof HostCallError &&

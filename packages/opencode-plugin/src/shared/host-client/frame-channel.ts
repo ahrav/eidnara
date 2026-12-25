@@ -510,7 +510,9 @@ export interface FrameChannel {
         hooks?: FrameSendHooks,
     ): BoundedFrameProducer;
     send(frame: OutboundFrame, hooks?: FrameSendHooks): FrameSendTicket;
-    sendControl(header: EnvelopeHeader): void;
+    /** A refused `sendControl` closes the channel, so a sender that can wait asks `takesControl` first. */
+    sendControl(header: EnvelopeHeader, hooks?: FrameSendHooks): void;
+    takesControl(): boolean;
     flush(deadline: Deadline): Promise<void>;
     close(error?: unknown): void;
     isClosed(): boolean;

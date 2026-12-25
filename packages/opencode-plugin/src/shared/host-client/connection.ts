@@ -28,6 +28,7 @@ import {
     type FrameChannelCloseReason,
     type FrameChannelHandlers,
     type FrameMeta,
+    type FrameSendHooks,
     type FrameSendTicket,
     ReceiveLease,
     type SetupFrameChannel,
@@ -720,16 +721,19 @@ export class ConnectionGeneration {
         });
     }
 
-    /* */
-    enqueueRouteGoodbye(channel: number, epoch: number): void {
-        this.enqueueControlHeader({
-            len: 0,
-            ty: FrameType.Goodbye,
-            flags: buildFlags(false, Priority.Passive, false, AdmissionClass.Normal),
-            channel,
-            epoch,
-            corr: 0n,
-        });
+    /** Answers whether the channel took the frame. `onSent` is called once it is in the ring. */
+    enqueueRouteGoodbye(channel: number, epoch: number, onSent?: () => void): boolean {
+        return this.enqueueControlHeader(
+            {
+                len: 0,
+                ty: FrameType.Goodbye,
+                flags: buildFlags(false, Priority.Passive, false, AdmissionClass.Normal),
+                channel,
+                epoch,
+                corr: 0n,
+            },
+            onSent && { onComplete: onSent },
+        );
     }
 
     /* */
@@ -1454,15 +1458,15 @@ export class ConnectionGeneration {
      * Any other refused publication is counted as a dropped frame; refused
      * publications do not unwind the inbound dispatch that requested them.
      */
-    private enqueueControlHeader(header: EnvelopeHeader): void {
-        if (this.retiredInfo) return;
+    private enqueueControlHeader(header: EnvelopeHeader, hooks?: FrameSendHooks): boolean {
+        if (this.retiredInfo) return false;
         try {
-            this.channel.sendControl(header);
+            this.channel.sendControl(header, hooks);
         } catch {
             this.droppedFrameCount++;
-            return;
+            return false;
         }
-        if (this.retiredInfo) return;
+        if (this.retiredInfo) return false;
         this.emitDiagnostic("enqueue", {
             ty: header.ty,
             channel: header.channel,
@@ -1470,12 +1474,18 @@ export class ConnectionGeneration {
             corr: header.corr,
             len: 0,
         });
+        return true;
     }
 
     /**
      */
     flushWrites(deadline: Deadline): Promise<void> {
         return this.channel.flush(deadline);
+    }
+
+    /** Whether a control frame can be given to the channel now. A refused one retires this generation. */
+    takesControl(): boolean {
+        return !this.retiredInfo && this.channel.takesControl();
     }
 
     private emitDiagnostic(type: ConnectionDiagnosticEvent["type"], meta: FrameMeta): void {
