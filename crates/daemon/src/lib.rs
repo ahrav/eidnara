@@ -43736,12 +43736,20 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let messages: Vec<_> = (1..=4_000)
-            .map(|ordinal| {
-                let escaped_mid = format!("{}{ordinal}", "\u{1}".repeat(100));
-                wire_with_role(&escaped_mid, ordinal, "assistant", "k")
-            })
+        let mut messages: Vec<_> = (1..=600)
+            .map(|ordinal| wire_with_role(&format!("a{ordinal}"), ordinal, "assistant", "k"))
             .collect();
+        // One message is the least that a chunk holds, and the identities of its blocks are over the budget.
+        messages[0].ck = WireMessage::from_parts(
+            "assistant",
+            vec![WireBlock::bare(BlockKind::Text { text: "k".into() }); 3_000],
+            None,
+            ProviderExtras::new(),
+            HarnessMeta {
+                harness_id: Some("a1".to_string()),
+                ..Default::default()
+            },
+        );
         let response = call_transform(&handler, messages).await;
         let diagnostics = &response["history_summarizer"];
         assert_eq!(diagnostics["fired"], false, "{diagnostics}");
@@ -43761,6 +43769,16 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix() {
+        assert_longest_fitting_prefix_publishes(["user", "assistant"]).await;
+    }
+
+    /// The history is one run of the assistant's, as a long job is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_over_budget_run_reserves_and_publishes_its_longest_fitting_prefix() {
+        assert_longest_fitting_prefix_publishes(["assistant", "assistant"]).await;
+    }
+
+    async fn assert_longest_fitting_prefix_publishes(roles: [&str; 2]) {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         let (handler, store, _dir, _project) =
@@ -43768,15 +43786,10 @@ mod tests {
         let messages: Vec<_> = (1..=800)
             .map(|ordinal| {
                 let escaped_mid = format!("{}{ordinal}", "\u{1}".repeat(100));
-                let role = if ordinal % 2 == 1 {
-                    "user"
-                } else {
-                    "assistant"
-                };
                 wire_with_role(
                     &escaped_mid,
                     ordinal,
-                    role,
+                    roles[usize::from(ordinal % 2 == 0)],
                     &format!("turn {ordinal} of the work"),
                 )
             })

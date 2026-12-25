@@ -1013,7 +1013,7 @@ fn parse_events(text: &str) -> Vec<ParsedEvent> {
     events
 }
 
-fn boundary_splits_completed_tool_arc(boundary: u64, arcs: &[MessageRange]) -> bool {
+pub(crate) fn boundary_splits_completed_tool_arc(boundary: u64, arcs: &[MessageRange]) -> bool {
     arcs.iter()
         .any(|arc| completed_tool_arc_crosses_boundary(arc.start, arc.end, boundary))
 }
