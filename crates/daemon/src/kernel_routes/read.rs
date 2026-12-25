@@ -1569,8 +1569,22 @@ fn write_row(
 /// into the body, and a row after the first that passes the budget is taken back out. Rows are newest first, so the
 /// budget retains a contiguous prefix of the most recent rows. `truncated` reports rows the read or the budget left
 /// out.
-fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, serde_json::Error> {
-    encode(page, Pager::Plain { gated })
+fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, EncodeError> {
+    encode(page, Pager::Plain { gated }, &|| false)
+}
+
+/// Why a page has no body.
+#[derive(Debug)]
+enum EncodeError {
+    /// The request ended ahead of the page's last row.
+    Stopped,
+    Serialize(serde_json::Error),
+}
+
+impl From<serde_json::Error> for EncodeError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Serialize(error)
+    }
 }
 
 /// What a page's body carries beside its rows.
@@ -1590,7 +1604,13 @@ enum Pager<'a> {
 /// `ranked_at_most`, where it ranked them, behind `known_as_of`. A page the byte budget cuts carries no count: with
 /// fewer rows than its count it is an error, since its rows need not be consecutive and no position is known to name where
 /// a reader goes on, and with as many it ends at the cut as any other. [`weight`] keeps [`ranked_rows`] from both.
-fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
+/// `stopped` is asked ahead of each row, whose texts can take a scan for secrets, and a page that it stops has no body.
+/// The scan of one row goes on to that row's end.
+fn encode(
+    page: &Page,
+    pager: Pager<'_>,
+    stopped: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, EncodeError> {
     // A typical memory row encodes to about 1 KiB; the envelope is under 200 bytes.
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
     let matching = matches!(pager, Pager::Matching { .. });
@@ -1602,13 +1622,13 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
     let truncated = match pager {
         Pager::Plain { .. } => {
             body.extend_from_slice(b",\"rows\":[");
-            let (_, cut) = write_rows(&mut body, page);
+            let (_, cut) = write_rows(&mut body, page, stopped)?;
             page.truncated || cut
         }
         Pager::Matching { next, count } => {
             // The rows are written apart, since `next` stands before them and the byte budget can decide it.
             let mut rows = Vec::with_capacity(capacity);
-            let (served, cut) = write_rows(&mut rows, page);
+            let (served, cut) = write_rows(&mut rows, page, stopped)?;
             let next = match (cut, served.checked_sub(1)) {
                 (true, Some(last)) => {
                     let object = &page.rows[last].0.object;
@@ -1632,9 +1652,9 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
                     RankedCount::AtMost(count) => ("ranked_at_most", count),
                 };
                 if cut && count > page.rows.len() {
-                    return Err(serde::ser::Error::custom(
+                    return Err(EncodeError::Serialize(serde::ser::Error::custom(
                         "a ranked page passes the byte budget of its rows",
-                    ));
+                    )));
                 }
                 if !cut {
                     body.extend_from_slice(format!(",\"{member}\":{count}").as_bytes());
@@ -1659,14 +1679,21 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
 /// Writes into `body` the longest prefix of the page's rows whose encoding, from where `body` ends now, fits
 /// [`MAX_READ_ROW_BYTES`], or the page's first row whatever its encoding weighs, and answers how many rows it
 /// wrote and whether it left rows out.
-fn write_rows(body: &mut Vec<u8>, page: &Page) -> (usize, bool) {
+fn write_rows(
+    body: &mut Vec<u8>,
+    page: &Page,
+    stopped: &dyn Fn() -> bool,
+) -> Result<(usize, bool), EncodeError> {
     let rows_start = body.len();
     for (served, (row, decision)) in page.rows.iter().enumerate() {
+        if stopped() {
+            return Err(EncodeError::Stopped);
+        }
         let row_start = body.len();
         if row_start > rows_start {
             // A kept first row past the budget leaves no room for a second.
             if row_start - rows_start + 1 > MAX_READ_ROW_BYTES {
-                return (served, true);
+                return Ok((served, true));
             }
             body.push(b',');
         }
@@ -1675,18 +1702,19 @@ fn write_rows(body: &mut Vec<u8>, page: &Page) -> (usize, bool) {
         // every row the kernel admits is served by a page of its own.
         if body.len() - rows_start + 1 > MAX_READ_ROW_BYTES && row_start > rows_start {
             body.truncate(row_start);
-            return (served, true);
+            return Ok((served, true));
         }
     }
-    (page.rows.len(), false)
+    Ok((page.rows.len(), false))
 }
 
 /// The outcome of an encoded page. The body's bytes are fixed here, so the transport writes them into the frame at
-/// publication.
-fn page_outcome(body: Result<Vec<u8>, serde_json::Error>) -> PreparedOutcome {
+/// publication. A page that its request stopped answers as a stopped read of the store does.
+fn page_outcome(body: Result<Vec<u8>, EncodeError>) -> PreparedOutcome {
     match body {
         Ok(body) => PreparedOutcome::Response(PreparedOutput::cached_bytes(body)),
-        Err(error) => PreparedOutcome::Error {
+        Err(EncodeError::Stopped) => state_only(KernelOutcome::from(KernelError::Deadline)),
+        Err(EncodeError::Serialize(error)) => PreparedOutcome::Error {
             code: "encode_failed".to_owned(),
             message: PreparedOutputError::Serialize(error).to_string(),
         },
@@ -1770,6 +1798,7 @@ impl HandlerCore {
             // An id filter is matched in the kernel query, which reads every named row; a matching read, which
             // `matching` refuses beside an id filter, pages the walk's candidates; a plain read pages the surface in
             // serving order.
+            let stopped = || budget.is_exhausted();
             let body = match (object_ids.as_deref(), &matching) {
                 (Some(ids), _) => {
                     let selection = RowSelection::Objects(ids);
@@ -1787,17 +1816,17 @@ impl HandlerCore {
                         Some(budget),
                         Some(&lists),
                     )
-                    .map(|response| encode_page(&Page::from(response), gated))
+                    .map(|response| encode(&Page::from(response), Pager::Plain { gated }, &stopped))
                 }
                 (None, Some(matching)) => matching_page(
                     &store, &project, surface, as_of, before, matching, &lists, budget,
                 )
                 .map(|(page, next, count)| {
                     let next = next.as_ref().map(ReadCursor::position);
-                    encode(&page, Pager::Matching { next, count })
+                    encode(&page, Pager::Matching { next, count }, &stopped)
                 }),
                 (None, None) => newest_page(&store, &project, surface, as_of, before, budget)
-                    .map(|page| encode_page(&page, gated)),
+                    .map(|page| encode(&page, Pager::Plain { gated }, &stopped)),
             };
             match body {
                 Ok(body) => page_outcome(body),
@@ -1967,6 +1996,75 @@ mod tests {
     /// Whether a scan of this process found nothing in `payload`.
     fn is_clean(payload: &[u8]) -> bool {
         matches!(scan(payload, || None), Some(Scan::Clean))
+    }
+
+    /// The store's read has ended by then, so the scan of the rows is what a cancelled request still waits for.
+    #[test]
+    fn a_page_that_is_stopped_while_it_is_written_scans_no_further_row_and_has_no_body() {
+        let rows = ["first", "second", "third"].map(|name| {
+            let mut decision = decision(name);
+            decision.payload.summary = format!("{name} text of a page that is stopped");
+            (row("decision", name), Some(stored(&decision)))
+        });
+        let texts = rows.clone().map(|(_, decision)| decision.unwrap().text);
+        let clean = || texts.each_ref().map(|text| is_clean(text));
+        let page = Page {
+            known_as_of: 4,
+            tip: 4,
+            rows: rows.to_vec(),
+            truncated: false,
+        };
+        for pager in [
+            Pager::Plain { gated: true },
+            Pager::Matching {
+                next: None,
+                count: Some(RankedCount::Ranked(3)),
+            },
+        ] {
+            let budget = EvalBudget::unbounded();
+            let asked = std::cell::Cell::new(0);
+            let stopped = || {
+                asked.set(asked.get() + 1);
+                if asked.get() == 2 {
+                    budget.cancel();
+                }
+                budget.is_exhausted()
+            };
+            let body = encode(&page, pager, &stopped);
+            assert!(matches!(body, Err(EncodeError::Stopped)));
+            // The first row is not scanned again by the next read.
+            assert_eq!(clean(), [true, false, false]);
+        }
+        let PreparedOutcome::Response(stopped) = page_outcome(Err(EncodeError::Stopped)) else {
+            panic!("a stopped page answers with a state");
+        };
+        let PreparedOutcome::Response(expected) =
+            state_only(KernelOutcome::from(KernelError::Deadline))
+        else {
+            panic!("a stopped read answers with a state");
+        };
+        assert_eq!(&*stopped, &*expected);
+        assert!(encode_page(&page, true).is_ok());
+        assert_eq!(clean(), [true; 3]);
+    }
+
+    #[test]
+    fn the_table_of_clean_texts_stays_within_its_declared_bytes() {
+        let mut texts = HashSet::<u64>::new();
+        for round in 0..2 {
+            texts.extend((0..MAX_CLEAN_TEXTS as u64).map(|text| text * 3 + round));
+            assert_eq!(texts.len(), MAX_CLEAN_TEXTS);
+            // The capacity is what seven eighths of the buckets hold.
+            let buckets = texts.capacity().div_ceil(7) * 8;
+            let bytes = (buckets * (size_of::<u64>() + 1)) as u64;
+            let bound = SCANNED_RETAINED_BYTES_BOUND - MAX_MASKED_BYTES as u64;
+            assert!(bytes <= bound && bytes > bound / 2, "{bytes} of {bound}");
+            texts.clear();
+            assert!(
+                texts.capacity() >= MAX_CLEAN_TEXTS,
+                "an emptied set keeps it"
+            );
+        }
     }
 
     /// The query that asks first is no guess at the secret, and its payload is scanned all the same.
@@ -3292,7 +3390,7 @@ mod tests {
         };
         let body = |page: &Page, count| {
             let count = Some(count);
-            let body = encode(page, Pager::Matching { next: None, count });
+            let body = encode(page, Pager::Matching { next: None, count }, &|| false);
             body.map(|body| serde_json::from_slice::<Value>(&body).unwrap())
         };
         let cut = page(MAX_READ_ROW_BYTES / 2);
@@ -3399,7 +3497,7 @@ mod tests {
                 });
                 assert_eq!(oldest.execute(payload, [written.unwrap()]).unwrap(), 1);
                 let next = next.as_ref().map(ReadCursor::position);
-                let body = encode(&page, Pager::Matching { next, count: None }).unwrap();
+                let body = encode(&page, Pager::Matching { next, count: None }, &|| false).unwrap();
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 let rows = body["rows"].as_array().unwrap();
                 let id = |row: &Value| row["object"]["object_id"].as_str().unwrap().to_owned();

@@ -67,11 +67,13 @@ enum SearchCandidate {
 /// either: the titles are masked ahead of the sort.
 /// The store hands over at most 100 history_segments and 100 notes, chosen by the stored text. Where that
 /// many rows match inside a secret alone, a match in a row behind them is not found.
+/// The search gives way ahead of each candidate, whose scan can be long, so a request that was cancelled
+/// ends at the next one.
 ///
 /// # Errors
 ///
 /// Returns a store error if either history_segment or note search fails.
-pub fn search_history_segments_and_notes_for_session(
+pub async fn search_history_segments_and_notes_for_session(
     store: &MemoryStore,
     project_path: &str,
     session_id: &str,
@@ -102,11 +104,15 @@ pub fn search_history_segments_and_notes_for_session(
     );
 
     candidates.sort_by_key(SearchCandidate::sort_key);
-    Ok(candidates
-        .into_iter()
-        .filter_map(|candidate| candidate.into_result(query))
-        .take(limit)
-        .collect())
+    let mut results = Vec::new();
+    for candidate in candidates {
+        if results.len() == limit {
+            break;
+        }
+        tokio::task::yield_now().await;
+        results.extend(candidate.into_result(query));
+    }
+    Ok(results)
 }
 
 impl SearchCandidate {
@@ -263,6 +269,23 @@ pub(crate) fn snippet_window_around_match(
 mod tests {
     use super::*;
 
+    /// What `search` answers, and how often it gave way on the way there.
+    fn answer<F: Future>(search: F) -> (F::Output, usize) {
+        use std::task::{Context, Poll, Waker};
+
+        let mut search = std::pin::pin!(search);
+        let mut waits = 0;
+        loop {
+            match search
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+            {
+                Poll::Ready(answer) => return (answer, waits),
+                Poll::Pending => waits += 1,
+            }
+        }
+    }
+
     #[test]
     fn search_refills_rejected_candidates_and_preserves_rank_and_ties() {
         use memory_store::{CoreState, ModuleMeta, NoteInput, StoredHistorySegment};
@@ -316,10 +339,12 @@ mod tests {
             (MemorySearchSourceKind::HistorySegmentBody, 100),
         ];
         for limit in 1..=expected.len() {
-            let results = search_history_segments_and_notes_for_session(
+            let (results, waits) = answer(search_history_segments_and_notes_for_session(
                 &store, "project", "session", "ΟΣ", limit,
-            )
-            .unwrap();
+            ));
+            let results = results.unwrap();
+            // The first candidate is no hit, and none behind the last hit is read.
+            assert_eq!(waits, limit + 1);
             assert_eq!(
                 results
                     .iter()
@@ -372,7 +397,11 @@ mod tests {
             ))
             .unwrap();
         let find = |query: &str| {
-            search_history_segments_and_notes_for_session(&store, "project", "session", query, 5)
+            let search = search_history_segments_and_notes_for_session(
+                &store, "project", "session", query, 5,
+            );
+            answer(search)
+                .0
                 .unwrap()
                 .into_iter()
                 .map(|hit| hit.snippet)
@@ -421,7 +450,8 @@ mod tests {
             let search = search_history_segments_and_notes_for_session(
                 &store, "project", "session", "harbor", limit,
             );
-            search
+            answer(search)
+                .0
                 .unwrap()
                 .into_iter()
                 .map(|hit| (hit.source_kind, hit.id))

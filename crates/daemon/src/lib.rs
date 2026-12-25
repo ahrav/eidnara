@@ -13169,7 +13169,9 @@ impl HandlerCore {
             conversation_key,
             query,
             limit,
-        ) {
+        )
+        .await
+        {
             Ok(results) => {
                 let rendered = results
                     .into_iter()
