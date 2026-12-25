@@ -25,6 +25,7 @@ import {
 } from "./__tests__/fake-daemon";
 import { selectAwsSource } from "./aws-source";
 import { HostClient, type HostClientOptions, type HostDiagnosticsEvent } from "./client";
+import { Deadline } from "./deadline";
 import { HostCallError, HostClientError } from "./errors";
 import { exactCount, exactI64, exactU64 } from "./exact-json";
 import { FrameType } from "./protocol";
@@ -132,6 +133,75 @@ describe("HostClient", () => {
         expect(frame.body).toEqual(expected);
         daemon.respond(frame.header, { ok: true });
         await waiting;
+    });
+
+    test("a route.open that is written has the client's own time to be answered, whatever end its caller gives for the write", async () => {
+        const { client, daemon } = await connected();
+        const sendBy = Deadline.start(20);
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, { sendBy });
+        const open = await daemon.nextRequest();
+        await Bun.sleep(40);
+        expect(sendBy.isExpired()).toBe(true);
+        daemon.respond(open.header, {
+            op: "route.open",
+            route_channel: ROUTE_CHANNEL,
+            route_epoch: ROUTE_EPOCH,
+        });
+        expect((await opening).channel).toBe(ROUTE_CHANNEL);
+        expect(client.authenticated).not.toBeNull();
+    });
+
+    test("a route.open without an answer gives the connection up at the end of that time", async () => {
+        const { client, daemon } = await connected({ routeOpenDeadlineMs: 50 });
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        opening.catch(() => {});
+        expect((await daemon.nextRequest()).json.op).toBe("route.open");
+        await expect(opening).rejects.toMatchObject({ kind: "outcome_unknown" });
+        expect(client.authenticated).toBeNull();
+    });
+
+    test("a request that is aborted behind its write is cancelled once", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const route = await opening;
+        const caller = new AbortController();
+        const waiting = client
+            .request(route, { method: "ping" }, { signal: caller.signal })
+            .catch((error: unknown) => error);
+        const { header } = await daemon.next();
+        caller.abort();
+        const aborted = (await waiting) as HostCallError;
+        expect(aborted).toMatchObject({ kind: "outcome_unknown", code: "aborted" });
+        await Bun.sleep(5);
+        const sent: unknown[] = [];
+        for (let frame = daemon.drain(); frame; frame = daemon.drain())
+            sent.push([frame.header.ty, frame.header.corr]);
+        expect(sent).toEqual([[FrameType.Cancel, header.corr]]);
+        daemon.respond(header, { ok: true });
+        await aborted.cleanup;
+    });
+
+    test("a body that is written behind the end to send it is not sent, whatever time is left for the answer", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+        await daemon.acceptRouteOpen();
+        const route = await opening;
+        let now = 0;
+        const sendBy = Deadline.start(50, () => now);
+        const slow = {
+            toJSON: () => {
+                now = 50;
+                return { method: "ping" };
+            },
+        };
+        await expect(client.request(route, slow, { sendBy })).rejects.toMatchObject({
+            kind: "not_sent",
+            code: "deadline_expired",
+        });
+        await Bun.sleep(5);
+        expect(daemon.drain()).toBeNull();
+        expect(client.authenticated).not.toBeNull();
     });
 
     test("encodes a serialized snapshot without another body stringify", async () => {
@@ -729,6 +799,62 @@ describe("HostClient", () => {
         await client.closeAsync();
         expect(client.authenticated).toBeNull();
         expect(client.isClosed).toBe(true);
+    });
+
+    test("a route.open that waits for a full ring is not written behind the end to send it, or behind its own", async () => {
+        for (const [sendByMs, later] of [
+            [100, 500],
+            [5_000, 1_500],
+        ] as const) {
+            let passed = 0;
+            const clock = (): number => performance.now() + passed;
+            const { client, daemon, sent, header, waiting, free } = await behindFullRing({
+                clock,
+                routeOpenDeadlineMs: 1_000,
+            });
+            const opening = rejection(
+                client.routeOpen(MANAGED_TARGET, IDENTITY, {
+                    sendBy: Deadline.start(sendByMs, clock),
+                }),
+            );
+            // One of the two ends has passed as the ring has room again, and no timer has said so yet.
+            await delay(1);
+            passed = later;
+            free();
+            daemon.respond(header, { ok: true });
+            expect(await sent).toEqual({ ok: true });
+            const behind = await daemon.nextRequest();
+            expect(behind.json).toEqual({ method: "ping" });
+            daemon.respond(behind.header, { ok: true });
+            expect(await waiting).toEqual({ ok: true });
+            expect((await opening).kind).toBe("not_sent");
+            expect(daemon.drain()).toBeNull();
+            expect(client.authenticated).not.toBeNull();
+        }
+    });
+
+    test("a route.open connects no longer than its own time, whatever end its caller gives for the write", async () => {
+        const daemon = new FakeDaemon();
+        let dials = 0;
+        const { client } = await connected({
+            routeOpenDeadlineMs: 500,
+            handshakeTimeoutMs: 4_000,
+            channelFactory: (options) => {
+                const channel = daemon.channelFactory(options);
+                dials += 1;
+                if (dials > 1) channel.start = () => new Promise(() => {});
+                return channel;
+            },
+        });
+        daemon.send({ ty: FrameType.Goodbye, channel: 0, epoch: 0 });
+        await waitUntil(() => client.publication === null);
+        const began = performance.now();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, {
+            sendBy: Deadline.start(4_000),
+        });
+        await expect(opening).rejects.toThrow();
+        expect(performance.now() - began).toBeLessThan(3_000);
+        expect(dials).toBe(2);
     });
 
     test("a route.open success that reuses a live channel retires the generation", async () => {

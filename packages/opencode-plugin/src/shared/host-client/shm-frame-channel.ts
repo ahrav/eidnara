@@ -173,6 +173,7 @@ export class ShmFrameChannel implements SetupFrameChannel {
     private pumpScheduled = false;
     private quarantinedBytes = 0;
     private heldBytes = 0;
+    private publishedFrames = 0;
 
     constructor(private readonly options: ShmFrameChannelOptions) {
         if (!options.nativeChannel && !options.setup) {
@@ -504,6 +505,7 @@ export class ShmFrameChannel implements SetupFrameChannel {
                         exactLength,
                         () => {
                             published = true;
+                            this.publishedFrames += 1;
                             try {
                                 hooks?.onPublish?.();
                             } catch {
@@ -662,6 +664,28 @@ export class ShmFrameChannel implements SetupFrameChannel {
         return this.closed;
     }
 
+    hasRoom(): boolean {
+        if (this.closed || !this.readinessStarted) return true;
+        const smallest = {
+            ty: FrameType.Request,
+            flags: 0,
+            channel: 0,
+            epoch: 0,
+            corr: 1n,
+            len: 0,
+        };
+        try {
+            if (this.attached().armCapacity(encodeHeader(smallest), 0)) return false;
+        } catch (error) {
+            this.failClose("protocol_violation", error);
+            return true;
+        }
+        // The question has taken the place of the queue head's own wait for room. The drain looks for a peer that has hung up
+        // ahead of the queue.
+        this.drainReady();
+        return true;
+    }
+
     stats(): FrameChannelStats {
         return {
             readerHeldBytes: 0,
@@ -673,6 +697,7 @@ export class ShmFrameChannel implements SetupFrameChannel {
             activeReceiveLeases: this.receiveLeases.size,
             quarantinedBytes: this.quarantinedBytes,
             ownedAdapterCopies: this.copies.copies,
+            publishedFrames: this.publishedFrames,
         };
     }
 
@@ -713,9 +738,9 @@ export class ShmFrameChannel implements SetupFrameChannel {
         if (this.closed) throw new HostCallError("not_sent", "shared-memory channel closed");
         if (deadline?.isExpired()) throw deadlineExpiredError();
         let published = false;
-        // `fill` runs caller code, so the deadline is re-checked after it, and an addon copy of
-        // `body.bytes` re-checks it before the commit; a throw at either point aborts the
-        // reservation before publication.
+        // `fill` runs caller code, so the deadline is re-checked after it, and again as the last thing ahead of the
+        // commit, behind the addon's own work on the frame; a throw at either point aborts the reservation before
+        // publication.
         // `expiredBeforePublish` preserves deadline classification when the addon rewraps the callback error.
         let expiredBeforePublish = false;
         const checkDeadline = (): void => {
@@ -724,19 +749,18 @@ export class ShmFrameChannel implements SetupFrameChannel {
                 throw deadlineExpiredError();
             }
         };
-        let filled = false;
         try {
             this.attached().produce(
                 encodeHeader({ ...header, len: body.byteLength }),
                 body.byteLength,
                 (cursor: ProducerCursor) => {
-                    filled = true;
                     body.fill(cursor);
                     checkDeadline();
                 },
                 () => {
-                    if (!filled) checkDeadline();
+                    checkDeadline();
                     published = true;
+                    this.publishedFrames += 1;
                     try {
                         hooks?.onPublish?.();
                     } catch {

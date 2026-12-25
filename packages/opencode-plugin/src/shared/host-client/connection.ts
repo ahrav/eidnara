@@ -146,6 +146,8 @@ export interface RequestParams {
     body: Uint8Array | DirectFrameBody;
     /** deadline is an absolute operation deadline covering queueing, writing, and terminal wait. */
     deadline: Deadline;
+    /** An earlier end for queueing and writing alone. */
+    sendBy?: Deadline;
     mode?: PendingMode;
     /**
      * `maxStreamItems` limits retained stream items independently of the byte budget.
@@ -366,6 +368,8 @@ export class ConnectionGeneration {
     private startState: "idle" | "started" = "idle";
     private phase: "setup" | "frames" = "setup";
     private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+    /** Set behind a request that ended unwritten: what the ring had taken by then. */
+    private ringWatch: { timer: ReturnType<typeof setTimeout>; published: number } | null = null;
 
     // `nextCorr` allocates only consumer correlations; host Ping correlations are never stored.
     private nextCorr: bigint;
@@ -568,7 +572,8 @@ export class ConnectionGeneration {
                 "pending_capacity",
             );
         }
-        if (params.deadline.isExpired()) {
+        const sendBy = params.sendBy ?? params.deadline;
+        if (sendBy.isExpired() || params.deadline.isExpired()) {
             throw new HostCallError(
                 "not_sent",
                 "request deadline expired before queue admission",
@@ -661,7 +666,7 @@ export class ConnectionGeneration {
                         entry.writeInvoked = true;
                     },
                 },
-                params.deadline,
+                sendBy,
             );
         } catch (error) {
             if (!entry.writeInvoked) {
@@ -704,7 +709,7 @@ export class ConnectionGeneration {
     }
 
     /** The client routes a best-effort correlation-scoped `Cancel` through reserved capacity. */
-    enqueueCancel(channel: number, epoch: number, corr: bigint): void {
+    private enqueueCancel(channel: number, epoch: number, corr: bigint): void {
         this.enqueueControlHeader({
             len: 0,
             ty: FrameType.Cancel,
@@ -1340,6 +1345,7 @@ export class ConnectionGeneration {
                     "deadline_expired",
                 ),
             );
+            this.watchRing();
         } else {
             this.settleCallerReject(
                 entry,
@@ -1369,6 +1375,7 @@ export class ConnectionGeneration {
                 ),
             );
             this.finishEntry(entry);
+            this.watchRing();
             return { cleanup: Promise.resolve() };
         }
         this.settleCallerReject(
@@ -1385,10 +1392,6 @@ export class ConnectionGeneration {
         }
         this.releaseBodies(entry.streamItems);
         entry.streamItems = [];
-        // `Cancel` is legal only for a routed correlation.
-        if (entry.channel !== 0) {
-            this.enqueueCancel(entry.channel, entry.epoch, entry.corr);
-        }
         let resolveTicket!: () => void;
         const promise = new Promise<void>((resolve) => {
             resolveTicket = resolve;
@@ -1406,7 +1409,40 @@ export class ConnectionGeneration {
             ),
         );
         entry.ticket = ticket;
+        // Behind the ticket, since a publication can close the channel at once, and a retirement settles the tickets that it finds.
+        // `Cancel` is legal only for a routed correlation.
+        if (entry.channel !== 0) this.enqueueCancel(entry.channel, entry.epoch, entry.corr);
         return { cleanup: promise };
+    }
+
+    /**
+     * A request ended unwritten. Where the host no longer reads the ring, every later one ends like that too, and none has
+     * a cleanup ticket that finds it out. So the first one starts the time of a ticket. With room behind it the watch ends.
+     * Without room it begins anew if the ring has taken a frame since, and else the generation retires.
+     *
+     * It sees what this side wrote and not what the host read. So a host that reads one or two frames in that time while
+     * more than 32 wait can be given up as one that stands still, if there is no room then and nothing was written since.
+     */
+    private watchRing(): void {
+        if (this.retiredInfo) return;
+        const published = this.channel.stats().publishedFrames;
+        if (this.ringWatch) {
+            if (this.ringWatch.published === published) return;
+            this.disarmTimer(this.ringWatch.timer);
+        }
+        const timer = this.armTimer(this.cleanupTicketMs, () => {
+            this.ringWatch = null;
+            if (this.channel.hasRoom()) return;
+            // A control frame can go out of the reserve while the host stands still.
+            if (this.channel.stats().publishedFrames !== published) return this.watchRing();
+            this.retire(
+                "cleanup_deadline",
+                new SocketTimeoutError(
+                    "the ring had no room for a request and took no frame in the cleanup time",
+                ),
+            );
+        });
+        this.ringWatch = { timer, published };
     }
 
     // ------------------------------------------------------------------

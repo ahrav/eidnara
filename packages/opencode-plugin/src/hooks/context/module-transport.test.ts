@@ -25,6 +25,7 @@ import {
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
     processAwsSource,
+    type RequestOptions,
     RouteHandle,
     StaleRouteHandleError,
     sameDaemonId,
@@ -506,6 +507,47 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("is dialed anew by a call whose neighbour has closed it, and the call keeps its replay", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const refusing = (error: Error): HostClient => {
+                const routeOpen = async (): Promise<RouteHandle> => {
+                    throw error;
+                };
+                return asClient(servingClient({ routeOpen }).client);
+            };
+            const closed = refusing(new HostClientError("client closed", "client_closed"));
+            const hangUp = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+            bring(closed, refusing(hangUp), asClient(servingClient().client));
+            const [neighbour, opened] = [transport(), transport()];
+            for (const holder of [neighbour, opened]) await holder.ensureConnected(soon());
+            void neighbour.letGo("retire");
+            expect(await status(opened)).toEqual({ ok: true });
+            expect(dials()).toHaveLength(3);
+        });
+    });
+
+    test("is joined anew by a call that finds it lost, and the call keeps its replay", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            let opens = 0;
+            const { client } = servingClient({
+                routeOpen: async (): Promise<RouteHandle> => {
+                    opens += 1;
+                    if (opens === 1) return new RouteHandle(7, 1);
+                    throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+                },
+            });
+            bring(asClient(client), asClient(servingClient().client));
+            await transport().ensureConnected(soon());
+            const holding = transport();
+            await status(holding, "a");
+            client.authenticated = null;
+            // No start check's id fences the next daemon, so the attempt lets go of the client and joins it again.
+            expect(await status(holding, "b")).toEqual({ ok: true });
+            expect(opens).toBe(2);
+            expect(dials()).toHaveLength(2);
+        });
+    });
+
     test("is given up for all where it finds a daemon that no start check has named, so that a full one has a place", async () => {
         // The caller hears of it from its route, or sees it on the client, or is handed the client behind its own check.
         for (const hears of ["the route", "the client", "the dial"]) {
@@ -955,6 +997,23 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("sends a body ahead of the call's own end or not at all, though the client waits longer for the answer", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const asked: RequestOptions[] = [];
+            const { client } = servingClient({
+                request: async (_route: unknown, _body: unknown, options: RequestOptions) => {
+                    asked.push(options);
+                    return { ok: true };
+                },
+            });
+            bring(asClient(client));
+            expect(await hurriedStatus(transport(), "s").ended).toEqual({ ok: true });
+            expect(asked).toHaveLength(1);
+            expect(asked[0]?.sendBy?.endMs).toBe(50);
+            expect(asked[0]?.timeoutMs).toBeGreaterThan(50);
+        });
+    });
+
     test("is kept with all its routes by a call whose own time ends while its route opens", async () => {
         for (const others of [1, 0]) {
             await overOneFile(async ({ transport, bring }) => {
@@ -987,10 +1046,11 @@ describe("the connection of one process", () => {
                 });
                 expect(shared.connectionGeneration).toBe(connectionGeneration);
                 expect(closed).toEqual([]);
-                // The bind that comes too late is nobody's.
+                // The bind that comes late is there for the session's next call.
                 bind.resolve(new RouteHandle(8, 1));
                 await Bun.sleep(1);
-                expect(closed).toEqual([8]);
+                expect(shared.routes.size).toBe(2);
+                expect(closed).toEqual([]);
                 answer.resolve({ ok: true });
                 expect(await patient).toEqual({ ok: true });
                 expect(client.closeAsync).not.toHaveBeenCalled();
@@ -1011,18 +1071,128 @@ describe("the connection of one process", () => {
             const shared = transport();
             const hurried = hurriedStatus(shared, "s");
             while (opens === 0) await Bun.sleep(1);
-            // The call waits now to ask again.
+            // The opening waits now to ask again.
             hurried.end();
             expect(await hurried.ended).toMatchObject({
                 code: "ETIMEDOUT",
-                message: expect.stringContaining("while its route opened again"),
+                message: expect.stringContaining("while its route opened"),
             });
-            expect(opens).toBe(1);
             expect(shared.client).toBe(asClient(client));
             expect(shared.connectionGeneration).toBe(0);
             expect(client.closeAsync).not.toHaveBeenCalled();
+            // The opening goes on by its own budget, and ends with the connection.
+            shared.disconnect();
         });
     });
+
+    test("keeps the route of a session whose caller aborts ahead of the write with a reason that looks like a lost route", async () => {
+        for (const reason of [
+            Object.assign(new Error("the tool was stopped"), { code: "stale_route_handle" }),
+            new HostCallError("terminal", "the tool was stopped", "unknown_channel"),
+        ]) {
+            await overOneFile(async ({ transport, bring }) => {
+                let opens = 0;
+                const { client } = servingClient({
+                    routeOpen: async () => {
+                        opens += 1;
+                        return new RouteHandle(7, 1);
+                    },
+                });
+                bring(asClient(client));
+                const shared = transport();
+                expect(await status(shared)).toEqual({ ok: true });
+                const user = new AbortController();
+                // The abort comes as the call takes its route, behind the last wait ahead of the write.
+                const { routes } = shared;
+                const taken = spyOn(routes, "get").mockImplementationOnce((key) => {
+                    user.abort(reason);
+                    return Map.prototype.get.call(routes, key);
+                });
+                const stopped = shared.call({
+                    sessionId: "s",
+                    projectRoot: tmpdir(),
+                    method: "session.status",
+                    body: { method: "session.status" },
+                    signal: user.signal,
+                });
+                await expect(stopped).rejects.toBe(reason);
+                taken.mockRestore();
+                expect(await status(shared)).toEqual({ ok: true });
+                expect(opens).toBe(1);
+            });
+        }
+    });
+
+    test("is kept by a call with time left that is told the last refusal when the opening's own time is over", async () => {
+        const ends = [
+            ["a wait", "module_reloading", "not now", "module_reloading"],
+            ["a try without an answer", "module_reloading", "not now", "module_reloading"],
+            ["a try that is not sent", "module_reloading", "not now", "module_reloading"],
+            ["a wait", "route_gone", "not now", "route_refused"],
+            ["a try without an answer", "route_gone", "not now", "route_refused"],
+            // The words of these say what a lost route or connection says.
+            ["a wait", "unknown_module", "module unknown channel is away", "route_refused"],
+            ["a try without an answer", "target_unavailable", "connection closed", "route_refused"],
+        ] as const;
+        for (const [meets, code, words, told] of ends) {
+            await overOneFile(async ({ transport, bring }) => {
+                const late = Promise.withResolvers<RouteHandle>();
+                const closed: number[] = [];
+                let opens = 0;
+                let refusals = 0;
+                // The opening's time stands still until its second try ends it, so no try begins at the very end.
+                let now = 0;
+                const timeIsOver = async (): Promise<void> => {
+                    await Bun.sleep(1);
+                    now = 200;
+                };
+                const { client } = servingClient({
+                    routeOpen: async () => {
+                        opens += 1;
+                        if (opens > 1 && meets === "a try that is not sent") {
+                            // The wait for the answer has begun, and its timer does not hear of the end that the try finds.
+                            await timeIsOver();
+                            throw new HostCallError("not_sent", "too late", "deadline_expired");
+                        }
+                        if (opens > 1) void timeIsOver();
+                        if (opens > 1 && meets === "a try without an answer")
+                            return await late.promise;
+                        refusals += 1;
+                        throw new HostCallError("terminal", `${words}, try ${refusals}`, code);
+                    },
+                    closeRoute: async (route: RouteHandle) => {
+                        closed.push(route.channel);
+                    },
+                });
+                bring(asClient(client));
+                const shared = transport();
+                // The call takes its own thirty seconds before it first waits. Those of the opening are cut to 200 ms, and its first wait is half of them.
+                const ended = status(shared).catch((error: unknown) => error);
+                const { start } = Deadline;
+                const cut = spyOn(Deadline, "start").mockImplementation((ms, clock) =>
+                    ms === 30_000
+                        ? start.call(Deadline, 200, () => now)
+                        : start.call(Deadline, ms, clock),
+                );
+                try {
+                    const error = await ended;
+                    expect(error).toMatchObject({ kind: "terminal", code: told });
+                    expect((error as Error).message).toEndWith(`${words}, try ${refusals}`);
+                } finally {
+                    cut.mockRestore();
+                }
+                expect([opens, refusals]).toEqual([2, meets === "a wait" ? 2 : 1]);
+                expect(shared.client).toBe(asClient(client));
+                expect(shared.connectionGeneration).toBe(0);
+                expect(client.closeAsync).not.toHaveBeenCalled();
+                // The answer to a try that was left behind brings a route that is nobody's.
+                late.resolve(new RouteHandle(9, 1));
+                await Bun.sleep(1);
+                expect(closed).toEqual(meets === "a try without an answer" ? [9] : []);
+                expect(shared.routes.size).toBe(0);
+            });
+        }
+    }, 20_000);
 
     test("gets a route by a call with time left where the one that opened it ran out of its own", async () => {
         for (const meets of ["a bind that hangs", "a refusal that can pass"]) {
@@ -1051,22 +1221,24 @@ describe("the connection of one process", () => {
                 while (opens === 0) await Bun.sleep(1);
                 leaves.abort(new Error("the caller gave up"));
                 await expect(opener).rejects.toThrow("the caller gave up");
-                // Both join the opening, whose time is the first caller's.
+                // Both join the opening, which goes on when the first caller's time is over.
                 const joined = [1, 2].map(() => shared.ensureRoute("s", tmpdir(), soon()));
                 now = 50;
-                for (const { route } of (await Promise.all(joined)) as { route: RouteHandle }[]) {
-                    expect(route.channel).toBe(8);
-                }
-                expect(opens).toBe(2);
-                expect(shared.connectionGeneration).toBe(0);
+                // A timer for that time would fire ahead of this one.
+                await Bun.sleep(100);
                 first.resolve(new RouteHandle(7, 1));
-                await Bun.sleep(1);
-                expect(closed).toEqual(meets === "a bind that hangs" ? [7] : []);
+                const hangs = meets === "a bind that hangs";
+                for (const { route } of (await Promise.all(joined)) as { route: RouteHandle }[]) {
+                    expect(route.channel).toBe(hangs ? 7 : 8);
+                }
+                expect(opens).toBe(hangs ? 1 : 2);
+                expect(shared.connectionGeneration).toBe(0);
+                expect(closed).toEqual([]);
             });
         }
     });
 
-    test("sends no page over the next connection behind the opening of a route that a page took over", async () => {
+    test("sends no page over the next connection behind the opening of a route that it waited for", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const request = mock(async () => ({ ok: true }));
             let opens = 0;
@@ -1082,9 +1254,7 @@ describe("the connection of one process", () => {
             await transport().ensureConnected(soon());
             const shared = transport();
             const leaves = new AbortController();
-            let now = 0;
-            const time = Deadline.start(50, () => now);
-            const opener = shared.ensureRoute("s", tmpdir(), time, leaves.signal);
+            const opener = shared.ensureRoute("s", tmpdir(), soon(), leaves.signal);
             opener.catch(() => undefined);
             while (opens === 0) await Bun.sleep(1);
             leaves.abort(new Error("the caller gave up"));
@@ -1098,17 +1268,16 @@ describe("the connection of one process", () => {
                 generationSensitive: true,
             });
             await Bun.sleep(1);
-            // The page waits for the opening. The next daemon is noticed meanwhile, and then the opener's time ends.
+            // The page waits for the opening. The next daemon is noticed meanwhile, and the opening ends at its next look.
             expect(opens).toBe(1);
             client.authenticated = { daemonId: renewedId };
             expect(shared.generation).toBe(before + 1);
-            now = 50;
             expect(await page).toEqual({
                 transport_status: "connection_generation_changed",
                 previous_generation: before,
                 current_generation: before + 1,
             });
-            expect(opens).toBe(2);
+            expect(opens).toBe(1);
             expect(request).not.toHaveBeenCalled();
             // A call that belongs to no connection goes out over the next one.
             expect(await status(shared)).toEqual({ ok: true });
@@ -1464,6 +1633,16 @@ describe("waiter detach is not a connection failure", () => {
     test("a plain ETIMEDOUT still classifies as a connection failure", () => {
         const error = Object.assign(new Error("connect timed out"), { code: "ETIMEDOUT" });
         expect(__moduleTransportTest.isConnectionFailure(error)).toBe(true);
+    });
+
+    // Plugin bundles can hold another copy of the client, so the refusal is known by its shape.
+    test("a refused route does not classify as a connection failure, whatever the daemon's words", () => {
+        const refused = Object.assign(new Error("connection closed"), {
+            name: "HostCallError",
+            kind: "terminal",
+            code: "route_refused",
+        });
+        expect(__moduleTransportTest.isConnectionFailure(refused)).toBe(false);
     });
 });
 
@@ -2008,7 +2187,7 @@ describe("credential rotation during a route bind", () => {
 });
 
 describe("route opening observes the caller's abort", () => {
-    test("a route that binds after the transport deadline is closed, not stranded", async () => {
+    test("a route that binds after its caller's deadline is kept for the session's next call", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const closed: RouteHandle[] = [];
@@ -2024,15 +2203,38 @@ describe("route opening observes the caller's abort", () => {
         transport.client = client;
         transport.ensureConnected = async () => over(transport, client);
 
-        const outcome = await transport
-            .ensureRoute("s", "/tmp", Deadline.start(10))
-            .catch((error: unknown) => error);
-        expect(outcome).toMatchObject({ code: "ETIMEDOUT" });
+        const hurried = transport.ensureRoute("s", "/tmp", Deadline.start(10));
+        await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
 
         const late = { channel: 5, epoch: 1 } as unknown as RouteHandle;
         finishOpen?.(late);
         await Bun.sleep(0);
-        expect(closed).toEqual([late]);
+        const next = await transport.ensureRoute("s", "/tmp", Deadline.start(1_000));
+        expect(next).toMatchObject({ route: late });
+        expect(closed).toEqual([]);
+    });
+
+    test("the tries of one opening are written ahead of one end", async () => {
+        const file = join(tmpdir(), "unused-eidnara-host.json");
+        const transport = internals(new HostModuleTransport(file));
+        const ends: Deadline[] = [];
+        const client = {
+            routeOpen: async (_target: unknown, _identity: unknown, options: object) => {
+                ends.push((options as { sendBy: Deadline }).sendBy);
+                if (ends.length === 3) return { channel: 4, epoch: 1 };
+                throw new HostCallError("terminal", "module is reloading", "module_reloading");
+            },
+            closeRoute: async () => {},
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+
+        await transport.ensureRoute("s", "/tmp", Deadline.start(5_000));
+        const [end] = ends as [Deadline];
+        expect(ends).toHaveLength(3);
+        expect(ends.every((one) => one === end)).toBe(true);
+        // Two waits lie behind it, a tenth and two tenths of a second.
+        expect(end.remainingMs()).toBeLessThan(30_000 - 200);
     });
 
     test("an abort while routeOpen is pending settles the caller and lets the open finish into the cache", async () => {
@@ -2205,7 +2407,7 @@ describe("possibly sent bodies fence the session lane", () => {
         const client = {
             request: () =>
                 Promise.reject(
-                    new HostCallError("outcome_unknown", "deadline after send", "request_deadline"),
+                    new HostCallError("outcome_unknown", "lost after send", "connection_dropped"),
                 ),
         } as unknown as HostClient;
         transport.client = client;
@@ -2260,7 +2462,7 @@ describe("possibly sent bodies fence the session lane", () => {
                 client.isClosed = true;
                 expect((transport as unknown as HostModuleTransport).generation).toBe(1);
                 return Promise.reject(
-                    new HostCallError("outcome_unknown", "deadline after send", "request_deadline"),
+                    new HostCallError("outcome_unknown", "lost after send", "connection_dropped"),
                 );
             },
         };

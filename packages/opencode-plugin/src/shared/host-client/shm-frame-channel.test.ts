@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
     NativeChannel,
@@ -904,58 +904,170 @@ describe("mandatory shared-memory channel", () => {
         expect(produceCalls).toBe(0);
     });
 
-    test("a deadline that expires during fill aborts the reservation before publication", () => {
-        const budget = new ByteBudget(1 << 20);
-        let publishHooks = 0;
-        let fills = 0;
+    test("a deadline that expires during fill, or behind it, aborts the reservation before publication", () => {
+        for (const late of ["during fill", "behind it"]) {
+            const budget = new ByteBudget(1 << 20);
+            let publishHooks = 0;
+            let fills = 0;
+            let now = 0;
+            const native = {
+                // Mirrors the addon's order: fill, its own work on the frame, the pre-publish hook, then commit.
+                produce: (
+                    _header: Uint8Array,
+                    capacity: number,
+                    fill: (cursor: ProducerCursor) => void,
+                    beforePublish: () => void,
+                ) => {
+                    fills++;
+                    fill(new ProducerCursor([new Uint8Array(capacity)], capacity));
+                    if (late === "behind it") now = 10;
+                    beforePublish();
+                    publishHooks++;
+                },
+                close: () => {},
+                peerClosed: () => false,
+            } as unknown as NativeChannel;
+            const channel = new ShmFrameChannel({
+                nativeChannel: native,
+                budget,
+                maxBodyLen: 1 << 20,
+                handlers: { onFrame: () => {}, onClosed: () => {} },
+            });
+            const header = responseHeader(FrameType.Request, 1n, 4);
+            const expiring = Deadline.start(10, () => now);
+            const body = {
+                byteLength: 4,
+                fill: (cursor: ProducerCursor) => {
+                    if (late === "during fill") now = 10;
+                    cursor.write(new Uint8Array(4));
+                },
+            };
+
+            let caught: unknown;
+            const onPublish = mock(() => {});
+            try {
+                channel.produce(header, body, { onPublish }, expiring);
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).toBeInstanceOf(HostCallError);
+            expect(caught).toMatchObject({ kind: "not_sent", code: "deadline_expired" });
+            expect(fills).toBe(1);
+            expect(publishHooks).toBe(0);
+            expect(onPublish).not.toHaveBeenCalled();
+            expect(channel.stats().publishedFrames).toBe(0);
+            expect(budget.used).toBe(0);
+
+            const open = Deadline.start(1_000, () => now);
+            channel.produce(header, body, {}, open);
+            expect(publishHooks).toBe(1);
+            expect(channel.stats().publishedFrames).toBe(1);
+        }
+    });
+
+    test("a full ring has no room, and the question for it leaves no queued frame without its wake", () => {
+        let full = true;
+        const asked: unknown[] = [];
         const native = {
-            // Mirrors the addon's order: fill, then the pre-publish hook, then commit.
             produce: (
                 _header: Uint8Array,
                 capacity: number,
                 fill: (cursor: ProducerCursor) => void,
                 beforePublish: () => void,
             ) => {
-                fills++;
+                if (full) throw new Error(RING_FULL_MESSAGE);
                 fill(new ProducerCursor([new Uint8Array(capacity)], capacity));
                 beforePublish();
-                publishHooks++;
             },
+            armCapacity: (header: Uint8Array, capacity: number) => {
+                asked.push([decodeHeader(header).ty, capacity]);
+                return full;
+            },
+            startReadiness: () => {},
+            drainOne: () => false,
             close: () => {},
             peerClosed: () => false,
         } as unknown as NativeChannel;
         const channel = new ShmFrameChannel({
             nativeChannel: native,
-            budget,
+            budget: new ByteBudget(1 << 20),
             maxBodyLen: 1 << 20,
             handlers: { onFrame: () => {}, onClosed: () => {} },
         });
-        const header = responseHeader(FrameType.Request, 1n, 4);
-        let now = 0;
-        const expiring = Deadline.start(10, () => now);
+        channel.beginFrames();
         const body = {
             byteLength: 4,
-            fill: (cursor: ProducerCursor) => {
-                now = 10;
-                cursor.write(new Uint8Array(4));
-            },
+            fill: (cursor: ProducerCursor) => cursor.write(new Uint8Array(4)),
         };
+        channel.produce(responseHeader(FrameType.Request, 1n, 4), body);
+        expect(channel.hasRoom()).toBe(false);
+        expect(asked.at(-1)).toEqual([FrameType.Request, 0]);
+        expect(channel.stats()).toMatchObject({ queuedDataFrames: 1, publishedFrames: 0 });
+        full = false;
+        expect(channel.hasRoom()).toBe(true);
+        expect(channel.stats()).toMatchObject({ queuedDataFrames: 0, publishedFrames: 1 });
+    });
 
-        let caught: unknown;
-        try {
-            channel.produce(header, body, { onPublish: () => {} }, expiring);
-        } catch (error) {
-            caught = error;
+    test("the question for room writes no queued frame where the peer is seen to have hung up", () => {
+        let full = true;
+        const produced = mock(() => {
+            if (full) throw new Error(RING_FULL_MESSAGE);
+        });
+        const native = {
+            produce: produced,
+            armCapacity: () => full,
+            startReadiness: () => {},
+            drainOne: () => false,
+            close: () => {},
+            peerClosed: () => !full,
+        } as unknown as NativeChannel;
+        const closes: FrameChannelCloseReason[] = [];
+        const channel = new ShmFrameChannel({
+            nativeChannel: native,
+            budget: new ByteBudget(1 << 20),
+            maxBodyLen: 1 << 20,
+            handlers: { onFrame: () => {}, onClosed: (reason) => closes.push(reason) },
+        });
+        channel.beginFrames();
+        const ticket = channel.produce(responseHeader(FrameType.Request, 1n, 0), {
+            byteLength: 0,
+            fill: () => {},
+        });
+        const met = produced.mock.calls.length;
+        // The peer made room and went, and no readiness callback has said so yet.
+        full = false;
+        channel.hasRoom();
+        expect(produced).toHaveBeenCalledTimes(met);
+        expect(ticket.cancel()).toBe(true);
+        expect(closes).toEqual(["eof"]);
+    });
+
+    test("a real ring has no room for a request behind unread control frames, and has some once the peer takes one", () => {
+        if (!nativeAvailable()) return;
+        // Control frames alone hold every block of their own class as well. One less of them leaves room for a control frame alone.
+        for (const requests of [0, 1]) {
+            const pair = NativeChannel.createTestPair();
+            const channel = new ShmFrameChannel({
+                nativeChannel: pair.first,
+                budget: new ByteBudget(1 << 20),
+                maxBodyLen: 1 << 20,
+                handlers: { onFrame: () => {}, onClosed: () => {} },
+            });
+            channel.beginFrames();
+            for (let index = requests; index < pair.descriptorDepth; index++) {
+                channel.sendControl(responseHeader(FrameType.Goodbye, 0n, 0));
+            }
+            if (requests > 0) {
+                const body = { byteLength: 0, fill: () => {} };
+                channel.produce(responseHeader(FrameType.Request, 1n, 0), body);
+            }
+            expect(channel.stats().publishedFrames).toBe(pair.descriptorDepth);
+            expect(channel.hasRoom()).toBe(false);
+            take(pair.second).release();
+            expect(channel.hasRoom()).toBe(true);
+            channel.close();
+            pair.second.close();
         }
-        expect(caught).toBeInstanceOf(HostCallError);
-        expect(caught).toMatchObject({ kind: "not_sent", code: "deadline_expired" });
-        expect(fills).toBe(1);
-        expect(publishHooks).toBe(0);
-        expect(budget.used).toBe(0);
-
-        const open = Deadline.start(1_000, () => now);
-        channel.produce(header, body, {}, open);
-        expect(publishHooks).toBe(1);
     });
 
     test("a full ring queues the frame in order, holds its charge, and publishes on capacity readiness", () => {
