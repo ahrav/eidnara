@@ -325,7 +325,7 @@ its reads (`ranked_rows`), under a cap of the ids it names and the whole byte bu
 through `newest_page` (`read.rs:489`); `read_visible`
 (`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15844`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15881`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:2175`, `:8203`, and `:8395` construct
@@ -334,7 +334,7 @@ over-cap row counts, and `:2329` and `:8152` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:41909` puts over-budget payloads through
+`crates/daemon/src/lib.rs:41948` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
@@ -909,7 +909,7 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:33-62`, `:133-141`, `:204-222`; `kernel_routes/mod.rs:496-560`.
+Read `wire.rs:33-62`, `:133-141`, `:204-222`, `:224-237`; `kernel_routes/mod.rs:496-560`.
 Existing check: the wire tests above; the literal-set test at
 `wire.rs:464-507`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
@@ -938,7 +938,7 @@ Reachability: default-production - any route opened with harness `cli`.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:260`
 `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-`crates/daemon/src/lib.rs:39713` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
+`crates/daemon/src/lib.rs:39752` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
 read family with the same answers, and is excluded from
