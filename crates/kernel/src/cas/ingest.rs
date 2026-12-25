@@ -6,10 +6,12 @@
 //! Storage-integrity failures latch CAS ingestion closed.
 
 use std::fs::File;
+use std::sync::{MutexGuard, PoisonError};
 
 use context_core::redaction::{Detection, RedactionError, RedactionErrorKind};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, ffi, params};
 use rustix::fs::{self as rfs, AtFlags, OFlags};
+use rustix::process::{Resource, getrlimit};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -28,10 +30,12 @@ use crate::durable_fs::{
 };
 use crate::envelope::{ObjectRow, PendingChange, check_fence, commit_with_writer};
 use crate::object_write::map_write_error;
+use crate::open::suffix_path;
 use crate::redaction::{
     RedactedField, identity, payload_has_secret, record, redact_lossy, redact_payload,
 };
-use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
+use crate::retention::begin_fenced_write;
+use crate::{CachedSql, KernelError, KernelStore, Sensitivity, commit_refusal};
 
 const RESERVATION_MS: i64 = 60 * 60 * 1_000;
 
@@ -429,6 +433,7 @@ impl KernelStore {
         let mut writer = self
             .lock_writer()
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        self.remove_owed_reservations(&mut writer);
         self.check_budget(objects, &prepared.digest, byte_length)?;
         let shard = self
             .shard_directory(&prepared.digest, true)
@@ -488,9 +493,9 @@ impl KernelStore {
             drop(reservation);
             return Err(ArtifactError::new(ArtifactErrorKind::ReferenceCommit));
         }
-        reservation
-            .commit()
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        reservation.commit().map_err(|error| {
+            ArtifactError::new(self.refused_commit_kind(error.sqlite_error().copied()))
+        })?;
         if let Some(hook) = protocol_hook.as_mut() {
             hook(ArtifactIngestHook::AfterReservation);
         }
@@ -670,6 +675,15 @@ impl KernelStore {
                 evidence_id: redact_lossy(&prepared.request.evidence_id).text,
             }),
             Err(error) => {
+                let kind = match error {
+                    KernelError::InvalidInput => ArtifactErrorKind::InvalidInput,
+                    KernelError::Conflict if !entered => ArtifactErrorKind::OperationKeyReused,
+                    KernelError::Conflict => {
+                        refusal.unwrap_or(ArtifactErrorKind::StorageConstraint)
+                    }
+                    KernelError::Io => self.refused_commit_kind(commit_refusal::noted()),
+                    _ => ArtifactErrorKind::ReferenceCommit,
+                };
                 self.cleanup_failed_reference(
                     &mut writer,
                     &reservation_id,
@@ -677,14 +691,7 @@ impl KernelStore {
                     published_new,
                     faults,
                 );
-                Err(ArtifactError::new(match error {
-                    KernelError::InvalidInput => ArtifactErrorKind::InvalidInput,
-                    KernelError::Conflict if !entered => ArtifactErrorKind::OperationKeyReused,
-                    KernelError::Conflict => {
-                        refusal.unwrap_or(ArtifactErrorKind::StorageConstraint)
-                    }
-                    _ => ArtifactErrorKind::ReferenceCommit,
-                }))
+                Err(ArtifactError::new(kind))
             }
         }
     }
@@ -790,6 +797,7 @@ impl KernelStore {
             Some(budget) => self.lock_writer_within(&budget.acquire_limit())?,
             None => self.lock_writer()?,
         };
+        self.remove_owed_reservations(&mut writer);
         let usage = self.counted_artifact_usage().map_err(storage)?;
         let added = distinct_prepared
             .iter()
@@ -1066,22 +1074,63 @@ impl KernelStore {
         Ok(())
     }
 
-    fn release_reservation(&self, writer: &mut Connection, reservation_id: &str) {
-        let Ok(tx) = writer.transaction_with_behavior(TransactionBehavior::Immediate) else {
-            return;
-        };
-        if check_fence(&tx, self.lease_epoch()).is_err() {
+    /// The kind of an ingest whose reservation or reference the engine refused with `error`: exhausted storage, which
+    /// a caller sends again, or a failed commit.
+    fn refused_commit_kind(&self, error: Option<ffi::Error>) -> ArtifactErrorKind {
+        let limit = getrlimit(Resource::Fsize).current;
+        let log = std::fs::metadata(suffix_path(&self.db_path, "-wal"));
+        let log_bytes = log.map_or(0, |log| log.len());
+        if error.is_some_and(|error| exhausts_storage(error, limit, log_bytes)) {
+            ArtifactErrorKind::StorageExhausted
+        } else {
+            ArtifactErrorKind::ReferenceCommit
+        }
+    }
+
+    /// The store owes a removal from its start until its commit lands, so one that ends early stays owed.
+    fn owe_removal(&self, reservation_id: &str) {
+        self.owed_reservations().push(reservation_id.to_string());
+    }
+
+    fn commit_removal(&self, tx: Transaction<'_>, reservation_id: &str) {
+        if tx.commit().is_ok() {
+            self.owed_reservations()
+                .retain(|owed| owed != reservation_id);
+        }
+    }
+
+    fn owed_reservations(&self) -> MutexGuard<'_, Vec<String>> {
+        self.owed_reservations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Removes every owed reservation, at an ingest's release of its own and ahead of an artifact write under `writer`:
+    /// no ingest holds one, and a `Live` one refuses a purge of its artifact. A refused removal leaves them owed and the
+    /// caller goes on. A row in another state belongs to the collector.
+    pub(super) fn remove_owed_reservations(&self, writer: &mut Connection) {
+        let mut owed = self.owed_reservations();
+        if owed.is_empty() {
             return;
         }
-        if tx
-            .execute(
-                "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1",
+        let Ok(tx) = begin_fenced_write(writer, self.lease_epoch()) else {
+            return;
+        };
+        let removed = owed.iter().all(|reservation_id| {
+            tx.execute_cached(
+                "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1 AND state='Live'",
                 [reservation_id],
             )
             .is_ok()
-        {
-            let _ = tx.commit();
+        });
+        if removed && tx.commit().is_ok() {
+            owed.clear();
         }
+    }
+
+    fn release_reservation(&self, writer: &mut Connection, reservation_id: &str) {
+        self.owe_removal(reservation_id);
+        self.remove_owed_reservations(writer);
     }
 
     /// Removes the reservation of a failed ingest and, when the ingest published
@@ -1097,6 +1146,10 @@ impl KernelStore {
         published_new: bool,
         faults: IngestFaults,
     ) {
+        if !published_new {
+            return self.release_reservation(writer, reservation_id);
+        }
+        self.owe_removal(reservation_id);
         let Ok(tx) = writer.transaction_with_behavior(TransactionBehavior::Immediate) else {
             return;
         };
@@ -1112,10 +1165,6 @@ impl KernelStore {
         {
             return;
         }
-        if !published_new {
-            let _ = tx.commit();
-            return;
-        }
         let protected: i64 = match tx.query_row(
             "SELECT
                  (SELECT COUNT(*) FROM evidence_meta WHERE artifact_digest=?1) +
@@ -1127,7 +1176,7 @@ impl KernelStore {
             Err(_) => return,
         };
         if protected != 0 {
-            let _ = tx.commit();
+            self.commit_removal(tx, reservation_id);
             return;
         }
         if faults.takeover_before_cleanup_unlink {
@@ -1158,8 +1207,18 @@ impl KernelStore {
         {
             return;
         }
-        let _ = tx.commit();
+        self.commit_removal(tx, reservation_id);
     }
+}
+
+/// Whether the engine's `error` says that the store has no room for a write of its log, `log_bytes` long: a full device
+/// or a short write, or a failed write of a log that stands at the process's soft file-size limit. The engine's code
+/// does not name the limit, so a write that failed there for another cause counts too; a retry of it is safe, since a
+/// reference that turns out stored is replayed from its receipt, and a reservation is taken anew.
+fn exhausts_storage(error: ffi::Error, file_size_limit: Option<u64>, log_bytes: u64) -> bool {
+    error.code == ffi::ErrorCode::DiskFull
+        || error.extended_code == ffi::SQLITE_IOERR_WRITE
+            && file_size_limit.is_some_and(|limit| log_bytes >= limit)
 }
 
 fn insert_reference(
@@ -1312,7 +1371,7 @@ fn insert_reference(
             "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1 AND state='Live'",
             [reservation_id],
         )
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         != 1
     {
         return Err(KernelError::Conflict);
@@ -1374,7 +1433,7 @@ impl MergedClassification {
                  WHERE artifact_digest=?3",
                 params![self.sensitivity.as_str(), self.egress.as_str(), digest],
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         for mut object in self.tightened {
             object.sensitivity = self.sensitivity;
             envelope.changes.push(PendingChange {
@@ -1817,6 +1876,27 @@ fn injected_storage_error() -> StorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The engine's word for a full device is exhausted storage under every limit; a failed write is while the log
+    /// stands at the limit, and a failed sync of that log is not.
+    #[test]
+    fn a_full_device_and_a_write_at_the_file_size_limit_exhaust_storage() {
+        for (code, limit, log_bytes, exhausted) in [
+            (ffi::SQLITE_FULL, None, 0, true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), 4_096, true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), 4_097, true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), 4_095, false),
+            (ffi::SQLITE_IOERR_WRITE, None, 4_096, false),
+            (ffi::SQLITE_IOERR_FSYNC, Some(4_096), 4_096, false),
+            (ffi::SQLITE_CORRUPT, Some(4_096), 4_096, false),
+        ] {
+            assert_eq!(
+                exhausts_storage(ffi::Error::new(code), limit, log_bytes),
+                exhausted,
+                "code {code}, limit {limit:?}, log {log_bytes}"
+            );
+        }
+    }
 
     #[test]
     fn exact_retention_is_the_metadata_written_for_no_detections() {

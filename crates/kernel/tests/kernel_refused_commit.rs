@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use kernel::commit_refusal::{CommitTransition, RefusedCommits, StorageRefusal};
 use kernel::{
-    ArtifactHandle, CommitIntent, CommitReceipt, DomainSpec, Envelope, KernelError, KernelStore,
-    Sensitivity,
+    ArtifactErrorKind, ArtifactHandle, ArtifactIngestHook, ArtifactIngestRequest, CommitIntent,
+    CommitReceipt, DomainSpec, Envelope, KernelError, KernelStore, ProviderEgress, Sensitivity,
 };
 use rusqlite::{Connection, OpenFlags};
 use storage::log_sync_fault::{
@@ -431,4 +431,50 @@ fn a_panic_of_the_observer_changes_no_commits_answer() {
         assert_eq!(store.refused_commits(), None);
     }
     assert_eq!(*told.lock().unwrap(), 2, "told at each end of the run");
+}
+
+/// An artifact ingest whose reservation's commit, or behind it the reference's, fails at the log's sync answers
+/// `ReferenceCommit`, which no caller sends again. A cure that counts either refused commit as exhausted storage
+/// whatever the engine's error answers a retriable kind and fails here.
+#[test]
+fn an_ingest_whose_commit_fails_at_the_logs_sync_is_not_retriable() {
+    install_faults();
+    for behind_the_reservation in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        insert_domain(&store, "a", 1).unwrap();
+        let arm = || Some(fail_log_syncs(directory.path(), usize::MAX));
+        let mut fault = if behind_the_reservation { None } else { arm() };
+        let request = ArtifactIngestRequest {
+            intent: intent("ingest"),
+            payload: b"synced nowhere".to_vec(),
+            evidence_id: "evidence".to_string(),
+            object_id: "evidence-object".to_string(),
+            object_kind: "evidence".to_string(),
+            domain_id: "domain-1".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: "source".to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: "canonical".to_string(),
+            retain_until: None,
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        };
+        let refused = store
+            .ingest_artifact_with_protocol_hook_for_test(request, None, |at| {
+                if at == ArtifactIngestHook::AfterReservation {
+                    fault = arm();
+                }
+            })
+            .unwrap_err();
+        // The reference is an intent commit, and the reservation is none.
+        let reference = store.refused_commits().map(|run| run.cause);
+        let met = behind_the_reservation.then_some(StorageRefusal::IoError);
+        assert_eq!(reference, met, "the commit that met the fault");
+        assert!(fault.is_some_and(|fault| fault.failed() > 0));
+        assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+        assert!(!refused.is_retriable());
+    }
 }

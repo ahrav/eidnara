@@ -1,10 +1,11 @@
 //! Whether an intent commit was refused for storage since the last one that landed, and since when.
 //!
 //! The kernel's two mappings of an engine error, `map_sqlite` and `map_sqlite_to_io`, fold a full device and an input
-//! or output error into one answer, so `note` keeps which of the two it was, for the calling thread, ahead of that fold.
+//! or output error into one answer, so `note` keeps the engine's error, for the calling thread, ahead of that fold.
 //! `KernelStore::watch_commit` runs one intent commit, reads the note behind the transaction's end and keeps the
-//! state, in the process alone. Every other write of the store runs outside it and changes nothing, an artifact ingest's
-//! and a purge's writes ahead of their intent commit among them.
+//! state, in the process alone. An artifact ingest reads the note behind its own commit too, by `noted`. Every other
+//! write of the store runs outside the watch and changes nothing, an artifact ingest's and a purge's writes ahead of
+//! their intent commit among them.
 //!
 //! A statement of a commit's closure whose error passes neither mapping notes nothing; some of the crate's own artifact
 //! ingest, artifact deletion and scope lookup are such. The note is the thread's and names no store: a closure's storage
@@ -15,7 +16,7 @@ use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use rusqlite::ffi::ErrorCode;
+use rusqlite::ffi::{self, ErrorCode};
 
 use crate::{CommitReceipt, KernelError, KernelStore, current_time_ms};
 
@@ -30,6 +31,14 @@ pub enum StorageRefusal {
 }
 
 impl StorageRefusal {
+    fn of(error: ffi::Error) -> Option<Self> {
+        match error.code {
+            ErrorCode::DiskFull => Some(Self::NoSpace),
+            ErrorCode::SystemIoFailure => Some(Self::IoError),
+            _ => None,
+        }
+    }
+
     /// The word of the wire and of the daemon's log.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -70,17 +79,19 @@ pub(crate) struct CommitRefusals {
 
 thread_local! {
     /// The first storage error an engine statement met on this thread since a commit's watch began.
-    static NOTED: Cell<Option<StorageRefusal>> = const { Cell::new(None) };
+    static NOTED: Cell<Option<ffi::Error>> = const { Cell::new(None) };
 }
 
 /// Notes `error` for the calling thread where the engine names a full device or an input or output error.
 pub(crate) fn note(error: &rusqlite::Error) {
-    let refusal = match error.sqlite_error_code() {
-        Some(ErrorCode::DiskFull) => StorageRefusal::NoSpace,
-        Some(ErrorCode::SystemIoFailure) => StorageRefusal::IoError,
-        _ => return,
-    };
-    NOTED.set(NOTED.get().or(Some(refusal)));
+    let storage = |error: &ffi::Error| StorageRefusal::of(*error).is_some();
+    let refusal = error.sqlite_error().copied().filter(storage);
+    NOTED.set(NOTED.get().or(refusal));
+}
+
+/// The first storage error of the last watched commit on this thread, for a caller that asks directly behind it.
+pub(crate) fn noted() -> Option<ffi::Error> {
+    NOTED.get()
 }
 
 /// Runs `work`, whose storage errors are none of the watched commit's.
@@ -120,7 +131,7 @@ impl KernelStore {
     ) -> Result<CommitReceipt, KernelError> {
         NOTED.set(None);
         let ended = commit();
-        let noted = NOTED.take();
+        let noted = noted().and_then(StorageRefusal::of);
         let transition = {
             let mut standing = self
                 .commit_refusals

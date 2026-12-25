@@ -169,6 +169,9 @@ pub struct KernelStore {
     /// the failure and the system's words for it, which hold no path.
     pub(super) cas_latch: std::sync::OnceLock<Option<String>>,
     pub(super) commit_refusals: crate::commit_refusal::CommitRefusals,
+    /// The ids of the ingestion reservations whose removal did not commit, which the next artifact write owes. No
+    /// ingest holds one: each is owed under the writer lock by the ingest that made it, at its end.
+    pub(super) owed_reservations: Mutex<Vec<String>>,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
@@ -476,6 +479,7 @@ impl KernelStore {
             poisoned: AtomicBool::new(false),
             cas_latch: std::sync::OnceLock::new(),
             commit_refusals: crate::commit_refusal::CommitRefusals::default(),
+            owed_reservations: Mutex::default(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,

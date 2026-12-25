@@ -214,6 +214,7 @@ impl KernelStore {
         hook: Option<&mut dyn FnMut()>,
         faults: GcFaults,
     ) -> Result<ArtifactGcResult, KernelError> {
+        self.remove_owed_reservations(&mut *self.lock_writer()?);
         let candidates = self.snapshot_gc_candidates()?;
         if let Some(hook) = hook {
             hook();
