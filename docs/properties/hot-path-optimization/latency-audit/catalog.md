@@ -1948,7 +1948,7 @@ conclusive reconciliation, which latches admission closed
 ([`an_object_grown_outside_the_store_and_purged_latches_at_the_next_pass`][t-usage-grown]).
 Check: `always` - For every ingest, [`check_budget`][check-budget] runs under
 the exclusive [writer lock][lock-writer] before the reservation row, the
-shard creation, and the publish rename ([`:434-445`][ingest-lock]); it reads
+shard creation, and the publish rename ([`:468-479`][ingest-lock]); it reads
 the [writer-lock count][usage-count] and refuses with [`Capacity`][cap-error]
 carrying `usage` and `cap` when `usage + byte_length > artifact_cap`, adds
 zero for a digest already present ([`object_is_present`][present]), and
@@ -1960,7 +1960,7 @@ contradicted latches the [fail-closed state][latch], and
 it stages anything. `always` because the cap is a hard promise with no
 admission on the failure arm.
 Fault/timing angle: The temp file is written and synced under `tmp`
-([`:409-428`][ingest-temp]) before the lock and the check, so `tmp` bytes are
+([`:443-462`][ingest-temp]) before the lock and the check, so `tmp` bytes are
 never counted and a refused ingest still cost one full write. Every count
 update runs inside the writer lock that publishes or unlinks, so the count
 cannot lag a publish. Bytes changed outside the store are invisible to the
@@ -2036,8 +2036,8 @@ oracle][t-oracle] assert exactly this equality.
 Fault/timing angle: Every path that changes on-disk object bytes is a
 filesystem operation beside, not inside, a SQLite transaction: publish by
 rename after the [reservation row][ingest-reservation] commits and before the
-reference commits ([`:507-557`][ingest-publish],
-[`:616-631`][ingest-commit]); unlink inside a fenced write in
+reference commits ([`:523-573`][ingest-publish],
+[`:632-647`][ingest-commit]); unlink inside a fenced write in
 [`cleanup_failed_reference`][cleanup], [`reclaim_candidate`][reclaim-cand]
 (through [`unlink_artifact`][unlink-artifact]), and
 [`complete_pending_purge_locked`][purge-unlink], each through
@@ -2061,7 +2061,7 @@ idle and every 5 s after a pass that advanced, with up to four maintenance
 calls a slice ([`SAMPLE_INTERVAL`][sample-interval]); the daemon has no purge
 caller. A clean open walks once: the
 [census][usage-census] starts on a thread of its own once the layout and any
-interrupted restore are settled ([`:390`][open-census]), runs beside the
+interrupted restore are settled ([`:393`][open-census]), runs beside the
 database open, and [seeds the count][usage-seed] before startup recovery;
 until `open` returns, the opening thread is the store's only user, so that
 walk counts the tree the writer lock would have seen. Open walks again after
@@ -3345,18 +3345,18 @@ evaluation of this area and its disposition are recorded in
 [fixture-arm]: ../../../../crates/host-runtime/tests/support/mod.rs#L509-L544
 [ci-miri]: ../../../../.github/workflows/ci.yml#L804-L867
 [ci-valgrind]: ../../../../.github/workflows/ci.yml#L869-L921
-[ingest]: ../../../../crates/kernel/src/cas/ingest.rs#L388
-[ingest-temp]: ../../../../crates/kernel/src/cas/ingest.rs#L409-L428
-[ingest-lock]: ../../../../crates/kernel/src/cas/ingest.rs#L434-L445
-[ingest-reservation]: ../../../../crates/kernel/src/cas/ingest.rs#L453-L502
-[ingest-publish]: ../../../../crates/kernel/src/cas/ingest.rs#L507-L557
-[ingest-commit]: ../../../../crates/kernel/src/cas/ingest.rs#L616-L631
-[check-budget]: ../../../../crates/kernel/src/cas/ingest.rs#L1003
-[release-res]: ../../../../crates/kernel/src/cas/ingest.rs#L1177-L1181
-[cleanup]: ../../../../crates/kernel/src/cas/ingest.rs#L1189
-[stat-bytes]: ../../../../crates/kernel/src/cas/ingest.rs#L1654-L1656
-[walk]: ../../../../crates/kernel/src/cas/ingest.rs#L1681
-[present]: ../../../../crates/kernel/src/cas/ingest.rs#L1880
+[ingest]: ../../../../crates/kernel/src/cas/ingest.rs#L411
+[ingest-temp]: ../../../../crates/kernel/src/cas/ingest.rs#L443-L462
+[ingest-lock]: ../../../../crates/kernel/src/cas/ingest.rs#L468-L479
+[ingest-reservation]: ../../../../crates/kernel/src/cas/ingest.rs#L487-L518
+[ingest-publish]: ../../../../crates/kernel/src/cas/ingest.rs#L523-L573
+[ingest-commit]: ../../../../crates/kernel/src/cas/ingest.rs#L632-L647
+[check-budget]: ../../../../crates/kernel/src/cas/ingest.rs#L1019
+[release-res]: ../../../../crates/kernel/src/cas/ingest.rs#L1248-L1252
+[cleanup]: ../../../../crates/kernel/src/cas/ingest.rs#L1260
+[stat-bytes]: ../../../../crates/kernel/src/cas/ingest.rs#L1764-L1766
+[walk]: ../../../../crates/kernel/src/cas/ingest.rs#L1791
+[present]: ../../../../crates/kernel/src/cas/ingest.rs#L1990
 [startup]: ../../../../crates/kernel/src/cas/gc.rs#L102
 [startup-unreachable]: ../../../../crates/kernel/src/cas/gc.rs#L109-L136
 [reclaim-cand]: ../../../../crates/kernel/src/cas/gc.rs#L242
@@ -3368,8 +3368,8 @@ evaluation of this area and its disposition are recorded in
 [cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L23
 [cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L371-L378
 [latch]: ../../../../crates/kernel/src/cas/mod.rs#L735
-[recover]: ../../../../crates/kernel/src/open.rs#L571-L581
-[lock-writer]: ../../../../crates/kernel/src/open.rs#L592-L609
+[recover]: ../../../../crates/kernel/src/open.rs#L576-L586
+[lock-writer]: ../../../../crates/kernel/src/open.rs#L597-L614
 [facts]: ../../../../crates/kernel/src/facts.rs#L148
 [maintenance]: ../../../../crates/kernel/src/retention.rs#L197
 [restore]: ../../../../crates/kernel/src/backup.rs#L422-L424
@@ -3384,12 +3384,12 @@ evaluation of this area and its disposition are recorded in
 [usage-unlink]: ../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../crates/kernel/src/open.rs#L548
-[open-census]: ../../../../crates/kernel/src/open.rs#L390
+[open-seed]: ../../../../crates/kernel/src/open.rs#L553
+[open-census]: ../../../../crates/kernel/src/open.rs#L393
 [usage-seed]: ../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../crates/kernel/src/cas/usage.rs#L278-L299
-[walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1707-L1760
-[walk-workers]: ../../../../crates/kernel/src/cas/ingest.rs#L1853
+[walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1817-L1870
+[walk-workers]: ../../../../crates/kernel/src/cas/ingest.rs#L1963
 [t-usage]: ../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [usage-tree-change]: ../../../../crates/kernel/src/cas/usage.rs#L41-L45
 [t-usage-raced-bound]: ../../../../crates/kernel/tests/kernel_artifact_usage.rs#L570

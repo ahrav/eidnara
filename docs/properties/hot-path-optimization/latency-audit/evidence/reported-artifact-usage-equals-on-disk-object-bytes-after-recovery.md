@@ -19,10 +19,10 @@ reports equals the disk.
   otherwise [`regular_file_bytes`][walk]; [`check_budget`][check-budget] reads
   the same count under the writer lock. Only one usage source exists.
 - `KernelStore::open` runs [`recover_interrupted_work`][recover] at
-  [open.rs:553][open-recover], which calls [`run_artifact_recovery`][recovery].
-- Publish: the reservation row commits at [`cas/ingest.rs:502`][ingest-reservation],
-  the rename lands at [`:510`][ingest-publish], and the reference commits
-  at [`:616`][ingest-commit]. Between the rename and the reference commit
+  [open.rs:558][open-recover], which calls [`run_artifact_recovery`][recovery].
+- Publish: the reservation row commits at [`cas/ingest.rs:518`][ingest-reservation],
+  the rename lands at [`:526`][ingest-publish], and the reference commits
+  at [`:632`][ingest-commit]. Between the rename and the reference commit
   the bytes are on disk with a `Live` row and no reference.
 - Unlink paths, each inside a fenced write with the writer lock held:
   [`cleanup_failed_reference`][cleanup] unlinks a newly published object when no
@@ -329,13 +329,13 @@ sources because only one exists.
   walk that started after it, and the census takes at most a sixteenth of the
   descriptor table.
 
-[ingest-reservation]: ../../../../../crates/kernel/src/cas/ingest.rs#L502
-[ingest-publish]: ../../../../../crates/kernel/src/cas/ingest.rs#L510
-[ingest-commit]: ../../../../../crates/kernel/src/cas/ingest.rs#L616
-[check-budget]: ../../../../../crates/kernel/src/cas/ingest.rs#L1003-L1018
-[release-res]: ../../../../../crates/kernel/src/cas/ingest.rs#L1177-L1181
-[cleanup]: ../../../../../crates/kernel/src/cas/ingest.rs#L1189-L1264
-[walk]: ../../../../../crates/kernel/src/cas/ingest.rs#L1681-L1696
+[ingest-reservation]: ../../../../../crates/kernel/src/cas/ingest.rs#L518
+[ingest-publish]: ../../../../../crates/kernel/src/cas/ingest.rs#L526
+[ingest-commit]: ../../../../../crates/kernel/src/cas/ingest.rs#L632
+[check-budget]: ../../../../../crates/kernel/src/cas/ingest.rs#L1019-L1034
+[release-res]: ../../../../../crates/kernel/src/cas/ingest.rs#L1248-L1252
+[cleanup]: ../../../../../crates/kernel/src/cas/ingest.rs#L1260-L1335
+[walk]: ../../../../../crates/kernel/src/cas/ingest.rs#L1791-L1806
 [startup]: ../../../../../crates/kernel/src/cas/gc.rs#L102-L204
 [startup-unreachable]: ../../../../../crates/kernel/src/cas/gc.rs#L133
 [reclaim-cand]: ../../../../../crates/kernel/src/cas/gc.rs#L242-L330
@@ -345,8 +345,8 @@ sources because only one exists.
 [object-usage]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
 [purge-unlink]: ../../../../../crates/kernel/src/cas/deletion.rs#L557-L580
 [latch]: ../../../../../crates/kernel/src/cas/mod.rs#L735
-[open-recover]: ../../../../../crates/kernel/src/open.rs#L553
-[recover]: ../../../../../crates/kernel/src/open.rs#L571-L581
+[open-recover]: ../../../../../crates/kernel/src/open.rs#L558
+[recover]: ../../../../../crates/kernel/src/open.rs#L576-L586
 [facts]: ../../../../../crates/kernel/src/facts.rs#L147
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424
 [sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L243
@@ -361,13 +361,13 @@ sources because only one exists.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L548
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L571-L581
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L553
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L576-L586
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L234-L235
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
-[walk-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1681-L1850
-[walk-concurrent]: ../../../../../crates/kernel/src/cas/ingest.rs#L1707-L1760
-[open-census]: ../../../../../crates/kernel/src/open.rs#L390
+[walk-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1791-L1960
+[walk-concurrent]: ../../../../../crates/kernel/src/cas/ingest.rs#L1817-L1870
+[open-census]: ../../../../../crates/kernel/src/open.rs#L393
 [usage-seed]: ../../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [t-oracle-head]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L359-L391
@@ -383,9 +383,9 @@ sources because only one exists.
 [t-usage-failed-census]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs#L666
 [usage-reconcile-bounded]: ../../../../../crates/kernel/src/cas/usage.rs#L122-L168
 [usage-raced-counter]: ../../../../../crates/kernel/src/cas/usage.rs#L22-L39
-[walk-descriptors]: ../../../../../crates/kernel/src/cas/ingest.rs#L1707-L1713
+[walk-descriptors]: ../../../../../crates/kernel/src/cas/ingest.rs#L1817-L1823
 [t-usage-raced-bound]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs#L570
 [t-usage-descriptors]: ../../../../../crates/kernel/tests/kernel_artifact_usage_descriptors.rs#L67
-[walk-descriptor-budget]: ../../../../../crates/kernel/src/cas/ingest.rs#L1855-L1865
+[walk-descriptor-budget]: ../../../../../crates/kernel/src/cas/ingest.rs#L1965-L1975
 [t-usage-settled-order]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs#L609
 [t-usage-open-descriptors]: ../../../../../crates/kernel/tests/kernel_artifact_usage_descriptors.rs#L103

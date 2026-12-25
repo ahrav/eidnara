@@ -14,13 +14,13 @@ preserve that, or state what it trades away.
 ## Evidence trail
 
 - [`ingest_artifact_inner`][ingest] writes and syncs the payload to a temp
-  under `tmp` ([`:409-428`][ingest-temp]) before any lock; a
+  under `tmp` ([`:443-462`][ingest-temp]) before any lock; a
   [`StagedObject`][staged] unlinks it on drop unless consumed.
 - It then takes the exclusive [writer lock][lock-writer] and calls
-  [`check_budget`][check-budget] at [`:439`][ingest-lock], before the
+  [`check_budget`][check-budget] at [`:473`][ingest-lock], before the
   shard is created, before the reservation row
-  ([`:481-497`][ingest-reservation]), and before the publish rename
-  ([`:510`][ingest-publish]).
+  ([`:497-513`][ingest-reservation]), and before the publish rename
+  ([`:526`][ingest-publish]).
 - [`check_budget`][check-budget] reads the [writer-lock count][usage-count],
   which walks [`regular_file_bytes`][walk] with an uncancellable predicate
   only while no count is held, adds `byte_length` unless
@@ -131,21 +131,21 @@ or a refusal after an unrecovered orphan publish.
   answer for the failed walk - admission fails closed only when it needs a
   walk that fails.
 
-[ingest]: ../../../../../crates/kernel/src/cas/ingest.rs#L388-L702
-[staged]: ../../../../../crates/kernel/src/cas/ingest.rs#L41-L59
-[ingest-temp]: ../../../../../crates/kernel/src/cas/ingest.rs#L409-L428
-[ingest-lock]: ../../../../../crates/kernel/src/cas/ingest.rs#L439
-[ingest-reservation]: ../../../../../crates/kernel/src/cas/ingest.rs#L481-L497
-[ingest-publish]: ../../../../../crates/kernel/src/cas/ingest.rs#L510
-[check-budget]: ../../../../../crates/kernel/src/cas/ingest.rs#L1003-L1018
-[stat-bytes]: ../../../../../crates/kernel/src/cas/ingest.rs#L1654-L1656
-[walk]: ../../../../../crates/kernel/src/cas/ingest.rs#L1681-L1696
-[present]: ../../../../../crates/kernel/src/cas/ingest.rs#L1880-L1886
+[ingest]: ../../../../../crates/kernel/src/cas/ingest.rs#L411-L718
+[staged]: ../../../../../crates/kernel/src/cas/ingest.rs#L46-L64
+[ingest-temp]: ../../../../../crates/kernel/src/cas/ingest.rs#L443-L462
+[ingest-lock]: ../../../../../crates/kernel/src/cas/ingest.rs#L473
+[ingest-reservation]: ../../../../../crates/kernel/src/cas/ingest.rs#L497-L513
+[ingest-publish]: ../../../../../crates/kernel/src/cas/ingest.rs#L526
+[check-budget]: ../../../../../crates/kernel/src/cas/ingest.rs#L1019-L1034
+[stat-bytes]: ../../../../../crates/kernel/src/cas/ingest.rs#L1764-L1766
+[walk]: ../../../../../crates/kernel/src/cas/ingest.rs#L1791-L1806
+[present]: ../../../../../crates/kernel/src/cas/ingest.rs#L1990-L1996
 [object-usage]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
 [cap-default]: ../../../../../crates/kernel/src/cas/mod.rs#L26
 [retriable]: ../../../../../crates/kernel/src/cas/mod.rs#L352-L360
 [cap-error]: ../../../../../crates/kernel/src/cas/mod.rs#L371-L378
-[lock-writer]: ../../../../../crates/kernel/src/open.rs#L592-L609
+[lock-writer]: ../../../../../crates/kernel/src/open.rs#L597-L614
 [maintenance]: ../../../../../crates/kernel/src/retention.rs#L197-L202
 [delete]: ../../../../../crates/kernel/src/cas/deletion.rs#L242
 [busy]: ../../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
@@ -161,11 +161,11 @@ or a refusal after an unrecovered orphan publish.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L548
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L571-L581
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L553
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L576-L586
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L234-L235
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
-[check-budget-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1003-L1018
+[check-budget-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1019-L1034
 [daemon-maintenance]: ../../../../../crates/daemon/src/memory_reviewer/lifecycle.rs#L311-L325
 [usage-settle]: ../../../../../crates/kernel/src/cas/usage.rs#L192-L204
 [usage-reconcile-split]: ../../../../../crates/kernel/src/cas/usage.rs#L122-L168

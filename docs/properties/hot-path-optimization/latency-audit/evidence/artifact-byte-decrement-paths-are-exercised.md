@@ -16,12 +16,12 @@ bytes at stake, not to check the accounting.
 
 - The five unlink sites, each removing regular-file bytes under `objects`:
   - [`cleanup_failed_reference`][cleanup] unlinks at
-    [`:1247`][cleanup-unlink] when `published_new` is true and no reference
+    [`:1318`][cleanup-unlink] when `published_new` is true and no reference
     or reservation protects the digest. It runs after a
     [`PublishOutcome::Published`][ingest-publish] when the directory sync,
     `verify_object`, the injected `after_directory_sync` fault, the CAS latch,
-    or the reference commit fails ([`:564-608`][ingest-postpublish],
-    [`:681-700`][ingest-commit-fail]).
+    or the reference commit fails ([`:580-624`][ingest-postpublish],
+    [`:697-716`][ingest-commit-fail]).
   - [`run_artifact_recovery`][recovery] promotes orphan `Live` rows through
     [`prepare_startup_cas_recovery`][startup] and runs `reclaim_candidate`
     over them, which reaches [`unlink_artifact`][unlink-artifact].
@@ -81,7 +81,7 @@ records the path name and the delta. The
 faults and windows; none records a per-path delta.
 
 The usage reading is the independent `st_size` sum over `objects`
-(`regular_file_bytes`, `crates/kernel/src/cas/ingest.rs:1681-1696`), never a
+(`regular_file_bytes`, `crates/kernel/src/cas/ingest.rs:1791-1806`), never a
 counter under test, and each path has its own constant marker:
 `artifact-byte-decrement-paths-are-exercised-cleanup`, `-recovery`,
 `-reclaim`, `-purge`, and `-retry`.
@@ -137,13 +137,13 @@ enumerating the paths.
 - Conclusion: resolved with answer - four of five paths run in production;
   the record's reachability is default-production.
 
-[ingest-publish]: ../../../../../crates/kernel/src/cas/ingest.rs#L507-L557
-[ingest-postpublish]: ../../../../../crates/kernel/src/cas/ingest.rs#L564-L608
-[ingest-commit-fail]: ../../../../../crates/kernel/src/cas/ingest.rs#L681-L700
-[cleanup]: ../../../../../crates/kernel/src/cas/ingest.rs#L1189-L1264
-[cleanup-unlink]: ../../../../../crates/kernel/src/cas/ingest.rs#L1247
-[walk]: ../../../../../crates/kernel/src/cas/ingest.rs#L1681-L1696
-[reservation-ms]: ../../../../../crates/kernel/src/cas/ingest.rs#L39
+[ingest-publish]: ../../../../../crates/kernel/src/cas/ingest.rs#L523-L573
+[ingest-postpublish]: ../../../../../crates/kernel/src/cas/ingest.rs#L580-L624
+[ingest-commit-fail]: ../../../../../crates/kernel/src/cas/ingest.rs#L697-L716
+[cleanup]: ../../../../../crates/kernel/src/cas/ingest.rs#L1260-L1335
+[cleanup-unlink]: ../../../../../crates/kernel/src/cas/ingest.rs#L1318
+[walk]: ../../../../../crates/kernel/src/cas/ingest.rs#L1791-L1806
+[reservation-ms]: ../../../../../crates/kernel/src/cas/ingest.rs#L44
 [startup]: ../../../../../crates/kernel/src/cas/gc.rs#L102-L204
 [run-gc]: ../../../../../crates/kernel/src/cas/gc.rs#L212-L240
 [reclaim-cand]: ../../../../../crates/kernel/src/cas/gc.rs#L242-L330
@@ -165,8 +165,8 @@ enumerating the paths.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L548
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L571-L581
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L553
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L576-L586
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L234-L235
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [daemon-maintenance]: ../../../../../crates/daemon/src/memory_reviewer/lifecycle.rs#L311-L325
