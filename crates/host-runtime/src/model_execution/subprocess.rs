@@ -12,7 +12,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::os::fd::{AsRawFd, RawFd};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -1094,7 +1094,7 @@ pub(crate) fn filesystem_jobs_idle() -> bool {
 /// The removals the cleanup thread has accepted and has yet to finish.
 static DEFERRED_REMOVALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// The removals of private directories that returned an error, counted under the directory that held each one, for the life of the process.
+/// The removals of private directories that returned an error or were never attempted, counted under the directory that held each one, for the life of the process.
 ///
 /// A removal that returns an error leaves the directory's files wherever they are, and no later job removes them. A directory that left its path before the removal ran is no longer under its own name, so the registry cannot answer for it. The removal's own result is the evidence, and it is counted where the removal returns, whether or not its run is still waiting. The count is kept by path, so every handle to one state root reads the same count.
 fn removal_errors() -> &'static Mutex<std::collections::HashMap<PathBuf, usize>> {
@@ -1102,13 +1102,40 @@ fn removal_errors() -> &'static Mutex<std::collections::HashMap<PathBuf, usize>>
     ERRORS.get_or_init(Mutex::default)
 }
 
-/// Removes a private directory and counts an error under the directory that holds it.
-fn remove_private_dir(path: &Path) -> io::Result<()> {
-    let removed = fs::remove_dir_all(path);
-    if removed.is_err() {
-        count_removal_error(path);
+/// A directory that [`PrivateDir::create`] made, with the device and inode it had then.
+struct MadeDir {
+    path: PathBuf,
+    device: u64,
+    inode: u64,
+}
+
+impl MadeDir {
+    /// Reads the directory that was just created at `path`.
+    fn read(path: &Path) -> io::Result<Self> {
+        let meta = fs::symlink_metadata(path)?;
+        if !meta.is_dir() {
+            return Err(io::Error::other("private temp path is not a fresh dir"));
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            device: meta.dev(),
+            inode: meta.ino(),
+        })
     }
-    removed
+
+    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in after the read, or one that took the removed directory's inode number, is not told apart.
+    fn remove(self) -> io::Result<()> {
+        let removed = fs::symlink_metadata(&self.path).and_then(|meta| {
+            if (meta.dev(), meta.ino()) != (self.device, self.inode) {
+                return Err(io::Error::other("another entry took a private dir's path"));
+            }
+            fs::remove_dir_all(&self.path)
+        });
+        if removed.is_err() {
+            count_removal_error(&self.path);
+        }
+        removed
+    }
 }
 
 fn count_removal_error(path: &Path) {
@@ -1373,7 +1400,7 @@ pub(crate) fn setup_aborted_terminal(harness: Harness, abort: SetupAbort) -> Bac
 /// Cleanup failures remain observable because callers handle cleanup explicitly.
 /// `Drop` backstops early-return paths with best-effort cleanup.
 pub struct PrivateDir {
-    path: Option<PathBuf>,
+    made: Option<MadeDir>,
 }
 
 impl PrivateDir {
@@ -1399,16 +1426,13 @@ impl PrivateDir {
             // `create` rejects existing entries, including symlinks, so success uses a previously absent pathname.
             match builder.create(&candidate) {
                 Ok(()) => {
-                    // The guard is constructed before any post-create check so a failure below removes the directory through `Drop` instead of leaving it for the restart sweep.
-                    let dir = Self {
-                        path: Some(candidate),
-                    };
+                    // Without its identity the directory cannot be removed safely, so it is counted and left, still empty, for the restart sweep.
+                    let made = MadeDir::read(&candidate)
+                        .inspect_err(|_| count_removal_error(&candidate))?;
+                    // The guard is constructed before the mode is set so a failure below removes the directory through `Drop` instead of leaving it for the restart sweep.
+                    let dir = Self { made: Some(made) };
                     // `mkdir(2)` modes are umask-filtered, so `set_permissions` forces `0700`.
                     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
-                    let meta = fs::symlink_metadata(dir.path())?;
-                    if !meta.file_type().is_dir() || meta.file_type().is_symlink() {
-                        return Err(io::Error::other("private temp path is not a fresh dir"));
-                    }
                     return Ok(dir);
                 }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
@@ -1419,7 +1443,7 @@ impl PrivateDir {
     }
 
     pub fn path(&self) -> &Path {
-        self.path.as_deref().expect("live until cleanup")
+        &self.made.as_ref().expect("live until cleanup").path
     }
 
     /// `create` walks the registry tree and reads `/proc`, so async callers run it on the blocking pool.
@@ -1478,8 +1502,9 @@ impl PrivateDir {
 
     /// `merge_cleanup` propagates cleanup failures to the run terminal.
     pub fn cleanup(mut self) -> Result<(), CleanupFailure> {
-        let path = self.path.take().expect("cleanup runs once");
-        remove_private_dir(&path).map_err(|err| CleanupFailure { kind: err.kind() })
+        let made = self.made.take().expect("cleanup runs once");
+        made.remove()
+            .map_err(|err| CleanupFailure { kind: err.kind() })
     }
 
     /// The child controls the size of the tree under `HOME`, so the recursive delete runs on the blocking pool.
@@ -1497,8 +1522,8 @@ impl PrivateDir {
 impl Drop for PrivateDir {
     /// A guard can be dropped on a runtime worker (a cleanup future abandoned while waiting for a blocking slot), so the recursive delete is handed to the cleanup thread rather than run inline.
     fn drop(&mut self) {
-        if let Some(path) = self.path.take() {
-            defer_remove_dir(path);
+        if let Some(made) = self.made.take() {
+            defer_remove_dir(made);
         }
     }
 }
@@ -1506,33 +1531,33 @@ impl Drop for PrivateDir {
 /// One immortal thread performs best-effort removals for dropped [`PrivateDir`] guards.
 /// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed `remove_dir_all` already relies on.
 /// A removal that returns an error, a directory that cannot be queued, and one whose cleanup thread does not start are each counted as a removal error.
-fn defer_remove_dir(path: PathBuf) {
+fn defer_remove_dir(made: MadeDir) {
     use std::sync::atomic::Ordering;
-    static CLEANUP: Mutex<Option<std::sync::mpsc::SyncSender<PathBuf>>> = Mutex::new(None);
+    static CLEANUP: Mutex<Option<std::sync::mpsc::SyncSender<MadeDir>>> = Mutex::new(None);
     let sender = crate::keep_started(&CLEANUP, || {
-        let (sender, paths) = std::sync::mpsc::sync_channel::<PathBuf>(BLOCKING_SLOTS);
+        let (sender, dirs) = std::sync::mpsc::sync_channel::<MadeDir>(BLOCKING_SLOTS);
         std::thread::Builder::new()
             .name("model_execution-cleanup".to_owned())
             .spawn(move || {
-                while let Ok(path) = paths.recv() {
+                while let Ok(made) = dirs.recv() {
                     // The error is counted before the removal leaves the outstanding count, so a reader that sees no removal outstanding also sees the error.
-                    let _ = remove_private_dir(&path);
+                    let _ = made.remove();
                     DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
                 }
             })?;
         Ok(sender)
     });
     let Ok(sender) = sender else {
-        count_removal_error(&path);
+        count_removal_error(&made.path);
         return;
     };
     DEFERRED_REMOVALS.fetch_add(1, Ordering::Release);
     if let Err(
-        std::sync::mpsc::TrySendError::Full(path)
-        | std::sync::mpsc::TrySendError::Disconnected(path),
-    ) = sender.try_send(path)
+        std::sync::mpsc::TrySendError::Full(made)
+        | std::sync::mpsc::TrySendError::Disconnected(made),
+    ) = sender.try_send(made)
     {
-        count_removal_error(&path);
+        count_removal_error(&made.path);
         DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
     }
 }
@@ -2666,6 +2691,10 @@ pub mod group_registry {
             };
             let (leader_pid, leader_start) = pid_line(&mut lines)?;
             let (owner_pid, owner_start) = pid_line(&mut lines)?;
+            // A signal to group 1 or below reaches processes outside the run: `kill(-1)` is every process this user may signal. An owner below 1 names no process, so it would read as dead and release the group to the kill.
+            if leader_pid < 2 || owner_pid < 1 {
+                return None;
+            }
             let owner_sid = lines.next()?.parse().ok()?;
             let group_nonce = lines.next()?.to_owned();
             if group_nonce.len() != GROUP_NONCE_HEX_LEN
@@ -3052,15 +3081,33 @@ pub mod group_registry {
     }
 
     /// The boot tag, PID, and start time a private run directory's name records for its creator.
+    ///
+    /// Only a name of the whole shape [`super::PrivateDir::create`] writes has an owner. Any other entry of the run root is not this product's to remove.
     fn run_dir_owner(path: &Path) -> Option<(&str, i32, u64)> {
         let mut fields = path.file_name()?.to_str()?.rsplitn(5, '-');
-        let (_nonce, start, pid, boot) = (
+        let (nonce, start, pid, boot, prefix) = (
+            fields.next()?,
             fields.next()?,
             fields.next()?,
             fields.next()?,
             fields.next()?,
         );
-        Some((boot, pid.parse().ok()?, start.parse().ok()?))
+        // `parse` accepts a leading `+`, which the writer never writes.
+        let digits = |field: &str| field.bytes().all(|byte| byte.is_ascii_digit());
+        let whole = !prefix.is_empty()
+            && boot.len() == 16
+            && boot.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            && digits(pid)
+            && digits(start)
+            && nonce.len() == 16
+            && nonce
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        if !whole {
+            return None;
+        }
+        let pid = pid.parse().ok().filter(|pid| *pid >= 1)?;
+        Some((boot, pid, start.parse().ok()?))
     }
 
     fn remove_run_dir(path: &Path, removed: &mut usize) -> io::Result<()> {
@@ -3071,6 +3118,79 @@ pub mod group_registry {
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{Entry, run_dir_owner, sha256_hex};
+
+        /// A group signal to a leader of 1 or below reaches processes no run started. The floors are read at the parse alone: this test calls no sweep and sends no signal.
+        #[test]
+        fn a_record_whose_process_ids_name_no_group_parses_to_no_entry() {
+            let record = |leader: i32, owner: i32, sid: i32| {
+                let body = format!("v4\nboot\n{leader} 7\n{owner} 5\n{sid}\n{:032x}\n", 1);
+                format!("{body}{}\n", sha256_hex(body.as_bytes()))
+            };
+            let refused = [
+                (1, 9),
+                (0, 9),
+                (-1, 9),
+                (i32::MIN, 9),
+                (9, 0),
+                (9, -1),
+                (9, i32::MIN),
+            ];
+            let parsed: Vec<_> = refused
+                .into_iter()
+                .filter(|(leader, owner)| Entry::parse(&record(*leader, *owner, 3)).is_some())
+                .collect();
+            assert!(
+                parsed.is_empty(),
+                "Entry::parse returned an entry for {} of {} records: {parsed:?}",
+                parsed.len(),
+                refused.len()
+            );
+            // The session id is compared and never signalled, so it has no floor.
+            for sid in [3, 0, -1] {
+                let entry = Entry::parse(&record(2, 1, sid)).expect("both ids are at their floors");
+                assert_eq!((entry.leader_pid, entry.owner_pid), (2, 1));
+            }
+        }
+
+        /// Each refused name breaks one field of a whole name.
+        #[test]
+        fn a_run_directory_has_an_owner_only_under_its_whole_name() {
+            let owner = |name: &str| {
+                run_dir_owner(std::path::Path::new(name))
+                    .map(|(boot, pid, start)| (boot.to_owned(), pid, start))
+            };
+            assert_eq!(
+                owner("runs/model_execution-pi-0123456789abcdef-42-7-00000000deadbeef"),
+                Some(("0123456789abcdef".to_owned(), 42, 7))
+            );
+            assert_eq!(
+                owner("pi-0123456789abcdef-1-7-00000000deadbeef"),
+                Some(("0123456789abcdef".to_owned(), 1, 7))
+            );
+            for name in [
+                "0123456789abcdef-42-7-00000000deadbeef",
+                "-0123456789abcdef-42-7-00000000deadbeef",
+                "pi-0123456789abcde-42-7-00000000deadbeef",
+                "pi-0123456789abcdef0-42-7-00000000deadbeef",
+                "pi-0123456789abcde_-42-7-00000000deadbeef",
+                "pi-0123456789abcdef-0-7-00000000deadbeef",
+                "pi-0123456789abcdef-+42-7-00000000deadbeef",
+                "pi-0123456789abcdef--7-00000000deadbeef",
+                "pi-0123456789abcdef-42-+7-00000000deadbeef",
+                "pi-0123456789abcdef-42--00000000deadbeef",
+                "pi-0123456789abcdef-42-7-0000000deadbeef",
+                "pi-0123456789abcdef-42-7-000000000deadbeef",
+                "pi-0123456789abcdef-42-7-00000000DEADBEEF",
+                "pi-0123456789abcdef-42-7-00000000deadbeeg",
+            ] {
+                assert_eq!(owner(name), None, "{name}");
+            }
         }
     }
 }
@@ -3098,6 +3218,96 @@ mod tests {
         let idle = super::filesystem_jobs_idle();
         super::DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
         assert!(!idle);
+    }
+
+    /// What stands under a guard's name when the guard ends. The guard's own directory is moved aside for the other two.
+    enum Under {
+        ItsDirectory,
+        AnotherDirectory,
+        /// A link to the guard's own directory, so an identity read through the link is the recorded one.
+        ALink,
+    }
+
+    fn a_guard_removes_only_what_it_made(under: Under, dropped: bool) {
+        use std::sync::atomic::Ordering;
+        use std::time::{Duration, Instant};
+
+        let data = tempfile::tempdir().expect("a data root");
+        let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+        let guard = super::PrivateDir::create(&root, "guard").expect("a private dir");
+        guard.write_private("file", b"made").expect("a file");
+        let path = guard.path().to_owned();
+        let aside = data.path().join("aside");
+        let put_there = match under {
+            Under::ItsDirectory => None,
+            Under::AnotherDirectory => {
+                std::fs::rename(&path, &aside).expect("moved aside");
+                std::fs::create_dir(&path).expect("another directory");
+                std::fs::write(path.join("file"), "put there").expect("its file");
+                Some(("directory", "put there"))
+            }
+            Under::ALink => {
+                std::fs::rename(&path, &aside).expect("moved aside");
+                std::os::unix::fs::symlink(&aside, &path).expect("a link");
+                Some(("link", "made"))
+            }
+        };
+
+        let removed = if dropped {
+            drop(guard);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while super::DEFERRED_REMOVALS.load(Ordering::Acquire) != 0 {
+                assert!(Instant::now() < deadline, "the cleanup thread has not run");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            root.removal_errors() == 0
+        } else {
+            guard.cleanup().is_ok()
+        };
+
+        let Some((what, bytes)) = put_there else {
+            assert!(removed, "the removal of the guard's own directory failed");
+            assert!(!path.exists(), "the guard's own directory stands");
+            assert_eq!(root.removal_errors(), 0);
+            return;
+        };
+        assert_eq!(
+            std::fs::read_to_string(path.join("file")).ok().as_deref(),
+            Some(bytes),
+            "the cleanup removed a {what} it did not make"
+        );
+        assert!(!removed, "a cleanup that removed nothing answers an error");
+        assert_eq!(root.removal_errors(), 1, "and is counted once");
+    }
+
+    #[test]
+    fn cleanup_removes_the_directory_it_made() {
+        a_guard_removes_only_what_it_made(Under::ItsDirectory, false);
+    }
+
+    #[test]
+    fn cleanup_leaves_a_directory_put_under_its_name() {
+        a_guard_removes_only_what_it_made(Under::AnotherDirectory, false);
+    }
+
+    #[test]
+    fn cleanup_leaves_a_link_put_under_its_name() {
+        a_guard_removes_only_what_it_made(Under::ALink, false);
+    }
+
+    #[test]
+    fn a_drop_removes_the_directory_it_made() {
+        a_guard_removes_only_what_it_made(Under::ItsDirectory, true);
+    }
+
+    #[test]
+    fn a_drop_leaves_a_directory_put_under_its_name() {
+        a_guard_removes_only_what_it_made(Under::AnotherDirectory, true);
+    }
+
+    #[test]
+    fn a_drop_leaves_a_link_put_under_its_name() {
+        a_guard_removes_only_what_it_made(Under::ALink, true);
     }
 
     /// A run whose spawner does not start, since the system gives the process no new thread, leaves none of its

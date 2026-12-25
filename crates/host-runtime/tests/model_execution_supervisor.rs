@@ -1617,7 +1617,7 @@ async fn shutdown_counts_a_failed_removal_whose_entry_remains_once() {
     let component = component_with_removals_that_outlasted_their_waits(root.clone()).await;
     let dir = PrivateDir::create(&root, "model_execution-pi").expect("private run dir");
     let path = dir.path().to_owned();
-    // A regular file under the directory's name fails the recursive removal and stays where it is.
+    // A regular file under the directory's name is not the directory the guard made, so the removal leaves it where it is.
     std::fs::remove_dir(&path).expect("empty private run dir");
     std::fs::write(&path, b"").expect("file in the directory's place");
     dir.cleanup().expect_err("a regular file is no directory");

@@ -349,6 +349,10 @@ fn main() {
             crash_orphaned_run_dirs_swept_only_for_dead_owners,
         ),
         (
+            "the_sweep_keeps_a_directory_that_is_no_run_directory",
+            the_sweep_keeps_a_directory_that_is_no_run_directory,
+        ),
+        (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
             pi_auto_retry_supersedes_the_failed_attempts_terminal,
         ),
@@ -4762,6 +4766,33 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
         "a live host's run directory must survive the sweep"
     );
     mine.cleanup().expect("cleanup");
+}
+
+/// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
+fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let foreign = ["backup-2025-12-24", "my-backup-2025-12-24"]
+        .map(|name| state.run_root().expect("run root").join(name));
+    for dir in &foreign {
+        fs::create_dir(dir).expect("create foreign dir");
+        fs::write(dir.join("notes.txt"), b"KEPT").expect("seed foreign dir");
+    }
+
+    let removed = sweep_orphaned_run_dirs(&state).expect("sweep completes");
+    let deleted: Vec<_> = foreign
+        .iter()
+        .filter(|dir| fs::read(dir.join("notes.txt")).ok().as_deref() != Some(b"KEPT"))
+        .map(|dir| dir.display().to_string())
+        .collect();
+    assert!(
+        deleted.is_empty(),
+        "the sweep deleted {} (it reported {removed} removed directories)",
+        deleted.join(" and ")
+    );
+    assert_eq!(removed, 0, "the sweep counts no directory it kept");
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.
