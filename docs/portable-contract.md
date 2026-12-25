@@ -867,9 +867,14 @@ Release 1 pins one build of this product. That build's gateway serves:
   `[{"source":"memory","operations":["find","read"]}]`;
 - no host-supplied candidates, so it refuses every Find that carries `candidates` with `malformed_request`;
 - `stale` defined and never reached, since it answers from the records themselves;
-- a ranking by the reference function of release 1, under which a record that matches no term of the query is no
-  result at all; the build lowers the query and the record's text alike and finds a term inside a longer word too,
-  so a record matches only where its lowered text holds a term of the lowered query. A query that is a record's key
+- a ranking by the reference function of release 1 over the terms this build takes from the query, under which a
+  record that matches no term of the query is no result at all; the build lowers the query and the record's text
+  alike and finds a term inside a longer word too, so a record matches only where its lowered text holds a term of
+  the lowered query. The build takes the reference function's lowered terms as the terms of the query, except that it
+  omits every whole term equal to `an`, `and`, `are`, `as`, `at`, `be`, `but`, `by`, `for`, `if`, `in`, `into`,
+  `is`, `it`, `no`, `not`, `of`, `on`, `or`, `such`, `that`, `the`, `their`, `then`, `there`, `these`, `they`,
+  `this`, `to`, `was`, `will` or `with` when at least one unlisted term is present and the distinct unlisted terms
+  joined by single spaces take at most 4,096 bytes. A query that is a record's key
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
