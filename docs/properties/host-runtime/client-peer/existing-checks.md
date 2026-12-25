@@ -241,10 +241,10 @@ with `lock_unpoisoned` (`client.rs:2242-2246`), which converts every mutex
 poisoning into `PoisonError::into_inner`, a panic while holding an `Inner` mutex
 is recovered rather than propagated. Since #1535 the writer's end retires the
 generation, by a panic or otherwise: the `Drop` of `RetireAtEnd` runs `retire`
-(`crates/host-runtime/src/client.rs:2922-2926`), and one stands in the writer's
+(`crates/host-runtime/src/client.rs#RetireAtEnd`), and one stands in the writer's
 loop. A panic in `ring_reader_loop` retires nothing by itself, and
 `join_tasks_until` discards its `JoinError`
-(`crates/host-runtime/src/client.rs:2197-2205`); the note on #1535 below says what
+(`crates/host-runtime/src/client.rs#join_tasks_until`); the note on #1535 below says what
 follows. Status unaudited.
 
 **`unreachable!()`: 2.** `:1440` and `:1457`, both catch-all arms of the

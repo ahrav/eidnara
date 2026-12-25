@@ -819,9 +819,9 @@ guard. Neither has a dedicated check. `:331`'s semaphore is the
 `ring_transport.rs`, which has two (`ring_transport.rs:279-290`, `:560-563`). A
 panic in the writer's loop retires the generation since #1535, as every end of
 the writer does: the `Drop` of `RetireAtEnd` runs `retire`
-(`crates/host-runtime/src/client.rs:2922-2926`), and one stands in that loop. A
+(`crates/host-runtime/src/client.rs#RetireAtEnd`), and one stands in that loop. A
 panic in `ring_reader_loop` retires nothing by itself, and `join_tasks_until`
-discards its `JoinError` (`crates/host-runtime/src/client.rs:2197-2205`); the note
+discards its `JoinError` (`crates/host-runtime/src/client.rs#join_tasks_until`); the note
 on #1535 below says what follows.
 
 **`let _ =` (discarded results): 17.** Clustered by what is being discarded:

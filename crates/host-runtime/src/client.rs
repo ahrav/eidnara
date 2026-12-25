@@ -976,7 +976,7 @@ pub struct ResponseStream {
     key: PendingKey,
     correlation: u64,
     items: mpsc::Receiver<ChargedItem>,
-    terminal: Option<oneshot::Receiver<Result<(), CallError>>>,
+    terminal: oneshot::Receiver<Result<(), CallError>>,
     finished: bool,
 }
 
@@ -999,47 +999,17 @@ impl ResponseStream {
         if self.finished {
             return Ok(None);
         }
-        if let Ok(item) = self.items.try_recv() {
+        // The pending entry holds the queue's sender, and each settlement drops the entry once the terminal is sent. So the
+        // queue closes behind its last item, and the terminal is read once it has. Read beside an open queue, a terminal
+        // can overtake an item that arrived since the queue was found empty.
+        if let Some(item) = self.items.recv().await {
             return Ok(Some(item.into_public()));
         }
-        let Some(terminal) = self.terminal.as_mut() else {
-            self.finished = true;
-            return Ok(None);
-        };
-        enum Next {
-            Item(ChargedItem),
-            ItemsClosed,
-            Terminal(Result<Result<(), CallError>, oneshot::error::RecvError>),
-        }
-        let next = tokio::select! {
-            biased;
-            item = self.items.recv() => match item {
-                Some(item) => Next::Item(item),
-                None => Next::ItemsClosed,
-            },
-            result = terminal => Next::Terminal(result),
-        };
-        match next {
-            Next::Item(item) => Ok(Some(item.into_public())),
-            Next::ItemsClosed => {
-                let Some(terminal) = self.terminal.take() else {
-                    self.finished = true;
-                    return Err(retired_error(SendOutcome::OutcomeUnknown));
-                };
-                let result = terminal
-                    .await
-                    .unwrap_or_else(|_| Err(retired_error(SendOutcome::OutcomeUnknown)));
-                self.finished = true;
-                result.map(|()| None)
-            }
-            Next::Terminal(result) => {
-                self.finished = true;
-                self.terminal = None;
-                result
-                    .unwrap_or_else(|_| Err(retired_error(SendOutcome::OutcomeUnknown)))
-                    .map(|()| None)
-            }
-        }
+        let terminal = (&mut self.terminal).await;
+        self.finished = true;
+        terminal
+            .unwrap_or_else(|_| Err(retired_error(SendOutcome::OutcomeUnknown)))
+            .map(|()| None)
     }
 
     /// Cancels the stream once. Cleanup remains epoch- and correlation-scoped.
@@ -1202,6 +1172,7 @@ type UnaryTerminal = Result<RetainedResponse, CallError>;
 enum PendingKind {
     Unary(oneshot::Sender<UnaryTerminal>),
     Stream {
+        /// `ResponseStream::next` reads the terminal once each clone of this sender is dropped.
         items: mpsc::Sender<ChargedItem>,
         terminal: oneshot::Sender<Result<(), CallError>>,
         /// Dropping the pending entry cancels its deadline watcher.
@@ -1403,7 +1374,7 @@ impl Inner {
             key,
             correlation: key.corr,
             items: item_rx,
-            terminal: Some(terminal_rx),
+            terminal: terminal_rx,
             finished: false,
         })
     }
@@ -7003,7 +6974,7 @@ mod tests {
             key,
             correlation: key.corr,
             items: items_rx,
-            terminal: Some(terminal_rx),
+            terminal: terminal_rx,
             finished: false,
         };
 
@@ -7323,7 +7294,7 @@ mod tests {
             key,
             correlation: key.corr,
             items: items_rx,
-            terminal: Some(terminal_rx),
+            terminal: terminal_rx,
             finished: false,
         };
 
@@ -7375,6 +7346,41 @@ mod tests {
         drop(stream);
     }
 
+    /// The reader thread can hand over the last item and the end once a poll has found the queue empty. The end is then
+    /// there to read, and the call still gives the item first.
+    #[tokio::test]
+    async fn an_end_seen_behind_an_empty_queue_waits_for_the_item_ahead_of_it() {
+        let (items_tx, items) = mpsc::channel(CLIENT_STREAM_QUEUE_ITEMS);
+        let (terminal_tx, terminal) = oneshot::channel();
+        let mut stream = ResponseStream {
+            inner: Weak::new(),
+            key: PendingKey::new(route(1), 7),
+            correlation: 7,
+            items,
+            terminal,
+            finished: false,
+        };
+        terminal_tx.send(Ok(())).expect("the stream listens");
+        {
+            let mut next = std::pin::pin!(stream.next());
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(
+                next.as_mut().poll(&mut cx).is_pending(),
+                "the queue is open, so an item can be on its way"
+            );
+            let item = ChargedItem {
+                body: vec![7],
+                binary: false,
+                _charge: ByteCharge::none(),
+            };
+            assert!(items_tx.try_send(item).is_ok());
+            drop(items_tx);
+            let item = next.await.expect("no error").expect("the item");
+            assert_eq!(item.body, [7]);
+        }
+        assert!(stream.next().await.expect("the end").is_none());
+    }
+
     #[tokio::test]
     async fn dropping_a_token_cancelled_stream_releases_its_queued_charges() {
         // Dropping an unpolled watcher-cancelled stream releases its retained bytes.
@@ -7402,7 +7408,7 @@ mod tests {
             key,
             correlation: key.corr,
             items: items_rx,
-            terminal: Some(terminal_rx),
+            terminal: terminal_rx,
             finished: false,
         };
 
