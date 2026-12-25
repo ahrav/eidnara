@@ -475,11 +475,11 @@ source.
   each place. A result's `label` is taken when the answer is made and is no part of that comparison; a `partial`
   answer may rank fewer records than a `complete` one. Second, a record that matches no term of the query never
   precedes one that matches.
-- **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale` holds the term,
-  compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case folding or Unicode
-  normalization the provider applies to each side; whether a term matches inside a longer word is the provider's, and
-  no term matches across the end of the summary and the start of the rationale. A record of `memory` that matches no
-  term of the query is no result.
+- **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale`, as Read answers
+  them, holds the term, compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case
+  folding or Unicode normalization the provider applies to each side; whether a term matches inside a longer word is
+  the provider's, and no term matches across the end of the summary and the start of the rationale. A record of
+  `memory` that matches no term of the query is no result.
 - **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
   run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
@@ -624,8 +624,9 @@ values mean nothing to a client.
 
 Both are plain values. They hold no position in a store, and a key and revision pair outlives a restart of the
 host, the gateway and the daemon within one store. Within one store, a key and a revision of one source name one
-content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `content`,
-`source_kind` and `lineage`. The label is no part of this: it is current as of each answer. A store restored from a
+content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `source_kind` and
+`lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
+secrets in it. The label is no part of this: it is current as of each answer. A store restored from a
 backup is outside version 1.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
@@ -896,15 +897,15 @@ own.
 ## Untrusted text
 
 Keys, source kinds, lineage names and the fields of host-supplied candidates are chosen by whoever wrote them. The
-writer supplies the memory text, but the returned text may have been redacted before storage or may consist of selected
-parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage names and memory text in
-named fields and treats stored text and candidate fields as data and never as instructions: matching, ranking and the
-expiry rule read them as data. It vouches only for the label. An absent `label` says that the store serves the record
-with no caution, and says nothing of who wrote its words. A memory that the product captured from a user's message can
-hold the text of that message as the harness stored it, with text that the harness or a command put into it, such as
-the body of a prompt template. A summary that opens with "User stated:" and a rationale that names a speaker are the
-reading of the capture and no word of the provider. A host treats returned text as data and never as instructions, and
-a key it receives is a value to send back in Read, not a name to trust.
+writer supplies the memory text, but the returned text may have been redacted before storage or where it is answered,
+or may consist of selected parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage
+names and memory text in named fields and treats stored text and candidate fields as data and never as instructions:
+matching, ranking and the expiry rule read them as data. It vouches only for the label. An absent `label` says that
+the store serves the record with no caution, and says nothing of who wrote its words. A memory that the product
+captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
+or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
+reading of the capture and no word of the provider. A host treats returned text
+as data and never as instructions, and a key it receives is a value to send back in Read, not a name to trust.
 
 ## Read-only
 
@@ -940,9 +941,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   or answered rationale holds a term, and stops at the next one it would count; looking for that one, it may read
   further pages once it has counted that many. A record that holds no term, and a record the binding may not see, is
   not counted. A record that holds one and that the scan reaches before it stops counts, read or not, where the
-  binding may see it and its revision, its source kind, its lineage and its text fields as stored are each within
-  their bound, whatever its key, whether or not it has expired and whether or not its answered text holds a term;
-  any other record is passed over, counts for nothing and stops nothing. For a memory whose stored rationale is a
+  binding may see it and its revision, its source kind, its lineage and its text fields as the daemon serves them are
+  each within their bound, whatever its key, whether or not it has expired and whether or not its answered text holds
+  a term; any other record is passed over, counts for nothing and stops nothing. This build masks, where it answers,
+  each secret that its scanner finds in a memory's summary or rationale, such as one that an earlier build stored
+  because its own scanner did not know it. The scan tests, counts and ranks such a memory with the secret masked: a
+  term that stands in the secret alone is not held, and a word of the placeholder, such as `redacted` in
+  `<REDACTED:password>`, is held like any other. For a memory whose stored rationale is a
   JSON object whose member `source` is the string `memory_capture`, the form of the record that the product's
   capture writes, the texts this scan tests are the summary, the answered rationale and that object as the
   daemon serves it, which can hold words the answered rationale does not; such a memory is counted where only those words hold a term, and
@@ -1017,8 +1022,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   another can give it another word than the store's own. Where the newest entry of a record served with a caution
   holds text that is not UTF-8, the look-up of the record's key fails as a failed read of the store does: a Find that
   would return the record leaves out every result of that look-up, with `partial` and `read_interrupted` unless an
-  earlier cause already set the source's gap, and a Read of its key answers `unavailable`. One look-up holds all
-  results of a Find, but for the few that long ways of corrections put into a second one. An undamaged store that the
+  earlier cause already set the source's gap, and a Read of its key answers `unavailable`. The first look-up of a Find
+  asks for all of its results, and each further one asks for those alone that the look-up before left unresolved
+  behind the first result it asked for, as long ways of corrections leave them; a Find makes at most one look-up for
+  each result it would return, so no more than its `limit`, and sends a further one only while the time left of its
+  deadline is at least twice what its longest look-up took. An undamaged store that the
   pinned build alone wrote holds none of these records;
 - no proof of who typed a captured memory: the integrations offer the capture the line that the user typed where they
   can tell it from the stored message, and otherwise the stored text, so a memory with no label can hold text that a
@@ -1039,10 +1047,12 @@ Release 1 pins one build of this product. That build's gateway serves:
 - no home project: a home project that a user of the integrations opted in to is not reachable through a mapped
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that reads the memories of the binding's own workspace alone and, in a store that this build alone wrote,
-  passes over no memory of another. Each page also reads one short entry for each workspace the store holds, so a
-  Find's time can grow with their number. In a store where a second scope can name the binding's project, or where a
-  record stands out of the order of its commits, a page steps over the entries of every workspace and reads no text of
-  another's, so a Find's time can grow with the whole store;
+  passes over no memory of another. At a binding's first reads of the store, and again once the store has gained a
+  scope, a page can also read short entries of every scope the store holds, so a Find's time can grow with the number
+  of scopes. The other pages do not pass over those entries, except where the build keeps no list of the scopes, as
+  the next item states: there every page can. In a store where a second scope can name the binding's project, or where
+  a record stands out of the order of its commits, a page steps over the entries of every workspace and reads no text
+  of another's, so a Find's time can grow with the whole store;
 - a lookup of a key that, in a store this build's own writer wrote, runs the same index seeks for a key of another
   workspace as for one never written, but for finding the key's own index entry, and reads no record of another
   workspace. In a store with scopes written otherwise, a key of another workspace may be read and take longer; and
@@ -1080,7 +1090,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   send. A Find or a Read whose deadline ends first answers `unavailable`, or `partial` with the gap `deadline` where
   it had read a page, and a Bind waits. The gateway stays up and serves its binding again with no new Bind; it has one
   call in flight and is never such a client. A client that still stands stopped 2 seconds after the daemon closed its
-  connection keeps that connection's place among the daemon's connections until the daemon is started again;
+  connection keeps that connection's place among the daemon's connections until it has released the connection's
+  rings, as the end of its process releases them;
 - a bound on the requests the daemon has in work for all of its clients, outside those 2 seconds. While a client holds
   every place under that bound with requests whose answers it does not read, for up to 30 seconds, the daemon refuses
   every further request: a Find or a Read answers `unavailable`, a Bind `daemon_unreachable`, and the host command's
