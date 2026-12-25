@@ -5,6 +5,7 @@
 //! Failed staging removes its temporary file best-effort: `StagedObject::drop` discards unlink and directory-sync errors, so an orphaned temporary entry can survive.
 //! Storage-integrity failures latch CAS ingestion closed.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::sync::{MutexGuard, PoisonError};
 
@@ -1104,7 +1105,7 @@ impl KernelStore {
         }
     }
 
-    fn owed_reservations(&self) -> MutexGuard<'_, Vec<String>> {
+    fn owed_reservations(&self) -> MutexGuard<'_, BTreeSet<String>> {
         self.owed_reservations
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1112,13 +1113,16 @@ impl KernelStore {
 
     /// Ahead of a removal, so that one that ends early stays owed.
     fn owe_reservations(&self, reservation_ids: &[String]) {
-        self.owed_reservations().extend_from_slice(reservation_ids);
+        self.owed_reservations()
+            .extend(reservation_ids.iter().cloned());
     }
 
     /// Behind the commit that removed them.
     fn forget_reservations(&self, reservation_ids: &[String]) {
-        self.owed_reservations()
-            .retain(|owed| !reservation_ids.contains(owed));
+        let mut owed = self.owed_reservations();
+        for reservation_id in reservation_ids {
+            owed.remove(reservation_id);
+        }
     }
 
     /// Removes the owed reservations ahead of an artifact write under `writer`: no ingest holds one, and a `Live` one
@@ -1129,7 +1133,7 @@ impl KernelStore {
         &self,
         writer: &mut Connection,
     ) -> Result<(), (KernelError, Option<Noted>)> {
-        let owed = self.owed_reservations().clone();
+        let owed: Vec<String> = self.owed_reservations().iter().cloned().collect();
         if owed.is_empty() {
             return Ok(());
         }
@@ -2081,6 +2085,19 @@ mod tests {
             let left = writer.query_row(left, [], |row| row.get(0));
             assert_eq!(left, Ok(0), "{statement}");
         }
+    }
+
+    /// A refused batch owes each of its reservations once, though it owes them from their commit on and each cleanup
+    /// owes its own again: a list that takes an id twice has the next artifact write delete each row twice.
+    #[test]
+    fn a_refused_batch_owes_each_reservation_once() {
+        let (_root, store) = store_of_one_reference();
+        refuse_statement(&store, REMOVE, ffi::SQLITE_FULL);
+        let requests = vec![request("one"), request("two")];
+        let batch = store
+            .ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| Ok(String::new()));
+        assert_eq!(batch.map(drop), Err(KernelError::Io));
+        assert_eq!(store.owed_reservations().len(), 2);
     }
 
     #[test]

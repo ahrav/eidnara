@@ -171,7 +171,7 @@ pub struct KernelStore {
     pub(super) commit_refusals: crate::commit_refusal::CommitRefusals,
     /// The ids of the ingestion reservations whose removal did not commit, which the next artifact write owes. A batch
     /// owes its own from their commit on, under the writer lock; ahead of an artifact write no ingest holds one.
-    pub(super) owed_reservations: Mutex<Vec<String>>,
+    pub(super) owed_reservations: Mutex<std::collections::BTreeSet<String>>,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
