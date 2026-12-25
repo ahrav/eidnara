@@ -205,6 +205,9 @@ starts it. A `start` with other API keys or another AWS profile answers
 daemon is stopped. A `start` from a Pi session behind an upgrade of Pi answers
 `already_running` too, and the daemon goes on with the release that it started
 with, also through `restart`, until it is stopped and a Pi session starts it.
+The root README's section
+[The contract release's pinned build](../../README.md#the-contract-releases-pinned-build)
+says how a gateway is started and what its log tells a host to do.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

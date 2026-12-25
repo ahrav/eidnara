@@ -203,8 +203,10 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 To update Eidnara, Pi or OpenCode, with either harness: let the running turn end, close every OpenCode and Pi, also an
 OpenCode server that `opencode attach` clients use, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME`
 that the harness has. Then install the new release, do the steps of your harness below, and only then open it, which
-starts the new daemon. For another install directory, first point `PATH` at its `node_modules/.bin` and take the old
-registrations out, or the old release runs.
+starts the new daemon. Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by
+that file, and opening the harness starts no daemon: have the daemon that the file names stopped before the install,
+and the new one started before you open the harness, where it was started. For another install directory, first point
+`PATH` at its `node_modules/.bin` and take the old registrations out, or the old release runs.
 `eidnara daemon restart` does not do it: the daemon goes on with the harness release it was started with, and where the
 new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
 build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
@@ -333,25 +335,53 @@ Each step runs only behind the success of the one before it, so a file with anot
 `../contract` is not entered. A failed unpack can leave that directory with no `data` in it: remove it and run the block
 again. To replace a build that ran, run `host stop`, see `host status` read `stopped`, and only then remove the directory,
 which holds the data root and its memories too, or name another one. `host` works from any directory of the shell that ran
-the block; a new shell sets `contract` to the directory's path and defines `host` again.
+the block; a new shell sets `contract` to the directory's path and defines `host` again, and for a `host start` it sets
+`digest` again in that directory, as the block does.
 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
-  `eidnara-host gateway`. You or root must own the root and every directory above it, none of them may be writable by
-  group or others unless it is sticky, and none may be a symbolic link.
-- **A start that is refused.** Where a directory on the way to the root breaks that rule, `start` answers at once with the
-  state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one line on
-  standard error names the directory. There is no daemon log then, since nothing was created. Bring that directory
-  under the rule and run `host start` again. Where you may not open such a directory, or something else about it
-  cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against the rule
-  first.
-- **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets the
-  records one Find ranks. Its exit status is 0 at the end of its input, 1 after it answered a request during which
-  the daemon was lost, 2 for arguments it does not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at
-  its start has answered no line: its host sees the end of the output once for that process, and reads the status and
-  standard error before it starts another. Status 3 holds for a start that fails whole. Under a limit on the user's
-  threads that eases while it starts, a gateway can come up with one of its two workers: its first Bind can then answer
-  `daemon_unreachable` beside a running daemon, and it exits 0 at the end of its input. Start such a gateway anew.
+  `eidnara-host gateway`. You or root must own the root and every directory above it, and none of them may be writable by
+  group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule
+  that the section [Deployment](docs/portable-contract.md#deployment) of the contract states, and the root is then the
+  directory behind its links, for the 84 bytes too; any other link is refused.
+- **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
+  once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
+  line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
+  that directory under the rule and run `host start` again. Where you may not open such a directory, or something else
+  about it cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against
+  the rule first. A `start` that names no payload, under a data root that holds none, answers the remediation
+  `install_native_payload`: give it the first block's `--payload-dir` with its digest.
+- **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
+  bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
+  status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
+  not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at its start has answered no line: its host sees
+  the end of the output once for that process, and reads the status and standard error before it starts another. Status 3
+  holds for a start that fails whole. Under a limit on the user's threads that eases while it starts, a gateway can come
+  up with one of its two workers: its first Bind can then answer `daemon_unreachable` beside a running daemon, and it
+  exits 0 at the end of its input. Start such a gateway anew.
+
+  The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
+  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader, so
+  read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped`
+  line, and what still waits 100 ms behind the end is lost. Under a data root that is no absolute path, or that the check
+  at its start finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer
+  the gateway gave it on its own standard error. On the line of a request that the gateway refused with
+  `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
+  request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
+  that failed. It is no proof of the daemon's state; the usual case behind each word is:
+  - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a
+    daemon and bind again, on a new gateway where you changed the root, or repaired a link on the way or the
+    directory that holds it;
+  - `dial_failed`: nothing listens behind the publication of a daemon: start a daemon and bind again;
+  - `handshake_timeout`: a daemon is there and did not answer: start none, bind again, and read `host status`;
+  - `discovery_insecure`: the data root or a directory above it breaks the rule of owner and mode, and `host status` names
+    it on standard error, or `eidnara`, `eidnara/run` or its `connection.json` under the root is open to group or others:
+    bring the directory under the rule, or close those three to group and others, then bind again on a gateway started
+    anew; the daemon's log says nothing of this refusal, and there is none under a root where no daemon was ever started.
+    Where another user could have read `connection.json`, close the three, run `host stop`, see `host status` read
+    `stopped` and run `host start` with its arguments again before you bind: the file holds the daemon's key, which is good
+    until the daemon ends;
+  - any other word: read the daemon's log.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
   status` until it reads `stopped`, and take a daemon that stays `stopping` or reads `wedged` for one that makes no
@@ -382,18 +412,51 @@ touch "$contract/data/eidnara/portable-seeding.marker" &&
 ```
 
 It prints the memory's `object_id` and `revision`. Right after a start the store may not be ready yet: the statement then
-answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again until it prints
-them. Then run the client:
+answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it
+answers with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
+`store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
+arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
+daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
+`store open failed` line, and for a foreign or damaged store the way on. Once the statement has
+printed the `object_id` and the `revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
 ```
 
-Give the statement as one quoted argument. The parts of repeated `--seed` options are joined with nothing between them,
-so a statement that the shell split at a word `--seed` of its own text is written without that word. The gateway makes
-one commit request of the statement, and the daemon refuses a request over 1 MiB of JSON before it reads it: the
-statement answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent
-again. To build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
+Where your user configuration sets `memory.enabled` to `false`, the statement still writes the memory, but the client's
+Find answers no result: the client says `reference_client: the Find named no result` and exits 1 until it is run with
+the key set to `true` or left out.
+
+The walk ends its daemon here:
+
+```bash
+host stop
+```
+
+A seeding statement is one JSON object:
+
+- `workspace`, and beside it `directory` and `existing_project`, as a Bind takes them.
+- `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and
+  `retire` (a `memory`). The `name` identifies the memory in its workspace: another `put` under a used name is refused
+  with `operation_key_reused`.
+- The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
+  string. The `category` and the `lineage` are not blank, and the `source_kind` is a word the daemon takes, such as
+  `assistant` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
+- The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` of the memory's
+  latest head, which is what the `put` or `correct` that last changed that memory printed. A statement sent again to the
+  same project in the same store prints what its first send printed and names no newer head: any other `retire` or
+  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
+  `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
+  project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused
+  with `not_found`, and no answer there tells whether the first send took effect.
+
+Give the statement as one quoted argument, or, past the 131,071 bytes that Linux takes in one argument, in parts cut
+between characters, each quoted behind a `--seed` of its own. The parts are joined with nothing between them, so a
+statement that the shell split at a word `--seed` of its own text is written without that word. The gateway makes one
+commit request of the statement, and the daemon refuses a request over 1 MiB of JSON before it reads it: the statement
+answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent again. To
+build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
 
 A second repository takes both crates at the release's tag and runs the suite against the pinned build:
 

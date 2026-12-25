@@ -2421,3 +2421,90 @@ fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
     passes_on_a_real_build(&dir, 1);
 }
+
+/// RT1 from the release's own install text, the README's section on the pinned build, which lays CF3's marker itself: its
+/// blocks behind the first run as written, in order, each as one shell command with `PATH` alone in the environment, in
+/// a directory laid out as the unpacked build. The seed prints its pair, the reference client is bound, finds that memory
+/// first with complete coverage and reads the walk's memory with its source kind and lineage, and `host stop` stops the
+/// daemon that the client was answered by, which the reason tells from one that had ended before. This crate's build has
+/// no release file, so the daemon's start is the test's own: of the first block, the line that defines `host` is used
+/// here and the steps from `cd` on are compared. A text fails that has no `stop` or has it ahead of the client, that
+/// lays the marker elsewhere, that states another memory, whose query or client arguments do not reach it, or whose
+/// compared steps differ. No check here holds the first block's steps ahead of `cd`.
+#[test]
+fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
+    let readme = include_str!("../../../README.md");
+    let (_, section) = (readme.split_once("\n### The contract release's pinned build\n"))
+        .expect("the README holds the section");
+    let section = (section.split("\n### ").next())
+        .and_then(|section| section.split("\n## ").next())
+        .expect("the section's text");
+    let blocks: Vec<&str> = (section.split("```bash\n").skip(1))
+        .map(|block| {
+            let (block, rest) = block.split_once("\n```").expect("a closed block");
+            assert!(rest.starts_with('\n'), "a block with no end: {block}");
+            block
+        })
+        .collect();
+    let [chain, seed, client, stop] = blocks.as_slice() else {
+        panic!("the section holds four bash blocks: {blocks:#?}");
+    };
+    let last_steps = r#"
+  cd -P ../contract && contract=$PWD && mkdir -m 700 data &&
+  digest=$(set -o pipefail; head -c -1 build/payload-manifest.json | sha256sum | cut -d ' ' -f 1) &&
+  host start --payload-dir "$contract/build" --payload-manifest-digest "$digest" < /dev/null"#;
+    assert!(chain.ends_with(last_steps), "{chain}");
+    let host = (chain.lines().find(|line| line.starts_with("host() {")))
+        .expect("the first block defines host");
+    let build = Build::new();
+    let contract = build.scratch.path();
+    std::fs::create_dir_all(contract.join("build/payload/bin")).expect("the unpacked build");
+    for (program, place) in [
+        (Path::new(BIN), "build/payload/bin/eidnara-host"),
+        (&example("reference_client"), "build/reference_client"),
+    ] {
+        std::os::unix::fs::symlink(program, contract.join(place)).expect("a program of the build");
+    }
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let shell = |block: &str, answers: usize| -> Vec<Value> {
+        let output = Command::new("timeout")
+            .args(["60", "bash", "-c"])
+            .arg(format!("contract=$PWD\n{host}\n{block}"))
+            .current_dir(contract)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").expect("a PATH"))
+            .output()
+            .expect("bash runs");
+        assert!(output.status.success(), "{block}\n{output:?}");
+        let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
+        let lines: Vec<Value> = (printed.lines())
+            .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+            .collect();
+        assert_eq!(lines.len(), answers, "{block}\n{printed}");
+        lines
+    };
+    let written = &shell(seed, 1)[0];
+    let answers = shell(client, 3);
+    let [bound, found, read] = [&answers[0], &answers[1], &answers[2]];
+    assert!(bound["handle"].is_string(), "{bound}");
+    assert_eq!(bound["scope"]["workspace"], "ws-1", "{bound}");
+    let complete =
+        serde_json::json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    assert_eq!(found["sources"], complete, "{found}");
+    assert_eq!(found["results"][0]["key"], written["object_id"], "{found}");
+    assert_eq!(
+        found["results"][0]["revision"], written["revision"],
+        "{found}"
+    );
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(read["revision"], written["revision"], "{read}");
+    let content = serde_json::json!({"category": "FACT", "summary": "the harbor opens at six", "rationale": ""});
+    assert_eq!(read["content"], content, "{read}");
+    assert_eq!(read["provenance"]["source_kind"], "assistant", "{read}");
+    assert_eq!(read["provenance"]["lineage"], "eidnara_memory", "{read}");
+    let stopped = &shell(stop, 1)[0];
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert_eq!(stopped["reason"], "stopped", "{stopped}");
+    assert_eq!(build.state(), "stopped", "the walk left its daemon running");
+}

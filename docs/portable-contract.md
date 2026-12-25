@@ -1120,7 +1120,8 @@ Release 1 pins one build of this product. That build's gateway serves:
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
-  the release's install text holds it.
+  the release's install text, the README's section
+  [The contract release's pinned build](../README.md#the-contract-releases-pinned-build), holds it.
 - The gateway connects to a daemon that already runs. It never starts a daemon and sends no start request, and
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
