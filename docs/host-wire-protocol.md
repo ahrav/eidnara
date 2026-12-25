@@ -1391,7 +1391,7 @@ route whose `memory.enabled`, `memory.auto_promote`, and
 
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
-Pi resolves native auth, headers, and registered custom APIs in process, and answers a lease that names a Pi virtual model, or a model that neither the session's selected model nor its registry holds, with `provider_unavailable` before any provider request.
+Pi resolves native auth, headers, and registered custom APIs in process, and answers a lease that names a Pi virtual model, or a model that neither the session's selected model nor its registry holds, with `provider_unavailable` before any model request. A registry entry that names another provider or model than the one looked up counts as not held. Pi lists OpenAI's models under `openai-codex` and `openai`; as Pi ships them each takes a ChatGPT login and `openai` a key as well, and they can be two accounts. An `openai/...` lease goes to the first of the two, in this order, that lists the model and has a credential when the lease runs, and to the first that lists it where neither has one. A login that Pi cannot read or refresh keeps the lease, which ends with `provider_unavailable`, and a refused request does not move to the other account.
 OpenCode creates a private project with a tool-denied agent and an output-cap
 model override, inheriting user-level providers rather than the source
 repository's provider overrides. Only process-registered private projects skip
