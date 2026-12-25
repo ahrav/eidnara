@@ -1603,11 +1603,9 @@ async fn a_reattach_cancelled_before_its_first_poll_leaves_a_replacement_firing_
         let parsed = transform_request(big_messages(), 1, 200_000);
         let projection = wire::project_messages(&parsed.messages).unwrap();
         let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
-        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
         let spawned = handler.maybe_spawn_reattach(
             Arc::clone(&store),
             &parsed,
-            generation,
             &binding,
             &projection,
             now_ms(),

@@ -1137,6 +1137,92 @@ describe("Rust mode transform request", () => {
         expect(counts).toEqual([128_291, 128_291, 31_000]);
     });
 
+    it("counts nothing against a request that went out past its pass, with an array that no pass had", async () => {
+        const sessionId = `rust-past-its-pass-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const trusted = spyOn(eventResolvers, "resolveTrustedContextLimit");
+        trusted.mockReturnValue(200_000);
+        const geometry = spyOn(eventResolvers, "resolveContextWindowGeometry");
+        geometry.mockReturnValue(undefined);
+        const model = { providerID: "eidnara-test", modelID: "model-a" };
+        const row = (id: string, text: string, input?: number) => ({
+            info: {
+                id,
+                sessionID: sessionId,
+                ...(input === undefined
+                    ? { role: "user", model }
+                    : {
+                          role: "assistant",
+                          ...model,
+                          time: { created: 1, completed: 2 },
+                          finish: "stop",
+                          tokens: { input },
+                      }),
+            },
+            parts: [{ type: "text", text }],
+        });
+        const first = [row("m-10", "first"), row("m-20", "an answer", 1_000), row("m-30", "next")];
+        const answered = [...first, row("m-40", "an answer", 150_000)];
+        // The user stops the turn of `m-50`, takes it back, and types another prompt.
+        const takenBack = [...answered, row("m-50", "no")];
+        const another = [...answered, row("m-60", "yes")];
+        const last = [
+            ...another,
+            row("m-70", "an answer", 199_800),
+            row("m-80", "x y ".repeat(875)),
+        ];
+        const lead = { info: { id: "eidnara:synthetic:m0", role: "user" }, parts: [] };
+        try {
+            for (const [way, asks] of [
+                ["finds no room among the other sessions", 1],
+                ["has an array that takes no output", 1],
+                // The same arrays, and each of them has its pass.
+                ["has its pass", 2],
+            ] as const) {
+                const { client, bodies } = recordingClient((request) => {
+                    const count = (request.native_messages as unknown[]).length - 1;
+                    return {
+                        ...recipeResponse(request, [], { boundary: { mid: "m-10", sequence: 1 } }),
+                        operations: [
+                            { op: "insert", values: [lead] },
+                            { op: "keep", source: "input", start: 1, count },
+                        ],
+                    };
+                });
+                const admission = new TransformCaptureAdmission({
+                    maxPasses: 1,
+                    maxBytes: 64 * 1024 * 1024,
+                });
+                const transform = createRustModeTransform(makeDeps(), {
+                    moduleClient: client,
+                    captureAdmission: admission,
+                });
+                const run = (rows: unknown[], isFrozen = false) => {
+                    const messages = structuredClone(rows);
+                    if (isFrozen) Object.freeze(messages);
+                    return transform.run(sessionId, { messages });
+                };
+                expect((await run(first))?.kind).toBe("applied");
+                await run(takenBack);
+                transform.turnOver(sessionId);
+                const other =
+                    way === "finds no room among the other sessions"
+                        ? admission.admit("another session")
+                        : undefined;
+                const outcome = await run(another, way === "has an array that takes no output");
+                expect([way, outcome?.kind]).toEqual([way, asks === 1 ? undefined : "applied"]);
+                if (other && "lease" in other) other.lease.release();
+                const before = bodies.length;
+                expect((await run(last))?.kind).toBe("applied");
+                expect([way, bodies.length - before]).toEqual([way, asks]);
+            }
+        } finally {
+            trusted.mockRestore();
+            geometry.mockRestore();
+        }
+    });
+
     it("serves the prompt behind a stopped one whose pass the daemon has not answered yet", async () => {
         const sessionId = `rust-stopped-turn-${crypto.randomUUID()}`;
         installAvailabilityDb(sessionId, {});

@@ -963,6 +963,78 @@ describe("a Pi request that would pass the limit of the model", () => {
         }
     });
 
+    it("is not counted against one that went out past its pass, with an array that no pass had", async () => {
+        const answered = (input: number) => ({
+            ...assistant("an answer"),
+            usage: { ...assistant("").usage, input },
+        });
+        for (const [way, asks] of [
+            ["finds the stopped pass in its place", 1],
+            ["finds no room among the other sessions", 1],
+            // The same arrays, and each of them has its pass.
+            ["has its pass", 2],
+        ] as const) {
+            const manager = SessionManager.inMemory("/project");
+            const reply = foldReply({ mid: manager.appendMessage(user("first")), sequence: 1 });
+            manager.appendMessage(answered(1_000));
+            manager.appendMessage(user("next"));
+            const [begun, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+            const holding: Reply = async (body) => {
+                begun.resolve();
+                await held.promise;
+                return reply(body);
+            };
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [reply, holding, reply, reply, reply],
+            });
+            const sent = () =>
+                transport.calls.filter(({ method }) => method === "transform").length;
+            const branch = new PiBranchIndex();
+            const admission = new TransformCaptureAdmission({
+                maxPasses: 1,
+                maxBytes: 64 * 1024 * 1024,
+            });
+            const transform = createPiTransform({
+                moduleClient: transport.client,
+                branchOf: () => branch,
+                captureAdmission: admission,
+            });
+            const run = async (turn?: AbortSignal) => {
+                const pass = passOver(manager, agentMessages(manager), branch);
+                const inputs = { ...pass, contextLimit: 10_000, model, turn };
+                return (await transform.run(inputs)).outcome?.kind;
+            };
+            expect(await run()).toBe("applied");
+            const answer = manager.appendMessage(answered(5_000));
+            manager.appendMessage(user("no"));
+            const turn = new AbortController();
+            const stopped = run(turn.signal);
+            await begun.promise;
+            turn.abort();
+            if (way !== "finds the stopped pass in its place") {
+                held.resolve();
+                await stopped;
+            }
+            // The user goes back to the answer and types another prompt.
+            manager.branch(answer);
+            manager.appendMessage(user("yes"));
+            const other =
+                way === "finds no room among the other sessions"
+                    ? admission.admit("another session")
+                    : undefined;
+            expect([way, await run()]).toEqual([way, asks === 1 ? undefined : "applied"]);
+            if (other && "lease" in other) other.lease.release();
+            held.resolve();
+            await stopped;
+            manager.appendMessage(answered(9_800));
+            manager.appendMessage(user("x y ".repeat(875)));
+            const before = sent();
+            expect(await run()).toBe("applied");
+            expect([way, sent() - before]).toEqual([way, asks]);
+        }
+    });
+
     it("waits for a running summary until Pi's own signal ends the turn", async () => {
         const turn = new AbortController();
         const told: string[] = [];

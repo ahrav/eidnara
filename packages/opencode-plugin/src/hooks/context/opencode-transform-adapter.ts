@@ -959,6 +959,12 @@ export function createRustModeTransform(
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
         // OpenCode leaves its newest prompts out of the array for a summary, so none of that array says whose turn it is.
         const pass = { turn, over, prompt: summarizes ? undefined : newestPromptId(target) };
+        /** OpenCode sends the array as it is, and the next pass has to know of it. */
+        const sendsOwn = (): void => {
+            const length = readOwnDataProperty(target, "length");
+            if (summarizes || typeof length !== "number") return;
+            client.sentUnchanged(sessionId, messageId(readOwnDataProperty(target, length - 1)));
+        };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
             // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
@@ -981,6 +987,7 @@ export function createRustModeTransform(
                     sessionId,
                     `rust transform declined before dispatch: ${admission.declined}`,
                 );
+                sendsOwn();
                 return undefined;
             }
             const lease = admission.lease;
@@ -990,6 +997,7 @@ export function createRustModeTransform(
                     sessionId,
                     `rust transform declined before dispatch: host_container ${hostRejection}`,
                 );
+                sendsOwn();
                 lease.release();
                 return undefined;
             }

@@ -44,12 +44,31 @@ const BEGINS: ReadonlySet<SummaryWait> = new Set(["begins", "absent", "starting"
 /** Whether `wait` tells of a wait that was for nothing. */
 export const isInVain = (wait: SummaryWait): boolean => !BEGINS.has(wait);
 
-/** What a session's latest request was made of, to compare the next one with. */
+/** What a request of a session was made of, to compare a later one with. */
 export interface SentRequest {
     /** The id of the harness's newest message then. */
     readonly newestId: string;
-    /** The id of the last message of the window that the daemon was sent. */
-    readonly windowEndId: string;
+    /** What stood in the place of the window; absent where the harness sent what no pass has published. */
+    readonly window?: {
+        /** The id of the last message of the window that the daemon was sent. */
+        readonly endId: string;
+        /** The text of the output that was published, as {@link textBytesOf} counts it. */
+        readonly bytes: number;
+    };
+}
+
+/**
+ * How many requests of a session are kept. The provider's latest count can be of one behind which others
+ * were stopped or refused, and only the one that it counted can be compared with. Behind more of those
+ * than this in a row, nothing is counted until the next answer.
+ */
+const REQUESTS_KEPT = 32;
+
+/** Adds `request` to the ones that went out before, in the place of an earlier try of the same one. */
+export function noteRequest(requests: SentRequest[], request: SentRequest): void {
+    if (requests.at(-1)?.newestId === request.newestId) requests.pop();
+    requests.push(request);
+    if (requests.length > REQUESTS_KEPT) requests.shift();
 }
 
 /**

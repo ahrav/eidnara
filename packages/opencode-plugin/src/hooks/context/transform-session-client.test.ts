@@ -803,6 +803,7 @@ describe("transform session client invocation gate before the window", () => {
                 reclaim: (bytes) => !refuse && lease.reclaim(bytes),
                 reserveReclaimable: (bytes, reclaim) =>
                     !refuse && lease.reserveReclaimable(bytes, reclaim),
+                giveBack: (bytes) => lease.giveBack(bytes),
                 refund: () => lease.refund(),
                 requestCancel: (reason) => lease.requestCancel(reason),
                 release: () => lease.release(),
@@ -902,7 +903,14 @@ describe("a request that would pass the model's limit", () => {
     const over: Reply = () => ({ ok: true, history_summarizer: { run_alive: false } });
     const NOW = { forMs: 60_000, everyMs: 0, lastMs: 0 };
 
-    function edge(host: CountedHost, replies: Reply[], looks: Reply[] = [], wait = NOW) {
+    function edge(
+        host: CountedHost,
+        replies: Reply[],
+        looks: Reply[] = [],
+        wait = NOW,
+        sessionId = "ses",
+        admission = new TransformCaptureAdmission(),
+    ) {
         const discoveries: Reply[] = [() => ({ anchors: [] })];
         const transport = fakeTransport({
             "transform.boundary": discoveries,
@@ -913,7 +921,6 @@ describe("a request that would pass the model's limit", () => {
             moduleClient: transport.client,
             summaryWait: wait,
         });
-        const admission = new TransformCaptureAdmission();
         const told: string[] = [];
         const turn = new AbortController();
         const fields = { geometry: { usable_soft: LIMIT, usable_hard: LIMIT } };
@@ -931,11 +938,12 @@ describe("a request that would pass the model's limit", () => {
                         return usage?.current_total_input_tokens ?? "pass";
                     }),
             async send(changes: Partial<TransformPassSource> = {}): Promise<TransformPassOutcome> {
-                const admitted = admission.admit("ses");
+                const { activePasses, chargedBytes } = admission;
+                const admitted = admission.admit(sessionId);
                 if (!("lease" in admitted)) throw new Error("admission declined");
                 // Like the rows of Pi: a value is made anew at each read, and the latest one is live.
                 const made = new Map<number, unknown>();
-                const outcome = await client.run("ses", admitted.lease, {
+                const outcome = await client.run(sessionId, admitted.lease, {
                     ...source(host, fields),
                     readWindow: (start, end) =>
                         host.values.slice(start, end).map((value, index) => {
@@ -952,8 +960,8 @@ describe("a request that would pass the model's limit", () => {
                     turn: turn.signal,
                     ...changes,
                 });
-                expect(admission.activePasses).toBe(0);
-                expect(admission.chargedBytes).toBe(0);
+                expect(admission.activePasses).toBe(activePasses);
+                expect(admission.chargedBytes).toBe(chargedBytes);
                 return outcome;
             },
         };
@@ -1065,7 +1073,7 @@ describe("a request that would pass the model's limit", () => {
     });
 
     it("goes out as it is where the summary comes too late, begins no pass while the run is alive, and does not wait at that place again", async () => {
-        // A pass more would take the summary away from the run that the daemon has taken up.
+        // A pass more would bring nothing while the run is alive.
         for (const summarizer of [BUSY, TAKEN_UP]) {
             const host = edgeHost(LIMIT - 200);
             const looks = Array.from({ length: 1_000 }, () => alive);
@@ -1113,7 +1121,7 @@ describe("a request that would pass the model's limit", () => {
             throw new Error("no such method");
         };
         const mute: Reply = () => ({ ok: true });
-        // A pass more would take the summary away from a run that can still be alive.
+        // A pass more would bring nothing while the run can still be alive.
         for (const [looks, wait] of [
             [[silent], { forMs: 60_030, everyMs: 0, lastMs: 60_000 }],
             [[refuse], NOW],
@@ -1168,6 +1176,44 @@ describe("a request that would pass the model's limit", () => {
             expect(ids(host.published.at(-1))).toEqual(all(host).slice(all(host).indexOf("m8")));
             expect(warm.told).toEqual(["begins", "without"]);
         }
+    });
+
+    it("gives the room of its pages back while it waits, so that another session fits beside it", async () => {
+        const both = async (maxBytes: number) => {
+            const admission = new TransformCaptureAdmission({ maxPasses: 2, maxBytes });
+            const charged = { sent: 0, kept: 0, other: 0 };
+            const noting =
+                (name: "sent" | "other", reply: Reply): Reply =>
+                (body) => {
+                    charged[name] = admission.chargedBytes;
+                    return reply(body);
+                };
+            const beside = edgeHost(LIMIT - 5_000);
+            const other = edge(beside, [noting("other", whole(IDLE))], [], NOW, "b", admission);
+            const kinds: string[] = [];
+            const looked: Reply = async (body) => {
+                charged.kept = admission.chargedBytes;
+                kinds.push((await other.send()).kind);
+                return over(body);
+            };
+            const host = edgeHost(LIMIT - 200);
+            const waits = edge(
+                host,
+                [noting("sent", whole(BUSY)), folded],
+                [looked],
+                NOW,
+                "a",
+                admission,
+            );
+            kinds.push((await waits.send()).kind);
+            expect(ids(host.published.at(-1))).toEqual(FOLDED);
+            return { kinds, charged };
+        };
+        const { charged } = await both(Number.MAX_SAFE_INTEGER);
+        // The other pass fits beside what is kept, with a little for its answer, and not beside the pages.
+        const little = 4_096;
+        expect(charged.sent - charged.kept).toBeGreaterThan(2 * little);
+        expect((await both(charged.other + little)).kinds).toEqual(["applied", "applied"]);
     });
 
     it("ends with the turn that the user stops, at every step, and publishes nothing", async () => {
@@ -1429,14 +1475,18 @@ describe("a request that would pass the model's limit", () => {
             expect(told).toEqual(["begins"]);
         });
 
-        it("goes out at once where the pass has no room for a second look at what stands behind the window", async () => {
+        it("waits for it too where one look at what stands behind the window takes most of the room of a pass", async () => {
             const host = edgeHost(0);
             host.values = branch(17);
             for (let n = 0; n < 40; n += 1) {
                 const part = { type: "image", data: "x".repeat(0.6 * 2 ** 20) };
                 host.values.push({ id: `p${n}`, text: "", parts: [part] });
             }
-            const { send, told, asked, discoveries } = edge(host, [whole(BUSY)]);
+            const { send, told, asked, discoveries } = edge(
+                host,
+                [whole(BUSY), foldedWith(IDLE, "n9")],
+                [over],
+            );
             discoveries.splice(0, 1, () => ({ anchors: [{ mid: "m8", sequence: 1 }] }));
             // The window ends ahead of the pictures.
             const measure = () => (index: number) => ({
@@ -1444,8 +1494,8 @@ describe("a request that would pass the model's limit", () => {
                 blocks: 1,
             });
             expect((await send({ ...longest, measure })).kind).toBe("applied");
-            expect(asked()).toEqual(["pass"]);
-            expect(told).toEqual([]);
+            expect(asked()).toEqual(["pass", "look", expect.any(Number)]);
+            expect(told).toEqual(["begins"]);
         });
 
         it("goes out at once where its text can fit, where the provider took more, and where the session has no summary", async () => {
@@ -1646,6 +1696,106 @@ describe("a request that would pass the model's limit", () => {
         }
     });
 
+    it("compares with the request that was answered, where the ones behind it brought no count", async () => {
+        // 1,200 bytes that the answered request did not hold, and the one behind it did.
+        const block = "x y ".repeat(300);
+        for (const [cut, count] of [
+            // The harness keeps what had come of an answer that was stopped, or nothing of it.
+            [[{ id: "m14", text: "half an an" }], LIMIT + 150],
+            [[], LIMIT + 147],
+        ] as const) {
+            const host = edgeHost(LIMIT - 5_000);
+            const { send, told, asked } = edge(
+                host,
+                [whole(IDLE), withBlock(IDLE, block), withBlock(BUSY, block), folded],
+                [over],
+            );
+            await send();
+            host.values.push(
+                { id: "m12", text: "an answer", tokens: LIMIT - 1_200 },
+                { id: "m13", text: "go on" },
+            );
+            await send();
+            host.values.push(...cut, { id: "m15", text: THOUSAND });
+            expect((await send()).kind).toBe("applied");
+            expect(asked()).toEqual(["pass", "pass", "pass", "look", count]);
+            expect(told).toEqual(["begins"]);
+            expect(ids(host.published.at(-1))[0]).toBe("eidnara:synthetic:m0");
+        }
+    });
+
+    it("keeps the count behind turns that were stopped ahead of their requests, however many", async () => {
+        for (const [tokens, typed, last, kind, count] of [
+            // Each of them passes the limit and is stopped ahead of its second question.
+            [LIMIT - 200, THOUSAND, "now", "declined", LIMIT + 804],
+            // Each fits, and its answer comes behind the stop.
+            [LIMIT - 1_000, "go on", THOUSAND, "applied", LIMIT + 4],
+        ] as const) {
+            const host = edgeHost(LIMIT - 5_000);
+            let turn = new AbortController();
+            const stopping: Reply = (body) => {
+                turn.abort();
+                return foldedWith(IDLE)(body);
+            };
+            const stops = Array.from({ length: 40 }, () => stopping);
+            const { send, told, asked } = edge(
+                host,
+                [folded, ...stops, foldedWith(BUSY), folded],
+                [over],
+            );
+            await send();
+            host.values.push({ id: "m12", text: "an answer", tokens }, { id: "m13", text: typed });
+            for (const n of stops.keys()) {
+                turn = new AbortController();
+                host.values.push({ id: `stopped-${n}`, text: "" });
+                expect((await send({ turn: turn.signal })).kind).toBe(kind);
+            }
+            host.values.push({ id: "m14", text: last });
+            expect((await send()).kind).toBe("applied");
+            expect(asked().slice(-3)).toEqual(["pass", "look", count]);
+            expect(told).toEqual(["begins", "without"]);
+        }
+    });
+
+    it("counts nothing against a request whose content it does not know", async () => {
+        const admission = new TransformCaptureAdmission();
+        for (const [reply, changes] of [
+            // The harness sends its own array in the place of what this pass has.
+            [folded, { publicationRejection: () => "no room" }],
+            // Another call takes its place. Its own turn is not over, so its request goes out as it is.
+            [
+                (body) => {
+                    expect(admission.admit("ses")).toEqual({ declined: "session_busy" });
+                    return folded(body);
+                },
+                {},
+            ],
+        ] as [Reply, Partial<TransformPassSource>][]) {
+            const host = edgeHost(LIMIT - 5_000);
+            const { send, told, asked } = edge(
+                host,
+                [folded, reply, foldedWith(BUSY)],
+                [],
+                NOW,
+                "ses",
+                admission,
+            );
+            await send();
+            host.values.push(
+                { id: "m12", text: "an answer", tokens: LIMIT - 4_000 },
+                { id: "m13", text: "go on" },
+            );
+            expect((await send(changes)).kind).toBe("declined");
+            host.values.push(
+                { id: "m14", text: "an answer", tokens: LIMIT - 200 },
+                { id: "m15", text: THOUSAND },
+            );
+            expect((await send()).kind).toBe("applied");
+            expect(asked()).toEqual(["pass", "pass", "pass"]);
+            expect(told).toEqual([]);
+        }
+    });
+
     it("compares with the request that it sent last, less what the daemon takes out", async () => {
         const host = edgeHost(LIMIT - 5_000);
         const { send, told, asked } = edge(host, [whole(IDLE), whole(BUSY), folded], [over]);
@@ -1694,22 +1844,17 @@ describe("a request that the daemon does not answer", () => {
     function lone(host: PlainHost & { values: Row[] }, wait = NOW) {
         const looks: Reply[] = [];
         const passes: Reply[] = [];
-        /** What the daemon says of a run; that none is alive where nothing else is put here. */
-        const runs: Reply[] = [];
         const times: (number | undefined)[] = [];
         const told: string[] = [];
         let backoffs = 0;
         const { client: transport, calls } = fakeTransport({
             "transform.boundary": looks,
-            "session.status": runs,
             transform: passes,
         });
         const client = createTransformSessionClient({
             moduleClient: {
                 call(args) {
                     if (args.method === "transform.boundary") times.push(args.timeoutMs);
-                    if (args.method === "session.status" && runs.length === 0)
-                        runs.push(() => ({ history_summarizer: { run_alive: false } }));
                     return transport.call(args);
                 },
                 endBackoff() {
@@ -1723,7 +1868,6 @@ describe("a request that the daemon does not answer", () => {
         return {
             looks,
             passes,
-            runs,
             told,
             times,
             backoffs: () => backoffs,
@@ -1949,62 +2093,28 @@ describe("a request that the daemon does not answer", () => {
         expect(asked()).toEqual(["transform.boundary", "transform"]);
     });
 
-    describe("behind a pass whose answer it does not know", () => {
-        const alive: Reply = () => ({ history_summarizer: { run_alive: true } });
-        const over: Reply = () => ({ history_summarizer: { run_alive: false } });
-        const unanswered: Reply = () => {
-            throw new HostCallError("outcome_unknown", "the time ran out", "request_deadline");
-        };
-
-        it("sends no other one before the daemon has said that no run is alive", async () => {
-            for (const first of [unanswered, () => ({ status: "session_busy" })]) {
-                const { send, told, looks, passes, runs, asked } = lone(longHost(11));
-                looks.push(page, page);
-                passes.push(first, foldReply({ mid: "m8", sequence: 1 }));
-                // Neither no answer nor one without a word of it says so.
-                runs.push(alive, lost, () => ({ ok: true }), alive, over);
-                expect((await send()).kind).toBe("applied");
-                expect(told).toEqual(["absent"]);
-                expect(asked()).toEqual([
-                    "transform.boundary",
-                    "transform",
-                    ...Array.from({ length: 5 }, () => "session.status"),
-                    "transform.boundary",
-                    "transform",
-                ]);
-            }
-        });
-
-        it("sends no other one at all where a run is alive to the end of the wait", async () => {
-            const { send, told, looks, passes, runs, asked } = lone(longHost(11), {
-                forMs: 40,
-                everyMs: 5,
-                lastMs: 0,
-            });
-            looks.push(page);
-            passes.push(unanswered);
-            runs.push(...Array.from({ length: 100 }, () => alive));
-            expect((await send()).kind).toBe("declined");
-            expect(told).toEqual(["absent", "unanswered"]);
-            expect(asked().filter((method) => method === "transform")).toHaveLength(1);
-        });
-
-        it("asks for no run where no pass went out", async () => {
-            const { send, looks, passes, asked } = lone(longHost(11));
-            looks.push(lost, lost, page);
-            passes.push(foldReply({ mid: "m8", sequence: 1 }));
+    it("sends its pass again behind one whose answer it does not know, though a run is alive", async () => {
+        for (const first of [
+            () => {
+                throw new HostCallError("outcome_unknown", "the time ran out", "request_deadline");
+            },
+            () => ({ status: "session_busy" }),
+        ]) {
+            const { send, told, looks, passes, asked } = lone(longHost(11));
+            looks.push(page, page);
+            passes.push(first, (body) => ({
+                ...(foldReply({ mid: "m8", sequence: 1 })(body) as Record<string, unknown>),
+                history_summarizer: { fired: false, no_fire: "busy" },
+            }));
             expect((await send()).kind).toBe("applied");
-            expect(asked()).not.toContain("session.status");
-        });
-
-        it("ends the wait where the look for a run finds that the daemon cannot start", async () => {
-            const { send, told, looks, passes, runs } = lone(longHost(11));
-            looks.push(page);
-            passes.push(unanswered);
-            runs.push(refused("incompatible_daemon"));
-            expect((await send()).kind).toBe("declined");
-            expect(told).toEqual(["absent", "failed"]);
-        });
+            expect(told).toEqual(["absent"]);
+            expect(asked()).toEqual([
+                "transform.boundary",
+                "transform",
+                "transform.boundary",
+                "transform",
+            ]);
+        }
     });
 
     it("goes on with the wait where a try finds a place taken that comes free by itself", async () => {
@@ -2651,6 +2761,7 @@ describe("transform session client over a host longer than the window cap", () =
         return {
             client,
             transport,
+            admission,
             async send(from: TransformPassSource) {
                 const admitted = admission.admit("ses");
                 if (!("lease" in admitted)) throw new Error("admission declined");
@@ -2680,6 +2791,25 @@ describe("transform session client over a host longer than the window cap", () =
             // This daemon folds nothing away, so each message from the window on is in the request.
             expect(ids(host.published.at(-1))).toEqual(ids(host.values.slice(from)));
         }
+    });
+
+    it("holds no room for what it has only measured behind the window", async () => {
+        const host = plainHost(CAP_BLOCKS + HALF_CAP_BLOCKS);
+        const charged = [];
+        // Without a limit nothing is measured there.
+        for (const limit of [undefined, 1_000_000]) {
+            const { send, admission } = walk([null]);
+            await send({
+                ...sizedSource(host),
+                contextLimit: () => limit,
+                prepare: async () => {
+                    charged.push(admission.chargedBytes);
+                    return { fields: { model_key: "test/model" } };
+                },
+            });
+        }
+        expect(charged[0]).toBeGreaterThan(0);
+        expect(charged[1]).toBe(charged[0]);
     });
 
     it("sends a host at the cap whole", async () => {
