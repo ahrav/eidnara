@@ -231,5 +231,56 @@ describe.skipIf(!rustPrereqs.ok)(
                 { fold: false, ownSummary: true, statement: true },
             ]);
         }, 600_000);
+
+        it("with Eidnara folding, keeps the fold and the statement where OpenCode's tail starts at the rendered boundary", async () => {
+            h = await RustTestHarness.create({
+                modelContextLimit: 30_000,
+                eidnaraConfig: {
+                    history_summarizer: { model: "fixture/deterministic" },
+                    execute_threshold_percentage: 25,
+                    protected_tags: 1,
+                },
+            });
+            const sessionId = await h.createSession();
+            const turn = turnOf(h, sessionId);
+            for (let i = 1; i <= 10; i += 1)
+                await turn(`fold turn ${i}: ${h.ballast(2_500)}`, 3_000 * i);
+            const passes = await h.waitForRustPasses(5);
+            expect(passes.some((pass) => pass.decision.toUpperCase() === "HARD")).toBe(true);
+
+            // Three short turns behind the fold: OpenCode's budget of tokens keeps them all, so its
+            // tail starts no later than the first message the daemon still serves as typed.
+            await turn(STATEMENT, 8_000);
+            for (let i = 12; i <= 13; i += 1)
+                await turn(`later turn ${i}: ${h.ballast(300)}`, 8_000);
+
+            h.mock.setDefault({
+                text: "OC-OWN-SUMMARY of what stands ahead of the tail.",
+                usage: { input_tokens: 8_000, output_tokens: 20, cache_creation_input_tokens: 0 },
+            });
+            const summarized = await fetch(`${h.opencode.url}/session/${sessionId}/summarize`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ providerID: "mock-anthropic", modelID: MOCK_MODEL_ID }),
+            });
+            expect(summarized.status).toBe(200);
+            const stored = await storedMessages(h, sessionId);
+            const typedAt = stored.findIndex((message) => message.text === STATEMENT);
+            const tailStartId = stored.find((message) => message.tailStartId)?.tailStartId;
+            const tailAt = stored.findIndex((message) => message.id === tailStartId);
+            expect(tailAt).toBeGreaterThanOrEqual(0);
+            expect(tailAt).toBeLessThan(typedAt);
+
+            for (let i = 1; i <= 3; i += 1) await turn(`${BEHIND} ${i}`, 2_000);
+            const behind = (h.mock.requests() as Request[])
+                .filter((request) => JSON.stringify(request.body.messages ?? []).includes(BEHIND))
+                .map(held);
+            // The summary row is left out here too; the fold and the tail hold what it covered.
+            expect(behind).toEqual([
+                { fold: true, ownSummary: false, statement: true },
+                { fold: true, ownSummary: false, statement: true },
+                { fold: true, ownSummary: false, statement: true },
+            ]);
+        }, 600_000);
     },
 );
