@@ -1313,8 +1313,11 @@ repository, on the evaluation host.
   newest message at once, since the daemon folds no such session. A request whose window ends early says so
   (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
-  gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
-  out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
+  gone, the daemon changes nothing and asks for the array to its end. A summary tells of the messages as they were when
+  it was made. Where one of them is edited under its id before the summary has been in a request, the summary goes and
+  the messages stay, so the model reads the new text. Under a summary that is in use an edit is not seen. A run of the
+  summarizer that fails takes nothing out of the request of OpenCode or Pi either: the window stands still and the next
+  run starts at the same message.
   There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
   have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
   "Messages 5-9 were not summarized". It waits until the provider's count has reached 95 percent of the model's hard
@@ -1360,12 +1363,13 @@ repository, on the evaluation host.
   an entry of another one. It says so once for each such loss, behind an applied pass that began at the newest summary's
   end, and names the prompt where the branches part. It does not mend it, since everything behind that prompt would go
   out as messages at once.
-- Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
-  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
+- Evidence: owner-queue rows 388, 396, 397 and 419, the tests "meets a long OpenCode session for the first time and
+  tells every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
   `a_revert_removes_a_summary_that_was_published_behind_the_undone_segments` in
-  `crates/daemon/src/transform/window_admission.rs`, and
-  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`.
+  `crates/daemon/src/transform/window_admission.rs`,
+  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`, and
+  `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 

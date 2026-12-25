@@ -2049,9 +2049,9 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass removed folds that do not stand in its window any more or have a message that was edited; retried like a CAS conflict.
     #[error(
-        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
+        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window or had a message edited"
     )]
     HistorySegmentSetMoved,
     #[error("search: {0}")]
@@ -2743,6 +2743,50 @@ pub(crate) fn folds_that_moved(
     let kept = first_moved.checked_sub(1);
     let keep = kept.map(|kept| folds[kept].sequence).or(rendered);
     Ok(is_ordered()?.then_some(keep))
+}
+
+/// The sequence to keep the folds of a session through, where a message was edited behind the making
+/// of a fold that no request has held yet. In use such a fold would tell of the old text and hide the
+/// new one, so it goes with the ones behind it, and the messages are summarized again.
+///
+/// The store holds the identity that the fold was made of until a pass adopts another: a publication
+/// compares the two in its transaction. So the pass that sees an edit first is the one that finds
+/// it here, whether it folds or not, and it adopts the new identity only behind the removal. An edit
+/// under a fold in use is not seen, since the message stands ahead of the window then.
+fn newest_fold_below_an_edit(
+    store: &MemoryStore,
+    session_id: &str,
+    served_seq: i64,
+    projection: &wire::MessageProjection<'_>,
+    enforcement: &IdentityEnforcement,
+) -> Result<Option<i64>, TransformError> {
+    let edited: BTreeSet<&str> = enforcement
+        .tail_re_adoptions
+        .iter()
+        .filter(|re_adoption| re_adoption.is_edit)
+        .map(|re_adoption| re_adoption.mid.as_str())
+        .collect();
+    if edited.is_empty() {
+        return Ok(None);
+    }
+    let ordinals: Vec<i64> = projection
+        .live_messages()
+        .filter(|message| edited.contains(message.mid.as_str()))
+        .filter_map(|message| i64::try_from(message.ordinal).ok())
+        .collect();
+    let Some(first) = ordinals.iter().min() else {
+        return Ok(None);
+    };
+    let folds = store.history_segment_edges(session_id, *first, usize::MAX)?;
+    Ok(folds
+        .iter()
+        .filter(|fold| fold.sequence > served_seq)
+        .find(|fold| {
+            ordinals
+                .iter()
+                .any(|ordinal| (fold.start_message..=fold.end_message).contains(ordinal))
+        })
+        .map(|fold| fold.sequence - 1))
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -4448,10 +4492,30 @@ fn apply_once(
         lineage_anchor_mid,
     )?;
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
+    // An edited message is found under a fold by its number, so the folds that moved go first.
     if authority.eidnara_folds
         && let Some(keep) = folds_that_moved(store, req)?
     {
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
+        return Err(TransformError::HistorySegmentSetMoved);
+    }
+    if let Some(keep_through_seq) = newest_fold_below_an_edit(
+        store,
+        &req.session_id,
+        loaded.meta.served_history_segment_seq(),
+        &req.projection,
+        &identity_enforcement,
+    )? {
+        let cut = store.truncate_history_segments_for_revert(
+            &req.session_id,
+            keep_through_seq,
+            loaded.row_version,
+        )?;
+        reportln!(
+            "daemon: a message of {} was edited under a summary that no request has held; removed the history_segments above sequence {keep_through_seq}; epoch {}",
+            req.session_id,
+            cut.revert_epoch
+        );
         return Err(TransformError::HistorySegmentSetMoved);
     }
     let mut pending_overlays = PendingOverlayDecisions::default();
@@ -6221,6 +6285,8 @@ pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
 #[derive(Debug, Clone)]
 struct TailIdentityReAdoption {
     mid: String,
+    /// `false` where the message reads the same but for a trailing blank that a frozen decision strips.
+    is_edit: bool,
     old_hash_prefix: String,
     new_hash_prefix: String,
 }
@@ -6389,6 +6455,7 @@ fn enforce_block_identity(
             {
                 re_adoptions.push(TailIdentityReAdoption {
                     mid: mid.clone(),
+                    is_edit: false,
                     old_hash_prefix: block_identity_hash_prefix(stored),
                     new_hash_prefix: block_identity_hash_prefix(vector),
                 });
@@ -6408,6 +6475,7 @@ fn enforce_block_identity(
         }
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
+            is_edit: true,
             old_hash_prefix: block_identity_hash_prefix(stored),
             new_hash_prefix: block_identity_hash_prefix(vector),
         });
@@ -22729,6 +22797,126 @@ pub(crate) mod tests {
         assert_eq!(served.boundary_id, "a#0");
         assert_eq!(tail_ids(&served), vec!["k2", "k3"]);
         assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
+    }
+
+    /// The second fold is published and in no request yet when a message is edited under its id. One that it covers
+    /// stays in the request with the new text, and the fold goes. An edit under the first fold takes that away only
+    /// while it is not in use either. An edit behind both takes nothing.
+    #[test]
+    fn a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request() {
+        const ALL: [&str; 5] = ["a", "b", "c", "d", "e"];
+        let live = |edited: Option<&str>| -> Vec<IngressMessage> {
+            let text = |mid| {
+                if edited == Some(mid) {
+                    "edited"
+                } else {
+                    "as sent"
+                }
+            };
+            (1..)
+                .zip(ALL)
+                .map(|(ordinal, mid)| item(mid, ordinal, text(mid)))
+                .collect()
+        };
+        let folds = [comp(1, 1, 1, "a", "S1"), comp(2, 2, 3, "c", "S2")];
+        for profile in [
+            SerializerProfile::Pi,
+            SerializerProfile::OpencodeAiSdk,
+            SerializerProfile::ClaudeCodeAnthropic,
+        ] {
+            for (in_use, defers, refolds) in [
+                (false, false, false),
+                (true, false, false),
+                (true, true, false),
+                (true, false, true),
+                (true, true, true),
+            ] {
+                for (edited, kept) in [
+                    (None, 2),
+                    (Some("a"), if in_use { 2 } else { 0 }),
+                    (Some("b"), 1),
+                    (Some("c"), 1),
+                    (Some("d"), 2),
+                ] {
+                    let label = format!("{profile:?} {in_use} {defers} {refolds} {edited:?}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let s = store(dir.path());
+                    let pass = |cfg: &str, edited| {
+                        run(
+                            &s,
+                            &profile_req(profile, "ses", cfg, live(edited)),
+                            &spine(),
+                        )
+                    };
+                    if in_use {
+                        s.replace_history_segments("ses", &folds[..1]).unwrap();
+                    }
+                    let boot = pass("cfg0", None);
+                    assert_eq!(boot.boundary_id, if in_use { "a#0" } else { "" }, "{label}");
+                    let above = &folds[usize::from(in_use)..];
+                    s.append_history_segments("ses", above).unwrap();
+
+                    if defers {
+                        assert_eq!(pass("cfg0", edited).action, "SOFT+", "{label}");
+                        assert_eq!(
+                            s.load_history_segments("ses").unwrap().len(),
+                            kept,
+                            "{label}"
+                        );
+                    }
+                    if !refolds {
+                        s.arm_soft_refresh("ses").unwrap();
+                    }
+                    let served = pass(if refolds { "cfg1" } else { "cfg0" }, edited);
+
+                    let (boundary, covered) = [("", 0), ("a#0", 1), ("c#0", 3)][kept];
+                    assert_eq!(served.boundary_id, boundary, "{label}");
+                    assert_eq!(tail_ids(&served), ALL[covered..], "{label}");
+                    assert_eq!(
+                        s.load_history_segments("ses").unwrap().len(),
+                        kept,
+                        "{label}"
+                    );
+                    let is_told = served.messages().iter().any(|m| {
+                        !m.meta.synthetic
+                            && String::from_utf8_lossy(m.canonical_bytes()).contains("edited")
+                    });
+                    let is_live = edited.is_some_and(|mid| ALL[covered..].contains(&mid));
+                    assert_eq!(is_told, is_live, "{label}");
+                }
+            }
+        }
+    }
+
+    /// Two changes of a stored identity are no edits: a late blank that a frozen decision strips, and another basis of
+    /// the same bytes.
+    #[test]
+    fn a_fold_stays_where_only_the_stored_identity_of_its_message_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let request = req(
+            "ses",
+            "cfg0",
+            vec![item("a", 1, "raw"), item("b", 2, "tail")],
+        );
+        run(&s, &request, &spine());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "a", "S1")])
+            .unwrap();
+        let keeps_through = |is_edit| {
+            let enforcement = IdentityEnforcement {
+                tail_re_adoptions: vec![TailIdentityReAdoption {
+                    mid: "a".to_string(),
+                    is_edit,
+                    old_hash_prefix: String::new(),
+                    new_hash_prefix: String::new(),
+                }],
+                basis_re_adoptions: Some(vec!["a".to_string()]),
+            };
+            let window = window_projection(&request);
+            newest_fold_below_an_edit(&s, "ses", 0, &window, &enforcement).unwrap()
+        };
+        assert_eq!(keeps_through(false), None);
+        assert_eq!(keeps_through(true), Some(0));
     }
 
     #[test]
