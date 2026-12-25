@@ -18,7 +18,7 @@ use kernel::{
 };
 use rusqlite::{Connection, OpenFlags};
 use storage::log_sync_fault::{
-    LogSyncFault, fail_log_syncs, fail_log_writes, install_log_sync_faults,
+    LogSyncFault, corrupt_log_writes, fail_log_syncs, fail_log_writes, install_log_sync_faults,
 };
 
 #[path = "support/canonical_state.rs"]
@@ -563,7 +563,8 @@ fn deletion(key: &str, kind: ArtifactDeletionKind, of: &ArtifactHandle) -> Artif
 /// No new artifact write lands while a reservation that no ingest holds stands: a full device that refuses its removal
 /// alone, ahead of an ingest, a batch, a purge, a deletion or the receipt of a deletion that finds nothing, refuses
 /// that write as well, which lands when it is sent again. A store that writes on past the refused removal at one of
-/// them, or asks for none there, commits it beside the reservation.
+/// them, or asks for none there, commits it beside the reservation. The refused write leaves no temporary file, which
+/// an ingest that keeps its staged payload there does.
 #[test]
 fn no_new_artifact_write_lands_behind_a_refused_owed_removal() {
     use ArtifactDeletionKind::{Delete, Purge};
@@ -620,6 +621,8 @@ fn no_new_artifact_write_lands_behind_a_refused_owed_removal() {
         assert_eq!(store.tip().unwrap(), tip, "{case}");
         let intents = std::fs::read(directory.path().join("purge-intent.jsonl")).unwrap();
         assert_eq!(intents, b"", "{case}");
+        let staged = std::fs::read_dir(directory.path().join("artifacts/tmp")).unwrap();
+        assert_eq!(staged.count(), 0, "{case}");
         assert_eq!(references_and_reservations(&files), (2, 1), "{case}");
         write(&store, &kept, &gone).unwrap();
         assert_eq!(store.tip().unwrap(), tip + 1, "{case}");
@@ -627,35 +630,48 @@ fn no_new_artifact_write_lands_behind_a_refused_owed_removal() {
     }
 }
 
-/// A deletion that a commit already recorded replays its receipt while a full device refuses every write of the log and
-/// a removal is owed, also where its bytes were stored again since: the replay writes nothing.
+/// A deletion that a commit already recorded replays its receipt and asks for no removal, where its artifact has no
+/// live reference and where its bytes were stored again since. While a full device refuses every write of the log
+/// the replay writes nothing, and where the device has room it leaves the owed reservation in place: a replay that
+/// asks for the removal fails the first where it waits for it, and the second where it does not.
 #[test]
 fn a_deletions_replay_waits_for_no_owed_removal() {
     install_faults();
-    let directory = tempfile::tempdir().unwrap();
-    let store = KernelStore::open(directory.path()).unwrap();
-    insert_domain(&store, "a", 1).unwrap();
-    let first = store.ingest_artifact(artifact("first")).unwrap();
-    let delete = || deletion("delete", ArtifactDeletionKind::Delete, &first);
-    let deleted = store.delete_artifact(delete()).unwrap();
-    let mut again = artifact("again");
-    again.payload = artifact("first").payload;
-    let again = store.ingest_artifact(again).unwrap();
-    leave_an_owed_reservation(&store);
-    let fault = fail_log_writes(directory.path(), usize::MAX);
-    let replayed = store.delete_artifact(delete()).unwrap();
-    drop(fault);
-    let recorded = kernel::ArtifactDeletionResult {
-        already_applied: true,
-        ..deleted
-    };
-    assert_eq!(replayed, recorded);
-    store.read_artifact(&again).unwrap();
+    for stored_again in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        insert_domain(&store, "a", 1).unwrap();
+        let first = store.ingest_artifact(artifact("first")).unwrap();
+        let delete = || deletion("delete", ArtifactDeletionKind::Delete, &first);
+        let deleted = store.delete_artifact(delete()).unwrap();
+        let again = stored_again.then(|| {
+            let mut again = artifact("again");
+            again.payload = artifact("first").payload;
+            store.ingest_artifact(again).unwrap()
+        });
+        leave_an_owed_reservation(&store);
+        let recorded = kernel::ArtifactDeletionResult {
+            already_applied: true,
+            ..deleted
+        };
+        let fault = fail_log_writes(directory.path(), usize::MAX);
+        let replayed = store.delete_artifact(delete()).unwrap();
+        drop(fault);
+        assert_eq!(replayed, recorded, "stored again: {stored_again}");
+        let with_room = store.delete_artifact(delete()).unwrap();
+        assert_eq!(with_room, recorded, "stored again: {stored_again}");
+        let owed = references_and_reservations(&Files::of(&store)).1;
+        assert_eq!(owed, 1, "stored again: {stored_again}");
+        if let Some(again) = again {
+            store.read_artifact(&again).unwrap();
+        }
+    }
 }
 
 /// The bytes of a committed purge leave the disk while the removal of another artifact's reservation is refused, by a
 /// purge sent again and by the collector: a purge once committed holds no reservation of its own artifact in the way.
-/// The removal is still asked for ahead of them, and pays where the device has room.
+/// The removal is still asked for ahead of them, and pays where the device has room. Behind the bytes the purge sent
+/// once more answers too while the removal is refused again; one that waits for the removal there is refused.
 #[test]
 fn the_bytes_of_a_committed_purge_wait_for_no_owed_removal() {
     install_faults();
@@ -698,6 +714,11 @@ fn the_bytes_of_a_committed_purge_wait_for_no_owed_removal() {
             assert!(!object.exists(), "collector {collector}, room {room}");
             let left = references_and_reservations(&files).1;
             assert_eq!(left, i64::from(!room), "collector {collector}, room {room}");
+            if !room {
+                let fault = fail_log_writes(directory.path(), 1);
+                store.delete_artifact(purge()).unwrap();
+                assert_eq!(fault.failed(), 1, "collector {collector}");
+            }
             let pass = store.run_staging_maintenance(past_every_grace).unwrap();
             assert_eq!(pass.artifact_gc.failed_candidates, 0);
             assert_eq!(references_and_reservations(&files).1, 0);
@@ -734,4 +755,68 @@ fn a_candidate_behind_a_refused_owed_removal_is_not_reclaimed() {
     let next = store.run_staging_maintenance(past_every_grace).unwrap();
     assert_eq!(next.artifact_gc.reclaimed_objects, 1);
     assert_eq!(references_and_reservations(&files), (0, 0));
+}
+
+/// An ingest that restores the missing bytes of an artifact a reference names, and whose reference and cleanup a full
+/// device refuses, keeps the bytes for that reference and owes its reservation: the same ingest sent again is stored,
+/// and the reservation is gone behind it. A cleanup that forgets the reservation where its commit is refused leaves
+/// the row to its lease.
+#[test]
+fn a_refused_cleanup_of_restored_bytes_owes_its_reservation() {
+    install_faults();
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    insert_domain(&store, "a", 1).unwrap();
+    let kept = store.ingest_artifact(artifact("kept")).unwrap();
+    let (shard, name) = kept.digest.split_at(2);
+    let object = directory
+        .path()
+        .join("artifacts/objects")
+        .join(shard)
+        .join(name);
+    std::fs::remove_file(&object).unwrap();
+    let again = || ArtifactIngestRequest {
+        payload: artifact("kept").payload,
+        ..artifact("again")
+    };
+    let mut fault = None;
+    let refused = store.ingest_artifact_with_protocol_hook_for_test(again(), None, |at| {
+        if at == ArtifactIngestHook::AfterReservation {
+            fault = Some(fail_log_writes(directory.path(), usize::MAX));
+        }
+    });
+    drop(fault);
+    let kind = refused.unwrap_err().kind();
+    assert_eq!(kind, ArtifactErrorKind::StorageExhausted);
+    assert!(object.exists());
+    let files = Files::of(&store);
+    assert_eq!(references_and_reservations(&files), (1, 1));
+    store.ingest_artifact(again()).unwrap();
+    assert_eq!(references_and_reservations(&files), (2, 0));
+}
+
+/// A corrupt page that the engine names at a commit marks the store's writer as one met at a statement does: at the
+/// commit of a single ingest's reservation, and at the commit of the removal that an earlier ingest left owed. The
+/// writer is replaced at the next hand-out, and the same ingest is stored with no reservation left. A commit whose
+/// mapping drops the mark keeps the connection in service.
+#[test]
+fn a_corrupt_page_at_the_commit_of_a_reservation_or_of_an_owed_removal_replaces_the_writer() {
+    install_faults();
+    for owed in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        insert_domain(&store, "a", 1).unwrap();
+        if owed {
+            leave_an_owed_reservation(&store);
+        }
+        assert_eq!(store.writer_replacements_for_test(), (0, 0));
+        let fault = corrupt_log_writes(directory.path(), 1);
+        let refused = store.ingest_artifact(artifact("sent")).unwrap_err();
+        assert_eq!(fault.failed(), 1, "owed {owed}");
+        assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+        store.ingest_artifact(artifact("sent")).unwrap();
+        assert_eq!(store.writer_replacements_for_test(), (1, 1), "owed {owed}");
+        let files = Files::of(&store);
+        assert_eq!(references_and_reservations(&files), (1, 0), "owed {owed}");
+    }
 }
