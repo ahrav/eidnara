@@ -1076,7 +1076,7 @@ fn a_value_whose_quote_is_open_where_the_text_is_cut_is_withheld() {
 }
 
 /// A candidate over the match limit withholds the fragments it reaches into and no other. One
-/// whose end its reader did not find counts to the end of the text.
+/// whose end its reader did not find counts to the end of its line.
 #[test]
 fn an_overlong_candidate_beside_a_fragment_leaves_it_as_it_is() {
     let bio = format!("\"author_bio\": \"{}\"", "plain words ".repeat(2_900));
@@ -1110,6 +1110,72 @@ fn an_overlong_candidate_beside_a_fragment_leaves_it_as_it_is() {
         redact_durable_fragment(&key, &line.repeat(4), &line.repeat(4)).text,
         "<REDACTED:secret>"
     );
+}
+
+/// The reader of an overlong word or quoted section stops ahead of its end. The lines behind it
+/// are no part of it, nor are those behind an overlong key, so a fragment there stands as if
+/// nothing were beside it.
+#[test]
+fn an_overlong_candidate_whose_end_is_not_read_leaves_the_lines_behind_it() {
+    let text = &[
+        "Deploy with password",
+        "=",
+        "hunter-two-hunter on Friday.\n",
+    ]
+    .concat();
+    let redacted = redact_durable_text(text);
+    assert_ne!(redacted.text, "<REDACTED:secret>");
+    let line = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV\n";
+    let word = format!("deploy --password {}", "Ab3fGh1jKl".repeat(3_400));
+    let section = format!("deploy --password \"{}\"", "a ".repeat(17_000));
+    let key = [
+        "-----BEGIN RSA ",
+        "PRIVATE KEY-----\n",
+        &line.repeat(600),
+        "-----END RSA ",
+        "PRIVATE KEY-----",
+    ]
+    .concat();
+    for (name, candidate) in [("word", &word), ("section", &section), ("key", &key)] {
+        let ahead = format!("{candidate}\nThat is all of it.\n");
+        assert!(ahead.len() <= FRAGMENT_CONTEXT_BYTES, "{name}");
+        assert_eq!(
+            redact_durable_text(&ahead).text,
+            "<REDACTED:secret>",
+            "{name}: over the match limit"
+        );
+        assert_eq!(
+            redact_durable_fragment(&ahead, text, ""),
+            redacted,
+            "{name}"
+        );
+    }
+    for candidate in [&word, &section] {
+        assert_eq!(
+            redact_durable_fragment(candidate, " and the rest of its line\n", "").text,
+            "<REDACTED:secret>"
+        );
+    }
+}
+
+/// A private key and Basic credentials are read to their end, whatever their length, so not even
+/// what the user wrote directly behind one is withheld with it.
+#[test]
+fn a_sentence_directly_behind_an_overlong_value_that_was_read_to_its_end_stays() {
+    let line = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV\n";
+    let key = ["-----BEGIN RSA ", "PRIVATE KEY-----\n", &line.repeat(600)].concat();
+    let basic = ["Authorization: Basic ", &"Ab3fGh1jKl".repeat(3_400)].concat();
+    for (value, text) in [
+        (&key, "Please use staging for this and never prod\n"),
+        (&basic, " and never on a Friday\n"),
+    ] {
+        assert_eq!(redact_durable_text(value).text, "<REDACTED:secret>");
+        let behind = redact_durable_fragment(value, text, "");
+        assert_eq!(behind.text, text);
+        let (within, rest) = value.split_at(value.len() - 100);
+        let across = redact_durable_fragment(within, &[rest, text].concat(), "");
+        assert_eq!(across.text, "<REDACTED:secret>");
+    }
 }
 
 /// What the scan of a fragment alone finds is withheld also where the text beside it moves the

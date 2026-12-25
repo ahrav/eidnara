@@ -691,7 +691,9 @@ repository, on the evaluation host.
 - Choice: (a) A captured message over 16 KiB is stored in fragments. Each comes with up to 64 KiB of the message on
   each side, in the members `lead` and `tail` of `memory.capture`; the daemon scans the three together and stores the
   fragment alone (`redact_durable_fragment`). (b) What a scan of the fragment alone finds is withheld as well. (c) A
-  candidate over the scanner's match limit withholds the fragments it reaches into and no other.
+  candidate over the scanner's match limit withholds the fragments it reaches into and no other. It ends where its
+  value ends. A word and a quoted section, whose reader stops at the limit, count to the end of their line; the lines of
+  a private key are told by one grammar ahead of the limit and behind it.
   (d) An entry with a `lead` or a `tail` has the id of a fragment. (e) The memo of the Pi checkpoint keys a fragment by
   a digest of its whole message. (f) A `tail` at its bound is taken for one that was cut. A named value in quotes that
   is still open at its end, and over the match limit by then, is a candidate as in (c) that goes on to that end.
@@ -717,6 +719,8 @@ repository, on the evaluation host.
   writes nothing beside it. A scan of a third build in each lookup is not worth that.
 - Evidence: `a_cut_leaves_no_part_of_a_credential_in_either_fragment`,
   `an_overlong_candidate_beside_a_fragment_leaves_it_as_it_is`,
+  `an_overlong_candidate_whose_end_is_not_read_leaves_the_lines_behind_it`,
+  `a_sentence_directly_behind_an_overlong_value_that_was_read_to_its_end_stays`,
   `a_value_whose_quote_is_open_where_the_text_is_cut_is_withheld` and
   `a_fragment_withholds_what_a_scan_of_it_alone_finds` in `crates/context-core/tests/redaction_policy.rs`,
   `a_fragment_the_release_before_queued_is_a_replay_of_its_job` and

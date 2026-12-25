@@ -998,6 +998,10 @@ ahead of `lead`, can be missed where a scan of the whole message finds it. A `ta
 of 65,533 bytes or more can end inside the message, so a named value in quotes that is
 still open there counts as one that goes on to its end.
 
+A candidate of more than 32,768 bytes is not judged: each part that it reaches is
+withheld whole. It ends where its value ends, and a word or a quoted section, which is
+not read to its end, with its line at the latest.
+
 A part that comes without `lead` and `tail` is scanned alone, and a credential across its cut can
 then be stored in pieces. A daemon that does not know the members refuses the whole
 checkpoint with `invalid_params` and stores none of it.

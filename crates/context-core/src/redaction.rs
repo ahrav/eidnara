@@ -525,7 +525,7 @@ const _: () =
 /// The three are scanned together, so a finding that the cut runs through leaves its
 /// placeholder in the fragment on each side of the cut and none of its bytes in either.
 /// Detections are positioned in `text`. The whole fragment is replaced when a scan fails, or
-/// when a candidate that is over the match limit reaches into it. What a scan of `text` alone
+/// when a candidate that is over the match limit can reach into it. What a scan of `text` alone
 /// finds is replaced as well, so no byte is kept that was withheld without the text beside it.
 ///
 /// A `tail` at its bound can end inside the longer text. A named value whose quote is still open
