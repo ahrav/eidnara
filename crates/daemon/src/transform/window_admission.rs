@@ -1262,3 +1262,220 @@ async fn a_window_at_the_cap_keeps_its_cache_once_a_soft_has_rendered_the_newest
     assert_ne!(capped["action"], "HARD", "{capped}");
     assert_eq!(capped["boundary"], anchor("m6", 3));
 }
+
+/// Stores a to-do pair that was frozen behind the message `anchor_mid`, with what `change` sets beside it.
+fn freeze_todo_pair_behind(
+    store: &MemoryStore,
+    anchor_mid: &str,
+    change: impl FnOnce(&mut ModuleMeta),
+) {
+    let todos = r#"[{"content":"t","status":"in_progress","priority":"high"}]"#;
+    let pair = crate::injection::build_synthetic_todo_pair(todos)
+        .unwrap()
+        .freeze_at(Some(anchor_mid.to_string()));
+    let loaded = store.load(session()).unwrap();
+    let mut meta = loaded.meta.clone();
+    meta.synthetic_todo = Some(pair);
+    meta.last_todo_state = Some(todos.to_string());
+    change(&mut meta);
+    store
+        .commit(session(), loaded.row_version, &loaded.core, &meta)
+        .unwrap();
+}
+
+/// A window that a suffix follows says nothing of what stands behind it: which message is the
+/// newest, or whether one that is absent is gone. The same window as the whole array says both.
+#[tokio::test(flavor = "current_thread")]
+async fn a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array() {
+    for suffix_follows in [true, false] {
+        let (handler, store, _dir) = folded_as("suffix-follows").await;
+        freeze_todo_pair_behind(&store, "m9", |meta| {
+            meta.newest_live_block_id = Some("m12#0".to_string());
+        });
+
+        let mut window = body(&["m4", "m5", "m6"], anchor("m4", 2));
+        window["suffix_follows"] = json!(suffix_follows);
+        let served = call(&handler, window).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        assert_eq!(served_mids(&served), ["m5", "m6"]);
+
+        let meta = store.load(session()).unwrap().meta;
+        assert_eq!(
+            meta.synthetic_todo.is_some(),
+            suffix_follows,
+            "the pair whose anchor is not in the window"
+        );
+        assert_eq!(
+            meta.newest_live_block_id.as_deref(),
+            Some(if suffix_follows { "m12#0" } else { "m6#0" }),
+        );
+        let ready = matches!(
+            handler.transform_snapshots.lock().unwrap().get(session()),
+            TransformSnapshotLookup::Ready(_)
+        );
+        assert_eq!(ready, !suffix_follows, "a wrapup counts from the newest");
+    }
+}
+
+/// The consumer ends its window at the cap by its own count, so the daemon folds what is published
+/// behind such a window whatever its own count and the pressure say.
+#[tokio::test(flavor = "current_thread")]
+async fn a_window_that_a_suffix_follows_folds_what_is_published_without_pressure() {
+    for suffix_follows in [true, false] {
+        let (handler, store, _dir) = folded_as("suffix-folds").await;
+        store
+            .append_history_segments(session(), &[segment(3, 5, 6)])
+            .unwrap();
+        // The fold covers the message that the frozen to-do pair stands behind.
+        freeze_todo_pair_behind(&store, "m6", |_| {});
+        let mut window = body(&["m4", "m5", "m6", "m7", "m8"], anchor("m4", 2));
+        window["suffix_follows"] = json!(suffix_follows);
+        window["todo_tool_present"] = json!(true);
+        let served = call(&handler, window).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        assert_eq!(served["action"] == "HARD", suffix_follows, "{served}");
+        let (boundary, next) = if suffix_follows {
+            (anchor("m6", 3), &["m6", "m7", "m8"][..])
+        } else {
+            (anchor("m4", 2), &["m4", "m5", "m6", "m7", "m8"][..])
+        };
+        assert_eq!(served["boundary"], boundary);
+        let pair = store.load(session()).unwrap().meta.synthetic_todo;
+        assert_eq!(pair.is_some(), !suffix_follows, "a covered place is none");
+        // The next window reaches the newest message, and its pass meets no pair without a place.
+        let mut whole = body(next, boundary);
+        whole["todo_tool_present"] = json!(true);
+        let whole = call(&handler, whole).await;
+        assert_eq!(whole["status"], "ok", "{whole}");
+    }
+}
+
+/// Where the end of a fold is not in a window that a suffix follows, it can stand behind it. The pass
+/// then changes nothing and asks for the whole array, which shows whether the message is gone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_window_that_a_suffix_follows_takes_no_fold_for_undone() {
+    let published = segment(3, 5, 6);
+    for (window, boundary, published) in [
+        // No anchor of the session is here, as where one was rendered behind the discovery.
+        (&["n1", "n2"][..], Value::Null, None),
+        // The declared fold is older than the rendered one, whose end is not here.
+        (&["m2", "m3"][..], anchor("m2", 1), None),
+        // The newest fold is published and not rendered, and its end is not here.
+        (&["m4", "m5"][..], anchor("m4", 2), Some(&published)),
+    ] {
+        for reconcile_pending in [false, true] {
+            let (handler, store, _dir) = folded_as("suffix-absence").await;
+            if let Some(published) = published {
+                store
+                    .append_history_segments(session(), std::slice::from_ref(published))
+                    .unwrap();
+            }
+            let mut loaded = store.load(session()).unwrap();
+            loaded.core.reconcile_pending = reconcile_pending;
+            store
+                .commit(session(), loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+            let before = durable(&store);
+            let mut request = body(window, boundary.clone());
+            request["suffix_follows"] = json!(true);
+            let asked = call(&handler, request.clone()).await;
+            assert_eq!(asked["status"], "boundary_unknown", "{window:?} {asked}");
+            assert_eq!(durable(&store), before, "{window:?}");
+
+            // The same messages as the whole array: what is not here is gone.
+            request["suffix_follows"] = json!(false);
+            let whole = call(&handler, request).await;
+            assert_eq!(whole["status"], "ok", "{window:?} {whole}");
+        }
+    }
+}
+
+/// A fold that is not in use yet is found by the id of its last message and covers by number. Where
+/// the consumer's array begins at another message than the one that the fold was numbered from, it
+/// is dropped, and each message of the window is served.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_numbered_from_another_first_message_is_dropped_before_its_first_use() {
+    for (window, kept) in [
+        (&["m1", "m2", "m3", "m4", "m5", "m6"][..], true),
+        (
+            &["m-1", "m0", "m1", "m2", "m3", "m4", "m5", "m6"][..],
+            false,
+        ),
+        // The host took the first two away. By number the folds would cover all that is left.
+        (&["m3", "m4", "m5", "m6"][..], false),
+    ] {
+        let (handler, store, _dir) = handler_for("moved-head");
+        let before = ["m1", "m2", "m3", "m4", "m5", "m6"];
+        let seen = call(&handler, body(&before, Value::Null)).await;
+        assert_eq!(seen["boundary"], Value::Null, "no fold is in use yet");
+        store
+            .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
+            .unwrap();
+        let served = call(&handler, body(window, Value::Null)).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        let segments = store.load_history_segments(session()).unwrap();
+        if kept {
+            assert_eq!(served["boundary"], anchor("m4", 2));
+            assert_eq!(served_mids(&served), ["m5", "m6"]);
+            assert_eq!(segments.len(), 2);
+        } else {
+            assert_eq!(served["boundary"], Value::Null);
+            assert_eq!(served_mids(&served), window);
+            assert!(segments.is_empty());
+        }
+    }
+}
+
+/// A compaction of the host can take as many messages away as it puts in front, so that the end of
+/// a fold keeps its number. The new summary under that number is in no fold. Where the newest fold
+/// ends on a message that is gone, the same is asked of the ones before it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_made_ahead_of_a_compaction_does_not_cover_the_summary_that_took_its_place() {
+    let plain = ["m1", "m2", "m3", "m4", "m5", "m6"];
+    let two = vec![segment(1, 1, 2), segment(2, 3, 4)];
+    let three = vec![segment(1, 1, 2), segment(2, 3, 4), segment(3, 5, 6)];
+    // The numbers of the folds have gaps, and nothing is looked up for a number that is not there.
+    let sparse = vec![segment(1, 1, 2), segment(1 << 52, 3, 4)];
+    // It starts on a message without text, which has no block to name.
+    let blank = vec![StoredHistorySegment {
+        start_message_id: String::new(),
+        ..segment(1, 1, 4)
+    }];
+    let replaced = ["c1", "s1", "m3", "m4", "m5", "m6"];
+    for (before, folds, host, kept) in [
+        (plain, &two, replaced, None),
+        (plain, &blank, replaced, None),
+        (plain, &three, ["c1", "s1", "m3", "m4", "m7", "m8"], None),
+        (plain, &sparse, plain, Some(1 << 52)),
+        // The summary was there when the fold was made.
+        (replaced, &blank, replaced, Some(1)),
+        // The same undo behind the beginning that the folds were made of.
+        (plain, &three, ["m1", "m2", "m3", "m4", "m7", "m8"], Some(2)),
+    ] {
+        let window = |mids: &[&str]| {
+            let mut body = body(mids, Value::Null);
+            for message in body["messages"].as_array_mut().unwrap() {
+                if message["mid"] == "s1" {
+                    message["ck"]["meta"]["summary"] = json!(true);
+                }
+            }
+            body
+        };
+        let (handler, store, _dir) = handler_for("compaction-in-place");
+        let seen = call(&handler, window(&before)).await;
+        assert_eq!(seen["boundary"], Value::Null, "no fold is in use yet");
+        store.replace_history_segments(session(), folds).unwrap();
+        let served = call(&handler, window(&host)).await;
+        let stored = store.load_history_segments(session()).unwrap();
+        if let Some(sequence) = kept {
+            assert_eq!(served["boundary"], anchor("m4", sequence), "{served}");
+            assert_eq!(served_mids(&served), host[4..]);
+            assert_eq!(stored.last().map(|fold| fold.sequence), Some(sequence));
+        } else {
+            assert_eq!(served["boundary"], Value::Null, "{served}");
+            assert_eq!(served_mids(&served), host);
+            assert!(served["messages"].to_string().contains("text of s1"));
+            assert!(stored.is_empty());
+        }
+    }
+}

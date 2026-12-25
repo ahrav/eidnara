@@ -81,6 +81,10 @@ sessions, and a long session keeps working inside its context window.
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
+  seconds at most. A notice says so, and Escape ends the wait.
+  Where eight tries bring no usable summary of the same part of a session, a note takes its place in the history and
+  says which messages were not summarized. A try that fails for an outage, a key or the name of a model is not counted.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
@@ -384,6 +388,9 @@ Pi has nothing to compact, the turn ends in the provider's error. Your message i
 in a short one, or go back before it and send a shorter one, since a second copy of a long text makes the next request
 longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
 summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
+
+If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
+next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message.
 
 ## Model calls Eidnara adds
 

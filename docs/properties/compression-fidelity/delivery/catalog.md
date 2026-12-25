@@ -136,8 +136,8 @@ their authored form, materialize m1 and later P1-P4 m0, and remove covered raw
 source from the tail; construct fallback and stored-legacy controls separately.
 Confidence: medium - [evidence](evidence/cf-tier-transitions-preserve-qualified-meaning.md).
 Parser, m1, and renderer mechanisms are verified; semantic satisfaction is not.
-Existing check: `history_summarizer_validate.rs:1656-1730` checks parser
-fallback; `transform.rs:21111-21216` checks seeded m1 and replay; both are
+Existing check: `history_summarizer_validate.rs:1680-1754` checks parser
+fallback; `transform.rs:21354-21459` checks seeded m1 and replay; both are
 unaudited and do not establish end-to-end meaning.
 Impact: Rejection can become acceptance, planned work can become completed
 work, or a task-scoped constraint can become a project-wide assertion.
@@ -245,8 +245,8 @@ scenarios without changing the selection gate.
 Confidence: medium - [evidence](evidence/cf-hints-do-not-strengthen-source-claims.md).
 Selection, truncation, freeze, and the memory-search footer (#926) are verified;
 semantic loss needs an independently reviewed witness.
-Existing check: `transform.rs:8633` bounds the wrapper in debug builds;
-`transform.rs:22918-22984` checks query preservation and empty-decision reuse;
+Existing check: `transform.rs:8834` bounds the wrapper in debug builds;
+`transform.rs:23161-23227` checks query preservation and empty-decision reuse;
 status unaudited. No semantic hint-fidelity check was found.
 Impact: An omitted rejected decision can return as an affirmative hint, or
 repeated misleading summaries can appear to supply independent evidence.
@@ -283,9 +283,9 @@ capture, and a missing or mismatched qualification receipt.
 Confidence: high - [evidence](evidence/cf-delivery-credit-requires-published-folded-capture.md).
 The fixture output, recipe failure behavior, and capture helper defaults are
 verified; fixture qualification and the per-invocation join remain unexercised.
-Existing check: `history_summarizer.rs:4234-4286`,
-`rust-mode-transform.test.ts:1896-1992`, and
-`rust-fold-under-pressure.test.ts:15-89`; status unaudited. The fold scenario is
+Existing check: `history_summarizer.rs:4526-4578`,
+`rust-mode-transform.test.ts:2221-2317`, and
+`rust-fold-under-pressure.test.ts:20-94`; status unaudited. The fold scenario is
 gated and does not supply a run witness here.
 Impact: Raw pass-through or a nonexistent request can be reported as
 successful compression, obscuring both fidelity and cost.
@@ -326,7 +326,7 @@ hints on/off, fragment truncation and whole-fragment drop, memory
 inclusion/exclusions, raw fallback, and warm replay.
 Confidence: medium - [evidence](evidence/cf-delivery-scenarios-reach-qualified-invocations.md).
 Component seams exist; the combined fixture qualification remains unresolved.
-Existing check: `rust-fold-under-pressure.test.ts:17-20` only checks its gate
+Existing check: `rust-fold-under-pressure.test.ts:22-25` only checks its gate
 when inactive; status unaudited. No required fidelity-situation set was found.
 Impact: A green campaign can exercise no compression or miss the exact
 conditions that make preservation fail.
@@ -374,7 +374,7 @@ Confidence: high - [evidence](evidence/cf-serving-resource-boundaries.md).
 The body guard, separate wrapper retries, hint bounds, pinned read, and cache
 checks are verified in source; compliance with R9 remains a claim under test.
 Existing check: `crates/daemon/src/decay_render.rs:1020-1037,1599-1770`,
-`crates/daemon/src/transform.rs:22965-22984,21111-21216`, and
+`crates/daemon/src/transform.rs:23208-23227,21354-21459`, and
 `crates/daemon/tests/transform_canonical_memory.rs:48-217,243-449`, plus
 `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-116`;
 status unaudited. No joined check for all R9 serving-work restrictions was found.

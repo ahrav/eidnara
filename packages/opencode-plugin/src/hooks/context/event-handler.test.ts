@@ -627,6 +627,21 @@ describe("createEventHandler — session.compacted", () => {
     });
 });
 
+describe("createEventHandler: the end of a turn", () => {
+    it("reports an idle session and a stop by the user, and no other error", async () => {
+        const { deps, handle } = buildHarness();
+        const over: string[] = [];
+        deps.onTurnOver = (sessionId) => over.push(sessionId);
+        const error = (name: string) => ({ sessionID: SESSION, error: { name, data: {} } });
+        await handle("session.error", error("APIError"));
+        await handle("session.compacted", { sessionID: SESSION });
+        expect(over).toEqual([]);
+        await handle("session.error", error("MessageAbortedError"));
+        await handle("session.idle", { sessionID: SESSION });
+        expect(over).toEqual([SESSION, SESSION]);
+    });
+});
+
 describe("createEventHandler — session.deleted", () => {
     it("removes the marker, fires the callbacks, and drops in-memory session state", async () => {
         injectPluginMarker();

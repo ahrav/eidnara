@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { SummaryWait } from "@eidnara/opencode/hooks/context/request-ahead";
 import {
     defaultTransformCaptureAdmission,
     ReferenceableAllowance,
@@ -16,6 +17,7 @@ import { piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capt
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck";
+import { piRequestTokens } from "./pi-pass-inputs";
 
 type Json = Record<string, unknown>;
 
@@ -201,8 +203,8 @@ export interface PiPassInputs {
     reader: PiBranchReader;
     projectRoot: string;
     /**
-     * Whether the session's project configuration lets Eidnara fold. Only then does a cold
-     * session submit the half-cap suffix; otherwise the pass submits the whole array.
+     * Whether the session's project configuration lets Eidnara fold. Only then does a window end at
+     * the daemon's cap; otherwise the pass submits the array to its end.
      */
     eidnaraFolds: boolean;
     contextLimit: number | undefined;
@@ -211,6 +213,12 @@ export interface PiPassInputs {
      * limit is then no measure of what may be added to a request that is over it.
      */
     routed?: boolean;
+    /** The model that the request goes to. */
+    model?: { provider: string; id: string } | undefined;
+    /** Called when the request begins to wait for a running summary, and when that wait ended without it. */
+    waits?: (wait: SummaryWait) => void;
+    /** Pi's own signal of the turn, aborted when the user stops it. */
+    turn?: AbortSignal | undefined;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -317,6 +325,22 @@ function evictedSummary(committed: CompactionEntry | undefined): string | undefi
         : undefined;
 }
 
+/**
+ * The first message from `index` on that may start what stands behind a window: the one behind the
+ * last `toolResult` ahead of the next assistant message, or `index` where none comes. Such a result
+ * answers a `toolCall` of the assistant message before it, and messages of other roles can stand
+ * between the results of one.
+ */
+export function behindAnswers(messages: readonly unknown[], index: number): number {
+    let start = index;
+    for (let at = index; at < messages.length; at += 1) {
+        const role = (messages[at] as Json | undefined)?.role;
+        if (role === "assistant") break;
+        if (role === "toolResult") start = at + 1;
+    }
+    return start;
+}
+
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
@@ -328,7 +352,6 @@ export function createPiTransform(options: PiTransformOptions) {
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
         const hostLength = inputs.messages.length;
-        const coldLead = inputs.messages[0]?.role === "compactionSummary" ? 1 : 0;
         // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
@@ -382,11 +405,7 @@ export function createPiTransform(options: PiTransformOptions) {
                       },
                   }
                 : {}),
-            // A `toolResult` row answers a `toolCall` in an earlier assistant row.
-            startsWindow: (index) =>
-                (inputs.messages[index] as Json | undefined)?.role !== "toolResult",
-            // After a store reset the compaction summary heads a cold import as ordinary content.
-            coldLead,
+            restStart: (index) => behindAnswers(inputs.messages, index),
             idOf: (value) => (value as PiRow).id,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
@@ -400,25 +419,37 @@ export function createPiTransform(options: PiTransformOptions) {
                               ? Buffer.byteLength(piMessageText(message))
                               : undefined;
                       },
+                      requestTokensAt: (index: number) =>
+                          piRequestTokens(inputs.messages[index], inputs.model),
                   }),
-            prepare: async (members) => {
+            isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
+            waits: (wait) => inputs.waits?.(wait),
+            turn: inputs.turn,
+            prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];
                 const writtenAt = (index: number): number | undefined => {
-                    const id = window[index]?.id;
+                    const id =
+                        index < window.length
+                            ? window[index]?.id
+                            : alignment.idAt(end + index - window.length);
                     const entry = id === undefined ? undefined : inputs.reader.getEntry(id);
                     return entry ? Date.parse(entry.timestamp) : undefined;
                 };
                 return {
+                    // Through the newest message, which stands behind a window that ends at the cap.
                     fields: inputs.fields(
-                        window.map((row) => row.message),
+                        [...window.map((row) => row.message), ...inputs.messages.slice(end)],
                         writtenAt,
                     ),
                 };
             },
             publicationRejection: () => null,
             failOpen: false,
-            publish(values) {
-                const messages = values.map((value) => (value as PiRow).message);
+            publish(values, _window, _boundaryIndex, end) {
+                const messages = [
+                    ...values.map((value) => (value as PiRow).message),
+                    ...inputs.messages.slice(end),
+                ];
                 // Read here and not behind the publication: a first message that does not read
                 // fails the pass before anything of it is promoted, and Pi keeps its own array.
                 summary = withoutMemoryBlock(textOf(messages[0]) ?? "");

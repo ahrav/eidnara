@@ -5443,6 +5443,20 @@ impl HandlerCore {
         running
     }
 
+    /// Whether this process follows a run of the session: one that it began, or one of an earlier
+    /// process that it has taken up.
+    fn follows_history_summarizer_run(&self, session_id: &str) -> bool {
+        self.live_history_summarizer_sessions
+            .lock()
+            .expect("live history_summarizer mutex")
+            .contains_key(session_id)
+            || self
+                .reattaching_sessions
+                .lock()
+                .expect("reattach mutex")
+                .contains_key(session_id)
+    }
+
     fn history_summarizer_active(
         &self,
         store: &MemoryStore,
@@ -6109,14 +6123,24 @@ impl HandlerCore {
                 ..not_fired
             });
         }
-        match history_summarizer_archive::archive_window(
-            &store,
-            &loaded,
-            &parsed.session_id,
-            project_path,
-            projection,
-            now,
-        ) {
+        // A consumer of native messages ends its window at the cap by itself and keeps what stands
+        // behind it, so an archive would bound nothing there and only take messages away.
+        let is_bounded = parsed.suffix_follows
+            || SerializerProfile::parse(&parsed.serializer_profile)
+                .is_some_and(SerializerProfile::serves_native);
+        let archived = if is_bounded {
+            Ok(None)
+        } else {
+            history_summarizer_archive::archive_window(
+                &store,
+                &loaded,
+                &parsed.session_id,
+                project_path,
+                projection,
+                now,
+            )
+        };
+        match archived {
             Ok(Some(archived)) => {
                 self.cancel_history_summarizer_work(&parsed.session_id);
                 reportln!(
@@ -6221,11 +6245,13 @@ impl HandlerCore {
         // A cap or cold-import cut ends on a persisted message; the identities are read once,
         // only when either cut applies, and a failed read leaves this pass without a forced
         // cut for the next pass to evaluate again.
-        let at_cap = history_summarizer_archive::WindowSize::after(
-            projection,
-            last_history_segment_end_ordinal,
-        )
-        .at_cap();
+        // A consumer ends its window ahead of its array only at the cap, as it counts it.
+        let at_cap = parsed.suffix_follows
+            || history_summarizer_archive::WindowSize::after(
+                projection,
+                last_history_segment_end_ordinal,
+            )
+            .at_cap();
         let cold = last_history_segment_end_ordinal.is_none()
             && parsed.coverage.as_deref().is_some_and(|coverage| {
                 coverage.resolved.resolution == window_coverage::Resolution::FirstPass
@@ -6343,7 +6369,7 @@ impl HandlerCore {
                 ..not_fired
             });
         }
-        let Some(boundary) = trigger.boundary.clone() else {
+        let Some(mut boundary) = trigger.boundary.clone() else {
             self.record_no_fire(&store, &parsed.session_id, &loaded, "missing_boundary");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 no_fire: Some("missing_boundary".to_string()),
@@ -6364,6 +6390,9 @@ impl HandlerCore {
                 no_fire: Some("backoff".to_string()),
                 ..not_fired
             });
+        }
+        if let Some(ordinal) = transform::provisional_tail_ordinal(parsed) {
+            boundary.eligible_head.end = boundary.eligible_head.end.min(ordinal);
         }
         let live: Vec<_> = projection
             .blocks
@@ -6799,7 +6828,7 @@ impl HandlerCore {
     > {
         let factory = Arc::clone(&self.producer_factory);
         let Some(handle) =
-            self.spawn_module_task(Self::execute_history_summarizer_firing_task(factory, task))
+            self.spawn_module_task(Self::run_history_summarizer_firing_task(factory, task))
         else {
             return Err(history_summarizer::HistorySummarizerDriveError::Producer(
                 HistorySummarizerProducerError::TimedOut,
@@ -6877,7 +6906,7 @@ impl HandlerCore {
         let wait = history_summarizer::wrapup_round_wait_budget().min(remaining);
         let factory = Arc::clone(&self.producer_factory);
         let Some(handle) =
-            self.spawn_module_task(Self::execute_history_summarizer_firing_task(factory, task))
+            self.spawn_module_task(Self::run_history_summarizer_firing_task(factory, task))
         else {
             return Err(WrapupFiringError::Retryable(
                 RetryableWrapupReason::SnapshotUnavailable,
@@ -6976,20 +7005,31 @@ impl HandlerCore {
 
     fn spawn_history_summarizer_firing(&self, task: HistorySummarizerFiringTask) {
         let factory = Arc::clone(&self.producer_factory);
-        let _ = self.spawn_module_task(async move {
-            let session_id = task.session_id.clone();
-            let result = Self::execute_history_summarizer_firing_task(factory, task).await;
-            match result {
-                Ok(outcome) => {
-                    reportln!(
-                        "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
-                    )
-                }
-                Err(e) => {
-                    reportln!("daemon: history_summarizer firing failed for {session_id}: {e}")
-                }
+        let _ = self.spawn_module_task(Self::run_history_summarizer_firing_task(factory, task));
+    }
+
+    /// Runs one firing and logs how it ended: once the wait of a pass has run out, nobody reads the
+    /// result any more.
+    async fn run_history_summarizer_firing_task(
+        factory: Arc<dyn HistorySummarizerProducerFactory>,
+        task: HistorySummarizerFiringTask,
+    ) -> Result<
+        history_summarizer::HistorySummarizerDriveOutcome,
+        history_summarizer::HistorySummarizerDriveError,
+    > {
+        let session_id = task.session_id.clone();
+        let result = Self::execute_history_summarizer_firing_task(factory, task).await;
+        match &result {
+            Ok(outcome) => {
+                reportln!(
+                    "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
+                )
             }
-        });
+            Err(error) => {
+                reportln!("daemon: history_summarizer firing failed for {session_id}: {error}")
+            }
+        }
+        result
     }
 
     fn handle_agent_drops_value(&self, channel: RouteHandle, request: Value) -> PreparedOutcome {
@@ -7852,6 +7892,8 @@ impl HandlerCore {
                 "recent_firings": loaded.meta.history_summarizer.without_refused_answers().recent_firings,
                 "counters": loaded.meta.history_summarizer.counters,
                 "pending_eligibility": loaded.meta.history_summarizer.pending_eligibility,
+                // The stored phase stands behind a crash too, so it does not say this.
+                "run_alive": self.follows_history_summarizer_run(&session_id),
             },
             // `last_divergence` distinguishes a fresh bust from stable status reads.
             "pass_trace": pass_trace,
@@ -10870,22 +10912,29 @@ impl HandlerCore {
         let response_observation_ms =
             response_observation_started_at.elapsed().as_secs_f64() * 1_000.0;
         // The ready snapshot keeps the CK input and scalar fields wrapup reads, never the native
-        // payload; the ready LRU and active-lease budget charge what its `Arc` keeps alive.
-        let snapshot = Arc::new(parsed.ready_snapshot());
+        // payload; the ready LRU and active-lease budget charge what its `Arc` keeps alive. A
+        // wrapup counts the messages that it keeps from the newest one, so a window that a suffix
+        // follows gives it none.
         let retained_size_started_at = Instant::now();
-        let retained_bytes = snapshot.snapshot_retained_bytes();
+        let ready = (!parsed.suffix_follows).then(|| {
+            let snapshot = Arc::new(parsed.ready_snapshot());
+            let retained_bytes = snapshot.snapshot_retained_bytes();
+            (snapshot, retained_bytes)
+        });
         let retained_size_ms = retained_size_started_at.elapsed().as_secs_f64() * 1_000.0;
         let snapshot_store_started_at = Instant::now();
-        self.transform_snapshots
-            .lock()
-            .expect("transform snapshots mutex")
-            .finish_ready(
-                &parsed.session_id,
-                env.snapshot_generation,
-                snapshot,
-                revert_epoch,
-                retained_bytes,
-            );
+        if let Some((snapshot, retained_bytes)) = ready {
+            self.transform_snapshots
+                .lock()
+                .expect("transform snapshots mutex")
+                .finish_ready(
+                    &parsed.session_id,
+                    env.snapshot_generation,
+                    snapshot,
+                    revert_epoch,
+                    retained_bytes,
+                );
+        }
         let snapshot_store_ms = snapshot_store_started_at.elapsed().as_secs_f64() * 1_000.0;
         if let Some(response_timings) = response.timings.as_mut() {
             response_timings.handler_total =
@@ -47225,6 +47274,45 @@ mod tests {
             response["timings"]["emergency_wait"].as_f64().unwrap() > 0.0,
             "the inline firing is emergency wait"
         );
+    }
+
+    /// A turn is under way as soon as its prompt is there, so the newest answer counts as one that is still
+    /// written, and no identity of it is stored. A long prompt behind it leaves all of the older messages to
+    /// the run, which has to stop ahead of that answer, or its summary is refused each time.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_behind_a_long_prompt_leaves_out_the_answer_whose_identity_is_not_kept() {
+        for (mid_turn, end) in [(false, 20), (true, 19)] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let mut messages: Vec<_> = (1..=20)
+                .map(|ordinal| {
+                    wire_with_role(
+                        &format!("m{ordinal}"),
+                        ordinal,
+                        if ordinal % 2 == 0 {
+                            "assistant"
+                        } else {
+                            "user"
+                        },
+                        &format!("message {ordinal} {}", "word ".repeat(400)),
+                    )
+                })
+                .collect();
+            messages.push(ck("m21", 21, &"word ".repeat(12_000)));
+            let mut request = request_with_usage(messages, 48_000, 50_000);
+            request["mid_turn"] = json!(mid_turn);
+
+            let response = call_transform_request(&handler, request).await;
+
+            let segments = store.load_history_segments("ses").unwrap();
+            assert_eq!(
+                segments.last().map(|segment| segment.end_message),
+                Some(end),
+                "mid_turn={mid_turn} {response}"
+            );
+            assert_eq!(response["action"], "HARD", "{response}");
+            assert!(m0_text(&response).contains("autonomous summary"));
+        }
     }
 
     /// Status readers group ring entries into requests by `timestamp_ms`, so every run of one request records the request's pass clock and the next request records its own.

@@ -2411,9 +2411,8 @@ m1, the lead slots, and the suffix from the head, omitting the rows between
 lead and head.
 Check: `always` - baseline clause, not checked at HEAD: publication equals
 `[m0, m1, ...H[:lead], ...H[head:]]`. Replacement: for every accepted native
-pass whose consumer configuration withdraws fold authority, `output.slice(2)`
-equals the host array `H`, whether or not an earlier folding pass pinned a
-head.
+pass, `output.slice(2)` equals the host array `H`; since D78 of
+`docs/DECISIONS.md` also for one whose window ended at the cap.
 Fault/timing angle: A cold session crosses the half-cap threshold.
 Required faults and enabling state: No anchor; a host above 400 CK blocks
 or 16 MiB; an accepted additive response and publication; for the pin arm,
@@ -2815,18 +2814,19 @@ daemon serves a cold suffix under native authority".
 Guarantee: While the consumer's configuration withdraws fold authority both
 adapters omit the sizing hook and submit the entire host array in order;
 while the configuration lets Eidnara fold but the daemon's stored authority
-is still native, the one cold-narrowed dispatch is declined on
-`history_summarizer.no_fire: "native_authority"` with its output unpublished,
-and every later `null` pass submits the entire host array until a
-transformed response reports another authority.
+is still native, the one dispatch whose window ends at the cap is published
+with every host message behind the window, and every later pass submits the
+array to its end until a transformed response reports another authority. Since
+D78 of `docs/DECISIONS.md`; the lines and test names in the other fields are
+those of #1069 and #1070, and the note at the end of
+[existing-checks.md](existing-checks.md) has the names that took their place.
 Check: `always` - at dispatch without the sizing hook, or with
 `state.nativeAuthority` set by the latest transformed response
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1361`),
 `native_messages.length` equals the host length and the rows are the host's
 in order; a cold-narrowed dispatch answered with `no_fire:
 "native_authority"` declines as `native_authority` (`:1669-1680`). Falsifier:
-401 single-block rows become a 400-row suffix; a declined cold suffix is
-published over the whole array.
+801 single-block rows become an 800-row window with nothing behind it.
 Fault/timing angle: A cold window crossing half the cap; a leading Pi
 compaction summary; a bind whose authority change is still pending when the
 cold pass dispatches.
@@ -2891,16 +2891,18 @@ Status: active
 Exercised: yes - #1069's folding arm of the whole-array test sends the
 400-block suffix and keeps its pinned head; #1070's "sends the half-cap
 suffix and keeps its head pinned while Eidnara folds".
-Guarantee: Compaction-on adapters retain cold-import measurement, the pinned
-head, the lead slots, and tool-pairing head adjustment.
-Check: `always-or-unreached` - at cold selection while the consumer's
-configuration lets Eidnara fold, the suffix and pin follow `coldHead`
-(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:860-896`);
-unreached while the configuration withdraws fold authority. The first
-dispatch of a session whose stored authority is still native under a folding
-configuration runs this selection and is declined on the response (KD-P06).
-Falsifier: on mode also omits the hook.
-Fault/timing angle: A repeat after the pin.
+Guarantee: Compaction-on adapters measure the host, and end a window that
+reaches the window cap there, behind the results of its tool calls, with the
+rest of the host published behind it; the session of a subagent, which takes no
+fold, is submitted to its end. Since D78 of `docs/DECISIONS.md`: the
+suffix, the pinned head and the lead slots that this record named are gone, and
+the lines and test names in the other fields are those of #1069 and #1070.
+Check: `always-or-unreached` - while the consumer's configuration lets Eidnara
+fold and the host passes the cap, the window ends where `windowEnd` of
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts` says
+and the request carries `suffix_follows`; unreached while the configuration
+withdraws fold authority. Falsifier: on mode also omits the hook.
+Fault/timing angle: A repeat after the array has grown.
 Required faults and enabling state: The same oversized input under a chain.
 Confidence: high -
 [evidence](evidence/kd-p08-folding-narrowing-preserved.md).

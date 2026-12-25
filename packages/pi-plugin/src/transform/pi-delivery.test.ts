@@ -30,6 +30,7 @@ let root: string;
 let harness: TestAgentSession | undefined;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
+const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
 const COMPACTION_OFF_MODES: [string, Json][] = [
     ["an empty summarizer chain", {}],
     ["compaction.enabled false", { ...CHAIN, compaction: { enabled: false } }],
@@ -554,9 +555,9 @@ describe("Pi context handler in compaction-off mode", () => {
     it.each([
         ["", false],
         [" behind Pi's compaction summary", true],
-    ])("submits the whole array past half the cap%s while the project withdraws fold authority", async (_, compacted) => {
+    ])("submits the whole array past the cap%s while the project withdraws fold authority", async (_, compacted) => {
         const unresolved = unresolvedProject();
-        const preloadedRows = HALF_CAP_BLOCKS;
+        const preloadedRows = CAP_BLOCKS;
         const lead = compacted ? 1 : 0;
         const passes = async (config: Json, cwd: string): Promise<Row[][]> => {
             writeUserConfig(config);
@@ -593,16 +594,14 @@ describe("Pi context handler in compaction-off mode", () => {
         }
 
         const folding = await passes(CHAIN, root);
-        expect(folding[0]).toHaveLength(HALF_CAP_BLOCKS);
+        expect(folding.map((rows) => rows.length)).toEqual([CAP_BLOCKS, CAP_BLOCKS]);
         expect(folding.every(leadsWithSummary)).toBe(compacted);
-        expect(folding[0]?.[lead]?.message.content).toBe(`row ${1 + lead}`);
-        expect(folding[1]?.[lead]?.id).toBe(folding[0]?.[lead]?.id ?? "");
-        expect(folding[1]).toHaveLength(HALF_CAP_BLOCKS + 2);
+        for (const rows of folding) expect(rows[lead]?.message.content).toBe("row 0");
     });
 
-    it("submits the whole array after the daemon serves a cold suffix under native authority", async () => {
+    it("submits the whole array after the daemon serves a window at the cap under native authority", async () => {
         writeUserConfig(CHAIN);
-        const preloadedRows = HALF_CAP_BLOCKS;
+        const preloadedRows = CAP_BLOCKS;
         const { call, transforms } = daemon((body) => ({
             ...keepWindow(body),
             history_summarizer: {
@@ -622,7 +621,7 @@ describe("Pi context handler in compaction-off mode", () => {
             await harness.session.prompt("again");
 
             const sent = transforms.map(rowsOf);
-            expect(sent.map((rows) => rows.length)).toEqual([HALF_CAP_BLOCKS, preloadedRows + 3]);
+            expect(sent.map((rows) => rows.length)).toEqual([CAP_BLOCKS, preloadedRows + 3]);
             expect(sent[1]?.[0]?.message.content).toBe("row 0");
             const first = harness.requests[0];
             expect(first?.messages).toHaveLength(preloadedRows + 1);
@@ -709,7 +708,11 @@ describe("Pi context handler in compaction-off mode", () => {
         ["queue_full", daemonError("queue_full"), 200_000],
         [
             "an invocation budget refusal",
-            (body: Json) => additive(body, null, "m".repeat(400_000)),
+            // As each answer of the daemon in this mode, it names the authority: no request is counted then.
+            (body: Json) => ({
+                ...additive(body, null, "m".repeat(400_000)),
+                history_summarizer: { no_fire: "native_authority" },
+            }),
             16_000,
         ],
     ] as const)("leaves Pi's array unchanged when %s declines the pass", async (_, decline, contextWindow) => {

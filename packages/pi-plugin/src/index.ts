@@ -45,6 +45,7 @@ import {
     createLazyManagedDemandStart,
     type HostModuleClient,
 } from "@eidnara/opencode/hooks/context/module-transport";
+import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -947,6 +948,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
                 routed: model !== undefined && isVirtualModel(model),
+                model,
+                turn: ctx.signal,
+                waits: (wait) => {
+                    // Pi throws on a context it has replaced; the pass goes on without the notice.
+                    try {
+                        if (ctx.hasUI)
+                            ctx.ui.notify(
+                                SUMMARY_WAIT_NOTICES[wait],
+                                wait === "begins" ? "info" : "warning",
+                            );
+                    } catch (error) {
+                        warn("notice not shown:", error);
+                    }
+                },
                 fields: (messages, completedAtMs) =>
                     (sent = piPassFields({
                         config: deps.config,
