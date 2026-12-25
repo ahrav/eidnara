@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -2552,4 +2552,72 @@ fn a_backup_that_does_not_carry_a_purge_the_target_committed_cannot_be_restored(
     // restores.
     let later = target.backup(request(destination.path())).unwrap();
     target.restore(&later.destination_path).unwrap();
+}
+
+/// The marker's unlink lands and the sync behind it fails. A rollback from here leaves the displaced family as the
+/// only copy with no marker to name it, and the next open would sweep it.
+#[test]
+fn a_restore_whose_marker_removal_fails_moves_no_family_and_the_next_open_serves_the_backup() {
+    let root = private_dir();
+    let destination = private_dir();
+    let store = KernelStore::open(root.path()).unwrap();
+    insert_domain(&store, 1, Sensitivity::Normal);
+    let backup = store.backup(request(destination.path())).unwrap();
+    let backup_oracle = digest(root.path(), Profile::SameRoot);
+    insert_domain(&store, 2, Sensitivity::Normal);
+    // The files in a directory that carry the store's name, each with its inode and size.
+    let family = |directory: &Path| {
+        destination_entries(directory)
+            .into_iter()
+            .filter(|path| path.is_file())
+            .map(|path| {
+                let held = fs::metadata(&path).unwrap();
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                (name, (held.ino(), held.len()))
+            })
+            .filter(|(name, _)| name.starts_with("kernel.sqlite"))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let recovery_directories = || {
+        destination_entries(root.path())
+            .into_iter()
+            .filter(|path| {
+                let name = path.file_name().unwrap().to_str().unwrap();
+                path.is_dir() && name.starts_with("kernel.sqlite.restore-")
+            })
+            .collect::<Vec<_>>()
+    };
+    let live = family(root.path());
+    assert!(
+        live.keys()
+            .eq(["kernel.sqlite", "kernel.sqlite-shm", "kernel.sqlite-wal"])
+    );
+
+    let error = store
+        .restore_with_fault_for_test(&backup.destination_path, RestoreFault::MarkerRemoval)
+        .unwrap_err();
+
+    // Closing its connections folds the installed family into its main file. The records of the
+    // displaced one stand in its `-wal`. A standing marker would be listed in the root.
+    let installed = family(root.path());
+    let displaced: Vec<_> = recovery_directories()
+        .iter()
+        .map(|path| family(path))
+        .collect();
+    assert!(
+        installed.keys().eq(["kernel.sqlite"]) && displaced == [live],
+        "the restore removed or moved a family behind its failed marker removal: \
+         {installed:?} in the root, {displaced:?} in recovery directories"
+    );
+    assert_eq!(error, KernelError::InvalidRestore);
+    assert_eq!(
+        insert_domain_result(&store, 3).unwrap_err(),
+        KernelError::InvalidRestore
+    );
+    drop(store);
+
+    let reopened = KernelStore::open(root.path()).unwrap();
+    assert_eq!(reopened.facts(1).unwrap().commit_seq, 1);
+    digest(root.path(), Profile::SameRoot).assert_same(&backup_oracle, "the backup's records");
+    assert_eq!(recovery_directories(), Vec::<PathBuf>::new());
 }

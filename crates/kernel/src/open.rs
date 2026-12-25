@@ -162,7 +162,7 @@ pub struct KernelStore {
     reader_replacements: crate::pooled::ReplacementCounters,
     next_reader: AtomicUsize,
     // Distinct from mutex poisoning, which `PoisonError::into_inner` recovers: this
-    // records that an unrecoverable restore left the family unusable.
+    // records that a restore left the choice of the family to the next open.
     poisoned: AtomicBool,
     /// The artifact store's latch, set once for the store's life: `Some(None)` for a latch with no recorded cause,
     /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped

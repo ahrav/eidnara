@@ -111,6 +111,9 @@ pub enum RestoreFault {
     AfterDisplace,
     /// Fail after displacement and force rollback recovery to fail.
     RecoveryFailure,
+    /// Unlink the marker of an installed backup, then fail as its directory sync
+    /// would. No rollback follows, so `ALL` leaves it out.
+    MarkerRemoval,
 }
 
 #[cfg(feature = "test-support")]
@@ -421,6 +424,8 @@ impl KernelStore {
     /// Verification reads and hashes every artifact the backup's live evidence references while the writer and every reader guard are held, so no read or write proceeds until it finishes. The window is proportional to the total bytes of those artifacts, bounded above by the store's artifact capacity; a restore of a store near capacity is a maintenance operation, not one to run behind a request.
     /// After installing the backup, `restore` runs interrupted-work recovery before returning, so it unlinks the bytes of any purge the backup recorded as committed and pending unlink.
     /// Recovery errors, including a purge unlink that could not complete, are reported as `Io` after the backup is installed; the pending unlink stays recorded for maintenance to retry.
+    ///
+    /// Where the backup is installed and the removal of the restore's marker then fails, the restore answers `InvalidRestore` and moves neither the installed family nor the displaced one. The handle serves no record and acknowledges no commit from then on. The next open serves the backup's records where it finds no marker, and the records before the restore where the marker still stands or a power cut brought it back. A successful open does not say which: a caller that must know reads the store, for example its commit tip against the backup's `captured_commit_seq`.
     pub fn restore(&self, backup_path: impl AsRef<Path>) -> Result<i64, KernelError> {
         self.restore_inner(backup_path.as_ref(), None, None)
     }
@@ -630,6 +635,7 @@ impl KernelStore {
             .collect::<Vec<_>>();
         drop(old_readers);
         let mut displaced = false;
+        let mut marker_removal_begun = false;
         staged.disarm();
         let restore_result = (|| {
             if fault_before_displace {
@@ -675,7 +681,14 @@ impl KernelStore {
                 &self.db_path,
                 KernelError::InvalidRestore,
             )?;
-            remove_restore_marker(&self.db_path, &recovery.root)?;
+            marker_removal_begun = true;
+            let removed = remove_restore_marker(&self.db_path, &recovery.root);
+            #[cfg(feature = "test-support")]
+            let removed = match fault {
+                Some(RestoreFault::MarkerRemoval) => removed.and(Err(KernelError::Io)),
+                _ => removed,
+            };
+            removed?;
             cleanup_recovery_dir(&recovery);
             Ok(opened)
         })();
@@ -694,6 +707,14 @@ impl KernelStore {
                 Ok(source_seq)
             }
             Err(error) => {
+                // Whether the marker still stands is unknown here, and with none the
+                // next open sweeps the displaced family. Both families stay where
+                // they are for that open, which goes by the marker the disk holds.
+                // A commit taken until then could be rolled away by that marker.
+                if marker_removal_begun {
+                    self.poison();
+                    return Err(KernelError::InvalidRestore);
+                }
                 // A fenced section still open here never reached displacement,
                 // or failed to commit after it; either way it ends before the
                 // family is reopened by name.
@@ -1475,8 +1496,9 @@ pub fn restore_marker_is_valid_for_test(database_path: &Path) -> bool {
 }
 
 // Rolls back rather than rolling forward. A surviving marker pairs with a
-// `restore` that never returned to its caller, so the displaced family is the
-// authoritative copy and a half-installed replacement is discarded.
+// `restore` that never returned to its caller or answered it an error, so the
+// displaced family is the authoritative copy and an installed replacement, whole
+// or not, is discarded.
 pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError> {
     let (_marker, recovery) = read_valid_restore_marker(path, root)?;
     remove_restore_scratch(path, &recovery.root)?;
