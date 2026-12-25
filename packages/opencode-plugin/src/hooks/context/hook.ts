@@ -41,7 +41,11 @@ import { dropWaitingAnswers } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
-import { type ContextUsageEntry, createEventHandler } from "./event-handler";
+import {
+    type ContextUsageEntry,
+    createEventHandler,
+    REFUSED_FOR_LENGTH_NOTICE,
+} from "./event-handler";
 import { createGuidanceFetcher } from "./guidance-fetch";
 import {
     createChatMessageHook,
@@ -59,6 +63,7 @@ import {
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
+import { createRefusals } from "./refusals";
 import { SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
@@ -789,6 +794,25 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             variant: wait === "begins" ? "info" : "warning",
         });
     };
+    const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
+    const refusalNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeRefusedForLength = (sessionId: string): void => {
+        // Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured.
+        if (compactionOff || deletedSessions.has(sessionId) || subagentSessions.has(sessionId))
+            return;
+        if (refusalNoticed.has(sessionId)) return;
+        refusalNoticed.set(sessionId, true);
+        const shown = showHostToast(deps.client, {
+            title: "Eidnara",
+            message: REFUSED_FOR_LENGTH_NOTICE,
+            variant: "warning",
+            duration: 20_000,
+        });
+        // A notice that OpenCode did not take is tried again at the next refusal.
+        void shown.then((taken) => {
+            if (!taken) refusalNoticed.delete(sessionId);
+        });
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
@@ -864,6 +888,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
         onRequestOver: rustTransform.settle,
+        refusals,
+        onRefusedForLength: noticeRefusedForLength,
         onCompactionOver: rustTransform.compactionOver,
         onTurnOver: rustTransform.turnOver,
         onNewestResponseRemoved: (sessionId: string, model) => {
@@ -879,6 +905,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
+            refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
@@ -908,6 +935,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const model = resolveLiveModel(sessionId);
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
+        refusedForLength: refusals.isRefused,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {
             invalidateToolPermissionDenied(sessionId);

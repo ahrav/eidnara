@@ -36,6 +36,7 @@ import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
+import { REFUSED_FOR_LENGTH_NOTICE } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
@@ -3171,6 +3172,123 @@ describe("eidnara hook", () => {
         }
     });
 
+    describe("a request that the provider refuses as too long", () => {
+        const refusal = {
+            name: "ContextOverflowError",
+            data: { message: "prompt is too long: 210000 tokens > 200000 maximum" },
+        };
+        const TOAST = {
+            body: {
+                title: "Eidnara",
+                message: REFUSED_FOR_LENGTH_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
+        };
+
+        function refusing(config: Partial<EidnaraDeps["config"]> = {}) {
+            useTempDataHome("hook-refused-");
+            const client = createClientMock();
+            const liveSessionState = createLiveSessionState();
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "session.status" ? { pending_drop_count: 0 } : { armed: true },
+            );
+            const deps = createDeps({
+                client,
+                liveSessionState,
+                rustModeModuleClient: fake.client,
+            });
+            Object.assign(deps.config, config);
+            const hook = requireHook(createEidnaraHook(deps));
+            const send = (type: string, properties: Record<string, unknown>) =>
+                hook.event({ event: { type, properties } } as never);
+            const updated = (sessionID: string, id: string, fields: Record<string, unknown>) =>
+                send("message.updated", {
+                    info: { id, role: "assistant", sessionID, ...fields },
+                });
+            return {
+                toasts: client.tui.showToast,
+                liveSessionState,
+                send,
+                updated,
+                /** The answer names no usage, as a provider's can. */
+                answer: (sessionID: string, id: string) =>
+                    updated(sessionID, id, { finish: "stop", time: { created: 1, completed: 2 } }),
+                /** OpenCode tells of one refusal in both events. */
+                refuse: async (sessionID: string, id: string) => {
+                    await send("session.error", { sessionID, error: refusal });
+                    await updated(sessionID, id, { error: refusal });
+                },
+                flush: (sessionID: string) =>
+                    answerOf(
+                        hook["command.execute.before"](
+                            { command: "eidnara-flush", sessionID, arguments: "" },
+                            { parts: [] },
+                        ),
+                    ),
+            };
+        }
+
+        it("is answered once in a session, by the way out", async () => {
+            const { toasts, refuse, answer } = refusing();
+            await refuse("ses-refused", "m-1");
+            expect(toasts.mock.calls).toEqual([[TOAST]]);
+            await refuse("ses-refused", "m-2");
+            await answer("ses-refused", "m-3");
+            await refuse("ses-refused", "m-4");
+            expect(toasts).toHaveBeenCalledTimes(1);
+            await refuse("ses-refused-too", "m-1");
+            expect(toasts).toHaveBeenCalledTimes(2);
+        });
+
+        it("is said at the next refusal where OpenCode did not take the notice", async () => {
+            const { toasts, send } = refusing();
+            const properties = { sessionID: "ses-refused-untold", error: refusal };
+            toasts.mockImplementationOnce(async () => {
+                throw new Error("no terminal");
+            });
+            await send("session.error", properties);
+            await Bun.sleep(0);
+            expect(toasts).toHaveBeenCalledTimes(1);
+            await send("session.error", properties);
+            await Bun.sleep(0);
+            await send("session.error", properties);
+            expect(toasts).toHaveBeenCalledTimes(2);
+        });
+
+        it("brings no notice for a subagent, for another error, or where OpenCode compacts by itself", async () => {
+            const folding = refusing();
+            folding.liveSessionState.subagentSessions.add("ses-refused-child");
+            await folding.refuse("ses-refused-child", "m-1");
+            const error = { name: "APIError", data: { message: "Overloaded" } };
+            await folding.send("session.error", { sessionID: "ses-overloaded", error });
+            expect(folding.toasts).not.toHaveBeenCalled();
+            const native = refusing({ compaction: { enabled: false } });
+            await native.refuse("ses-refused-native", "m-1");
+            expect(native.toasts).not.toHaveBeenCalled();
+        });
+
+        it("is named by /eidnara-flush until an answer or a compaction", async () => {
+            const { refuse, answer, send, updated, flush } = refusing();
+            const sessionID = "ses-refused-flush";
+            const named = "The model refused a recent request as too long.";
+            expect(await flush(sessionID)).not.toContain(named);
+            await refuse(sessionID, "m-1");
+            expect(await flush(sessionID)).toContain(named);
+            await answer(sessionID, "m-2");
+            expect(await flush(sessionID)).not.toContain(named);
+            // OpenCode updates the messages of both older requests again.
+            await updated(sessionID, "m-1", { error: refusal });
+            expect(await flush(sessionID)).not.toContain(named);
+            // The refusal of m-4 comes ahead of the answer to m-3.
+            await updated(sessionID, "m-4", { error: refusal });
+            await answer(sessionID, "m-3");
+            expect(await flush(sessionID)).toContain(named);
+            await send("session.compacted", { sessionID });
+            expect(await flush(sessionID)).not.toContain(named);
+        });
+    });
+
     /** A session whose window is 50,000 tokens, with a daemon that adds one small block. */
     function growingSession(sessionId: string) {
         useTempDataHome("hook-growth-");
@@ -4527,6 +4645,12 @@ describe("eidnara hook", () => {
             {
                 sessionId: "ses-flush",
                 projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status", session_id: "ses-flush" },
+            },
+            {
+                sessionId: "ses-flush",
+                projectRoot: "/tmp",
                 method: "session.flush",
                 body: { method: "session.flush", session_id: "ses-flush" },
             },
@@ -4590,6 +4714,7 @@ describe("eidnara hook", () => {
         expect(answer).toStartWith("Eidnara Flush: ");
 
         expect(fake.calls.map((call) => [call.method, call.projectRoot])).toEqual([
+            ["session.status", "/other/repo"],
             ["session.flush", "/other/repo"],
         ]);
         expect(liveSessionState.sessionDirectoryBySession.get("ses-routed-cmd")).toBe(

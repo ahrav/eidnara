@@ -71,20 +71,24 @@ function harness() {
 }
 
 describe("Pi /eidnara-flush", () => {
-    it("routes session.flush through the module client and reports the armed result", async () => {
+    it("reads what waits ahead of session.flush and names it", async () => {
         const { pi, run } = harness();
-        const module = fakeModuleClient(() => ({ result: { armed: true } }));
+        const module = fakeModuleClient(({ method }) => ({
+            result: method === "session.flush" ? { armed: true } : { pending_drop_count: 1 },
+        }));
         registerCtxFlushCommand(pi, { moduleClient: module.client });
         const [entry] = await run("eidnara-flush");
-        expect(module.calls).toEqual([
-            {
-                method: "session.flush",
-                body: { method: "session.flush", session_id: "ses-1" },
+        expect(module.calls).toEqual(
+            ["session.status", "session.flush"].map((method) => ({
+                method,
+                body: { method, session_id: "ses-1" },
                 timeoutMs: undefined,
                 projectRoot: CWD_ROOT,
-            },
-        ]);
-        expect(entry?.text).toContain("Flushed: Changes take effect on next message.");
+            })),
+        );
+        expect(entry?.text).toContain(
+            "Flushed: 1 dropped part waited. Your next message takes in what it can of that.",
+        );
         expect(entry?.level).toBe("success");
     });
 

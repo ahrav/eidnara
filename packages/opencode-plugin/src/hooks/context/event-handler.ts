@@ -23,6 +23,7 @@ import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
 import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
+import type { Refusals } from "./refusals";
 
 export interface ContextUsageEntry {
     usage: ContextUsage;
@@ -62,6 +63,9 @@ export interface EventHandlerDeps {
      * is complete.
      */
     onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
+    refusals?: Refusals;
+    /** The provider refused the session's latest request as too long. */
+    onRefusedForLength?: (sessionId: string) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
     /** The session's turn is over, or the user stopped it. */
@@ -85,12 +89,18 @@ export interface EventHandlerDeps {
     deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
-/** An overflow error means the host will rebuild the window, so the session's injection cache is stale. */
+/** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */
+export const REFUSED_FOR_LENGTH_NOTICE =
+    "The model refused this request as too long. Type /compact to make room; Eidnara may then have " +
+    "to summarize this session anew.";
+
+/** The next request can be a rebuilt one, so the session's injection cache is stale. */
 function invalidateOnOverflow(
     deps: EventHandlerDeps,
     sessionId: string,
     error: unknown,
     via: string,
+    messageId?: string,
 ): void {
     const detection = detectOverflow(error);
     if (!detection.isOverflow) {
@@ -101,6 +111,7 @@ function invalidateOnOverflow(
         `overflow detected via ${via}: reportedLimit=${detection.reportedLimit ?? "unknown"} provenance=${detection.reportedLimitProvenance ?? "n/a"} pattern=${detection.matchedPattern ?? "n/a"}`,
     );
     deps.onSessionCacheInvalidated?.(sessionId);
+    if (deps.refusals?.refuse(sessionId, messageId)) deps.onRefusedForLength?.(sessionId);
 }
 
 /**
@@ -201,13 +212,23 @@ export function createEventHandler(deps: EventHandlerDeps) {
             }
 
             // The summary of a compaction ends no request of the conversation.
-            if (info.completedAt !== undefined && info.messageID && !info.summary)
+            if (info.completedAt !== undefined && info.messageID && !info.summary) {
                 deps.onRequestOver?.(info.sessionID, answers(info), info.messageID);
+                // The message of an overflow ends with no `finish`, so any other end says that the request fitted.
+                if (info.finish !== undefined && (info.error === undefined || info.error === null))
+                    deps.refusals?.answer(info.sessionID, info.messageID);
+            }
 
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {
                 try {
-                    invalidateOnOverflow(deps, info.sessionID, info.error, "message.updated");
+                    invalidateOnOverflow(
+                        deps,
+                        info.sessionID,
+                        info.error,
+                        "message.updated",
+                        info.messageID,
+                    );
                 } catch (error) {
                     sessionLog.warn(
                         info.sessionID,
@@ -395,6 +416,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             invalidateTrueRawTokenCache({ sessionId, reason: "session.compacted" });
             // Compaction replaces the context the live usage measured, so the pre-compaction count must not carry over.
             deps.contextUsageMap.delete(sessionId);
+            deps.refusals?.compacted(sessionId);
             clearSidebarSnapshotCache(sessionId);
             deps.onSessionCacheInvalidated?.(sessionId);
             return;
@@ -423,6 +445,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             deps.onSessionCacheInvalidated?.(sessionId);
             deps.onSessionDeleted?.(sessionId, eventDirectory);
             deps.contextUsageMap.delete(sessionId);
+            deps.refusals?.end(sessionId);
             deps.subagentSessions?.delete(sessionId);
             deps.internalChildSessions?.delete(sessionId);
             invalidateTrueRawTokenCache({ sessionId, reason: "session.deleted" });

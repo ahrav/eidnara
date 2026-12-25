@@ -387,6 +387,9 @@ in a short one, or go back before it and send a shorter one, since a second copy
 longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
 summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
 
+If a short message is refused as too long as well, type `/compact` in OpenCode to make room; Eidnara may then have to
+summarize that session anew, and `/eidnara-flush` says what is waiting for your next message.
+
 ## Model calls Eidnara adds
 
 | Call | When | Model |

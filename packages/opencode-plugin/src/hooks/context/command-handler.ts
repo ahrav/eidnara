@@ -10,6 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
+import { flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
     formatFoldAuthorityLines,
@@ -525,6 +526,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
+    /** Whether the provider refused a request of the session as too long and has answered none since. */
+    refusedForLength?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -628,15 +631,26 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             }
 
             if (isFlush) {
+                // Read ahead of the flush, which names nothing that waits; a failed read is said so.
+                let status: Record<string, unknown> | undefined;
+                try {
+                    status = await callRust("session.status", {
+                        method: "session.status",
+                        session_id: sessionId,
+                    });
+                } catch (error) {
+                    rethrowDeletedCommand(error, input.command);
+                }
                 try {
                     const value = await callRust("session.flush", {
                         method: "session.flush",
                         session_id: sessionId,
                     });
-                    result =
-                        value.armed === false
-                            ? "## Eidnara Flush: Nothing Pending\n\nNo pending operations to flush."
-                            : "## Eidnara Flush: Done\n\nFlushed: Changes take effect on next message.";
+                    const { waited, text } = flushAnswer(value, status);
+                    result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
+                    if (deps.refusedForLength?.(sessionId))
+                        result +=
+                            "\n\nThe model refused a recent request as too long. If it refuses the next one as well, type /compact.";
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
