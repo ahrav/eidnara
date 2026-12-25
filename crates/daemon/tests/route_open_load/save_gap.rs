@@ -68,6 +68,11 @@ fn put_back(file: &Path) {
     std::fs::rename(aside(file), file).unwrap();
 }
 
+fn relink(link: &Path, to: &Path) {
+    std::fs::remove_file(link).unwrap();
+    std::os::unix::fs::symlink(to, link).unwrap();
+}
+
 impl Fixture {
     /// Opens a route before the `eidnara.jsonc` of `tier` holds `text`, which turns memory off, and one after: the
     /// controls that the memory is there to read and that the document is held.
@@ -316,6 +321,9 @@ async fn a_file_found_again_forgets_the_miss() {
 /// file, which turns memory off, comes back. The route binds with what its second load read, the other project and its
 /// configuration. An open that kept the root its first load resolved would serve the first project's memory under the
 /// other one's configuration.
+///
+/// Then the link moves back inside one load, ahead of its read of the project's file. The load has resolved its root, and
+/// both the configuration and the pin follow that. A load that resolves the pin again serves the first project's memory.
 #[tokio::test]
 async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read() {
     if !alone(
@@ -334,14 +342,13 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
     fixture.commit_at(24, &other, 2).await;
     let off = fixture.read_at(22, &link).await;
     assert_eq!(off, [""; 0], "the held document turns memory off");
-    let (file, moved) = (fixture.file.clone(), link.clone());
+    let (file, moved, to) = (fixture.file.clone(), link.clone(), other.clone());
     fixture.during(move |at, lookup| match (at, lookup) {
-        (Tier::Project, 1) => move_aside(&file),
-        (Tier::Project, 2) => {
-            put_back(&file);
-            std::fs::remove_file(&moved).unwrap();
-            std::os::unix::fs::symlink(&other, &moved).unwrap();
+        (Tier::Project, 1) => {
+            move_aside(&file);
+            relink(&moved, &to);
         }
+        (Tier::Project, 2) => put_back(&file),
         _ => {}
     });
     let served = fixture.read_at(23, &link).await;
@@ -351,6 +358,16 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
         "the other project's memory alone"
     );
     assert_eq!(fixture.lookups(), [2, 2]);
+
+    let (moved, to) = (link.clone(), daemon.project().to_path_buf());
+    fixture.during(move |at, _| {
+        if at == Tier::Project {
+            relink(&moved, &to);
+        }
+    });
+    let served = fixture.read_at(25, &link).await;
+    assert_eq!(served, ["decision-object-2"], "one load, one project");
+    assert_eq!(fixture.lookups(), [1, 1]);
 }
 
 #[tokio::test]

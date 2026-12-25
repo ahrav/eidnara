@@ -5416,6 +5416,8 @@ impl HandlerCore {
             drop(loads);
             let reads_from = Instant::now();
             let load = || {
+                // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
+                let root = memory_store::canonical_root(&root);
                 (
                     load_config(&root),
                     kernel_routes::ProjectBinding::new(&root),

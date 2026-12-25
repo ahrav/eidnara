@@ -819,6 +819,8 @@ impl ConfigCache {
         };
         admitting.admit_user(load, user.as_ref());
         drop(admitting);
+        // A root that is reached by a link names the project the link leads to now, so no document of the one it led to before stands for that project's file.
+        let project_root = &*memory_store::canonical_root(project_root);
         let began = Instant::now();
         let mut project = read(Some(project_root), &project).expect("a project has a tier");
         let looked = (began, Instant::now());
@@ -6188,6 +6190,36 @@ mod memory_switch {
                 "{row}"
             );
         }
+    }
+
+    /// The project is opened by a link, which moves to another project whose file is broken. The first project's document leaves memory on and is held, and it is no version of that file. A loader that keys what it holds by the spelling of the root lets it stand for the file, and flags no route. Opened by its own path, the second project then finds what the link's load held.
+    #[test]
+    fn a_document_read_through_a_link_stands_for_no_other_projects_file() {
+        let scratch = tempfile::tempdir().unwrap();
+        let [first, second, link] =
+            ["first", "second", "link"].map(|name| scratch.path().join(name));
+        let on = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (root, text) in [(&first, on), (&second, "{")] {
+            write_tier(root.join(".eidnara"), Some(text), 1_000);
+        }
+        std::os::unix::fs::symlink(&first, &link).unwrap();
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(scratch.path().join("none"));
+        let load = |root| ConfigCache::effective_for_project(&cache, &reader, root);
+        assert_eq!(load(&link).execute_threshold_percentage, 70.0);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&second, &link).unwrap();
+        let moved = load(&link);
+        assert!(moved.tier_unread);
+        assert_eq!(moved.execute_threshold_percentage, 65.0);
+
+        write_tier(second.join(".eidnara"), Some(OFF), 2_000);
+        assert!(!load(&link).memory_enabled);
+        write_tier(second.join(".eidnara"), Some("{"), 3_000);
+        assert!(
+            !load(&second).memory_enabled,
+            "one project, one held document"
+        );
     }
 
     /// A settled `eidnara.jsonc` that is no object is served by the memo, beside a held document of one filename. Then the load of another root admits an equal document of the other filename, and has not merged yet. The next load's flag goes by the document that is held now. A cache that compares the documents alone keeps the flag of the first one.
