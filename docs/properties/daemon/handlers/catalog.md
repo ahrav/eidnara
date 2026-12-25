@@ -1284,7 +1284,7 @@ reachability classes all differ.
 Type: liveness
 Reachability: default-production - same paging evidence; abandonment needs only
 a sender that stops mid-series, which the plugin's own retry path can produce
-(`rust-mode-transform.test.ts:1756` observes a failed page id mid-series).
+(`rust-mode-transform.test.ts:1843` observes a failed page id mid-series).
 Status: active
 Exercised: not yet - no test stops a page series and then asserts the staged
 bytes were released without a route teardown.
