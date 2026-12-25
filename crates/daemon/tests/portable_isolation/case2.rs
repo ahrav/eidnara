@@ -5,8 +5,8 @@ use super::harness::{Site, Table, Who, assert_missing, content, ended, found, se
 const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
 
 /// Case 2. A host says "a team" as a workspace, and a member of two teams holds two gateways. Each gateway takes one
-/// of the five connections the daemon admits for all of its clients, so two teams of two with one member in common
-/// fill the daemon beside one plugin's connection, and the next member's Bind is refused.
+/// of the connections the daemon admits for all of its clients, so where the gateways of some members and one plugin
+/// hold them all, the next member's Bind is refused.
 #[tokio::test]
 async fn case2_two_overlapping_teams() {
     let site = Site::start().await;
@@ -66,8 +66,15 @@ async fn case2_two_overlapping_teams() {
         "both teams' notes",
     );
 
-    // The test's client, as a plugin's would, and the four gateways hold the daemon's five connections.
-    let mut dave = site.gateway(5).await;
+    // The test's client, as a plugin's would, the four gateways and further ones of carol's hold each connection that
+    // the daemon admits.
+    let admitted = host_runtime::HostLimits::default().max_connections as u64;
+    let mut further = Vec::new();
+    for held in 5..admitted {
+        let (process, _) = site.bound(held, &member("team-y", "carol")).await;
+        further.push(process);
+    }
+    let mut dave = site.gateway(admitted).await;
     let refused = dave.exchange(&member("team-x", "dave").line("b-1"));
     assert_eq!(
         refused,
@@ -75,10 +82,12 @@ async fn case2_two_overlapping_teams() {
     );
     table.registered(
         "2.4",
-        "dave, of team x, binds while alice's, carol's and bob's two gateways run beside one plugin's connection",
+        "dave, of team x, binds while the gateways of alice, carol and bob and one plugin hold each of the daemon's \
+         connections",
         "bound: another member's bindings take nothing from dave",
     );
-    for process in [alice, carol, bob_x, bob_y, dave] {
+    further.extend([alice, carol, bob_x, bob_y, dave]);
+    for process in further {
         ended(process);
     }
 

@@ -734,6 +734,28 @@ repository, on the evaluation host.
   `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
   of `scripts/smoke-tarball-install.ts` under both umasks.
 
+### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
+
+- State: in force from the pull request that lands owner-queue row 301.
+- Choice: `MAX_RING_COMMITTED_BYTES` is 3 GiB in place of 1 GiB, so the daemon admits 16 connections in place of 5. The
+  blocks of a connection stay as they are, and so does what the wire promises.
+- Reason: each harness process holds one connection until it ends, so the sixth terminal ran without Eidnara. The old
+  number was no choice about users. It divided 1 GiB by the 191,668,296 bytes that one connection could fill, and 70 of
+  every 100 of those bytes are two blocks of 64 MiB that an ordinary session does not touch.
+- What stands behind it: a page of the shared memory is real once it is touched. In the count of 2026-12-24, with the
+  built daemon and plugin, one connection mapped 192 MB and held 0.4 MB after a hundred passes, and sixteen held 1.8 MB
+  after twenty passes each.
+- Cost: sixteen processes could fill 3,066,692,736 bytes, if each had sent and received a body of 64 MiB and filled
+  every smaller class beside it. Pages are not given back while a connection lasts, so a large pass stays with it.
+- Not raised with it: the budgets that all connections share for requests on their way in, for parsing them, and for
+  answers on their way out. Several large answers at a time wait for each other, as before. One shared budget does grow
+  with the number of connections, the one in which errors and other short final answers are encoded: from 8,136,320 to
+  26,036,224 bytes. It is a limit, and no memory is taken for it at the start.
+- Evidence: `sixteen_connections_serve_side_by_side_and_one_more_is_refused` in
+  `crates/host-runtime/tests/shm_failure_modes.rs`, and
+  `production_profile_affords_sixteen_connections_under_the_byte_ceiling` in
+  `crates/host-runtime/src/ring_transport.rs`.
+
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 
 - State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its

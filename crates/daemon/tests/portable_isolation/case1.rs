@@ -100,7 +100,7 @@ async fn case1_two_users() {
         "a workspace for each user and `acme` for what they share: bob sends a Bind of `acme` to his gateway of \
          `acme/bob`, then starts a second gateway for it",
         "`already_bound`, then found: his own and the shared memory take two gateways and two of the daemon's \
-         five connections",
+         connections",
         "bob reaches his own and the shared memory",
     );
     ended(his);

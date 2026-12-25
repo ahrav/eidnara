@@ -1115,10 +1115,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   every further request: a Find or a Read answers `unavailable`, a Bind `daemon_unreachable`, and the host command's
   `stop` and `restart` answer the state `running` and the reason `lifecycle_busy` and stop nothing. They do not try
   again by themselves; sent again once the daemon has closed that client, they are served;
-- five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
+- sixteen connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
   and a seeding run holds one while it runs. The host's own `status`, `stop` and `restart` and a `start` at a running
   daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
-  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice in
+  connection free for that and binds at most fifteen gateways at a time. `restart` of a running daemon connects twice in
   a row, the second time right behind the close of the first, which the daemon may not have released by then, so a
   host that restarts its daemon by command keeps two connections free for that, ending gateways first until two are;
 - a Bind that answers `daemon_busy` where every connect it started inside a window was busy: a connect that a
@@ -1131,8 +1131,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   5 ms while 60 ms have not passed since its first attempt started; an attempt that fails otherwise answers
   `daemon_unreachable` at once, and an attempt that started inside the window and is given a connection goes on to
   the route's open, also where it ends behind the window. The window is set by measurement: in 1,800 rounds on a
-  release build, each a Bind sent at
-  another gateway's close with the daemon at its bound, the Bind was bound at most 14.0 ms after the close began,
+  release build whose daemon had a bound of five connections, each a Bind sent at
+  another gateway's close with the daemon at that bound, the Bind was bound at most 14.0 ms after the close began,
   and the window is four times that, rounded up to a multiple of 10 ms. A Bind sent right after another gateway's
   close is bound where the daemon releases the closed connection in time for an attempt that starts inside the
   window and no other client takes it first, as in that measurement; where the release comes later, the Bind

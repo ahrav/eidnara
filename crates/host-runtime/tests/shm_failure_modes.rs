@@ -350,3 +350,36 @@ async fn daemon_restart_discards_old_rings_and_accepts_fresh_client() {
     drop(stale);
     drop(host);
 }
+
+/// Every connection that the default limits admit serves a request while the others are open, one more is refused, and
+/// a closed one makes room.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sixteen_connections_serve_side_by_side_and_one_more_is_refused() {
+    let _serial = serial_failure_test().await;
+    let data_root = tempfile::tempdir().expect("data root");
+    let host = support::echo_host::InProcessHost::start(data_root.path());
+    let mut clients = Vec::new();
+    for index in 0..16 {
+        let client = Client::connect(&host.publication)
+            .await
+            .unwrap_or_else(|error| panic!("connection {index}: {error}"));
+        let route = echo_route(&client, &format!("side-by-side-{index}")).await;
+        clients.push((client, route));
+    }
+    assert!(
+        Client::connect(&host.publication).await.is_err(),
+        "a seventeenth connection is refused"
+    );
+    for (index, (client, route)) in clients.iter().enumerate() {
+        let body = support::mode_body(serde_json::json!({"mode": "echo", "index": index}));
+        let response = client
+            .request(*route, body.clone(), RequestOptions::default())
+            .await
+            .unwrap_or_else(|error| panic!("request {index}: {error}"));
+        assert_eq!(response.body, body, "connection {index}");
+    }
+    let (closed, _) = clients.pop().expect("sixteen clients");
+    closed.close().await.unwrap();
+    let next = connect_after_reclamation(&host.publication).await;
+    next.close().await.unwrap();
+}

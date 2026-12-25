@@ -98,11 +98,10 @@ class GatewaySession {
     }
 
     /**
-     * Sends Bind with `request` and returns the handle. The plugins' two sessions hold four of the payload daemon's
-     * five connections, and the daemon counts a connection that closed a few milliseconds ago. The gateway's own
-     * connect retry carries a Bind right behind a close inside its window and answers `daemon_busy` past it. The
-     * contract names two refusals as retryable, `daemon_unreachable` and `daemon_busy`: only those are sent again,
-     * each time with a request id of its own, which covers a host slower than that window.
+     * Sends Bind with `request` and returns the handle. The daemon can still count a connection that has just closed.
+     * The gateway's own connect retry carries a Bind right behind a close inside its window and answers `daemon_busy`
+     * past it. The contract names two refusals as retryable, `daemon_unreachable` and `daemon_busy`: only those are
+     * sent again, each time with a request id of its own, which covers a host slower than that window.
      */
     async bind(request: Json): Promise<string> {
         let refusal: unknown;

@@ -1,9 +1,9 @@
 //! What a peer that held its rings past the daemon's release grace costs the daemon once it has let go.
 //!
-//! The daemon has five connections to give. It moves the charge of a connection whose peer still holds its rings two
-//! seconds behind the connection's end to a quarantined bucket that counts against the five. Each test makes such
-//! peers against the fixture daemon, ends them, and counts how many of four gateways then bind beside the test's own
-//! connection.
+//! The daemon has a fixed number of connections to give. It moves the charge of a connection whose peer still holds its
+//! rings two seconds behind the connection's end to a quarantined bucket that counts against them. Each test makes such
+//! peers against the fixture daemon, ends them, and counts how many gateways then bind beside the test's own
+//! connection: as many as the daemon has connections left, so that one connection lost is one gateway refused.
 
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
@@ -53,11 +53,16 @@ async fn await_release(client: &Client, bound: Duration, end: &str) {
     }
 }
 
-/// How many of four gateways held open together bind: the connections the daemon has to give beside the test's own.
-async fn bind_four(fixture: &FixtureProcess, client: &Client) -> usize {
+/// How many gateways fill the daemon's connections beside the test's own.
+fn gateways_at_the_bound() -> usize {
+    host_runtime::HostLimits::default().max_connections - 1
+}
+
+/// How many of those gateways, held open together, bind.
+async fn bind_all(fixture: &FixtureProcess, client: &Client) -> usize {
     let mut gateways = Vec::new();
     let mut bound = 0;
-    for _ in 0..4 {
+    for _ in 0..gateways_at_the_bound() {
         let mut process = GatewayProcess::start(fixture.root(), &[]);
         let answer = process.exchange(&bind("b", WORKSPACE));
         bound += usize::from(answer["handle"].is_string() && answer["refusal"].is_null());
@@ -66,18 +71,19 @@ async fn bind_four(fixture: &FixtureProcess, client: &Client) -> usize {
     for process in gateways {
         assert_eq!(process.finish().0, 0);
     }
-    await_release(client, RELEASE, "four clean ends").await;
+    await_release(client, RELEASE, "the gateways' clean ends").await;
     bound
 }
 
-/// Fails unless all four gateways bind behind `peers`, with what `host.status` then reads.
-async fn assert_four_bind(fixture: &FixtureProcess, client: &Client, peers: &str) {
-    let left = bind_four(fixture, client).await;
+/// Fails unless every one of those gateways binds behind `peers`, with what `host.status` then reads.
+async fn assert_all_bind(fixture: &FixtureProcess, client: &Client, peers: &str) {
+    let all = gateways_at_the_bound();
+    let left = bind_all(fixture, client).await;
     let status = client.host_status().await.expect("host.status");
     assert_eq!(
         left,
-        4,
-        "behind {peers}, the daemon binds {left} of four gateways; its status holds {} as quarantined and reads {}",
+        all,
+        "behind {peers}, the daemon binds {left} of {all} gateways; its status holds {} as quarantined and reads {}",
         status.shared_memory["accounting"]["quarantined"]["client_instances"],
         status.shared_memory["state"]
     );
@@ -95,51 +101,60 @@ async fn ready_daemon() -> (FixtureProcess, Client) {
     (fixture, client)
 }
 
-/// A gateway that stands still inside its connect and then ends costs the daemon none of its connections. Four
-/// gateways, as many as the daemon has places for, are held between the daemon's grant of their rings and their
-/// activation until the daemon has quarantined all four. They end by a kill, or, where `resumed`, they go on, read
-/// their Bind's answer, and end at the end of their input. A wrong daemon this rejects: one that keeps a quarantined
-/// connection's charge once its peer has ended, so that every Bind behind the four answers `daemon_busy`.
+/// Gateways that stand still inside their connect and then end cost the daemon none of its connections. As many as it
+/// has places beside the test's own connection are held between the grant of their rings and their activation until it
+/// has quarantined all of them, and one more Bind is then refused as busy: the daemon is full when they end. They end by
+/// a kill, or, where `resumed`, they go on, read their Bind's answer, and end at the end of their input. A wrong daemon
+/// this rejects: one that keeps a quarantined connection's charge once its peer has ended, so that fewer gateways bind
+/// behind them than before.
 async fn stalled_gateways_cost_no_connection(resumed: bool) {
     let (fixture, client) = ready_daemon().await;
-    assert_four_bind(&fixture, &client, "no peer").await;
+    assert_all_bind(&fixture, &client, "no peer").await;
 
     let gate = fixture.root().join("activation-gate");
     let owner_only = rustix::fs::Mode::from_raw_mode(0o600);
     rustix::fs::mkfifoat(rustix::fs::CWD, &gate, owner_only).expect("mkfifo");
+    let all = gateways_at_the_bound();
     let mut stalled = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..all {
         let mut command = gateway_command(fixture.root(), &[]);
         command.env("EIDNARA_ACTIVATION_GATE", &gate);
         let mut process = GatewayProcess::spawn(command);
         process.send(bind("b", WORKSPACE).to_string().as_bytes());
         stalled.push(process);
     }
-    // The handshake's two seconds, the two of the release grace, and the start of the four.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while quarantined(&client).await < 4 {
+    // The start of them all, the handshake's two seconds, and the two of the release grace.
+    let deadline = Instant::now() + Duration::from_secs(40);
+    while quarantined(&client).await < all as u64 {
         assert!(
             Instant::now() < deadline,
-            "the daemon quarantines {} of four gateways held ahead of their activation",
+            "the daemon quarantines {} of {all} gateways held ahead of their activation",
             quarantined(&client).await
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    let mut further = GatewayProcess::start(fixture.root(), &[]);
+    let refused = further.exchange(&bind("b", WORKSPACE));
+    assert_eq!(
+        refused["refusal"], "daemon_busy",
+        "a daemon with {all} quarantined connections beside the test's own has no place: {refused}"
+    );
+    assert_eq!(further.finish().0, 0);
 
     let ended = if resumed {
-        // Each of the four waits in its open of the gate, which a writer's open ends.
+        // Each of them waits in its open of the gate, which a writer's open ends.
         drop(std::fs::File::options().write(true).open(&gate));
         for process in stalled {
             let _ = process.answer();
             assert_eq!(process.finish().0, 0);
         }
-        "four gateways that stalled in their connect, went on and ended"
+        "the gateways that stalled in their connect, went on and ended"
     } else {
         drop(stalled);
-        "four gateways that stalled in their connect and were killed"
+        "the gateways that stalled in their connect and were killed"
     };
     await_release(&client, RELEASE, ended).await;
-    assert_four_bind(&fixture, &client, ended).await;
+    assert_all_bind(&fixture, &client, ended).await;
     client.close().await.expect("the client closes");
     fixture.shutdown();
 }
@@ -168,7 +183,7 @@ async fn stopped_reader() {
 async fn a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_ended() {
     let (fixture, client) = ready_daemon().await;
     fill_workspaces(&client).await;
-    assert_four_bind(&fixture, &client, "no peer").await;
+    assert_all_bind(&fixture, &client, "no peer").await;
 
     let reader = StoppedPeer::start("stopped_reader", &fixture.connection_file()).await;
     // The host retires a reader behind which nobody waits at its frame deadline of 30 s.
@@ -182,7 +197,7 @@ async fn a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_en
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     drop(reader);
-    assert_four_bind(
+    assert_all_bind(
         &fixture,
         &client,
         "a stopped reader that the host retired and that was then killed",

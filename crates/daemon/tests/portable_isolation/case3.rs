@@ -151,7 +151,7 @@ async fn case3_two_organizations() {
 }
 
 /// Case 3b, case 3 written at once: two organizations under one data root, two writers each, send a note together,
-/// 25 times over. The four seeds and the test's client hold the daemon's five connections. Every write is stored,
+/// 25 times over. The four seeds and the test's client hold five of the daemon's connections. Every write is stored,
 /// and each organization reads its own fifty notes and none of the other's.
 async fn write_at_once(table: &mut Table) {
     let site = Site::start().await;

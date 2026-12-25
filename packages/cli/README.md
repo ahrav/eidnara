@@ -233,7 +233,7 @@ A script that needs the daemon's own report looks in `checks` for
 `readiness.transport` with status `warn` and reason `host_status_unobserved`.
 
 A daemon that works can miss the question too, when it is busy or when its
-clients hold all five of its connections. Run the command again, and check
+clients hold all sixteen of its connections. Run the command again, and check
 whether your sessions still get answers from Eidnara. If they do, close one
 harness and try once more.
 

@@ -84,19 +84,19 @@ pub fn per_connection_limits() -> ShmHostLimits {
     }
 }
 
-/// Maximum committed transport bytes admitted at once, including every pool's mapped bytes
-/// and private ledgers. Pools never return touched pages to the kernel, so the maximum bounds
-/// resident bytes as well as the mapping commitment.
-pub const MAX_RING_RESIDENT_BYTES: u64 = 1 << 30;
+/// The most transport bytes that can become resident, not the bytes that are: every admitted
+/// connection's whole layout and private ledgers. A touched page is never returned to the kernel, so
+/// what one holds depends on how many blocks of a class were in use at once and on their bodies.
+pub const MAX_RING_COMMITTED_BYTES: u64 = 3 << 30;
 
 /// Connections whose complete checked transport charge fits under
-/// [`MAX_RING_RESIDENT_BYTES`]; never below one.
+/// [`MAX_RING_COMMITTED_BYTES`]; never below one.
 pub fn affordable_connections() -> u64 {
     let committed = ring_profile()
         .charges()
         .committed_bytes()
         .unwrap_or(u64::MAX);
-    MAX_RING_RESIDENT_BYTES
+    MAX_RING_COMMITTED_BYTES
         .checked_div(committed)
         .unwrap_or(1)
         .max(1)
@@ -106,7 +106,7 @@ pub fn affordable_connections() -> u64 {
 pub enum ProcessLimitsError {
     /// Requested connections exceed the aggregate arena limit. Callers must
     /// admit no more than `affordable` connections.
-    ExceedsResidentBytes {
+    ExceedsCommittedBytes {
         requested: u64,
         affordable: u64,
     },
@@ -116,13 +116,13 @@ pub enum ProcessLimitsError {
 impl fmt::Display for ProcessLimitsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ExceedsResidentBytes {
+            Self::ExceedsCommittedBytes {
                 requested,
                 affordable,
             } => write!(
                 formatter,
                 "{requested} shared-memory connections exceed the {affordable} affordable under \
-                 {MAX_RING_RESIDENT_BYTES} resident arena bytes"
+                 {MAX_RING_COMMITTED_BYTES} committed ring bytes"
             ),
             Self::ChargeOverflow => formatter.write_str("shared-memory resource limits overflow"),
         }
@@ -140,7 +140,7 @@ pub fn process_limits(connections: usize) -> Result<ShmHostLimits, ProcessLimits
         .map_err(|_| ProcessLimitsError::ChargeOverflow)?
         .max(1);
     if requested > affordable {
-        return Err(ProcessLimitsError::ExceedsResidentBytes {
+        return Err(ProcessLimitsError::ExceedsCommittedBytes {
             requested,
             affordable,
         });
@@ -2059,22 +2059,22 @@ mod tests {
     }
 
     #[test]
-    fn production_profile_affords_five_connections_under_the_byte_ceiling() {
+    fn production_profile_affords_sixteen_connections_under_the_byte_ceiling() {
         let one = per_connection_limits();
         assert_eq!(one.mapping_bytes, 2 * 95_825_920);
         assert_eq!(one.ledger_bytes, 2 * 187 * 44);
-        assert_eq!(MAX_RING_RESIDENT_BYTES, 1 << 30);
-        assert_eq!(affordable_connections(), 5);
-        assert_eq!(crate::config::HostLimits::default().max_connections, 5);
+        assert_eq!(MAX_RING_COMMITTED_BYTES, 3 << 30);
+        assert_eq!(affordable_connections(), 16);
+        assert_eq!(crate::config::HostLimits::default().max_connections, 16);
     }
 
     #[test]
-    fn process_limits_reject_counts_above_the_resident_byte_ceiling() {
+    fn process_limits_reject_counts_above_the_committed_byte_ceiling() {
         let affordable = affordable_connections();
         let one = per_connection_limits();
         assert_eq!(
             affordable,
-            MAX_RING_RESIDENT_BYTES / (one.mapping_bytes + one.ledger_bytes),
+            MAX_RING_COMMITTED_BYTES / (one.mapping_bytes + one.ledger_bytes),
             "affordable count is the byte ceiling divided by one connection's complete charge"
         );
         assert!(affordable >= 1);
@@ -2084,7 +2084,7 @@ mod tests {
         assert_eq!(exact.wake_handles, one.wake_handles * affordable);
         assert_eq!(
             process_limits(usize::try_from(affordable + 1).unwrap()),
-            Err(ProcessLimitsError::ExceedsResidentBytes {
+            Err(ProcessLimitsError::ExceedsCommittedBytes {
                 requested: affordable + 1,
                 affordable,
             }),

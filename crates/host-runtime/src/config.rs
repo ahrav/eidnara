@@ -149,7 +149,7 @@ impl HostLimits {
                 maximum: u16::MAX as usize,
             });
         }
-        // Ring admission refuses more connections than the resident arena ceiling affords, so the connection gate and ring admission share one bound.
+        // Ring admission refuses more connections than the ceiling on committed ring bytes affords, so the connection gate and ring admission share one bound.
         let affordable =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
         if self.max_connections > affordable {

@@ -5,7 +5,7 @@
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
 //!
-//! A case holds at most four gateways bound at once, so that a real build runs it: the daemon serves five
+//! A case holds at most four gateways bound at once, far inside what a real build runs: the daemon serves sixteen
 //! connections, each bound gateway holds one and each seeded statement opens one for its commit. A case that needs
 //! more gateways closes one before it binds the next, and the loader refuses one that does not. A real build takes
 //! each seeded statement as arguments of one command, cut at 131,071 bytes each, so a statement must also fit the
