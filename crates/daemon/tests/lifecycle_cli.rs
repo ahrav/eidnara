@@ -38,7 +38,7 @@ const BUDGET: Duration = Duration::from_secs(30);
 const RELEASE_CONTRACT_SHA256: &str =
     "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0";
+    "c2a363d9aee7bde3b0e1332dac85cf389c9f37069ea2a46b0c1c75920429d12a";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -1065,6 +1065,25 @@ fn locked_closure_digest(harness: &str) -> String {
         .to_owned()
 }
 
+/// The lock's entries for the Pi releases it qualifies: that of the release installed at `install`, and another one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn locked_pi_and_another(install: &Path) -> (Value, Value) {
+    let package = install.join("node_modules/@earendil-works/pi-coding-agent/package.json");
+    let package: Value = serde_json::from_slice(&std::fs::read(package).expect("installed Pi"))
+        .expect("the installed package.json");
+    let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+        .expect("production inputs lock");
+    let first = &lock["harnesses"]["pi"];
+    let (installed, others): (Vec<&Value>, Vec<&Value>) = std::iter::once(first)
+        .chain(first["also_qualified"].as_array().into_iter().flatten())
+        .partition(|entry| entry["version"] == package["version"]);
+    let installed = installed
+        .first()
+        .unwrap_or_else(|| panic!("the lock qualifies no Pi {}", package["version"]));
+    let other = others.first().expect("the lock qualifies a second Pi");
+    ((*installed).clone(), (*other).clone())
+}
+
 /// A running daemon whose selection lacks a harness answers a start that supplies a candidate for it with
 /// `already_running`, and keeps its daemon and its selection: the join withholds the candidate before any copy. Each
 /// candidate names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run
@@ -1145,7 +1164,9 @@ fn a_join_withholds_a_harness_the_running_selection_lacks() {
 
 /// Pi and OpenCode share one daemon in either start order. The first harness's start selects its closure; the other
 /// harness's start joins with `already_running`, copies nothing, and leaves the selection as it stands, and a
-/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure.
+/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure, and
+/// a session of the other qualified Pi release joins that daemon in the same way. The daemon's log names the release
+/// that it runs.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
@@ -1160,7 +1181,13 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     let pi_install = root_of("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let pi_runtime = root_of("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let opencode_runtime = root_of("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
-    let pi_digest = locked_closure_digest("pi");
+    let (pi, other_pi) = locked_pi_and_another(&pi_install);
+    let digest_of = |entry: &Value| {
+        let digest = entry["closure"]["sha256"].as_str();
+        digest.expect("locked closure digest").to_owned()
+    };
+    let pi_digest = digest_of(&pi);
+    let other_pi_digest = digest_of(&other_pi);
     let opencode_digest = locked_closure_digest("opencode");
     let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
     let with_pi = serde_json::json!({
@@ -1171,6 +1198,12 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
         },
         "credentials": credentials
     });
+    // Its sources hold the installed release, so a copy of it fails.
+    let with_other_pi = {
+        let mut envelope = with_pi.clone();
+        envelope["pi"]["manifest_sha256"] = serde_json::json!(other_pi_digest);
+        envelope
+    };
     let with_opencode = serde_json::json!({
         "schema": 2,
         "opencode": {
@@ -1235,8 +1268,8 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
         );
         assert!(committed.get(second_name).is_none(), "{committed}");
         let before = std::fs::read(selection_path(&data)).expect("active selection");
-        let join = |data: &Path| {
-            let joined = run_with_envelope(data, &["start"], Some(second));
+        let join = |data: &Path, offer: &Value| {
+            let joined = run_with_envelope(data, &["start"], Some(offer));
             assert_eq!(
                 joined.code, 0,
                 "join failed: {} {}",
@@ -1254,16 +1287,17 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
                 "a join keeps the running selection"
             );
         };
-        join(&data);
+        join(&data, second);
         assert!(
             !tree(&data, second_digest),
             "the join copies no closure for {second_name}"
         );
         if second_name == "pi" {
             // A copy of the withheld digest that the store already holds stays through the join's prune.
-            let manifest_path = format!(
-                "{}/../../release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json",
-                env!("CARGO_MANIFEST_DIR")
+            let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(
+                pi["closure"]["manifest_path"]
+                    .as_str()
+                    .expect("locked Pi manifest"),
             );
             let manifest: ClosureManifest = serde_json::from_str(
                 &std::fs::read_to_string(manifest_path).expect("Pi closure manifest"),
@@ -1282,11 +1316,24 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
                     &BTreeSet::new(),
                 )
                 .expect("retain a copy of the Pi closure");
-            join(&data);
+            join(&data, second);
             assert!(
                 tree(&data, second_digest),
                 "the join keeps a retained copy of the withheld digest"
             );
+        } else {
+            join(&data, &with_other_pi);
+            assert!(
+                !tree(&data, &other_pi_digest),
+                "the join copies nothing of the other Pi release"
+            );
+            let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log"))
+                .expect("daemon log");
+            let version = pi["version"].as_str().expect("Pi release");
+            let runs = format!(
+                "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
+            );
+            assert_eq!(log.matches(&runs).count(), 1, "{log}");
         }
         let stopped = run(&data, &["stop"]);
         assert_eq!(stopped.code, 0);

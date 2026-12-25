@@ -187,8 +187,8 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
-`npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
+`npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0; a Pi session from another
 install reaches the daemon without that copy, and the plugin log names the reason.
 
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
@@ -218,6 +218,8 @@ starts one, holds none. A later session of a harness the daemon does not hold, w
 profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
 stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
 with `harness_unavailable` and runs with the product off until the daemon is stopped.
+Behind an upgrade of Pi the daemon goes on with the release that it started with, also through
+`eidnara daemon restart`, until it is stopped and a Pi session starts it.
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
