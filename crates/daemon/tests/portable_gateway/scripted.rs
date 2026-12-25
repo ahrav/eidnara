@@ -1026,7 +1026,7 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
         edited_rows(past_top, "ranked", 5),
         edited_rows(past_top, "ranked_at_most", 5),
         edited_rows(|rows| rows.reverse(), "ranked", 2),
-        edited_rows(|rows| rows.push(rows[1].clone()), "ranked", 3),
+        edited_rows(|rows| rows.push(memory(58, "m-59", "alpha")), "ranked", 3),
         edited_rows(|rows| rows[1]["labeled"] = json!(false), "ranked", 2),
         edited_rows(
             |rows| rows[1]["labeled"] = json!(false),
@@ -1094,6 +1094,8 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
 /// that rows follow with no position to read on from, the best rows of both passes answer: a row only the first pass
 /// holds, one of both, once, and one only the second holds. A page that reaches the bound and says rows follow with no position to
 /// read on from ends a scan with an exact count alone: this one starts again and holds the row the upper bound left out.
+/// A page that answers 4 for its count and holds one row, less than its limit, is counted by that row, so behind a page
+/// that counts 9 the next row ends the scan with `scan_bound` and it does not start again.
 #[tokio::test]
 async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them_for_a_failure() {
     let both = |seq, id| memory(seq, id, "alpha beta");
@@ -1208,6 +1210,16 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
             vec!["m-80", "m-68"],
             interrupted(),
             vec![behind(91), p70],
+        ),
+        (
+            vec![
+                counted(vec![memory(80, "m-80", "alpha")], 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 9),
+                read(0, page(vec![memory(59, "m-59", "alpha")], false)),
+            ],
+            vec!["m-69", "m-80"],
+            partial("scan_bound"),
+            vec![p60],
         ),
     ];
     for (at, (mut script, ids, report, later)) in cases.into_iter().enumerate() {
@@ -4547,6 +4559,7 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     }
     let standing = [
         "deadline_expired",
+        "host.encode_failed",
         "host.server_busy",
         "writer_queue_full",
         "pending_capacity",
