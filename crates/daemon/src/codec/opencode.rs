@@ -73,19 +73,22 @@ enum Decode {
 
 /// Derives the CK window the OpenCode plugin encodes from the native window `messages`.
 ///
-/// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`,
-/// leaves the window, and every kept message keeps its unfiltered window position, which names
-/// its synthetic tool calls as the plugin's encoder names them. The derived messages carry no
-/// ordinal and no block identity, as the plugin sends them, and no sidecar is built. A creation
-/// time the request decode would refuse is refused with the same error, which the caller
-/// answers as `bad_request` like the request decode.
+/// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`, stays
+/// in the window when it is the first or second message: OpenCode's `filterCompacted` puts the
+/// newest compaction's message and summary first. From the third on it is an older compaction's
+/// inside the tail OpenCode kept, and it leaves the window. Every kept message
+/// keeps its unfiltered window position, which names its synthetic tool calls as the plugin's
+/// encoder names them. The derived messages carry no ordinal and no block identity, as the
+/// plugin's parity encoder writes them, and no sidecar is built. A creation time the request decode would refuse
+/// is refused with the same error, which the caller answers as `bad_request` like the request
+/// decode.
 pub(crate) fn derive_opencode_window(
     messages: &[Arc<Value>],
 ) -> Result<Vec<IngressMessage>, serde_json::Error> {
     let rows = messages
         .iter()
         .enumerate()
-        .filter(|(_, message)| !is_compaction_summary(message))
+        .filter(|(index, message)| *index < 2 || !is_compaction_summary(message))
         .map(|(index, message)| (window_position(index), message));
     let decoded = decode_rows(rows, Decode::Window, |time| {
         <i64 as serde::Deserialize>::deserialize(time).map(Some)
@@ -107,8 +110,9 @@ fn is_compaction_summary(message: &Value) -> bool {
         })
 }
 
-/// Whether `message` stays out of the daemon's own messages whatever Eidnara folds: a compaction
-/// summary, or a message whose parts are all synthetic.
+/// Whether `message` can stay out of the daemon's own messages whatever Eidnara folds: a compaction
+/// summary, which leaves the window from its third message on, or a message whose parts are all
+/// synthetic.
 fn is_left_out(message: &Value) -> bool {
     is_compaction_summary(message)
         || message
@@ -233,7 +237,7 @@ fn created_at<E>(
 
 /// Decodes `(window position, message)` rows. With a sidecar, every message is remembered in it
 /// with its block metas and decoded blocks, and a message's ordinal is its position; the CK
-/// window alone carries no ordinal, as the plugin sends it.
+/// window alone carries no ordinal, as the plugin's parity encoder writes it.
 fn decode_rows<'a, E>(
     rows: impl Iterator<Item = (u64, &'a Arc<Value>)>,
     decode: Decode,
@@ -256,9 +260,12 @@ fn decode_rows<'a, E>(
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
-        let role = string_field(info, "role")
+        let summary = info.get("summary") == Some(&Value::Bool(true));
+        let named = string_field(info, "role")
             .or_else(|| string_field(raw_message, "role"))
             .unwrap_or_else(|| "user".to_string());
+        // A host's own summary is no word of the user's, whatever role its row names.
+        let role = if summary { "assistant".into() } else { named };
         let parts = raw_message
             .get("parts")
             .and_then(Value::as_array)
@@ -361,7 +368,7 @@ fn decode_rows<'a, E>(
                     harness_id: Some(mid.clone()),
                     ordinal: recorded_ordinal,
                     synthetic: is_synthetic_message(parts),
-                    summary: info.get("summary") == Some(&Value::Bool(true)),
+                    summary,
                     errored: info.get("error").is_some_and(|error| !error.is_null()),
                     finish: string_field(info, "finish"),
                     created_at_ms: created_at(info, &mut read_time)?,
@@ -1749,9 +1756,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Compaction summary rows leave the window, the last compaction part is the boundary the
-    /// sidecar decode extracts, and summary and finish rows that are not compaction summaries
-    /// stay with their flags.
+    /// A compaction summary row stays in the window at the first or second position and leaves it
+    /// at a later one, the last compaction part is the boundary the sidecar decode extracts, and
+    /// summary and finish rows that are not compaction summaries stay with their flags.
     #[test]
     fn the_compaction_pin_holds_for_one_and_several_compactions() {
         let fixture: Value = serde_json::from_str(PARITY_FIXTURE).unwrap();
@@ -1785,7 +1792,28 @@ pub(crate) mod tests {
         assert!(one[2].ck.content().is_empty());
 
         let several = case("multiple_compactions");
-        assert_eq!(mids(&several), ["msg_m1", "msg_m3", "msg_m4", "msg_m6"]);
+        assert_eq!(
+            mids(&several),
+            ["msg_m1", "msg_m2", "msg_m3", "msg_m4", "msg_m6"]
+        );
+        let headed = derive_opencode_window(&window("multiple_compactions")[1..]).unwrap();
+        assert_eq!(mids(&headed), ["msg_m2", "msg_m3", "msg_m4", "msg_m6"]);
+        let roles = [json!(null), json!(7), json!("user"), json!("assistant")];
+        let finishes = [json!("stop"), json!("length"), json!(null)];
+        for (role, finish) in roles
+            .iter()
+            .flat_map(|role| finishes.iter().map(move |f| (role, f)))
+        {
+            let summary = json!({ "id": "s", "role": role, "summary": true, "finish": finish });
+            let rows = [
+                json!({ "info": summary, "parts": [{ "type": "text", "text": "words" }] }),
+                json!({ "info": { "id": "u" }, "parts": [{ "type": "text", "text": "words" }] }),
+            ];
+            let rows = rows.map(Arc::new);
+            let derived = derive_opencode_window(&rows).unwrap();
+            let roles: Vec<_> = derived.iter().map(|m| m.ck.role.as_str()).collect();
+            assert_eq!(roles, ["assistant", "user"], "{role} {finish}");
+        }
         let boundary = decode_opencode_shared(&window("multiple_compactions"))
             .boundary
             .unwrap();

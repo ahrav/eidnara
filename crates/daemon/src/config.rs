@@ -16,14 +16,16 @@
 //! The summarizer chain, the admission verdict, and [`DaemonConfig::eidnara_folds`] match the
 //! TypeScript plugin loader for every input the shared parity fixture
 //! (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`) covers. Each
-//! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. The four chain keys
+//! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. A route takes neither for
+//! missing where it could not be looked up ([`read_tier`]). The four chain keys
 //! take literal model ids: a blank value, or one holding a `{env:` or `{file:` reference, is
 //! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
 //! that reads `memory.enabled` as off keeps memory off in either case; a value that is no boolean
-//! is off. A tier that gives no object, with no admitted one to stand in for it, turns memory off
-//! too.
+//! is off. A tier that gives no object, with no admitted one of the same file to stand in for it, turns
+//! memory off too. A route's load takes the file of a held document that turned memory off for removed only
+//! where two lookups at least [`REMOVAL_WAIT`] apart found none.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
 //! project's file is refused ([`FinalLink`]).
@@ -32,7 +34,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -232,6 +234,8 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
+    /// A route's load alone sets this: it found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted. The route's open then loads once more.
+    pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
     pub memory_auto_inject: bool,
@@ -315,6 +319,7 @@ impl Default for DaemonConfig {
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
             memory_enabled: true,
+            opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
@@ -468,11 +473,19 @@ pub struct TierConfig {
     /// [`read_source`] orders it by. A cache hit needs `settled`
     /// and the stamp that [`SourceIdentity`] takes of `path` equal to it, so a rewrite that restores the mtime reloads.
     stamp: Option<FileStamp>,
-    /// True when the read file kept that stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`].
+    /// True when the read file kept that stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`], and `missed` is not set.
     settled: bool,
     value: Option<Value>,
     /// Records an unreadable file or malformed JSONC. A missing file records nothing.
     warning: Option<String>,
+    /// On a held document, when the lookup by which a route's load first found its file gone began and ended; see [`Admitted::misses_file`]. On the tier a load answers with, any value only keeps that tier from replacing an admission: it is a held document that stands in for its file, or a file found ahead of a miss. Whatever sets this clears `settled`, so the next load reads the file again.
+    missed: Option<(Instant, Instant)>,
+}
+
+impl TierConfig {
+    fn is_absent(&self) -> bool {
+        self.value.is_none() && self.warning.is_none()
+    }
 }
 
 /// One tier as a load read it, with the file's identity from before the read.
@@ -489,7 +502,7 @@ pub struct ConfigCache {
     /// The last admitted document of the user tier and of each project, each with what orders it against a later merge ([`Admitted`]). Every load offers its user document, also one the memo serves. A load whose valid project document is held out leaves no memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<Admitted>,
     admitted_projects: std::collections::VecDeque<(PathBuf, Admitted)>,
-    /// The highest [`Admitted::at`] among evicted documents. A load of no higher number, of a root without an entry, may have read ahead of an evicted document of its root, so it admits nothing.
+    /// The highest [`Admitted::at`] among evicted documents. A load of no higher number, of a root that holds no document, may have read ahead of an evicted document of its root, so it admits nothing. The number is one for all roots, so it also keeps such a load of another root from admitting a first writing, which the root's next load admits.
     evicted: u64,
     merged: Option<MergedConfig>,
 }
@@ -502,15 +515,66 @@ struct Admitted {
     /// The highest load number begun at the admission. A load of a higher number began behind it and so read behind it.
     at: u64,
     tier: Arc<TierConfig>,
+    /// The admission, or behind it the end of a route's last lookup that found the file of a document that turns memory off. A lookup that began by then may have looked ahead of that sighting.
+    seen: Instant,
 }
 
 impl Admitted {
-    /// Whether `tier`, as `load` read it, replaces this one. It does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, no directory above the file was renamed, and no link was turned to a file changed earlier; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
+    /// Whether `tier`, as `load` read it, replaces this one. A document that stands in for its own missing file does not, nor one found ahead of a miss of it. Another does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, no directory above the file was renamed, and no link was turned to a file changed earlier; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
     fn gives_way_to(&self, load: u64, tier: &TierConfig) -> bool {
         let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
-        load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load)
+        tier.missed.is_none()
+            && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
+    }
+
+    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
+    fn misses_file(&mut self, read: &mut Arc<TierConfig>, looked: (Instant, Instant)) -> bool {
+        let (began, ended) = looked;
+        if self.tier.value.as_ref().and_then(memory_enabled_at) != Some(false) {
+            return false;
+        }
+        let path = &self.tier.path;
+        let absent = read.is_absent();
+        // Discovery takes the `.json` only where it finds no `.jsonc`.
+        let fell_through = read.path != *path && read.path == path.with_extension("json");
+        if !absent && !fell_through {
+            if let Some((miss_began, _)) = self.tier.missed {
+                if ended < miss_began {
+                    // It found the file ahead of the miss, so it leaves the miss and the document in place.
+                    let read = Arc::make_mut(read);
+                    (read.missed, read.settled) = (self.tier.missed, false);
+                    return false;
+                }
+                Arc::make_mut(&mut self.tier).missed = None;
+            }
+            self.seen = self.seen.max(ended);
+            return false;
+        }
+        let mut stands_in = Arc::clone(&self.tier);
+        let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
+        let young = (self.tier.missed)
+            .filter(|(miss_began, _)| ended.saturating_duration_since(*miss_began) <= upper_age);
+        if let Some((_, miss_ended)) = young {
+            // A miss is kept only where its lookup began behind `seen`, and `seen` moves only once the miss is forgotten. So a lookup that waited behind the miss began behind `seen` too.
+            if began.saturating_duration_since(miss_ended) >= REMOVAL_WAIT {
+                return true;
+            }
+        } else {
+            let held = Arc::make_mut(&mut stands_in);
+            held.missed = Some(looked);
+            // The next load reads the file again, also one that is back under its old stamp.
+            held.settled = false;
+            if began > self.seen {
+                self.tier = Arc::clone(&stands_in);
+            }
+        }
+        *read = stands_in;
+        true
     }
 }
+
+/// How long the file of a held document that turns memory off is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
+pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document moves no fence, since any file a load beside it read replaces it.
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
@@ -695,6 +759,7 @@ impl MergedConfig {
             execute_threshold_percentage: _,
             compaction_enabled: _,
             memory_enabled: _,
+            opt_out_missing: _,
             memory_auto_inject: _,
             memory_numbered_block: _,
             memory_auto_capture: _,
@@ -766,20 +831,37 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock.
+    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
         let (load, user, project) = cache.lock().expect("config mutex").begin_load();
-        let user = read(None, &user);
+        let began = Instant::now();
+        let mut user = read(None, &user);
+        let looked = (began, Instant::now());
         let mut admitting = cache.lock().expect("config mutex");
+        let mut missing = match (&mut admitting.admitted_user, &mut user) {
+            (Some(held), Some(user)) => held.misses_file(&mut user.1, looked),
+            _ => false,
+        };
         admitting.admit_user(load, user.as_ref());
         drop(admitting);
-        let project = read(Some(project_root), &project).expect("a project has a tier");
+        // A root that is reached by a link names the project the link leads to now, so no document of the one it led to before stands for that project's file.
+        let project_root = &*memory_store::canonical_root(project_root);
+        let began = Instant::now();
+        let mut project = read(Some(project_root), &project).expect("a project has a tier");
+        let looked = (began, Instant::now());
         let mut cache = cache.lock().expect("config mutex");
-        let (effective, warnings) = cache.merge_load(load, user, project, project_root);
+        let mut admitted = cache.admitted_projects.iter_mut();
+        if let Some((_, held)) = admitted.find(|(root, _)| root == project_root) {
+            missing |= held.misses_file(&mut project.1, looked);
+        }
+        let (mut effective, warnings) = cache.merge_load(load, user, project, project_root);
+        if missing {
+            Arc::make_mut(&mut effective).opt_out_missing = true;
+        }
         emit_warnings(warnings);
         effective
     }
@@ -914,12 +996,19 @@ impl ConfigCache {
         let admits =
             (self.admitted_user.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
         if tier.warning.is_none() && rejections.is_empty() && admits {
-            // The memo of a rejected user file answers with the document admitted before this one. Two edits in one clock tick can share a stamp, so the documents are compared.
-            if (self.admitted_user.as_ref()).is_none_or(|held| held.tier.value != tier.value) {
+            // The memo of a user file that is rejected or no object answers with the document admitted before this one, and its memory switch and clause go by that document's path. Two edits in one clock tick can share a stamp, so the documents are compared.
+            let same = |h: &Admitted| h.tier.path == tier.path && h.tier.value == tier.value;
+            if !self.admitted_user.as_ref().is_some_and(same) {
                 self.merged = None;
             }
             let at = self.loads;
-            self.admitted_user = Some(Admitted { load, at, tier });
+            let seen = Instant::now();
+            self.admitted_user = Some(Admitted {
+                load,
+                at,
+                tier,
+                seen,
+            });
         }
     }
 
@@ -980,12 +1069,23 @@ impl ConfigCache {
             .position(|(root, _)| root == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
+        // What each tier's admission holds: a document, or an absence.
+        let of = |held: &Admitted| Arc::clone(&held.tier);
+        let user_held = self.admitted_user.as_ref().map(of);
+        let project_held = retained.as_ref().map(of);
         let mut admits = true;
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
-            admits = (retained.as_ref())
-                .map_or(self.evicted < load, |held| held.gives_way_to(load, &tier));
-            let own = admits.then_some(Admitted { load, at, tier });
+            let seen = Instant::now();
+            let document = (retained.as_ref()).is_some_and(|held| held.tier.value.is_some());
+            admits = (document || self.evicted < load)
+                && (retained.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
+            let own = admits.then_some(Admitted {
+                load,
+                at,
+                tier,
+                seen,
+            });
             (project, own.or(retained))
         } else if let Some(retained) = retained {
             (retained.tier.value.clone(), Some(retained))
@@ -1007,9 +1107,10 @@ impl ConfigCache {
 
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
-        for (name, tier, rejections, document) in [
-            ("user", &self.user, &user_rejections, &user),
-            ("project", &self.project, &project_rejections, &project),
+        let mut clauses = Vec::new();
+        for (name, tier, rejections, held) in [
+            ("user", &self.user, &user_rejections, user_held),
+            ("project", &self.project, &project_rejections, project_held),
         ] {
             // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
             let enabled = tier.value.as_ref().and_then(memory_enabled_at);
@@ -1020,15 +1121,31 @@ impl ConfigCache {
                     ConfigKey::MemoryEnabled.pointer()
                 ));
             }
-            // A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier stands in for it; a load that found no file does not.
-            let read = tier.value.as_ref().is_some_and(Value::is_object);
-            if !rejections.is_empty() && !read && document.is_none() {
+            // A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier from that file stands in for it; one of the tier's other filename gives the settings alone, and a load that found no file nothing.
+            let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
+            let document = held.as_ref().filter(|held| held.value.is_some());
+            let stands_in = document.is_some_and(|held| held.path == tier.path);
+            if !rejections.is_empty() && !whole && !stands_in {
                 effective.memory_enabled = false;
                 effective.auto_promote = false;
                 warnings.push(format!(
                     "the {name} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 ));
             }
+            if rejections.is_empty() {
+                continue;
+            }
+            clauses.push(match (whole, &held) {
+                (false, _) if document.is_none() => {
+                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults")
+                }
+                (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
+                _ if !whole && !stands_in => {
+                    let file = tier.path.file_name().unwrap_or_default().display();
+                    format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
+                }
+                _ => format!("the last admitted document of the {name} tier stays in effect"),
+            });
         }
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
@@ -1046,7 +1163,8 @@ impl ConfigCache {
         if !rejections.is_empty() {
             let reason = rejections.join("; ");
             warnings.push(format!(
-                "configuration unresolved ({reason}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
+                "configuration unresolved ({reason}); {}; no session newly takes Eidnara's folding",
+                clauses.join("; ")
             ));
             effective.admission = ConfigAdmission::Unresolved { reason };
         }
@@ -1196,7 +1314,31 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
             std::env::var("HOME").ok().as_deref(),
         )?),
     };
-    Some(read_source(project_root, identity, held))
+    Some(read_discovered(project_root, identity, held))
+}
+
+/// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
+fn read_discovered(
+    project_root: Option<&Path>,
+    identity: SourceIdentity,
+    held: &Arc<TierConfig>,
+) -> TierRead {
+    let mut read = read_source(project_root, identity, held);
+    let named = read.0.path.extension() == Some("jsonc".as_ref());
+    let other = (read.0.path).with_extension(if named { "json" } else { "jsonc" });
+    if (!named || read.1.is_absent()) && fs::exists(&other).unwrap_or(true) {
+        let link = project_root.map_or(FinalLink::Followed, |_| FinalLink::Refused);
+        let other = read_source(project_root, SourceIdentity::looked_up(other, link).0, held);
+        if !other.1.is_absent() {
+            let off = read.1.value.as_ref().and_then(memory_enabled_at) == Some(false);
+            read = other;
+            if off && read.1.value.is_none() {
+                let off = serde_json::json!({ "memory": { "enabled": false } });
+                Arc::make_mut(&mut read.1).value = Some(off);
+            }
+        }
+    }
+    read
 }
 
 /// Serves `held` for status calls alone when it holds the settled file at `identity`. The file is a project's where `project_root` is given, and the user's for `None`.
@@ -4297,7 +4439,7 @@ mod tests {
             [
                 "/memory/enabled in the rejected user tier is not a literal true and still holds; memory is off".to_string(),
                 format!(
-                    "configuration unresolved ({reason}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
+                    "configuration unresolved ({reason}); the last admitted document of the user tier stays in effect; no session newly takes Eidnara's folding"
                 ),
             ]
         );
@@ -4733,7 +4875,7 @@ mod tests {
                     "config file .eidnara/{name} of the bound project {fault}; ignoring it"
                 );
                 let unresolved = format!(
-                    "configuration unresolved ({refusal}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
+                    "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
                 assert_eq!(warnings, [off.to_owned(), refusal, unresolved]);
@@ -5576,6 +5718,972 @@ mod memory_switch {
         assert!(config.eidnara_folds());
     }
 
+    const USER_HELD: &str = "the last admitted document of the user tier stays in effect";
+    const PROJECT_HELD: &str = "the last admitted document of the project tier stays in effect";
+    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults";
+    const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings outside memory stand at their defaults";
+    const USER_IN_PART: &str = "no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks";
+    const PROJECT_IN_PART: &str = "no admitted document of the project tier is held, so the file applies without its history_summarizer and compaction blocks";
+
+    /// Each row loads two files ahead, where it gives them, and then the user's and the project's file of its fault, and holds the clause of each failed tier and whether a route's load leaves memory on. A tier may hold a document, an absence or nothing ahead of its fault.
+    #[test]
+    fn the_unresolved_line_says_what_stands_for_each_failed_tier() {
+        const PLAIN: &str = "{}";
+        const EMPTY: &str = "";
+        const NO_OBJECT: &str = "[]";
+        const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
+        type Files = (Option<&'static str>, Option<&'static str>);
+        let rows: [(Option<Files>, Files, &str, bool); 15] = [
+            (None, (Some(EMPTY), None), USER_UNREAD, true),
+            (None, (None, Some(EMPTY)), PROJECT_UNREAD, true),
+            (None, (Some(NO_OBJECT), None), USER_UNREAD, true),
+            (None, (None, Some(NO_OBJECT)), PROJECT_UNREAD, true),
+            (None, (Some(REJECTED), None), USER_IN_PART, false),
+            (None, (None, Some(REJECTED)), PROJECT_IN_PART, false),
+            (Some((None, None)), (Some(EMPTY), None), USER_UNREAD, true),
+            (
+                Some((None, None)),
+                (None, Some(EMPTY)),
+                PROJECT_UNREAD,
+                true,
+            ),
+            (Some((None, None)), (Some(REJECTED), None), USER_HELD, false),
+            (
+                Some((None, None)),
+                (None, Some(REJECTED)),
+                PROJECT_HELD,
+                false,
+            ),
+            (
+                Some((Some(PLAIN), Some(PLAIN))),
+                (Some(EMPTY), Some(NO_OBJECT)),
+                &format!("{USER_HELD}; {PROJECT_HELD}"),
+                false,
+            ),
+            (
+                Some((Some(PLAIN), Some(PLAIN))),
+                (Some(REJECTED), Some(REJECTED)),
+                &format!("{USER_HELD}; {PROJECT_HELD}"),
+                false,
+            ),
+            (
+                Some((Some(PLAIN), None)),
+                (Some(EMPTY), Some(EMPTY)),
+                &format!("{USER_HELD}; {PROJECT_UNREAD}"),
+                true,
+            ),
+            // The project's tier fails with a document of its file held, or whole: neither undoes what the user's unread file turned off.
+            (
+                Some((None, Some(PLAIN))),
+                (Some(EMPTY), Some(EMPTY)),
+                &format!("{USER_UNREAD}; {PROJECT_HELD}"),
+                true,
+            ),
+            (
+                None,
+                (Some(EMPTY), Some(REJECTED)),
+                &format!("{USER_UNREAD}; {PROJECT_IN_PART}"),
+                true,
+            ),
+        ];
+        for (number, (ahead, fault, clauses, unread)) in rows.into_iter().enumerate() {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let mut cache = ConfigCache::default();
+            let routes = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let mut load = |(user, own): Files, mtime| {
+                write_tier(home.path().join("eidnara"), user, mtime);
+                write_tier(project.path().join(".eidnara"), own, mtime);
+                let of_route = ConfigCache::effective_for_project(&routes, &reader, project.path());
+                let (config, warnings) =
+                    cache.effective_for_env(home.path().to_str(), None, project.path());
+                (of_route.memory_enabled, config, warnings)
+            };
+            if let Some(ahead) = ahead {
+                assert!(load(ahead, 1_000).0, "row {number}");
+            }
+            let (served, config, warnings) = load(fault, 2_000);
+            let ConfigAdmission::Unresolved { reason } = &config.admission else {
+                panic!("row {number} is admitted");
+            };
+            assert_eq!(
+                warnings.last().unwrap(),
+                &format!(
+                    "configuration unresolved ({reason}); {clauses}; no session newly takes Eidnara's folding"
+                ),
+                "row {number}"
+            );
+            assert_eq!(served, !unread, "row {number}");
+            assert_eq!(config.memory_enabled, !unread, "row {number}");
+        }
+    }
+
+    /// One of the tier's two files is held, and the other cannot be read when it comes to stand beside it or in its place. The clause names what gives the settings, and the file whose missing version closes a portable binding's memory.
+    #[test]
+    fn the_unresolved_line_names_an_unread_file_beside_a_held_document_of_the_other_name() {
+        for (user_tier, held, unread) in [
+            (true, "eidnara.json", "eidnara.jsonc"),
+            (true, "eidnara.jsonc", "eidnara.json"),
+            (false, "eidnara.json", "eidnara.jsonc"),
+            (false, "eidnara.jsonc", "eidnara.json"),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let (name, dir) = if user_tier {
+                ("user", home.path().join("eidnara"))
+            } else {
+                ("project", project.path().join(".eidnara"))
+            };
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join(held), "{}").unwrap();
+            let mut cache = ConfigCache::default();
+            let mut load = || cache.effective_for_env(home.path().to_str(), None, project.path());
+            assert_eq!(load().1, [""; 0]);
+            // Discovery takes the `eidnara.json` only where no `eidnara.jsonc` stands.
+            if unread == "eidnara.json" {
+                std::fs::remove_file(dir.join(held)).unwrap();
+            }
+            std::fs::write(dir.join(unread), "{").unwrap();
+            let (_, warnings) = load();
+            let clauses = format!(
+                "; the last admitted document of the {name} tier stays in effect, and no whole version of {unread} is held, so a portable binding made under this configuration reaches no memory until it ends; no session newly takes Eidnara's folding"
+            );
+            let line = warnings.last().unwrap();
+            assert!(line.ends_with(&clauses), "{line}");
+        }
+    }
+
+    /// The daemon's reader, with the user's tier at `user`.
+    fn reader_of(
+        user: PathBuf,
+    ) -> impl Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync {
+        move |project_root, held| match project_root {
+            Some(_) => read_tier(project_root, held),
+            None => Some(read_discovered(
+                None,
+                discover_user_tier(user.clone()),
+                held,
+            )),
+        }
+    }
+
+    /// A miss `age` ago, by a lookup that took no time.
+    fn missed_ago(age: Duration) -> Option<(Instant, Instant)> {
+        let missed = Instant::now().checked_sub(age).unwrap();
+        Some((missed, missed))
+    }
+
+    /// The directory of a tier's files: the user's below `home`, or the project's own.
+    fn tier_dir(user_tier: bool, home: &Path, project: &Path) -> PathBuf {
+        if user_tier {
+            home.join("eidnara")
+        } else {
+            project.join(".eidnara")
+        }
+    }
+
+    /// What `cache` holds of the user's tier, or of the project it admitted longest ago.
+    fn held(cache: &mut ConfigCache, user_tier: bool) -> &mut Admitted {
+        if user_tier {
+            cache.admitted_user.as_mut().unwrap()
+        } else {
+            &mut cache.admitted_projects[0].1
+        }
+    }
+
+    /// A second miss inside the wait leaves the document standing, one from the wait to the upper age gives it up, and one behind that age is a first miss again. The wait runs from the end of the first lookup to the beginning of the second, and the upper age from the beginning of the first to the end of the second. The lookups' times are given, so nothing here waits. A loader that takes any second miss for a removal fails the second row.
+    #[test]
+    fn a_second_miss_inside_the_wait_leaves_the_document_standing() {
+        let tier = |value| {
+            Arc::new(TierConfig {
+                value,
+                ..TierConfig::default()
+            })
+        };
+        let start = Instant::now();
+        let instant = Duration::from_millis(1);
+        let mut held = Admitted {
+            load: 1,
+            at: 1,
+            tier: tier(Some(parse_tier(OFF).unwrap())),
+            seen: start - instant,
+        };
+        let mut stands = |looked| {
+            let mut read = tier(None);
+            assert!(held.misses_file(&mut read, looked));
+            (read.value.is_some(), held.tier.missed.unwrap())
+        };
+        let lookup = |began, took| (start + began, start + began + took);
+        let slow = Duration::from_secs(1);
+        let first = lookup(Duration::ZERO, slow);
+        assert_eq!(stands(first), (true, first));
+        assert!(stands(lookup(slow + REMOVAL_WAIT - instant, slow)).0);
+        assert!(!stands(lookup(slow + REMOVAL_WAIT, instant)).0);
+        let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
+        assert!(!stands(lookup(upper_age - slow, slow)).0);
+        let late = lookup(upper_age - slow, slow + instant);
+        assert_eq!(stands(late), (true, late), "a first miss again");
+        let slower = (late.1 + instant, late.0 + upper_age + instant);
+        assert_eq!(stands(slower), (true, slower), "it began inside the wait");
+    }
+
+    /// A load that answers from the held document has read no file, so its answer replaces no admission, however late the load began.
+    #[test]
+    fn a_document_that_stands_in_for_its_missing_file_replaces_no_admission() {
+        let tier = |missed| TierConfig {
+            missed,
+            ..TierConfig::default()
+        };
+        let held = Admitted {
+            load: 1,
+            at: 1,
+            tier: Arc::new(tier(None)),
+            seen: Instant::now(),
+        };
+        assert!(held.gives_way_to(2, &tier(None)));
+        assert!(!held.gives_way_to(2, &tier(missed_ago(Duration::ZERO))));
+    }
+
+    /// A load misses the user's file in one save's gap, and no load sees it back ahead of a second save's gap. The test sets the miss back by hand in place of waiting. The second gap's first load answers from the held document and admits nothing: the file breaks behind it, and the document still stands.
+    #[test]
+    fn an_old_miss_and_a_second_gap_leave_the_opt_out_held() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        write_tier(home.path().join("eidnara"), Some(OFF), 1_000);
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(home.path().join("eidnara/eidnara"));
+        let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+        assert!(!load().memory_enabled);
+        std::fs::remove_file(&file).unwrap();
+        assert!(!load().memory_enabled, "the first gap");
+        {
+            let mut cache = cache.lock().unwrap();
+            let held = &mut cache.admitted_user.as_mut().unwrap().tier;
+            let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
+            Arc::make_mut(held).missed = missed_ago(upper_age + Duration::from_millis(1));
+        }
+        assert!(!load().memory_enabled, "the second gap");
+        std::fs::write(&file, "{").unwrap();
+        assert!(!load().memory_enabled, "the document is held");
+    }
+
+    /// The miss is young enough when the second lookup begins, and too old when it ends. A loader that measures up to the lookup's beginning takes the two gaps, which lie further apart than the upper age, for one removal.
+    #[test]
+    fn a_second_lookup_that_ends_behind_the_upper_age_leaves_the_opt_out_held() {
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Arc::new(Mutex::new(ConfigCache::default()));
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let first = ConfigCache::effective_for_project(&cache, &reader, project.path());
+            assert!(!first.memory_enabled, "user tier: {user_tier}");
+            std::fs::remove_dir_all(&dir).unwrap();
+            let missing = Arc::clone(&cache);
+            let slow = move |root: Option<&Path>, tier: &Arc<TierConfig>| {
+                if root.is_none() == user_tier {
+                    // Set behind the lookup's beginning, so the miss is young enough there however late this runs.
+                    let mut cache = missing.lock().unwrap();
+                    let age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT - Duration::from_millis(150);
+                    Arc::make_mut(&mut held(&mut cache, user_tier).tier).missed = missed_ago(age);
+                    drop(cache);
+                    std::thread::sleep(Duration::from_millis(300));
+                }
+                reader(root, tier)
+            };
+            let config = ConfigCache::effective_for_project(&cache, &slow, project.path());
+            assert!(!config.memory_enabled, "user tier: {user_tier}");
+        }
+    }
+
+    /// Loads take in what they looked up in an order of their own. A file found ahead of a newer miss leaves that miss standing, and its document replaces no admission, so the next look admits the removal. A miss counts where its look began behind the last sighting, and not where it may have looked ahead of it. The times are given.
+    #[test]
+    fn a_miss_and_a_sighting_count_in_the_order_of_their_looks() {
+        let tier = |value| {
+            Arc::new(TierConfig {
+                value,
+                ..TierConfig::default()
+            })
+        };
+        let found = || tier(Some(parse_tier(OFF).unwrap()));
+        let start = Instant::now();
+        let look = |millis| [start + Duration::from_millis(millis); 2].into();
+        let admitted = || Admitted {
+            load: 1,
+            at: 1,
+            tier: found(),
+            seen: start,
+        };
+
+        let mut held = admitted();
+        assert!(held.misses_file(&mut tier(None), look(2)));
+        let mut late = found();
+        assert!(!held.misses_file(&mut late, look(1)));
+        assert!(!held.gives_way_to(2, &late));
+        let mut absent = tier(None);
+        let next = look(2 + u64::try_from(REMOVAL_WAIT.as_millis()).unwrap());
+        assert!(held.misses_file(&mut absent, next));
+        assert!(absent.value.is_none(), "the removal is admitted");
+
+        let mut held = admitted();
+        assert!(!held.misses_file(&mut found(), look(2)));
+        assert!(held.misses_file(&mut tier(None), look(1)));
+        assert!(held.tier.missed.is_none(), "the file was seen since");
+        assert!(held.misses_file(&mut tier(None), look(3)));
+        assert!(held.tier.missed.is_some(), "a first miss");
+
+        // A look that found the file takes from 1 to 3 ms. It may have found it behind a miss at 2 ms, so it forgets that one.
+        let slow = (look(1).0, look(3).1);
+        let mut held = admitted();
+        assert!(held.misses_file(&mut tier(None), look(2)));
+        let mut overlaps = found();
+        assert!(!held.misses_file(&mut overlaps, slow));
+        assert!(
+            held.tier.missed.is_none(),
+            "the file may have been seen since"
+        );
+        assert!(held.gives_way_to(2, &overlaps));
+
+        // It counts up to its end, also where an older look is taken in behind it.
+        let mut held = admitted();
+        assert!(!held.misses_file(&mut found(), slow));
+        assert!(!held.misses_file(&mut found(), look(0)));
+        for began in [2, 3] {
+            assert!(held.misses_file(&mut tier(None), look(began)));
+            assert!(held.tier.missed.is_none(), "it began at {began} ms");
+        }
+    }
+
+    /// A load has found the file and waits for the cache behind one that missed it since. Each tier takes the end of its lookup ahead of that wait, so the miss stands and the next look admits the removal. A load that takes the time behind the wait has found the file last, and forgets the miss.
+    #[test]
+    fn a_load_that_found_the_file_and_waits_behind_a_newer_miss_leaves_the_miss() {
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Mutex::new(ConfigCache::default());
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &read, project.path());
+            assert!(!load().memory_enabled, "user tier: {user_tier}");
+            let (found, was_found) = std::sync::mpsc::channel();
+            let (go, may_go) = std::sync::mpsc::channel();
+            let may_go = Mutex::new(may_go);
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let paused = move |root: Option<&Path>, tier: &Arc<TierConfig>| {
+                let read = read(root, tier);
+                if root.is_none() == user_tier {
+                    found.send(()).unwrap();
+                    may_go.lock().unwrap().recv().unwrap();
+                }
+                read
+            };
+            let missed = std::thread::scope(|scope| {
+                let late = scope
+                    .spawn(|| ConfigCache::effective_for_project(&cache, &paused, project.path()));
+                was_found.recv().unwrap();
+                let mut locked = cache.lock().unwrap();
+                go.send(()).unwrap();
+                // Nothing shows that the load has come to the lock. Where it has not by then, the row passes for a loader that takes the time behind it as well.
+                std::thread::sleep(Duration::from_millis(100));
+                let missed = missed_ago(Duration::ZERO);
+                Arc::make_mut(&mut held(&mut locked, user_tier).tier).missed = missed;
+                drop(locked);
+                assert!(!late.join().unwrap().memory_enabled);
+                missed
+            });
+            let mut locked = cache.lock().unwrap();
+            let tier = &mut held(&mut locked, user_tier).tier;
+            assert_eq!(tier.missed, missed, "user tier: {user_tier}");
+            Arc::make_mut(tier).missed = missed_ago(REMOVAL_WAIT);
+            drop(locked);
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert!(
+                load().memory_enabled,
+                "user tier: {user_tier}: the removal is admitted"
+            );
+        }
+    }
+
+    /// A load finds the file gone, and waits for its turn behind a load that began later and saw the file back, whole, broken, or replaced by one of an earlier change time that is rejected for a key. Its answer is the held document's, and what it found starts no wait: the next save's gap, behind the wait and inside the upper age, meets a first miss. A loader that takes misses in the order of their merges gives the opt-out up in each of these rows. In the last two rows a third load has met that next gap already, and the first load, whose look began ahead of that miss, leaves it for a later look to confirm; they are controls, which such a loader passes too. The directory is moved and each tier reads as settled, so the file is back under its old stamp, and the later load of a project's is answered from the memo. The test ages a miss by hand in place of waiting.
+    #[test]
+    fn a_lookup_older_than_a_sighting_of_the_file_is_no_miss() {
+        const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
+        for (user_tier, back, gone_again) in [
+            (true, OFF, false),
+            (true, "{", false),
+            (true, REJECTED, false),
+            (false, OFF, false),
+            (false, "{", false),
+            (false, REJECTED, false),
+            (true, OFF, true),
+            (false, OFF, true),
+        ] {
+            let row = format!("user tier: {user_tier}, back: {back}, gone again: {gone_again}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            let (aside, earlier) = (dir.with_file_name("aside"), dir.with_file_name("earlier"));
+            write_tier(earlier.clone(), Some(REJECTED), 1_000);
+            // A file system stamps change times from a coarse clock.
+            std::thread::sleep(Duration::from_millis(20));
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Arc::new(Mutex::new(ConfigCache::default()));
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let reader = Arc::new(move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                let (identity, mut tier) = read(root, held).unwrap();
+                if !tier.settled {
+                    Arc::make_mut(&mut tier).settled = true;
+                }
+                Some((identity, tier))
+            });
+            let load = {
+                let (cache, reader) = (Arc::clone(&cache), Arc::clone(&reader));
+                let project = project.path().to_path_buf();
+                move || ConfigCache::effective_for_project(&cache, &*reader, &project)
+            };
+            let age_the_miss = {
+                let cache = Arc::clone(&cache);
+                move || {
+                    let mut cache = cache.lock().unwrap();
+                    let held = held(&mut cache, user_tier);
+                    if held.tier.missed.is_some() {
+                        Arc::make_mut(&mut held.tier).missed = missed_ago(REMOVAL_WAIT);
+                    }
+                }
+            };
+            assert!(!load().memory_enabled, "{row}");
+            assert!(!load().memory_enabled, "{row}");
+            std::fs::rename(&dir, &aside).unwrap();
+            let late = {
+                let (load, age_the_miss) = (load.clone(), age_the_miss.clone());
+                let (dir, aside, row) = (dir.clone(), aside.clone(), row.clone());
+                let cache = Arc::clone(&cache);
+                let kept = move || {
+                    let cache = cache.lock().unwrap();
+                    (cache.merged.as_ref()).map(|merged| Arc::clone(&merged.effective))
+                };
+                move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                    let read = reader(root, held);
+                    if root.is_none() == user_tier {
+                        let source = if back == REJECTED { &earlier } else { &aside };
+                        std::fs::rename(source, &dir).unwrap();
+                        if back == "{" {
+                            std::fs::write(dir.join("eidnara.jsonc"), back).unwrap();
+                        }
+                        let ahead = kept();
+                        assert!(!load().memory_enabled);
+                        let served = kept().is_some_and(|kept| Arc::ptr_eq(&kept, &ahead.unwrap()));
+                        assert_eq!(served, back == OFF, "{row}: by the memo");
+                        if gone_again {
+                            std::fs::rename(&dir, &aside).unwrap();
+                            assert!(!load().memory_enabled);
+                            age_the_miss();
+                        }
+                    }
+                    read
+                }
+            };
+            let config = ConfigCache::effective_for_project(&cache, &late, project.path());
+            assert!(!config.memory_enabled, "{row}: the late load");
+            assert!(config.opt_out_missing, "{row}: its open looks once more");
+            if !gone_again {
+                age_the_miss();
+                std::fs::remove_dir_all(&dir).unwrap();
+                assert!(!load().memory_enabled, "{row}: the next gap");
+            }
+            age_the_miss();
+            assert!(load().memory_enabled, "{row}: a removal is admitted");
+        }
+    }
+
+    /// A load begins while the document stands in for its missing file. Ahead of its read another load takes the file for removed, and then the file is back under its old stamp. The load has read it anew, so the document is admitted again, and the next save's gap meets a held opt-out. A stand-in that passes for the settled file is answered from the cache and never admitted, and that gap turns memory on. The test ages the miss by hand in place of waiting.
+    #[test]
+    fn a_file_that_is_back_behind_its_removal_is_read_anew() {
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            let aside = dir.with_file_name("aside");
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Arc::new(Mutex::new(ConfigCache::default()));
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let settling = Arc::new(move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                let (identity, mut tier) = read(root, held)?;
+                if !tier.settled {
+                    Arc::make_mut(&mut tier).settled = true;
+                }
+                Some((identity, tier))
+            });
+            let load = {
+                let (cache, settling) = (Arc::clone(&cache), Arc::clone(&settling));
+                let project = project.path().to_path_buf();
+                move || ConfigCache::effective_for_project(&cache, &*settling, &project)
+            };
+            assert!(!load().memory_enabled, "user tier: {user_tier}");
+            std::fs::rename(&dir, &aside).unwrap();
+            assert!(
+                !load().memory_enabled,
+                "user tier: {user_tier}: it stands in"
+            );
+            let late = {
+                let (cache, load) = (Arc::clone(&cache), load.clone());
+                let (dir, aside) = (dir.clone(), aside.clone());
+                move |root: Option<&Path>, tier: &Arc<TierConfig>| {
+                    if root.is_none() == user_tier {
+                        let mut locked = cache.lock().unwrap();
+                        let missed = &mut held(&mut locked, user_tier).tier;
+                        Arc::make_mut(missed).missed = missed_ago(REMOVAL_WAIT);
+                        drop(locked);
+                        assert!(load().memory_enabled, "user tier: {user_tier}: removed");
+                        std::fs::rename(&aside, &dir).unwrap();
+                    }
+                    settling(root, tier)
+                }
+            };
+            let config = ConfigCache::effective_for_project(&cache, &late, project.path());
+            assert!(!config.memory_enabled, "user tier: {user_tier}: it is back");
+            std::fs::rename(&dir, &aside).unwrap();
+            assert!(
+                !load().memory_enabled,
+                "user tier: {user_tier}: the next gap"
+            );
+        }
+    }
+
+    /// The document that stands in for an unread file is its own last version alone. An `eidnara.json` that leaves memory on is held when an `eidnara.jsonc` that cannot be read comes to stand beside it: the settings stay the held document's, and memory is off. The same holds where the `eidnara.jsonc` was held as an opt-out, an old miss let a load admit the `eidnara.json` in its place, and the next lookup finds the `eidnara.jsonc` back and broken.
+    #[test]
+    fn a_document_of_the_other_filename_does_not_stand_in_for_an_unread_file() {
+        const KEPT: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (user_tier, opt_out_ahead) in
+            [(true, false), (true, true), (false, false), (false, true)]
+        {
+            let row = format!("user tier: {user_tier}, opt-out ahead: {opt_out_ahead}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            let jsonc = dir.join("eidnara.jsonc");
+            write_tier(dir.clone(), opt_out_ahead.then_some(OFF), 1_000);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("eidnara.json"), KEPT).unwrap();
+            let cache = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+            if opt_out_ahead {
+                assert!(!load().memory_enabled, "{row}");
+                std::fs::remove_file(&jsonc).unwrap();
+                assert!(!load().memory_enabled, "{row}: it stands in");
+                let mut cache = cache.lock().unwrap();
+                let held = held(&mut cache, user_tier);
+                Arc::make_mut(&mut held.tier).missed = missed_ago(Duration::from_secs(1));
+            }
+            let kept = load();
+            assert!(kept.memory_enabled, "{row}");
+            std::fs::write(&jsonc, "{").unwrap();
+            let broken = load();
+            assert_eq!(broken.execute_threshold_percentage, 70.0, "{row}");
+            assert!(!broken.memory_enabled && !broken.auto_promote, "{row}");
+        }
+    }
+
+    /// The target lies below a regular file, so its lookup fails for every user, and not for absence. The link stays the tier's file: with nothing held memory is off, and a held opt-out stands at every load, with no second look. A link whose target is absent is the control: it is no file of the tier, and the opt-out waits for a second look.
+    #[test]
+    fn a_link_whose_target_cannot_be_looked_up_is_no_missing_file() {
+        for (name, held) in [
+            ("eidnara.jsonc", false),
+            ("eidnara.jsonc", true),
+            ("eidnara.json", false),
+            ("eidnara.json", true),
+        ] {
+            for user_tier in [true, false] {
+                let row = format!("{name}, held: {held}, user tier: {user_tier}");
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                std::fs::create_dir(&dir).unwrap();
+                let file = dir.join(name);
+                let cache = Mutex::new(ConfigCache::default());
+                let reader = reader_of(home.path().join("eidnara/eidnara"));
+                let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+                if held {
+                    std::fs::write(&file, OFF).unwrap();
+                    assert!(!load().memory_enabled, "{row}");
+                    std::fs::remove_file(&file).unwrap();
+                }
+                if name == "eidnara.jsonc" {
+                    std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
+                }
+                std::fs::write(dir.join("plain"), "").unwrap();
+                std::os::unix::fs::symlink(dir.join("plain/target"), &file).unwrap();
+                assert!(std::fs::exists(&file).is_err(), "{row}");
+                let config = load();
+                assert!(!config.memory_enabled, "{row}");
+                assert!(!config.opt_out_missing, "{row}");
+
+                std::fs::remove_file(&file).unwrap();
+                std::os::unix::fs::symlink(dir.join("absent"), &file).unwrap();
+                let config = load();
+                assert_eq!(config.memory_enabled, !held, "{row}: the target is absent");
+                assert_eq!(config.opt_out_missing, held, "{row}: the target is absent");
+            }
+        }
+    }
+
+    fn tier_of(user_tier: bool, base: PathBuf) -> SourceIdentity {
+        if user_tier {
+            discover_user_tier(base)
+        } else {
+            discover_tier(base)
+        }
+    }
+
+    /// Discovery names the `eidnara.jsonc`, which is gone when it is read, so the `eidnara.json` beside it was not looked at. Where that file turns memory off it answers at the first load, and two such looks are no two misses of it once it is held. A loader that takes the failed read for an absence of both turns memory on. In the linked rows the `eidnara.jsonc` is a link whose target cannot be looked up at discovery and is absent behind it: discovery passes it by, and one that names it loses the `eidnara.json` as well. An `eidnara.json` that is empty, or that cannot be looked up, is a file not read whole, and memory is off: a loader that takes either for absent there turns memory on. One that is a link to a whole file that leaves memory on is read for the user's tier and refused for a project's: a loader that reads it by the user's rule in a project turns memory on.
+    #[test]
+    fn a_jsonc_that_is_gone_at_its_read_hides_no_json() {
+        const ON: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        let tiers = [(true, false), (true, true), (false, false), (false, true)];
+        let beside = ["off", "empty", "out of reach", "a link"];
+        for ((user_tier, linked), beside) in tiers.into_iter().flat_map(|t| beside.map(|b| (t, b)))
+        {
+            let row = format!("user tier: {user_tier}, linked: {linked}, eidnara.json: {beside}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            std::fs::create_dir(&dir).unwrap();
+            let (json, file) = (dir.join("eidnara.json"), dir.join("file"));
+            match beside {
+                "off" => std::fs::write(&json, OFF).unwrap(),
+                "empty" => std::fs::write(&json, "").unwrap(),
+                "out of reach" => {
+                    std::fs::write(&file, "").unwrap();
+                    std::os::unix::fs::symlink(file.join("below"), &json).unwrap();
+                    assert!(std::fs::exists(&json).is_err(), "{row}");
+                }
+                _ => {
+                    std::fs::write(&file, ON).unwrap();
+                    std::os::unix::fs::symlink(&file, &json).unwrap();
+                }
+            }
+            let on = user_tier && beside == "a link";
+            let (jsonc, plain) = (dir.join("eidnara.jsonc"), dir.join("plain"));
+            if linked {
+                std::os::unix::fs::symlink(plain.join("target"), &jsonc).unwrap();
+            }
+            let fleeting = if linked { plain } else { jsonc };
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let faulty = move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                if root.is_none() != user_tier {
+                    return read(root, held);
+                }
+                std::fs::write(&fleeting, "{}").unwrap();
+                let named = tier_of(user_tier, dir.join("eidnara"));
+                std::fs::remove_file(&fleeting).unwrap();
+                Some(read_discovered(root, named, held))
+            };
+            let cache = Mutex::new(ConfigCache::default());
+            for look in 1..=3 {
+                let config = ConfigCache::effective_for_project(&cache, &faulty, project.path());
+                assert_eq!(config.memory_enabled, on, "{row}, look {look}");
+                assert!(!config.opt_out_missing, "{row}, look {look}");
+                if on {
+                    assert_eq!(config.execute_threshold_percentage, 70.0, "{row}");
+                }
+            }
+        }
+    }
+
+    /// Discovery passes the `eidnara.jsonc` by, since its target cannot be looked up, and names an `eidnara.json` that leaves memory on. Ahead of the read a whole `eidnara.jsonc` that turns memory off takes the link's place. A route's reader that asks only whether the `eidnara.jsonc` still cannot be looked up answers from the `eidnara.json`. In the second row the `eidnara.jsonc` that comes into reach leaves memory on and the `eidnara.json` turns it off: the whole `eidnara.jsonc` is the tier's document as it stands, and a reader that carries the opt-out of the `eidnara.json` over to a file it read whole turns memory off.
+    #[test]
+    fn a_jsonc_that_comes_into_reach_behind_discovery_is_read() {
+        const KEPT: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (user_tier, into_reach, beside) in [
+            (true, OFF, "{}"),
+            (false, OFF, "{}"),
+            (true, KEPT, OFF),
+            (false, KEPT, OFF),
+        ] {
+            let row = format!("user tier: {user_tier}, into reach: {into_reach}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(into_reach), 1_000);
+            let (jsonc, aside) = (dir.join("eidnara.jsonc"), dir.join("aside"));
+            std::fs::rename(&jsonc, &aside).unwrap();
+            std::os::unix::fs::symlink(aside.join("below"), &jsonc).unwrap();
+            std::fs::write(dir.join("eidnara.json"), beside).unwrap();
+            let named = tier_of(user_tier, dir.join("eidnara"));
+            assert_eq!(named.path, dir.join("eidnara.json"), "{row}");
+            std::fs::rename(&aside, &jsonc).unwrap();
+            let root = (!user_tier).then_some(project.path());
+            let (identity, tier) = read_discovered(root, named, &Arc::default());
+            assert_eq!((&identity.path, &tier.path), (&jsonc, &jsonc), "{row}");
+            let written: Value = serde_json::from_str(into_reach).unwrap();
+            assert_eq!(tier.value, Some(written), "{row}");
+            assert_eq!(tier.warning, None, "{row}");
+        }
+    }
+
+    /// The `eidnara.jsonc` is a link whose target cannot be looked up, so it is the tier's file and is not read whole. Of the `eidnara.json` beside it a `false` counts and nothing else, whatever document is held: also over a held `eidnara.jsonc` that leaves memory on. A loader that never looks at the `eidnara.json` turns memory on over a held `eidnara.jsonc`, and one that takes it for the tier's file turns memory on with nothing held.
+    #[test]
+    fn of_a_json_beside_a_jsonc_that_cannot_be_looked_up_an_opt_out_alone_counts() {
+        const JSON_OFF: &str =
+            r#"{ "memory": { "enabled": false }, "execute_threshold_percentage": 70 }"#;
+        const JSON_ON: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (held, json, on, promotes) in [
+            (None, JSON_OFF, false, false),
+            (None, JSON_ON, false, false),
+            (Some(("eidnara.json", "{}")), JSON_OFF, false, false),
+            (Some(("eidnara.jsonc", "{}")), JSON_OFF, false, true),
+            (Some(("eidnara.jsonc", "{}")), JSON_ON, true, true),
+            (Some(("eidnara.jsonc", OFF)), JSON_ON, false, true),
+        ] {
+            for user_tier in [true, false] {
+                let row = format!("held: {held:?}, beside: {json}, user tier: {user_tier}");
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                std::fs::create_dir(&dir).unwrap();
+                let cache = Mutex::new(ConfigCache::default());
+                let reader = reader_of(home.path().join("eidnara/eidnara"));
+                let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+                if let Some((name, text)) = held {
+                    std::fs::write(dir.join(name), text).unwrap();
+                    assert_eq!(load().memory_enabled, text != OFF, "{row}");
+                    std::fs::remove_file(dir.join(name)).unwrap();
+                }
+                std::fs::write(dir.join("eidnara.json"), json).unwrap();
+                std::fs::write(dir.join("plain"), "").unwrap();
+                let jsonc = dir.join("eidnara.jsonc");
+                std::os::unix::fs::symlink(dir.join("plain/target"), &jsonc).unwrap();
+                assert!(std::fs::exists(&jsonc).is_err(), "{row}");
+                let config = load();
+                assert_eq!(config.memory_enabled, on, "{row}");
+                assert_eq!(config.auto_promote, promotes, "{row}");
+                assert_eq!(config.execute_threshold_percentage, 65.0, "{row}");
+                assert!(!config.opt_out_missing, "{row}");
+            }
+        }
+    }
+
+    /// The user's `eidnara.json` is a link to a whole document that turns memory off, and the `eidnara.jsonc` beside it is absent, cannot be looked up, or is gone once discovery has named it. The opt-out counts in each. A reader that opens no link of the user's reads a rejected file and no opt-out. The lookup that comes with the tier shows the file its read opened: one that stamps the link shows another, and the cache keeps no merge of it.
+    #[test]
+    fn the_opt_out_of_a_users_linked_json_counts_beside_an_absent_or_unreachable_jsonc() {
+        for (state, unread) in [
+            ("absent", false),
+            ("out of reach", true),
+            ("gone at its read", false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(true, home.path(), project.path());
+            std::fs::create_dir(&dir).unwrap();
+            let (jsonc, whole) = (dir.join("eidnara.jsonc"), dir.join("whole"));
+            std::fs::write(&whole, OFF).unwrap();
+            std::os::unix::fs::symlink(&whole, dir.join("eidnara.json")).unwrap();
+            if state == "out of reach" {
+                std::os::unix::fs::symlink(whole.join("below"), &jsonc).unwrap();
+            }
+            let user = move |held: &Arc<TierConfig>| {
+                let gone = state == "gone at its read";
+                if gone {
+                    std::fs::write(&jsonc, "{}").unwrap();
+                }
+                let named = discover_user_tier(dir.join("eidnara"));
+                if gone {
+                    std::fs::remove_file(&jsonc).unwrap();
+                }
+                read_discovered(None, named, held)
+            };
+            let (identity, tier) = user(&Arc::default());
+            assert_eq!(identity.stamp, tier.stamp, "{state}");
+            let reader = move |root: Option<&Path>, held: &Arc<TierConfig>| match root {
+                Some(_) => read_tier(root, held),
+                None => Some(user(held)),
+            };
+            let config =
+                ConfigCache::effective_for_project(&Mutex::default(), &reader, project.path());
+            assert!(!config.memory_enabled, "{state}");
+            assert_eq!(config.auto_promote, !unread, "{state}");
+        }
+    }
+
+    /// The verifier's cache and the sweep's hold a grant of the `eidnara.json`, which then revokes it beside an `eidnara.jsonc` that cannot be looked up. They discover as they did before a route's reader took such a file for the tier's, so the revocation counts.
+    #[test]
+    fn a_grant_revoked_in_the_json_ends_beside_a_jsonc_that_cannot_be_looked_up() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = tier_dir(true, home.path(), Path::new(""));
+        std::fs::create_dir(&dir).unwrap();
+        let set = |granted: bool| {
+            let keys = serde_json::json!({
+                "verifier": { "enabled": granted },
+                "contradiction_candidates": { "enabled": granted },
+            });
+            std::fs::write(dir.join("eidnara.json"), keys.to_string()).unwrap();
+        };
+        let (mut verifier, mut sweep) = (ConfigCache::default(), ConfigCache::default());
+        let mut grants = || {
+            let user = Some(discover_user_tier(dir.join("eidnara")));
+            (
+                verifier.verifier_enabled(home.path().to_str(), None),
+                sweep.contradiction_candidates_enabled_from(user),
+            )
+        };
+        set(true);
+        assert_eq!(grants(), (true, true));
+        set(false);
+        std::fs::write(dir.join("plain"), "").unwrap();
+        std::os::unix::fs::symlink(dir.join("plain/target"), dir.join("eidnara.jsonc")).unwrap();
+        assert_eq!(grants(), (false, false));
+    }
+
+    /// The two names differ by one byte, so at one length of their directory the kernel looks the `eidnara.json` up and refuses the path of the `eidnara.jsonc` as too long. A file the daemon could not look up counts as there: the whole `eidnara.json` beside it gives nothing but its opt-out, and `memory.auto_promote` is off too. With a directory one byte shorter, the control, the `eidnara.jsonc` is known to be absent and the `eidnara.json` stands.
+    #[test]
+    fn a_failed_status_call_on_the_jsonc_leaves_the_json_beside_it_unread() {
+        for (user_tier, refused) in [(true, true), (true, false), (false, true), (false, false)] {
+            let row = format!("user tier: {user_tier}, refused: {refused}");
+            let scratch = tempfile::tempdir().unwrap();
+            let (dir, longest) = if user_tier {
+                ("eidnara", "/eidnara/eidnara.jsonc")
+            } else {
+                (".eidnara", "/.eidnara/eidnara.jsonc")
+            };
+            // The kernel's limit counts the byte that ends a path.
+            let limit = usize::try_from(libc::PATH_MAX).unwrap() - usize::from(!refused);
+            let mut root = scratch.path().join("root");
+            while root.as_os_str().len() + longest.len() < limit {
+                let left = limit - longest.len() - root.as_os_str().len() - 1;
+                root.push("d".repeat(if left < 200 { left } else { 100 }));
+            }
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            let json = root.join(dir).join("eidnara.json");
+            let text = r#"{ "memory": { "enabled": false }, "execute_threshold_percentage": 70 }"#;
+            std::fs::write(&json, text).unwrap();
+            let status = std::fs::symlink_metadata(json.with_extension("jsonc")).unwrap_err();
+            assert_eq!(status.kind() != io::ErrorKind::NotFound, refused, "{row}");
+
+            let absent = scratch.path().join("absent");
+            let (user, project) = if user_tier {
+                (&root, &absent)
+            } else {
+                (&absent, &root)
+            };
+            let reader = reader_of(user.join("eidnara/eidnara"));
+            let config = ConfigCache::effective_for_project(&Mutex::default(), &reader, project);
+            assert!(!config.memory_enabled, "{row}");
+            assert_eq!(config.auto_promote, !refused, "{row}");
+            assert_eq!(
+                config.execute_threshold_percentage == 70.0,
+                !refused,
+                "{row}"
+            );
+        }
+    }
+
+    /// The project is opened by a link, which moves to another project whose file is broken. The first project's document leaves memory on and is held, and it is no version of that file. A loader that keys what it holds by the spelling of the root lets it stand for the file, and leaves memory on. Opened by its own path, the second project then finds what the link's load held.
+    #[test]
+    fn a_document_read_through_a_link_stands_for_no_other_projects_file() {
+        let scratch = tempfile::tempdir().unwrap();
+        let [first, second, link] =
+            ["first", "second", "link"].map(|name| scratch.path().join(name));
+        let on = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (root, text) in [(&first, on), (&second, "{")] {
+            write_tier(root.join(".eidnara"), Some(text), 1_000);
+        }
+        std::os::unix::fs::symlink(&first, &link).unwrap();
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(scratch.path().join("none"));
+        let load = |root| ConfigCache::effective_for_project(&cache, &reader, root);
+        assert_eq!(load(&link).execute_threshold_percentage, 70.0);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&second, &link).unwrap();
+        let moved = load(&link);
+        assert!(!moved.memory_enabled);
+        assert_eq!(moved.execute_threshold_percentage, 65.0);
+
+        write_tier(second.join(".eidnara"), Some(OFF), 2_000);
+        assert!(!load(&link).memory_enabled);
+        write_tier(second.join(".eidnara"), Some("{"), 3_000);
+        assert!(
+            !load(&second).memory_enabled,
+            "one project, one held document"
+        );
+    }
+
+    /// A settled `eidnara.jsonc` that is no object is served by the memo, beside a held document of one filename. Then the load of another root admits an equal document of the other filename, and has not merged yet. Whether the next load leaves memory on goes by the document that is held now. A cache that compares the documents alone keeps the answer of the first one.
+    #[test]
+    fn a_memo_does_not_outlast_an_equal_document_of_the_other_filename() {
+        let project = tempfile::tempdir().unwrap();
+        let load = |home: &Path, cache: &Mutex<ConfigCache>| {
+            let reader = reader_of(home.join("eidnara/eidnara"));
+            !ConfigCache::effective_for_project(cache, &reader, project.path()).memory_enabled
+        };
+        let rows = [
+            ("eidnara.jsonc", "eidnara.json", true),
+            ("eidnara.json", "eidnara.jsonc", false),
+        ]
+        .map(|(first, second, unread)| {
+            let home = tempfile::tempdir().unwrap();
+            let dir = tier_dir(true, home.path(), Path::new(""));
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join(first), "{}").unwrap();
+            let cache = Mutex::new(ConfigCache::default());
+            assert!(!load(home.path(), &cache), "{first} is held");
+            std::fs::write(dir.join("eidnara.jsonc"), "[]").unwrap();
+            (home, cache, dir.join(second), unread)
+        });
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        for (home, cache, path, unread) in rows {
+            assert_eq!(load(home.path(), &cache), !unread, "ahead of {path:?}");
+            let beside = TierConfig {
+                path: path.clone(),
+                value: Some(serde_json::json!({})),
+                ..TierConfig::default()
+            };
+            let mut locked = cache.lock().unwrap();
+            assert!(locked.merged.is_some(), "the merge is kept");
+            let (number, ..) = locked.begin_load();
+            locked.admit_user(number, Some(&(SourceIdentity::of(&path), Arc::new(beside))));
+            drop(locked);
+            assert_eq!(load(home.path(), &cache), unread, "{path:?} is held");
+            let locked = cache.lock().unwrap();
+            let line = locked.merged.as_ref().unwrap().warnings.last().unwrap();
+            let named = line.contains("no whole version of eidnara.jsonc is held");
+            assert_eq!(named, unread, "{line}");
+        }
+    }
+
+    /// A settled file that parses is one whose merge the cache keeps, and the next load is answered from it.
+    #[test]
+    fn a_file_that_is_no_object_keeps_memory_off_once_it_has_settled() {
+        let rows = [true, false].map(|user_tier| {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some("[]"), 1_000);
+            (user_tier, home, project, dir)
+        });
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        for (user_tier, home, project, dir) in rows {
+            let cache = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+            let kept = || Arc::clone(&cache.lock().unwrap().merged.as_ref().unwrap().effective);
+            assert!(!load().memory_enabled, "user tier: {user_tier}");
+            let first = kept();
+            assert!(
+                !load().memory_enabled,
+                "user tier: {user_tier}: from the memo"
+            );
+            assert!(Arc::ptr_eq(&first, &kept()), "user tier: {user_tier}");
+            write_tier(dir, Some("{}"), 2_000);
+            let repaired = load();
+            assert!(repaired.memory_enabled, "user tier: {user_tier}");
+        }
+    }
+
     /// `memory.enabled` alone reads a value that is no boolean as off: `memory.auto_promote`, which a project may also only turn off, skips one, and a `memory` object without `enabled` leaves memory on.
     #[test]
     fn an_auto_promote_that_is_no_boolean_is_skipped() {
@@ -6415,24 +7523,29 @@ mod interleaved_loads {
         std::fs::write(dir, "").unwrap();
     }
 
-    /// The cache holds a missing file for a tier beside the opt-out a load admitted for it. A load whose status call on that tier fails has seen no absence: it warns and keeps the opt-out. A cache that takes the failure for a missing file is handed the held one, admits it over the opt-out and answers the defaults without a warning.
+    /// The cache holds a missing file for a tier beside the document a load admitted for it. A load whose status call on that tier fails has seen no absence: it warns and keeps the document. A cache that takes the failure for a missing file is handed the held one, and answers without a warning. The project's document leaves memory on, since one that turns it off stands in for its missing file, and the cache then holds no missing one.
     #[test]
     fn a_failed_status_call_beside_a_held_missing_file_keeps_the_admitted_document() {
-        // An older load, which found no project file, merges behind the load that admitted the opt-out.
+        // An older load, which found no project file, merges behind the load that admitted the document.
         let fixture = Fixture::new();
         let root = fixture.other_root.clone();
         fixture.load_around(
             &root,
             |_| {},
             |fixture| {
-                write_project(&fixture.other_root, MEMORY_OFF);
-                assert!(!fixture.load(&fixture.other_root).memory_enabled);
+                write_project(
+                    &fixture.other_root,
+                    r#"{ "execute_threshold_percentage": 70 }"#,
+                );
+                fixture.load(&fixture.other_root);
             },
         );
+        let missing = fixture.cache.lock().unwrap().project.value.is_none();
+        assert!(missing, "the cache holds a missing file");
         fail_lookups_below(&root.join(".eidnara"));
         let config = fixture.load(&root);
         assert_unresolved(&config);
-        assert_opt_out_admitted(&config);
+        assert_eq!(config.execute_threshold_percentage, 70.0, "project tier");
 
         // The user's opt-out is admitted, and its load waits for its project tier.
         let mut fixture = Fixture::new();
@@ -6871,6 +7984,48 @@ mod interleaved_loads {
         }
     }
 
+    /// The same order, where the edited file is removed behind the eviction, and a load admits its absence ahead of the second load's merge. The root then has an entry, which holds no document. A cache that fences only a root without an entry puts the 80 back over the absence. A file that breaks then finds it standing for its last whole version, and memory is on. Another root's absence is the one that gives way for this one.
+    #[test]
+    fn a_load_that_read_earlier_puts_back_no_replaced_document_over_an_absence_behind_the_eviction()
+    {
+        let threshold =
+            |percent: usize| format!(r#"{{ "execute_threshold_percentage": {percent} }}"#);
+        let fixture = Fixture::new();
+        write_project(&fixture.root, &threshold(80));
+        let evict_and_remove = || {
+            let others = (0..ADMITTED_PROJECT_CAPACITY)
+                .map(|index| fixture.other_root.join(index.to_string()))
+                .collect::<Vec<_>>();
+            for (index, other) in others.iter().enumerate() {
+                write_project(other, &threshold(71 + index));
+                load_beside(&fixture, other);
+            }
+            for root in [&others[0], &fixture.root] {
+                std::fs::remove_file(root.join(".eidnara/eidnara.jsonc")).unwrap();
+                let config = load_beside(&fixture, root);
+                assert_eq!(config.execute_threshold_percentage, 65.0, "{root:?}");
+            }
+        };
+        let (_, second) = second_reads_ahead_of_the_edit_and_merges_last(
+            &fixture,
+            threshold(70),
+            evict_and_remove,
+        );
+        assert_eq!(
+            second.execute_threshold_percentage, 80.0,
+            "a load answers what it read"
+        );
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert_eq!(config.execute_threshold_percentage, 65.0);
+        assert!(
+            !config.memory_enabled,
+            "no whole version of the file is held"
+        );
+    }
+
     /// Eight roots that hold no project file, as each unmapped workspace a gateway binds is one, are loaded behind a root whose file turns memory off. None of the eight has a document to keep. When the first root's file then breaks, its document still stands. A cache that keeps an entry for a root with no document, and counts it against the eight, has evicted the one document it held, and memory is back on.
     #[test]
     fn roots_with_no_document_evict_no_admitted_document() {
@@ -7133,6 +8288,7 @@ mod interleaved_loads {
                 load: 2,
                 at: 3,
                 tier: Arc::new(tier(held)),
+                seen: Instant::now(),
             };
             assert_eq!(
                 admitted.gives_way_to(load, &tier(read)),

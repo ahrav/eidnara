@@ -80,8 +80,8 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
         const h = await RustTestHarness.createWithHost(
             { modelContextLimit: 80_000, openCodeConfigExtra: { compaction: { auto: true } } },
             async (env) => {
-                // The daemon can leave OpenCode's own summary out of a request. The addition has to
-                // be larger than that, or the request is no longer than the one OpenCode has.
+                // The addition makes the request longer than the one OpenCode has, also where the
+                // daemon leaves out an older summary of OpenCode's, the third or a later message.
                 writeFileSync(
                     join(env.workdir, "ARCHITECTURE.md"),
                     "The parser reads one line at a time.\n".repeat(200),
@@ -144,9 +144,17 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
                     message: "prompt is too long: 80100 tokens > 80000 maximum",
                 },
             });
+            const summary = "OC-COMPACTION-SUMMARY-3c1e";
+            h.mock.enqueue({
+                text: summary,
+                usage: { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 },
+            });
             await h.sendPrompt(sessionId, "a short question");
             // The refused request, OpenCode's summary, and the request again behind its compaction.
             expect(blocks().slice(sent)).toEqual([true, false, true]);
+            // As in the Pi twin of this file, the request behind the compaction holds the summary once.
+            const behind = JSON.stringify(h.mock.requests().at(-1)?.body.messages);
+            expect(occurrences(behind, summary)).toBe(1);
             await logs("small_growth", "held", "declined", "allowed", "fits");
         } finally {
             await h.dispose();

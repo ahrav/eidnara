@@ -1,0 +1,296 @@
+//! A Bind made in the instant of a fault in the daemon's read of a configuration file. The daemon reads
+//! `memory.enabled` when the binding is made, and the binding keeps what that gave until it ends (`memory_off.rs`).
+//! Each test that goes through [`a_binding_made_inside`] holds a tier whose file sets `memory.enabled` to `false` in
+//! every whole version
+//! it ever has, makes a binding while a save of that file is under way or the file refuses its reader, lets the
+//! fault end, and asks the binding. The contract gives the expected answers: where the configuration sets
+//! `memory.enabled` to `false` when the binding is made, the binding reaches none of the project's memory, and so does
+//! one made where the daemon cannot read a file whole and holds no whole document of it. A binding made behind the
+//! fault stands beside it, as the control that the file reads as `false` again. A save that leaves no file for an
+//! instant is held in the test's own process, in `route_open_load/save_gap.rs`.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+
+use super::memory_off::{
+    KEPT, ON, TOOL_OFF, answers, assert_none, assert_served, checkout, end, memory_tool,
+    project_tier, served, switch_memory, user_tier,
+};
+use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
+
+/// The document every whole version of the tier's file holds.
+const OFF: &str = r#"{"memory":{"enabled":false}}"#;
+
+/// What a reader meets at the tier's path where no whole document can be read.
+#[derive(Clone, Copy)]
+enum Fault {
+    /// A save has truncated the file and has not written, as one that writes in place.
+    Empty,
+    /// A save has written the first half of the document.
+    Half,
+    /// The file holds the whole document under a mode that refuses its reader.
+    Refused,
+    /// The file holds JSON that is no object.
+    NoObject,
+    /// The file is a symbolic link to a path below a regular file, so its target cannot be looked up, for any user, and
+    /// nothing tells whether the document is there. An `eidnara.json` that sets nothing stands beside it.
+    LinkedOutOfReach,
+}
+
+impl Fault {
+    fn begin(self, file: &Path) {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        match self {
+            Self::Empty => std::fs::write(file, "").unwrap(),
+            Self::Half => std::fs::write(file, &OFF[..OFF.len() / 2]).unwrap(),
+            Self::Refused => {
+                std::fs::write(file, OFF).unwrap();
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            Self::NoObject => std::fs::write(file, "[]").unwrap(),
+            Self::LinkedOutOfReach => {
+                let whole = file.with_file_name("whole.jsonc");
+                std::fs::write(&whole, OFF).unwrap();
+                let _ = std::fs::remove_file(file);
+                std::os::unix::fs::symlink(whole.join("below"), file).unwrap();
+                assert!(std::fs::exists(file).is_err());
+                std::fs::write(file.with_extension("json"), "{}").unwrap();
+            }
+        }
+    }
+
+    /// The fault's end: the whole document stands at the path for its reader.
+    fn end(self, file: &Path) {
+        match self {
+            Self::Empty | Self::Half | Self::NoObject => std::fs::write(file, OFF).unwrap(),
+            Self::Refused => {
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644)).unwrap();
+            }
+            Self::LinkedOutOfReach => {
+                std::fs::rename(file.with_file_name("whole.jsonc"), file).unwrap();
+            }
+        }
+    }
+}
+
+/// What the daemon read of the tier before the fault.
+#[derive(Clone, Copy)]
+enum Before {
+    /// No whole document.
+    Nothing,
+    /// The whole document, which a route of the project was opened under.
+    Whole,
+    /// The whole document, and behind it the documents of this many other projects.
+    WholeAndOthers(usize),
+}
+
+/// Makes a binding inside `fault` at the file of `tier` and checks that it serves nothing of the project's memory:
+/// it answers the bytes of a binding made behind the fault, which are those of a project that holds no memory. The
+/// first Bind is the control that the memory is there to find.
+async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf, before: Before) {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    let file = tier(&daemon, &project);
+    if !matches!(before, Before::Nothing) {
+        switch_memory(&daemon, &project, &file, OFF).await;
+        assert_none(&served(&daemon, &request, KEPT).await);
+    }
+    if let Before::WholeAndOthers(others) = before {
+        for other in 0..others {
+            let other = checkout(&daemon, &format!("other-{other}"));
+            switch_memory(&daemon, &other, &project_tier(&daemon, &other), OFF).await;
+        }
+    }
+
+    fault.begin(&file);
+    if matches!(fault, Fault::Refused) && std::fs::read(&file).is_ok() {
+        // No mode refuses this user, as it refuses root none, so the daemon meets no fault here.
+        return;
+    }
+    let mut inside = daemon.gateway().with_clock(start);
+    let handle = handle_of(&inside.bind(&request).await);
+    fault.end(&file);
+
+    let behind = served(&daemon, &request, KEPT).await;
+    let held = answers(&inside, &handle, KEPT).await;
+    end(&daemon, inside).await;
+    assert_none(&behind);
+    assert_eq!(
+        held, behind,
+        "the binding made inside the fault answers as the one made behind it"
+    );
+}
+
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_the_users_emptied_file_serves_nothing() {
+    a_binding_made_inside(Fault::Empty, user_tier, Before::Nothing).await;
+}
+
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_the_users_half_written_file_serves_nothing() {
+    a_binding_made_inside(Fault::Half, user_tier, Before::Nothing).await;
+}
+
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_the_users_refused_file_serves_nothing() {
+    a_binding_made_inside(Fault::Refused, user_tier, Before::Nothing).await;
+}
+
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_the_projects_emptied_file_serves_nothing() {
+    a_binding_made_inside(Fault::Empty, project_tier, Before::Nothing).await;
+}
+
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_a_projects_file_that_is_no_object_serves_nothing() {
+    a_binding_made_inside(Fault::NoObject, project_tier, Before::Nothing).await;
+}
+
+/// Writes `document` beside `file`, puts a symbolic link to it in the place of `file`, and gives its own path.
+fn link_to(document: &str, file: &Path) -> PathBuf {
+    let named = file.with_file_name("named.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&named, document).unwrap();
+    std::os::unix::fs::symlink(&named, file).unwrap();
+    named
+}
+
+/// The daemon follows a symbolic link in the place of the user's file: a binding is served where the document behind it
+/// leaves memory on, and serves nothing once that document turns memory off. A loader that refuses the link serves
+/// nothing in the first case, and one that takes it for no file serves in both.
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_the_users_linked_file_goes_by_the_file_it_names() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let named = link_to(ON, &user_tier(&daemon, &project));
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    std::fs::write(&named, OFF).unwrap();
+    assert_none(&served(&daemon, &request, KEPT).await);
+}
+
+/// The daemon follows no symbolic link in the place of a project's file, so it did not read that file whole, also where
+/// the document behind it leaves memory on. The first Bind is the control that the memory is there to find.
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_a_projects_linked_file_serves_nothing() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    link_to(ON, &project_tier(&daemon, &project));
+    assert_none(&served(&daemon, &request, KEPT).await);
+}
+
+/// Discovery that takes a link it cannot follow to its end for no file reads the `eidnara.json` in its place.
+#[tokio::test]
+async fn a_binding_made_over_a_link_out_of_reach_beside_a_whole_json_serves_nothing() {
+    for before in [Before::Nothing, Before::Whole] {
+        a_binding_made_inside(Fault::LinkedOutOfReach, project_tier, before).await;
+    }
+}
+
+/// The document that the daemon holds stands in for the emptied file, and it leaves memory on. A gate that takes
+/// every file it cannot read whole for an opt-out fails here.
+#[tokio::test]
+async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_on_is_served() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let file = user_tier(&daemon, &project);
+    switch_memory(&daemon, &project, &file, ON).await;
+    Fault::Empty.begin(&file);
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+}
+
+/// The file is repaired to a document that leaves memory on: a new binding is served, and the one made over the
+/// emptied file serves nothing until it ends. A gate that reads the file again at a request serves both.
+#[tokio::test]
+async fn a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves_memory_on() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let file = user_tier(&daemon, &project);
+    Fault::Empty.begin(&file);
+    let request = mapped("b-1", "ws-fault", &project);
+    let mut inside = daemon.gateway().with_clock(start);
+    let handle = handle_of(&inside.bind(&request).await);
+    switch_memory(&daemon, &project, &file, ON).await;
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    assert_none(&answers(&inside, &handle, KEPT).await);
+    end(&daemon, inside).await;
+}
+
+/// A workspace that no statement maps has no file of its own, and the user's covers it as it covers a project. The
+/// first Bind is the control that the memory is there to find.
+#[tokio::test]
+async fn an_unmapped_binding_made_at_the_first_reading_of_the_users_emptied_file_serves_nothing() {
+    let daemon = Daemon::start().await;
+    let root = Path::new(ALPHA_ROOT);
+    daemon.plugin_put(root, KEPT).await;
+    let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    Fault::Empty.begin(&user_tier(&daemon, root));
+    assert_none(&served(&daemon, &request, KEPT).await);
+}
+
+/// The file that leaves a gateway's binding with no memory closes a plugin's route too, through the memory tool and
+/// through `kernel.read`. The read ahead of the fault is the control that the memory is there to read.
+#[tokio::test]
+async fn a_plugins_route_opened_over_the_users_emptied_file_reads_memory_as_off() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
+    Fault::Empty.begin(&user_tier(&daemon, &project));
+    let tool = memory_tool(&daemon, &project).await;
+    assert!(tool.contains(TOOL_OFF), "{tool}");
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"], serde_json::json!([]), "{page}");
+}
+
+/// The daemon holds an `eidnara.json` that leaves memory on, and an emptied `eidnara.jsonc` comes to stand beside it.
+/// The held document is no earlier version of that file, so it stands in for it on no route: neither a plugin's nor a
+/// gateway's reads the memory. The reads ahead of the fault are the control that the document is held and leaves it on.
+#[tokio::test]
+async fn a_plugins_route_over_an_unread_jsonc_beside_a_held_json_reads_memory_as_off() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let file = project_tier(&daemon, &project);
+    switch_memory(&daemon, &project, &file.with_extension("json"), ON).await;
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    Fault::Empty.begin(&file);
+    let tool = memory_tool(&daemon, &project).await;
+    assert!(tool.contains(TOOL_OFF), "{tool}");
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"], serde_json::json!([]), "{page}");
+    assert_none(&served(&daemon, &request, KEPT).await);
+}
+
+/// The daemon keeps the last whole document of a tier it read, and answers a file it cannot read or parse from
+/// that document. These two hold that fallback at the gateway: a loader that takes such a file for no file fails
+/// them.
+#[tokio::test]
+async fn a_binding_made_inside_a_rewrite_of_the_users_file_in_place_serves_nothing() {
+    a_binding_made_inside(Fault::Empty, user_tier, Before::Whole).await;
+}
+
+#[tokio::test]
+async fn a_binding_made_inside_a_rewrite_of_the_projects_file_in_place_serves_nothing() {
+    a_binding_made_inside(Fault::Half, project_tier, Before::Whole).await;
+}
+
+/// The daemon keeps the documents of eight projects. Eight other projects whose own files it read stand between
+/// the project's whole document and the rewrite.
+#[tokio::test]
+async fn a_binding_made_inside_a_rewrite_in_place_behind_eight_other_projects_serves_nothing() {
+    a_binding_made_inside(Fault::Empty, project_tier, Before::WholeAndOthers(8)).await;
+}

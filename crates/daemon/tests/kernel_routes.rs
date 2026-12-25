@@ -9962,6 +9962,50 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A gateway's route opened over a configuration file that could not be read whole answers as one whose memory is
+/// off, and asks nothing of the store: it submits no unit and takes no reader, and it answers the same where the
+/// store did not open. A gate that reads the store and drops the rows gives a gateway the same answers. The
+/// route opened ahead of the fault is the control that the row is there to read.
+#[tokio::test]
+async fn a_gateways_route_over_an_unread_file_asks_nothing_of_the_store() {
+    fn empty_the_file(root: &Path) {
+        fs::create_dir_all(root.join(".eidnara")).unwrap();
+        fs::write(root.join(".eidnara/eidnara.jsonc"), "").unwrap();
+    }
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let commit = daemon.commit("kept", vec![insert_decision(1)], vec![]);
+    assert_state(&commit.await, "available", None);
+    let readers = || {
+        (
+            store.plain_reader_acquisitions_for_test(),
+            store.controlled_acquisitions_for_test(),
+        )
+    };
+    empty_the_file(&daemon.project);
+    let before = readers();
+    let gateway = daemon.bind_as(21, "cli").await;
+    daemon.assert_serves_no_memory(gateway).await;
+    assert_eq!(readers(), before, "a reader was taken over the unread file");
+    let request = read_with(&daemon.project, &json!({}));
+    let (read, units) = daemon.call_counting_units(daemon.route, request).await;
+    assert_eq!(
+        (object_ids(&read), units),
+        (vec!["decision-object-1".to_owned()], 1)
+    );
+    daemon.handler.shutdown().await.unwrap();
+
+    let data = tempfile::tempdir().unwrap();
+    write_unreadable_kernel_file(&dev_descriptor_at(data.path().to_str().unwrap()));
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+    empty_the_file(&daemon.project);
+    let gateway = daemon.bind_as(21, "cli").await;
+    daemon.assert_serves_no_memory(gateway).await;
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// R1: every reader a served `kernel.read` takes runs its statements on the limited reader, under its request's
 /// budget. The kernel counts the readers whose statements run on the plain connection, taken through its plain lock
 /// or under a budget that bounds the wait alone. The count stands still across a
@@ -10482,9 +10526,9 @@ async fn others_are_served_beside(hold: Hold) {
             assert!(matches!(outcome, BindOutcome::Accept), "{name}");
             let request = read_request(&root, name, "explicit_search", None);
             assert_state(&daemon.call(route, request).await, "available", None);
-            // A route serves under the config its open loaded, the project's own tier included: the tier is gone by now, and a load at the request would find memory on. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            // A route serves under the config its open loaded, the project's own tier included: the tier leaves memory on by now, and a load at the request would find it so. A tier that was removed would not do, since its opt-out stands in for the missing file. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
             let expected = if memory_off {
-                fs::remove_file(&tier).unwrap();
+                fs::write(&tier, "{}").unwrap();
                 "memory is disabled for this project"
             } else {
                 "memory reads are served from canonical kernel state"

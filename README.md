@@ -99,8 +99,9 @@ sessions, and a long session keeps working inside its context window.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
-  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. The
-  harness's own transcripts and any backup of yours are outside the store.
+  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. All of
+  it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
+  transcripts and any backup of yours are outside the store.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it: after `/eidnara-memory-mark list` that is how each listed
@@ -140,6 +141,38 @@ the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new
 local disk; a link in its path must belong to you or to root, and lie in a directory that nobody else can write. Make it
 and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
 neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
+
+### What to look at before the first session
+
+One daemon serves all your OpenCode and Pi sessions. The session that starts it gives it one harness, its release and
+its keys, and it keeps these until `eidnara daemon stop`. In the cases below this release does less than the rest of
+this page says, or nothing. "No summaries" means that history is not folded and new statements are not sorted; stored
+memory and the tools still work. No notice comes then. Once a summary was tried and failed, `/eidnara-status` names
+the failure. Setup turns OpenCode's own compaction off, so a long OpenCode session without summaries can fill the
+model's window.
+
+- **You use OpenCode and Pi.** The harness whose session started the daemon gets summaries, the other gets none. Open
+  the one with your long sessions first. To change over, close both, run `eidnara daemon stop`, and open the other one.
+- **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+  `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. Set the same ones for
+  every terminal, in your shell's profile.
+- **OpenCode came from its install script, an archive or a tap.** No summaries, also with the right release: the daemon
+  takes only the program that npm installs. Run `npm install -g opencode-ai@1.19.6`, put that one first on `PATH`,
+  close every harness, and run `eidnara daemon stop`. This release of Eidnara takes 1.19.6 and no other, so do not
+  update it.
+- **Your harness has another release.** No summaries but with OpenCode 1.19.6, and with Pi 1.10.0 or 1.11.0 on Node.js
+  24.24.0. `eidnara doctor --harness opencode` fails on another release; for Pi it asks for 1.8.0 or later alone. An
+  update can take you past these.
+- **Your umask is 002.** The daemon does not start, and the notice's advice to install again does not help. Run
+  `chmod -R g-w node_modules/@eidnara/host-linux-x64-gnu` in the install directory, or `umask 022` ahead of
+  `npm install`. If the group may write `~/.local` or `~/.local/share`, take that away as well, with `chmod g-w`.
+- **You keep many terminals open.** The daemon has five connections. Each OpenCode or Pi process holds one, and a
+  summary needs one. With five processes open no session gets a new summary, and a sixth process runs without Eidnara,
+  under a notice that names another cause (`authentication_failed`). Keep four open at most; several sessions in one
+  OpenCode count as one.
+- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
+  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
+  `opencode.json`, or open that project in an OpenCode of its own.
 
 ## Install
 
@@ -255,7 +288,9 @@ Behind an upgrade of Pi the daemon goes on with the release that it started with
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
-calls the daemon.
+calls the daemon. A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole
+version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the
+[contract's section on Bind](docs/portable-contract.md#bind) gives.
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
 set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
@@ -516,9 +551,23 @@ starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply.
 managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
 oh-my-opencode's own config files, which that command does not read.
 
-`enabled: false` leaves a running daemon up. `eidnara daemon stop` stops the managed daemon of the data root it
-resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA_HOME`; a daemon reached through
-`host.connection_file` is stopped where it was started.
+### Removing what Eidnara stored
+
+Turning Eidnara off deletes nothing. To delete all that it stored, close every harness, run `eidnara daemon stop` with
+the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the daemon stopped. Then run
+`eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`: a daemon that still
+runs writes on. A daemon that `host.connection_file` names is stopped where it was started, and what it stored is
+there. Then delete what follows. There is no way back, and none to do it for one project.
+
+- `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
+- `~/.local/share/.eidnara-coordination`: the daemon's log.
+- In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, the reports of
+  `eidnara doctor --issue`, and what a run that was cut off left there.
+
+Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
+the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
+`$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
+Pi hold the folds too, and your backups. While the plugin is on, the next session begins to store again.
 
 ## Configuration
 
@@ -682,3 +731,4 @@ changes are made and reviewed. `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/R
 ## License
 
 MIT. Third-party notices for the native payload are in `packages/host-linux-x64-gnu/NOTICE`.
+
