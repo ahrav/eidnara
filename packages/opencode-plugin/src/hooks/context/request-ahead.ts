@@ -72,8 +72,8 @@ export function noteRequest(requests: SentRequest[], request: SentRequest): void
 }
 
 /**
- * What a harness keeps for itself on a message or a part: ids, its own records, a tool's details and the title that it shows
- * for the call. No provider is sent it.
+ * What a harness keeps for itself on a message or a part: ids, its own records, a tool's details and the title that it
+ * shows for the call. No provider is sent it, but for the one member that {@link interruptedOutput} reads.
  */
 const UNSENT: ReadonlySet<string> = new Set([
     "details",
@@ -111,6 +111,18 @@ function isOpaque(part: Record<string, unknown>, key: string): boolean {
         default:
             return false;
     }
+}
+
+/**
+ * What an OpenCode tool had put out when it was interrupted. OpenCode keeps it in the metadata of the failed
+ * call and sends it as the result, in the place of the error.
+ */
+function interruptedOutput(state: Record<string, unknown>): string | undefined {
+    if (state.status !== "error") return undefined;
+    const metadata = state.metadata as Record<string, unknown> | null | undefined;
+    return metadata?.interrupted === true && typeof metadata.output === "string"
+        ? metadata.output
+        : undefined;
 }
 
 /** How the text of a message is counted: the bytes of one text, and which parts of the harness are left out. */
@@ -151,8 +163,11 @@ function textBytesIn(value: unknown, isHarness: boolean, count: TextCount): numb
     }
     const members = value as Record<string, unknown>;
     if (isHarness && count.leavesOut(members)) return 0;
+    const output = isHarness ? interruptedOutput(members) : undefined;
+    if (output !== undefined) bytes += count.bytes(output);
     for (const [key, member] of Object.entries(members)) {
         if (isHarness && (UNSENT.has(key) || isOpaque(members, key))) continue;
+        if (output !== undefined && key === "error") continue;
         bytes += textBytesIn(member, isHarness && !ARGUMENTS.has(key), count);
     }
     return bytes;

@@ -1315,9 +1315,10 @@ repository, on the evaluation host.
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
   gone, the daemon changes nothing and asks for the array to its end. A summary tells of the messages as they were when
   it was made. Where one of them is edited under its id before the summary has been in a request, the summary goes and
-  the messages stay, so the model reads the new text. Under a summary that is in use an edit is not seen. A run of the
-  summarizer that fails takes nothing out of the request of OpenCode or Pi either: the window stands still and the next
-  run starts at the same message.
+  the messages stay, so the model reads the new text. Under a summary that is in use an edit is not seen, and neither is
+  one of an answer that was the newest of its turn when it was edited. The plugin measures a window on from the size of
+  the last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of
+  the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
   There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
   have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
   "Messages 5-9 were not summarized". It waits until the provider's count has reached 95 percent of the model's hard
@@ -1376,11 +1377,12 @@ repository, on the evaluation host.
 - State: in force from 2026-12-25, for OpenCode and Pi while Eidnara folds.
 - Choice: ahead of a request the plugin takes the provider's own count of the latest one that the same model has
   answered to the end, also where later ones were stopped or refused, and adds or takes off the text by which the two
-  differ, at 3.5 bytes a token. Where that passes the model's limit and no run of the summarizer is alive, it gives the
-  count to the daemon as the usage and asks once more. By that the daemon does what it does at 95 percent: it drops old
-  tool output and begins a run. The run leaves
-  out the newest answer of a turn that is under way: the daemon keeps no identity of it, and refuses a summary that was
-  made of a message without one. While a run is alive the plugin waits for its end, and looks once a second by
+  differ, at 3.5 bytes a token. It counts what would go out: where what Eidnara puts in is too large to be sent, that is
+  the harness's own array, and one that fits waits for nothing. Where the count passes the model's limit and no run of
+  the summarizer is alive, the plugin gives it to the daemon as the usage and asks once more. By that the daemon does
+  what it does at 95 percent: it drops old tool output and begins a run. The run leaves out the newest answer of a turn
+  that is under way: the daemon keeps no identity of it, and refuses a summary that was made of a message without one.
+  While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
   is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
   fold, the next run is asked for and waited for as well, since a run takes 8,000 to 50,000 tokens and a long branch
@@ -1427,7 +1429,7 @@ repository, on the evaluation host.
   longer or fails leaves a request that the provider can refuse. Text of another density than 3.5 bytes a token moves
   the count, by the difference alone. The wait ends where OpenCode reports the session idle, which it does at once when
   a turn is stopped (seen with 1.19.6).
-- Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
+- Evidence: owner-queue rows 397 and 429, and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
 
 ### D81. A rule that the extractor calls a repeat in other words is stored beside the one it names

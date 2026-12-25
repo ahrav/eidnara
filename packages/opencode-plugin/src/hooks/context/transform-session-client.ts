@@ -116,6 +116,12 @@ const WIRE_PROJECTION_FACTOR = 3;
 /** `transform.boundary` lists at most this many anchors per page (docs/host-wire-protocol.md). */
 const MAX_ANCHOR_PAGE = 4096;
 
+/** The size of the first `count` slots of a window. */
+interface MeasuredSlots {
+    readonly count: number;
+    readonly size: TransformWindowSize;
+}
+
 /** One successfully applied output, eligible as the `previous` source of the next recipe. */
 interface AppliedOutput {
     revision: string;
@@ -146,6 +152,8 @@ interface RetainedOutput {
     readonly wireBytes: readonly number[];
     /** Canonical JSON length of each submitted native message, reused for the verified prefix. */
     readonly inputLengths: readonly number[];
+    /** The size of the first of them, from which the next window at the basis is measured on. */
+    readonly measured?: MeasuredSlots;
     /** Cleared only by `RetainedOutputs`, which owns the charge. */
     readonly applied?: AppliedOutput;
     /**
@@ -362,18 +370,6 @@ export interface TransformSessionState {
      * `undefined` is not yet discovered.
      */
     boundary: TransformBoundary | null | undefined;
-    /**
-     * The size of the first `count` slots of the latest window, from the message `head` to the
-     * message `last`. A later window that starts at `head` measures on from there.
-     */
-    measured?:
-        | {
-              readonly head: string;
-              readonly last: string;
-              readonly count: number;
-              readonly size: TransformWindowSize;
-          }
-        | undefined;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
     /** The latest requests, the oldest first: also those that brought no answer. */
@@ -1164,39 +1160,31 @@ export function hostIdFilter(
  * message is left out. The end moves on past slots that answer a tool call of the window. A source
  * that measures nothing has its window whole, and so has one with a slot that `measure` cannot size,
  * which is a slot the source's capture refuses.
+ *
+ * `known` is measured already. It holds only where the messages are the same still, which the caller
+ * finds out by its capture of the window. The answer has what is measured of the window for the next one.
  */
 function windowEnd(
-    state: TransformSessionState,
     source: TransformPassSource,
     start: number,
-): number {
+    known: MeasuredSlots | undefined,
+): { readonly end: number; readonly measured?: MeasuredSlots } {
     const { host } = source;
     const { length } = host;
-    const known = state.measured;
-    state.measured = undefined;
     const sizeOf = source.measure?.();
-    const head = sizeOf && start < length ? host.idAt(start) : undefined;
-    if (!sizeOf || head === undefined) return length;
-    let next = start;
-    let size: TransformWindowSize = { blocks: 0, bytes: 0 };
-    if (known?.head === head && start + known.count < length) {
-        const last = start + known.count - 1;
-        if (host.idAt(last) === known.last) {
-            next = last + 1;
-            size = known.size;
-        }
-    }
+    if (!sizeOf || start >= length || host.idAt(start) === undefined) return { end: length };
+    let next = start + (known?.count ?? 0);
+    let size: TransformWindowSize = known?.size ?? { blocks: 0, bytes: 0 };
     // The newest slot is not measured: the window ends behind it in any case, and it can still grow.
     while (next < length - 1 && !isAtCap(size)) {
         const slot = sizeOf(next);
-        if (!slot) return length;
+        if (!slot) return { end: length };
         size = { blocks: size.blocks + slot.blocks, bytes: size.bytes + slot.bytes };
         next += 1;
     }
-    const last = next > start ? host.idAt(next - 1) : undefined;
-    if (last !== undefined) state.measured = { head, last, count: next - start, size };
-    if (!isAtCap(size)) return length;
-    return source.restStart?.(next) ?? next;
+    const measured = { count: next - start, size };
+    if (!isAtCap(size)) return { end: length, measured };
+    return { end: source.restStart?.(next) ?? next, measured };
 }
 
 export function createTransformSessionClient(
@@ -1265,6 +1253,8 @@ export function createTransformSessionClient(
             startedAt: number;
             /** The window goes to the end of the host. */
             toEnd?: boolean;
+            /** A message was edited since the last pass, and with its size the window ends elsewhere. */
+            measuresAnew?: boolean;
             /** The request passes the limit by this count, and the pass can wait `until` then. */
             ahead?: {
                 readonly tokens: number;
@@ -1605,38 +1595,44 @@ export function createTransformSessionClient(
          * count of the latest answered one, with the text that came since and what this pass puts in,
          * and without what it takes out. Where the two requests cannot be compared, as behind a return to
          * another branch or a start, the text of one with a history counts alone, by the measure that a wait
-         * for the daemon goes by. `undefined` too where the provider has already taken a longer one than `limit`.
+         * for the daemon goes by. `bytesOfRequest` is the text of what goes out up to the end of the window, and
+         * `valuesOfRequest` are its values, `undefined` where the harness's own array goes out.
+         * `undefined` too where the provider has already taken a longer one than `limit`.
          */
         const countPast = (
             limit: number | undefined,
             captured: CapturedWindow,
             hadFolds: boolean,
-            candidateBytes: () => number,
-            values: readonly unknown[],
+            bytesOfRequest: () => number | undefined,
+            valuesOfRequest: () => readonly unknown[] | undefined,
         ): number | undefined => {
             if (limit === undefined || source.summarizes || state.nativeAuthority === true)
                 return undefined;
             const { answer, counted } = latestCount();
             const known = counted !== undefined && counted <= limit ? counted : undefined;
             const tokens =
-                countSince(answer, known, captured, hadFolds, candidateBytes) ??
-                (state.hasFolded ? countSure(counted, captured, values) : undefined);
+                countSince(answer, known, captured, hadFolds, bytesOfRequest) ??
+                (state.hasFolded ? countSure(counted, captured, valuesOfRequest) : undefined);
             return tokens !== undefined && tokens > limit ? Math.ceil(tokens) : undefined;
         };
         /** The tokens of a request by its text alone, where they pass what the model takes. */
         const countSure = (
             counted: number | undefined,
             captured: CapturedWindow,
-            candidate: readonly unknown[],
+            valuesOfRequest: () => readonly unknown[] | undefined,
         ): number | undefined => {
             const longest = source.longestInput?.();
             // The provider has taken more than that, so it is no measure.
-            if ((counted ?? 0) > (longest ?? 0)) return undefined;
-            const bytes = candidate.reduce<number>((sum, value) => sum + sureTextBytes(value), 0);
+            if (longest === undefined || (counted ?? 0) > longest) return undefined;
+            const values = valuesOfRequest();
+            const bytes = (values ?? []).reduce<number>(
+                (sum, value) => sum + sureTextBytes(value),
+                0,
+            );
             // What stands behind the window goes out with it.
-            const windowEnd = captured.start + captured.members.length;
-            const rest = sureBytesBetween(windowEnd, host.length);
-            if (rest === undefined || longest === undefined) return undefined;
+            const from = values ? captured.start + captured.members.length : 0;
+            const rest = sureBytesBetween(from, host.length, captured);
+            if (rest === undefined) return undefined;
             const tokens = (bytes + rest) / MOST_BYTES_A_TOKEN;
             return tokens > longest ? tokens : undefined;
         };
@@ -1655,7 +1651,7 @@ export function createTransformSessionClient(
             counted: number | undefined,
             captured: CapturedWindow,
             hadFolds: boolean,
-            candidateBytes: () => number,
+            bytesOfRequest: () => number | undefined,
         ): number | undefined => {
             if (counted === undefined) return undefined;
             const { newest: known, sent } = requestOf(answer);
@@ -1674,11 +1670,14 @@ export function createTransformSessionClient(
             const before = sent
                 ? sent.bytes + textBytesOf(window.slice(windowEnd + 1))
                 : textBytesOf(window);
-            const grown = candidateBytes() - before;
+            const bytes = bytesOfRequest();
+            if (bytes === undefined) return undefined;
+            const grown = bytes - before;
             // Without `sent` the two cannot be told apart, so what is put in counts against a known request alone.
             return counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
         };
-        const judge = (
+        /** Whether a candidate may go out in the place of what came in. It changes nothing of the pass. */
+        const verdictOn = (
             candidateLengths: readonly number[],
             incomingLengths: readonly number[],
             maxTokens: number | undefined,
@@ -1688,7 +1687,7 @@ export function createTransformSessionClient(
             // chance on its answer.
             const mayGrow =
                 !state.growthHold && !source.summarizes && deliveries.attempted.size === 0;
-            const invocation = validateInvocation(
+            return validateInvocation(
                 [...candidateLengths, restBytes],
                 [...incomingLengths, restBytes],
                 {
@@ -1699,6 +1698,9 @@ export function createTransformSessionClient(
                 },
                 servedBefore,
             );
+        };
+        const judge = (...asked: Parameters<typeof verdictOn>): InvocationValidation => {
+            const invocation = verdictOn(...asked);
             admission = admissionOf(invocation);
             // Read ahead of the publication, which can write into the host's own array, and only
             // where `noteServed` asks: the first id can be a walk over the whole session.
@@ -2092,11 +2094,19 @@ export function createTransformSessionClient(
             // A rerun goes to the end of the host: the daemon takes no message for gone that can stand
             // behind the window, and asks for the whole where it would have to.
             const flags = source.sessionFlags?.();
-            const end =
-                rerun?.toEnd || state.nativeAuthority === true || flags?.is_subagent
-                    ? host.length
-                    : windowEnd(state, source, boundaryIndex);
             const hostLength = host.length;
+            const previous = retainedOutputs.get(sessionId);
+            const isAtBasis = previous !== undefined && sameBoundary(previous.basis, boundary);
+            const isWhole =
+                rerun?.toEnd || state.nativeAuthority === true || flags?.is_subagent === true;
+            let reused =
+                isWhole || rerun?.measuresAnew || !isAtBasis ? undefined : previous.measured;
+            if (reused && boundaryIndex + reused.count >= hostLength) reused = undefined;
+            const extent: ReturnType<typeof windowEnd> = isWhole
+                ? { end: hostLength }
+                : windowEnd(source, boundaryIndex, reused);
+            const { end } = extent;
+            let { measured } = extent;
             const behindWindow = (from: number, needed: number): number => {
                 const bytes = hostBytesBetween(source, from, hostLength, needed, lease);
                 if (bytes === undefined)
@@ -2111,7 +2121,6 @@ export function createTransformSessionClient(
             behindWindow(Math.max(end, hostLength - NEWEST_SLOTS), 1);
             // The window is copied, inspected, and taped in one synchronous section.
             const prefixGuardStartedAt = performance.now();
-            const previous = retainedOutputs.get(sessionId);
             // The copy holds one slot reference per tail message, charged like a served or candidate array.
             charge((end - boundaryIndex) * CANDIDATE_SLOT_BYTES, "window slots");
             const window = source.readWindow(boundaryIndex, end);
@@ -2149,18 +2158,47 @@ export function createTransformSessionClient(
              * against the digest instead of re-taping it; the former terminal, which the host may still
              * edit in place, is taped again. Any prefix change falls back to a full capture.
              */
-            const prefix =
-                previous && sameBoundary(previous.basis, boundary)
-                    ? previous.rawHistory
-                    : undefined;
+            const prefix = isAtBasis ? previous.rawHistory : undefined;
             let verified: CapturedHistory | undefined;
             let messageWireBytes: number[] = [];
+            // What the window charges by now, where it is more than the pass may reserve.
+            let outgrown: CaptureBudgetExceeded | undefined;
             if (previous && prefix) {
-                messageWireBytes = inspect(prefix.count);
-                verified = captureHistory(window, lease, prefix, { tapePrefix: true });
+                try {
+                    messageWireBytes = inspect(prefix.count);
+                    verified = captureHistory(window, lease, prefix, { tapePrefix: true });
+                } catch (error) {
+                    if (!reused || !(error instanceof CaptureBudgetExceeded)) throw error;
+                    outgrown = error;
+                }
                 for (let index = 0; verified && index < prefix.count; index += 1)
                     messageWireBytes[index] = previous.wireBytes[index] ?? 0;
             }
+            // The known size is of the messages as the last published pass had them. The digest proves each but
+            // the last of its window, which `isAppendOnlyExtension` compares.
+            const isProven =
+                verified !== undefined &&
+                previous !== undefined &&
+                reused !== undefined &&
+                (reused.count < previous.rawCount || isAppendOnlyExtension(previous, verified));
+            if (reused && !isProven) {
+                // Ahead of the full capture: messages that have grown can be more than the pass may reserve, up to
+                // an end that was found by what they were.
+                const anew = windowEnd(source, boundaryIndex, undefined);
+                if (anew.end !== end) {
+                    // As behind `boundary_unknown`, the rerun pays for its own capture alone.
+                    lease.refund();
+                    return execute(sessionId, source, lease, {
+                        ...rerun,
+                        deliveries,
+                        timings,
+                        startedAt: passStartedAt,
+                        measuresAnew: true,
+                    });
+                }
+                measured = anew.measured;
+            }
+            if (outgrown) throw outgrown;
             if (!verified) messageWireBytes = inspect(0);
             const captured = verified ?? captureHistory(window, lease);
             inputCount = messageWireBytes.length;
@@ -2477,6 +2515,26 @@ export function createTransformSessionClient(
                         "warn",
                     );
                 }
+                const asked = [
+                    application.lengths.map((bytes, at) => bytes - typedLineBytes(candidate[at])),
+                    inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
+                    reportedContextLimit,
+                    servedBeforeWindow,
+                ] as const;
+                /**
+                 * The text of what goes out up to the end of the window: a candidate that the gate refuses
+                 * below leaves the harness its own array, from its first message on.
+                 */
+                const bytesOfRequest = (): number | undefined =>
+                    verdictOn(...asked).ok
+                        ? candidateBytes()
+                        : bytesBetween(
+                              0,
+                              boundaryIndex + messages.length,
+                              window,
+                              textBytes,
+                              lease,
+                          );
                 // Asked for only where requests are counted: an id can cost the host a walk.
                 const newestId = source.requestTokensAt ? host.idAt(hostLength - 1) : undefined;
                 const hasWaited =
@@ -2486,7 +2544,9 @@ export function createTransformSessionClient(
                 const past =
                     hasWaited || appliedDeliveryPassIds.size > 0
                         ? undefined
-                        : countPast(limit, window, hadFolds, candidateBytes, candidate);
+                        : countPast(limit, window, hadFolds, bytesOfRequest, () =>
+                              verdictOn(...asked).ok ? candidate : undefined,
+                          );
                 if (past !== undefined) {
                     const ahead = rerun?.ahead;
                     // One request waits no longer than that in all, for the daemon and for a summary.
@@ -2582,12 +2642,7 @@ export function createTransformSessionClient(
                     source.validateOutput?.(candidate, boundaryId);
                 }
                 // Every candidate entry's canonical length is charged, not the inserted payload alone.
-                const invocation = judge(
-                    application.lengths.map((bytes, at) => bytes - typedLineBytes(candidate[at])),
-                    inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
-                    reportedContextLimit,
-                    servedBeforeWindow,
-                );
+                const invocation = judge(...asked);
                 if (!invocation.ok) {
                     throw new PassDeclined(
                         sessionId,
@@ -2635,6 +2690,7 @@ export function createTransformSessionClient(
                     ...(captured.terminal ? { rawTerminal: captured.terminal } : {}),
                     wireBytes: messageWireBytes,
                     inputLengths,
+                    ...(measured ? { measured } : {}),
                     ...(applied ? { applied } : {}),
                     charge:
                         messages.length * HISTORY_ENTRY_RETAINED_BYTES +
