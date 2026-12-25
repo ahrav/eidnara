@@ -202,7 +202,8 @@ export function managedStartNotice(
             : reason === "unsupported_install_layout"
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
-    return [lead, obstacle, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
+    // An obstacle holds paths, which can be long. A toast shows the beginning alone, so the step stands ahead of it.
+    return [lead, hint, obstacle, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }
 
 /**

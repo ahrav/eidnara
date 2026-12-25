@@ -35,6 +35,7 @@ import {
     parseMounts,
     redactLifecyclePath,
     resolveLifecycleDataRoot,
+    rootFaultOf,
     runtimeDirPath,
     sensitiveRootsFor,
 } from "./paths";
@@ -263,6 +264,66 @@ describe("a data root with a link on the way to it", () => {
             });
             const root = path.join(at, "41");
             expect(followLinks(root)).toEqual({ ok: false, reason: "data_dir_insecure", root });
+        });
+    });
+
+    test("is refused with the directory or the link at which the way ended, and the reason", () => {
+        inEmptyDirectory((at) => {
+            const [disk, open, mine, sticky] = ["disk", "open", "mine", "sticky"].map((name) =>
+                path.join(at, name),
+            ) as [string, string, string, string];
+            for (const [directory, mode] of [
+                [disk, "700"],
+                [open, "777"],
+                [mine, "770"],
+                [sticky, "1777"],
+            ] as const) {
+                mkdirSync(directory);
+                execFileSync("chmod", [mode, directory]);
+            }
+            mkdirSync(path.join(open, "below"));
+            for (const holder of [path.join(open, "below"), mine, sticky])
+                symlinkSync(at, path.join(holder, "link"));
+            symlinkSync("gone/../disk", path.join(at, "up"));
+            writeFileSync(path.join(at, "text"), "");
+            symlinkSync("text", path.join(at, "to-text"));
+            symlinkSync("round", path.join(at, "round"));
+            const ends = (root: string) => {
+                const resolution = resolveLifecycleDataRoot({ XDG_DATA_HOME: root });
+                expect(resolution).toEqual({ ok: false, reason: "data_dir_insecure", root });
+                // No result carries the path, so it stands beside the resolution.
+                expect(JSON.stringify(resolution)).not.toContain("directory");
+                return rootFaultOf(resolution);
+            };
+            expect(ends(path.join(open, "below", "link"))).toEqual({
+                directory: open,
+                fault: "other users can write it",
+                cure: "chmod go-w",
+            });
+            // On the way to a link the exception for a private group does not count.
+            expect(ends(path.join(mine, "link"))).toEqual({
+                directory: mine,
+                fault: "other users can write it",
+                cure: "chmod g-w",
+            });
+            // The bits of a directory like /tmp are right, also for root, who owns that one.
+            expect(ends(path.join(sticky, "link"))).toEqual({
+                directory: sticky,
+                fault: "others can write it, and it holds the link 'link'",
+            });
+            expect(ends(path.join(at, "up"))).toEqual({
+                directory: path.join(at, "gone"),
+                fault: "it does not exist, and a link goes up from it",
+            });
+            const text = { directory: path.join(at, "text"), fault: "it is no directory" };
+            expect(ends(path.join(at, "to-text", "data"))).toEqual(text);
+            expect(ends(path.join(at, "round"))?.fault).toContain("taken for a circle");
+            const spelled = `${at}/disk/../disk`;
+            expect(ends(spelled)).toEqual({
+                directory: spelled,
+                fault: "its name goes up with `..`",
+            });
+            expect(rootFaultOf(resolveLifecycleDataRoot({ XDG_DATA_HOME: disk }))).toBeUndefined();
         });
     });
 
