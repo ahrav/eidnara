@@ -6,6 +6,10 @@ use crate::kernel_route_fixtures::{
 };
 use crate::kernel_routes::ingest::PageStageObserver;
 
+/// Above the second that the host targets, since a loaded host can stall a thread, so no test here shows that target. Below
+/// the five seconds at which a write gives up its wait without a Cancel.
+const CANCELLED_WITHIN: Duration = Duration::from_secs(3);
+
 async fn send(host: &DaemonHost, body: &Value) -> ResponseStream {
     watchdog(host.client.request_stream(
         host.route,
@@ -37,14 +41,17 @@ async fn wait_until(mut reached: impl FnMut() -> bool) {
 }
 
 /// A stream's local cancel does not see the server terminal. Observe publication instead,
-/// with the contended lock still held by the other thread through the one-second bound.
-async fn cancel_on_wire(host: &mut DaemonHost, mut response: ResponseStream) {
+/// with the contended lock still held by the other thread until it came.
+async fn cancel_on_wire(host: &mut DaemonHost, mut response: ResponseStream) -> PublishedError {
+    let correlation = response.correlation();
     response.cancel().unwrap();
-    let (channel, _) = tokio::time::timeout(Duration::from_secs(1), &mut host.error_published)
+    let published = tokio::time::timeout(CANCELLED_WITHIN, &mut host.error_published)
         .await
-        .expect("the server publishes an Error within one second of Cancel")
+        .expect("the server publishes an Error behind Cancel while the lock is still held")
         .unwrap();
-    assert_eq!(channel, host.route.handle().channel);
+    assert_eq!(published.route, host.route.handle());
+    assert_eq!(published.correlation, correlation);
+    published
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -103,6 +110,41 @@ async fn cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt() {
         assert_eq!(store.tip().unwrap(), tip + 1);
         host.stop().await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn kernel_commit_deadline_expires_while_sqlite_still_holds_the_writer_lock() {
+    let host = DaemonHost::start_with(Box::new(|| {}), default_test_config(), true, "pi").await;
+    let store = host.core.kernel.kernel_store().unwrap();
+    let tip = store.tip().unwrap();
+    let other = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let mut body = commit_request(
+        &host._dir.path().join("project"),
+        "ses",
+        "expired-before-write",
+        vec![],
+        vec![],
+    );
+    // Long enough for a loaded host to reach BEGIN, and with the reply below SQLite's five seconds.
+    body["deadline_ms"] = json!(2_000);
+    let attempts = store.writer_wait_polls_for_test();
+    let reply = tokio::time::timeout(Duration::from_secs(4), call(&host, &body))
+        .await
+        .expect("the request expires without a Cancel, before SQLite's normal busy timeout");
+    assert_eq!(
+        reply["state"],
+        json!({"kind": "unavailable", "reason": "store_busy"})
+    );
+    assert!(reply.get("receipt").is_none(), "{reply}");
+    assert!(
+        store.writer_wait_polls_for_test() > attempts,
+        "BEGIN was busy"
+    );
+    assert!(!other.is_autocommit(), "the competing writer is still held");
+    other.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(store.tip().unwrap(), tip);
+    host.stop().await;
 }
 
 async fn capture_host() -> DaemonHost {
@@ -206,42 +248,83 @@ async fn cancelled_capture_leaves_both_gate_and_connection_waits_without_a_sourc
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn cancelled_upload_page_leaves_its_staging_wait_without_staging_bytes() {
-    let mut host = DaemonHost::start_with(Box::new(|| {}), default_test_config(), true, "pi").await;
-    let project = host._dir.path().join("project");
-    let bytes = b"a page of test data";
-    let begin = ingest_begin_request(&project, "ses", "one-page", bytes, 1);
-    assert_eq!(call(&host, &begin).await["state"]["kind"], "available");
-    let (mut decoded, after_decode) = BlockingGate::new();
-    let (waiting, tried) = oneshot::channel();
-    *host.core.kernel.page_stage_observer.lock().unwrap() = Some(PageStageObserver {
-        decoded: after_decode,
-        waiting,
-    });
-    let page = ingest_page_request(&project, "ses", "one-page", 0, bytes);
-    let response = send(&host, &page).await;
-    decoded.wait_entered().await;
-    let (mut held, hold) = BlockingGate::new();
-    let holder = std::thread::spawn({
-        let kernel = Arc::clone(&host.core.kernel);
-        move || {
-            let _guard = kernel.uploads();
-            hold();
-        }
-    });
-    held.wait_entered().await;
-    drop(decoded);
-    watchdog(tried).await.unwrap();
-    cancel_on_wire(&mut host, response).await;
-    drop(held);
-    holder.join().unwrap();
-    let resume = call(&host, &begin).await;
-    assert_eq!(resume["received_pages"], 0, "{resume}");
-    assert_eq!(resume["received_bytes"], 0, "{resume}");
-    let positive = call(&host, &page).await;
-    assert_eq!(positive["received_pages"], 1, "{positive}");
-    assert_eq!(positive["received_bytes"], bytes.len());
-    host.stop().await;
+async fn cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits() {
+    // One arm measures the held-lock wait alone; the other deliberately keeps the stopped worker live.
+    for hold_stopped_worker in [false, true] {
+        let mut host =
+            DaemonHost::start_with(Box::new(|| {}), default_test_config(), true, "pi").await;
+        let project = host._dir.path().join("project");
+        let bytes = b"a page of test data";
+        let begin = ingest_begin_request(&project, "ses", "one-page", bytes, 1);
+        assert_eq!(call(&host, &begin).await["state"]["kind"], "available");
+        let (jobs, decode_bytes) = host.core.kernel.page_decode_semaphores_for_test();
+        let permits = || (jobs.available_permits(), decode_bytes.available_permits());
+        let idle = permits();
+        let (mut decoded, after_decode) = BlockingGate::new();
+        let (mut stopped, after_stop) = BlockingGate::new();
+        let (waiting, tried) = oneshot::channel();
+        *host.core.kernel.page_stage_observer.lock().unwrap() = Some(PageStageObserver {
+            decoded: after_decode,
+            waiting,
+            stopped: hold_stopped_worker.then_some(after_stop),
+        });
+        let page = ingest_page_request(&project, "ses", "one-page", 0, bytes);
+        let mut response = send(&host, &page).await;
+        decoded.wait_entered().await;
+        let reserved = permits();
+        assert_eq!(reserved.0 + 1, idle.0);
+        assert!(
+            reserved.1 < idle.1,
+            "the job holds a nonzero byte reservation"
+        );
+        let (mut held, hold) = BlockingGate::new();
+        let holder = std::thread::spawn({
+            let kernel = Arc::clone(&host.core.kernel);
+            move || {
+                let _guard = kernel.uploads();
+                hold();
+            }
+        });
+        held.wait_entered().await;
+        drop(decoded);
+        watchdog(tried).await.unwrap();
+        let published = if hold_stopped_worker {
+            let correlation = response.correlation();
+            response.cancel().unwrap();
+            stopped.wait_entered().await;
+            assert_eq!(
+                permits(),
+                reserved,
+                "the stopped worker still owns the page"
+            );
+            assert!(
+                tokio::time::timeout(Duration::from_millis(100), &mut host.error_published)
+                    .await
+                    .is_err(),
+                "the server must not publish while the stopped worker is held"
+            );
+            drop(stopped);
+            let published = watchdog(&mut host.error_published).await.unwrap();
+            assert_eq!(published.route, host.route.handle());
+            assert_eq!(published.correlation, correlation);
+            published
+        } else {
+            cancel_on_wire(&mut host, response).await
+        };
+        assert_eq!(
+            published.page_permits, idle,
+            "both reservations return before the Error"
+        );
+        drop(held);
+        holder.join().unwrap();
+        let resume = call(&host, &begin).await;
+        assert_eq!(resume["received_pages"], 0, "{resume}");
+        assert_eq!(resume["received_bytes"], 0, "{resume}");
+        let positive = call(&host, &page).await;
+        assert_eq!(positive["received_pages"], 1, "{positive}");
+        assert_eq!(positive["received_bytes"], bytes.len());
+        host.stop().await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

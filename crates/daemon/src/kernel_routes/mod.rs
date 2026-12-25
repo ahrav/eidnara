@@ -729,7 +729,7 @@ pub(crate) fn wait_write_gate<T>(
 pub(crate) fn stopped_write() -> PreparedOutcome {
     PreparedOutcome::Error {
         code: "cancelled".to_owned(),
-        message: "request cancelled before the write".to_owned(),
+        message: "request cancelled".to_owned(),
     }
 }
 

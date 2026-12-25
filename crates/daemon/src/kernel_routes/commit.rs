@@ -96,10 +96,10 @@ const RECEIPT_FAMILY: &str = "commit";
 const ERASE_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
-/// The whole envelope runs inside one exclusive-writer transaction and
-/// `deadline_ms` bounds only writer acquisition, so the operation count is
-/// what bounds how long the writer is held, but for an erase, which rewrites
-/// each revision of its record.
+/// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
+/// admission, including the blocking queue and SQLite's lock wait, not the admitted work;
+/// the operation count bounds that work, but for an erase, which rewrites each revision of
+/// its record.
 const MAX_OPERATIONS: usize = 256;
 /// Each token is one registry lookup inside the same writer transaction.
 const MAX_TOKENS: usize = 1024;

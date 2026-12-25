@@ -1112,9 +1112,9 @@ impl KernelStore {
     }
 
     /// Commits as in [`Self::commit_within_budget`], also polling for the SQLite write lock
-    /// instead of sleeping inside SQLite. `stopped` reads the request's stop signal directly
-    /// at admission, even if another task has not yet relayed it to `budget` during the mutex
-    /// wait. Once admitted, the transaction runs to its own outcome.
+    /// instead of sleeping inside SQLite. `stopped` is checked while acquiring or replacing
+    /// the pooled writer, while waiting for SQLite's write lock, and again before admission.
+    /// It need not be relayed to `budget`. Once admitted, the transaction runs to its own outcome.
     pub fn commit_with_cancellable_wait(
         &self,
         budget: &crate::applicability::EvalBudget,
@@ -1159,7 +1159,7 @@ impl KernelStore {
         let intent = RedactedIntent::new(intent)?;
         let transaction_id = operation_identity(&intent);
         let mut writer = match &limit {
-            Some(limit) => self.lock_writer_within(limit)?,
+            Some(limit) => self.lock_writer_with_stop(limit, stopped)?,
             None => self.lock_writer()?,
         };
         commit_watched(

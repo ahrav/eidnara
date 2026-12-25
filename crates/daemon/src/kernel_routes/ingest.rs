@@ -549,9 +549,19 @@ struct DecodeReservation {
 pub(crate) struct PageStageObserver {
     pub(crate) decoded: Box<dyn FnOnce() + Send>,
     pub(crate) waiting: tokio::sync::oneshot::Sender<()>,
+    pub(crate) stopped: Option<Box<dyn FnOnce() + Send>>,
 }
 
 impl KernelOpenCoordinator {
+    #[cfg(test)]
+    pub(crate) fn page_decode_semaphores_for_test(&self) -> (Arc<Semaphore>, Arc<Semaphore>) {
+        let uploads = self.uploads();
+        (
+            Arc::clone(&uploads.decode_jobs),
+            Arc::clone(&uploads.decode_bytes),
+        )
+    }
+
     /// Waits for the coordinator without putting a runtime thread behind its mutex.
     async fn uploads_for_page(
         &self,
@@ -796,11 +806,11 @@ impl HandlerCore {
                 }
             };
             #[cfg(test)]
-            let mut waiting = {
+            let (mut waiting, stopped) = {
                 let observer = kernel.page_stage_observer.lock().unwrap().take();
-                observer.map(|observer| {
+                observer.map_or((None, None), |observer| {
                     (observer.decoded)();
-                    observer.waiting
+                    (Some(observer.waiting), observer.stopped)
                 })
             };
             let Some(mut uploads) = wait_write_gate(&cancel, || {
@@ -813,6 +823,10 @@ impl HandlerCore {
                 }
                 uploads
             }) else {
+                #[cfg(test)]
+                if let Some(stopped) = stopped {
+                    stopped();
+                }
                 return stopped_write();
             };
             match uploads.stage(channel, &upload_id, generation, index, page, Instant::now()) {

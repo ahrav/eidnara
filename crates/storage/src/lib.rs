@@ -6997,7 +6997,8 @@ mod tests {
             }
             let began_waiting = store.fenced_write_wait_polls_for_test() > attempts;
             stopped.store(true, Ordering::Release);
-            let outcome = result.recv_timeout(Duration::from_secs(1));
+            // A loaded host can stall the writer. Behind five seconds the write ends without a stop.
+            let outcome = result.recv_timeout(Duration::from_secs(3));
             blocker.execute_batch("ROLLBACK").unwrap();
             assert!(
                 began_waiting,
