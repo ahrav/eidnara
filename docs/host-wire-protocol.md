@@ -3957,8 +3957,9 @@ masks in a decision's two texts what the secret scanner of the running build
 finds: an earlier build stored what its own scanner did not know. The page of
 history segments of `session.status`, `mirror.pull`, `note.evaluation.next` and
 the notes that `eidnara_note` reads give stored text without that scan. The term
-test reads the text as stored, so a term inside such a secret is held by a row
-that is served without it. The rows are the same JSON
+test reads the texts as the page serves them, so a term that stands inside such a
+secret alone is no match, and a word that a placeholder alone brings is one. The
+rows are the same JSON
 values in the same order, with equal `known_as_of`, and with equal `tip` where
 no commit lands between the reads. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in
@@ -4003,7 +4004,8 @@ source kind and lineage are at most 4,096 bytes each, and whose decision kind,
 summary and rationale are at most 524,288 bytes each. The page orders those
 rows as `rank_counted` in `crates/portable-contract/src/rank.rs` orders them
 (the row that holds more terms of the query first, as `TermMatcher` counts
-them in its summary, a line feed and rationale, or, where that rationale is a
+them, in the texts as the page serves them, in its summary, a line feed and
+rationale, or, where that rationale is a
 JSON object whose member `source` is the string `memory_capture`, in its
 summary, a line feed and what was said in it; then the row of the newer
 commit; then the lower object id by its bytes), with a row that holds no term

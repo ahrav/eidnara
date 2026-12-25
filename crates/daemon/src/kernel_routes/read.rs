@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use context_core::redaction::{redact_durable_text, redact_windowed_durable_text};
 use kernel::applicability::EvalBudget;
@@ -288,12 +288,86 @@ impl NewestRows {
     }
 }
 
-/// The most texts that [`CLEAN_TEXTS`] holds, twice the memories of the sixteen pages that a search reads. A full set
-/// is emptied.
+/// The most clean payloads that [`SCANNED`] remembers, twice the memories of the sixteen pages that a search reads. A
+/// full set is emptied.
 const MAX_CLEAN_TEXTS: usize = 2 * 16 * MAX_READ_ROWS;
 
-/// The hash of each payload that a scan of this process found nothing in.
-static CLEAN_TEXTS: LazyLock<(RandomState, Mutex<HashSet<u64>>)> = LazyLock::new(Default::default);
+/// The most bytes that the masked texts in [`SCANNED`] take. The ones it holds are dropped where one more would pass it.
+const MAX_MASKED_BYTES: usize = 1024 * 1024;
+
+/// What a masked entry of [`SCANNED`] counts beside the bytes of its two texts: the allocation that holds the pair, what
+/// an allocator adds to each of the three, and the entry's place in a table that grows.
+const MASKED_ENTRY_BYTES: usize = 192;
+
+/// The bytes that [`SCANNED`] takes at most: the masked texts, and the table of the clean payloads, which an emptied set
+/// keeps. A table fills seven eighths of its buckets, whose number is a power of two, and each bucket has a hash and one
+/// byte of the table's own. While the table grows, the one of half the size stands beside it. Each ends in a few bytes
+/// more, for reads past its last one.
+pub(crate) const SCANNED_RETAINED_BYTES_BOUND: u64 = {
+    const END: u64 = 64;
+    let buckets = (MAX_CLEAN_TEXTS as u64 * 8).div_ceil(7).next_power_of_two();
+    (buckets + buckets / 2) * (size_of::<u64>() as u64 + 1) + 2 * END + MAX_MASKED_BYTES as u64
+};
+
+/// What the scan of this process found in a stored payload: nothing, or its summary and its rationale as it masks them.
+enum Scan {
+    Clean,
+    Masked(Arc<[Box<str>; 2]>),
+}
+
+/// The payloads that this process has scanned, each by its hash.
+#[derive(Default)]
+struct ScannedTexts {
+    clean: HashSet<u64>,
+    masked: HashMap<u64, Arc<[Box<str>; 2]>>,
+    masked_bytes: usize,
+}
+
+static SCANNED: LazyLock<(RandomState, Mutex<ScannedTexts>)> = LazyLock::new(Default::default);
+
+fn scanned_texts() -> MutexGuard<'static, ScannedTexts> {
+    SCANNED.1.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What the scanner of this build finds in the payload `stored`, whose summary and rationale `texts` gives; `None`
+/// where it gives none. A payload is scanned where [`SCANNED`] does not remember it. A page that encodes a decision anew
+/// asks by the bytes of its own encoding, which can bring one scan more.
+fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) -> Option<Scan> {
+    let hash = SCANNED.0.hash_one(stored);
+    {
+        let scanned = scanned_texts();
+        if scanned.clean.contains(&hash) {
+            return Some(Scan::Clean);
+        }
+        if let Some(shown) = scanned.masked.get(&hash) {
+            return Some(Scan::Masked(Arc::clone(shown)));
+        }
+    }
+    let [summary, rationale] = texts()?;
+    let shown = [masked_text(&summary), masked_rationale(&rationale)];
+    if shown[0] == summary && shown[1] == rationale {
+        let mut scanned = scanned_texts();
+        if scanned.clean.len() >= MAX_CLEAN_TEXTS {
+            scanned.clean.clear();
+        }
+        scanned.clean.insert(hash);
+        return Some(Scan::Clean);
+    }
+    let shown = Arc::new(shown.map(String::into_boxed_str));
+    let bytes = shown[0].len() + shown[1].len() + MASKED_ENTRY_BYTES;
+    if bytes <= MAX_MASKED_BYTES {
+        let mut scanned = scanned_texts();
+        if scanned.masked_bytes + bytes > MAX_MASKED_BYTES {
+            // A new map gives the table of the old one back; an emptied one would keep it.
+            scanned.masked = HashMap::new();
+            scanned.masked_bytes = 0;
+        }
+        if scanned.masked.insert(hash, Arc::clone(&shown)).is_none() {
+            scanned.masked_bytes += bytes;
+        }
+    }
+    Some(Scan::Masked(shown))
+}
 
 /// A decision as a page serves it: its kind, and its payload as the JSON string tokens of the payload's two
 /// fields, each the bytes `serde_json` writes for the field's text.
@@ -341,36 +415,19 @@ impl PageDecision {
     }
 
     /// The decision with what the scanner of this build finds in its two texts masked. A build before this one
-    /// stored what its own scanner did not know, and the kernel changes no stored text. [`CLEAN_TEXTS`] holds the
-    /// texts that a scan left as they are, so each is scanned once.
+    /// stored what its own scanner did not know, and the kernel changes no stored text.
     fn masked(&self) -> Cow<'_, Self> {
-        let (hasher, clean) = &*CLEAN_TEXTS;
-        let text = hasher.hash_one(&self.text);
-        let clean = || clean.lock().unwrap_or_else(PoisonError::into_inner);
-        if clean().contains(&text) {
-            return Cow::Borrowed(self);
-        }
-        let decode = |token: &[u8]| serde_json::from_slice::<String>(token);
-        let (Ok(summary), Ok(rationale)) =
-            (decode(self.summary_json()), decode(self.rationale_json()))
-        else {
-            return Cow::Borrowed(self);
+        let decode = |token: &[u8]| serde_json::from_slice::<String>(token).ok();
+        let texts = || {
+            let (summary, rationale) = (self.summary_json(), self.rationale_json());
+            Some([decode(summary)?.into(), decode(rationale)?.into()])
         };
-        let scanned_summary = masked_text(&summary);
-        let scanned_rationale = masked_rationale(&rationale);
-        if scanned_summary == summary && scanned_rationale == rationale {
-            let mut clean = clean();
-            if clean.len() >= MAX_CLEAN_TEXTS {
-                clean.clear();
+        match scan(&self.text, texts) {
+            Some(Scan::Masked(shown)) => {
+                Cow::Owned(Self::new(self.decision_kind.clone(), &shown[0], &shown[1]))
             }
-            clean.insert(text);
-            return Cow::Borrowed(self);
+            Some(Scan::Clean) | None => Cow::Borrowed(self),
         }
-        Cow::Owned(Self::new(
-            self.decision_kind.clone(),
-            &scanned_summary,
-            &scanned_rationale,
-        ))
     }
 
     fn summary_json(&self) -> &[u8] {
@@ -641,9 +698,32 @@ impl Matching {
         }
     }
 
-    /// Whether the walk keeps the decision of a stored payload, and how many of the query's terms a scan of the
-    /// portable gateway counts in it; `None` for a payload that does not decode as the kernel decodes it. A page asked
-    /// without `top` ranks nothing: its number ends at the first term found and says no more than the first part.
+    /// Whether the walk keeps the decision of a stored payload, and how many of the query's terms the text that a page
+    /// serves for it holds; `None` for a payload that does not decode as the kernel decodes it, and for one that is kept and
+    /// whose texts the masks make longer than it. A term that stands inside a secret alone, which the page masks, is no
+    /// match, or a caller could learn the secret by its questions. A word that a placeholder alone brings is one.
+    ///
+    /// Each payload is scanned ahead of the count, whatever the query, and so is each that [`SCANNED`] has forgotten. So
+    /// a guess that is right costs the walk no more than one that is wrong.
+    fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
+        let texts = || {
+            let texts: PayloadTexts<'_> = serde_json::from_slice(payload).ok()?;
+            Some([texts.summary, texts.rationale])
+        };
+        match scan(payload, texts) {
+            Some(Scan::Masked(shown)) => {
+                let (held, count) = self.count_texts(&shown[0], &shown[1]);
+                let served = json_string_len(&shown[0]) + json_string_len(&shown[1]);
+                (!held || served <= payload.len()).then_some((held, count))
+            }
+            Some(Scan::Clean) | None => self.count_as_stored(payload, scratch),
+        }
+    }
+
+    /// [`Self::count`] of a payload that the page serves as it stands: whether the walk keeps the decision, and how many
+    /// of the query's terms a scan of the portable gateway counts in it; `None` for a payload that does not decode as
+    /// the kernel decodes it. A page asked without `top` ranks nothing: its number ends at the first term found and says
+    /// no more than the first part.
     ///
     /// The walk keeps a decision where its summary, a line feed and its rationale, the text a page serves, hold a term,
     /// or where the rationale is the record the product's capture keeps of a memory and what was said in it holds one
@@ -664,7 +744,7 @@ impl Matching {
     /// code: every other JSON escape stands for a character no term holds. So a payload with such an escape inside a
     /// text is decoded. For a page that ranks, so is one whose bytes hold a term and the word `memory_capture`: a
     /// record's member `source` has that value, written out or with a character spelled by its code.
-    fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
+    fn count_as_stored(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let ranks = self.top.is_some();
         let most = if ranks { usize::MAX } else { 1 };
         let marks = |mark: &[u8]| memchr::memmem::find(payload, mark).is_some();
@@ -676,18 +756,23 @@ impl Matching {
             None => {}
         }
         let PayloadTexts { summary, rationale } = serde_json::from_slice(payload).ok()?;
-        Some(if ranks {
-            let said = portable_gateway::said(&rationale);
-            let answered = said.as_deref().unwrap_or(&rationale);
+        Some(self.count_texts(&summary, &rationale))
+    }
+
+    /// Whether a decision with these two texts is kept, and the number of the query's terms in what the gateway answers.
+    fn count_texts(&self, summary: &str, rationale: &str) -> (bool, usize) {
+        if self.top.is_some() {
+            let said = portable_gateway::said(rationale);
+            let answered = said.as_deref().unwrap_or(rationale);
             let count = self.terms.matched(&format!("{summary}\n{answered}"));
-            let held = count > 0 || said.is_some() && self.terms.matches(&rationale);
+            let held = count > 0 || said.is_some() && self.terms.matches(rationale);
             (held, count)
         } else {
-            let held = self.terms.matches(&summary)
-                || self.terms.matches(&rationale)
-                || portable_gateway::said(&rationale).is_some_and(|said| self.terms.matches(&said));
+            let held = self.terms.matches(summary)
+                || self.terms.matches(rationale)
+                || portable_gateway::said(rationale).is_some_and(|said| self.terms.matches(&said));
             (held, usize::from(held))
-        })
+        }
     }
 }
 
@@ -769,11 +854,11 @@ fn best_first<'a>(
     Some(order.into_iter().map(|at| &candidates[at]).collect())
 }
 
-/// What a row weighs against the byte budget ahead of its read, which is no less than its encoding where the page masks
-/// nothing in it: its stored payload, which the encoder does not lengthen; six times its other stored texts and its
-/// object id once more, since the encoder writes the id twice and a byte as at most six; and 1 KiB, twice what the
-/// names and numbers of its members take. The ids the read holds for it and serves in no row are added, for what that
-/// read holds in memory.
+/// What a row weighs against the byte budget ahead of its read, which is no less than its encoding where no mask makes
+/// its texts longer than its stored payload: that payload, which the encoder does not lengthen; six times its other
+/// stored texts and its object id once more, since the encoder writes the id twice and a byte as at most six; and 1 KiB,
+/// twice what the names and numbers of its members take. The ids the read holds for it and serves in no row are added,
+/// for what that read holds in memory.
 fn weight(candidate: &MatchingCandidate) -> u64 {
     let texts = candidate.text_bytes + candidate.object_id.len() as u64;
     candidate.payload_bytes + 6 * texts + candidate.unserved_bytes + 1024
@@ -823,14 +908,13 @@ fn counted_ids<'a>(
 /// `None` where the page cannot rank ahead of its reads, and is served as one asked without `top`, with the rows and the
 /// next position that [`matching_page`] states for a page with no count:
 /// - the walk kept no more than `top` candidates, so there is nothing to choose;
-/// - a candidate has no count of terms: its payload is too long to be tested or does not decode;
+/// - a candidate has no count of terms: its payload is too long to be tested or does not decode, or the masks make its
+///   texts longer than that payload, whose size stands for them in its [`weight`] and in what a scan counts;
 /// - the registry names another commit for a candidate than its decision does;
 /// - the stored text of a candidate to count and its unserved ids pass the byte budget alone;
 /// - the stored sizes of a served row that every other clause admits do not tell whether a scan counts it;
 /// - the rows the page still needs weigh more, by their [`weight`], than one read may, or a row it would hold brings
 ///   those it holds past the byte budget;
-/// - a decision it would hold is one that the page masks ([`PageDecision::masked`]): its terms were counted in the stored
-///   text, so its place in the order could tell what stands in the secret, and a mask can be longer than its secret;
 /// - a read by id, each in a transaction of its own, cut its rows or did not serve each row the serving view named.
 fn ranked_rows(
     matching: &Matching,
@@ -905,10 +989,6 @@ fn ranked_rows(
                     }
                     let decision = response.decisions.remove(&candidate.object_id);
                     let decision = decision.map(PageDecision::from_row);
-                    let masks = |held: &PageDecision| matches!(held.masked(), Cow::Owned(_));
-                    if decision.as_ref().is_some_and(masks) {
-                        return Ok(None);
-                    }
                     rows.push((row, decision));
                 }
                 Some(false) => {}
@@ -1348,35 +1428,48 @@ pub(crate) fn read_visible_page(
 }
 
 /// Where a rationale is a JSON object, as a capture writes it, each string in it is a text of its own: a mask over
-/// the whole can take the quote that ends a string along.
+/// the whole can take the quote that ends a string along. A string that the mask changes is written anew, the name of a
+/// member as well, and all else stays as it is spelled.
 fn masked_rationale(rationale: &str) -> String {
-    fn mask(value: &mut Value) -> bool {
-        match value {
-            Value::String(text) => {
-                let scanned = masked_text(text);
-                let masks = scanned != *text;
-                *text = scanned;
-                masks
-            }
-            Value::Array(values) => values
-                .iter_mut()
-                .fold(false, |masks, value| mask(value) | masks),
-            Value::Object(fields) => fields
-                .values_mut()
-                .fold(false, |masks, value| mask(value) | masks),
-            Value::Null | Value::Bool(_) | Value::Number(_) => false,
-        }
+    if !matches!(
+        serde_json::from_str::<Value>(rationale),
+        Ok(Value::Object(_))
+    ) {
+        return masked_text(rationale);
     }
-    match serde_json::from_str::<Value>(rationale) {
-        Ok(mut record @ Value::Object(_)) => {
-            if mask(&mut record) {
-                record.to_string()
-            } else {
-                rationale.to_owned()
-            }
+    let bytes = rationale.as_bytes();
+    let mut shown = Vec::with_capacity(bytes.len());
+    // Where the text begins that is not copied yet, and where the next string is looked for.
+    let (mut kept, mut at) = (0, 0);
+    while let Some(found) = memchr::memchr(b'"', &bytes[at..]) {
+        let start = at + found;
+        at = string_end(bytes, start);
+        let Ok(text) = serde_json::from_str::<String>(&rationale[start..at]) else {
+            continue;
+        };
+        let scanned = masked_text(&text);
+        if scanned == text {
+            continue;
         }
-        _ => masked_text(rationale),
+        shown.extend_from_slice(&bytes[kept..start]);
+        push_json_string(&mut shown, &scanned);
+        kept = at;
     }
+    shown.extend_from_slice(&bytes[kept..]);
+    String::from_utf8(shown).unwrap_or_else(|_| masked_text(rationale))
+}
+
+/// Behind the string whose quote stands at `open` in a valid JSON text.
+fn string_end(bytes: &[u8], open: usize) -> usize {
+    let mut at = open + 1;
+    while let Some(found) = memchr::memchr2(b'"', b'\\', &bytes[at..]) {
+        at += found;
+        if bytes[at] == b'"' {
+            return at + 1;
+        }
+        at += 2;
+    }
+    bytes.len()
 }
 
 /// `text` with what the scan finds masked, scanned in windows: a stored text can be longer than one scan takes, since
@@ -1858,6 +1951,220 @@ mod tests {
         }
         assert!(matches!(stored(&clean).masked(), Cow::Borrowed(_)));
         assert!(matches!(stored(&old).masked(), Cow::Owned(_)));
+    }
+
+    impl Matching {
+        fn holds(&self, payload: &[u8], scratch: &mut Vec<u8>) -> bool {
+            self.count(payload, scratch).is_none_or(|(held, _)| held)
+        }
+
+        fn holds_as_stored(&self, payload: &[u8], scratch: &mut Vec<u8>) -> bool {
+            self.count_as_stored(payload, scratch)
+                .is_none_or(|(held, _)| held)
+        }
+    }
+
+    /// Whether a scan of this process found nothing in `payload`.
+    fn is_clean(payload: &[u8]) -> bool {
+        matches!(scan(payload, || None), Some(Scan::Clean))
+    }
+
+    /// The query that asks first is no guess at the secret, and its payload is scanned all the same.
+    #[test]
+    fn each_tested_payload_is_scanned_once_and_the_masked_texts_stay_within_their_bytes() {
+        let payload = |summary: &str| {
+            let (summary, rationale) = (summary.to_owned(), String::new());
+            serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap()
+        };
+        let old = payload(&["GPG_PASSPHRASE=", "lantern", "!kq7-8 of this test"].concat());
+        let holds =
+            |query: &str| Matching::new(query, "", MAX_READ_ROWS).holds(&old, &mut Vec::new());
+        assert!(scan(&old, || None).is_none());
+        assert!(!holds("harbor"));
+        let Some(Scan::Masked(shown)) = scan(&old, || None) else {
+            panic!("the masked texts are remembered");
+        };
+        assert_eq!(
+            *shown[0],
+            *"GPG_PASSPHRASE=<REDACTED:password> of this test"
+        );
+        assert!(!holds("lantern") && !holds("harbor") && holds("redacted"));
+
+        for number in 0..5 {
+            let long = format!(
+                "GPG_PASSPHRASE=x{number}!kq7-8 {}",
+                "a word ".repeat(40_000)
+            );
+            let texts = || Some([Cow::from(&*long), Cow::from("")]);
+            assert!(matches!(
+                scan(&payload(&long), texts),
+                Some(Scan::Masked(_))
+            ));
+            let scanned = scanned_texts();
+            let held = scanned.masked.values();
+            let held: usize = held.map(|shown| shown[0].len() + shown[1].len()).sum();
+            assert!(held <= scanned.masked_bytes && scanned.masked_bytes <= MAX_MASKED_BYTES);
+        }
+        let (_, declaration) = include_str!("../lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .expect("the daemon declares its retained resident bytes");
+        let (declaration, _) = declaration.split_once(';').unwrap();
+        assert!(declaration.contains("kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND"));
+    }
+
+    #[test]
+    fn a_term_inside_a_masked_secret_alone_is_no_match() {
+        let secret = ["lantern", "!kq7-9"].concat();
+        let stored = |summary: String, rationale: String| {
+            serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap()
+        };
+        let set = format!("deploy with GPG_PASSPHRASE={secret} set");
+        let record = json!({
+            "quote": format!("passphrase: {secret}"),
+            "lead": "for the deploy",
+            "source": "memory_capture",
+        })
+        .to_string();
+        let by_summary = stored(set.clone(), "why".to_owned());
+        let by_rationale = stored("a rule".to_owned(), set.clone());
+        let by_quote = stored("a rule".to_owned(), record);
+        let beside = stored(format!("the lantern, and {set}"), "why".to_owned());
+        // The second round asks behind the scan that the first one made.
+        for _ in 0..2 {
+            for payload in [&by_summary, &by_rationale, &by_quote] {
+                let query = |query: &str| Matching::new(query, "", MAX_READ_ROWS);
+                let mut scratch = Vec::new();
+                assert!(query("lantern").holds_as_stored(payload, &mut scratch));
+                assert!(!query("lantern").holds(payload, &mut scratch));
+                assert!(query("deploy").holds(payload, &mut scratch));
+                assert!(query("lantern deploy").holds(payload, &mut scratch));
+                // The words of the placeholder stand in the served text alone.
+                for brought in ["redacted", "password"] {
+                    assert!(!query(brought).holds_as_stored(payload, &mut scratch));
+                    assert!(query(brought).holds(payload, &mut scratch), "{brought}");
+                }
+            }
+            assert!(Matching::new("lantern", "", MAX_READ_ROWS).holds(&beside, &mut Vec::new()));
+        }
+        let clean = stored("a lantern of this test".to_owned(), "why".to_owned());
+        assert!(!is_clean(&clean));
+        assert!(Matching::new("lantern", "", MAX_READ_ROWS).holds(&clean, &mut Vec::new()));
+        assert!(is_clean(&clean));
+        let other = stored("another text of this test".to_owned(), "why".to_owned());
+        for _ in 0..2 {
+            assert!(!Matching::new("redacted", "", MAX_READ_ROWS).holds(&other, &mut Vec::new()));
+            assert!(is_clean(&other));
+        }
+    }
+
+    /// The rationale is a JSON object that no capture wrote, with characters by their codes, a number with an exponent,
+    /// a name that stands twice and a secret in a name. Whatever a query asks for, the page is the measure.
+    #[test]
+    fn a_rationale_that_is_an_object_keeps_its_spelling_around_a_mask_and_is_tested_by_it() {
+        let secret = ["lantern", "!kq7-9"].concat();
+        let around = |note: &str| {
+            format!(
+                r#"{{ "size": 1e5, "why": "a caf\u00e9 \"open \\", "size":2, "caf\u00e9": ["{note}", null], "{note}": 0 }}"#
+            )
+        };
+        let rationale = around(&format!(r"na\u00efve GPG_PASSPHRASE={secret} set"));
+        let shown = around("naïve GPG_PASSPHRASE=<REDACTED:password> set");
+        assert_eq!(masked_rationale(&rationale), shown);
+        assert_eq!(masked_rationale(&shown), shown);
+
+        let summary = "a rule".to_owned();
+        let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+        for (query, held) in [
+            ("naïve", true),
+            ("café", false),
+            ("open", true),
+            ("u00e9", true),
+            ("u00ef", false),
+            ("100000", false),
+            ("lantern", false),
+        ] {
+            let terms = portable_contract::TermMatcher::new(query);
+            assert_eq!(terms.matches(&shown), held, "{query}, on the page");
+            let matching = Matching::new(query, "", MAX_READ_ROWS);
+            assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+        }
+    }
+
+    /// A capital sigma at the end of a word lowers as a final one, and ahead of `:` and a letter it does not. The mask
+    /// puts a placeholder in the place of that letter.
+    #[test]
+    fn a_sigma_ahead_of_a_masked_secret_is_tested_as_it_is_served() {
+        let secret = [
+            "sk-ant-",
+            "api03-",
+            "Zx9kQ7LmPv2RtY8sWn4BcD6f",
+            "Gh3JkTq5Vz1Xw0Ub",
+        ]
+        .concat();
+        let summary = format!("ΚΩΔΙΚΟΣ:{secret}");
+        let shown = masked_text(&summary);
+        assert!(shown.starts_with("ΚΩΔΙΚΟΣ:<"), "{shown}");
+        let rationale = String::new();
+        let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+        for (query, held) in [("κωδικος", true), ("κωδικοσ", false)] {
+            assert_eq!(shown.to_lowercase().contains(query), held);
+            let matching = Matching::new(query, "", MAX_READ_ROWS);
+            assert_eq!(matching.holds_as_stored(&payload, &mut Vec::new()), !held);
+            assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+        }
+    }
+
+    /// A row that holds the term inside its secret alone takes no place on the page and leaves no sign of itself there.
+    #[test]
+    fn a_page_for_a_query_passes_over_a_term_that_it_would_mask() {
+        use crate::kernel_route_fixtures::MEMORY_DOMAIN;
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(directory.path());
+        let kind = "PROJECT_RULES";
+        commit_memories(
+            &store,
+            directory.path(),
+            &[
+                ("plain", kind, "the lantern is lit"),
+                ("masked", kind, "none"),
+            ],
+        );
+        // The kernel masks what it stores, so the text of an older build is put there behind it.
+        let payload = serde_json::to_vec(&DecisionPayload {
+            summary: ["deploy with GPG_PASSPHRASE=", "lantern", "!kq7-9 set"].concat(),
+            rationale: String::new(),
+        });
+        let changed = rusqlite::Connection::open(directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .execute(
+                "UPDATE decisions SET decision_payload=?1 WHERE object_id='masked'",
+                [payload.unwrap()],
+            );
+        assert_eq!(changed.unwrap(), 1);
+        for (query, served) in [
+            ("lantern", ["plain"]),
+            ("deploy", ["masked"]),
+            ("redacted", ["masked"]),
+        ] {
+            let (page, next, _) = matching_page(
+                &store,
+                &project,
+                Surface::ExplicitSearch,
+                None,
+                None,
+                &Matching::new(query, MEMORY_DOMAIN, 1),
+                &ScopeListSlot::default(),
+                &EvalBudget::unbounded(),
+            )
+            .unwrap();
+            let ids: Vec<&str> = (page.rows.iter())
+                .map(|(row, _)| row.object.object_id.as_str())
+                .collect();
+            assert_eq!(ids, served, "{query}");
+            assert!(next.is_none() && !page.truncated, "{query}");
+        }
     }
 
     /// A stored text can pass the 512 KiB that one scan takes. It is served with its secrets masked, and not put away whole.
@@ -2914,6 +3221,30 @@ mod tests {
             write_row(&mut written, &row, Some(&content(&decision)), i64::MIN);
             let (weight, written) = (weight(&candidate), written.len() as u64 + 1);
             assert!(written <= weight, "{written} for {weight}");
+        }
+    }
+
+    /// A page that ranks weighs a row, and tells whether a scan counts it, by the size of its stored payload. So a
+    /// decision whose texts the masks make longer than that payload has no count of terms, and a page with one among
+    /// its candidates gives way, also where it would not hold it. For a query that it does not match it is no candidate.
+    #[test]
+    fn a_decision_that_its_masks_make_longer_than_its_stored_payload_has_no_count() {
+        for (secrets, counted) in [(1, true), (4, false)] {
+            let line = ["sign with GPG_PASSPHRASE=Zx9", "!kq7 set\n"].concat();
+            let payload = serde_json::to_vec(&DecisionPayload {
+                summary: line.repeat(secrets),
+                rationale: String::new(),
+            })
+            .unwrap();
+            for top in [None, Some(1)] {
+                let count = |query: &str| {
+                    let mut matching = Matching::new(query, "", MAX_READ_ROWS);
+                    matching.top = top;
+                    matching.count(&payload, &mut Vec::new())
+                };
+                assert_eq!(count("sign"), counted.then_some((true, 1)), "{secrets}");
+                assert_eq!(count("kq7"), Some((false, 0)), "{secrets}");
+            }
         }
     }
 

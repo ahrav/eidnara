@@ -785,7 +785,12 @@ repository, on the evaluation host.
   a block or a to-do list that a session holds since the build before and that a pass sends on unchanged; Pi can write
   such a block into its session file. So do the prompts that quote stored text: the summarizer's, which holds earlier
   segments and memories, that of the capture, that of the call that sorts statements, and that of the memory
-  classifier. A message that an older build queued goes to the extractor as it was stored. A message or an artifact
+  classifier. A message that an older build queued goes to the extractor as it was stored. A page of `kernel.read` for a
+  query tests the masked text and ranks by it, so its rows, their order, its length and its end say nothing about a
+  masked secret. It scans each decision ahead of the test, whatever the query, and remembers what it found, so a guess
+  that is right takes the walk no longer than one that is wrong. The first page behind a start pays for these scans.
+  `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen by the stored text, so
+  where that many newer ones match inside a secret alone, an older match is not found. A message or an artifact
   that the build with version 13 stored with such a name in it is not recognized when it is offered again:
   `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
   as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
