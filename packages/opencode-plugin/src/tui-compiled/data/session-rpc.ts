@@ -46,37 +46,6 @@ function isRpcError(value: unknown): boolean {
     return value !== null && typeof value === "object" && "error" in value;
 }
 
-const EMPTY_SNAPSHOT: SidebarSnapshot = {
-    sessionId: "",
-    usagePercentage: 0,
-    inputTokens: 0,
-    contextLimit: 0,
-    systemPromptTokens: 0,
-    history_segmentCount: 0,
-    memoryCount: 0,
-    memoryState: null,
-    pendingOpsCount: 0,
-    history_summarizerRunning: false,
-    history_segmentInProgress: false,
-    sessionNoteCount: 0,
-    readyConditionalNoteCount: 0,
-    cacheTtl: "5m",
-    lastTransformError: null,
-    lastMemoryClassifierRunAt: null,
-    projectIdentity: null,
-    history_segmentTokens: 0,
-    factTokens: 0,
-    memoryTokens: 0,
-    docsTokens: 0,
-    profileTokens: 0,
-    conversationTokens: 0,
-    toolCallTokens: 0,
-    toolDefinitionTokens: 0,
-    executeThreshold: 65,
-    newWorkTokens: null,
-    totalInputTokens: null,
-};
-
 /**
  * The client caches usable snapshots by session when RPC cannot return one.
  * - RPC call fails before a usable snapshot is received (timeout, abort, parse error)
@@ -111,41 +80,36 @@ function rememberSidebarSnapshot(snapshot: SidebarSnapshot, directory: string): 
     });
 }
 
-function recallSidebarSnapshot(
-    sessionId: string,
-    directory: string,
-    fallback: SidebarSnapshot,
-): SidebarSnapshot {
+function recallSidebarSnapshot(sessionId: string, directory: string): SidebarSnapshot | undefined {
     const key = stickyKey(sessionId, directory);
     const cached = stickySidebarCache.get(key);
-    if (!cached) return fallback;
+    if (!cached) return undefined;
     if (Date.now() - cached.cachedAt > STICKY_TTL_MS) {
         stickySidebarCache.delete(key);
-        return fallback;
+        return undefined;
     }
     return cached.snapshot;
 }
 
-/* */
+/** Answers `undefined` where no server answers and no answer of the last five minutes is held. */
 export async function loadSidebarSnapshot(
     sessionId: string,
     directory: string,
-): Promise<SidebarSnapshot> {
-    const empty: SidebarSnapshot = { ...EMPTY_SNAPSHOT, sessionId };
-    if (!rpcClient) return recallSidebarSnapshot(sessionId, directory, empty);
+): Promise<SidebarSnapshot | undefined> {
+    if (!rpcClient) return recallSidebarSnapshot(sessionId, directory);
     try {
         const result = await rpcClient.call<SidebarSnapshot>("sidebar-snapshot", {
             sessionId,
             directory,
         });
         if (isRpcError(result)) {
-            return recallSidebarSnapshot(sessionId, directory, empty);
+            return recallSidebarSnapshot(sessionId, directory);
         }
-        // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts rather than EMPTY_SNAPSHOT.
+        // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts.
         rememberSidebarSnapshot(result, directory);
         return result;
     } catch {
-        return recallSidebarSnapshot(sessionId, directory, empty);
+        return recallSidebarSnapshot(sessionId, directory);
     }
 }
 

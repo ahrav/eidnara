@@ -152,7 +152,8 @@ describe("Pi status dialog", () => {
         const { ctx, text } = renderingContext(sessionId, 90);
         await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(DAEMON_STATUS));
         expect(text()).toContain("Hygiene 65.1% · 65,100 / 100,000 tok");
-        expect(text()).toContain("Conversation includes model Reasoning; hygiene excludes it");
+        expect(text()).toContain("Conversation and tool calls*");
+        expect(text()).toContain("not counted apart; hygiene excludes reasoning ");
         expect(text()).toContain("Counts: 4 history_segments");
         expect(text()).toContain("Pending drops: 2");
         expect(text()).toContain("HistorySummarizer: running");
@@ -178,6 +179,17 @@ describe("Pi status dialog", () => {
             expect(text()).toContain(line);
             expect(text()).not.toContain("canary");
         }
+    });
+
+    it("says running for a summary that the daemon makes behind a turn", async () => {
+        const { ctx, text } = renderingContext("ses-status-behind", 90);
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { recent_firings: [{ fired_at_ms: Date.now() - 1_000 }] },
+        };
+        await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
+        expect(text()).toContain("HistorySummarizer: running");
     });
 
     it("re-reads the daemon status on each refresh and keeps the last answer when a read fails", async () => {
@@ -404,7 +416,7 @@ describe("Pi status dialog", () => {
         const { ctx, text, reset } = renderingContext(sessionId, 90);
 
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("1 memories (available)");
+        expect(text()).toContain("· memories 1 ");
         expect(fake.transport.calls[0]?.body).toMatchObject({
             surface: "explicit_search",
             gated: true,
@@ -413,7 +425,7 @@ describe("Pi status dialog", () => {
         fake.transport.fileExists = false;
         reset();
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("0 memories (unavailable:daemon_absent)");
+        expect(text()).toContain("· memories unavailable:daemon_absent ");
     });
 
     it("counts the memories explicit search serves while the freshness gate withholds the read", async () => {
@@ -433,7 +445,7 @@ describe("Pi status dialog", () => {
 
             await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
             const label = state.kind === "stale" ? "stale" : "unavailable:no_required_consumer";
-            expect(text()).toContain(`1 memories (${label})`);
+            expect(text()).toContain(`· memories 1 (${label})`);
             expect(
                 fake.transport.calls.map((call) => (call.body as { gated: boolean }).gated),
             ).toEqual([true, false]);
@@ -463,7 +475,7 @@ describe("Pi status dialog", () => {
         fake.kernel.readTruncated = true;
         const { ctx, text } = renderingContext(sessionId, 90);
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("1+ memories (available)");
+        expect(text()).toContain("· memories 1+ ");
     });
 
     it("an expired anti-memory stays out of the memory count", () => {

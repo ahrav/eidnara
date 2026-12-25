@@ -16,11 +16,11 @@ import {
 } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
-import { formatMemoryCount, formatMemoryStatus } from "../shared/rpc-types";
+import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
-import { compactionOffSidebarRows, nativeCompactionContextLabel } from "./compaction-off";
+import { nativeCompactionContextLabel } from "./compaction-off";
 import {
     type SocketNotification,
     startNotificationSocket,
@@ -35,6 +35,7 @@ import {
     type StatusDetail,
 } from "./data/session-rpc";
 import { ResultDialog, ScrollingDialog } from "./result-dialog";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 
 const DEFAULT_TOAST_DURATION_MS = 5000;
@@ -222,14 +223,6 @@ function fmt(n: number): string {
     return String(n);
 }
 
-function relTime(ms: number): string {
-    const d = Date.now() - ms;
-    if (d < 60_000) return "just now";
-    if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`;
-    if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`;
-    return `${Math.floor(d / 86_400_000)}d ago`;
-}
-
 function getSessionId(api: TuiPluginApi): string | null {
     try {
         const route = api.route.current;
@@ -319,7 +312,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
 
         if (d.conversationTokens > 0)
             segs.push({
-                label: "Conversation*",
+                label: EVERYTHING_ELSE,
                 tokens: d.conversationTokens,
                 color: COLORS.conversation,
             });
@@ -425,9 +418,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         </box>
                     );
                 })}
-                <text fg={t().textMuted}>
-                    * Conversation includes Reasoning; hygiene excludes it
-                </text>
+                <text fg={t().textMuted}>{EVERYTHING_ELSE_NOTE}</text>
                 {s().tailHygiene !== undefined && (
                     <R
                         t={t()}
@@ -449,30 +440,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         <text fg={t().text}>
                             <b>Knowledge</b>
                         </text>
-                        {compactionOffSidebarRows(s()).map((row) => (
-                            <R
-                                t={t()}
-                                l={row.label}
-                                v={row.value}
-                                fg={row.label === "Memories" ? t().accent : t().textMuted}
-                            />
-                        ))}
-                        {s().readyConditionalNoteCount > 0 && (
-                            <R
-                                t={t()}
-                                l="Conditional Notes"
-                                v={`${s().readyConditionalNoteCount} ready`}
-                                fg={t().accent}
-                            />
-                        )}
-                        {s().lastMemoryClassifierRunAt && (
-                            <R
-                                t={t()}
-                                l="MemoryClassifier"
-                                v={`last ${relTime(s().lastMemoryClassifierRunAt!)}`}
-                                fg={t().textMuted}
-                            />
-                        )}
+                        <R t={t()} l="Memories" v={formatMemoryStatus(s())} fg={t().accent} />
                     </box>
                 ) : (
                     <>
@@ -539,16 +507,8 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             <R
                                 t={t()}
                                 l="Active"
-                                v={
-                                    s().memoryState && s().memoryState !== "available"
-                                        ? formatMemoryStatus(s())
-                                        : formatMemoryCount(s())
-                                }
-                                fg={
-                                    s().memoryState && s().memoryState !== "available"
-                                        ? t().warning
-                                        : t().accent
-                                }
+                                v={formatMemoryStatus(s())}
+                                fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
                         </box>
                         <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
@@ -617,14 +577,6 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                     t={t()}
                                     l="Budget"
                                     v={`~${fmt(s().compressionBudget!)} tok (${s().compressionUsage} used)`}
-                                />
-                            )}
-                            {s().lastMemoryClassifierRunAt && (
-                                <R
-                                    t={t()}
-                                    l="MemoryClassifier"
-                                    v={`last ${relTime(s().lastMemoryClassifierRunAt!)}`}
-                                    fg={t().textMuted}
                                 />
                             )}
                         </box>

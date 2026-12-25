@@ -17,6 +17,7 @@ import {
     resolveModelCalibration,
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
     formatThresholdPercent,
@@ -29,7 +30,7 @@ import {
     type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import type { TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
@@ -342,12 +343,12 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         lines.push(`${left}   ${right}`);
     }
     if (tokenCountsAvailable) {
-        lines.push("* Conversation includes model Reasoning; hygiene excludes it.");
+        lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryState})`,
+        `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
     lines.push(
         `HistorySummarizer: ${
@@ -448,8 +449,7 @@ export function buildPiStatusDetail(
     const history_segmentCount = positiveNumber(daemonStatus?.history_segment_count) ?? 0;
     const history_segmentTokens = positiveNumber(daemonStatus?.history_segment_tokens) ?? 0;
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
-    // `wrapup_active` is the daemon's only in-flight signal, so `history_summarizerRunning` reads it.
-    const history_summarizerRunning = daemonStatus?.wrapup_active === true;
+    const history_summarizerRunning = summarizerRunning(daemonStatus);
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -604,7 +604,7 @@ function breakdownSegments(s: StatusDialogDetail): Array<{
         });
     if (s.conversationTokens > 0)
         segs.push({
-            label: "Conversation*",
+            label: "Conversation and tool calls*",
             tokens: s.conversationTokens,
             color: COLORS.conversation,
         });

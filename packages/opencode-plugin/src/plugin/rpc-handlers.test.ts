@@ -896,13 +896,9 @@ describe("buildSidebarSnapshot — daemon status", () => {
             snapshot.toolCallTokens;
         expect(sum).toBe(42_000);
 
-        expect(snapshot.sessionNoteCount).toBe(0);
-        expect(snapshot.readyConditionalNoteCount).toBe(0);
         expect(snapshot.lastTransformError).toBeNull();
-        expect(snapshot.lastMemoryClassifierRunAt).toBeNull();
         expect(snapshot.factTokens).toBe(0);
         expect(snapshot.memoryTokens).toBe(0);
-        expect(Object.hasOwn(snapshot as object, "archivedHistorySegmentCount")).toBe(false);
     });
 
     test("an absent daemon yields a successful zero snapshot with idle progress flags", () => {

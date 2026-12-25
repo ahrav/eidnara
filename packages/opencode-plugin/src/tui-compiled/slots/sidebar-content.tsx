@@ -8,19 +8,20 @@ import { setProp as _$setProp } from "opentui:runtime-module:%40opentui%2Fsolid"
 import { createElement as _$createElement } from "opentui:runtime-module:%40opentui%2Fsolid";
 /** @jsxImportSource @opentui/solid */
 
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "opentui:runtime-module:solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup } from "opentui:runtime-module:solid-js";
 import packageJson from "../../../package.json";
 import { formatThresholdPercent } from "../../shared/format-threshold";
-import { formatMemoryCount, formatMemoryStatus } from "../../shared/rpc-types";
 import { formatTailHygiene } from "../../shared/tail-hygiene-status";
 import { computeEffectiveOrder, DEFAULT_SLOT_ORDER, PLUGIN_KEY, queueTuiPreferenceUpdate, readTuiPreferencesFile, readTuiPreferencesFileSync, resolveEidnaraPrefs, watchTuiPreferences } from "../../shared/tui-preferences";
 import { badgeTextColor } from "../badge-contrast";
-import { compactionOffSidebarRows, nativeCompactionContextLabel, nativeContextLimit } from "../compaction-off";
+import { nativeCompactionContextLabel, nativeContextLimit } from "../compaction-off";
 import { loadSidebarSnapshot } from "../data/session-rpc";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, sidebarValues } from "../sidebar-values";
 const SINGLE_BORDER = {
   type: "single"
 };
 const REFRESH_DEBOUNCE_MS = 150;
+const RUNNING_REFRESH_MS = 5_000;
 // The TUI may unmount and remount sidebar_content when the user switches views
 // (main -> subagent -> main). A remount re-runs the component body, so a signal
 // created inside the component would reset to its seed. The controller lives in
@@ -69,13 +70,6 @@ function compactTokens(value) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(0)}K`;
   return String(value);
-}
-function relativeTime(ms) {
-  const diff = Date.now() - ms;
-  if (diff < 60_000) return "just now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  return `${Math.floor(diff / 86_400_000)}d ago`;
 }
 const COLORS = {
   // Plugin-injected structured traffic occupies `message[0]`.
@@ -155,14 +149,12 @@ const TokenBreakdown = props => {
       });
     }
 
-    // `Conversation` contains user and assistant text, reasoning, and images.
-    // `Conversation` excludes injected session history and tool-call I/O.
-    //
-    // The `Conversation` row remains visible when its token count is zero.
+    // What the count of the history leaves of the input. The plugin measures no other part, so the row
+    // stands for all of them, and it stays where it is zero.
     result.push({
       tokens: s.conversationTokens,
       color: COLORS.conversation,
-      label: "Conversation*"
+      label: EVERYTHING_ELSE
     });
 
     // `Tool Calls` includes `tool_use`, `tool_result`, `tool`, and `tool-invocation` message parts.
@@ -322,18 +314,22 @@ const SidebarContent = props => {
     const directory = props.api.state.path.directory ?? "";
     void loadSidebarSnapshot(sid, directory).then(data => {
       if (props.sessionID() !== sid || sequence !== snapshotRequestSequence) return;
-      setSnapshot(data);
+      setSnapshot(data ?? null);
+      // No event tells the end of a summary, and it can come long behind the turn.
+      if (data?.history_summarizerRunning && !refreshTimer) {
+        scheduleRefresh(RUNNING_REFRESH_MS);
+      }
       try {
         props.api.renderer.requestRender();
       } catch {}
     }).catch(() => {});
   };
-  const scheduleRefresh = () => {
+  const scheduleRefresh = (delay = REFRESH_DEBOUNCE_MS) => {
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
       refresh();
-    }, REFRESH_DEBOUNCE_MS);
+    }, delay);
   };
   onCleanup(() => {
     if (refreshTimer) clearTimeout(refreshTimer);
@@ -367,6 +363,7 @@ const SidebarContent = props => {
     defer: false
   }));
   const s = createMemo(() => snapshot());
+  const values = createMemo(() => sidebarValues(snapshot()));
   const compactionOff = () => s()?.compaction_enabled === false;
   const contextSummaryColor = createMemo(() => {
     if (compactionOff()) return props.theme.accent;
@@ -436,77 +433,54 @@ const SidebarContent = props => {
       })();
     })(), null);
     _$insert(_el$17, (() => {
-      var _c$4 = _$memo(() => !!s()?.memory_classifierProgress);
+      var _c$4 = _$memo(() => !!(s() && s().inputTokens > 0));
       return () => _c$4() && (() => {
-        var _el$30 = _$createElement("box"),
-          _el$31 = _$createElement("text"),
-          _el$32 = _$createTextNode(`MemoryClassifier `),
-          _el$33 = _$createTextNode(`: `),
-          _el$35 = _$createTextNode(`/`),
-          _el$36 = _$createTextNode(` processed`);
-        _$insertNode(_el$30, _el$31);
-        _$setProp(_el$30, "marginTop", 1);
-        _$setProp(_el$30, "width", "100%");
-        _$insertNode(_el$31, _el$32);
-        _$insertNode(_el$31, _el$33);
-        _$insertNode(_el$31, _el$35);
-        _$insertNode(_el$31, _el$36);
-        _$insert(_el$31, () => s().memory_classifierProgress.task, _el$33);
-        _$insert(_el$31, () => s().memory_classifierProgress.processed, _el$35);
-        _$insert(_el$31, () => s().memory_classifierProgress.total, _el$36);
-        _$effect(_$p => _$setProp(_el$31, "fg", props.theme.warning, _$p));
-        return _el$30;
-      })();
-    })(), null);
-    _$insert(_el$17, (() => {
-      var _c$5 = _$memo(() => !!(s() && s().inputTokens > 0));
-      return () => _c$5() && (() => {
-        var _el$37 = _$createElement("box");
-        _$setProp(_el$37, "flexDirection", "column");
-        _$insert(_el$37, (() => {
-          var _c$8 = _$memo(() => (s()?.contextLimit ?? 0) > 0);
-          return () => _c$8() && (() => {
-            var _el$38 = _$createElement("box"),
-              _el$39 = _$createElement("text"),
-              _el$40 = _$createTextNode(` / `);
-            _$insertNode(_el$38, _el$39);
-            _$setProp(_el$38, "width", "100%");
-            _$setProp(_el$38, "flexDirection", "row");
-            _$setProp(_el$38, "justifyContent", "space-between");
-            _$insert(_el$38, (() => {
-              var _c$1 = _$memo(() => !!compactionOff());
-              return () => _c$1() ? (() => {
-                var _el$42 = _$createElement("text"),
-                  _el$43 = _$createElement("b");
-                _$insertNode(_el$42, _el$43);
-                _$insert(_el$43, () => nativeCompactionContextLabel(s()));
-                _$effect(_$p => _$setProp(_el$42, "fg", contextSummaryColor(), _$p));
-                return _el$42;
+        var _el$30 = _$createElement("box");
+        _$setProp(_el$30, "flexDirection", "column");
+        _$insert(_el$30, (() => {
+          var _c$7 = _$memo(() => (s()?.contextLimit ?? 0) > 0);
+          return () => _c$7() && (() => {
+            var _el$31 = _$createElement("box"),
+              _el$32 = _$createElement("text"),
+              _el$33 = _$createTextNode(` / `);
+            _$insertNode(_el$31, _el$32);
+            _$setProp(_el$31, "width", "100%");
+            _$setProp(_el$31, "flexDirection", "row");
+            _$setProp(_el$31, "justifyContent", "space-between");
+            _$insert(_el$31, (() => {
+              var _c$0 = _$memo(() => !!compactionOff());
+              return () => _c$0() ? (() => {
+                var _el$35 = _$createElement("text"),
+                  _el$36 = _$createElement("b");
+                _$insertNode(_el$35, _el$36);
+                _$insert(_el$36, () => nativeCompactionContextLabel(s()));
+                _$effect(_$p => _$setProp(_el$35, "fg", contextSummaryColor(), _$p));
+                return _el$35;
               })() : (() => {
-                var _el$44 = _$createElement("text"),
-                  _el$45 = _$createElement("b"),
-                  _el$46 = _$createTextNode(`%`),
-                  _el$47 = _$createTextNode(` / `),
-                  _el$49 = _$createTextNode(`%`);
-                _$insertNode(_el$44, _el$45);
-                _$insertNode(_el$44, _el$47);
-                _$insertNode(_el$44, _el$49);
-                _$insertNode(_el$45, _el$46);
-                _$insert(_el$45, () => s().usagePercentage.toFixed(1), _el$46);
-                _$insert(_el$44, () => formatThresholdPercent(s().executeThreshold), _el$49);
-                _$insert(_el$44, () => s().executeThresholdClamped ? "*" : "", null);
-                _$effect(_$p => _$setProp(_el$44, "fg", contextSummaryColor(), _$p));
-                return _el$44;
+                var _el$37 = _$createElement("text"),
+                  _el$38 = _$createElement("b"),
+                  _el$39 = _$createTextNode(`%`),
+                  _el$40 = _$createTextNode(` / `),
+                  _el$42 = _$createTextNode(`%`);
+                _$insertNode(_el$37, _el$38);
+                _$insertNode(_el$37, _el$40);
+                _$insertNode(_el$37, _el$42);
+                _$insertNode(_el$38, _el$39);
+                _$insert(_el$38, () => s().usagePercentage.toFixed(1), _el$39);
+                _$insert(_el$37, () => formatThresholdPercent(s().executeThreshold), _el$42);
+                _$insert(_el$37, () => s().executeThresholdClamped ? "*" : "", null);
+                _$effect(_$p => _$setProp(_el$37, "fg", contextSummaryColor(), _$p));
+                return _el$37;
               })();
-            })(), _el$39);
-            _$insertNode(_el$39, _el$40);
-            _$insert(_el$39, () => compactTokens(s().inputTokens), _el$40);
-            _$insert(_el$39, () => compactTokens(compactionOff() ? nativeContextLimit(s()) : s().contextLimit), null);
-            _$effect(_$p => _$setProp(_el$39, "fg", contextSummaryColor(), _$p));
-            return _el$38;
+            })(), _el$32);
+            _$insertNode(_el$32, _el$33);
+            _$insert(_el$32, () => compactTokens(s().inputTokens), _el$33);
+            _$insert(_el$32, () => compactTokens(compactionOff() ? nativeContextLimit(s()) : s().contextLimit), null);
+            _$effect(_$p => _$setProp(_el$32, "fg", contextSummaryColor(), _$p));
+            return _el$31;
           })();
         })(), null);
-        _$insert(_el$37, _$createComponent(TokenBreakdown, {
+        _$insert(_el$30, _$createComponent(TokenBreakdown, {
           get theme() {
             return props.theme;
           },
@@ -517,18 +491,18 @@ const SidebarContent = props => {
             return collapsed();
           }
         }), null);
-        _$insert(_el$37, (() => {
-          var _c$9 = _$memo(() => !!!collapsed());
-          return () => _c$9() && (() => {
-            var _el$50 = _$createElement("text");
-            _$insertNode(_el$50, _$createTextNode(`Conversation includes reasoning estimates; hygiene excludes reasoning.`));
-            _$effect(_$p => _$setProp(_el$50, "fg", props.theme.textMuted, _$p));
-            return _el$50;
+        _$insert(_el$30, (() => {
+          var _c$8 = _$memo(() => !!!collapsed());
+          return () => _c$8() && (() => {
+            var _el$43 = _$createElement("text");
+            _$insert(_el$43, EVERYTHING_ELSE_NOTE);
+            _$effect(_$p => _$setProp(_el$43, "fg", props.theme.textMuted, _$p));
+            return _el$43;
           })();
         })(), null);
-        _$insert(_el$37, (() => {
-          var _c$0 = _$memo(() => s().tailHygiene !== undefined);
-          return () => _c$0() && _$createComponent(StatRow, {
+        _$insert(_el$30, (() => {
+          var _c$9 = _$memo(() => s().tailHygiene !== undefined);
+          return () => _c$9() && _$createComponent(StatRow, {
             get theme() {
               return props.theme;
             },
@@ -541,236 +515,153 @@ const SidebarContent = props => {
             }
           });
         })(), null);
-        _$effect(_$p => _$setProp(_el$37, "marginTop", collapsed() ? 0 : 1, _$p));
-        return _el$37;
+        _$effect(_$p => _$setProp(_el$30, "marginTop", collapsed() ? 0 : 1, _$p));
+        return _el$30;
       })();
     })(), null);
     _$insert(_el$17, (() => {
-      var _c$6 = _$memo(() => !!collapsed());
-      return () => _c$6() && (() => {
-        var _el$52 = _$createElement("box");
-        _$setProp(_el$52, "width", "100%");
-        _$setProp(_el$52, "flexDirection", "column");
-        _$insert(_el$52, (() => {
-          var _c$10 = _$memo(() => !!compactionOff());
-          return () => _c$10() ? compactionOffSidebarRows(s()).map(row => _$createComponent(StatRow, {
+      var _c$5 = _$memo(() => !!collapsed());
+      return () => _c$5() && (() => {
+        var _el$44 = _$createElement("box");
+        _$setProp(_el$44, "width", "100%");
+        _$setProp(_el$44, "flexDirection", "column");
+        _$insert(_el$44, (() => {
+          var _c$1 = _$memo(() => !!compactionOff());
+          return () => _c$1() ? _$createComponent(StatRow, {
             get theme() {
               return props.theme;
             },
-            get label() {
-              return row.label;
-            },
+            label: "Memories",
             get value() {
-              return row.value;
+              return values().memories;
             },
-            get accent() {
-              return row.label === "Memories";
-            },
-            get dim() {
-              return row.label !== "Memories";
-            }
-          })) : [(() => {
+            accent: true
+          }) : [(() => {
+            var _el$45 = _$createElement("box"),
+              _el$46 = _$createElement("text"),
+              _el$48 = _$createElement("text");
+            _$insertNode(_el$45, _el$46);
+            _$insertNode(_el$45, _el$48);
+            _$setProp(_el$45, "width", "100%");
+            _$setProp(_el$45, "flexDirection", "row");
+            _$setProp(_el$45, "justifyContent", "space-between");
+            _$insertNode(_el$46, _$createTextNode(`HistorySummarizer`));
+            _$insert(_el$48, () => values().summarizer);
+            _$effect(_p$ => {
+              var _v$1 = props.theme.textMuted,
+                _v$10 = s()?.history_summarizerRunning ? props.theme.warning : props.theme.textMuted;
+              _v$1 !== _p$.e && (_p$.e = _$setProp(_el$46, "fg", _v$1, _p$.e));
+              _v$10 !== _p$.t && (_p$.t = _$setProp(_el$48, "fg", _v$10, _p$.t));
+              return _p$;
+            }, {
+              e: undefined,
+              t: undefined
+            });
+            return _el$45;
+          })(), (() => {
+            var _el$49 = _$createElement("box"),
+              _el$50 = _$createElement("text"),
+              _el$52 = _$createElement("text");
+            _$insertNode(_el$49, _el$50);
+            _$insertNode(_el$49, _el$52);
+            _$setProp(_el$49, "width", "100%");
+            _$setProp(_el$49, "flexDirection", "row");
+            _$setProp(_el$49, "justifyContent", "space-between");
+            _$insertNode(_el$50, _$createTextNode(`Memories`));
+            _$insert(_el$52, () => values().memories);
+            _$effect(_p$ => {
+              var _v$11 = props.theme.textMuted,
+                _v$12 = s() && s()?.memoryState !== "available" ? props.theme.warning : props.theme.textMuted;
+              _v$11 !== _p$.e && (_p$.e = _$setProp(_el$50, "fg", _v$11, _p$.e));
+              _v$12 !== _p$.t && (_p$.t = _$setProp(_el$52, "fg", _v$12, _p$.t));
+              return _p$;
+            }, {
+              e: undefined,
+              t: undefined
+            });
+            return _el$49;
+          })(), (() => {
             var _el$53 = _$createElement("box"),
-              _el$54 = _$createElement("text");
+              _el$54 = _$createElement("text"),
+              _el$56 = _$createElement("text");
             _$insertNode(_el$53, _el$54);
+            _$insertNode(_el$53, _el$56);
             _$setProp(_el$53, "width", "100%");
             _$setProp(_el$53, "flexDirection", "row");
             _$setProp(_el$53, "justifyContent", "space-between");
-            _$insertNode(_el$54, _$createTextNode(`HistorySummarizer`));
-            _$insert(_el$53, (() => {
-              var _c$11 = _$memo(() => !!s()?.history_summarizerRunning);
-              return () => _c$11() ? (() => {
-                var _el$66 = _$createElement("text");
-                _$insertNode(_el$66, _$createTextNode(`comparting ⟳`));
-                _$effect(_$p => _$setProp(_el$66, "fg", props.theme.warning, _$p));
-                return _el$66;
-              })() : (() => {
-                var _el$68 = _$createElement("text");
-                _$insertNode(_el$68, _$createTextNode(`idle`));
-                _$effect(_$p => _$setProp(_el$68, "fg", props.theme.textMuted, _$p));
-                return _el$68;
-              })();
-            })(), null);
-            _$effect(_$p => _$setProp(_el$54, "fg", props.theme.textMuted, _$p));
+            _$insertNode(_el$54, _$createTextNode(`Status`));
+            _$insert(_el$56, () => values().status);
+            _$effect(_p$ => {
+              var _v$13 = props.theme.textMuted,
+                _v$14 = props.theme.textMuted;
+              _v$13 !== _p$.e && (_p$.e = _$setProp(_el$54, "fg", _v$13, _p$.e));
+              _v$14 !== _p$.t && (_p$.t = _$setProp(_el$56, "fg", _v$14, _p$.t));
+              return _p$;
+            }, {
+              e: undefined,
+              t: undefined
+            });
             return _el$53;
-          })(), _$createComponent(Show, {
-            get when() {
-              return s()?.memory_classifierProgress;
-            },
-            children: progress => (() => {
-              var _el$70 = _$createElement("box"),
-                _el$71 = _$createElement("text"),
-                _el$73 = _$createElement("text"),
-                _el$74 = _$createTextNode(` `),
-                _el$75 = _$createTextNode(`/`);
-              _$insertNode(_el$70, _el$71);
-              _$insertNode(_el$70, _el$73);
-              _$setProp(_el$70, "width", "100%");
-              _$setProp(_el$70, "flexDirection", "row");
-              _$setProp(_el$70, "justifyContent", "space-between");
-              _$insertNode(_el$71, _$createTextNode(`MemoryClassifier`));
-              _$insertNode(_el$73, _el$74);
-              _$insertNode(_el$73, _el$75);
-              _$insert(_el$73, () => progress().task, _el$74);
-              _$insert(_el$73, () => progress().processed, _el$75);
-              _$insert(_el$73, () => progress().total, null);
-              _$effect(_p$ => {
-                var _v$13 = props.theme.textMuted,
-                  _v$14 = props.theme.warning;
-                _v$13 !== _p$.e && (_p$.e = _$setProp(_el$71, "fg", _v$13, _p$.e));
-                _v$14 !== _p$.t && (_p$.t = _$setProp(_el$73, "fg", _v$14, _p$.t));
-                return _p$;
-              }, {
-                e: undefined,
-                t: undefined
-              });
-              return _el$70;
-            })()
-          }), (() => {
-            var _el$56 = _$createElement("box"),
-              _el$57 = _$createElement("text"),
-              _el$59 = _$createElement("text");
-            _$insertNode(_el$56, _el$57);
-            _$insertNode(_el$56, _el$59);
-            _$setProp(_el$56, "width", "100%");
-            _$setProp(_el$56, "flexDirection", "row");
-            _$setProp(_el$56, "justifyContent", "space-between");
-            _$insertNode(_el$57, _$createTextNode(`Memories`));
-            _$insert(_el$59, (() => {
-              var _c$12 = _$memo(() => !!(s()?.memoryState && s()?.memoryState !== "available"));
-              return () => _c$12() ? formatMemoryStatus(s()) : formatMemoryCount(s() ?? {
-                memoryCount: 0
-              });
-            })());
-            _$effect(_p$ => {
-              var _v$1 = props.theme.textMuted,
-                _v$10 = s()?.memoryState && s()?.memoryState !== "available" ? props.theme.warning : props.theme.textMuted;
-              _v$1 !== _p$.e && (_p$.e = _$setProp(_el$57, "fg", _v$1, _p$.e));
-              _v$10 !== _p$.t && (_p$.t = _$setProp(_el$59, "fg", _v$10, _p$.t));
-              return _p$;
-            }, {
-              e: undefined,
-              t: undefined
-            });
-            return _el$56;
-          })(), (() => {
-            var _el$60 = _$createElement("box"),
-              _el$61 = _$createElement("text"),
-              _el$63 = _$createElement("text"),
-              _el$64 = _$createTextNode(`C:`),
-              _el$65 = _$createTextNode(` Q:`);
-            _$insertNode(_el$60, _el$61);
-            _$insertNode(_el$60, _el$63);
-            _$setProp(_el$60, "width", "100%");
-            _$setProp(_el$60, "flexDirection", "row");
-            _$setProp(_el$60, "justifyContent", "space-between");
-            _$insertNode(_el$61, _$createTextNode(`Status`));
-            _$insertNode(_el$63, _el$64);
-            _$insertNode(_el$63, _el$65);
-            _$insert(_el$63, () => s()?.history_segmentCount ?? 0, _el$65);
-            _$insert(_el$63, () => s()?.pendingOpsCount ?? 0, null);
-            _$insert(_el$63, (() => {
-              var _c$13 = _$memo(() => (s()?.sessionNoteCount ?? 0) > 0);
-              return () => _c$13() ? ` N:${s().sessionNoteCount}` : "";
-            })(), null);
-            _$effect(_p$ => {
-              var _v$11 = props.theme.textMuted,
-                _v$12 = props.theme.textMuted;
-              _v$11 !== _p$.e && (_p$.e = _$setProp(_el$61, "fg", _v$11, _p$.e));
-              _v$12 !== _p$.t && (_p$.t = _$setProp(_el$63, "fg", _v$12, _p$.t));
-              return _p$;
-            }, {
-              e: undefined,
-              t: undefined
-            });
-            return _el$60;
           })()];
         })());
-        return _el$52;
+        return _el$44;
       })();
     })(), null);
     _$insert(_el$17, (() => {
-      var _c$7 = _$memo(() => !!!collapsed());
-      return () => _c$7() && [_$memo(() => _$memo(() => !!(!compactionOff() && sections().history_summarizer))() && [(() => {
-        var _el$76 = _$createElement("box"),
-          _el$77 = _$createElement("text"),
-          _el$78 = _$createElement("b");
-        _$insertNode(_el$76, _el$77);
-        _$setProp(_el$76, "width", "100%");
-        _$setProp(_el$76, "marginTop", 1);
-        _$setProp(_el$76, "flexDirection", "row");
-        _$setProp(_el$76, "justifyContent", "space-between");
-        _$insertNode(_el$77, _el$78);
-        _$insertNode(_el$78, _$createTextNode(`HistorySummarizer`));
-        _$insert(_el$76, (() => {
-          var _c$14 = _$memo(() => !!s()?.history_summarizerRunning);
-          return () => _c$14() ? (() => {
-            var _el$80 = _$createElement("text");
-            _$insertNode(_el$80, _$createTextNode(`comparting ⟳`));
-            _$effect(_$p => _$setProp(_el$80, "fg", props.theme.warning, _$p));
-            return _el$80;
-          })() : (() => {
-            var _el$82 = _$createElement("text");
-            _$insertNode(_el$82, _$createTextNode(`idle`));
-            _$effect(_$p => _$setProp(_el$82, "fg", props.theme.textMuted, _$p));
-            return _el$82;
-          })();
-        })(), null);
-        _$effect(_$p => _$setProp(_el$77, "fg", props.theme.text, _$p));
-        return _el$76;
+      var _c$6 = _$memo(() => !!!collapsed());
+      return () => _c$6() && [_$memo(() => _$memo(() => !!(!compactionOff() && sections().history_summarizer))() && [(() => {
+        var _el$57 = _$createElement("box"),
+          _el$58 = _$createElement("text"),
+          _el$59 = _$createElement("b"),
+          _el$61 = _$createElement("text");
+        _$insertNode(_el$57, _el$58);
+        _$insertNode(_el$57, _el$61);
+        _$setProp(_el$57, "width", "100%");
+        _$setProp(_el$57, "marginTop", 1);
+        _$setProp(_el$57, "flexDirection", "row");
+        _$setProp(_el$57, "justifyContent", "space-between");
+        _$insertNode(_el$58, _el$59);
+        _$insertNode(_el$59, _$createTextNode(`HistorySummarizer`));
+        _$insert(_el$61, () => values().summarizer);
+        _$effect(_p$ => {
+          var _v$15 = props.theme.text,
+            _v$16 = s()?.history_summarizerRunning ? props.theme.warning : props.theme.textMuted;
+          _v$15 !== _p$.e && (_p$.e = _$setProp(_el$58, "fg", _v$15, _p$.e));
+          _v$16 !== _p$.t && (_p$.t = _$setProp(_el$61, "fg", _v$16, _p$.t));
+          return _p$;
+        }, {
+          e: undefined,
+          t: undefined
+        });
+        return _el$57;
       })(), _$createComponent(StatRow, {
         get theme() {
           return props.theme;
         },
         label: "HistorySegments",
         get value() {
-          return String(s()?.history_segmentCount ?? 0);
+          return values().segments;
         }
       })]), _$memo(() => _$memo(() => !!sections().memory)() && [_$createComponent(SectionHeader, {
         get theme() {
           return props.theme;
         },
         title: "Memory"
-      }), _$memo(() => _$memo(() => !!compactionOff())() ? compactionOffSidebarRows(s()).filter(row => row.label === "Memories").map(row => _$createComponent(StatRow, {
-        get theme() {
-          return props.theme;
-        },
-        get label() {
-          return row.label;
-        },
-        get value() {
-          return row.value;
-        },
-        accent: true
-      })) : _$createComponent(StatRow, {
+      }), _$createComponent(StatRow, {
         get theme() {
           return props.theme;
         },
         label: "Memories",
         get value() {
-          return formatMemoryStatus(s() ?? {
-            memoryCount: 0,
-            memoryState: null
-          });
+          return values().memories;
         },
         accent: true
-      }))]), _$memo(() => _$memo(() => !!(sections().status && (compactionOff() ? compactionOffSidebarRows(s()).some(row => row.label !== "Memories") : (s()?.pendingOpsCount ?? 0) > 0 || (s()?.sessionNoteCount ?? 0) > 0 || (s()?.readyConditionalNoteCount ?? 0) > 0)))() && [_$createComponent(SectionHeader, {
+      })]), _$memo(() => _$memo(() => !!(sections().status && !compactionOff() && (s()?.pendingOpsCount ?? 0) > 0))() && [_$createComponent(SectionHeader, {
         get theme() {
           return props.theme;
         },
         title: "Status"
-      }), _$memo(() => _$memo(() => !!compactionOff())() ? compactionOffSidebarRows(s()).filter(row => row.label !== "Memories").map(row => _$createComponent(StatRow, {
-        get theme() {
-          return props.theme;
-        },
-        get label() {
-          return row.label;
-        },
-        get value() {
-          return row.value;
-        },
-        dim: true
-      })) : [_$memo(() => _$memo(() => (s()?.pendingOpsCount ?? 0) > 0)() && _$createComponent(StatRow, {
+      }), _$createComponent(StatRow, {
         get theme() {
           return props.theme;
         },
@@ -779,70 +670,6 @@ const SidebarContent = props => {
           return `${s().pendingOpsCount} pending`;
         },
         warning: true
-      })), _$memo(() => _$memo(() => (s()?.sessionNoteCount ?? 0) > 0)() && _$createComponent(StatRow, {
-        get theme() {
-          return props.theme;
-        },
-        label: "Notes",
-        get value() {
-          return String(s().sessionNoteCount);
-        }
-      })), _$memo(() => _$memo(() => (s()?.readyConditionalNoteCount ?? 0) > 0)() && _$createComponent(StatRow, {
-        get theme() {
-          return props.theme;
-        },
-        label: "Conditional Notes",
-        get value() {
-          return `${s().readyConditionalNoteCount} ready`;
-        },
-        accent: true
-      }))])]), _$memo(() => _$memo(() => !!(sections().memory_classifier && (s()?.lastMemoryClassifierRunAt || s()?.memory_classifierProgress)))() && [_$createComponent(SectionHeader, {
-        get theme() {
-          return props.theme;
-        },
-        title: "MemoryClassifier"
-      }), _$createComponent(Show, {
-        get when() {
-          return s()?.memory_classifierProgress;
-        },
-        children: progress => _$createComponent(StatRow, {
-          get theme() {
-            return props.theme;
-          },
-          label: "Current",
-          get value() {
-            return `${progress().task} ${progress().processed}/${progress().total}`;
-          },
-          warning: true
-        })
-      }), _$createComponent(Show, {
-        get when() {
-          return s()?.lastMemoryClassifierRunAt;
-        },
-        children: lastRunAt => _$createComponent(StatRow, {
-          get theme() {
-            return props.theme;
-          },
-          label: "Last run",
-          get value() {
-            return relativeTime(lastRunAt());
-          },
-          dim: true
-        })
-      }), _$createComponent(For, {
-        get each() {
-          return Object.entries(s()?.memory_classifierBacklog ?? {});
-        },
-        children: ([task, backlog]) => _$createComponent(StatRow, {
-          get theme() {
-            return props.theme;
-          },
-          label: task,
-          get value() {
-            return `${backlog.pending}/${backlog.total}`;
-          },
-          dim: true
-        })
       })]), _$memo(() => _$memo(() => !!(sections().stats && s()?.totalInputTokens != null))() && [_$createComponent(SectionHeader, {
         get theme() {
           return props.theme;

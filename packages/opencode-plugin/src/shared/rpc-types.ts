@@ -43,8 +43,6 @@ export interface SidebarSnapshot {
     fold_authority?: FoldAuthorityStatus;
     systemPromptTokens: number;
     history_segmentCount: number;
-    /** Historical history_segment rows retained while native compaction owns the window. */
-    archivedHistorySegmentCount?: number;
     /** Rows the kernel serves this project on the `explicit_search` surface. */
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
@@ -54,12 +52,9 @@ export interface SidebarSnapshot {
     pendingOpsCount: number;
     history_summarizerRunning: boolean;
     history_segmentInProgress: boolean;
-    sessionNoteCount: number;
-    readyConditionalNoteCount: number;
     cacheTtl: string;
     /** Persistent runtime failure shown directly in the sidebar when non-null. */
     lastTransformError: string | null;
-    lastMemoryClassifierRunAt: number | null;
     projectIdentity: string | null;
     history_segmentTokens: number;
     factTokens: number;
@@ -73,7 +68,7 @@ export interface SidebarSnapshot {
      */
     profileTokens: number;
     /**
-     * conversationTokens estimates user and assistant text, reasoning, and image content excluding injected session-history, project-docs, and user-profile blocks.
+     * conversationTokens is what the other counts leave of the input. The plugin measures the history alone, so the system prompt, tools, and injected blocks are in it.
      */
     conversationTokens: number;
     /**
@@ -107,8 +102,6 @@ export interface SidebarSnapshot {
     coverageOrdinal?: number | null;
     newWorkTokens?: number | null;
     totalInputTokens?: number | null;
-    memory_classifierProgress?: { task: string; processed: number; total: number } | null;
-    memory_classifierBacklog?: Record<string, { pending: number; total: number }>;
 }
 
 /** A `+` suffix marks a truncated read; the count is a lower bound. */
@@ -118,12 +111,13 @@ export function formatMemoryCount(
     return `${snapshot.memoryCount}${snapshot.memoryTruncated ? "+" : ""}`;
 }
 
-/** When a state prevents reading canonical rows, displaying the state alone distinguishes a missing count from a measured zero. */
+/** A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a read counted none. */
 export function formatMemoryStatus(
     snapshot: Pick<SidebarSnapshot, "memoryCount" | "memoryTruncated" | "memoryState">,
 ): string {
     const state = snapshot.memoryState;
-    if (!state || state === "available") return formatMemoryCount(snapshot);
+    if (!state) return "unknown";
+    if (state === "available") return formatMemoryCount(snapshot);
     return leavesCanonicalRows(state) ? `${formatMemoryCount(snapshot)} (${state})` : state;
 }
 

@@ -221,7 +221,6 @@ const status = {
     protectedTagCount: 20,
     pendingOpsCount: 0,
     lastResponseTime: 0,
-    lastMemoryClassifierRunAt: Date.now(),
     boundaryPresent: true,
     cacheTtl: "5m",
     cacheRemainingMs: 0,
@@ -273,12 +272,13 @@ for (const rows of usual) {
 }
 check("a warning stands in the status once", warnings === 1, printed(usual));
 check("a label and its value stand apart", shows(usual, /^Auto-execute +at TTL/), printed(usual));
+const rest = /^Everything else\* .*%\)$/;
+check("the status names the part that nobody measured", shows(usual, rest), printed(usual));
 
 const narrow = await scrollStatus(40);
 for (const [label, row] of [
     ["Protected tags", /^Protected tags +20$/],
     ["HistorySegments", /^HistorySegments +4$/],
-    ["MemoryClassifier", /^MemoryClassifier +last just now$/],
 ] as const) {
     check(`40 columns show "${label}" with its value`, shows(narrow, row), printed(narrow));
 }

@@ -38,6 +38,7 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
+    summarizerRunning,
 } from "../shared/compaction-timing";
 import {
     type FoldAuthorityStatus,
@@ -455,8 +456,7 @@ export function buildSidebarSnapshot(
             typeof moduleStatus?.pending_drop_count === "number"
                 ? moduleStatus.pending_drop_count
                 : 0;
-        // `wrapup_active` is the daemon's only in-flight signal, so `history_summarizerRunning` and `history_segmentInProgress` share it.
-        const wrapupActive = moduleStatus?.wrapup_active === true;
+        const summarizing = summarizerRunning(moduleStatus);
 
         // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
         const memoryNowMs = Date.now();
@@ -561,13 +561,10 @@ export function buildSidebarSnapshot(
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
             pendingOpsCount,
-            history_summarizerRunning: wrapupActive,
-            history_segmentInProgress: wrapupActive,
-            sessionNoteCount: 0,
-            readyConditionalNoteCount: 0,
+            history_summarizerRunning: summarizing,
+            history_segmentInProgress: summarizing,
             cacheTtl,
             lastTransformError,
-            lastMemoryClassifierRunAt: null,
             projectIdentity,
             history_segmentTokens: calibrated.history_segmentTokens,
             factTokens: calibrated.factTokens,

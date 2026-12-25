@@ -1,10 +1,9 @@
 /** @jsxImportSource @opentui/solid */
 
 import type { TuiPluginApi, TuiSlotPlugin, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import packageJson from "../../../package.json";
 import { formatThresholdPercent } from "../../shared/format-threshold";
-import { formatMemoryCount, formatMemoryStatus } from "../../shared/rpc-types";
 import { formatTailHygiene } from "../../shared/tail-hygiene-status";
 import {
     computeEffectiveOrder,
@@ -18,15 +17,13 @@ import {
     watchTuiPreferences,
 } from "../../shared/tui-preferences";
 import { badgeTextColor } from "../badge-contrast";
-import {
-    compactionOffSidebarRows,
-    nativeCompactionContextLabel,
-    nativeContextLimit,
-} from "../compaction-off";
+import { nativeCompactionContextLabel, nativeContextLimit } from "../compaction-off";
 import { loadSidebarSnapshot, type SidebarSnapshot } from "../data/session-rpc";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, sidebarValues } from "../sidebar-values";
 
 const SINGLE_BORDER = { type: "single" } as any;
 const REFRESH_DEBOUNCE_MS = 150;
+const RUNNING_REFRESH_MS = 5_000;
 
 export interface SidebarController {
     prefs: () => EidnaraTuiPrefs;
@@ -93,14 +90,6 @@ function compactTokens(value: number): string {
     if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
     if (value >= 1_000) return `${(value / 1_000).toFixed(0)}K`;
     return String(value);
-}
-
-function relativeTime(ms: number): string {
-    const diff = Date.now() - ms;
-    if (diff < 60_000) return "just now";
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-    return `${Math.floor(diff / 86_400_000)}d ago`;
 }
 
 const COLORS = {
@@ -187,14 +176,12 @@ const TokenBreakdown = (props: {
             });
         }
 
-        // `Conversation` contains user and assistant text, reasoning, and images.
-        // `Conversation` excludes injected session history and tool-call I/O.
-        //
-        // The `Conversation` row remains visible when its token count is zero.
+        // What the count of the history leaves of the input. The plugin measures no other part, so the row
+        // stands for all of them, and it stays where it is zero.
         result.push({
             tokens: s.conversationTokens,
             color: COLORS.conversation,
-            label: "Conversation*",
+            label: EVERYTHING_ELSE,
         });
 
         // `Tool Calls` includes `tool_use`, `tool_result`, `tool`, and `tool-invocation` message parts.
@@ -322,7 +309,11 @@ const SidebarContent = (props: {
         void loadSidebarSnapshot(sid, directory)
             .then((data) => {
                 if (props.sessionID() !== sid || sequence !== snapshotRequestSequence) return;
-                setSnapshot(data);
+                setSnapshot(data ?? null);
+                // No event tells the end of a summary, and it can come long behind the turn.
+                if (data?.history_summarizerRunning && !refreshTimer) {
+                    scheduleRefresh(RUNNING_REFRESH_MS);
+                }
                 try {
                     props.api.renderer.requestRender();
                 } catch {}
@@ -330,12 +321,12 @@ const SidebarContent = (props: {
             .catch(() => {});
     };
 
-    const scheduleRefresh = () => {
+    const scheduleRefresh = (delay = REFRESH_DEBOUNCE_MS) => {
         if (refreshTimer) clearTimeout(refreshTimer);
         refreshTimer = setTimeout(() => {
             refreshTimer = undefined;
             refresh();
-        }, REFRESH_DEBOUNCE_MS);
+        }, delay);
     };
 
     onCleanup(() => {
@@ -384,6 +375,7 @@ const SidebarContent = (props: {
     );
 
     const s = createMemo(() => snapshot());
+    const values = createMemo(() => sidebarValues(snapshot()));
     const compactionOff = () => s()?.compaction_enabled === false;
     const contextSummaryColor = createMemo(() => {
         if (compactionOff()) return props.theme.accent;
@@ -440,16 +432,6 @@ const SidebarContent = (props: {
                 </box>
             )}
 
-            {s()?.memory_classifierProgress && (
-                <box marginTop={1} width="100%">
-                    <text fg={props.theme.warning}>
-                        MemoryClassifier {s()!.memory_classifierProgress!.task}:{" "}
-                        {s()!.memory_classifierProgress!.processed}/
-                        {s()!.memory_classifierProgress!.total} processed
-                    </text>
-                </box>
-            )}
-
             {/* Token breakdown bar. In collapsed mode the header, bar and the
                 3 summary rows stack with no vertical padding for a compact look;
                 expanded mode keeps the 1-row gap above the bar. */}
@@ -480,11 +462,7 @@ const SidebarContent = (props: {
                         </box>
                     )}
                     <TokenBreakdown theme={props.theme} snapshot={s()!} collapsed={collapsed()} />
-                    {!collapsed() && (
-                        <text fg={props.theme.textMuted}>
-                            Conversation includes reasoning estimates; hygiene excludes reasoning.
-                        </text>
-                    )}
+                    {!collapsed() && <text fg={props.theme.textMuted}>{EVERYTHING_ELSE_NOTE}</text>}
                     {s()!.tailHygiene !== undefined && (
                         <StatRow
                             theme={props.theme}
@@ -496,68 +474,46 @@ const SidebarContent = (props: {
                 </box>
             )}
 
-            {/* Collapsed view, below the progress bar: the summarizer's state, the stored memories
-                (their count, or why it is unknown), and one status line (C: history segments,
-                Q: queued operations, N: session notes). */}
+            {/* Collapsed view, below the progress bar: the summarizer, the memories, and one status
+                line (C: history segments, Q: queued operations). */}
             {collapsed() && (
                 <box width="100%" flexDirection="column">
                     {compactionOff() ? (
-                        compactionOffSidebarRows(s()!).map((row) => (
-                            <StatRow
-                                theme={props.theme}
-                                label={row.label}
-                                value={row.value}
-                                accent={row.label === "Memories"}
-                                dim={row.label !== "Memories"}
-                            />
-                        ))
+                        <StatRow
+                            theme={props.theme}
+                            label="Memories"
+                            value={values().memories}
+                            accent
+                        />
                     ) : (
                         <>
                             <box width="100%" flexDirection="row" justifyContent="space-between">
                                 <text fg={props.theme.textMuted}>HistorySummarizer</text>
-                                {s()?.history_summarizerRunning ? (
-                                    <text fg={props.theme.warning}>comparting ⟳</text>
-                                ) : (
-                                    <text fg={props.theme.textMuted}>idle</text>
-                                )}
-                            </box>
-                            <Show when={s()?.memory_classifierProgress}>
-                                {(progress) => (
-                                    <box
-                                        width="100%"
-                                        flexDirection="row"
-                                        justifyContent="space-between"
-                                    >
-                                        <text fg={props.theme.textMuted}>MemoryClassifier</text>
-                                        <text fg={props.theme.warning}>
-                                            {progress().task} {progress().processed}/
-                                            {progress().total}
-                                        </text>
-                                    </box>
-                                )}
-                            </Show>
-                            <box width="100%" flexDirection="row" justifyContent="space-between">
-                                <text fg={props.theme.textMuted}>Memories</text>
                                 <text
                                     fg={
-                                        s()?.memoryState && s()?.memoryState !== "available"
+                                        s()?.history_summarizerRunning
                                             ? props.theme.warning
                                             : props.theme.textMuted
                                     }
                                 >
-                                    {s()?.memoryState && s()?.memoryState !== "available"
-                                        ? formatMemoryStatus(s()!)
-                                        : formatMemoryCount(s() ?? { memoryCount: 0 })}
+                                    {values().summarizer}
+                                </text>
+                            </box>
+                            <box width="100%" flexDirection="row" justifyContent="space-between">
+                                <text fg={props.theme.textMuted}>Memories</text>
+                                <text
+                                    fg={
+                                        s() && s()?.memoryState !== "available"
+                                            ? props.theme.warning
+                                            : props.theme.textMuted
+                                    }
+                                >
+                                    {values().memories}
                                 </text>
                             </box>
                             <box width="100%" flexDirection="row" justifyContent="space-between">
                                 <text fg={props.theme.textMuted}>Status</text>
-                                <text fg={props.theme.textMuted}>
-                                    C:{s()?.history_segmentCount ?? 0} Q:{s()?.pendingOpsCount ?? 0}
-                                    {(s()?.sessionNoteCount ?? 0) > 0
-                                        ? ` N:${s()!.sessionNoteCount}`
-                                        : ""}
-                                </text>
+                                <text fg={props.theme.textMuted}>{values().status}</text>
                             </box>
                         </>
                     )}
@@ -579,16 +535,20 @@ const SidebarContent = (props: {
                                 <text fg={props.theme.text}>
                                     <b>HistorySummarizer</b>
                                 </text>
-                                {s()?.history_summarizerRunning ? (
-                                    <text fg={props.theme.warning}>comparting ⟳</text>
-                                ) : (
-                                    <text fg={props.theme.textMuted}>idle</text>
-                                )}
+                                <text
+                                    fg={
+                                        s()?.history_summarizerRunning
+                                            ? props.theme.warning
+                                            : props.theme.textMuted
+                                    }
+                                >
+                                    {values().summarizer}
+                                </text>
                             </box>
                             <StatRow
                                 theme={props.theme}
                                 label="HistorySegments"
-                                value={String(s()?.history_segmentCount ?? 0)}
+                                value={values().segments}
                             />
                         </>
                     )}
@@ -597,117 +557,27 @@ const SidebarContent = (props: {
                     {sections().memory && (
                         <>
                             <SectionHeader theme={props.theme} title="Memory" />
-                            {compactionOff() ? (
-                                compactionOffSidebarRows(s()!)
-                                    .filter((row) => row.label === "Memories")
-                                    .map((row) => (
-                                        <StatRow
-                                            theme={props.theme}
-                                            label={row.label}
-                                            value={row.value}
-                                            accent
-                                        />
-                                    ))
-                            ) : (
-                                <StatRow
-                                    theme={props.theme}
-                                    label="Memories"
-                                    value={formatMemoryStatus(
-                                        s() ?? { memoryCount: 0, memoryState: null },
-                                    )}
-                                    accent
-                                />
-                            )}
+                            <StatRow
+                                theme={props.theme}
+                                label="Memories"
+                                value={values().memories}
+                                accent
+                            />
                         </>
                     )}
 
                     {/* Queue & Status */}
-                    {sections().status &&
-                        (compactionOff()
-                            ? compactionOffSidebarRows(s()!).some((row) => row.label !== "Memories")
-                            : (s()?.pendingOpsCount ?? 0) > 0 ||
-                              (s()?.sessionNoteCount ?? 0) > 0 ||
-                              (s()?.readyConditionalNoteCount ?? 0) > 0) && (
-                            <>
-                                <SectionHeader theme={props.theme} title="Status" />
-                                {compactionOff() ? (
-                                    compactionOffSidebarRows(s()!)
-                                        .filter((row) => row.label !== "Memories")
-                                        .map((row) => (
-                                            <StatRow
-                                                theme={props.theme}
-                                                label={row.label}
-                                                value={row.value}
-                                                dim
-                                            />
-                                        ))
-                                ) : (
-                                    <>
-                                        {(s()?.pendingOpsCount ?? 0) > 0 && (
-                                            <StatRow
-                                                theme={props.theme}
-                                                label="Queue"
-                                                value={`${s()!.pendingOpsCount} pending`}
-                                                warning
-                                            />
-                                        )}
-                                        {(s()?.sessionNoteCount ?? 0) > 0 && (
-                                            <StatRow
-                                                theme={props.theme}
-                                                label="Notes"
-                                                value={String(s()!.sessionNoteCount)}
-                                            />
-                                        )}
-                                        {(s()?.readyConditionalNoteCount ?? 0) > 0 && (
-                                            <StatRow
-                                                theme={props.theme}
-                                                label="Conditional Notes"
-                                                value={`${s()!.readyConditionalNoteCount} ready`}
-                                                accent
-                                            />
-                                        )}
-                                    </>
-                                )}
-                            </>
-                        )}
-
-                    {/* MemoryClassifier */}
-                    {sections().memory_classifier &&
-                        (s()?.lastMemoryClassifierRunAt || s()?.memory_classifierProgress) && (
-                            <>
-                                <SectionHeader theme={props.theme} title="MemoryClassifier" />
-                                <Show when={s()?.memory_classifierProgress}>
-                                    {(progress) => (
-                                        <StatRow
-                                            theme={props.theme}
-                                            label="Current"
-                                            value={`${progress().task} ${progress().processed}/${progress().total}`}
-                                            warning
-                                        />
-                                    )}
-                                </Show>
-                                <Show when={s()?.lastMemoryClassifierRunAt}>
-                                    {(lastRunAt) => (
-                                        <StatRow
-                                            theme={props.theme}
-                                            label="Last run"
-                                            value={relativeTime(lastRunAt())}
-                                            dim
-                                        />
-                                    )}
-                                </Show>
-                                <For each={Object.entries(s()?.memory_classifierBacklog ?? {})}>
-                                    {([task, backlog]) => (
-                                        <StatRow
-                                            theme={props.theme}
-                                            label={task}
-                                            value={`${backlog.pending}/${backlog.total}`}
-                                            dim
-                                        />
-                                    )}
-                                </For>
-                            </>
-                        )}
+                    {sections().status && !compactionOff() && (s()?.pendingOpsCount ?? 0) > 0 && (
+                        <>
+                            <SectionHeader theme={props.theme} title="Status" />
+                            <StatRow
+                                theme={props.theme}
+                                label="Queue"
+                                value={`${s()!.pendingOpsCount} pending`}
+                                warning
+                            />
+                        </>
+                    )}
 
                     {/* Stats — v0.21.8 ships a single "Total tokens" number while we
                 figure out how to present the new-work / reprocessed
