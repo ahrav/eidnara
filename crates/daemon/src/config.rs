@@ -966,8 +966,9 @@ impl ConfigCache {
         let admits =
             (self.admitted_user.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
         if tier.warning.is_none() && rejections.is_empty() && admits {
-            // The memo of a rejected user file answers with the document admitted before this one. Two edits in one clock tick can share a stamp, so the documents are compared.
-            if (self.admitted_user.as_ref()).is_none_or(|held| held.tier.value != tier.value) {
+            // The memo of a user file that is rejected or no object answers with the document admitted before this one, and its flag and clause with that document's path. Two edits in one clock tick can share a stamp, so the documents are compared.
+            let same = |h: &Admitted| h.tier.path == tier.path && h.tier.value == tier.value;
+            if !self.admitted_user.as_ref().is_some_and(same) {
                 self.merged = None;
             }
             let at = self.loads;
@@ -6185,6 +6186,49 @@ mod memory_switch {
                 !refused,
                 "{row}"
             );
+        }
+    }
+
+    /// A settled `eidnara.jsonc` that is no object is served by the memo, beside a held document of one filename. Then the load of another root admits an equal document of the other filename, and has not merged yet. The next load's flag goes by the document that is held now. A cache that compares the documents alone keeps the flag of the first one.
+    #[test]
+    fn a_memo_does_not_outlast_an_equal_document_of_the_other_filename() {
+        let project = tempfile::tempdir().unwrap();
+        let load = |home: &Path, cache: &Mutex<ConfigCache>| {
+            let reader = reader_of(home.join("eidnara/eidnara"));
+            ConfigCache::effective_for_project(cache, &reader, project.path()).tier_unread
+        };
+        let rows = [
+            ("eidnara.jsonc", "eidnara.json", true),
+            ("eidnara.json", "eidnara.jsonc", false),
+        ]
+        .map(|(first, second, unread)| {
+            let home = tempfile::tempdir().unwrap();
+            let dir = tier_dir(true, home.path(), Path::new(""));
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join(first), "{}").unwrap();
+            let cache = Mutex::new(ConfigCache::default());
+            assert!(!load(home.path(), &cache), "{first} is held");
+            std::fs::write(dir.join("eidnara.jsonc"), "[]").unwrap();
+            (home, cache, dir.join(second), unread)
+        });
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        for (home, cache, path, unread) in rows {
+            assert_eq!(load(home.path(), &cache), !unread, "ahead of {path:?}");
+            let beside = TierConfig {
+                path: path.clone(),
+                value: Some(serde_json::json!({})),
+                ..TierConfig::default()
+            };
+            let mut locked = cache.lock().unwrap();
+            assert!(locked.merged.is_some(), "the merge is kept");
+            let (number, ..) = locked.begin_load();
+            locked.admit_user(number, Some(&(SourceIdentity::of(&path), Arc::new(beside))));
+            drop(locked);
+            assert_eq!(load(home.path(), &cache), unread, "{path:?} is held");
+            let locked = cache.lock().unwrap();
+            let line = locked.merged.as_ref().unwrap().warnings.last().unwrap();
+            let named = line.contains("no whole version of eidnara.jsonc is held");
+            assert_eq!(named, unread, "{line}");
         }
     }
 
