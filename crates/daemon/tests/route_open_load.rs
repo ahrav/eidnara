@@ -528,10 +528,11 @@ async fn an_open_that_waits_on_two_loads_has_one_bound() {
     daemon.handler().shutdown().await.unwrap();
 }
 
-/// The open's first load found no file under a held document that turns memory off, so a second one is due. Where the first answered at half the bound, the second one's read is held; where it answered with less than the wait left, no second one begins. Either way the open is refused at the one bound from its arrival. A bound for each load would refuse it at half the bound, the wait and a whole bound more, and an open that binds with its first load where the wait does not fit is not refused.
+/// The open's first load found no file under a held document that turns memory off, so a second one is due. Where the first answered at half the bound, the second one's read is held until the bound has passed; where it answered with less than the wait left, no second one begins. Either way the open is refused at the one bound from its arrival. An open that gives its second load a bound of its own, or the wait on top of the one bound, binds with it, and one that binds with its first load where the wait does not fit is not refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
-    for (answers, looks_twice) in [(BOUND / 2, true), (BOUND - daemon::REMOVAL_WAIT / 2, false)] {
+    // Each time is taken behind the open's arrival. So the wait does not fit behind the later answer, however soon it comes, and the first load has the whole wait to give it in.
+    for (answers, looks_twice) in [(BOUND / 2, true), (BOUND - daemon::REMOVAL_WAIT, false)] {
         let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
         let held = project(&daemon, "held");
         turn_memory_off(&held.join(".eidnara"));
@@ -541,7 +542,6 @@ async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
         std::fs::remove_file(held.join(".eidnara/eidnara.jsonc")).unwrap();
         let opened = open(&daemon, 22, &held);
         gate.reached().await;
-        // Behind the open's arrival, so the first answer leaves less than the wait where it is meant to.
         let began = Instant::now();
         while began.elapsed() < answers {
             standing_route_is_served(&daemon).await;
@@ -549,6 +549,10 @@ async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
         gate.let_pass(1);
         if looks_twice {
             gate.reached().await;
+            while began.elapsed() < BOUND {
+                standing_route_is_served(&daemon).await;
+            }
+            gate.let_pass(1);
         }
         let took = refused(opened.await.unwrap());
         assert!(
@@ -559,6 +563,36 @@ async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
         gate.release();
         daemon.handler().shutdown().await.unwrap();
     }
+}
+
+/// The first open misses the file and waits. The second one's load begins its look inside that wait and is held there until the wait has passed, so the first open finds it running. It binds with a load of its own behind that one, whose look finds the removal. An open that takes the running load's answer binds with the held document.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_open_that_waits_to_look_again_takes_no_look_made_inside_its_wait() {
+    if std::env::var_os(CHILD).is_none() {
+        let config_home = tempfile::tempdir().unwrap();
+        let test = "an_open_that_waits_to_look_again_takes_no_look_made_inside_its_wait";
+        in_a_process(test, config_home.path(), "", 0);
+        return;
+    }
+    let (daemon, mut gate) = Gate::close(is_held_project, None).await;
+    let held = project(&daemon, "held");
+    turn_memory_off(&held.join(".eidnara"));
+    gate.let_pass(1);
+    bound(open(&daemon, 21, &held).await.unwrap());
+    gate.reached().await;
+    assert_memory_is(false, &daemon, 21).await;
+    std::fs::remove_file(held.join(".eidnara/eidnara.jsonc")).unwrap();
+    gate.let_pass(1);
+    let first = open(&daemon, 22, &held);
+    gate.reached().await;
+    let second = open(&daemon, 23, &held);
+    gate.reached().await;
+    tokio::time::sleep(daemon::REMOVAL_WAIT + Duration::from_millis(100)).await;
+    gate.release();
+    bound(first.await.unwrap());
+    bound(second.await.unwrap());
+    assert_memory_is(true, &daemon, 22).await;
+    daemon.handler().shutdown().await.unwrap();
 }
 
 /// The blocking threads of [`on_a_small_pool`].

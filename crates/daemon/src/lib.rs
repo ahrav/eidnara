@@ -5357,7 +5357,7 @@ impl HandlerCore {
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
-        // An answer counts where its reads began behind this.
+        // An answer counts where its reads began behind this, which the second look alone moves behind the arrival.
         let mut reads_behind = arrived;
         let began = loop {
             let mut load = self.running_load(project_root);
