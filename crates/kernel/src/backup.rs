@@ -422,10 +422,10 @@ impl KernelStore {
     /// The checks run under the writer guard that purges and purge unlinks also hold, so neither can change the answer between the check and the displacement.
     ///
     /// Verification reads and hashes every artifact the backup's live evidence references while the writer and every reader guard are held, so no read or write proceeds until it finishes. The window is proportional to the total bytes of those artifacts, bounded above by the store's artifact capacity; a restore of a store near capacity is a maintenance operation, not one to run behind a request.
-    /// After installing the backup and removing its own marker, `restore` runs interrupted-work recovery before returning, so it unlinks the bytes of any purge the backup recorded as committed and pending unlink.
-    /// Recovery errors, including a purge unlink that could not complete, are reported as `Io` after the backup is installed; the pending unlink stays recorded for maintenance to retry.
+    /// After installing the backup and removing its own marker, `restore` runs interrupted-work recovery before returning, so it unlinks the bytes of any purge the backup recorded as committed and pending unlink. Where another restore on this handle overlaps it, those bytes can still stand when it returns.
+    /// A purge unlink that could not complete is reported as `Io` and stays recorded for maintenance to retry; any other error that stops recovery is returned as it is. The backup stays installed behind each.
     ///
-    /// Where the backup is installed and the removal of the restore's marker then fails, the restore answers `InvalidRestore` and moves neither the installed family nor the displaced one. The handle serves no record and acknowledges no commit from then on. The next open serves the backup's records where it finds no marker, and the records before the restore where the marker still stands or a power cut brought it back. A power cut while that open removes the displaced family can leave neither set whole. A successful open does not say which set it serves: a caller that must know reads the store ahead of any new commit, for example its commit tip against the backup's `captured_commit_seq` where the tip before the restore was another, and else a record known to differ. This error skips interrupted-work recovery; the next open runs it for the family it serves.
+    /// Where the backup is installed and the removal of the restore's marker then fails, the restore answers `InvalidRestore` and moves neither the installed family nor the displaced one. The handle serves no record and acknowledges no commit from then on, and a later `restore` on it answers `InvalidRestore` ahead of reading its source: drop the handle and open the store again. That open serves the backup's records where it finds no marker, and the records before the restore where the marker still stands or a power cut brought it back. This error skips interrupted-work recovery; the open runs it for the family it serves. A successful open does not say which set it serves: a caller that must know reads the store ahead of any new commit, for example its commit tip against the backup's `captured_commit_seq` where the tip before the restore was another, and else a record known to differ. A power cut while that open removes the displaced family can leave neither set whole, and no such reading shows that.
     pub fn restore(&self, backup_path: impl AsRef<Path>) -> Result<i64, KernelError> {
         self.restore_inner(backup_path.as_ref(), None, None)
     }
@@ -521,6 +521,7 @@ impl KernelStore {
             let _ = fault;
             (false, false, false)
         };
+        // Acquiring the writer asks this again, but only behind the copy below the root.
         if self.is_poisoned() {
             return Err(KernelError::InvalidRestore);
         }
@@ -697,6 +698,8 @@ impl KernelStore {
                 // reads from pairing the displaced history's incarnation with the installed database.
                 self.restore_generation
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                // Behind the hand-over, because connections closed at an error let SQLite remove the
+                // installed `-wal`, and behind the generation, because the error must refuse old tokens.
                 let removed = remove_restore_marker(&self.db_path, &recovery.root);
                 #[cfg(feature = "test-support")]
                 let removed = match fault {
@@ -765,6 +768,7 @@ impl KernelStore {
                             **guard = connection;
                         }
                         self.connections_installed();
+                        // Behind the hand-over, as in the arm above.
                         if remove_restore_marker(&self.db_path, &recovery.root).is_err() {
                             self.poison();
                             return Err(KernelError::InvalidRestore);
@@ -1498,7 +1502,8 @@ pub fn restore_marker_is_valid_for_test(database_path: &Path) -> bool {
 // Rolls back rather than rolling forward. A surviving marker pairs with a
 // `restore` that never returned to its caller or answered it an error, so the
 // displaced family is the authoritative copy and an installed replacement, whole
-// or not, is discarded.
+// or not, is discarded. A power cut inside the sweep of a markerless open can bring
+// the marker back over a displaced family that has lost members; nothing here detects it.
 pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError> {
     let (_marker, recovery) = read_valid_restore_marker(path, root)?;
     remove_restore_scratch(path, &recovery.root)?;
@@ -1843,7 +1848,7 @@ fn regular_file_present(directory: &File, name: &std::ffi::OsStr) -> bool {
 }
 
 // Sidecars move before the main file, so the main file's presence in the
-// recovery directory means the whole family is there.
+// recovery directory means the whole family is there until its removal starts.
 fn displace_family(path: &Path, recovery: &RecoveryDir) -> Result<(), KernelError> {
     let members = family_member_names(path).ok_or(KernelError::Io)?;
     for name in members.iter().rev() {

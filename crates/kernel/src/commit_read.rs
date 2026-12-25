@@ -315,7 +315,8 @@ impl KernelStore {
 
     /// A caller that acts on the check, such as with a guarded write, holds a reader or writer
     /// guard so a restore cannot occur between the check and the act. An unguarded call detects
-    /// any restore that completed before the call, because the generation only increases.
+    /// any restore that installed its database before the call, because the generation only increases.
+    /// A match does not say that the handle is usable: a restore that failed to roll back leaves the generation.
     pub fn require_incarnation(&self, expected: CommitReadIncarnation) -> Result<(), KernelError> {
         if self.incarnation() != expected {
             return Err(KernelError::InvalidInput);

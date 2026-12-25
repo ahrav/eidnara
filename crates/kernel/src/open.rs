@@ -143,8 +143,8 @@ impl fmt::Debug for KernelError {
 ///
 /// One process owns the writer lease.
 /// Mutations serialize through `writer`, while reads rotate across a fixed query-only pool.
-/// A restore that cannot recover the original family poisons both paths until the store is reopened.
-/// A restore rejected before displacement, or one whose original family is recovered, leaves both paths usable.
+/// A restore that cannot recover the original family, or cannot remove its marker, poisons both paths until the store is reopened.
+/// Any other restore leaves both paths usable.
 pub struct KernelStore {
     writer: Mutex<Connection>,
     pub(super) purge_intent_log: Mutex<File>,
