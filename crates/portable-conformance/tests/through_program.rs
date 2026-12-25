@@ -5,6 +5,9 @@
 //! its gateway.
 #![cfg(unix)]
 
+#[path = "../../daemon/tests/support/cargo_build.rs"]
+mod cargo_build;
+
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::File;
@@ -30,7 +33,7 @@ const HOST_REVISION: &str = "through-program";
 fn client_filter() -> PathBuf {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     let built = || {
-        let output = Command::new(env!("CARGO"))
+        let output = cargo_build::without_the_tests_package(Command::new(env!("CARGO")))
             .args(["build", "--locked", "-p", "portable-conformance"])
             .args(["--example", "client_filter", "--message-format=json"])
             .current_dir(env!("CARGO_MANIFEST_DIR"))

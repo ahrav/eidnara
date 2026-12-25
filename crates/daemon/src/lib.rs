@@ -19369,6 +19369,44 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
     Ok(dev_descriptor_at(data_dir))
 }
 
+/// Makes `<data_dir>/eidnara/sqlite-tmp` and names it to SQLite as this process's directory for temporary files.
+///
+/// SQLite writes a statement journal past 64 KiB, and a sort past the page cache, to such a file. With no directory
+/// named it takes `SQLITE_TMPDIR`, `TMPDIR` or `/var/tmp`, so pages of a store would leave the data root. A process
+/// that serves the stores calls this before its first store connection opens, because SQLite asks that the setting
+/// change only while no other thread uses SQLite. A directory that becomes unusable later is passed over for those
+/// places with no error.
+///
+/// # Errors
+///
+/// Returns a message when `data_dir` is relative, not UTF-8 or, with its links followed, too long for a data root, when
+/// the directory cannot be made, is another user's, can be written by others or lies behind an unsafe ancestor or a link
+/// that [`host_runtime::data_dir_path`] does not follow, or when SQLite does not take it. The message of a directory not
+/// secured names the refused entry and the reason. One of this user's that others can only read is closed to them.
+pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), String> {
+    let path = host_runtime::managed_dir_path(Some(data_dir))
+        .map_err(|_| "managed directory path failed")?
+        .join("sqlite-tmp");
+    host_runtime::secure_runtime_dir(&path)
+        .map_err(|error| format!("SQLite temporary directory could not be secured: {error}"))?;
+    Ok(set_sqlite_temporary_directory(&path)?)
+}
+
+fn set_sqlite_temporary_directory(path: &Path) -> Result<(), &'static str> {
+    const REFUSED: &str = "SQLite refused its temporary directory";
+    let name = path.to_str().ok_or("data directory is not valid UTF-8")?;
+    // SQLite passes over a directory it cannot search, and its pragma does not check that.
+    rustix::fs::access(path, rustix::fs::Access::EXEC_OK).map_err(|_| REFUSED)?;
+    let named = rusqlite::Connection::open_in_memory().and_then(|connection| {
+        connection.pragma_update(None, "temp_store_directory", name)?;
+        connection.pragma_query_value(None, "temp_store_directory", |row| row.get::<_, String>(0))
+    });
+    if named.as_deref() != Ok(name) {
+        return Err(REFUSED);
+    }
+    Ok(())
+}
+
 pub const STORE_FILE_NAME: &str = "memory.sqlite";
 
 /// Benches and tests that own a scratch directory place the store directly in `dir`; the daemon uses [`managed_store_descriptor`].
@@ -26740,32 +26778,43 @@ mod tests {
         assert_eq!(issued, [reading, reading, changes, changes, extraction]);
         assert_eq!(delivered(), ["User stated: we deploy on Thursdays now"]);
 
-        // A later message of two blocks replaces nothing, so its change
-        // leaves the earlier message's replacement in place.
-        let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
-            {"id":"u8","role":"user","text":"we deploy on Tuesdays again"},
-            {"id":"u9","role":"user","text":"Does the note below hold?\n\nwe deploy on Sundays now"}
-        ]});
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
-            "accepted"
-        );
-        let issued = drain_capture(&handler, &|system, prompt| {
-            if system == reading {
-                Ok(json!({"statements":[]}).to_string())
-            } else if system == changes {
-                let words = prompt["message"].as_str().unwrap().lines().last();
-                Ok(json!({"changes":[
-                    {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
-                ]})
-                .to_string())
-            } else {
-                Ok(nothing(prompt))
-            }
-        })
-        .await;
-        assert_eq!(issued, [reading, reading, changes, changes, extraction]);
-        assert_eq!(delivered(), ["User stated: we deploy on Tuesdays again"]);
+        // A list item of a later message of two blocks replaces nothing, so
+        // its change leaves the earlier message's replacement in place. In a
+        // paragraph of its own the same line is the latest word.
+        for (ids, mark, day) in [
+            (["u8", "u9"], "- ", "Tuesdays"),
+            (["u10", "u11"], "", "Sundays"),
+        ] {
+            let later = format!("Does the note below hold?\n\n{mark}we deploy on Sundays now");
+            let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+                {"id":ids[0],"role":"user","text":"we deploy on Tuesdays now"},
+                {"id":ids[1],"role":"user","text":later}
+            ]});
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
+                "accepted"
+            );
+            let issued = drain_capture(&handler, &|system, prompt| {
+                if system == reading {
+                    Ok(json!({"statements":[]}).to_string())
+                } else if system == changes {
+                    let words = prompt["message"].as_str().unwrap().lines().last();
+                    let words = words.map(|line| line.trim_start_matches("- "));
+                    Ok(json!({"changes":[
+                        {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
+                    ]})
+                    .to_string())
+                } else {
+                    Ok(nothing(prompt))
+                }
+            })
+            .await;
+            assert_eq!(issued, [reading, reading, changes, changes, extraction]);
+            assert_eq!(
+                delivered(),
+                [format!("User stated: we deploy on {day} now")]
+            );
+        }
 
         // The extractor quotes the same sentence as a request while the
         // change reading names it as a sure replacement. The two freeze as
@@ -48515,7 +48564,7 @@ mod tests {
         let payload = &memories.decisions.values().next().unwrap().payload;
         assert_eq!(
             payload.summary,
-            "Relayed text: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
+            "User stated: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
             "the stored memory carries the reference and the error identity together"
         );
         let rationale: Value = serde_json::from_str(&payload.rationale).unwrap();
@@ -48568,7 +48617,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             memories.decisions.values().next().unwrap().payload.summary,
-            format!("Relayed text: {framing}")
+            format!("User stated: {framing}")
         );
     }
 
@@ -48848,6 +48897,25 @@ mod release_contract_tests {
             coordination["lifetime_lock"],
             json!(release_contract::LIFETIME_LOCK_NAME)
         );
+    }
+
+    /// SQLite's pragma refuses the directory it cannot write and accepts the one it cannot search.
+    #[test]
+    fn a_directory_that_sqlite_cannot_write_or_search_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for mode in [0o500, 0o600] {
+            let directory = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(mode))
+                .unwrap();
+            assert_eq!(
+                super::set_sqlite_temporary_directory(directory.path()),
+                Err("SQLite refused its temporary directory"),
+                "mode {mode:o}"
+            );
+        }
     }
 
     #[test]

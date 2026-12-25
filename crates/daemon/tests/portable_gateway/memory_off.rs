@@ -23,6 +23,13 @@ const QUERY: &str = "plugin";
 const TOOL_ON: &str = "memory reads are served";
 const TOOL_OFF: &str = "memory is disabled for this project";
 
+/// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
+/// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
+const ON: &str = r#"{"memory": {"enabled": true}}"#;
+const OFF: &str = r#"{"memory": {"enabled": false}}"#;
+const OFF_AS_A_STRING: &str = r#"{"memory": {"enabled": "false"}}"#;
+const OFF_IN_A_REFUSED_FILE: &str = r#"{"memory": {"enabled": false}, "compaction": {"modle": 1}}"#;
+
 /// The daemon's memory tool, as a plugin's session started at `root` reaches it behind a new route.
 async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
     let route = daemon.route(root, "opencode", "tool-session").await;
@@ -119,20 +126,23 @@ fn user_tier(daemon: &Daemon, _: &Path) -> PathBuf {
     config_home.join("eidnara/eidnara.jsonc")
 }
 
-/// Writes `memory.enabled` into the tier at `file`, and checks that the daemon reads it for a new route at
+/// Writes `config` as the tier at `file`, and checks that the daemon reads its switch for a new route at
 /// `checkout`: the memory tool answers there by the configuration the route was opened with.
-async fn switch_memory(daemon: &Daemon, checkout: &Path, file: &Path, enabled: bool) {
+async fn switch_memory(daemon: &Daemon, checkout: &Path, file: &Path, config: &str) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(file, json!({"memory": {"enabled": enabled}}).to_string()).unwrap();
+    std::fs::write(file, config).unwrap();
     let tool = memory_tool(daemon, checkout).await;
-    let expected = if enabled { TOOL_ON } else { TOOL_OFF };
+    let expected = if config == ON { TOOL_ON } else { TOOL_OFF };
     assert!(tool.contains(expected), "{tool}");
 }
 
-/// A project a plugin wrote one memory in, served through a mapped Bind before `tier` holds the switch and not
+/// A project a plugin wrote one memory in, served through a mapped Bind before `tier` holds `off` and not
 /// after. The first Bind is the control that the memory is there to find, and the memory tool's answer the control
 /// that the daemon read the switch for a route at this root.
-async fn a_project_that_turns_memory_off_is_served_no_more(tier: fn(&Daemon, &Path) -> PathBuf) {
+async fn a_project_that_turns_memory_off_is_served_no_more(
+    tier: fn(&Daemon, &Path) -> PathBuf,
+    off: &str,
+) {
     let daemon = Daemon::start().await;
     let checkout = checkout(&daemon, "checkout");
     daemon.plugin_put(&checkout, KEPT).await;
@@ -143,18 +153,28 @@ async fn a_project_that_turns_memory_off_is_served_no_more(tier: fn(&Daemon, &Pa
     let tool = memory_tool(&daemon, &checkout).await;
     assert!(tool.contains(TOOL_ON), "{tool}");
 
-    switch_memory(&daemon, &checkout, &tier(&daemon, &checkout), false).await;
+    switch_memory(&daemon, &checkout, &tier(&daemon, &checkout), off).await;
     assert_none(&served(&daemon, &mapped("b-off", "ws-switch", &checkout), KEPT).await);
 }
 
 #[tokio::test]
 async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_memory_off() {
-    a_project_that_turns_memory_off_is_served_no_more(project_tier).await;
+    a_project_that_turns_memory_off_is_served_no_more(project_tier, OFF).await;
 }
 
 #[tokio::test]
 async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_memory_off() {
-    a_project_that_turns_memory_off_is_served_no_more(user_tier).await;
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_holds_the_switch_as_a_string() {
+    a_project_that_turns_memory_off_is_served_no_more(project_tier, OFF_AS_A_STRING).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_a_refused_user_file_turns_memory_off() {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_A_REFUSED_FILE).await;
 }
 
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
@@ -177,7 +197,7 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     let of_none = served(&daemon, &none, KEPT).await;
     assert_none(&of_none);
 
-    switch_memory(&daemon, &empty, &tier, false).await;
+    switch_memory(&daemon, &empty, &tier, OFF).await;
     for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
         let answers = served(&daemon, request, key).await;
         assert_eq!(answers, of_none, "{}", request.workspace);
@@ -214,13 +234,13 @@ async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
 
     let mut made_on = daemon.gateway().with_clock(start);
     let on = handle_of(&made_on.bind(&request).await);
-    switch_memory(&daemon, &checkout, &tier, false).await;
+    switch_memory(&daemon, &checkout, &tier, OFF).await;
     let mut made_off = daemon.gateway().with_clock(start);
     let off = handle_of(&made_off.bind(&request).await);
     assert_served(&answers(&made_on, &on, KEPT).await, KEPT);
     end(&daemon, made_on).await;
 
-    switch_memory(&daemon, &checkout, &tier, true).await;
+    switch_memory(&daemon, &checkout, &tier, ON).await;
     let mut made_on = daemon.gateway().with_clock(start);
     let on = handle_of(&made_on.bind(&request).await);
     assert_none(&answers(&made_off, &off, KEPT).await);
