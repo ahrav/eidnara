@@ -65,6 +65,7 @@ use portable_contract::{
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::build_provider::{running_ids, usable_root};
 use crate::provider::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
 use crate::through_client::{Seen, Variation, held, serve};
 
@@ -278,12 +279,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let Some((program, arguments)) = self.program.split_first() else {
             return Err(error("no client's program is named"));
         };
-        // `/proc/self` is owned by the process's effective user.
-        let user =
-            std::fs::metadata("/proc/self").map_err(|cause| failed("the running user", cause));
-        let user = user?.uid();
-        let scratch =
-            crate::build_provider::usable_root(&self.scratch, user, "the caller's directory")?;
+        let ids = running_ids()?;
+        let scratch = usable_root(&self.scratch, ids, "the caller's directory")?;
         let pipes = loop {
             let made = MADE.fetch_add(1, Ordering::Relaxed);
             let name = format!("through-program-{}-{made}", std::process::id());
@@ -296,7 +293,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         };
         // A read that follows no link: what stands at the name is the directory this call made.
         let made = std::fs::symlink_metadata(&pipes.0);
-        if !made.is_ok_and(|made| made.is_dir() && made.uid() == user) {
+        if !made.is_ok_and(|made| made.is_dir() && made.uid() == ids.0) {
             return Err(error("the pipes' directory is not the running user's own"));
         }
         let made = Command::new("mkfifo")

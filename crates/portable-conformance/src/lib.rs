@@ -41,6 +41,11 @@
 
 #![forbid(unsafe_code)]
 
+/// The product's own rule on the directories above a data root, compiled from its one source, since the suite links no
+/// crate of the product.
+#[cfg(unix)]
+#[path = "../../lease/src/ancestry.rs"]
+mod ancestry;
 #[cfg(unix)]
 mod build_provider;
 mod case;
