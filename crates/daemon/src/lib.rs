@@ -102,6 +102,7 @@ pub mod served_json;
 pub mod session_resolver;
 pub(crate) mod source_capture;
 mod staged_body;
+mod summarizer_failures;
 mod tail_hygiene;
 pub mod terse_text_compression;
 mod token_cache;
@@ -2995,6 +2996,7 @@ pub struct HandlerCore {
     /// The owner's acceptance record, held open between `review.accept` requests while its path still names it unchanged.
     memory_reviewer_acceptance_record: Arc<Mutex<Option<projection_lifecycle::HeldRecord>>>,
     source_health: Mutex<Option<host_runtime::model_execution::source_health::SourceHealthCell>>,
+    summarizer_failures: summarizer_failures::SummarizerFailures,
     memory_reviewer_permits: Arc<memory_reviewer::coordinator::InvestigationPermits>,
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
@@ -3551,6 +3553,7 @@ struct HistorySummarizerFiringTask {
     /// Set once a producer run starts, so an inline caller can tell a started firing from one that failed to connect, start, or claim the state.
     producer_started: Arc<AtomicBool>,
     trigger: memory_store::summarizer_timeline::FiringTrigger,
+    summarizer_run: summarizer_failures::AdmittedRun,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -4054,6 +4057,7 @@ impl Handler {
             memory_reviewer_worker: Arc::default(),
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
+            summarizer_failures: Default::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -4658,6 +4662,7 @@ impl Handler {
             memory_reviewer_worker: Arc::default(),
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
+            summarizer_failures: Default::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -5735,6 +5740,15 @@ impl HandlerCore {
             sessions: Arc::clone(&self.reattaching_sessions),
             session_id: session_id.clone(),
         };
+        let harness = loaded
+            .meta
+            .history_summarizer
+            .producer_harness
+            .clone()
+            .unwrap_or_else(|| OPENCODE_HARNESS.to_string());
+        let summarizer_run = self
+            .summarizer_failures
+            .resume(&harness, &parsed.session_id);
 
         match phase {
             HistorySummarizerPhase::AwaitingProducer => {
@@ -5747,12 +5761,6 @@ impl HandlerCore {
                 });
                 let factory = Arc::clone(&self.producer_factory);
                 let project_root = binding.project_root.clone();
-                let harness = loaded
-                    .meta
-                    .history_summarizer
-                    .producer_harness
-                    .clone()
-                    .unwrap_or_else(|| OPENCODE_HARNESS.to_string());
                 let live: Vec<_> = projection
                     .blocks
                     .iter()
@@ -5841,6 +5849,7 @@ impl HandlerCore {
                                         collect_user_memory_candidates: config
                                             .user_memory_collection_enabled,
                                         memory_enabled: config.memory_enabled,
+                                        summarizer_run: Some(&summarizer_run),
                                     },
                                 )
                                 .map(history_summarizer::HistorySummarizerReattachOutcome::Republished);
@@ -5895,6 +5904,7 @@ impl HandlerCore {
                                 completion_now_ms: now_ms,
                                 publication_fence: Some(publication_fence.as_ref()),
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
+                                summarizer_run: Some(&summarizer_run),
                             },
                         );
                         tokio::select! { biased;
@@ -5956,6 +5966,7 @@ impl HandlerCore {
                                     collect_user_memory_candidates: config
                                         .user_memory_collection_enabled,
                                     memory_enabled: config.memory_enabled,
+                                    summarizer_run: Some(&summarizer_run),
                                 },
                             )
                             .map(|_| ())
@@ -6051,6 +6062,19 @@ impl HandlerCore {
                 });
             }
         };
+        // One load serves the check of the failures and the firing, so an edit between the two cannot clear them for one chain and run another.
+        let mut checked_config = None;
+        let loaded = if loaded.meta.history_summarizer.model_failures.is_some() {
+            let config = checked_config.insert(self.effective_config(&binding.project_root));
+            without_failures_of_a_replaced_chain(
+                &store,
+                &parsed.session_id,
+                loaded,
+                &config.model_chain,
+            )
+        } else {
+            loaded
+        };
         let mut not_fired = HistorySummarizerDiagnostics {
             fired: false,
             started: None,
@@ -6124,7 +6148,7 @@ impl HandlerCore {
                 completion,
             };
         }
-        let cfg = self.effective_config(&binding.project_root);
+        let cfg = checked_config.unwrap_or_else(|| self.effective_config(&binding.project_root));
         if loaded.meta.history_summarizer.state != HistorySummarizerPhase::Idle {
             // Before the spawn: the recovery task's own CAS must not race this write.
             blocked("busy");
@@ -6454,6 +6478,9 @@ impl HandlerCore {
                 publication_fence: None,
                 memory_reviewer_handoff,
                 producer_started: Arc::default(),
+                summarizer_run: self
+                    .summarizer_failures
+                    .admit(&binding.harness, &parsed.session_id),
                 trigger: firing_trigger(
                     FiringSource::PressurePath,
                     trigger.reason,
@@ -6617,6 +6644,9 @@ impl HandlerCore {
             publication_fence: None,
             memory_reviewer_handoff,
             producer_started: Arc::default(),
+            summarizer_run: self
+                .summarizer_failures
+                .admit(&binding.harness, &parsed.session_id),
             trigger,
         }))
     }
@@ -6681,6 +6711,7 @@ impl HandlerCore {
             memory_reviewer_handoff,
             producer_started,
             trigger,
+            summarizer_run,
         } = task;
         let cancel = live_guard.cancel.clone();
         let _guard = live_guard;
@@ -6711,6 +6742,8 @@ impl HandlerCore {
                 request.publication_fence = publication_fence.as_deref();
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
+                request.credentials = Some(&credential_fingerprints);
+                request.summarizer_run = Some(&summarizer_run);
                 let outcome = tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                     outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
@@ -7554,11 +7587,10 @@ impl HandlerCore {
         }
     }
 
-    /// The applied fold authority and any pending change, as `session.status` reports them.
+    /// The applied fold authority and any pending change, as `session.status` reports them from the session's stored `record`.
     fn status_fold_authority(
         &self,
-        store: &MemoryStore,
-        session_id: &str,
+        record: &Result<memory_store::FoldAuthorityRecord, MemoryStoreError>,
         channel: RouteHandle,
         binding: &SessionBinding,
         summarizer: &memory_store::HistorySummarizerDurableState,
@@ -7570,8 +7602,8 @@ impl HandlerCore {
             .fold_authority_intent(channel)
             .unwrap_or_else(|| BindingAuthority::detached(binding))
             .intent;
-        let record = match store.load_fold_authority(session_id) {
-            Ok(record) => record,
+        let record = match record {
+            Ok(record) => *record,
             Err(error) => return format!("fold authority unknown ({error})"),
         };
         let plan = fold_authority::plan(record, intent);
@@ -7772,9 +7804,9 @@ impl HandlerCore {
                 "computed_at_ms": baseline.computed_at_ms,
             })
         });
+        let authority_record = store.load_fold_authority(&session_id);
         let fold_authority = self.status_fold_authority(
-            &store,
-            &session_id,
+            &authority_record,
             channel,
             &binding,
             &loaded.meta.history_summarizer,
@@ -7864,6 +7896,17 @@ impl HandlerCore {
             .clone();
         if let Some(cell) = source_health {
             response["aws_credentials"] = cell.get().to_json();
+        }
+        if let Some(failures) = &loaded.meta.history_summarizer.model_failures
+            && let Ok(record) = &authority_record
+            // A row written behind the snapshot can have another authority than the one these failures were kept under, so this answer leaves them out.
+            && record.row_version == loaded.row_version
+            // The authority that the store holds as applied decides who folds, also for a row that no pass has stamped, and not a change that waits for a bind.
+            && record
+                .applied
+                .unwrap_or_else(|| binding.config.eidnara_folds())
+        {
+            response["history_summarizer"]["model_failures"] = json!(failures.models);
         }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
@@ -14256,6 +14299,9 @@ impl CompositeComponent for Handler {
             self.memory_reviewer_status.reported().to_json(),
         );
         metrics.insert("verifier".to_owned(), self.verifier_counters.to_json());
+        if let Some(failures) = self.summarizer_failures.to_json() {
+            metrics.insert("summarizer_failures".to_owned(), failures);
+        }
         metrics.insert(
             "epochs".to_owned(),
             json!({
@@ -18902,6 +18948,32 @@ fn sanitize_status_text(text: &str, limit: usize) -> String {
 
 fn compact_status_detail(detail: &str) -> String {
     sanitize_status_text(detail, 120)
+}
+
+/// `loaded` without the model failures of a firing whose chain is not `model_chain`: none of them says anything of the chain that the next firing runs. The row is written and the answer carries its new version, so what the pass records next builds on it. A firing in flight writes the state it holds in memory, so only an idle row is cleared; a commit that loses its race leaves the failures to the next pass.
+fn without_failures_of_a_replaced_chain(
+    store: &MemoryStore,
+    session_id: &str,
+    loaded: memory_store::LoadedState,
+    model_chain: &[String],
+) -> memory_store::LoadedState {
+    let summarizer = &loaded.meta.history_summarizer;
+    let replaced = summarizer.state == HistorySummarizerPhase::Idle
+        && summarizer.model_failures.as_ref().is_some_and(|failures| {
+            failures.model_chain_digest != history_summarizer::model_chain_digest(model_chain)
+        });
+    if !replaced {
+        return loaded;
+    }
+    let mut cleared = loaded.clone();
+    cleared.meta.history_summarizer.model_failures = None;
+    match store.commit(session_id, loaded.row_version, &cleared.core, &cleared.meta) {
+        Ok(row_version) => memory_store::LoadedState {
+            row_version: Some(row_version),
+            ..cleared
+        },
+        Err(_) => loaded,
+    }
 }
 
 fn history_summarizer_status_summary(
@@ -42893,6 +42965,146 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn session_status_names_the_failed_models_until_the_chain_changes() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        // The configuration reader takes a name that no request can carry, and the list cuts it.
+        let long = format!("test/{}", "m".repeat(2_000));
+        let configured = |fallback: &str| DaemonConfig {
+            model_chain: vec![long.clone(), fallback.to_string()],
+            ..default_test_config()
+        };
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), configured("test/second"));
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        let failures = |handler: &Handler| {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            ))["history_summarizer"]
+                .get("model_failures")
+                .cloned()
+        };
+        assert_eq!(failures(&handler), None);
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.last_no_fire = Some("backoff".to_string());
+        let first = ModelFailure::new(&long, ModelFailureCause::Refused);
+        assert!(first.model.len() < long.len());
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(
+                &configured("test/second").model_chain,
+            ),
+            models: vec![
+                first.clone(),
+                ModelFailure::new("test/second", ModelFailureCause::Unavailable),
+            ],
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let both = Some(json!([
+            {"model": first.model, "cause": "refused"},
+            {"model": "test/second", "cause": "unavailable"},
+        ]));
+        assert_eq!(
+            failures(&handler),
+            both,
+            "a pass that waits out the backoff does not cover the failure"
+        );
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        assert_eq!(
+            failures(&handler),
+            both,
+            "a pass under the same chain keeps them"
+        );
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.last_no_fire = Some("backoff".to_string());
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        // Another fallback alone: the new chain has not been tried.
+        let handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state: producer }),
+            configured("test/third"),
+        );
+        handler.install_store_for_test(Arc::clone(&store));
+        handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "ses"));
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        assert_eq!(failures(&handler), None);
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.model_failures, None);
+        assert!(
+            state
+                .last_no_fire
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("trigger_false")),
+            "the pass that clears them records its own reason as well: {state:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_reads_the_configuration_as_often_with_a_recorded_failure_as_without() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let reads = Arc::new(AtomicUsize::new(0));
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state: producer }),
+            default_test_config(),
+        );
+        {
+            let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+            core.fixed_config = None;
+            let reads = Arc::clone(&reads);
+            core.tier_reader = Arc::new(move |project_root, held| {
+                reads.fetch_add(1, Ordering::Relaxed);
+                project_root.and_then(|root| config::read_tier(Some(root), held))
+            });
+        }
+        handler.install_store_for_test(Arc::clone(&store));
+        handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "ses"));
+        let pass = async || {
+            let before = reads.load(Ordering::Relaxed);
+            call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+            reads.load(Ordering::Relaxed) - before
+        };
+        pass().await;
+        let without = pass().await;
+        assert!(without > 0, "the pass read the configuration");
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        let failures = ModelFailures {
+            // No tier here names a model.
+            model_chain_digest: history_summarizer::model_chain_digest(&[]),
+            models: vec![ModelFailure::new(
+                "test/model",
+                ModelFailureCause::Unavailable,
+            )],
+        };
+        meta.history_summarizer.model_failures = Some(failures.clone());
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        assert_eq!(pass().await, without);
+        assert_eq!(
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .history_summarizer
+                .model_failures,
+            Some(failures),
+            "the pass checked them against the configured chain"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn session_status_reflects_the_shared_source_cell() {
         use host_runtime::model_execution::source_health::{
             SourceHealthCell, SourceKind, SourceObservation, SourceState,
@@ -47682,6 +47894,7 @@ mod tests {
             counters: Default::default(),
             pending_eligibility: None,
             last_abandon: None,
+            model_failures: None,
         };
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -47727,6 +47940,7 @@ mod tests {
             counters: Default::default(),
             pending_eligibility: None,
             last_abandon: None,
+            model_failures: None,
         };
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -48916,6 +49130,154 @@ mod tests {
             None,
             "a publish clears the count"
         );
+    }
+
+    /// `eidnara doctor` reads the last failed run of each harness from this report.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_health_report_holds_a_failed_run_until_a_session_gets_a_summary() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let state = Arc::clone(&producer);
+        let (handler, store, _dir, _project) = handler_with_factory(
+            Arc::new(TestProducerFactory { state }),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+            "opencode",
+        );
+        let messages = big_messages();
+        // The firing's task reports after the row is idle again.
+        let reports = async |expected: Option<Value>| {
+            let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+            loop {
+                let metrics = handler.health().await.metrics.expect("health metrics");
+                let failures = metrics.get("summarizer_failures").cloned();
+                if failures == expected {
+                    return;
+                }
+                assert!(std::time::Instant::now() < deadline, "{failures:?}");
+                tokio::time::sleep(TEST_WAIT_POLL).await;
+            }
+        };
+        reports(None).await;
+
+        fire_and_settle(&handler, &store, &messages).await;
+        let chain = default_test_config().model_chain;
+        reports(Some(json!({"opencode": {
+            "model_chain_digest": history_summarizer::model_chain_digest(&chain),
+            "models": [{"position": 1, "cause": "refused"}],
+        }})))
+        .await;
+
+        *producer.refused_chunk.lock().unwrap() = None;
+        fire_and_settle(&handler, &store, &messages).await;
+        reports(None).await;
+    }
+
+    /// The daemon's placeholder takes the place of a model's summary and says nothing of the models.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_health_report_keeps_a_failed_run_through_the_daemons_placeholder() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let state = Arc::clone(&producer);
+        let (handler, store, _dir, _project) = handler_with_factory(
+            Arc::new(TestProducerFactory { state }),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+            "opencode",
+        );
+        let messages = big_messages();
+        for _ in 0..=history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES {
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+            fire_and_settle(&handler, &store, &messages).await;
+        }
+        let segments = store.load_history_segments("ses").unwrap();
+        assert!(segments[0].title.starts_with("Unsummarized messages 1-"));
+        // The firing's task ends behind the row.
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+        let metrics = handler.health().await.metrics.expect("health metrics");
+        assert_eq!(
+            metrics["summarizer_failures"]["opencode"]["models"],
+            json!([{"position": 1, "cause": "refused"}])
+        );
+    }
+
+    /// The host refuses a send without its reason; the credentials that the session presented tell a missing one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_refused_send_is_told_by_the_credentials_that_the_session_presented() {
+        use memory_store::summarizer_timeline::ModelFailureCause;
+        for (presented, expected) in [
+            (None, ModelFailureCause::CredentialMissing),
+            (Some("fingerprint"), ModelFailureCause::HarnessUnavailable),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            producer.start_errors.lock().unwrap().push_back(Err(
+                HistorySummarizerProducerError::Call(
+                    history_summarizer_producer::HistorySummarizerCallFailure::untagged(
+                        history_summarizer_producer::HistorySummarizerSendOutcome::Terminal,
+                        "host.harness_unavailable",
+                        "host returned a terminal error (message redacted)",
+                    ),
+                ),
+            ));
+            let config = DaemonConfig {
+                model_chain: vec!["openai/a".to_string()],
+                ..default_test_config()
+            };
+            let (handler, store, _dir, project) = handler_with_factory(
+                Arc::new(TestProducerFactory { state: producer }),
+                config,
+                Arc::new(MissingSessionResolver),
+                "opencode",
+            );
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", "ses");
+            bound.credential_fingerprints = presented
+                .map(|fingerprint| ("openai".to_string(), fingerprint.to_string()))
+                .into_iter()
+                .collect();
+            handler.bind_route(test_route(7), bound);
+            fire_and_settle(&handler, &store, &big_messages()).await;
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            let failures = state.model_failures.expect("the send was refused");
+            assert_eq!(failures.models[0].cause, expected, "{presented:?}");
+        }
+    }
+
+    /// Only an idle row gives its failures up to a changed chain, and only where its commit holds.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_row_in_flight_or_moved_on_keeps_its_failures_behind_a_changed_chain() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        let failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(&["test/old".to_string()]),
+            models: vec![ModelFailure::new("test/old", ModelFailureCause::Refused)],
+        });
+        let write = |phase: HistorySummarizerPhase| {
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            meta.history_summarizer.state = phase;
+            meta.history_summarizer.model_failures = failures.clone();
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            store.load("ses").unwrap()
+        };
+        let changed = ["test/new".to_string()];
+        let clear = |loaded| without_failures_of_a_replaced_chain(&store, "ses", loaded, &changed);
+        let stored = || store.load("ses").unwrap().meta.history_summarizer;
+
+        clear(write(HistorySummarizerPhase::Validating));
+        assert_eq!(stored().model_failures, failures, "a firing is in flight");
+        let stale = write(HistorySummarizerPhase::Idle);
+        write(HistorySummarizerPhase::Idle);
+        let kept = clear(stale);
+        assert_eq!(kept.meta.history_summarizer.model_failures, failures);
+        assert_eq!(stored().model_failures, failures, "the row has moved on");
+        clear(store.load("ses").unwrap());
+        assert_eq!(stored().model_failures, None);
     }
 
     /// A harness that cannot run fails the same way on every chunk. Counting that as a chunk failure would publish placeholders over real history for as long as the environment stays broken, so the chunk keeps its model attempts and publishes nothing.

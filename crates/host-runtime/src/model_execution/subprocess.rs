@@ -23,7 +23,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use super::backend::{
-    BackendError, BackendEvent, BackendTerminal, ErrorClass, EventSink, Harness, SinkStatus,
+    BackendError, BackendEvent, BackendTerminal, EXIT_STATUS_DETAIL, ErrorClass, EventSink,
+    HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
 };
 
 /// Every child environment excludes the host launch-identity variables.
@@ -1774,7 +1775,7 @@ pub(crate) fn harness_unavailable_failure(
 ) -> BackendTerminal {
     BackendTerminal::Failed(BackendError {
         class: ErrorClass::Permanent,
-        message: format!("{} harness_unavailable: {}", harness.as_str(), reason),
+        message: format!("{} {HARNESS_UNAVAILABLE_DETAIL}{reason}", harness.as_str()),
         retry_after_secs: None,
         provider_code: None,
     })
@@ -1795,7 +1796,7 @@ pub(crate) fn abnormal_end_terminal(
             let stderr_text = String::from_utf8_lossy(stderr);
             BackendError {
                 class: classify_failure_text(&stderr_text),
-                message: format!("{name} backend exited with status {code}"),
+                message: format!("{name}{EXIT_STATUS_DETAIL}{code}"),
                 retry_after_secs: retry_after_secs_in_text(&stderr_text),
                 provider_code: None,
             }
@@ -1808,10 +1809,7 @@ pub(crate) fn abnormal_end_terminal(
         },
         SubprocessEnd::TimedOut => BackendError {
             class: ErrorClass::Transient,
-            message: format!(
-                "{name} backend timed out after {}s",
-                limits.run_timeout.as_secs()
-            ),
+            message: format!("{name}{TIMED_OUT_DETAIL}{}s", limits.run_timeout.as_secs()),
             retry_after_secs: None,
             provider_code: None,
         },
@@ -1958,6 +1956,42 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         return ErrorClass::Transient;
     }
     ErrorClass::Permanent
+}
+
+/// Whether a harness's error text tells of a connection to the provider that failed or broke off, which is no refusal by the provider. A part of the answer can have come. It does not change the error's class.
+pub(crate) fn names_lost_connection(text: &str) -> bool {
+    const LOST: [&str; 18] = [
+        "connection error",
+        "connection reset",
+        "unable to connect",
+        "fetch failed",
+        "socket hang up",
+        "socket connection was closed",
+        "other side closed",
+        "websocket closed",
+        "network error",
+        "network_error",
+        "econnrefused",
+        "econnreset",
+        "etimedout",
+        "enotfound",
+        "eai_again",
+        // Pi's words, for each of its providers, where a stream ends without its last event.
+        "stream ended without",
+        "stream ended before",
+        "stream closed before",
+    ];
+    let lower = text.trim().to_ascii_lowercase();
+    // The whole text that Node's `fetch` has for a response that broke off.
+    lower == "terminated" || LOST.iter().any(|needle| lower.contains(needle))
+}
+
+/// The message for an error whose text [`names_lost_connection`].
+pub(crate) fn connection_lost(harness: Harness) -> String {
+    format!(
+        "{} connection to the provider failed or broke off",
+        harness.as_str()
+    )
 }
 
 /// A substring match misreads `401` in `req-40123` or `req-x401abc`.
@@ -2155,7 +2189,6 @@ pub(crate) fn parse_clean_transcript(
 }
 
 /// Abnormal ends take precedence over parsed terminals and parse failures.
-/// `finalize` merges cleanup last so cleanup failures are observable on every path.
 pub(crate) fn finalize(
     harness: Harness,
     result: &SubprocessResult,
@@ -2170,6 +2203,16 @@ pub(crate) fn finalize(
             Err(detail) => parse_failure(harness, &detail),
         },
     };
+    settle(harness, result, terminal, cleanup)
+}
+
+/// `terminal` with what the run left behind. Cleanup is merged last so its failures are observable on every path.
+pub(crate) fn settle(
+    harness: Harness,
+    result: &SubprocessResult,
+    terminal: BackendTerminal,
+    cleanup: Result<(), CleanupFailure>,
+) -> BackendTerminal {
     let terminal = merge_record_retained(harness, terminal, result.record_retained);
     merge_cleanup(terminal, cleanup)
 }
@@ -3756,7 +3799,7 @@ mod tests {
         use std::io;
 
         use crate::model_execution::backend::{
-            BackendTerminal, Harness, dispatch_closed, harness_mismatch,
+            BackendTerminal, Harness, dispatch_closed, harness_mismatch, is_provider_answer,
             is_provider_reported_failure,
         };
 
@@ -3798,6 +3841,69 @@ mod tests {
                 "{}",
                 error.message
             );
+            assert!(!is_provider_answer(&error.message), "{}", error.message);
+        }
+    }
+
+    /// Both groups are transient, so a second run is worth a try; only the first tells of a provider without an answer.
+    #[test]
+    fn a_run_that_the_host_lost_does_not_speak_of_the_provider() {
+        use std::io;
+
+        use super::SubprocessEnd::*;
+        use crate::model_execution::backend::{
+            BackendTerminal, ErrorClass, FinishReason, Harness, is_provider_unavailable,
+        };
+
+        let limits = super::SubprocessLimits::default();
+        let end = |end, stderr: &[u8]| {
+            super::abnormal_end_terminal(Harness::Pi, end, stderr, &limits).expect("a failure")
+        };
+        let answered = || BackendTerminal::Completed {
+            finish_reason: FinishReason::Completed,
+        };
+        for (terminal, provider) in [
+            (end(TimedOut, b""), true),
+            (end(Exited(1), b"503 overloaded"), true),
+            (end(Cancelled, b""), false),
+            (end(CaptureFailed, b""), false),
+            (end(ExitUnknown, b""), false),
+            (end(TeardownUnconfirmed, b""), false),
+            (super::budget_exhausted_failure(Harness::OpenCode), false),
+            (
+                super::spawn_failure(Harness::Pi, &io::Error::from(io::ErrorKind::WouldBlock)),
+                false,
+            ),
+            (
+                super::merge_cleanup(
+                    answered(),
+                    Err(super::CleanupFailure {
+                        kind: io::ErrorKind::PermissionDenied,
+                    }),
+                ),
+                false,
+            ),
+            (
+                super::merge_record_retained(Harness::Pi, answered(), true),
+                false,
+            ),
+            (
+                super::merge_record_retained(Harness::Pi, end(TimedOut, b""), true),
+                true,
+            ),
+        ] {
+            let (BackendTerminal::Failed(error) | BackendTerminal::FailedUnresolved(error)) =
+                terminal
+            else {
+                panic!("expected a failed terminal");
+            };
+            assert_eq!(error.class, ErrorClass::Transient, "{}", error.message);
+            assert_eq!(
+                is_provider_unavailable(&error.message),
+                provider,
+                "{}",
+                error.message
+            );
         }
     }
 
@@ -3807,8 +3913,8 @@ mod tests {
         use std::io;
 
         use crate::model_execution::backend::{
-            BackendError, BackendTerminal, ErrorClass, Harness, OPENCODE_PROVIDER_ERROR_MESSAGE,
-            is_provider_reported_failure,
+            BEFORE_EXIT_1, BackendError, BackendTerminal, ErrorClass, Harness,
+            OPENCODE_PROVIDER_ERROR_MESSAGE, is_provider_answer, is_provider_reported_failure,
         };
 
         let provider = |message: &str| {
@@ -3837,7 +3943,17 @@ mod tests {
                 "{}",
                 error.message
             );
+            assert!(is_provider_answer(&error.message), "{}", error.message);
         }
+        let mut before_exit = provider(&format!("{refusal}{BEFORE_EXIT_1}"));
+        for _ in 0..2 {
+            let BackendTerminal::Failed(error) = &before_exit else {
+                panic!("expected a failed terminal");
+            };
+            assert!(is_provider_answer(&error.message), "{}", error.message);
+            before_exit = super::merge_record_retained(Harness::OpenCode, before_exit, true);
+        }
+        assert!(!is_provider_answer(&format!("{refusal} at the host")));
         assert!(!is_provider_reported_failure(&format!(
             "{refusal} while the host was preparing the harness"
         )));

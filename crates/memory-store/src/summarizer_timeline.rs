@@ -136,6 +136,65 @@ pub enum FiringOutcome {
     ReattachConnectFailed,
 }
 
+/// Why a model of the summarizer chain gave no summary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelFailureCause {
+    /// The host refused the run, and the session had presented no credential for the provider.
+    CredentialMissing,
+    /// The provider did not authorize the call: it refused the credential, or the credential has no access to the model.
+    CredentialRefused,
+    /// The daemon's AWS profile needs a new login.
+    AwsLogin,
+    /// The daemon's AWS profile gave no credential for another reason, which can pass or lie in the profile.
+    AwsCredentials,
+    /// The daemon makes no calls to this provider.
+    ProviderUnsupported,
+    /// The provider was busy, over a limit, or gave no answer in time.
+    Unavailable,
+    /// The call was refused for good, as for a model that the provider does not know.
+    Refused,
+    /// The host refused the run for its harness: it can lack a verified copy of it or have been started with other credentials, and the client is not told which.
+    HarnessUnavailable,
+    /// The request is longer than the model takes.
+    TooLong,
+    /// The model answered, and validation refused the answer.
+    UnusableAnswer,
+    /// The run ended without a reason that names one of the others.
+    Unknown,
+}
+
+/// The most models a session's failures name.
+pub const MODEL_FAILURES_CAPACITY: usize = 4;
+
+/// The largest model reference an entry keeps, in serialized JSON string bytes without the quotes, cut at a character boundary.
+pub const FAILED_MODEL_MAX_BYTES: usize = 512;
+
+/// A model that gave no summary, as the configuration names it, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelFailure {
+    pub model: String,
+    pub cause: ModelFailureCause,
+}
+
+impl ModelFailure {
+    /// Keeps at most [`FAILED_MODEL_MAX_BYTES`] of `model`. It is redacted ahead of the cut, since a redaction can make a text longer and the store runs one over the whole row.
+    pub fn new(model: &str, cause: ModelFailureCause) -> Self {
+        ModelFailure {
+            model: crate::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES),
+            cause,
+        }
+    }
+}
+
+/// The models that a firing without a summary tried, in the chain's order, up to [`MODEL_FAILURES_CAPACITY`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelFailures {
+    /// The digest of the whole model chain that the firing ran under, by which a pass knows a chain that the configuration has replaced.
+    pub model_chain_digest: String,
+    pub models: Vec<ModelFailure>,
+}
+
 /// One firing's durable record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentFiring {

@@ -5,6 +5,7 @@ import {
     type TUI,
     truncateToWidth,
     visibleWidth,
+    wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
@@ -36,6 +37,10 @@ import {
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
+import {
+    type SummarizerNotice,
+    summarizerNotice,
+} from "@eidnara/opencode/shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -91,7 +96,10 @@ interface StatusDialogDetail {
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
     pendingOpsCount: number;
-    history_summarizerRunning: boolean;
+    /** Absent where the last read failed. The counts are then those of the read before it. */
+    history_summarizerRunning?: boolean;
+    /** Why the summarizer's last run gave the session nothing. */
+    summarizerNotice?: SummarizerNotice;
     awsCredentials: AwsCredentialsView;
     lastTransformError: string | null;
     isSubagent: boolean;
@@ -155,7 +163,7 @@ export async function showStatusDialog(
 /** Initial daemon status and the reader that refreshes it. */
 export interface DaemonStatusSource {
     initial: RustSessionStatus;
-    /** Rejects when the daemon cannot answer; the dialog then keeps the previous snapshot. */
+    /** Rejects when the daemon cannot answer; the dialog then keeps the previous counts. */
     read: () => Promise<RustSessionStatus>;
 }
 
@@ -221,7 +229,7 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
-            const [memory, daemonStatus] = await Promise.all([
+            const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
                     this.props.sessionId,
@@ -231,15 +239,17 @@ class StatusDialogComponent implements Component {
                 this.readDaemonStatus(),
             ]);
             if (this.closed) return;
-            this.daemonStatus = daemonStatus;
+            this.daemonStatus = answer ?? this.daemonStatus;
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
                 this.props.deps,
                 this.props.sessionId,
                 memory,
-                daemonStatus,
+                this.daemonStatus,
             );
+            // Whether a summary runs is known from an answer of now alone.
+            if (!answer) this.detail.history_summarizerRunning = undefined;
             this.props.tui.requestRender();
         } catch {
             // On refresh failure, retain the previous detail.
@@ -248,12 +258,12 @@ class StatusDialogComponent implements Component {
         }
     }
 
+    /** The daemon's answer, or null where it gives none. */
     private async readDaemonStatus(): Promise<RustSessionStatus | null> {
-        if (!this.props.daemon) return null;
         try {
-            return await this.props.daemon.read();
+            return (await this.props.daemon?.read()) ?? null;
         } catch {
-            return this.daemonStatus;
+            return null;
         }
     }
 
@@ -352,11 +362,20 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     );
     lines.push(
         `HistorySummarizer: ${
-            s.history_summarizerRunning
-                ? theme.fg("warning", "running")
-                : theme.fg("accent", "idle")
+            s.history_summarizerRunning === undefined
+                ? theme.fg("muted", "unknown")
+                : s.history_summarizerRunning
+                  ? theme.fg("warning", "running")
+                  : s.summarizerNotice
+                    ? theme.fg("warning", "last try failed")
+                    : theme.fg("accent", "idle")
         }`,
     );
+    if (s.summarizerNotice) {
+        for (const line of wrapTextWithAnsi(s.summarizerNotice.first, innerWidth)) {
+            lines.push(theme.fg("warning", line));
+        }
+    }
     lines.push(`Pending drops: ${s.pendingOpsCount}`);
     lines.push(`AWS credentials: ${formatAwsCredentialsHealth(s.awsCredentials)}`);
     if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
@@ -450,6 +469,7 @@ export function buildPiStatusDetail(
     const history_segmentTokens = positiveNumber(daemonStatus?.history_segment_tokens) ?? 0;
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
     const history_summarizerRunning = summarizerRunning(daemonStatus);
+    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi");
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -522,6 +542,7 @@ export function buildPiStatusDetail(
         memoryState: stateKey(memory.state),
         pendingOpsCount,
         history_summarizerRunning,
+        ...(notice === undefined ? {} : { summarizerNotice: notice }),
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
         lastTransformError: null,
         isSubagent: false,

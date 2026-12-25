@@ -27,7 +27,7 @@ import { nativeCompactionContextLabel } from "./compaction-off";
 import { startNotificationSocket, stopNotificationSocket } from "./data/notification-socket";
 import { closeRpc, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
 import { ResultDialog, ScrollingDialog } from "./result-dialog";
-import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE } from "./sidebar-values";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, summarizerState } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 const DEFAULT_TOAST_DURATION_MS = 5000;
 let unifiedToastDurationMs = DEFAULT_TOAST_DURATION_MS;
@@ -282,6 +282,9 @@ export const StatusDialog = props => {
   const attention = () => [...(s().lastTransformError ? [{
     text: `⚠ ${s().lastTransformError}`,
     fg: t().error
+  }] : []), ...(s().summarizerNotice ? [{
+    text: `⚠ ${s().summarizerNotice.text}`,
+    fg: t().warning
   }] : []), ...authorityLines().filter(isWarning).map(line => ({
     text: line.replace(/^- /, ""),
     fg: t().warning
@@ -438,6 +441,21 @@ export const StatusDialog = props => {
             }
           });
         })(), null);
+        _$insert(_el$9, (() => {
+          var _c$4 = _$memo(() => !!!compactionOff());
+          return () => _c$4() && _$createComponent(R, {
+            get t() {
+              return t();
+            },
+            l: "HistorySummarizer",
+            get v() {
+              return summarizerState(s()).label;
+            },
+            get fg() {
+              return _$memo(() => !!summarizerState(s()).warns)() ? t().warning : t().textMuted;
+            }
+          });
+        })(), null);
         _$effect(_$p => _$setProp(_el$0, "fg", t().textMuted, _$p));
         return _el$9;
       })(), (() => {
@@ -445,8 +463,8 @@ export const StatusDialog = props => {
         _$setProp(_el$1, "width", "100%");
         _$setProp(_el$1, "marginTop", 1);
         _$insert(_el$1, (() => {
-          var _c$4 = _$memo(() => !!compactionOff());
-          return () => _c$4() ? (() => {
+          var _c$5 = _$memo(() => !!compactionOff());
+          return () => _c$5() ? (() => {
             var _el$36 = _$createElement("box"),
               _el$37 = _$createElement("text"),
               _el$38 = _$createElement("b");
@@ -668,8 +686,8 @@ export const StatusDialog = props => {
             _$insertNode(_el$65, _el$66);
             _$insertNode(_el$66, _$createTextNode(`History Compression`));
             _$insert(_el$56, (() => {
-              var _c$8 = _$memo(() => typeof s().boundaryPresent === "boolean");
-              return () => _c$8() && _$createComponent(R, {
+              var _c$9 = _$memo(() => typeof s().boundaryPresent === "boolean");
+              return () => _c$9() && _$createComponent(R, {
                 get t() {
                   return t();
                 },
@@ -680,8 +698,8 @@ export const StatusDialog = props => {
               });
             })(), null);
             _$insert(_el$56, (() => {
-              var _c$9 = _$memo(() => s().coverageOrdinal !== undefined);
-              return () => _c$9() && _$createComponent(R, {
+              var _c$0 = _$memo(() => s().coverageOrdinal !== undefined);
+              return () => _c$0() && _$createComponent(R, {
                 get t() {
                   return t();
                 },
@@ -692,8 +710,8 @@ export const StatusDialog = props => {
               });
             })(), null);
             _$insert(_el$56, (() => {
-              var _c$0 = _$memo(() => typeof s().boundaryPresent === "boolean");
-              return () => _c$0() && _$createComponent(R, {
+              var _c$1 = _$memo(() => typeof s().boundaryPresent === "boolean");
+              return () => _c$1() && _$createComponent(R, {
                 get t() {
                   return t();
                 },
@@ -713,8 +731,8 @@ export const StatusDialog = props => {
               }
             }), null);
             _$insert(_el$56, (() => {
-              var _c$1 = _$memo(() => s().compressionBudget != null);
-              return () => _c$1() && _$createComponent(R, {
+              var _c$10 = _$memo(() => s().compressionBudget != null);
+              return () => _c$10() && _$createComponent(R, {
                 get t() {
                   return t();
                 },
@@ -812,8 +830,8 @@ export const StatusDialog = props => {
           }
         }), null);
         _$insert(_el$10, (() => {
-          var _c$5 = _$memo(() => !!s().searchAdmission);
-          return () => _c$5() && _$createComponent(R, {
+          var _c$6 = _$memo(() => !!s().searchAdmission);
+          return () => _c$6() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -850,8 +868,8 @@ export const StatusDialog = props => {
           }
         }), null);
         _$insert(_el$14, (() => {
-          var _c$6 = _$memo(() => !!s().loggerDiagnostics?.lastErrorMessage);
-          return () => _c$6() && _$createComponent(R, {
+          var _c$7 = _$memo(() => !!s().loggerDiagnostics?.lastErrorMessage);
+          return () => _c$7() && _$createComponent(R, {
             get t() {
               return t();
             },
@@ -865,8 +883,8 @@ export const StatusDialog = props => {
           });
         })(), null);
         _$insert(_el$14, (() => {
-          var _c$7 = _$memo(() => !!s().loggerDiagnostics?.lastErrorTime);
-          return () => _c$7() && _$createComponent(R, {
+          var _c$8 = _$memo(() => !!s().loggerDiagnostics?.lastErrorTime);
+          return () => _c$8() && _$createComponent(R, {
             get t() {
               return t();
             },

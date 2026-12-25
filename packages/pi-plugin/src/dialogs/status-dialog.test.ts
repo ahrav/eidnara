@@ -160,6 +160,31 @@ describe("Pi status dialog", () => {
         expect(text()).not.toContain("Context:");
     });
 
+    it("says why there are no summaries, with the first model's step, in place of idle", async () => {
+        const { ctx, text } = renderingContext("ses-status-failed", 78);
+        const history_summarizer = {
+            model_failures: [
+                { model: "openai/gpt-6", cause: "credential_missing" },
+                { model: "anthropic/claude-haiku-4-5", cause: "unavailable" },
+            ],
+        };
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({ ...DAEMON_STATUS, wrapup_active: false, history_summarizer }),
+        );
+        const shown = text().replace(/[\s│]+/g, " ");
+        expect(shown).toContain(
+            "HistorySummarizer: last try failed The last try to summarize this session failed.",
+        );
+        expect(shown).toContain("in the environment that Pi starts from");
+        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        // This window cannot scroll, so each other model has a phrase and no step.
+        expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
+        expect(shown).not.toContain("doctor");
+    });
+
     it("renders the daemon's AWS credential observation and unknown when it is absent or malformed", async () => {
         for (const [aws_credentials, line] of [
             [undefined, "AWS credentials: unknown"],
@@ -192,7 +217,29 @@ describe("Pi status dialog", () => {
         expect(text()).toContain("HistorySummarizer: running");
     });
 
-    it("re-reads the daemon status on each refresh and keeps the last answer when a read fails", async () => {
+    it("leaves open whether a summary runs when a read fails, whatever the last answer said", async () => {
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const failed = { wrapup_active: false, history_summarizer: { model_failures } };
+        for (const [last, said] of [
+            [DAEMON_STATUS, "running"],
+            [{ ...DAEMON_STATUS, ...failed }, "last try failed"],
+        ] as const) {
+            const { ctx, text, reset, refresh, dispose } = renderingContext("ses-open", 90, true);
+            const refuse = () => Promise.reject(new Error("socket closed"));
+            try {
+                await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(last, refuse));
+                expect(text()).toContain(`HistorySummarizer: ${said}`);
+                reset();
+                await refresh();
+                expect(text()).toContain("HistorySummarizer: unknown");
+                expect(text()).toContain("Counts: 4 history_segments");
+            } finally {
+                dispose();
+            }
+        }
+    });
+
+    it("re-reads the daemon status on each refresh and keeps the counts of the last answer when a read fails", async () => {
         const sessionId = "ses-status-refresh";
         const settled: RustSessionStatus = {
             ...DAEMON_STATUS,
@@ -225,7 +272,7 @@ describe("Pi status dialog", () => {
             reset();
             await refresh();
             expect(text()).toContain("Counts: 5 history_segments");
-            expect(text()).toContain("HistorySummarizer: idle");
+            expect(text()).toContain("HistorySummarizer: unknown");
         } finally {
             dispose();
         }

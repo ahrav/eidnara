@@ -271,6 +271,54 @@ describe("Pi doctor", () => {
         expect(failing.summary).toEndWith("FAIL 1");
     });
 
+    it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const summarizer_failures = {
+            pi: {
+                // SHA-256 of ["openai/gpt-6"].
+                model_chain_digest:
+                    "e4708b8fe36353b965837d65e33d47fea0197e1adaa7e4cb13399c806f8c7a9f",
+                models: [{ position: 1, cause: "credential_missing" }],
+            },
+        };
+        const run = (
+            model: string,
+            config = JSON.stringify({ enabled: true, history_summarizer: { model } }),
+        ) => {
+            const configHome = process.env.XDG_CONFIG_HOME ?? join(root, ".config");
+            writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), config);
+            const prompts = new MockPrompts();
+            return runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                daemonStorage: observeDaemonStorage(async () => ({
+                    ...(storageResult(
+                        "pass",
+                        "healthy",
+                        null,
+                    ) as object as hostLifecycle.DaemonResultV1),
+                    summarizer_failures,
+                })),
+            });
+        };
+        const failed = await run("openai/gpt-6");
+        expect(failed.output).toContain(
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`, and the session gave it no credential",
+        );
+        expect(failed.code).toBe(0);
+        const { output } = await run("anthropic/claude-haiku-4-5");
+        expect(output).toContain(
+            "The daemon could not call the first model of your summarizer's chain, and the session gave it no credential",
+        );
+        expect(output).not.toContain("call `anthropic");
+        const broken = await run("", '{ "history_summarizer": { "model": ');
+        expect(broken.output).toContain(
+            "Your configuration cannot be read, so its models are not named here. The daemon could not call the first model",
+        );
+    });
+
     it("keeps one storage observation through a --force repair and its recheck", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

@@ -6,6 +6,7 @@
 import type { FoldAuthorityStatus } from "./fold-authority-status";
 import { leavesCanonicalRows } from "./kernel-client/state";
 import type { LoggerDiagnostics } from "./logger";
+import type { SummarizerNotice } from "./summarizer-failure";
 
 export interface TailHygieneStatus {
     /** Tokens in active, non-protected tail content that the agent can reclaim. */
@@ -50,7 +51,10 @@ export interface SidebarSnapshot {
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
     pendingOpsCount: number;
-    history_summarizerRunning: boolean;
+    /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
+    history_summarizerRunning?: boolean;
+    /** Why the summarizer's last run gave the session nothing; absent where it works, waits, or is off. */
+    summarizerNotice?: SummarizerNotice;
     history_segmentInProgress: boolean;
     cacheTtl: string;
     /** Persistent runtime failure shown directly in the sidebar when non-null. */

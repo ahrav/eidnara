@@ -19,7 +19,12 @@ import {
 import { badgeTextColor } from "../badge-contrast";
 import { nativeCompactionContextLabel, nativeContextLimit } from "../compaction-off";
 import { loadSidebarSnapshot, type SidebarSnapshot } from "../data/session-rpc";
-import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, sidebarValues } from "../sidebar-values";
+import {
+    EVERYTHING_ELSE,
+    EVERYTHING_ELSE_NOTE,
+    sidebarValues,
+    summarizerState,
+} from "../sidebar-values";
 
 const SINGLE_BORDER = { type: "single" } as any;
 const REFRESH_DEBOUNCE_MS = 150;
@@ -113,7 +118,9 @@ interface TokenSegment {
 
 const TokenBreakdown = (props: {
     theme: TuiThemeCurrent;
-    snapshot: SidebarSnapshot;
+    // Null for a moment where the parent takes the rows away: Solid can run a memo of a child ahead of
+    // the effect that removes it.
+    snapshot: SidebarSnapshot | null;
     // Collapsed mode renders only the proportional bar (no per-category legend
     // rows) so the sidebar shrinks to the progress bar + a few summary lines.
     collapsed?: boolean;
@@ -122,6 +129,7 @@ const TokenBreakdown = (props: {
     const segments = createMemo<TokenSegment[]>(() => {
         const s = props.snapshot;
         const result: TokenSegment[] = [];
+        if (!s) return result;
 
         if (s.systemPromptTokens > 0) {
             result.push({
@@ -208,7 +216,7 @@ const TokenBreakdown = (props: {
         return result;
     });
 
-    const totalTokens = createMemo(() => props.snapshot.inputTokens || 1);
+    const totalTokens = createMemo(() => props.snapshot?.inputTokens || 1);
 
     // The legend retains zero-token segments to keep its rows stable.
     const barSegments = createMemo(() => segments().filter((seg) => seg.tokens > 0));
@@ -246,9 +254,7 @@ const TokenBreakdown = (props: {
                             </box>
                         );
                     })}
-                    <text fg={props.theme.textMuted}>
-                        * includes Reasoning; hygiene excludes it
-                    </text>
+                    <text fg={props.theme.textMuted}>{EVERYTHING_ELSE_NOTE}</text>
                 </box>
             )}
         </box>
@@ -300,6 +306,7 @@ const SidebarContent = (props: {
     const headerLabel = () => props.controller.prefs().header.label;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let snapshotRequestSequence = 0;
+    let summaryWasOpen = false;
 
     const refresh = () => {
         const sid = props.sessionID();
@@ -309,11 +316,18 @@ const SidebarContent = (props: {
         void loadSidebarSnapshot(sid, directory)
             .then((data) => {
                 if (props.sessionID() !== sid || sequence !== snapshotRequestSequence) return;
-                setSnapshot(data ?? null);
-                // No event tells the end of a summary, and it can come long behind the turn.
-                if (data?.history_summarizerRunning && !refreshTimer) {
+                // No event tells the end of a summary, which can come long behind the turn, nor that a
+                // failed read would succeed by now. So the sidebar asks again behind an answer that leaves
+                // it open, and behind none at all. Between a failed model and the next one of the chain the
+                // daemon shows no run for a moment, so one more look follows the last open answer. That look
+                // can meet another such moment.
+                const summaryIsOpen = data?.history_summarizerRunning !== false;
+                if ((summaryIsOpen || summaryWasOpen) && !refreshTimer) {
                     scheduleRefresh(RUNNING_REFRESH_MS);
                 }
+                summaryWasOpen = summaryIsOpen;
+                // Behind the timer, so that a drawing that throws does not end the looks.
+                setSnapshot(data ?? null);
                 try {
                     props.api.renderer.requestRender();
                 } catch {}
@@ -338,6 +352,7 @@ const SidebarContent = (props: {
     createEffect(
         on(props.sessionID, () => {
             setSnapshot(null);
+            summaryWasOpen = false;
             refresh();
         }),
     );
@@ -377,6 +392,10 @@ const SidebarContent = (props: {
     const s = createMemo(() => snapshot());
     const values = createMemo(() => sidebarValues(snapshot()));
     const compactionOff = () => s()?.compaction_enabled === false;
+    const summarizerColor = () => {
+        const shown = s();
+        return shown && summarizerState(shown).warns ? props.theme.warning : props.theme.textMuted;
+    };
     const contextSummaryColor = createMemo(() => {
         if (compactionOff()) return props.theme.accent;
         const usage = s()?.usagePercentage ?? 0;
@@ -432,6 +451,14 @@ const SidebarContent = (props: {
                 </box>
             )}
 
+            {s()?.summarizerNotice && (
+                <box marginTop={1} width="100%">
+                    <text fg={props.theme.warning}>
+                        ⚠ {s()!.summarizerNotice!.short}. /eidnara-status says what to do.
+                    </text>
+                </box>
+            )}
+
             {/* Token breakdown bar. In collapsed mode the header, bar and the
                 3 summary rows stack with no vertical padding for a compact look;
                 expanded mode keeps the 1-row gap above the bar. */}
@@ -461,14 +488,13 @@ const SidebarContent = (props: {
                             </text>
                         </box>
                     )}
-                    <TokenBreakdown theme={props.theme} snapshot={s()!} collapsed={collapsed()} />
-                    {!collapsed() && <text fg={props.theme.textMuted}>{EVERYTHING_ELSE_NOTE}</text>}
-                    {s()!.tailHygiene !== undefined && (
+                    <TokenBreakdown theme={props.theme} snapshot={s()} collapsed={collapsed()} />
+                    {s()?.tailHygiene !== undefined && (
                         <StatRow
                             theme={props.theme}
                             label="Hygiene"
                             value={formatTailHygiene(s()!.tailHygiene!)}
-                            warning={!s()!.tailHygiene!.evaluable}
+                            warning={s()?.tailHygiene?.evaluable === false}
                         />
                     )}
                 </box>
@@ -489,15 +515,7 @@ const SidebarContent = (props: {
                         <>
                             <box width="100%" flexDirection="row" justifyContent="space-between">
                                 <text fg={props.theme.textMuted}>HistorySummarizer</text>
-                                <text
-                                    fg={
-                                        s()?.history_summarizerRunning
-                                            ? props.theme.warning
-                                            : props.theme.textMuted
-                                    }
-                                >
-                                    {values().summarizer}
-                                </text>
+                                <text fg={summarizerColor()}>{values().summarizer}</text>
                             </box>
                             <box width="100%" flexDirection="row" justifyContent="space-between">
                                 <text fg={props.theme.textMuted}>Memories</text>
@@ -535,15 +553,7 @@ const SidebarContent = (props: {
                                 <text fg={props.theme.text}>
                                     <b>HistorySummarizer</b>
                                 </text>
-                                <text
-                                    fg={
-                                        s()?.history_summarizerRunning
-                                            ? props.theme.warning
-                                            : props.theme.textMuted
-                                    }
-                                >
-                                    {values().summarizer}
-                                </text>
+                                <text fg={summarizerColor()}>{values().summarizer}</text>
                             </box>
                             <StatRow
                                 theme={props.theme}

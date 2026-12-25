@@ -80,6 +80,7 @@ function rememberSidebarSnapshot(snapshot: SidebarSnapshot, directory: string): 
     });
 }
 
+/** The counts of a remembered answer hold for a while. Whether a summary runs is known from an answer of now alone. */
 function recallSidebarSnapshot(sessionId: string, directory: string): SidebarSnapshot | undefined {
     const key = stickyKey(sessionId, directory);
     const cached = stickySidebarCache.get(key);
@@ -88,7 +89,7 @@ function recallSidebarSnapshot(sessionId: string, directory: string): SidebarSna
         stickySidebarCache.delete(key);
         return undefined;
     }
-    return cached.snapshot;
+    return { ...cached.snapshot, history_summarizerRunning: undefined };
 }
 
 /** Answers `undefined` where no server answers and no answer of the last five minutes is held. */

@@ -238,6 +238,10 @@ fn main() {
             hostile_retry_delays_are_clamped,
         ),
         (
+            "an_error_before_exit_1_is_the_runs_end",
+            an_error_before_exit_1_is_the_runs_end,
+        ),
+        (
             "opencode_oversized_inline_config_rejected_before_spawn",
             opencode_oversized_inline_config_rejected_before_spawn,
         ),
@@ -2880,11 +2884,31 @@ fn success_transcripts_align_across_harnesses() {
 }
 
 fn run_opencode_transcript(lines: &[serde_json::Value]) -> (BackendTerminal, Vec<BackendEvent>) {
+    run_opencode_exiting(lines, "0")
+}
+
+/// OpenCode writes the error of a session to its output, nothing to stderr, and exits with 1.
+fn run_opencode_error(error: serde_json::Value) -> (BackendTerminal, Vec<BackendEvent>) {
+    run_opencode_exiting(
+        &[
+            serde_json::json!({"type": "error", "timestamp": 1, "sessionID": "ses_x", "error": error}),
+        ],
+        "1",
+    )
+}
+
+fn run_opencode_exiting(
+    lines: &[serde_json::Value],
+    exit: &str,
+) -> (BackendTerminal, Vec<BackendEvent>) {
     let setup = RunSetup::new();
     let transcript = write_transcript(setup.scratch.path(), "t.ndjson", lines);
     let backend = opencode_backend(
         &setup,
-        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (EXIT_ENV, exit),
+        ],
     );
     execute(
         &backend,
@@ -2919,12 +2943,9 @@ fn run_pi_transcript(lines: &[serde_json::Value]) -> (BackendTerminal, Vec<Backe
 
 fn provider_error_metadata_preserved() {
     // A transient rate limit includes an explicit retry delay.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "timestamp": 1,
-        "sessionID": "ses_x",
-        "error": {"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 120, "isRetryable": true}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 120, "isRetryable": true}}),
+    );
     let error = failed(&terminal);
     assert_eq!(error.class, ErrorClass::Transient);
     assert_eq!(error.retry_after_secs, Some(120));
@@ -2936,23 +2957,54 @@ fn provider_error_metadata_preserved() {
         "provider text must not be forwarded: {:?}",
         error.message
     );
-    assert!(error.message.contains("status 429"));
+    assert_eq!(
+        error.message,
+        "opencode provider reported an error (status 429) before it exited with status 1"
+    );
 
-    // The parser classifies the response status as an authentication failure.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "Invalid credentials", "statusCode": 401}},
-    })]);
-    assert_eq!(failed(&terminal).class, ErrorClass::AuthRequired);
-
-    // The parser classifies the response as a permanent provider rejection.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "BadRequestError", "data": {"message": "model does not exist"}},
-    })]);
-    let error = failed(&terminal);
-    assert_eq!(error.class, ErrorClass::Permanent);
-    assert_eq!(error.retry_after_secs, None);
+    for (error, class, message) in [
+        // The response status names an authentication failure.
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "Invalid credentials", "statusCode": 401}}),
+            ErrorClass::AuthRequired,
+            "opencode provider reported an error (status 401)",
+        ),
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "Forbidden", "statusCode": 403}}),
+            ErrorClass::AuthRequired,
+            "opencode provider reported an error (status 403)",
+        ),
+        // Bedrock names in a header that it denies the model and not the credential.
+        (
+            serde_json::json!({"name": "APIError", "data": {
+                "message": "You don't have access to the model with the specified model ID.",
+                "statusCode": 403,
+                "responseHeaders": {"x-amzn-errortype": "AccessDeniedException"},
+            }}),
+            ErrorClass::Permanent,
+            "opencode provider reported an error (status 403)",
+        ),
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "model does not exist"}}),
+            ErrorClass::Permanent,
+            "opencode provider reported an error",
+        ),
+        // What 1.19.6 writes for a fault of its own.
+        (
+            serde_json::json!({"name": "UnknownError", "data": {"message": "Unexpected server error. Check server logs for details.", "ref": "err_1"}}),
+            ErrorClass::Permanent,
+            "opencode reported a fault of its own without a reason; it can end so for a model name that it does not know",
+        ),
+    ] {
+        let (terminal, _) = run_opencode_error(error);
+        let error = failed(&terminal);
+        assert_eq!(error.class, class, "{message}");
+        assert_eq!(
+            error.message,
+            format!("{message} before it exited with status 1")
+        );
+        assert_eq!(error.retry_after_secs, None);
+    }
 
     // The parser treats a `length` finish reason as `FinishReason::Length`, not an error.
     let (terminal, events) = run_opencode_transcript(&[
@@ -3020,18 +3072,110 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
 }
 
+/// The error of a run that exits with 1 is taken where the whole output is well formed and the whole prompt went in, and never with a part of an answer.
+fn an_error_before_exit_1_is_the_runs_end() {
+    let error = |message: &str, status: u64| {
+        serde_json::json!({
+            "type": "error",
+            "error": {"name": "APIError", "data": {"message": message, "statusCode": status}},
+        })
+    };
+    let text =
+        serde_json::json!({"type": "text", "part": {"type": "text", "text": "HALF-AN-ANSWER"}});
+    let no_text = |events: &[BackendEvent]| {
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, BackendEvent::AssistantText { .. })),
+            "{events:?}"
+        );
+    };
+
+    // OpenCode can write one failure twice: as it was, or without what the provider said.
+    let bare = serde_json::json!({
+        "type": "error",
+        "error": {"name": "UnknownError", "data": {"message": "prompt failed"}},
+    });
+    for again in [error("no such model", 404), bare.clone()] {
+        let lines = [text.clone(), error("no such model", 404), again];
+        let (terminal, events) = run_opencode_exiting(&lines, "1");
+        assert_eq!(
+            failed(&terminal).message,
+            "opencode provider reported an error (status 404) before it exited with status 1"
+        );
+        no_text(&events);
+
+        // Behind a clean exit a second error stays a contradiction.
+        let (terminal, events) = run_opencode_exiting(&lines, "0");
+        assert_eq!(
+            failed(&terminal).message,
+            "opencode backend output rejected: contradictory terminal at line 3"
+        );
+        no_text(&events);
+    }
+
+    let mut answered_then_failed = opencode_success_lines("HALF-AN-ANSWER");
+    answered_then_failed.push(error("late failure", 500));
+    let without_a_name = serde_json::json!({"type": "error", "error": "no such model"});
+    let without_data = serde_json::json!({"type": "error", "error": {"name": "UnknownError"}});
+    for (lines, exit) in [
+        // An answer is worth nothing behind a failed exit.
+        (opencode_success_lines("HALF-AN-ANSWER"), "1"),
+        (answered_then_failed, "1"),
+        (vec![without_a_name.clone()], "1"),
+        // A second line is read as the first is, and may not say something else.
+        (vec![error("no", 404), without_a_name], "1"),
+        (vec![error("no", 404), without_data], "1"),
+        (vec![error("no", 404), error("no", 403)], "1"),
+        (vec![bare, error("no", 404)], "1"),
+        // The run went on behind its error.
+        (
+            vec![error("no", 404), serde_json::json!({"type": "step_start"})],
+            "1",
+        ),
+        (vec![text], "1"),
+        (Vec::new(), "1"),
+        (vec![error("no", 404)], "3"),
+    ] {
+        let (terminal, events) = run_opencode_exiting(&lines, exit);
+        assert_eq!(
+            failed(&terminal).message,
+            format!("opencode backend exited with status {exit}"),
+            "{lines:?}"
+        );
+        no_text(&events);
+    }
+
+    // A run that never read its whole prompt says nothing of it.
+    let setup = RunSetup::new();
+    let transcript = write_transcript(setup.scratch.path(), "unread.ndjson", &[error("no", 404)]);
+    let backend = opencode_backend(
+        &setup,
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (BEHAVIOR_ENV, "ignore_stdin_print_transcript"),
+            (EXIT_ENV, "1"),
+        ],
+    );
+    let mut request = request(setup.project.path(), Harness::OpenCode, "anthropic/m", None);
+    request.prompt = "p".repeat(1024 * 1024);
+    let (terminal, _) = execute(&backend, request);
+    assert_eq!(
+        failed(&terminal).message,
+        "opencode backend exited with status 1"
+    );
+}
+
 /// Provider-supplied retry delays from text and `retryAfter` clamp to 3600 seconds.
 fn hostile_retry_delays_are_clamped() {
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 99_999_999_999u64, "isRetryable": true}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 99_999_999_999u64, "isRetryable": true}}),
+    );
     assert_eq!(failed(&terminal).retry_after_secs, Some(3600));
 
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "overloaded, retrying after 99999999999 seconds"}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "overloaded, retrying after 99999999999 seconds"}}),
+    );
     assert_eq!(failed(&terminal).retry_after_secs, Some(3600));
 
     let (terminal, _) = run_pi_transcript(&pi_error_lines(
@@ -5593,15 +5737,26 @@ fn model_permission_denial_stays_model_scoped() {
     );
     let (aws, script) = scripted_dispatch(
         &setup,
-        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (EXIT_ENV, "1"),
+        ],
         vec![Ok(3_600)],
     );
     let opencode = opencode_backend(&setup, &[]).with_aws_source(Some(aws));
     for _ in 0..2 {
         let (terminal, _) = execute(&opencode, bedrock(&setup, Harness::OpenCode));
-        assert!(
-            matches!(terminal, BackendTerminal::Failed(_)),
-            "a model denial is a model failure, not a source failure: {terminal:?}"
+        let BackendTerminal::Failed(error) = terminal else {
+            panic!("a model denial is a model failure, not a source failure: {terminal:?}");
+        };
+        assert_eq!(
+            error.class,
+            ErrorClass::Permanent,
+            "a model denial blocks no other model of the provider"
+        );
+        assert_eq!(
+            error.message,
+            "opencode provider reported an error (status 403) before it exited with status 1"
         );
     }
     assert_eq!(

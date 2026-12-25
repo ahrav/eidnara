@@ -163,6 +163,9 @@ impl From<CallError> for HistorySummarizerCallFailure {
     }
 }
 
+/// The code of a send refused here because its model is not in `provider/model` form.
+pub(crate) const INVALID_MODEL_CODE: &str = "invalid_model";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistorySummarizerClientFailure {
     pub code: String,
@@ -902,13 +905,16 @@ impl HistorySummarizerProducer {
             ));
         }
         self.bind_session(session_id.to_owned());
-        let (provider, model_name) = model.split_once('/').ok_or_else(|| {
-            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
-                HistorySummarizerSendOutcome::NotSent,
-                "invalid_model",
-                format!("model '{model}' is not in canonical provider/model form"),
-            ))
-        })?;
+        let (provider, model_name) = model
+            .split_once('/')
+            .filter(|(provider, name)| !provider.is_empty() && !name.is_empty())
+            .ok_or_else(|| {
+                HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                    HistorySummarizerSendOutcome::NotSent,
+                    INVALID_MODEL_CODE,
+                    format!("model '{model}' is not in canonical provider/model form"),
+                ))
+            })?;
         let frozen = session_send_frame(
             system,
             prompt,
@@ -1951,6 +1957,36 @@ mod tests {
             .await
             .unwrap();
         (connected, connector)
+    }
+
+    #[tokio::test]
+    async fn a_model_without_a_provider_or_a_name_is_refused_unsent() {
+        let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+        let state = Arc::clone(&first.state);
+        let (mut producer, _) = producer(first, None).await;
+        for model in ["gpt-6", "/gpt-6", "openai/", "/"] {
+            let error = producer
+                .start("session", "", "prompt", model)
+                .await
+                .expect_err("it is no provider/model");
+            assert_eq!(error.code(), Some(INVALID_MODEL_CODE), "{model}");
+            assert_eq!(
+                error.send_outcome(),
+                Some(HistorySummarizerSendOutcome::NotSent),
+                "{model}"
+            );
+        }
+        assert!(state.lock().unwrap().requests.is_empty());
+
+        producer
+            .start("session", "", "prompt", "openrouter/a/b")
+            .await
+            .unwrap();
+        let sent: Value = serde_json::from_slice(&state.lock().unwrap().requests[0]).unwrap();
+        assert_eq!(
+            sent["params"]["model"],
+            json!({"provider": "openrouter", "model": "a/b"})
+        );
     }
 
     #[tokio::test]

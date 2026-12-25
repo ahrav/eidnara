@@ -193,6 +193,8 @@ check("a click on the closing line closes the dialog once", click.closed() === 1
 click.close();
 
 const TRANSFORM_ERROR = "the last pass failed";
+const NO_SUMMARY =
+    "The last try to summarize this session failed. The call to `openai/gpt-6` was refused.";
 const ROOTS =
     "⚠ configuration root mismatch: the daemon reads /home/a/.config/eidnara/eidnara.jsonc";
 const RESTART = "and this plugin reads /srv/a/eidnara/eidnara.jsonc; run `eidnara daemon restart`.";
@@ -220,6 +222,7 @@ const status = {
     totalTags: 41,
     protectedTagCount: 20,
     pendingOpsCount: 0,
+    history_summarizerRunning: true,
     lastResponseTime: 0,
     boundaryPresent: true,
     cacheTtl: "5m",
@@ -236,6 +239,7 @@ const status = {
     compactionTiming: ["### Compaction Timing", "- Firings 4, published 4"],
     foldAuthorityLines: ["### Fold Authority", "- On disk: Eidnara folds", `- ${ROOTS} ${RESTART}`],
     lastTransformError: TRANSFORM_ERROR,
+    summarizerNotice: { short: "not for this window", text: NO_SUMMARY },
     memoryNotice: EXTRACTION,
 };
 
@@ -256,7 +260,7 @@ const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).
 const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
-for (const part of [TRANSFORM_ERROR, `${ROOTS} ${RESTART}`, EXTRACTION]) {
+for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, EXTRACTION]) {
     const name = part.length > 40 ? `${part.slice(0, 40)}…` : part;
     check(`the status opens with "${name}"`, top.includes(squeezed(part)), top);
 }
@@ -274,6 +278,8 @@ check("a warning stands in the status once", warnings === 1, printed(usual));
 check("a label and its value stand apart", shows(usual, /^Auto-execute +at TTL/), printed(usual));
 const rest = /^Everything else\* .*%\)$/;
 check("the status names the part that nobody measured", shows(usual, rest), printed(usual));
+const summary = /^HistorySummarizer +comparting$/;
+check("the status says that a summary runs", shows(usual, summary), printed(usual));
 
 const narrow = await scrollStatus(40);
 for (const [label, row] of [

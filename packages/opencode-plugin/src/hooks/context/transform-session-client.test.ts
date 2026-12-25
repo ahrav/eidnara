@@ -1199,6 +1199,7 @@ const CLIENT_MODULES = [
     "shared/shell-quote.ts",
     "shared/source-health.ts",
     "shared/stable-json.ts",
+    "shared/summarizer-failure.ts",
     "shared/write-all.ts",
 ];
 

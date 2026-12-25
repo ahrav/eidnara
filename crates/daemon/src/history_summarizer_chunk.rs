@@ -867,6 +867,8 @@ impl AssembledHistorySummarizerFiring {
             publication_fence: None,
             memory_reviewer_handoff: None,
             producer_started: None,
+            credentials: None,
+            summarizer_run: None,
             presented_token_budget: self.token_budget,
             trigger,
         }

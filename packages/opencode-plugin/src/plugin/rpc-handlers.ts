@@ -60,6 +60,7 @@ import { memoryExtractionNotice } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
+import { summarizerNotice } from "../shared/summarizer-failure";
 import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
@@ -519,6 +520,7 @@ export function buildSidebarSnapshot(
 
         const calibration = resolveModelCalibration(activeProviderID, activeModelID);
         const tailHygiene = resolveTailHygieneStatus(moduleStatus?.tail_hygiene);
+        const notice = summarizerNotice(moduleStatus?.history_summarizer, "OpenCode");
         const lastRejectError = moduleStatus?.pass_trace?.last_reject_error;
         const lastTransformError =
             typeof lastRejectError === "string" && lastRejectError !== "" ? lastRejectError : null;
@@ -562,6 +564,7 @@ export function buildSidebarSnapshot(
             memoryState,
             pendingOpsCount,
             history_summarizerRunning: summarizing,
+            ...(notice === undefined ? {} : { summarizerNotice: notice }),
             history_segmentInProgress: summarizing,
             cacheTtl,
             lastTransformError,

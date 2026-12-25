@@ -91,6 +91,28 @@ describe("TUI context RPC data", () => {
         expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(0);
     });
 
+    test("a remembered answer keeps its counts and leaves open whether a summary runs", async () => {
+        const dataHome = makeDataHome();
+        const directory = "/repo-running";
+        const sessionId = "ses_running";
+        const running = { ...snapshot(sessionId, 250), history_summarizerRunning: true };
+        let response: Record<string, unknown> = running;
+        const server = await startServer(dataHome, directory, () => response);
+        initRpcClient(directory);
+        const read = () => loadSidebarSnapshot(sessionId, directory);
+        const remembered = { ...running, history_summarizerRunning: undefined };
+        expect(await read()).toEqual(running);
+
+        response = { error: "database busy" };
+        expect(await read()).toEqual(remembered);
+        response = running;
+        expect(await read()).toEqual(running);
+        server.stop();
+        expect(await read()).toEqual(remembered);
+        closeRpc();
+        expect(await read()).toEqual(remembered);
+    });
+
     test("gives no snapshot where no server answers, rather than one of zeros", async () => {
         makeDataHome();
         expect(await loadSidebarSnapshot("ses_away", "/repo-away")).toBeUndefined();

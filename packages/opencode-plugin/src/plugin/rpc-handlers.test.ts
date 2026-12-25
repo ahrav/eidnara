@@ -901,6 +901,25 @@ describe("buildSidebarSnapshot — daemon status", () => {
         expect(snapshot.memoryTokens).toBe(0);
     });
 
+    test("carries why the summarizer gave nothing, and nothing where it works", () => {
+        const snapshot = (history_summarizer: Record<string, unknown>) =>
+            buildSidebarSnapshot(
+                "ses-sidebar-summarizer",
+                process.cwd(),
+                createLiveSessionState(),
+                undefined,
+                undefined,
+                { ...DAEMON_STATUS, history_summarizer },
+            );
+        const failure = { model: "openai/gpt-6", cause: "refused" };
+        expect(snapshot({ model_failures: [failure] }).summarizerNotice).toEqual({
+            short: "Last summary failed: the call to openai/gpt-6 was refused",
+            text: expect.stringContaining("Check the model's name in eidnara.jsonc"),
+            first: expect.stringContaining("Check the model's name in eidnara.jsonc"),
+        });
+        expect(Object.hasOwn(snapshot({}), "summarizerNotice")).toBe(false);
+    });
+
     test("an absent daemon yields a successful zero snapshot with idle progress flags", () => {
         const snapshot = buildSidebarSnapshot("ses-sidebar-no-daemon", process.cwd());
         expect(snapshot.inputTokens).toBe(0);

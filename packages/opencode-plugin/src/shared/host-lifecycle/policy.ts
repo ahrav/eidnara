@@ -21,6 +21,7 @@ import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
+import type { FailedRuns } from "../summarizer-failure";
 import {
     checkPlatform,
     type LifecycleFailureReason,
@@ -101,6 +102,7 @@ export interface CompatibilitySnapshot {
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
     aws_credentials?: AwsCredentialsHealth;
+    summarizer_failures?: FailedRuns;
 }
 
 /** Thrown after ring attachment and authentication when a control probe fails. */
@@ -1175,6 +1177,9 @@ export class HostLifecyclePolicy {
                 ...(observed.aws_credentials === undefined
                     ? {}
                     : { aws_credentials: observed.aws_credentials }),
+                ...(observed.summarizer_failures === undefined
+                    ? {}
+                    : { summarizer_failures: observed.summarizer_failures }),
                 checks,
             };
         } catch (error) {

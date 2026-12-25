@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildSidebarSnapshot } from "../plugin/rpc-handlers";
-import { sidebarValues } from "./sidebar-values";
+import { sidebarValues, summarizerState } from "./sidebar-values";
 
 const snapshot = (moduleStatus: Record<string, unknown>) =>
     buildSidebarSnapshot(
@@ -50,5 +50,27 @@ describe("the sidebar's values", () => {
             summarizer: "comparting ⟳",
             status: "C:3 Q:2",
         });
+    });
+
+    test("say that the last try to summarize failed, but not while the next one runs", () => {
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const summarizer = (recent_firings: unknown[]) =>
+            sidebarValues(snapshot({ history_summarizer: { model_failures, recent_firings } }))
+                .summarizer;
+        expect(summarizer([])).toBe("last try failed");
+        const firing = { clock: "daemon_wall_ms", fired_at_ms: Date.now() - 1_000 };
+        expect(summarizer([firing])).toBe("comparting ⟳");
+    });
+
+    test("leave open what the summarizer does in a remembered answer, whatever the last try gave", () => {
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const failed = snapshot({
+            history_segment_count: 3,
+            history_summarizer: { model_failures },
+        });
+        expect(summarizerState(failed)).toEqual({ label: "last try failed", warns: true });
+        const remembered = { ...failed, history_summarizerRunning: undefined };
+        expect(summarizerState(remembered)).toEqual({ label: "unknown", warns: false });
+        expect(sidebarValues(remembered)).toMatchObject({ summarizer: "unknown", segments: "3" });
     });
 });

@@ -35,7 +35,7 @@ import {
     type StatusDetail,
 } from "./data/session-rpc";
 import { ResultDialog, ScrollingDialog } from "./result-dialog";
-import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE } from "./sidebar-values";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, summarizerState } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 
 const DEFAULT_TOAST_DURATION_MS = 5000;
@@ -334,6 +334,9 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
     const isWarning = (line: string) => line.startsWith("- ⚠");
     const attention = () => [
         ...(s().lastTransformError ? [{ text: `⚠ ${s().lastTransformError}`, fg: t().error }] : []),
+        ...(s().summarizerNotice
+            ? [{ text: `⚠ ${s().summarizerNotice!.text}`, fg: t().warning }]
+            : []),
         ...authorityLines()
             .filter(isWarning)
             .map((line) => ({ text: line.replace(/^- /, ""), fg: t().warning })),
@@ -425,6 +428,14 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         l="Hygiene"
                         v={formatTailHygiene(s().tailHygiene!)}
                         fg={s().tailHygiene!.evaluable ? t().accent : t().warning}
+                    />
+                )}
+                {!compactionOff() && (
+                    <R
+                        t={t()}
+                        l="HistorySummarizer"
+                        v={summarizerState(s()).label}
+                        fg={summarizerState(s()).warns ? t().warning : t().textMuted}
                     />
                 )}
             </box>

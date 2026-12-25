@@ -1,6 +1,6 @@
-// Draws the shipped sidebar over a server of its own: what it says while no server answers, and that
-// it learns without an event when a summary ends. The preload swaps in the build of `solid-js` that
-// renders, as OpenCode does.
+// Draws the shipped sidebar over a server of its own: what it says while no server answers or a read
+// fails, and that it learns without an event when a summary ends. The preload swaps in the build of
+// `solid-js` that renders, as OpenCode does.
 
 import "@opentui/solid/preload";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -62,6 +62,10 @@ async function shows(row: RegExp, withinMs: number): Promise<boolean> {
     return false;
 }
 
+const NOTICE = { short: "Last summary failed: a reason", text: "not here", first: "not here" };
+/** Longer than the sidebar waits between two looks. */
+const ONE_MORE_LOOK_MS = 6_000;
+
 for (const label of ["HistorySummarizer", "HistorySegments", "Memories"]) {
     const row = new RegExp(`${label} +unknown`);
     check(
@@ -72,23 +76,70 @@ for (const label of ["HistorySummarizer", "HistorySegments", "Memories"]) {
 }
 
 let running = true;
+let failing = false;
+let reads = 0;
+let noSummary = false;
+let undrawable = false;
 const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
-server.handle("sidebar-snapshot", async () => ({
-    sessionId: SESSION,
-    inputTokens: 0,
-    pendingOpsCount: 0,
-    history_segmentCount: 3,
-    history_summarizerRunning: running,
-    memoryCount: 12,
-    memoryState: "available",
-}));
+server.handle("sidebar-snapshot", async () => {
+    reads += 1;
+    return failing
+        ? { error: "sidebar snapshot unavailable" }
+        : {
+              sessionId: SESSION,
+              inputTokens: 1_000,
+              conversationTokens: 1_000,
+              pendingOpsCount: 0,
+              history_segmentCount: 3,
+              history_summarizerRunning: running,
+              memoryCount: 12,
+              memoryState: "available",
+              ...(noSummary ? { summarizerNotice: NOTICE } : {}),
+              // A limit without its percentage: the row that shows both throws.
+              ...(undrawable ? { contextLimit: 2_000 } : {}),
+          };
+});
 await server.start();
 initRpcClient(directory);
-for (const handler of updated) handler({ properties: { info: { id: SESSION } } });
-check("the sidebar names a running summary", await shows(/comparting/, 5_000), shown);
+// No event: the first look found no server and left nothing to show, and the sidebar asks again by itself.
+check("the sidebar finds a server that came later", await shows(/comparting/, 10_000), shown);
 check("the sidebar counts what the server counted", /Memories +12/.test(shown), shown);
+const notes = shown.replace(/[^\x20-\x7e]|\s/g, "").match(/hygieneexcludes/gi) ?? [];
+check("the note at the star stands in the sidebar once", notes.length === 1, shown);
+failing = true;
+check("a failed read leaves the summary open", await shows(/izer +unknown/, 10_000), shown);
+check("and keeps the counts", /Memories +12/.test(shown), shown);
+// With the clock ahead the client takes the server for a stranger, and its look ends after ten tries.
+const now = Date.now;
+Date.now = () => now() + 5 * 60_000;
+check("it drops them when they are old", await shows(/Memories +unknown/, 20_000), shown);
+Date.now = now;
+failing = false;
+check("and still finds the server again", await shows(/Memories +12/, 10_000), shown);
 running = false;
 check("the sidebar learns by itself that it ended", await shows(/izer +idle/, 10_000), shown);
+
+// No event comes from here on: the first look behind a run can fall between a failed model and the next one.
+await Bun.sleep(ONE_MORE_LOOK_MS);
+const settled = reads;
+await Bun.sleep(ONE_MORE_LOOK_MS);
+check("and then it asks no more", reads === settled, `${settled} reads, then ${reads}`);
+running = true;
+for (const handler of updated) handler({ properties: { info: { id: SESSION } } });
+await shows(/comparting/, 5_000);
+running = false;
+noSummary = true;
+check("it says that the last try failed", await shows(/izer +last try failed/, 10_000), shown);
+noSummary = false;
+check("and one look later that it is over", await shows(/izer +idle/, 10_000), shown);
+
+// Last, since Solid does not promise a whole screen behind a drawing that threw.
+running = true;
+undrawable = true;
+const drawn = reads;
+for (const handler of updated) handler({ properties: { info: { id: SESSION } } });
+await Bun.sleep(2 * ONE_MORE_LOOK_MS);
+check("a drawing that throws does not end the looks", reads > drawn + 1, `${reads - drawn} reads`);
 
 slot.dispose();
 closeRpc();

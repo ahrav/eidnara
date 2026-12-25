@@ -66,6 +66,7 @@ pub use connection_file::{
     ConnectionFileError, ConnectionInfo, DAEMON_ID_LEN, KEY_LEN, MAX_CONNECTION_FILE_LEN,
     MIN_KEY_LEN, read_for_client as read_connection_file,
 };
+pub use control::MAX_FAILED_MODELS;
 #[cfg(feature = "test-support")]
 pub use control::host_status_response_json;
 pub use frame_channel::DirectWrite;

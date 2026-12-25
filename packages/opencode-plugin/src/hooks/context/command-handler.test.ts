@@ -576,6 +576,23 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("### Compaction Timing");
         });
 
+        it("says why there are no summaries in place of the publish health", async () => {
+            const { run } = setup(() => ({
+                ...STATUS_RESPONSE,
+                history_summarizer: {
+                    consecutive_publish_failures: 0,
+                    model_failures: [{ model: "openai/gpt-6", cause: "credential_refused" }],
+                },
+            }));
+
+            const text = await answerOf(run("eidnara-status", "ses-status-failed"));
+
+            expect(text).toContain(
+                "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized",
+            );
+            expect(text).not.toContain("publish health");
+        });
+
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
