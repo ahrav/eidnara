@@ -263,7 +263,7 @@ export interface PiRun {
     close(): Promise<void>;
 }
 
-/** Opens a Pi session over a fresh `m1`..`m50` transcript with the plugin dialing `stack`. */
+/** Opens a Pi session over a fresh `m1`..`m<count>` transcript with the plugin dialing `stack`. */
 export async function openPiSession(
     root: string,
     stack: HermeticHostStack,
@@ -271,13 +271,14 @@ export async function openPiSession(
     project: string,
     settings?: Record<string, unknown>,
     toolResultAt?: number,
+    count = MESSAGES,
 ): Promise<PiRun> {
     const modules = await pluginModules();
     const configHome = join(root, `${sessionId}-config`);
     mkdirSync(project, { recursive: true });
     userConfig(configHome, stack.connectionFile);
     const file = join(root, `${sessionId}.jsonl`);
-    writeTextSession(file, sessionId, project, MESSAGES, toolResultAt);
+    writeTextSession(file, sessionId, project, count, toolResultAt);
     const saved = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = configHome;
     modules.extension.__test.clearPiEidnaraActive();

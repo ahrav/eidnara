@@ -10,14 +10,6 @@ import type { CtxStatusLevel } from "./pi-command-utils";
 
 export const COMPACTION_OFF_COMMAND_UNAVAILABLE = `Unavailable: eidnara is in compaction-off mode (${COMPACTION_ENABLED_PATH}=false).`;
 
-export const RECOMP_USAGE = [
-    "Usage:",
-    "- `/eidnara-recomp` — full rebuild from message 1 to the protected tail",
-].join("\n");
-
-export const RECOMP_RANGE_UNSUPPORTED =
-    "The daemon rebuilds the whole session; `session.recomp` accepts no message range.";
-
 export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
     /** Command paths use boot-resolved mode and must not reread configuration. */
@@ -67,37 +59,22 @@ export async function callDaemonSession(
     );
 }
 
-export function formatRustOperationMessage(
-    operation: "wrapup" | "recomp",
-    value: Record<string, unknown>,
-): string {
+export function formatWrapupMessage(value: Record<string, unknown>): string {
     const disposition = typeof value.disposition === "string" ? value.disposition : "failed";
     const summary = typeof value.summary === "string" ? value.summary : "";
     const rounds = typeof value.rounds === "number" ? value.rounds : 0;
-    if (operation === "wrapup") {
-        switch (disposition) {
-            case "completed":
-                return `## Eidnara Wrapup\n\n${summary || "Wrapup completed."}${summary && rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
-            case "nothing_to_compact":
-                return `## Eidnara Wrapup\n\n${summary || "Nothing to compact."}`;
-            case "already_in_progress":
-                return `## Eidnara Wrapup — Skipped\n\n/eidnara-wrapup is already running for this session${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"} complete)` : ""}. Wait for it to finish, then run /eidnara-wrapup again if more history remains.`;
-            case "retryable":
-                // A nonterminal disposition indicates that the drain made progress but stopped before the keep watermark for a retryable reason.
-                return `## Eidnara Wrapup — Partial\n\n${summary || "Wrapup made progress but stopped before the keep watermark."} Run /eidnara-wrapup again to continue.`;
-            default:
-                return `## Eidnara Wrapup — Failed\n\n${summary || "Wrapup failed; try /eidnara-wrapup again."}${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
-        }
-    }
     switch (disposition) {
-        case "started":
-            return "## Eidnara Recomp\n\nHistorySummarizer recomp started. Rebuilding history_segments from raw session history now.";
+        case "completed":
+            return `## Eidnara Wrapup\n\n${summary || "Wrapup completed."}${summary && rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
+        case "nothing_to_compact":
+            return `## Eidnara Wrapup\n\n${summary || "Nothing to compact."}`;
         case "already_in_progress":
-            return "## Eidnara Recomp — Skipped\n\nHistorySummarizer recomp is already running for this session. Wait for it to finish, then try /eidnara-recomp again.";
-        case "nothing_to_do":
-            return "## Eidnara Recomp\n\nNothing to rebuild: this session has no published history_segments.";
+            return `## Eidnara Wrapup — Skipped\n\n/eidnara-wrapup is already running for this session${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"} complete)` : ""}. Wait for it to finish, then run /eidnara-wrapup again if more history remains.`;
+        case "retryable":
+            // A nonterminal disposition indicates that the drain made progress but stopped before the keep watermark for a retryable reason.
+            return `## Eidnara Wrapup — Partial\n\n${summary || "Wrapup made progress but stopped before the keep watermark."} Run /eidnara-wrapup again to continue.`;
         default:
-            return `## Eidnara Recomp — Failed\n\n${summary || "HistorySummarizer recomp failed; try /eidnara-recomp again."}`;
+            return `## Eidnara Wrapup — Failed\n\n${summary || "Wrapup failed; try /eidnara-wrapup again."}${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
     }
 }
 

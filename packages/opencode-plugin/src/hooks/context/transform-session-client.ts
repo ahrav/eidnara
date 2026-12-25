@@ -43,7 +43,7 @@ import {
     inspectReferenceableMessages,
 } from "./transform-capture";
 import { logTransformTiming } from "./transform-stage-logger";
-import { type TransformWindowSize, withinHalfCap } from "./window-cap";
+import { HALF_CAP_BLOCKS, type TransformWindowSize, withinHalfCap } from "./window-cap";
 
 export interface RustModeModuleClient {
     call(args: {
@@ -308,9 +308,12 @@ export interface TransformSessionState {
     boundary: TransformBoundary | null | undefined;
     /**
      * The head message of a cold import (spec D8): with no anchor, an array past half the
-     * window cap sends the suffix from this message until the first anchor exists.
+     * window cap sends the suffix from this message until the first anchor exists. `null` once the
+     * session had an array within half the cap: every array without an anchor is sent whole from
+     * then on, whatever message heads it, and behind an anchor that is gone too. Only the end of
+     * this state clears a `null`.
      */
-    pinnedHead?: string;
+    pinnedHead?: string | null;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
     /** Set while such a request waits for its answer. */
@@ -955,12 +958,14 @@ export function hostIdFilter(
  * head keeps the suffix within its measure unless every later slot is refused too. `undefined`
  * sends the whole array: a host within half the cap, one with no accepted head after its lead
  * slots, or one with a slot `measure` cannot size, which is a slot the source's capture refuses,
- * so that pass declines. A head found here is pinned in `state` until the first anchor exists.
+ * so that pass declines. A head found here is pinned in `state` until the first anchor exists. A
+ * session with an array within half the cap is noted there too, and is sent whole from then on.
  * A source without `measure` sends its whole array and clears any head an earlier pass pinned.
  */
 function coldHead(state: TransformSessionState, source: TransformPassSource): number | undefined {
     const { host } = source;
     const lead = source.coldLead ?? 0;
+    if (state.pinnedHead === null) return undefined;
     if (!source.measure) {
         state.pinnedHead = undefined;
         return undefined;
@@ -970,7 +975,55 @@ function coldHead(state: TransformSessionState, source: TransformPassSource): nu
         if (pinned >= lead) return pinned;
         state.pinnedHead = undefined;
     }
-    const sizeOf = host.length > lead ? source.measure() : undefined;
+    const head = halfCapHead(source);
+    if (head === undefined) return undefined;
+    if (head === lead) {
+        state.pinnedHead = null;
+        return undefined;
+    }
+    const start = windowStart(source, Math.min(head, host.length - 1), lead);
+    if (start === undefined) return undefined;
+    const id = host.idAt(start);
+    if (id === undefined) return undefined;
+    state.pinnedHead = id;
+    return start;
+}
+
+/** Ends a cold import at its suffix. The note of a session that is sent whole stays. */
+function endSuffix(state: TransformSessionState): void {
+    if (state.pinnedHead !== null) state.pinnedHead = undefined;
+}
+
+/**
+ * Notes a session whose array is within half the cap. A suffix chosen once the array is longer
+ * would leave out messages that the model had before and that no fold holds. No id is kept: a
+ * harness that compacts the session puts its summary ahead of the messages it keeps.
+ *
+ * It runs ahead of discovery, since a pass that declines there leaves the whole array to the model.
+ * An array of more messages than the whole cap has blocks is not walked for it: a long session with
+ * an anchor would pay for that on each discovery, and have nothing from it.
+ * The note lives in this process. It is not made for a pass that the adapter turns away before the
+ * client runs, for one that fails its preflight, for a source without `measure`, or where a slot
+ * has no size.
+ */
+function noteSentWhole(state: TransformSessionState, source: TransformPassSource): void {
+    if (state.pinnedHead === null || source.host.length > 2 * HALF_CAP_BLOCKS) return;
+    try {
+        if (halfCapHead(source) === (source.coldLead ?? 0)) state.pinnedHead = null;
+    } catch {
+        // Such a slot can stand ahead of an anchor, where no capture reads it.
+    }
+}
+
+/**
+ * The oldest slot of the longest suffix that stays within half the cap with the cold lead slots
+ * ahead of it. It is the slot behind the lead where the whole array does. `undefined` for a source
+ * without `measure`, for a host with nothing behind its lead, and where a slot has no size.
+ */
+function halfCapHead(source: TransformPassSource): number | undefined {
+    const { host } = source;
+    const lead = source.coldLead ?? 0;
+    const sizeOf = host.length > lead ? source.measure?.() : undefined;
     if (!sizeOf) return undefined;
     const size: TransformWindowSize = { blocks: 0, bytes: 0 };
     let unmeasured = false;
@@ -987,13 +1040,7 @@ function coldHead(state: TransformSessionState, source: TransformPassSource): nu
     let leadFits = true;
     for (let slot = 0; slot < lead && leadFits; slot += 1) leadFits = fits(slot);
     while (leadFits && head > lead && fits(head - 1)) head -= 1;
-    if (unmeasured || head === lead) return undefined;
-    const start = windowStart(source, Math.min(head, host.length - 1), lead);
-    if (start === undefined) return undefined;
-    const id = host.idAt(start);
-    if (id === undefined) return undefined;
-    state.pinnedHead = id;
-    return start;
+    return unmeasured ? undefined : head;
 }
 
 function windowStart(source: TransformPassSource, head: number, lead: number): number | undefined {
@@ -1533,6 +1580,7 @@ export function createTransformSessionClient(
                   ? -1
                   : scan((id) => id === known.mid);
             if (known === undefined || boundaryIndex < 0) {
+                noteSentWhole(state, source);
                 const discovered = await discover(options.projectRoot ?? directory);
                 boundary = discovered.boundary;
                 boundaryIndex = discovered.index;
@@ -1542,7 +1590,7 @@ export function createTransformSessionClient(
             // those before the boundary, or those a cold import skips between its lead and its head.
             let servedBefore: readonly [start: number, end: number] = [0, boundaryIndex];
             let coldNarrowed = false;
-            if (boundary !== null || state.nativeAuthority === true) state.pinnedHead = undefined;
+            if (boundary !== null || state.nativeAuthority === true) endSuffix(state);
             else {
                 const head = coldHead(state, source);
                 if (head !== undefined) {
@@ -1954,7 +2002,7 @@ export function createTransformSessionClient(
                 retainedOutputs.retain(sessionId, record);
                 timings.retainedBytes = record.charge;
                 state.boundary = nextBoundary;
-                if (nextBoundary) state.pinnedHead = undefined;
+                if (nextBoundary) endSuffix(state);
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;

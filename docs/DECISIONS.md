@@ -704,3 +704,21 @@ repository, on the evaluation host.
   `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
+
+### D72. `/eidnara-recomp` is off until a session is folded from its first message
+
+- State: in force from the pull request that lands owner-queue row 388, until owner-queue row 397 is on `main`.
+- Choice: the command stays in the list of both harnesses. It answers that it is off, whatever the session, and asks
+  the daemon nothing. The daemon keeps `session.recomp` as it is.
+- Reason: the command removes every summary of the session, which then goes out as messages. A plugin that has not seen
+  the session within half the window cap sends its newest 400 blocks at most (section 7.10.3 of
+  `docs/host-wire-protocol.md`), so what stands ahead of those was then in no summary and in no request. A session that
+  goes out whole can be longer than the model's context.
+- Rejected: to ask first whether one request can hold the session. The plugin takes that size by another measure than
+  the request's own, a second client of the session is not asked, a pass that is under way and Pi's eviction keep the
+  old summaries in use, and the limit of a virtual model is not that of the model behind it. Each can be mended, for a
+  command that then works in sessions so short that they need no summary.
+- Cost: the summaries of a session cannot be written anew. A new session starts without them.
+- Evidence: the tests "says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon
+  nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi
+  session behind /eidnara-recomp, which is off" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`.

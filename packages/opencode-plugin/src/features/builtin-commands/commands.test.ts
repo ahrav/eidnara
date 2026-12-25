@@ -62,9 +62,8 @@ describe("getEidnaraBuiltinCommands", () => {
         }
     });
 
-    it("does not advertise a message range for /eidnara-recomp", () => {
-        const description = getEidnaraBuiltinCommands(true)["eidnara-recomp"]?.description ?? "";
-        expect(description).not.toContain("<start>-<end>");
-        expect(description).not.toMatch(/range/i);
+    it("says that /eidnara-recomp is off", () => {
+        const description = getEidnaraBuiltinCommands(true)["eidnara-recomp"]?.description;
+        expect(description).toStartWith("Off for now: ");
     });
 });
