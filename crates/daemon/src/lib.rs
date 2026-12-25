@@ -48404,6 +48404,56 @@ mod tests {
         );
     }
 
+    /// Eight refused firings over one host summary, then the host compacts again and its new pair takes the ordinals of the old one: the firing over the new summary calls the model, and no placeholder covers it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_failures_over_one_host_summary_are_not_counted_against_the_next() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let window = |pair: u8| {
+            let mut compaction = ck(&format!("c{pair}"), 1, "");
+            compaction.ck = WireMessage::from_parts(
+                "user",
+                Vec::new(),
+                None,
+                ProviderExtras::new(),
+                compaction.ck.meta.clone(),
+            );
+            let text = format!("summary {pair} {}", "word ".repeat(800));
+            let mut summary = wire_with_role(&format!("s{pair}"), 2, "assistant", &text);
+            summary.ck.meta.summary = true;
+            let mut messages = vec![compaction, summary];
+            messages.extend(big_messages_from(3));
+            messages
+        };
+        let refused = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES;
+        for _ in 0..refused {
+            fire_and_settle(&handler, &store, &window(1)).await;
+        }
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        let counted = state
+            .chunk_retry
+            .map(|retry| (retry.chunk_start, retry.failures));
+        assert_eq!(counted, Some((1, refused)));
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+        *producer.refused_chunk.lock().unwrap() = None;
+        fire_and_settle(&handler, &store, &window(2)).await;
+        let prompts = producer.prompts.lock().unwrap().clone();
+        assert_eq!(
+            prompts.len(),
+            refused as usize + 1,
+            "the new summary is read"
+        );
+        assert!(prompts[refused as usize].contains("summary 2 word"));
+        let segments = store.load_history_segments("ses").unwrap();
+        let placeholder =
+            |segment: &StoredHistorySegment| segment.title.starts_with("Unsummarized");
+        assert!(!segments.iter().any(placeholder), "{segments:?}");
+    }
+
     /// A harness that cannot run fails the same way on every chunk. Counting that as a chunk failure would publish placeholders over real history for as long as the environment stays broken, so the chunk keeps its model attempts and publishes nothing.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_setup_failure_does_not_placeholder_the_chunk() {

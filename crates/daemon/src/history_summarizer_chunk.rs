@@ -1746,23 +1746,31 @@ mod tests {
 
     #[test]
     fn a_summary_and_a_block_that_each_fit_the_budget_are_presented_whole() {
-        let fire = |summary_words: usize, tail_words: usize| {
-            let mut case = BudgetCase::new(&[("assistant", "s1"), ("user", "t2")]);
+        let fire_behind = |ahead: usize, summary_words: usize, tail_words: usize| {
+            let mut mids = vec![("assistant", "s1"), ("user", "t2")];
+            mids.splice(0..0, [("user", "c0")].into_iter().take(ahead));
+            let mut case = BudgetCase::new(&mids);
+            if ahead == 1 {
+                case.messages[0] = msg("c0", 1, "user", vec![]);
+            }
             let summary = format!("{} the summary ends", "word ".repeat(summary_words));
-            case.messages[0] = msg("s1", 1, "assistant", vec![text(&summary)]);
-            Arc::make_mut(&mut case.messages[0]).ck.meta.summary = true;
+            let at = ahead as u64 + 1;
+            case.messages[ahead] = msg("s1", at, "assistant", vec![text(&summary)]);
+            Arc::make_mut(&mut case.messages[ahead]).ck.meta.summary = true;
             let tail = format!("{} the tail ends", "word ".repeat(tail_words));
-            case.messages[1] = msg("t2", 2, "user", vec![text(&tail)]);
+            case.messages[ahead + 1] = msg("t2", at + 1, "user", vec![text(&tail)]);
             case.token_budget = 200;
             let AssembleHistorySummarizerFiringOutcome::Fire(firing) = case.assemble() else {
                 panic!("the pair fires");
             };
-            assert_eq!((firing.from_ordinal, firing.to_ordinal), (1, 2));
+            assert_eq!((firing.from_ordinal, firing.to_ordinal), (1, at + 1));
             assert_eq!(firing.configured_token_budget, 200);
             assert_eq!(firing.token_budget, 400);
             let seen = |words: &str| firing.prompt.contains(words);
             (seen("the summary ends"), seen("the tail ends"))
         };
+        let fire = |summary_words, tail_words| fire_behind(0, summary_words, tail_words);
+        assert_eq!(fire_behind(1, 150, 150), (true, true));
         assert_eq!(fire(150, 150), (true, true));
         assert_eq!(fire(150, 500), (true, false));
         assert_eq!(fire(500, 20), (false, false));

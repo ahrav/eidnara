@@ -2129,6 +2129,8 @@ full narrative
         assert!(refusal(&reversed_next).contains("cannot anchor a boundary"));
         let reversed_head = xml(&[(1, 2, "a"), (3, 2, "b"), (3, 5, "c")], 6, "");
         assert!(refusal(&reversed_head).contains("cannot anchor a boundary"));
+        let reversed_first = xml(&[(3, 2, "b"), (3, 5, "c")], 6, "");
+        assert!(refusal(&reversed_first).contains("cannot anchor a boundary"));
         let reserved = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "").replacen(
             r#"episode_type="feature""#,
             &format!(r#"episode_type="{}""#, memory_store::ARCHIVE_EPISODE_TYPE),

@@ -16666,6 +16666,19 @@ pub(crate) mod tests {
         apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
 
+        let mut noted = before.meta.clone();
+        noted.history_summarizer.chunk_retry = retry(1, 3);
+        let mut note = item("note", 2, "a note of the daemon's");
+        note.ck.meta.synthetic = true;
+        let with_note = [
+            item("covered", 1, "covered"),
+            note,
+            item("tail", 3, "before"),
+        ];
+        let with_note = project_messages(&with_note.map(Arc::new)).unwrap();
+        apply_ingress_identities(&mut noted, &mut window(), &with_note, None, None, &none);
+        assert_eq!(noted.history_summarizer.chunk_retry, retry(1, 3));
+
         let blockless = || {
             let ck = json!({ "role": "user", "content": [], "meta": { "harness_id": "c" } });
             IngressMessage {

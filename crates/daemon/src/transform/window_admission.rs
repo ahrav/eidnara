@@ -1561,9 +1561,11 @@ async fn a_kept_summary_that_shares_a_completed_call_with_a_later_message_fails_
 #[tokio::test(flavor = "current_thread")]
 async fn a_window_that_meets_an_older_anchor_drops_no_rendered_segment() {
     let (handler, store, _dir) = folded_as("older-anchor").await;
+    let kept = store.load_history_segments(session()).unwrap();
     let served = call(&handler, body(&["m1", "m2", "m4", "m5"], Value::Null)).await;
     assert_eq!(served["status"], "ok", "{served}");
-    assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+    assert_eq!(store.load_history_segments(session()).unwrap(), kept);
+    assert_eq!(kept.len(), 2);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1599,17 +1601,21 @@ async fn a_corrupt_stored_range_drops_no_segment() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_mid_turn_pass_keeps_the_identity_of_a_finished_summary() {
-    let (handler, store, _dir) = handler_for("mid-turn-summary");
-    let rows = [
-        native_compaction("c1"),
-        native_summary("s1"),
-        native_user("t1"),
-    ];
-    let mut request = native_rows(&rows, Value::Null);
-    request["mid_turn"] = json!(true);
-    let served = call(&handler, request).await;
-    assert_eq!(served["status"], "ok", "{served}");
-    assert!(identity_mids(&store).contains(&"s1".to_string()));
+    for (id, finished) in [("mid-turn-summary", true), ("mid-turn-unfinished", false)] {
+        let (handler, store, _dir) = handler_for(id);
+        let mut summary = native_summary("s1");
+        if !finished {
+            summary["info"].as_object_mut().unwrap().remove("finish");
+        }
+        let rows = [native_compaction("c1"), summary, native_user("t1")];
+        let mut request = native_rows(&rows, Value::Null);
+        request["mid_turn"] = json!(true);
+        let served = call(&handler, request).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        let held = identity_mids(&store);
+        assert_eq!(held.contains(&"s1".to_string()), finished, "{id}: {held:?}");
+        assert!(held.contains(&"t1".to_string()), "{id}: {held:?}");
+    }
 }
 
 #[test]

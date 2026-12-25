@@ -1701,8 +1701,13 @@ pub(crate) mod tests {
         );
         let headed = derive_opencode_window(&window("multiple_compactions")[1..]).unwrap();
         assert_eq!(mids(&headed), ["msg_m2", "msg_m3", "msg_m4", "msg_m6"]);
-        for role in [json!(null), json!(7), json!("user"), json!("assistant")] {
-            let summary = json!({ "id": "s", "role": role, "summary": true, "finish": "stop" });
+        let roles = [json!(null), json!(7), json!("user"), json!("assistant")];
+        let finishes = [json!("stop"), json!("length"), json!(null)];
+        for (role, finish) in roles
+            .iter()
+            .flat_map(|role| finishes.iter().map(move |f| (role, f)))
+        {
+            let summary = json!({ "id": "s", "role": role, "summary": true, "finish": finish });
             let rows = [
                 json!({ "info": summary, "parts": [{ "type": "text", "text": "words" }] }),
                 json!({ "info": { "id": "u" }, "parts": [{ "type": "text", "text": "words" }] }),
@@ -1710,7 +1715,7 @@ pub(crate) mod tests {
             let rows = rows.map(Arc::new);
             let derived = derive_opencode_window(&rows).unwrap();
             let roles: Vec<_> = derived.iter().map(|m| m.ck.role.as_str()).collect();
-            assert_eq!(roles, ["assistant", "user"], "{role}");
+            assert_eq!(roles, ["assistant", "user"], "{role} {finish}");
         }
         let boundary = decode_opencode_shared(&window("multiple_compactions"))
             .boundary
