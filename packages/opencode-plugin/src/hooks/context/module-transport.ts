@@ -148,55 +148,78 @@ export function managedCredentialSourceVersion(env: Record<string, string | unde
         : "";
 }
 
+interface ClosureAnchor<From extends string> {
+    readonly from: From;
+    readonly source_path: string;
+    readonly packages?: Readonly<Record<string, string>>;
+}
+
 interface HarnessClosure {
+    /** The release of the harness that the closure pins. */
+    readonly version: string;
     readonly manifest_sha256: string;
     readonly source_roots: readonly string[];
     readonly platforms: readonly string[];
     readonly anchors: Readonly<
-        Record<
-            string,
-            {
-                readonly from: "executable" | "interpreter" | "entrypoint";
-                readonly source_path: string;
-                readonly packages?: Readonly<Record<string, string>>;
-            }
-        >
+        Record<string, ClosureAnchor<"executable" | "interpreter" | "entrypoint">>
     >;
 }
 
-/** The harnesses the lock qualifies a closure for; `lockedHarnessClosure` reads the lock by these names. */
+/** The harnesses the lock qualifies closures for; `lockedHarnessClosures` reads the lock by these names. */
 const CLOSURE_HARNESSES = ["opencode", "pi"] as const;
 type ClosureHarness = (typeof CLOSURE_HARNESSES)[number];
 
+/** A release of a harness as the lock writes it. */
+interface LockedRelease {
+    readonly version: string;
+    readonly closure: {
+        readonly sha256: string;
+        readonly source_roots: readonly string[];
+        readonly platforms: readonly string[];
+        readonly anchors: Readonly<Record<string, ClosureAnchor<string>>>;
+    };
+}
+
+/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while a harness has one. */
+const LOCKED_HARNESSES: Readonly<
+    Record<ClosureHarness, LockedRelease & { readonly also_qualified?: readonly LockedRelease[] }>
+> = productionInputs.harnesses;
+
 /**
- * The lock's closure entry carries the digest the daemon pins, the source
+ * The closures the lock qualifies for `harness`: the one of the release that CI runs, then those of
+ * `also_qualified`. Each carries the digest the daemon pins, the source
  * roots, the platforms, and one anchor per root naming which process path
  * (executable, interpreter, or entrypoint) resolves that root and the
  * path the anchor file has inside it.
  */
-function lockedHarnessClosure(harness: ClosureHarness): HarnessClosure {
-    const closure = productionInputs.harnesses[harness].closure;
-    const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
-    for (const [root, anchor] of Object.entries(closure.anchors)) {
-        if (
-            anchor.from !== "executable" &&
-            anchor.from !== "interpreter" &&
-            anchor.from !== "entrypoint"
-        ) {
-            throw new Error(`locked closure anchor for ${harness}/${root} names an unknown source`);
+function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[] {
+    const locked = LOCKED_HARNESSES[harness];
+    return [locked, ...(locked.also_qualified ?? [])].map(({ version, closure }) => {
+        const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
+        for (const [root, anchor] of Object.entries(closure.anchors)) {
+            if (
+                anchor.from !== "executable" &&
+                anchor.from !== "interpreter" &&
+                anchor.from !== "entrypoint"
+            ) {
+                throw new Error(
+                    `locked closure anchor for ${harness}/${root} names an unknown source`,
+                );
+            }
+            anchors[root] = {
+                from: anchor.from,
+                source_path: anchor.source_path,
+                ...(anchor.packages === undefined ? {} : { packages: anchor.packages }),
+            };
         }
-        anchors[root] = {
-            from: anchor.from,
-            source_path: anchor.source_path,
-            ...("packages" in anchor ? { packages: anchor.packages } : {}),
+        return {
+            version,
+            manifest_sha256: closure.sha256,
+            source_roots: closure.source_roots,
+            platforms: closure.platforms,
+            anchors,
         };
-    }
-    return {
-        manifest_sha256: closure.sha256,
-        source_roots: closure.source_roots,
-        platforms: closure.platforms,
-        anchors,
-    };
+    });
 }
 
 /**
@@ -225,7 +248,7 @@ function closureCandidate(
     interpreterVersion: string,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string } {
+    | { withheld: string; otherRelease?: true } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -260,7 +283,12 @@ function closureCandidate(
         const sourceRoot = actual.slice(0, -suffix.length) || "/";
         if (anchor.packages !== undefined) {
             const fit = installFitsClosure(sourceRoot, anchor.packages);
-            if (!fit.fits) return { withheld: `${fit.directory} ${fit.reason}` };
+            if (!fit.fits) {
+                const own = anchor.source_path.startsWith(`${fit.directory}/`);
+                const otherRelease = own && fit.reason === "holds another version";
+                const withheld = `${fit.directory} ${fit.reason}`;
+                return otherRelease ? { withheld, otherRelease } : { withheld };
+            }
         }
         sourceRoots[root] = sourceRoot;
     }
@@ -287,6 +315,7 @@ export function buildManagedStartupEnvelope(
     resolvePath: (path: string) => string = realpathSync.native,
     interpreterVersion: string = process.versions.node,
     reportWithheld: (harness: ClosureHarness, reason: string) => void = logWithheldCandidate,
+    closuresOf: (harness: ClosureHarness) => HarnessClosure[] = lockedHarnessClosures,
 ): NativeStartupEnvelope {
     const collected: Record<string, string> = {};
     for (const name of MODEL_EXECUTION_CREDENTIAL_NAMES) {
@@ -307,13 +336,17 @@ export function buildManagedStartupEnvelope(
     const harness = harnessForParentPackage(parentPackageName);
     let candidate: { manifest_sha256: string; source_roots: Record<string, string> } | undefined;
     if (harness !== null) {
-        const result = closureCandidate(
-            lockedHarnessClosure(harness),
-            executable,
-            entrypoint,
-            resolvePath,
-            interpreterVersion,
+        const closures = closuresOf(harness);
+        // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
+        // release than the one that runs here.
+        const attempts = closures.map((closure) =>
+            closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
         );
+        // Where no closure fits, the reason that counts is that of the one whose release is installed.
+        const result = attempts.find((attempt) => "candidate" in attempt) ??
+            attempts.find((attempt) => !("otherRelease" in attempt)) ?? {
+                withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+            };
         if ("candidate" in result) candidate = result.candidate;
         else reportWithheld(harness, result.withheld);
     }
@@ -1884,7 +1917,7 @@ export const __moduleTransportTest = {
     TRANSFORM_SEND_TIMEOUT_MS,
     isConnectionFailure,
     isStaleOrDeadRouteFailure,
-    lockedHarnessClosure,
+    lockedHarnessClosures,
     managedCredentialSourceVersion,
 };
 

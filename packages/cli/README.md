@@ -139,7 +139,9 @@ the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
 starts it. A `start` with other API keys or another AWS profile answers
 `harness_unavailable`, and that session runs with the product off until the
-daemon is stopped.
+daemon is stopped. A `start` from a Pi session behind an upgrade of Pi answers
+`already_running` too, and the daemon goes on with the release that it started
+with, also through `restart`, until it is stopped and a Pi session starts it.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops
