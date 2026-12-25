@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 
 use daemon::REMOVAL_WAIT;
 use daemon::kernel_route_fixtures::read_request;
-use host_runtime::RouteHandle;
 use serde_json::{Value, json};
 
 use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, insert_decision};
@@ -219,11 +218,8 @@ async fn a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothin
         let file = fixture.file.clone();
         move_aside(&file);
         fixture.during(|_, _| {});
-        let route = RouteHandle {
-            channel: 21,
-            epoch: 1,
-        };
-        let passed = fixture.daemon.call_on(route, foldable_transform()).await;
+        let transform = foldable_transform();
+        let passed = fixture.daemon.call_on(super::route(21), transform).await;
         assert_eq!(fixture.lookups(), [1, 1], "{passed}");
         assert_eq!(passed["history_summarizer"]["fired"], true, "{passed}");
         if breaks {
@@ -278,6 +274,48 @@ async fn a_file_found_again_forgets_the_miss() {
             assert_eq!(made.await, (false, [2, 2]), "route {channel}");
         }
     }
+}
+
+/// The route is opened by a link, which moves to another project between the two lookups, while the first project's
+/// file, which turns memory off, comes back. The route binds with what its second load read, the other project and its
+/// configuration. An open that kept the root its first load resolved would serve the first project's memory under the
+/// other one's configuration.
+#[tokio::test]
+async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read() {
+    if !alone(
+        "a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read",
+    ) {
+        return;
+    }
+    let fixture = Fixture::holding(Tier::Project, OFF).await;
+    let daemon = &fixture.daemon;
+    let (link, other) = (
+        daemon.data_home().join("link"),
+        daemon.data_home().join("other"),
+    );
+    std::fs::create_dir(&other).unwrap();
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let open = async |channel| {
+        let route = daemon.bind_root(channel, &link).await;
+        let read = read_request(&link, SESSION, "explicit_search", None);
+        daemon.call_on(route, read).await["rows"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(open(22).await, 0, "the held document turns memory off");
+    let (file, moved) = (fixture.file.clone(), link.clone());
+    fixture.during(move |at, lookup| match (at, lookup) {
+        (Tier::Project, 1) => move_aside(&file),
+        (Tier::Project, 2) => {
+            put_back(&file);
+            std::fs::remove_file(&moved).unwrap();
+            std::os::unix::fs::symlink(&other, &moved).unwrap();
+        }
+        _ => {}
+    });
+    assert_eq!(open(23).await, 0, "the first project's memory is off");
+    assert_eq!(fixture.lookups(), [2, 2]);
 }
 
 #[tokio::test]
