@@ -619,6 +619,12 @@ repository, on the evaluation host.
   at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk
   that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory
   stays on.
+  Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
+  harness and each answer that it keeps, the daemon asks the user's own file anew whether `memory.enabled`,
+  `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
+  file that gives no object says no, and so does one that holds one of the three as anything but `true`, rejected or
+  not. A file that does not answer within two seconds is a no. Workers ask, and no transform waits for it; an offer of
+  the harness and its call for a batch do.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
@@ -628,12 +634,17 @@ repository, on the evaluation host.
   nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
   harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
   on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
-  route with `cli` still commits there, and the daemon checks nothing but that claim.
+  route with `cli` still commits there, and the daemon checks nothing but that claim. What a session says while capture
+  is off is not marked: the plugin of an open session offers it again once capture is on, and the queue keeps what it
+  held. What is asked anew is the switch and not the models. A session keeps the summarizer chain that it was opened
+  with, so it can still hand what waits in the queue to a provider that the user has taken out of the chain since, for
+  as long as it is open.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
   `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
-  `crates/daemon/tests/transform_canonical_memory.rs`.
+  `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`
+  in `crates/daemon/src/config.rs` and `crates/daemon/src/capture_consent_tests.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -1184,9 +1195,10 @@ repository, on the evaluation host.
   capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
   session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
   batch and bring its answer have a lane of their own in the module transport of both harnesses, so no other call of the
-  session queues behind one. A lease whose claiming route is gone goes to the next claim of its queue that gets work and
-  does not run out its 180 seconds first. A claim that gets none leaves it, so a harness that comes back can still
-  answer.
+  session queues behind one. The offer of messages has a third lane, since the daemon asks the user's configuration file
+  ahead of it and waits up to two seconds: neither the next prompt nor a claim queues behind that. A lease whose
+  claiming route is gone goes to the next claim of its queue that gets work and does not run out its 180 seconds first.
+  A claim that gets none leaves it, so a harness that comes back can still answer.
 - Reason: the model call of a capture runs in Pi, so the end of Pi cancels it, and the next session asked again only
   beside its first request. In 14 projects with 17 labelled statements in the last message ahead of the end, the first
   request of the next session held none of the 17 on three builds. The product keeps 8 of the 17 once they are read

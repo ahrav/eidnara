@@ -1149,6 +1149,22 @@ async fn a_kernel_caller_changes_no_block_order_mark() {
     assert!(claims.units.is_empty(), "search publishes no mark");
 }
 
+/// The drain asks the user's file as it is let in, and can wait for the store behind that. The judging sends stored
+/// statements to a model, so the file is asked once more.
+#[tokio::test]
+async fn a_drain_that_was_let_in_judges_nothing_once_the_user_turned_capture_off() {
+    for (yeses, calls) in [(1, 0), (2, 1)] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..1);
+        script(&producer, "1 standing\n");
+        handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        assert_eq!(attempts(&producer).len(), calls, "{yeses}");
+        assert_eq!(mark_records(&handler, &project).len(), calls, "{yeses}");
+    }
+}
+
 /// Stores one convention per commit, oldest first, so the serving order of
 /// the rows is the reverse of `indexes`.
 fn seed_in_order(handler: &Handler, project: &Path, indexes: std::ops::Range<usize>) {

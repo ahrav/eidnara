@@ -1096,7 +1096,7 @@ impl ConfigCache {
 
     /// The user's `memory.pasted_text.enabled` as the user tier stands at this call, for capture,
     /// which asks when it freezes plans and when it publishes one
-    /// (`memory_capture::PastedTextKey`). No user file gives the key's default. A user tier the
+    /// (`memory_capture::UserConsent`). No user file gives the key's default. A user tier the
     /// merge cannot resolve, such as a file that cannot be read or parsed or one it rejects,
     /// gives `false`: the merge keeps the last admitted document in effect for such a tier, and
     /// consent to store verbatim text is not carried over from a file the daemon can no longer
@@ -1425,6 +1425,42 @@ fn discover_tier(base: PathBuf) -> SourceIdentity {
 /// The user's tier below `base`.
 fn discover_user_tier(base: PathBuf) -> SourceIdentity {
     discover(base, FinalLink::Followed)
+}
+
+/// The user's consent to capture as the user's own file says it at the moment, for a session that is open: a route
+/// keeps the configuration of its bind. It reads that file alone. No document that was admitted earlier stands in for
+/// it, no project's file is looked for, and what the route's project restricts holds by its bind.
+#[derive(Default)]
+pub struct CaptureConsent {
+    held: Arc<TierConfig>,
+}
+
+impl CaptureConsent {
+    /// No file is a yes, by the defaults. A file that gives no object is a no, and so is one that holds
+    /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
+    /// wrong with it. An unchanged file costs status calls and no read.
+    pub fn is_given(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> bool {
+        const KEYS: [ConfigKey; 3] = [
+            ConfigKey::MemoryEnabled,
+            ConfigKey::MemoryAutoPromote,
+            ConfigKey::MemoryAutoCapture,
+        ];
+        let Some(base) = user_config_base_from(xdg_config_home, home) else {
+            return true;
+        };
+        (_, self.held) = read_discovered(None, discover_user_tier(base), &self.held);
+        let is_yes = |value: &Value| value.as_bool() == Some(true);
+        match &self.held.value {
+            Some(tier) => {
+                tier.is_object()
+                    && tier.get("memory").is_none_or(Value::is_object)
+                    && KEYS
+                        .iter()
+                        .all(|key| tier.pointer(key.pointer()).is_none_or(is_yes))
+            }
+            None => self.held.warning.is_none(),
+        }
+    }
 }
 
 /// The first of `.jsonc` and `.json` at which a file or a link without a target stands, whether or not it reads. A
@@ -7281,6 +7317,42 @@ mod memory_switch {
             assert!(config.memory_enabled && warnings.is_empty(), "{warnings:?}");
             std::fs::write(unmounted.join("eidnara.jsonc"), OFF).unwrap();
             assert!(!load(&mut found_none).0.memory_enabled, "{tier}");
+        }
+    }
+
+    /// Each file follows one that said yes, and is the first that another one reads. What the user's file says of capture holds at the next question, also where the file is rejected for another key. One that gives no object says no.
+    #[test]
+    fn consent_to_capture_is_what_the_users_file_says_now() {
+        for (document, holds) in [
+            (None, true),
+            (Some("{}"), true),
+            (Some(r#"{ "memory": { "auto_capture": true } }"#), true),
+            (Some(r#"{ "compaction": { "nope": 1 } }"#), true),
+            (Some(r#"{ "memory": { "auto_capture": false } }"#), false),
+            (Some(r#"{ "memory": { "auto_promote": false } }"#), false),
+            (Some(OFF), false),
+            (Some(r#"{ "memory": { "auto_capture": "false" } }"#), false),
+            (Some(r#"{ "memory": "off" }"#), false),
+            (
+                Some(r#"{ "memory": { "auto_capture": false }, "compaction": { "nope": 1 } }"#),
+                false,
+            ),
+            (Some("[]"), false),
+            (Some("{"), false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let mut open = CaptureConsent::default();
+            let on = r#"{ "memory": { "auto_capture": true } }"#;
+            write_tier(user_dir.clone(), Some(on), 1_000);
+            assert!(open.is_given(home.path().to_str(), None));
+
+            std::fs::remove_dir_all(&user_dir).unwrap();
+            write_tier(user_dir, document, 2_000);
+            for consent in [&mut open, &mut CaptureConsent::default()] {
+                let answer = consent.is_given(home.path().to_str(), None);
+                assert_eq!(answer, holds, "{document:?}");
+            }
         }
     }
 

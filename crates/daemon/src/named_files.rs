@@ -901,9 +901,14 @@ impl HandlerCore {
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);
         let files = Arc::clone(&self.named_files);
-        let _ = self
-            .admission()
-            .spawn_blocking(move || record.write(&kernel, &gate, &files));
+        let consent = self.capture_consent.clone();
+        let _ = self.admission().spawn_blocking(move || {
+            if consent.enabled() {
+                record.write(&kernel, &gate, &files)
+            } else {
+                0
+            }
+        });
     }
 }
 

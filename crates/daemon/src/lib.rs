@@ -3061,8 +3061,13 @@ pub struct HandlerCore {
     open_load_bound: Duration,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
+    /// The user's consent to capture, beside the copy of it that a route keeps. The workers of capture ask for it ahead of what they store or hand out, and nothing of a pass waits for it.
+    capture_consent: memory_capture::UserConsent,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
-    pasted_text: memory_capture::PastedTextKey,
+    pasted_text: memory_capture::UserConsent,
+    /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
+    #[cfg(test)]
+    capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
     /// What `pasted_text` reads in a handler built with a fixed configuration.
     #[cfg(test)]
     pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
@@ -3928,6 +3933,14 @@ impl Handler {
     }
 }
 
+/// The base directories of the user's configuration, as the environment names them now.
+fn config_home() -> (Option<String>, Option<String>) {
+    (
+        std::env::var("XDG_CONFIG_HOME").ok(),
+        std::env::var("HOME").ok(),
+    )
+}
+
 impl HandlerCore {
     /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so every review the last session caused has ended before the next begins.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
@@ -4212,12 +4225,16 @@ impl Handler {
             open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
-            pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
-                (
-                    std::env::var("XDG_CONFIG_HOME").ok(),
-                    std::env::var("HOME").ok(),
-                )
-            }),
+            capture_consent: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                config::CaptureConsent::is_given,
+            ),
+            pasted_text: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                ConfigCache::pasted_text_enabled,
+            ),
+            #[cfg(test)]
+            capture_yeses: Arc::default(),
             #[cfg(test)]
             pasted_text_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4787,6 +4804,7 @@ impl Handler {
         session_resolver: Arc<dyn SessionResolver>,
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let capture_yeses = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
         let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
             config.memory_pasted_text,
         ));
@@ -4833,7 +4851,16 @@ impl Handler {
             tier_reader: Arc::new(config::read_tier),
             open_loads: Arc::default(),
             open_load_bound: OPEN_LOAD_BOUND,
-            pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
+            capture_consent: {
+                use std::sync::atomic::Ordering::SeqCst;
+                let left = Arc::clone(&capture_yeses);
+                memory_capture::UserConsent::of(move || {
+                    left.try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
+                        .is_ok()
+                })
+            },
+            capture_yeses,
+            pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -20533,6 +20560,8 @@ mod tests {
     mod blocking_unit_tests;
     #[path = "candidate_pass_tests.rs"]
     mod candidate_pass_tests;
+    #[path = "capture_consent_tests.rs"]
+    mod capture_consent_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]

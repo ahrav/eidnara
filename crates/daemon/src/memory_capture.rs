@@ -28,7 +28,7 @@ pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMP
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::{
@@ -2191,6 +2191,7 @@ fn capture_project(binding: &SessionBinding) -> String {
 /// commit gate; the checkpoint enqueues under the same gate only while its
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
+    consent: UserConsent,
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
@@ -2204,6 +2205,7 @@ impl CaptureCheckpoint {
     /// number of fragments handed to the store.
     pub(crate) async fn run(self) -> usize {
         let Self {
+            consent,
             store,
             commit_gate,
             project,
@@ -2212,6 +2214,9 @@ impl CaptureCheckpoint {
             fragments,
         } = self;
         kernel_routes::blocking(move || {
+            if !consent.enabled() {
+                return 0;
+            }
             let MemoPin {
                 memo,
                 session,
@@ -2382,6 +2387,7 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
+            consent: self.capture_consent.clone(),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2477,10 +2483,14 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
+        let consent = self.capture_consent.clone();
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
+            if !consent.enabled() {
+                return respond(json!({"state":"disabled"}));
+            }
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
@@ -2612,46 +2622,103 @@ struct CaptureWork {
     /// How long one publication scans the project's statement records.
     statement_scan: Duration,
     judging: crate::block_order::Starter,
-    pasted_text: PastedTextKey,
+    pasted_text: UserConsent,
+    capture_consent: UserConsent,
 }
 
-/// The user's `memory.pasted_text.enabled` as it stands when it is asked.
-///
-/// Capture asks when it freezes the plans of a submission and again when it
-/// publishes a plan, and does not read the copy a route saved at its bind:
-/// the capture queue is shared by the sessions of a project and harness, so
-/// a route bound before the user turned the key off would otherwise store
-/// the pasted blocks of messages sent after it. The key is user-only, so
-/// the user tier alone decides it for every project.
-#[derive(Clone)]
-pub(crate) struct PastedTextKey(Arc<dyn Fn() -> bool + Send + Sync>);
+/// How long capture waits for the user's configuration file.
+const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
 
-impl PastedTextKey {
-    /// Reads the user tier of the configuration under the base directories
-    /// `base` names (`XDG_CONFIG_HOME` and `HOME`), on each call
-    /// ([`crate::config::ConfigCache::pasted_text_enabled`]): the key's
-    /// default while there is no file, `false` for a file the daemon cannot
-    /// resolve, and a file status call and no read while the file is
-    /// unchanged.
-    pub(crate) fn of_user_tier(
+/// The looks of one [`UserConsent`] at the user's file.
+struct Looks<Held> {
+    /// What the last look kept of the file. A look that runs has it.
+    held: Option<Held>,
+    begun: u64,
+    ended: u64,
+    /// The answer of the last look that ended.
+    answer: bool,
+}
+
+/// A consent of the user's own configuration file as it stands when it is asked.
+///
+/// Capture does not go by the copy a route saved at its bind: the capture
+/// queue is shared by the sessions of a project and harness, so a route bound
+/// before the user turned a key off would otherwise act for every one of
+/// them. It asks for its own consent ahead of what it stores, hands out, or
+/// takes back, and for `memory.pasted_text.enabled` when it freezes the plans
+/// of a submission and again when it publishes one. The user tier alone
+/// decides, for every project.
+#[derive(Clone)]
+pub(crate) struct UserConsent(Arc<dyn Fn() -> bool + Send + Sync>);
+
+impl UserConsent {
+    /// Puts `asks` ([`crate::config::CaptureConsent::is_given`] or
+    /// [`crate::config::ConfigCache::pasted_text_enabled`]) to the
+    /// configuration under the base directories `base` names
+    /// (`XDG_CONFIG_HOME` and `HOME`), on each call: the default while there
+    /// is no file, `false` for a file the daemon cannot read, and a file
+    /// status call and no read while the file is unchanged.
+    ///
+    /// A file system can hold a look for good. So one look runs at a time, on
+    /// a thread of its own, and whoever asks has the answer of one that began
+    /// behind the question, or a no after [`USER_FILE_ANSWERS`]. A caller can
+    /// wait that long, so it is no task of the async runtime.
+    pub(crate) fn of_user_tier<Held: Default + Send + 'static>(
         base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+        asks: fn(&mut Held, Option<&str>, Option<&str>) -> bool,
     ) -> Self {
-        let config = Mutex::new(crate::config::ConfigCache::default());
+        let looks = Looks {
+            held: Some(Held::default()),
+            begun: 0,
+            ended: 0,
+            answer: false,
+        };
+        let looks = Arc::new((Mutex::new(looks), Condvar::new()));
         Self(Arc::new(move || {
-            let (xdg_config_home, home) = base();
-            config
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
+            let until = Instant::now() + USER_FILE_ANSWERS;
+            let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mine = state.begun + 1;
+            loop {
+                // An answer that comes later is none, and nobody starts a look that he would not wait for.
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return false;
+                }
+                if state.ended >= mine {
+                    return state.answer;
+                }
+                if state.begun < mine
+                    && let Some(mut held) = state.held.take()
+                {
+                    state.begun = mine;
+                    let (shared, (xdg_config_home, home)) = (Arc::clone(&looks), base());
+                    let look = move || {
+                        let answer = asks(&mut held, xdg_config_home.as_deref(), home.as_deref());
+                        let mut state = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
+                        (state.held, state.ended, state.answer) = (Some(held), mine, answer);
+                        shared.1.notify_all();
+                    };
+                    if std::thread::Builder::new().spawn(look).is_err() {
+                        (state.held, state.ended, state.answer) =
+                            (Some(Held::default()), mine, false);
+                        continue;
+                    }
+                }
+                let waited = looks.1.wait_timeout(state, left);
+                state = waited.unwrap_or_else(PoisonError::into_inner).0;
+            }
         }))
     }
 
     /// Reads `switch`, for a handler whose configuration a test fixes.
     #[cfg(test)]
     pub(crate) fn of_switch(switch: Arc<std::sync::atomic::AtomicBool>) -> Self {
-        Self(Arc::new(move || {
-            switch.load(std::sync::atomic::Ordering::SeqCst)
-        }))
+        Self::of(move || switch.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(answers: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(answers))
     }
 
     pub(crate) fn enabled(&self) -> bool {
@@ -2690,7 +2757,8 @@ impl CaptureWork {
         let Some(model) = self.models.first().map(String::as_str) else {
             return;
         };
-        if !valid_capture_model(model) {
+        // The drain can have waited for the store since it was let in.
+        if !valid_capture_model(model) || !self.capture_consent.enabled() {
             return;
         }
         self.judging.start(crate::block_order::Run {

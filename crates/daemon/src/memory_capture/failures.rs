@@ -46,7 +46,9 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::native::{completes_failure_line, is_output_failure_line, printable};
-use super::{CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, capture_enabled};
+use super::{
+    CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, UserConsent, capture_enabled,
+};
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
 use crate::tool_vocabulary::command_line;
@@ -1246,6 +1248,7 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// its pinned entry is current, so a result handed off before a delete
 /// writes nothing after it.
 pub(crate) struct FailureCheckpoint {
+    consent: UserConsent,
     kernel: Arc<kernel_routes::KernelOpenCoordinator>,
     commit_gate: Arc<CommitGate>,
     project: ProjectBinding,
@@ -1556,6 +1559,7 @@ impl HandlerCore {
             });
         }
         Some(FailureCheckpoint {
+            consent: self.capture_consent.clone(),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),
@@ -1778,6 +1782,7 @@ impl FailureCheckpoint {
     /// of the result.
     fn record(self, interrupt: &Arc<AtomicBool>) -> usize {
         let Self {
+            consent,
             kernel,
             commit_gate,
             project,
@@ -1786,6 +1791,9 @@ impl FailureCheckpoint {
             history: mut pass_history,
             cancel,
         } = self;
+        if !consent.enabled() {
+            return 0;
+        }
         let Ok(kernel) = kernel.kernel_store() else {
             return 0;
         };

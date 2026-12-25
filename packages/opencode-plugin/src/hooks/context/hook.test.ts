@@ -919,7 +919,7 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(0);
         });
 
-        /** A real transport whose lane for the session another request holds until `release`. */
+        /** A real transport whose lane for the session's offers another offer holds until `release`. */
         function heldTransport() {
             const held = Promise.withResolvers<unknown>();
             const sent: string[] = [];
@@ -928,7 +928,7 @@ describe("eidnara hook", () => {
                 closeRoute: async () => {},
                 request: (_route: unknown, { method }: { method: string }) => {
                     sent.push(method);
-                    if (method === "session.status") return held.promise;
+                    if (sent.length === 1) return held.promise;
                     return Promise.resolve({
                         state: method === "memory.capture" ? "accepted" : "ready",
                     });
@@ -948,8 +948,8 @@ describe("eidnara hook", () => {
             const holding = transport.call({
                 sessionId: SESSION,
                 projectRoot: "/project",
-                method: "session.status",
-                body: { method: "session.status" },
+                method: "memory.capture",
+                body: { method: "memory.capture" },
             });
             const release = async (): Promise<void> => {
                 held.resolve({ ok: true });
@@ -984,13 +984,13 @@ describe("eidnara hook", () => {
                       event: { type: "session.idle", properties: { sessionID: SESSION } },
                   });
             for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            expect(sent).toEqual(["session.status"]);
+            expect(sent).toEqual(["memory.capture"]);
             if (closes) await hook.closeMemoryCapture();
             await release();
             await idling;
             await hook.memoryCaptureDrain.settle();
             expect(sent.filter((method) => method === "memory.capture")).toHaveLength(
-                closes ? 0 : 1,
+                closes ? 1 : 2,
             );
             expect(aboutLines(logSpy)).toEqual(
                 line && closes ? [`${LOST}capture closed before it was sent`] : [],

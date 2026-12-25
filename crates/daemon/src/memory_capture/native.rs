@@ -308,6 +308,7 @@ impl HandlerCore {
             statement_scan: waits.statement_scan,
             judging: self.block_order_starter(),
             pasted_text: self.pasted_text.clone(),
+            capture_consent: self.capture_consent.clone(),
         }
     }
 
@@ -414,6 +415,7 @@ impl HandlerCore {
         // the batch's model dispatch is recorded only once the work is
         // issued. A frozen plan the claim commits and the Kernel refuses
         // records its own dispatch during the claim and keeps it.
+        let consent = self.capture_consent.clone();
         kernel_routes::blocking(move || {
             let mut guard = guard;
             #[cfg(test)]
@@ -426,6 +428,10 @@ impl HandlerCore {
                 if let Some(preparing) = preparing {
                     preparing();
                 }
+            }
+            let disabled = || respond(json!({"state":"disabled"}));
+            if !consent.enabled() {
+                return disabled();
             }
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
@@ -476,6 +482,26 @@ impl HandlerCore {
                     Ok(false) => return respond(json!({"state":"pending"})),
                     Err(_) => return respond(json!({"state":"store_failed"})),
                 },
+            }
+            // The claim and the record of the dispatch can each wait for another writer. This look is the last thing that
+            // waits ahead of the text's way to a model, and it can last until nobody waits for the batch any more. A batch
+            // that goes to nobody takes its record back: behind a no, and where the request was cancelled.
+            let is_on = consent.enabled();
+            if !is_on || !wanted.load(Ordering::Acquire) {
+                if plan.kind == PlanKind::Extraction {
+                    for job in &plan.jobs {
+                        if let Err(error) = work.store.withdraw_memory_capture_attempt(job.row()) {
+                            reportln!(
+                                "daemon: a memory capture attempt that went to no model stays counted: {error}"
+                            );
+                        }
+                    }
+                }
+                return if is_on {
+                    respond(json!({"state":"pending"}))
+                } else {
+                    disabled()
+                };
             }
             let (system, max_output_tokens) = match plan.kind {
                 PlanKind::Reading => (
@@ -642,8 +668,13 @@ impl HandlerCore {
         let error = error.map(str::to_owned);
         // A stale reply cannot publish against a successor: the reservation
         // outlives a dropped request future for as long as this work runs.
+        let consent = self.capture_consent.clone();
         match kernel_routes::blocking(move || {
             let _guard = guard;
+            // The model has answered, and nothing of the answer is kept behind a no.
+            if !consent.enabled() {
+                return respond(json!({"state":"disabled"}));
+            }
             work.settle(plan, output.as_deref(), error.as_deref(), &settlements)
         })
         .await

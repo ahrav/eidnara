@@ -1993,6 +1993,18 @@ contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
 permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
 `false`, the daemon and each plugin ignore a project `true` with a warning.
+A route takes the three as they stood when it was bound, and capture asks the user's own
+file for them once more: ahead of a request's messages that it queues, of the text, the failed
+commands and the named files of a transform, of a batch that `next` makes ready, of that batch's
+answer, behind the record of its dispatch, of a sorting that a drained `next` starts, and of an
+answer that `submit` keeps. That file alone is asked, and no version that the daemon admitted
+earlier. No file is a yes; one that gives no JSON object is a no, and so is one that holds one of
+the three as anything but a literal `true`, also where the daemon rejects it for another key, and
+one that does not answer within two seconds. The operation then answers `disabled`, and a transform
+stores nothing for capture. Where the last look of `next` is a no, the batch went to nobody, and the daemon takes the
+record of its dispatch back; where the store refuses that write, the attempt stays counted and the log says so. Each
+look is a sample: what it let in is finished, what is queued stays queued, and a call that a harness has begun is not
+cancelled.
 A tier file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular
 file, is a link that its tier does not follow, or is or lies below a link without a target), or whose path or link's
 target cannot be looked up, turns both off for every route that binds before it reads, with a warning, unless this daemon
