@@ -80,8 +80,8 @@ has no address and is refused with the root in the error
 (`instance.rs:1083-1088`).
 
 Existing checks, verified. CI's `test-shards` job selects them with
-`cargo nextest run --workspace --all-targets --all-features`
-(`.github/workflows/ci.yml:738-742`). Two are unit tests in `instance.rs`:
+`cargo nextest run --workspace --all-features` and one half of the test
+binaries for each shard (`.github/workflows/ci.yml`). Two are unit tests in `instance.rs`:
 
 - `explicit_override_resolves_canonical_layout` (`instance.rs:1065-1069`)
   resolves `runtime_dir_path` over a temp root and asserts it equals
