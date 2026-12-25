@@ -1071,7 +1071,8 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
 /// both terms inside the bound are of newer commits than that row, so they are settled and the scan is `complete` with no
 /// page more. A page that counts 5 leaves the stop to the exact count, so the scan starts again ahead of its snapshot's
 /// first row. Where its first page then fails for both asks, the scan answers the rows of its first pass with
-/// `read_interrupted`, and where it outlasts the budget no row, with `deadline`. Where a later page of the second pass
+/// `read_interrupted`, as where that page answers an upper bound, which one told no room may not, and where it outlasts
+/// the budget no row, with `deadline`. Where a later page of the second pass
 /// fails, the best rows of both passes answer. A page that reaches the bound and says rows follow with no position to
 /// read on from ends a scan with an exact count alone: this one starts again and holds the row the upper bound left out.
 #[tokio::test]
@@ -1092,6 +1093,7 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
         body["truncated"] = json!(true);
         read(0, Some(body))
     };
+    let no_room = read(0, counting(page(vec![], false), "ranked_at_most", 0));
     let behind = |seq| Some((90, seq, String::new()));
     let interrupted = || partial("read_interrupted");
     let (p70, p60) = (behind(70), behind(60));
@@ -1104,6 +1106,12 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
         ),
         (
             vec![first(), past(), read(0, None)],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91)],
+        ),
+        (
+            vec![first(), past(), no_room],
             vec!["m-80", "m-79"],
             interrupted(),
             vec![behind(91)],

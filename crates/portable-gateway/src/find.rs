@@ -212,9 +212,9 @@ pub(crate) struct Object {
 
 impl Page {
     /// The shape every page has, a scan's and a read by id alike: the state is `available`, the page holds no more
-    /// rows than the read route serves in one and no more than its count, `known_as_of` fits the daemon's signed
+    /// rows than the read route serves in one, `known_as_of` fits the daemon's signed
     /// sequence, a row carries a decision exactly when its object is one, and no row was created after the state the
-    /// page was read at.
+    /// page was read at. A ranked page's count is held to it by [`Page::counts_fit`].
     fn well_formed(&self) -> bool {
         self.state.kind == AVAILABLE
             && self.rows.len() <= PAGE_ROWS
@@ -242,15 +242,16 @@ impl Page {
     }
 
     /// Whether the count of a page asked for its best `top` rows, told `room`, agrees with the rows it holds and with
-    /// where it ends: an exact count with a page that holds that many or `top`, an upper bound with no more rows than it
-    /// and no more than `room`, and either with a page that ends where its walk ends. A page with no count, which the
-    /// daemon served as one asked without `top`, has nothing to agree with.
+    /// where it ends. With an exact count the page holds the lesser of the count and `top`. An upper bound is at most
+    /// `room`, which is not 0, and the page holds at most the lesser of it and `top`. A page does not carry both, and one
+    /// that carries either names no row in its `next`. A page with no count, which the daemon served as one asked without
+    /// `top`, has nothing to agree with.
     fn counts_fit(&self, top: usize, room: u64) -> bool {
         let (rows, top) = (self.rows.len() as u64, top as u64);
         let count_fits = match (self.ranked, self.ranked_at_most) {
             (None, None) => return true,
             (Some(count), None) => rows == count.min(top),
-            (None, Some(count)) => rows <= count.min(top) && count <= room,
+            (None, Some(count)) => rows <= count.min(top) && count <= room && room > 0,
             (Some(_), Some(_)) => false,
         };
         count_fits && (self.next.as_ref()).is_none_or(|next| next.object_id.is_empty())
