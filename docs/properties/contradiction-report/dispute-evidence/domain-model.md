@@ -235,7 +235,7 @@ A row with `evidence_id` whose evidence is later invalidated is LEGAL. The
 Kernel's citation predicate that blocks `retire_evidence` excludes
 `admission_decisions` (`EVIDENCE_CITED_SQL`,
 `crates/kernel/src/slice/write.rs:42-54`), and capture expiry invalidates
-evidence rows in place (`crates/kernel/src/cas/deletion.rs:389-392`;
+evidence rows in place (`crates/kernel/src/cas/deletion.rs:409-412`;
 `local_file.rs:3`). The dispute's citation therefore does not pin evidence
 retention. This is a derived-state freshness fact for readers (section 9),
 and a design question (conflicts file Q7).

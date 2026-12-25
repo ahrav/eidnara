@@ -207,13 +207,16 @@ impl KernelStore {
     ///
     /// `now` is Unix epoch milliseconds. Fence loss and injected faults stop the
     /// pass. Other candidate failures increment `failed_candidates` and collection
-    /// continues. `reclaimed_bytes` saturates at [`u64::MAX`].
+    /// continues; the refused removal of a reservation that an earlier ingest left is one.
+    /// `reclaimed_bytes` saturates at [`u64::MAX`].
     pub(crate) fn run_artifact_gc(
         &self,
         now: i64,
         hook: Option<&mut dyn FnMut()>,
         faults: GcFaults,
     ) -> Result<ArtifactGcResult, KernelError> {
+        // For a pass that finds no candidate. Each candidate asks again, and a refusal counts there.
+        let _ = self.remove_owed_reservations(&mut *self.lock_writer()?);
         let candidates = self.snapshot_gc_candidates()?;
         if let Some(hook) = hook {
             hook();
@@ -243,6 +246,7 @@ impl KernelStore {
         faults: GcFaults,
     ) -> Result<Reclaim, KernelError> {
         let mut writer = self.lock_writer()?;
+        let removed = self.remove_owed_reservations(&mut writer);
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
@@ -254,6 +258,10 @@ impl KernelStore {
                 |row| row.get(0),
             )
             .map_err(|_| KernelError::Io)?;
+        // The bytes of a committed purge wait for no other artifact's reservation.
+        if !resuming_purge {
+            removed.map_err(|(error, _)| error)?;
+        }
         // Retained bytes cancel reclamation; absent bytes still require metadata cleanup.
         if let Some(withheld) = prepare_reclaim(&tx, candidate, now, self.lease_epoch())?
             && self.artifact_object_presence(&candidate.digest) != ObjectPresence::Absent
