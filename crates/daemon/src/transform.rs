@@ -6410,7 +6410,7 @@ fn apply_ingress_identities(
     let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
-    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
@@ -6419,7 +6419,9 @@ fn apply_ingress_identities(
                     .tail_re_adoptions
                     .iter()
                     .any(|re_adoption| re_adoption.mid == block.mid)
-                    || (!block.synthetic && identities.get(&block.mid).is_none()))
+                    || (!block.synthetic
+                        && provisional_tail_mid != Some(block.mid.as_str())
+                        && identities.get(&block.mid).is_none()))
         })
     {
         meta.history_summarizer.chunk_retry = None;
@@ -16964,6 +16966,17 @@ pub(crate) mod tests {
         let longer = project_messages(&longer.map(Arc::new)).unwrap();
         apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
+
+        // No pass of a turn under way keeps an identity of the message it can still be writing.
+        let mut mid_turn = before.meta.clone();
+        mid_turn.history_summarizer.chunk_retry = retry(1, 2);
+        let mut held = window();
+        for _ in 0..2 {
+            let tail = Some("tail");
+            apply_ingress_identities(&mut mid_turn, &mut held, &longer, tail, None, &none);
+            assert!(held.get("tail").is_none());
+            assert_eq!(mid_turn.history_summarizer.chunk_retry, retry(1, 2));
+        }
 
         let mut noted = before.meta.clone();
         noted.history_summarizer.chunk_retry = retry(1, 3);
