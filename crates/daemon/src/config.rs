@@ -5575,6 +5575,24 @@ mod memory_switch {
         Some((missed, missed))
     }
 
+    /// The directory of a tier's files: the user's below `home`, or the project's own.
+    fn tier_dir(user_tier: bool, home: &Path, project: &Path) -> PathBuf {
+        if user_tier {
+            home.join("eidnara")
+        } else {
+            project.join(".eidnara")
+        }
+    }
+
+    /// What `cache` holds of the user's tier, or of the project it admitted longest ago.
+    fn held(cache: &mut ConfigCache, user_tier: bool) -> &mut Admitted {
+        if user_tier {
+            cache.admitted_user.as_mut().unwrap()
+        } else {
+            &mut cache.admitted_projects[0].1
+        }
+    }
+
     /// A second miss inside the wait leaves the document standing, one from the wait to the upper age gives it up, and one behind that age is a first miss again. The wait runs from the end of the first lookup to the beginning of the second, and the upper age from the beginning of the first to the end of the second. The lookups' times are given, so nothing here waits. A loader that takes any second miss for a removal fails the second row.
     #[test]
     fn a_second_miss_inside_the_wait_leaves_the_document_standing() {
@@ -5655,31 +5673,31 @@ mod memory_switch {
     /// The miss is young enough when the second lookup begins, and too old when it ends. A loader that measures up to the lookup's beginning takes the two gaps, which lie further apart than the upper age, for one removal.
     #[test]
     fn a_second_lookup_that_ends_behind_the_upper_age_leaves_the_opt_out_held() {
-        let home = tempfile::tempdir().unwrap();
-        let project = tempfile::tempdir().unwrap();
-        let file = home.path().join("eidnara/eidnara.jsonc");
-        write_tier(home.path().join("eidnara"), Some(OFF), 1_000);
-        let cache = Arc::new(Mutex::new(ConfigCache::default()));
-        let reader = reader_of(home.path().join("eidnara/eidnara"));
-        assert!(
-            !ConfigCache::effective_for_project(&cache, &reader, project.path()).memory_enabled
-        );
-        std::fs::remove_file(&file).unwrap();
-        let missing = Arc::clone(&cache);
-        let slow = move |root: Option<&Path>, held: &Arc<TierConfig>| {
-            if root.is_none() {
-                // Set behind the lookup's beginning, so the miss is young enough there however late this runs.
-                let mut cache = missing.lock().unwrap();
-                let held = &mut cache.admitted_user.as_mut().unwrap().tier;
-                let age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT - Duration::from_millis(150);
-                Arc::make_mut(held).missed = missed_ago(age);
-                drop(cache);
-                std::thread::sleep(Duration::from_millis(300));
-            }
-            reader(root, held)
-        };
-        let config = ConfigCache::effective_for_project(&cache, &slow, project.path());
-        assert!(!config.memory_enabled);
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Arc::new(Mutex::new(ConfigCache::default()));
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let first = ConfigCache::effective_for_project(&cache, &reader, project.path());
+            assert!(!first.memory_enabled, "user tier: {user_tier}");
+            std::fs::remove_dir_all(&dir).unwrap();
+            let missing = Arc::clone(&cache);
+            let slow = move |root: Option<&Path>, tier: &Arc<TierConfig>| {
+                if root.is_none() == user_tier {
+                    // Set behind the lookup's beginning, so the miss is young enough there however late this runs.
+                    let mut cache = missing.lock().unwrap();
+                    let age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT - Duration::from_millis(150);
+                    Arc::make_mut(&mut held(&mut cache, user_tier).tier).missed = missed_ago(age);
+                    drop(cache);
+                    std::thread::sleep(Duration::from_millis(300));
+                }
+                reader(root, tier)
+            };
+            let config = ConfigCache::effective_for_project(&cache, &slow, project.path());
+            assert!(!config.memory_enabled, "user tier: {user_tier}");
+        }
     }
 
     /// Loads take in what they looked up in an order of their own. A file found ahead of a newer miss leaves that miss standing, and its document replaces no admission, so the next look admits the removal. A miss counts where its look began behind the last sighting, and not where it may have looked ahead of it. The times are given.
@@ -5717,6 +5735,78 @@ mod memory_switch {
         assert!(held.tier.missed.is_none(), "the file was seen since");
         assert!(held.misses_file(&mut tier(None), look(3)));
         assert!(held.tier.missed.is_some(), "a first miss");
+
+        // A look that found the file takes from 1 to 3 ms. It may have found it behind a miss at 2 ms, so it forgets that one.
+        let slow = (look(1).0, look(3).1);
+        let mut held = admitted();
+        assert!(held.misses_file(&mut tier(None), look(2)));
+        let mut overlaps = found();
+        assert!(!held.misses_file(&mut overlaps, slow));
+        assert!(
+            held.tier.missed.is_none(),
+            "the file may have been seen since"
+        );
+        assert!(held.gives_way_to(2, &overlaps));
+
+        // It counts up to its end, also where an older look is taken in behind it.
+        let mut held = admitted();
+        assert!(!held.misses_file(&mut found(), slow));
+        assert!(!held.misses_file(&mut found(), look(0)));
+        for began in [2, 3] {
+            assert!(held.misses_file(&mut tier(None), look(began)));
+            assert!(held.tier.missed.is_none(), "it began at {began} ms");
+        }
+    }
+
+    /// A load has found the file and waits for the cache behind one that missed it since. Each tier takes the end of its lookup ahead of that wait, so the miss stands and the next look admits the removal. A load that takes the time behind the wait has found the file last, and forgets the miss.
+    #[test]
+    fn a_load_that_found_the_file_and_waits_behind_a_newer_miss_leaves_the_miss() {
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Mutex::new(ConfigCache::default());
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &read, project.path());
+            assert!(!load().memory_enabled, "user tier: {user_tier}");
+            let (found, was_found) = std::sync::mpsc::channel();
+            let (go, may_go) = std::sync::mpsc::channel();
+            let may_go = Mutex::new(may_go);
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let paused = move |root: Option<&Path>, tier: &Arc<TierConfig>| {
+                let read = read(root, tier);
+                if root.is_none() == user_tier {
+                    found.send(()).unwrap();
+                    may_go.lock().unwrap().recv().unwrap();
+                }
+                read
+            };
+            let missed = std::thread::scope(|scope| {
+                let late = scope
+                    .spawn(|| ConfigCache::effective_for_project(&cache, &paused, project.path()));
+                was_found.recv().unwrap();
+                let mut locked = cache.lock().unwrap();
+                go.send(()).unwrap();
+                // Nothing shows that the load has come to the lock. Where it has not by then, the row passes for a loader that takes the time behind it as well.
+                std::thread::sleep(Duration::from_millis(100));
+                let missed = missed_ago(Duration::ZERO);
+                Arc::make_mut(&mut held(&mut locked, user_tier).tier).missed = missed;
+                drop(locked);
+                assert!(!late.join().unwrap().memory_enabled);
+                missed
+            });
+            let mut locked = cache.lock().unwrap();
+            let tier = &mut held(&mut locked, user_tier).tier;
+            assert_eq!(tier.missed, missed, "user tier: {user_tier}");
+            Arc::make_mut(tier).missed = missed_ago(REMOVAL_WAIT);
+            drop(locked);
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert!(
+                load().memory_enabled,
+                "user tier: {user_tier}: the removal is admitted"
+            );
+        }
     }
 
     /// A load finds the file gone, and waits for its turn behind a load that began later and saw the file back, whole, broken, or replaced by one of an earlier change time that is rejected for a key. Its answer is the held document's, and what it found starts no wait: the next save's gap, behind the wait and inside the upper age, meets a first miss. A loader that takes misses in the order of their merges gives the opt-out up in each of these rows. In the last two rows a third load has met that next gap already, and the first load, whose look began ahead of that miss, leaves it for a later look to confirm; they are controls, which such a loader passes too. The directory is moved and each tier reads as settled, so the file is back under its old stamp, and the later load of a project's is answered from the memo. The test ages a miss by hand in place of waiting.
@@ -5736,11 +5826,7 @@ mod memory_switch {
             let row = format!("user tier: {user_tier}, back: {back}, gone again: {gone_again}");
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
-            let dir = if user_tier {
-                home.path().join("eidnara")
-            } else {
-                project.path().join(".eidnara")
-            };
+            let dir = tier_dir(user_tier, home.path(), project.path());
             let (aside, earlier) = (dir.with_file_name("aside"), dir.with_file_name("earlier"));
             write_tier(earlier.clone(), Some(REJECTED), 1_000);
             // A file system stamps change times from a coarse clock.
@@ -5764,11 +5850,7 @@ mod memory_switch {
                 let cache = Arc::clone(&cache);
                 move || {
                     let mut cache = cache.lock().unwrap();
-                    let held = if user_tier {
-                        cache.admitted_user.as_mut().unwrap()
-                    } else {
-                        &mut cache.admitted_projects[0].1
-                    };
+                    let held = held(&mut cache, user_tier);
                     if held.tier.missed.is_some() {
                         Arc::make_mut(&mut held.tier).missed = missed_ago(REMOVAL_WAIT);
                     }
@@ -5779,7 +5861,12 @@ mod memory_switch {
             std::fs::rename(&dir, &aside).unwrap();
             let late = {
                 let (load, age_the_miss) = (load.clone(), age_the_miss.clone());
-                let (dir, aside) = (dir.clone(), aside.clone());
+                let (dir, aside, row) = (dir.clone(), aside.clone(), row.clone());
+                let cache = Arc::clone(&cache);
+                let kept = move || {
+                    let cache = cache.lock().unwrap();
+                    (cache.merged.as_ref()).map(|merged| Arc::clone(&merged.effective))
+                };
                 move |root: Option<&Path>, held: &Arc<TierConfig>| {
                     let read = reader(root, held);
                     if root.is_none() == user_tier {
@@ -5788,7 +5875,10 @@ mod memory_switch {
                         if back == "{" {
                             std::fs::write(dir.join("eidnara.jsonc"), back).unwrap();
                         }
+                        let ahead = kept();
                         assert!(!load().memory_enabled);
+                        let served = kept().is_some_and(|kept| Arc::ptr_eq(&kept, &ahead.unwrap()));
+                        assert_eq!(served, back == OFF, "{row}: by the memo");
                         if gone_again {
                             std::fs::rename(&dir, &aside).unwrap();
                             assert!(!load().memory_enabled);
@@ -5821,11 +5911,7 @@ mod memory_switch {
             let row = format!("user tier: {user_tier}, opt-out ahead: {opt_out_ahead}");
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
-            let dir = if user_tier {
-                home.path().join("eidnara")
-            } else {
-                project.path().join(".eidnara")
-            };
+            let dir = tier_dir(user_tier, home.path(), project.path());
             let jsonc = dir.join("eidnara.jsonc");
             write_tier(dir.clone(), opt_out_ahead.then_some(OFF), 1_000);
             std::fs::create_dir_all(&dir).unwrap();
@@ -5838,11 +5924,7 @@ mod memory_switch {
                 std::fs::remove_file(&jsonc).unwrap();
                 assert!(!load().memory_enabled, "{row}: it stands in");
                 let mut cache = cache.lock().unwrap();
-                let held = if user_tier {
-                    cache.admitted_user.as_mut().unwrap()
-                } else {
-                    &mut cache.admitted_projects[0].1
-                };
+                let held = held(&mut cache, user_tier);
                 Arc::make_mut(&mut held.tier).missed = missed_ago(Duration::from_secs(1));
             }
             let kept = load();
@@ -5868,11 +5950,7 @@ mod memory_switch {
                 let row = format!("{name}, held: {held}, user tier: {user_tier}");
                 let home = tempfile::tempdir().unwrap();
                 let project = tempfile::tempdir().unwrap();
-                let dir = if user_tier {
-                    home.path().join("eidnara")
-                } else {
-                    project.path().join(".eidnara")
-                };
+                let dir = tier_dir(user_tier, home.path(), project.path());
                 std::fs::create_dir(&dir).unwrap();
                 let file = dir.join(name);
                 let cache = Mutex::new(ConfigCache::default());
@@ -5947,17 +6025,27 @@ mod memory_switch {
     /// A settled file that parses is one whose merge the cache keeps, and the next load is answered from it.
     #[test]
     fn a_file_that_is_no_object_stays_flagged_once_it_has_settled() {
-        let home = tempfile::tempdir().unwrap();
-        let project = tempfile::tempdir().unwrap();
-        write_tier(home.path().join("eidnara"), Some("[]"), 1_000);
+        let rows = [true, false].map(|user_tier| {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some("[]"), 1_000);
+            (user_tier, home, project, dir)
+        });
         std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
-        let cache = Mutex::default();
-        let reader = reader_of(home.path().join("eidnara/eidnara"));
-        for load in 1..=2 {
-            let config = ConfigCache::effective_for_project(&cache, &reader, project.path());
-            assert!(config.tier_unread, "load {load}");
-            let memo = cache.lock().unwrap().merged.is_some();
-            assert!(memo, "load {load}: the merge is kept");
+        for (user_tier, home, project, dir) in rows {
+            let cache = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+            let kept = || Arc::clone(&cache.lock().unwrap().merged.as_ref().unwrap().effective);
+            assert!(load().tier_unread, "user tier: {user_tier}");
+            let first = kept();
+            assert!(load().tier_unread, "user tier: {user_tier}: from the memo");
+            assert!(Arc::ptr_eq(&first, &kept()), "user tier: {user_tier}");
+            write_tier(dir, Some("{}"), 2_000);
+            let repaired = load();
+            assert!(!repaired.tier_unread, "user tier: {user_tier}");
+            assert!(repaired.memory_enabled, "user tier: {user_tier}");
         }
     }
 }
