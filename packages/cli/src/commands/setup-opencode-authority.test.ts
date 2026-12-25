@@ -557,6 +557,23 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(existsSync(opencodeConfig)).toBe(false);
     });
 
+    it("keeps a comment behind a last comma when it writes the user file", async () => {
+        const comments = ["// my own chain", "// and nothing else", "// French", "// for now"];
+        writeFileSync(
+            eidnaraConfig,
+            `{\n  "history_summarizer": {\n    "model": "${MODEL}", ${comments[0]}\n    ${comments[1]}\n  },\n  "language": "fr", ${comments[2]}\n  ${comments[3]}\n}\n`,
+        );
+        const prompts = new ScriptedPrompts([false, false], ["keep"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        const written = readFileSync(eidnaraConfig, "utf-8");
+        for (const comment of comments) expect(written.split(comment)).toHaveLength(2);
+        expect(readJson(eidnaraConfig)).toMatchObject({
+            history_summarizer: { model: MODEL },
+            language: "fr",
+            memory: { pasted_text: { enabled: false } },
+        });
+    });
+
     it("a dry run prints the proposed document itself", async () => {
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         expect(await runSetup(true, { io: prompts })).toBe(0);

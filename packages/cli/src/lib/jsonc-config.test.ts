@@ -281,6 +281,53 @@ describe("readJsoncConfigForUpdate comment round-trip", () => {
             rmSync(directory, { recursive: true, force: true });
         }
     });
+
+    it.each([
+        ["an object, with a comment below", '{\n  "a": 1, // one\n  // two\n}', { a: 1 }],
+        ["an object, with an empty line below", '{\n  "a": 1, // one\n\n}', { a: 1 }],
+        [
+            "a comment on each side of the comma",
+            '{\n  "a": 1 /* one */, // two\n  // three\n}',
+            { a: 1 },
+        ],
+        ["an array", '{\n  "a": [\n    "x", // one\n    // two\n  ]\n}', { a: ["x"] }],
+        [
+            "each depth",
+            '{\n  "a": [\n    {\n      "b": "c,}", // one\n      // two\n    }, // three\n    // four\n  ], // five\n\n  // six\n}',
+            { a: [{ b: "c,}" }] },
+        ],
+    ])("keeps every comment behind a last comma: %s", (_what, text, value) => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-"));
+        const path = join(directory, "config.jsonc");
+        writeFileSync(path, text);
+        try {
+            const comments = text.match(/\/\/ \w+|\/\* \w+ \*\//g) ?? [];
+            const config = readJsoncConfigForUpdate(path);
+            expect(config).toEqual(value);
+            for (const added of [undefined, true]) {
+                if (added) config.added = added;
+                const written = stringify(config, null, 2);
+                // The comments of the file itself, each once and in its order.
+                expect(written.match(/\/\/ \w+|\/\* \w+ \*\//g)).toEqual(comments);
+            }
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("refuses a comma that stands behind no value, as it did", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-"));
+        const path = join(directory, "config.jsonc");
+        try {
+            for (const text of ["{,}", '{ "a": [,] }', '{ "a": [1,,] }', '{ "a":, }']) {
+                writeFileSync(path, text);
+                expect(() => readJsoncConfigForUpdate(path)).toThrow("Refusing to overwrite");
+                expect(readFileSync(path, "utf-8")).toBe(text);
+            }
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
 });
 
 describe("readJsoncConfig I/O failure boundary", () => {

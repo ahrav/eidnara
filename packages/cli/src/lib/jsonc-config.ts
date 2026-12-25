@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { dirname } from "node:path";
 import {
+    blankTrailingCommas,
     isCommentJsonObjectRoot,
     parseJsoncTree,
     readJsoncBytes,
@@ -185,8 +186,9 @@ export function parseJsoncObject(content: string): {
     const text = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
     // `comment-json` runs first because its syntax errors carry a line and column; the shared
     // parser then rejects what `comment-json` accepts but the daemon's reader does not, such
-    // as an unpaired surrogate escape inside a string.
-    const tree = parseCommentJson(text);
+    // as an unpaired surrogate escape inside a string. A last comma would cost the tree the
+    // comment behind it, so `comment-json` gets the text without one, at the same offsets.
+    const tree = parseCommentJson(blankTrailingCommas(text));
     const root = parseJsoncTree(text);
     const rejectedKeyPaths: string[] = [];
     const plain = sanitizeParsedJson(tree, {
