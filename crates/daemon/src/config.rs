@@ -5733,7 +5733,7 @@ mod memory_switch {
         const NO_OBJECT: &str = "[]";
         const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
         type Files = (Option<&'static str>, Option<&'static str>);
-        let rows: [(Option<Files>, Files, &str, bool); 13] = [
+        let rows: [(Option<Files>, Files, &str, bool); 15] = [
             (None, (Some(EMPTY), None), USER_UNREAD, true),
             (None, (None, Some(EMPTY)), PROJECT_UNREAD, true),
             (None, (Some(NO_OBJECT), None), USER_UNREAD, true),
@@ -5770,6 +5770,19 @@ mod memory_switch {
                 Some((Some(PLAIN), None)),
                 (Some(EMPTY), Some(EMPTY)),
                 &format!("{USER_HELD}; {PROJECT_UNREAD}"),
+                true,
+            ),
+            // The project's tier fails with a document of its file held, or whole: neither undoes what the user's unread file turned off.
+            (
+                Some((None, Some(PLAIN))),
+                (Some(EMPTY), Some(EMPTY)),
+                &format!("{USER_UNREAD}; {PROJECT_HELD}"),
+                true,
+            ),
+            (
+                None,
+                (Some(EMPTY), Some(REJECTED)),
+                &format!("{USER_UNREAD}; {PROJECT_IN_PART}"),
                 true,
             ),
         ];
@@ -6327,16 +6340,34 @@ mod memory_switch {
         }
     }
 
-    /// Discovery names the `eidnara.jsonc`, which is gone when it is read, so the `eidnara.json` beside it, which turns memory off, was not looked at. It answers at the first load, and two such looks are no two misses of it once it is held. A loader that takes the failed read for an absence of both turns memory on. In the linked rows the `eidnara.jsonc` is a link whose target cannot be looked up at discovery and is absent behind it: discovery passes it by, and one that names it loses the `eidnara.json` as well.
+    /// Discovery names the `eidnara.jsonc`, which is gone when it is read, so the `eidnara.json` beside it was not looked at. Where that file turns memory off it answers at the first load, and two such looks are no two misses of it once it is held. A loader that takes the failed read for an absence of both turns memory on. In the linked rows the `eidnara.jsonc` is a link whose target cannot be looked up at discovery and is absent behind it: discovery passes it by, and one that names it loses the `eidnara.json` as well. An `eidnara.json` that is empty, or that cannot be looked up, is a file not read whole, and memory is off: a loader that takes either for absent there turns memory on. One that is a link to a whole file that leaves memory on is read for the user's tier and refused for a project's: a loader that reads it by the user's rule in a project turns memory on.
     #[test]
     fn a_jsonc_that_is_gone_at_its_read_hides_no_json() {
-        for (user_tier, linked) in [(true, false), (true, true), (false, false), (false, true)] {
-            let row = format!("user tier: {user_tier}, linked: {linked}");
+        const ON: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        let tiers = [(true, false), (true, true), (false, false), (false, true)];
+        let beside = ["off", "empty", "out of reach", "a link"];
+        for ((user_tier, linked), beside) in tiers.into_iter().flat_map(|t| beside.map(|b| (t, b)))
+        {
+            let row = format!("user tier: {user_tier}, linked: {linked}, eidnara.json: {beside}");
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
             let dir = tier_dir(user_tier, home.path(), project.path());
             std::fs::create_dir(&dir).unwrap();
-            std::fs::write(dir.join("eidnara.json"), OFF).unwrap();
+            let (json, file) = (dir.join("eidnara.json"), dir.join("file"));
+            match beside {
+                "off" => std::fs::write(&json, OFF).unwrap(),
+                "empty" => std::fs::write(&json, "").unwrap(),
+                "out of reach" => {
+                    std::fs::write(&file, "").unwrap();
+                    std::os::unix::fs::symlink(file.join("below"), &json).unwrap();
+                    assert!(std::fs::exists(&json).is_err(), "{row}");
+                }
+                _ => {
+                    std::fs::write(&file, ON).unwrap();
+                    std::os::unix::fs::symlink(&file, &json).unwrap();
+                }
+            }
+            let on = user_tier && beside == "a link";
             let (jsonc, plain) = (dir.join("eidnara.jsonc"), dir.join("plain"));
             if linked {
                 std::os::unix::fs::symlink(plain.join("target"), &jsonc).unwrap();
@@ -6355,8 +6386,11 @@ mod memory_switch {
             let cache = Mutex::new(ConfigCache::default());
             for look in 1..=3 {
                 let config = ConfigCache::effective_for_project(&cache, &faulty, project.path());
-                assert!(!config.memory_enabled, "{row}, look {look}");
+                assert_eq!(config.memory_enabled, on, "{row}, look {look}");
                 assert!(!config.opt_out_missing, "{row}, look {look}");
+                if on {
+                    assert_eq!(config.execute_threshold_percentage, 70.0, "{row}");
+                }
             }
         }
     }
