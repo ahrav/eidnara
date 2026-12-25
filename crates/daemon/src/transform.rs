@@ -6970,7 +6970,9 @@ fn new_terse_text_compression_units(
                 return None;
             }
             let source = String::from_utf8(row.source_bytes.clone()).ok()?;
-            (!source.is_empty()).then_some((tag_number, block.id.clone(), source))
+            // The setting counts characters. No text has more of them than bytes, so most go by the length above.
+            (!source.is_empty() && utf16_len(&source) >= req.terse_text_compression_min_chars)
+                .then_some((tag_number, block.id.clone(), source))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
@@ -28667,6 +28669,34 @@ pub(crate) mod tests {
             other => panic!("unexpected replay block: {other:?}"),
         };
         assert_eq!(replayed, &core.frozen_units[2].frozen_payload);
+    }
+
+    /// A Cyrillic letter is one character and two bytes.
+    #[test]
+    fn terse_text_compression_leaves_a_text_alone_that_is_shorter_in_characters_than_its_setting() {
+        let source = "I just really wanted to basically explain it: довод за доводом. ".repeat(8);
+        let characters = source.chars().count();
+        assert!(source.len() > characters + 1);
+        let mut request = req("terse-characters", "cfg", vec![item("m1", 1, &source)]);
+        request.terse_text_compression_enabled = true;
+        request.protected_tags = 0;
+        let projection = project_messages(&request.messages).unwrap();
+        let live = projection.blocks.iter().collect::<Vec<_>>();
+        let tags = [Arc::new(TagRow {
+            tag_number: 1,
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 10,
+            created_at_ms: 0,
+            source_bytes: source.as_bytes().to_vec(),
+        })];
+        for (min_chars, count) in [(characters, 1), (characters + 1, 0)] {
+            request.terse_text_compression_min_chars = min_chars;
+            let core = CoreState::empty();
+            let units =
+                new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
+            assert_eq!(units.len(), count, "{min_chars} of {characters}");
+        }
     }
 
     #[test]
