@@ -3121,8 +3121,14 @@ pub mod group_registry {
     }
 
     fn remove_run_dir(path: &Path, removed: &mut usize) -> io::Result<()> {
-        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. `remove_dir` deletes an empty directory without reading it.
-        match fs::remove_dir(path).or_else(|_| fs::remove_dir_all(path)) {
+        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. `remove_dir` deletes an empty directory without reading it. Only an answer that the entry holds something, or is no directory, leads on to the recursive removal, which unlinks a link and refuses any other kind. `NotFound`, the refusal of a mount point, and every other error stand.
+        let gone = fs::remove_dir(path).or_else(|err| match err.kind() {
+            io::ErrorKind::DirectoryNotEmpty
+            | io::ErrorKind::AlreadyExists
+            | io::ErrorKind::NotADirectory => fs::remove_dir_all(path),
+            _ => Err(err),
+        });
+        match gone {
             Ok(()) => {
                 *removed += 1;
                 Ok(())
@@ -3134,7 +3140,45 @@ pub mod group_registry {
 
     #[cfg(test)]
     mod tests {
-        use super::{Entry, run_dir_owner, sha256_hex};
+        use super::{Entry, remove_run_dir, run_dir_owner, sha256_hex};
+
+        /// A holder that refuses the removal stands in for every first refusal, a mount at the name among them: nothing under the name is deleted. File modes do not bind root, so root skips that part.
+        #[test]
+        fn a_refused_run_directory_keeps_its_contents() {
+            use std::fs;
+            use std::io::ErrorKind;
+            use std::os::unix::fs::PermissionsExt;
+
+            let data = tempfile::tempdir().expect("a data root");
+            let holder = data.path().join("runs");
+            let dir = holder.join("dir");
+            fs::create_dir_all(&dir).expect("a directory");
+            let prompt = dir.join("prompt");
+            fs::write(&prompt, b"kept").expect("its file");
+            let link = holder.join("link");
+            std::os::unix::fs::symlink(&dir, &link).expect("a link");
+            let mut removed = 0;
+
+            if !rustix::process::geteuid().is_root() {
+                fs::set_permissions(&holder, fs::Permissions::from_mode(0o500)).expect("read-only");
+                let refused = remove_run_dir(&dir, &mut removed).map_err(|err| err.kind());
+                fs::set_permissions(&holder, fs::Permissions::from_mode(0o700)).expect("writable");
+                assert_eq!(refused, Err(ErrorKind::PermissionDenied));
+                assert_eq!(fs::read(&prompt).ok().as_deref(), Some(&b"kept"[..]));
+            }
+
+            let refused = remove_run_dir(&prompt, &mut removed).map_err(|err| err.kind());
+            assert_eq!(refused, Err(ErrorKind::NotADirectory));
+            assert!(prompt.exists(), "a file is not the sweep's to remove");
+            remove_run_dir(&holder.join("absent"), &mut removed).expect("nothing to remove");
+            assert_eq!(removed, 0, "no one of these is a removal");
+
+            remove_run_dir(&link, &mut removed).expect("a link is unlinked");
+            assert!(!link.is_symlink() && prompt.exists(), "the link alone goes");
+            remove_run_dir(&dir, &mut removed).expect("a directory goes with its file");
+            assert!(!dir.exists());
+            assert_eq!(removed, 2);
+        }
 
         /// A group signal to a leader of 1 or below reaches processes no run started. The floors are read at the parse alone: this test calls no sweep and sends no signal.
         #[test]
