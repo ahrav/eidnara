@@ -166,6 +166,24 @@ async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_o
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
 }
 
+/// The file is repaired to a document that leaves memory on: a new binding is served, and the one made over the
+/// emptied file serves nothing until it ends. A gate that reads the file again at a request serves both.
+#[tokio::test]
+async fn a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves_memory_on() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let file = user_tier(&daemon, &project);
+    Fault::Empty.begin(&file);
+    let request = mapped("b-1", "ws-fault", &project);
+    let mut inside = daemon.gateway().with_clock(start);
+    let handle = handle_of(&inside.bind(&request).await);
+    switch_memory(&daemon, &project, &file, true).await;
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    assert_none(&answers(&inside, &handle, KEPT).await);
+    end(&daemon, inside).await;
+}
+
 /// The load's flag closes a gateway's route alone: over the file that leaves a gateway's binding with no memory, a
 /// plugin's route reads it, through the memory tool and through `kernel.read`.
 #[tokio::test]

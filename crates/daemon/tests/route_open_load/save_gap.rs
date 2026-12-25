@@ -246,15 +246,22 @@ async fn a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothin
     }
 }
 
+/// A stale `eidnara.json` beside the file is admitted by neither lookup: a loader whose first lookup admits it has
+/// given up the document that the broken file needs.
 #[tokio::test]
 async fn a_second_lookup_that_finds_a_broken_file_leaves_the_document_held() {
     if alone("a_second_lookup_that_finds_a_broken_file_leaves_the_document_held") {
-        let fixture = Fixture::holding(Tier::Project, OFF).await;
-        let empty = |file: &Path| std::fs::write(file, "").unwrap();
-        let made = fixture.bind_in_a_gap(22, PLUGIN, Tier::Project, empty);
-        assert_eq!(made.await, (false, [2, 2]));
-        let next = fixture.bind(23, PLUGIN, |_, _| {}).await;
-        assert_eq!(next, (false, [1, 1]));
+        for stale_json in [false, true] {
+            let fixture = Fixture::holding(Tier::Project, OFF).await;
+            if stale_json {
+                std::fs::write(fixture.file.with_extension("json"), "{}").unwrap();
+            }
+            let empty = |file: &Path| std::fs::write(file, "").unwrap();
+            let made = fixture.bind_in_a_gap(22, PLUGIN, Tier::Project, empty);
+            assert_eq!(made.await, (false, [2, 2]), "stale json: {stale_json}");
+            let next = fixture.bind(23, PLUGIN, |_, _| {}).await;
+            assert_eq!(next, (false, [1, 1]), "stale json: {stale_json}");
+        }
     }
 }
 
