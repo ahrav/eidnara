@@ -20,7 +20,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::matching::memories;
+use super::matching::{Asker, memories};
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
     whole_pages,
@@ -484,6 +484,9 @@ async fn a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves() {
     let (_, _, limits, _) = moves_between_two_pages(&daemon, true, [&bottom, &oldest]).await;
     // Two pages of the first Find and two of the one behind the writes: no page was asked for twice.
     assert_eq!(limits.lock().unwrap().len(), 4);
+    let ranked = Asker::ranked(&daemon, usize::MAX).await;
+    let (_, read) = ranked.find("alpha beta", 4).await;
+    assert_eq!((read.pages, read.rows), ((2, 0), 4 + 1));
 }
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.
@@ -845,7 +848,7 @@ async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unav
     };
     assert_eq!(written.len(), 2);
     // The two memories the acts wrote hold every term and stand in commits newer than the first page's last row.
-    *stage.next.lock().unwrap() = Some((Moment::SecondPage, Act::Starve));
+    *stage.next.lock().unwrap() = Some((Moment::SecondPage, Act::Put));
     let request = find_request(&stage.handle, "alpha beta", 2);
     let settled = find(&stage.gateway, &request).await;
     assert_eq!(decoded(&settled), found(written.clone(), complete()));

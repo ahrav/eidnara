@@ -185,8 +185,6 @@ impl Page {
         self.state.kind == AVAILABLE
             && self.rows.len() <= PAGE_ROWS
             && i64::try_from(self.known_as_of).is_ok()
-            && (self.ranked.into_iter().chain(self.ranked_at_most))
-                .all(|count| count >= self.rows.len() as u64)
             && self.rows.iter().all(|row| {
                 (row.object.object_kind == DECISION) == row.decision.is_some()
                     && row.object.created_commit_seq <= self.known_as_of
@@ -207,6 +205,21 @@ impl Page {
             previous = Some((seq, id));
             ordered
         })
+    }
+
+    /// Whether the count of a page asked for its best `top` rows, told `room`, agrees with the rows it holds and with
+    /// where it ends: an exact count with a page that holds that many or `top`, an upper bound with no more rows than it
+    /// and no more than `room`, and either with a page that ends where its walk ends. A page with no count, which the
+    /// daemon served as one asked without `top`, has nothing to agree with.
+    fn counts_fit(&self, top: usize, room: u64) -> bool {
+        let (rows, top) = (self.rows.len() as u64, top as u64);
+        let count_fits = match (self.ranked, self.ranked_at_most) {
+            (None, None) => return true,
+            (Some(count), None) => rows == count.min(top),
+            (None, Some(count)) => rows <= count.min(top) && count <= room,
+            (Some(_), Some(_)) => false,
+        };
+        count_fits && (self.next.as_ref()).is_none_or(|next| next.object_id.is_empty())
     }
 
     /// The count of a page asked for its best `top` rows, where it holds them and counted more: it left out rows that a
@@ -486,15 +499,15 @@ impl<'a> Budget<'a> {
 /// `scan_bound` gap.
 ///
 /// A Find answers as a scan of whole pages does, pages asked without `top`. So a page is asked again whole, once,
-/// where the ranked one gave nothing to use, as a call that failed gives nothing, or where its rows do not settle what
-/// the scan would do with the whole page. The first page is asked again at the snapshot it was read at, or at the tip
-/// where it gave no page. A page can answer an upper bound in place of its count, with records the binding may not see
+/// where its rows do not settle what the scan would do with the whole page, at the snapshot it was read at, and where
+/// its call failed, as [`page`] asks it.
+/// A page can answer an upper bound in place of its count, with records the binding may not see
 /// among it; a scan that would stop at its bound by such a count starts again at its snapshot and counts, so no answer
 /// is made from one.
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
-/// with the first cause met otherwise; a first page the scan does not use, and a daemon lost at a call whatever time is
-/// left, answer `unavailable`.
+/// with the first cause met otherwise; a first page the scan does not use, unless the budget ends behind one that was
+/// read, and a daemon lost at a call whatever time is left, answer `unavailable`.
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row
 /// and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
@@ -532,7 +545,10 @@ pub(crate) async fn search<D: Daemon>(
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
     let mut pass = Pass::default();
-    // Set once the scan starts again: each ranked page then answers its exact count.
+    // The rows the scan held when it started again. They stand inside the bound at the scan's snapshot, so where the
+    // second pass fails they are ranked beside its own.
+    let mut first_pass: Vec<Memory> = Vec::new();
+    // Set once the scan starts again, which it does once: each ranked page is then told no room, so its count is exact.
     let mut counting = false;
     // Set for the page behind a ranked one the scan does not use: the same page, asked without `top`.
     let mut whole = false;
@@ -540,7 +556,7 @@ pub(crate) async fn search<D: Daemon>(
     let mut snapshot = None;
     let mut max_rows = FIRST_PAGE_ROWS;
     let gap = loop {
-        // How many rows the scan can still count.
+        // How many rows the scan can still count: a page adds no more than this to `counted`.
         let left = scan_bound - pass.counted;
         let room = if counting { 0 } else { MAX_ROOM.min(left) };
         let asked = Some(Matching {
@@ -553,21 +569,21 @@ pub(crate) async fn search<D: Daemon>(
         let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
-        let used = page.and_then(|page| {
-            let fits = page.follows(cursor.as_ref())
-                && page.ranked_at_most.is_none_or(|count| count <= room);
-            let ids = pass.new_ids(&page.rows).filter(|_| fits)?;
+        let fits =
+            |page: &Page| page.follows(cursor.as_ref()) && (whole || page.counts_fit(limit, room));
+        let used = page.filter(fits).and_then(|page| {
+            let ids = pass.new_ids(&page.rows)?;
             Some((page, ids))
         });
         let Some((page, ids)) = used else {
-            if !whole {
-                whole = true;
-                continue;
-            }
             // A position to read behind says that a page was read, one the scan asked for again whole among them.
             if cursor.is_some() && budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
+            first_pass
+                .retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
+            pass.kept.extend(first_pass);
+            pass.kept = best(limit, pass.kept);
             break Some(budget.gap());
         };
         let next = page.read_on_from(cursor.as_ref());
@@ -590,40 +606,48 @@ pub(crate) async fn search<D: Daemon>(
             }
         }
         let over = cut.is_some_and(|count| count > left);
-        // A stop at the bound needs the exact count, so a scan that has none starts again at its snapshot.
-        if (over || past_bound.is_some()) && pass.inexact {
-            pass = Pass::default();
-            counting = true;
-            whole = false;
-            cursor = Some(NextPage::first_of(page.known_as_of));
-            continue;
-        }
         // The rows a cut page left out are not at hand. Where the bound falls among those it counted, or the scan leaves
         // out one of its best, whose place one of them can take, the page is asked again whole, and the answer stands
         // in this one's place.
-        if over || cut.is_some() && memories.len() < limit {
+        if over && !pass.inexact || !over && cut.is_some() && memories.len() < limit {
             whole = true;
             cursor.get_or_insert_with(|| NextPage::first_of(page.known_as_of));
             continue;
         }
         whole = false;
         max_rows = PAGE_ROWS.min(2 * max_rows);
-        snapshot.get_or_insert(page.known_as_of);
-        pass.counted += cut.unwrap_or(counted);
-        pass.inexact |= cut.is_some() && page.ranked.is_none();
-        pass.read_ids.extend(ids);
-        pass.kept.extend(memories);
-        pass.kept = best(limit, pass.kept);
-        if next.is_none() && page.truncated || page.next.is_some() && !page.truncated {
-            break Some(Gap::ReadInterrupted);
+        if !over {
+            snapshot.get_or_insert(page.known_as_of);
+            pass.counted += cut.unwrap_or(counted);
+            pass.inexact |= cut.is_some() && page.ranked.is_none();
+            pass.read_ids.extend(ids);
+            pass.kept.extend(memories);
+            pass.kept = best(limit, pass.kept);
+            let misplaced =
+                next.is_none() && page.truncated || page.next.is_some() && !page.truncated;
+            // The first row the scan has not ranked, but for those a ranked page left out, is of this commit or an older
+            // one. An upper bound for the count puts it no later than the count does.
+            let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
+            if misplaced {
+                // At the bound of a count that is not exact, the scan reads this page again.
+                if past_bound.is_none() || !pass.inexact {
+                    break Some(Gap::ReadInterrupted);
+                }
+            } else if unranked_from
+                .is_some_and(|commit| settled(&pass.kept, limit, terms.len(), commit))
+            {
+                break None;
+            }
         }
-        // The first row the scan has not ranked, but for those a ranked page left out, is of this commit or an older one.
-        let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
-        if unranked_from.is_some_and(|commit| settled(&pass.kept, limit, terms.len(), commit)) {
-            break None;
-        }
-        if past_bound.is_some() {
-            break Some(Gap::ScanBound);
+        // The scan stops at the bound by an exact count alone. One that has none starts again at its snapshot.
+        if over || past_bound.is_some() {
+            if !pass.inexact {
+                break Some(Gap::ScanBound);
+            }
+            first_pass = std::mem::take(&mut pass).kept;
+            counting = true;
+            cursor = Some(NextPage::first_of(page.known_as_of));
+            continue;
         }
         if !page.truncated {
             break None;
@@ -654,7 +678,10 @@ pub(crate) async fn search<D: Daemon>(
 pub(crate) struct Lost(());
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page.
+/// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
+/// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
+/// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
+/// replacement of the connection that met the fault, and the next replacement waits.
 pub(crate) async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -665,7 +692,16 @@ pub(crate) async fn page<D: Daemon>(
     if left.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read(route, rows, left).await;
+    let mut answer = daemon.read(route, rows, left).await;
+    if answer == Err(CallFailed::Answered)
+        && let Some(whole) = rows.whole()
+    {
+        let left = budget.left();
+        if left.is_zero() {
+            return Ok(None);
+        }
+        answer = daemon.read(route, whole, left).await;
+    }
     decoded(budget, answer, Page::well_formed)
 }
 

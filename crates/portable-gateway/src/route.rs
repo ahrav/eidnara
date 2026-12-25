@@ -244,6 +244,17 @@ pub enum Rows<'a> {
     },
 }
 
+impl Rows<'_> {
+    /// The rows a ranked page is asked for, asked without `top`; `None` where they are asked for so already.
+    pub(crate) fn whole(mut self) -> Option<Self> {
+        let (Self::Tip(Some(asked)) | Self::Next(_, Some(asked))) = &mut self else {
+            return None;
+        };
+        asked.best.take()?;
+        Some(self)
+    }
+}
+
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
 /// answer is the daemon's response body, which the gateway decodes.
 pub trait Daemon: Sync {

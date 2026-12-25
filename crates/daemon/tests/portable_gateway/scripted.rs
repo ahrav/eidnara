@@ -3,7 +3,8 @@
 //!
 //! The double implements the seam's three methods, a route's open, a read and a chain lookup, and nothing else;
 //! Find and Read are generic over the seam, so they cannot reach the daemon by another method. Each call must be
-//! the next one the test scripted, but for a page asked again whole, which [`Script::latest`] answers; so a serving
+//! the next one the test scripted, but for the whole page behind a ranked one that failed, which [`Script::failed`]
+//! answers; so a serving
 //! path that sends a call the script does not order, a second chain
 //! lookup or a read after the scan should stop among them, fails its test. Pages and chains are written in the
 //! daemon's wire shape, with members the gateway does not use, so the double exercises its decoding too.
@@ -70,9 +71,6 @@ type Ask = (String, String, usize);
 
 /// A later page's snapshot and the position it is asked behind.
 type Cursor = (u64, u64, String);
-
-/// A page by the place it was asked behind, and what the double answered.
-type Asked = (Option<Cursor>, Result<Vec<u8>, CallFailed>);
 
 /// The ask of a page of a Find's scan for `query`, of at most `max_rows` rows.
 fn asks(query: &str, max_rows: usize) -> Ask {
@@ -241,10 +239,10 @@ struct Script {
     scanned: HashMap<String, Value>,
     /// The best rows and the room each page of a scan was asked with, `None` for a page asked whole.
     best: Vec<Option<(usize, u64)>>,
-    /// The latest page asked for and what the double answered. A scan that asks for it again whole gets that answer
-    /// again, in no time and with no call recorded, unless the next step is a [`Kind::Whole`] one: so a script states a
+    /// Where a page asked for its best rows was asked behind, once its call failed. The ask for that page whole fails
+    /// too, in no time and with no call recorded, unless the next step is a [`Kind::Whole`] one: so a script states a
     /// page's fault once.
-    latest: Option<Asked>,
+    failed: Option<Option<Cursor>>,
 }
 
 #[derive(Clone)]
@@ -337,9 +335,12 @@ impl Daemon for Scripted {
                 .push(asked.best.map(|best| (best.top, best.room)));
             let scripted = (script.steps.front()).is_some_and(|step| step.kind == Kind::Whole);
             if asked.best.is_none() && !scripted {
-                let (at, answer) = script.latest.take().expect("a page asked again");
-                assert_eq!(at, next, "the page asked again whole is another one");
-                return answer;
+                assert_eq!(
+                    script.failed.take(),
+                    Some(next),
+                    "no ranked page failed here"
+                );
+                return Err(CallFailed::Answered);
             }
             drop(script);
             let kind = if asked.best.is_some() {
@@ -348,7 +349,8 @@ impl Daemon for Scripted {
                 Kind::Whole
             };
             let answer = self.answer(Call::Read(next.clone(), ask, limit), kind, limit);
-            self.script.lock().unwrap().latest = Some((next, answer.clone()));
+            let failed = kind == Kind::Read && answer == Err(CallFailed::Answered);
+            self.script.lock().unwrap().failed = failed.then_some(next);
             answer
         };
         match rows {
@@ -439,6 +441,15 @@ impl Fixture {
     /// The best rows and the room each page was asked with since the last look.
     fn best(&self) -> Vec<Option<(usize, u64)>> {
         std::mem::take(&mut self.double.script.lock().unwrap().best)
+    }
+
+    /// Where each page asked for since the last look at the calls was asked behind.
+    fn cursors(&self) -> Vec<Option<Cursor>> {
+        let pages = self.calls().into_iter().filter_map(|call| match call {
+            Call::Read(cursor, ..) => Some(cursor),
+            _ => None,
+        });
+        pages.collect()
     }
 
     async fn find(&self, request: &FindRequest) -> Value {
@@ -828,7 +839,8 @@ fn whole(body: Option<Value>) -> Step {
 /// nothing. So is one that holds an expired approach for one of its best two and counts three; the whole page stands in
 /// its place, though it ends sooner: the scan reads on from its last row, and the two rows it holds are counted, once. A
 /// page that
-/// holds one row, the expired approach, left no row out, so it is counted by its row and not asked again. A later page
+/// holds one row, the expired approach, left no row out, so it is counted by its row, though it answers four, and leaves
+/// room for a count of 8 and one row more. It is not asked again. A later page
 /// is asked again whole behind the position it was asked behind.
 #[tokio::test]
 async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() {
@@ -909,9 +921,14 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
         (
             vec![
                 read(0, counting(page_to(vec![lapsed()], 84, ""), at_most, 4)),
-                read(0, page(best(), false)),
+                first("ranked", 8),
+                last(),
             ],
-            vec![(Some(10), None), (Some(9), behind(84, ""))],
+            vec![
+                (Some(10), None),
+                (Some(9), behind(84, "")),
+                (Some(1), behind(70, "")),
+            ],
         ),
         (
             vec![
@@ -935,16 +952,11 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
         let found = fixture.find(&request).await;
         let results = vec![result("m-80"), result("m-79")];
         assert_eq!(found, answer(results, complete()), "case {at}");
-        let cursors = fixture.calls().into_iter().filter_map(|call| match call {
-            Call::Read(cursor, ..) => Some(cursor),
-            _ => None,
-        });
-        let rooms = fixture.best().into_iter().map(|best| {
-            best.map(|(top, room)| {
-                assert_eq!(top, 2, "case {at}");
-                room
-            })
-        });
+        let cursors = fixture.cursors();
+        let best = fixture.best();
+        assert_eq!(best.len(), cursors.len(), "case {at}");
+        assert!(best.iter().flatten().all(|(top, _)| *top == 2), "case {at}");
+        let rooms = (best.into_iter()).map(|best| best.map(|(_, room)| room));
         let read: Vec<_> = rooms.zip(cursors).collect();
         assert_eq!(read, asked, "case {at}");
     }
@@ -955,73 +967,183 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
     assert_eq!(fixture.best(), [Some((2, 9_007_199_254_740_991))]);
 }
 
-/// G1: a ranked page that gives no page is asked for again whole, once, at the position it was asked behind, a first page
-/// at the tip: one the daemon answered with an error, as it answers `encode_failed`, or with a state that is not
-/// available; one that counts fewer rows than it holds; and one whose upper bound passes the room it was told. The
-/// whole page answers in its place. Where it fails too, a first page is `unavailable` and a later one
-/// `read_interrupted`, as for a scan of whole pages. A first page that was read, counts past the bound and fails when
+/// G1: a ranked page whose call fails, as one the daemon answers `encode_failed` does, is asked for again whole, once, at
+/// the position it was asked behind, a first page at the tip, and the whole page answers in its place. Where that call
+/// fails too, a first page is `unavailable` and a later one `read_interrupted`, as for a scan of whole pages. So is a
+/// page answered with a state that is not available, one whose count does not agree with its rows, its limit of four, the
+/// room of 10 it was told or where it ends, and one with rows out of order or an id twice, with no second call. A first
+/// page that was read, counts past the bound and fails when
 /// asked again whole is `unavailable` too, but `partial` with `deadline` where the budget ended that call.
 #[tokio::test]
-async fn a_ranked_page_that_gives_no_page_is_asked_again_whole_once() {
-    let unavailable = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
+async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let rows = || vec![memory(60, "m-60", "alpha"), memory(59, "m-59", "alpha")];
-    let faults = [
-        None,
-        Some(unavailable),
-        counting(page(rows(), false), "ranked", 1),
-        counting(page(rows(), false), "ranked_at_most", 1),
-        counting(page(rows(), false), "ranked_at_most", 11),
-    ];
     let first = || read(0, page(vec![memory(80, "m-80", "alpha")], true));
-    let keyed = |ids: &[&str]| [lookup(0, ids), heads(0, ids)];
-    for (at, fault) in faults.into_iter().enumerate() {
+    let failed = || read(0, None);
+    let good = || whole(page(rows(), false));
+    let all = ["m-80", "m-60", "m-59"];
+    let unavailable = || outcome("unavailable");
+    let interrupted = || partial("read_interrupted");
+    let state = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
+    let counted = |member, count| counting(page(rows(), false), member, count);
+    let mut cases = vec![
+        (vec![failed(), good()], &all[1..], complete()),
+        (vec![first(), failed(), good()], &all[..], complete()),
+        (vec![failed(), whole(None)], &[], unavailable()),
+        (
+            vec![first(), failed(), whole(None)],
+            &all[..1],
+            interrupted(),
+        ),
+    ];
+    let edited_rows = |edit: fn(&mut Vec<Value>), member, count| {
+        let mut rows = rows();
+        edit(&mut rows);
+        counting(page(rows, false), member, count)
+    };
+    let past_top: fn(&mut Vec<Value>) =
+        |rows| rows.extend([58, 57, 56].map(|seq| memory(seq, &format!("m-{seq}"), "alpha")));
+    let both = counting(counted("ranked", 2), "ranked_at_most", 2);
+    let refused = [
+        Some(state),
+        counted("ranked", 1),
+        counted("ranked", 3),
+        counted("ranked_at_most", 1),
+        counted("ranked_at_most", 11),
+        both,
+        edited_rows(past_top, "ranked", 5),
+        edited_rows(past_top, "ranked_at_most", 5),
+        edited_rows(|rows| rows.reverse(), "ranked", 2),
+        edited_rows(|rows| rows.push(rows[1].clone()), "ranked", 3),
+        counting(page(rows(), true), "ranked", 2),
+    ];
+    for page in refused {
+        cases.push((vec![read(0, page.clone())], &[], unavailable()));
+        cases.push((vec![first(), read(0, page)], &all[..1], interrupted()));
+    }
+    for (at, (mut script, ids, report)) in cases.into_iter().enumerate() {
         let (fixture, handle) = Fixture::bound(10).await;
         fixture.calls();
-        let request = find_request(&handle, "alpha beta", 4, 1000);
-        let mut script = vec![read(0, fault.clone()), whole(page(rows(), false))];
-        script.extend(keyed(&["m-60", "m-59"]));
-        fixture.script(script);
-        let found = fixture.find(&request).await;
-        let results = vec![result("m-60"), result("m-59")];
-        assert_eq!(found, answer(results, complete()), "fault {at}");
-        assert_eq!(fixture.best(), [Some((4, 10)), None], "fault {at}");
-        let calls = fixture.calls();
-        assert!(matches!(calls[1], Call::Read(None, ..)), "{calls:?}");
-
-        let mut script = vec![first(), read(0, fault.clone()), whole(page(rows(), false))];
-        script.extend(keyed(&["m-80", "m-60", "m-59"]));
-        fixture.script(script);
-        let found = fixture.find(&request).await;
-        let results = vec![result("m-80"), result("m-60"), result("m-59")];
-        assert_eq!(found, answer(results, complete()), "fault {at}");
-        let behind = Some((90, 80, "m-80".to_owned()));
-        for call in &fixture.calls()[1..3] {
-            assert!(
-                matches!(call, Call::Read(at, ..) if *at == behind),
-                "{call:?}"
-            );
+        let asks: Vec<bool> = script.iter().map(|step| step.kind == Kind::Read).collect();
+        if !ids.is_empty() {
+            script.extend([lookup(0, ids), heads(0, ids)]);
         }
-
-        fixture.script(vec![read(0, fault.clone()), whole(None)]);
-        let found = fixture.find(&request).await;
-        assert_eq!(found, answer(vec![], outcome("unavailable")), "fault {at}");
-        let mut script = vec![first(), read(0, fault), whole(None)];
-        script.extend(keyed(&["m-80"]));
         fixture.script(script);
-        let found = fixture.find(&request).await;
-        let held = answer(vec![result("m-80")], partial("read_interrupted"));
-        assert_eq!(found, held, "fault {at}");
+        let request = find_request(&handle, "alpha beta", 4, 1000);
+        let results = ids.iter().map(|id| result(id)).collect();
+        assert_eq!(
+            fixture.find(&request).await,
+            answer(results, report),
+            "case {at}"
+        );
+        let ranked = fixture.best().into_iter().map(|best| best.is_some());
+        assert_eq!(ranked.collect::<Vec<_>>(), asks, "case {at}");
+        let cursors = fixture.cursors();
+        for (at, _) in asks.iter().enumerate().filter(|(_, ranked)| !**ranked) {
+            assert_eq!(cursors[at], cursors[at - 1]);
+        }
     }
 
     let (fixture, handle) = Fixture::bound(10).await;
     let request = find_request(&handle, "alpha", 2, 500);
     for (again, report) in [
-        (whole(None), outcome("unavailable")),
+        (whole(None), unavailable()),
         (late(whole(page(rows(), false))), partial("deadline")),
     ] {
         let ranked = read(300, counting(page(rows(), false), "ranked", 11));
         fixture.script(vec![ranked, again]);
         assert_eq!(fixture.find(&request).await, answer(vec![], report));
+    }
+}
+
+/// G1: when a scan that holds an upper bound for its count starts again, and what it keeps. Under a bound of 10 the first
+/// page answers 9 for its count. Behind it a page with no count reaches the bound at its second row, and the two rows of
+/// both terms inside the bound are of newer commits than that row, so they are settled and the scan is `complete` with no
+/// page more. A page that counts 5 leaves the stop to the exact count, so the scan starts again ahead of its snapshot's
+/// first row. Where its first page then fails for both asks, the scan answers the rows of its first pass with
+/// `read_interrupted`, and where it outlasts the budget no row, with `deadline`. Where a later page of the second pass
+/// fails, the best rows of both passes answer. A page that reaches the bound and says rows follow with no position to
+/// read on from ends a scan with an exact count alone: this one starts again and holds the row the upper bound left out.
+#[tokio::test]
+async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them_for_a_failure() {
+    let both = |seq, id| memory(seq, id, "alpha beta");
+    let counted = |rows, seq, member, count| {
+        let page = page_to(rows, seq, "");
+        read(0, counting(page, member, count))
+    };
+    let newest = |text| vec![memory(80, "m-80", text), memory(79, "m-79", "alpha")];
+    let first = || counted(newest("alpha beta"), 70, "ranked_at_most", 9);
+    let two = || vec![both(69, "m-69"), both(68, "m-68")];
+    let past = || counted(two(), 60, "ranked", 5);
+    let one = || vec![both(69, "m-69"), memory(68, "m-68", "alpha")];
+    let endless = || {
+        let rows = vec![memory(69, "m-69", "alpha"), both(68, "m-68")];
+        let mut body = page(rows, false).unwrap();
+        body["truncated"] = json!(true);
+        read(0, Some(body))
+    };
+    let behind = |seq| Some((90, seq, String::new()));
+    let interrupted = || partial("read_interrupted");
+    let (p70, p60) = (behind(70), behind(60));
+    let cases = [
+        (
+            vec![first(), read(0, page(two(), false))],
+            vec!["m-80", "m-69"],
+            complete(),
+            vec![],
+        ),
+        (
+            vec![first(), past(), read(0, None)],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91)],
+        ),
+        (
+            vec![first(), past(), late(read(0, page(two(), false)))],
+            vec![],
+            partial("deadline"),
+            vec![behind(91)],
+        ),
+        (
+            vec![
+                counted(newest("alpha"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked_at_most", 4),
+                counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 5),
+                counted(newest("alpha"), 70, "ranked", 3),
+                read(0, None),
+            ],
+            vec!["m-69", "m-80"],
+            interrupted(),
+            vec![p60, behind(91), p70.clone()],
+        ),
+        (
+            vec![
+                first(),
+                endless(),
+                counted(newest("alpha beta"), 70, "ranked", 3),
+                endless(),
+            ],
+            vec!["m-80", "m-68"],
+            interrupted(),
+            vec![behind(91), p70],
+        ),
+    ];
+    for (at, (mut script, ids, report, later)) in cases.into_iter().enumerate() {
+        let (fixture, handle) = Fixture::bound(10).await;
+        fixture.calls();
+        if !ids.is_empty() {
+            script.extend([lookup(0, &ids), heads(0, &ids)]);
+        }
+        fixture.script(script);
+        let request = find_request(&handle, "alpha beta", 2, 1000);
+        let results = ids.iter().map(|id| result(id)).collect();
+        assert_eq!(
+            fixture.find(&request).await,
+            answer(results, report),
+            "case {at}"
+        );
+        let mut cursors = vec![None, behind(70)];
+        cursors.extend(later);
+        assert_eq!(fixture.cursors(), cursors, "case {at}");
     }
 }
 
@@ -1581,13 +1703,14 @@ async fn a_deadline_behind_a_page_with_no_row_is_partial_with_deadline() {
 }
 
 /// FD3: a later page that fails, and a page that comes back truncated with no row and no position, answer `partial` with
-/// `read_interrupted` over the rows read before. A page that gave no page is asked for again whole, and one that is a
-/// page and leaves nothing to read on from is not.
+/// `read_interrupted` over the rows read before. A page whose call fails is asked for again whole, and one that was
+/// answered is not.
 #[tokio::test]
 async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
-    let ending = [
+    let failing = [
+        None,
         page(vec![], true),
         // A position that does not lie behind the one the page was asked from: that one itself, and one ahead of it.
         page_to(vec![], 9, "m-9"),
@@ -1603,9 +1726,6 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         edited(vec![memory(8, "m-8", "gamma")], |body| {
             body["next"] = json!({"created_commit_seq": 8, "object_id": "m-8"})
         }),
-    ];
-    let refused = [
-        None,
         Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}})),
         // An `invalid` state for another reason than the root's refusal is a failed page, answered `partial` with
         // `read_interrupted`.
@@ -1635,9 +1755,7 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         }),
     ];
     // At limit 1 the scan holds its limit, so a page that would settle it is refused ahead of that rule.
-    let ending = ending.iter().map(|second| (second, false));
-    let failing = ending.chain(refused.iter().map(|second| (second, true)));
-    for ((second, again), limit) in failing.flat_map(|second| [(second, 1), (second, 2)]) {
+    for (second, limit) in failing.iter().flat_map(|second| [(second, 1), (second, 2)]) {
         fixture.best();
         fixture.script(vec![
             read(0, page(vec![memory(9, "m-9", "alpha")], true)),
@@ -1650,8 +1768,8 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         let interrupted = answer(vec![result("m-9")], partial("read_interrupted"));
         assert_eq!(found, interrupted, "limit {limit}: {second:?}");
         assert_eq!(fixture.calls().len(), 4, "limit {limit}: {second:?}");
-        let asked = fixture.best().contains(&None);
-        assert_eq!(asked, again, "limit {limit}: {second:?}");
+        let again = fixture.best().contains(&None);
+        assert_eq!(again, second.is_none(), "limit {limit}: {second:?}");
     }
     // A page with no row that answers the commit it was asked from does not move the scan on, and a first page
     // answers no commit past its snapshot, 90.
@@ -1932,7 +2050,7 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
 /// PC4, PC5, FD3: a first page that fails, as when the daemon is lost, that the daemon does not serve, or whose
 /// answer holds no page, and a
 /// budget that ends before the first page, answer `unavailable` and never an empty `complete`; nothing is sent behind
-/// the page asked again whole.
+/// a failed page but the ask for it whole.
 #[tokio::test]
 async fn a_failed_first_page_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;

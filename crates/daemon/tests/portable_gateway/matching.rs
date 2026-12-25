@@ -32,13 +32,15 @@ const EVERY_WORD: &str = "fewterm endsterm noneterm everyterm trione tritwo trit
 /// Pages of the surface by the commit and the object each was asked behind, `None` for the first.
 type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 
-/// What the scan of one Find read: its pages, those of them that say rows follow and hold none, and the rows it was
-/// served. It counts a scan that sends an ask, for the best rows or for whole pages, and stays zero with
+/// What the scan of one Find read: its pages, those of them that say rows follow and hold none, the rows it was
+/// served, and behind its first page the pages it asked for whole and the times it started again. It counts a scan that
+/// sends an ask, for the best rows or for whole pages, and stays zero with
 /// [`Asked::EveryRow`].
 #[derive(Clone, Copy, Default)]
 pub(super) struct Read {
-    pages: (usize, usize),
+    pub(super) pages: (usize, usize),
     pub(super) rows: usize,
+    again: (usize, usize),
 }
 
 /// What an [`Arm`] sends of a scan's ask.
@@ -90,6 +92,14 @@ impl Seam for Arm<'_> {
             Rows::Objects { .. } => return self.wire.read(route, rows, CALL_LIMIT).await,
         };
         if self.pages != Asked::EveryRow {
+            if let Rows::Next(next, Some(asked)) = rows {
+                let mut read = self.read.lock().unwrap();
+                match asked.best {
+                    None => read.again.0 += 1,
+                    Some(_) if next.created_commit_seq > next.as_of => read.again.1 += 1,
+                    Some(_) => {}
+                }
+            }
             let rows = if self.pages == Asked::Whole {
                 whole_pages(rows)
             } else {
@@ -155,7 +165,7 @@ impl<'a> Asker<'a> {
     }
 
     /// A gateway whose scan sends its ask as it stands.
-    async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
+    pub(super) async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
         Self::asking(daemon, Asked::Ranked, scan_bound).await
     }
 
@@ -407,8 +417,9 @@ async fn the_scan_bound_counts_the_memories_that_hold_a_term() {
     let ranked = Asker::ranked(&daemon, 100).await;
     let few = ranked.find("fewterm", 10).await.0;
     assert_eq!(few, answer([0, 1, 2], complete()));
-    let half = ranked.find("halfterm rareterm", 2).await.0;
+    let (half, read) = ranked.find("halfterm rareterm", 2).await;
     assert_eq!(half, answer([150, 290], scan_bound()));
+    assert_eq!((read.pages, read.rows), ((2, 0), 2 + 150));
 }
 
 /// Two walks of a scan for `halfterm rareterm`: 30 memories of `halfterm` in the oldest commit, of which the memories
@@ -515,12 +526,12 @@ async fn rows_no_scan_counts_move_no_stop_of_a_ranked_scan() {
         .await;
 
     let expected = stopped_with(["alpha-old-19", "alpha-new-00"]);
-    for asker in [
-        Asker::bound(&daemon, false, 60).await,
-        Asker::ranked(&daemon, 60).await,
+    for (asker, pages) in [
+        (Asker::bound(&daemon, false, 60).await, (2, 0)),
+        (Asker::ranked(&daemon, 60).await, (5, 0)),
     ] {
-        let (found, _) = asker.find("halfterm rareterm", 2).await;
-        assert_eq!(found, expected);
+        let (found, read) = asker.find("halfterm rareterm", 2).await;
+        assert_eq!((found, read.pages), (expected.clone(), pages));
     }
 }
 
@@ -631,7 +642,8 @@ fn words(rng: &mut Rng, least: usize, most: usize) -> String {
 /// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 8,448 generated
 /// memories, more than one walk tests, of which each seventh is secret and, of the others, each eleventh has a
 /// revision past the contract's; and 64 of another workspace. The counts at the end say that the queries reached what
-/// they are for: answers at their limit and below it, stops at the scan bound, and scans that were served fewer rows.
+/// they are for: answers at their limit and below it, stops at the scan bound, pages asked again whole, scans that
+/// started again, and scans that were served fewer rows.
 #[tokio::test]
 async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() {
     const QUERIES: usize = 400;
@@ -673,6 +685,7 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
         askers.push((whole, Asker::ranked(&daemon, scan_bound).await));
     }
     let (mut full, mut short, mut stopped, mut served) = (0, 0, 0, (0, 0));
+    let (mut whole_again, mut started_again) = (0, 0);
     for number in 0..QUERIES {
         let query = words(&mut rng, 1, 6);
         let limit = [1, 3, 10, 32][rng.below(4)];
@@ -683,6 +696,8 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
         );
         served.0 += all.rows;
         served.1 += best.rows;
+        whole_again += best.again.0;
+        started_again += best.again.1;
         assert!(
             found == expected,
             "query {number}, {query:?} at limit {limit}"
@@ -693,7 +708,7 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
         short += usize::from(results < limit as usize);
         stopped += usize::from(expected["sources"][0]["gap"] == "scan_bound");
     }
-    let reached = [full, short, stopped];
+    let reached = [full, short, stopped, whole_again, started_again];
     assert!(reached.iter().all(|count| *count > 0), "{reached:?}");
     assert!(served.1 < served.0 / 2, "rows served: {served:?}");
 }
