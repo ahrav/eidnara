@@ -151,6 +151,10 @@ const EDGE_STATEMENTS: &[&str] = &[
      FROM history_segments WHERE session_id = ?1 AND end_message = ?2 LIMIT 1",
     "SELECT sequence, start_message, end_message, start_message_id, end_message_id \
      FROM history_segments WHERE session_id = ?1 AND sequence = ?2",
+    // The folds behind the rendered one that a pass checks against its window: one range, no longer than the window.
+    "SELECT sequence, start_message, end_message, start_message_id, end_message_id \
+     FROM history_segments WHERE session_id = ?1 AND end_message >= ?2 \
+     ORDER BY end_message ASC LIMIT ?3",
     "SELECT sequence, start_message, end_message, start_message_id, end_message_id \
      FROM history_segments WHERE session_id = ?1 AND sequence < ?2 ORDER BY sequence DESC LIMIT 1",
     "SELECT sequence, start_message, end_message, start_message_id, end_message_id \

@@ -30,21 +30,6 @@ export interface ToolAvailabilityVerdict {
     frozen: boolean;
 }
 
-let eidnaraReduceRegisteredGlobally = true;
-
-/**
- * `resolveEidnaraReduceAvailability*` returns a frozen `callable: false` verdict when `eidnara_reduce` is not registered globally.
- */
-export function setEidnaraReduceRegisteredGlobally(registered: boolean): void {
-    eidnaraReduceRegisteredGlobally = registered;
-}
-
-/**
- * */
-export function resetEidnaraReduceRegisteredGloballyForTest(): void {
-    eidnaraReduceRegisteredGlobally = true;
-}
-
 export type EidnaraReduceAvailabilityVerdict = ToolAvailabilityVerdict;
 
 const EIDNARA_REDUCE_TOOL = "eidnara_reduce";
@@ -109,10 +94,6 @@ function verdictFromToolsMap(tools: unknown, toolName: string): boolean | null {
  * read fails.
  */
 function resolveToolAvailability(sessionId: string, toolName: string): ToolAvailabilityVerdict {
-    // Process-global registration override: an unregistered tool is never callable.
-    if (toolName === EIDNARA_REDUCE_TOOL && !eidnaraReduceRegisteredGlobally) {
-        return { callable: false, frozen: true };
-    }
     const key = cacheKey(toolName, sessionId);
     const cached = availabilityBySession.get(key);
     if (cached !== undefined) return { callable: cached, frozen: true };
@@ -152,9 +133,15 @@ function clearToolAvailability(sessionId: string, toolName: string): void {
     availabilityBySession.delete(cacheKey(toolName, sessionId));
 }
 
+/**
+ * `registered` says whether the plugin instance that asks has registered the tool. OpenCode runs one instance for each
+ * directory in one process, and their configurations can differ. The verdict of an unregistered tool is final.
+ */
 export function resolveEidnaraReduceAvailability(
     sessionId: string,
+    registered: boolean,
 ): EidnaraReduceAvailabilityVerdict {
+    if (!registered) return { callable: false, frozen: true };
     return resolveToolAvailability(sessionId, EIDNARA_REDUCE_TOOL);
 }
 

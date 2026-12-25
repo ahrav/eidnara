@@ -52,11 +52,47 @@ writes:
   with filters gives its place and its filters, and the others are removed. An
   entry that the system refuses to look up stays as it is, and setup names it.
   Setup looks for the package ahead of its first question and stops without it.
+  It stops there too where `settings.json` holds a comment or a comma behind a
+  last value: Pi reads that file as strict JSON and loads nothing from it then.
   When a later step fails, setup puts `settings.json` back as it was, unless
   another program has saved the file since; then it leaves the file and says
-  which entry to take out.
+  which entry to take out. For OpenCode it does the same with each file that it
+  has written, and names those that it leaves.
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
+
+You can run setup again. Where your user file names a summarizer, keeping it is
+the first answer, and the question on the ContextResearcher has as its default
+what the file says, with the model that stands there. So Enter at each question
+leaves both as they are, letter for letter, and a file in which no value changes
+is not written. The old key `enabled` of the ContextResearcher is the exception:
+the plugins refuse a file that has it, so setup takes it out, and a `false` there
+becomes `disable: true`. Where the ContextResearcher is on without a model, Pi
+runs none and OpenCode runs it with its own; setup says so and asks whether to
+change that, and Enter leaves it.
+
+Behind the summarizer model setup asks whether Eidnara may keep the fenced blocks
+of your messages for later search (`memory.pasted_text.enabled`). It says first
+what is kept, how to turn it off, who reads a block, where it lies and for how
+long. Enter means no. A yes writes `true` and a no writes `false` into the user
+configuration. A yes can also keep blocks of messages that you sent already and
+that Eidnara has not finished with. When you set the key to `false` later, a save
+that is under way can still finish. Setup does not ask where the key is in that file
+already, and shows it; where `memory` or `memory.pasted_text` is there and is no
+object, which it names and leaves as it is; where the plugins refuse that file, as
+with a key that they do not know, or where it is above 1 MiB, and it mentions
+neither; where no block would be kept, as with memory or capture turned off; or
+without a terminal, which it says ahead of its first question. It leaves the key as
+it is then.
+
+Setup takes the user configuration once, ahead of its first question, and stops
+there if it could not write the file back as it is, as with a property that stands
+twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. It looks at
+the file again ahead of its first write, and once more right before it writes this
+file, since it registers the plugin in between. If the text of the file has changed,
+or a file of another name is your user configuration now, it stops, keeps your edit,
+and takes back what it had written elsewhere. A save in the moment between that last
+look and the write is lost.
 
 Setup reads local files and makes no network request itself. It asks the harness
 for its models, in a dry run too. Pi is started offline for that, so it installs
@@ -71,16 +107,25 @@ What else OpenCode fetches when it starts is its own.
 project configuration, configuration conflicts, the log file, history_summarizer
 dumps, whether the messages of your sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
-that doctor reads and not by what a running daemon has read, and the
-`readiness.storage` check of the managed daemon for the CLI's data directory.
-That line appears only when the daemon answers its readiness probe. For a
-daemon that runs and gives no report in five seconds a warning stands in its
-place, `readiness.transport` with `host_status_unobserved`; with
-neither line, storage was not checked. A failing check makes
-doctor exit 1, and a harness configured with `host.connection_file` reports the
-check as not run. A configuration that does not load is a failure of its own;
-doctor then sees no `host.connection_file` in it and checks the managed daemon.
-One `doctor` run observes the daemon once for every harness. It writes nothing.
+that doctor reads and not by what a running daemon has read, and one line on
+the managed daemon for the CLI's data directory. For a daemon that answers
+its readiness probe it is the `readiness.storage` check. For one that runs
+and gives no report in five seconds it is a warning, `readiness.transport`
+with `host_status_unobserved`. Where no daemon can start it is a failure
+with the daemon's reason and what helps. A daemon that merely does not run
+is no failure. A damaged daemon package is a failure where the plugin finds
+the same one, as in an install into one directory, and a warning where the
+plugin has another copy, is of another release, or cannot be located, as with
+a relative path in OpenCode's `plugin` list or an `extensions` filter in Pi's
+`packages`. Doctor looks at the plugin's own copy only where the one beside
+this command is at fault, and compares sizes and modes and not the bytes.
+What only a start finds, such as damaged bytes, a full disk or AWS settings
+that the daemon does not take, the notice of that start names. A failing line
+makes doctor exit 1, and a harness configured with `host.connection_file`
+reports the check as not run. A configuration that does not load is a failure
+of its own; doctor then sees no `host.connection_file` in it and checks the
+managed daemon. One `doctor` run observes the daemon once for every harness.
+It writes nothing.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
@@ -100,8 +145,21 @@ One `doctor` run observes the daemon once for every harness. It writes nothing.
   `eidnara.jsonc`, which names no setting.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-current directory with secrets and personal paths redacted, and offers to open a
-GitHub issue through `gh` when it is installed and authenticated.
+system's directory for temporary files and prints its path. Secrets and personal
+paths are redacted in it. A secret in a text is told by its form, and one in a
+form that the report does not know stays, in whole or in part: two words behind
+`Pwd=`, a passphrase in several pieces, or a list of PINs. `[project]`,
+`[project 2]` stand for the projects that the report knows by its own fields: the
+one you run it in and those of the sessions and summarizer dumps it lists, and
+for Pi those whose start its log holds. A directory that only another line of the
+log names can stay, and so can one inside a `file://` address with encoded signs,
+such as `%20` for a blank. Of your other Pi packages it names the kind alone.
+
+It then offers to post the report as a GitHub issue through `gh` when it is
+installed and authenticated. The issue is public, and you may not be able to
+delete it yourself, so read the file before you post it. Enter means no. For
+OpenCode without such a `gh`, a yes opens GitHub's form in the browser and posts
+nothing by itself.
 
 ## Daemon lifecycle
 
@@ -128,6 +186,11 @@ A `start` that meets a daemon which is not confirmed as this install's, as
 behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
 the `HOME` and `XDG_DATA_HOME` that the harness has.
 
+Where one of Eidnara's directories keeps the daemon from starting, the text
+output names the directory, how it is right and a command that shows how it is.
+The JSON object holds the reason alone. `doctor` answers with the reason of a
+damaged package, and `status` with the daemon's state.
+
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
@@ -139,7 +202,9 @@ the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
 starts it. A `start` with other API keys or another AWS profile answers
 `harness_unavailable`, and that session runs with the product off until the
-daemon is stopped.
+daemon is stopped. A `start` from a Pi session behind an upgrade of Pi answers
+`already_running` too, and the daemon goes on with the release that it started
+with, also through `restart`, until it is stopped and a Pi session starts it.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

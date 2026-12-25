@@ -896,15 +896,28 @@ describe("buildSidebarSnapshot — daemon status", () => {
             snapshot.toolCallTokens;
         expect(sum).toBe(42_000);
 
-        expect(snapshot.memoryBlockCount).toBe(0);
-        expect(snapshot.sessionNoteCount).toBe(0);
-        expect(snapshot.readyConditionalNoteCount).toBe(0);
         expect(snapshot.lastTransformError).toBeNull();
-        expect(snapshot.lastMemoryClassifierRunAt).toBeNull();
         expect(snapshot.factTokens).toBe(0);
         expect(snapshot.memoryTokens).toBe(0);
-        expect(snapshot.recompProgress).toBeNull();
-        expect(Object.hasOwn(snapshot as object, "archivedHistorySegmentCount")).toBe(false);
+    });
+
+    test("carries why the summarizer gave nothing, and nothing where it works", () => {
+        const snapshot = (history_summarizer: Record<string, unknown>) =>
+            buildSidebarSnapshot(
+                "ses-sidebar-summarizer",
+                process.cwd(),
+                createLiveSessionState(),
+                undefined,
+                undefined,
+                { ...DAEMON_STATUS, history_summarizer },
+            );
+        const failure = { model: "openai/gpt-6", cause: "refused" };
+        expect(snapshot({ model_failures: [failure] }).summarizerNotice).toEqual({
+            short: "Last summary failed: the call to openai/gpt-6 was refused",
+            text: expect.stringContaining("Check the model's name in eidnara.jsonc"),
+            first: expect.stringContaining("Check the model's name in eidnara.jsonc"),
+        });
+        expect(Object.hasOwn(snapshot({}), "summarizerNotice")).toBe(false);
     });
 
     test("an absent daemon yields a successful zero snapshot with idle progress flags", () => {
@@ -1229,9 +1242,6 @@ describe("buildStatusDetail", () => {
         ]);
 
         const bare = buildStatusDetail("ses-status-neutral", process.cwd());
-        expect(bare.tagCounter).toBe(0);
-        expect(bare.activeTags).toBe(0);
-        expect(bare.pendingOps).toEqual([]);
         expect(bare.isSubagent).toBe(false);
         expect(bare.lastResponseTime).toBe(0);
         // The default "5m" TTL normalizes to milliseconds; no response has been seen, so nothing counts down.

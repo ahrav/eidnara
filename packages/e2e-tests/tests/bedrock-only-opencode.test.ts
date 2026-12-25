@@ -25,6 +25,7 @@ import {
     stopPeers,
     waitFor,
 } from "../src/bedrock-peer/scenario";
+import { UNKNOWN_MODEL } from "../src/bedrock-peer/server";
 import {
     createIsolatedEnv,
     type IsolatedEnv,
@@ -45,6 +46,12 @@ const active = rustPrereqs.ok && sources.ok;
 /** The project's command; OpenCode stores its body as the text of the user's message. */
 const COMMAND_SENTENCE = "Cut release branches from main every Tuesday.";
 const COMMAND_TYPED = "/release v2";
+
+const DAEMON_CONFIG = {
+    history_summarizer: { module_model: MODEL_REF },
+    // Source capture retains the command's stored body, so its admission can be read.
+    source_capture: { enabled: true },
+};
 
 /** What the user tells the agent in every project: in the global file and in one the config names. */
 const STANDING_INSTRUCTIONS = ["Begin with a one-line summary.", "Write dates as 2026-12-31."];
@@ -203,11 +210,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             startTimeoutMs: 180_000,
             harnessRuntime,
             credentialSource: AWS_ENV,
-            daemonConfig: {
-                history_summarizer: { module_model: MODEL_REF },
-                // Source capture retains the command's stored body, so its admission can be read.
-                source_capture: { enabled: true },
-            },
+            daemonConfig: DAEMON_CONFIG,
         });
         opencode = await spawnOpencode({
             mockProviderURL: peers.sentinel.http1Url,
@@ -576,6 +579,49 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         const texts = await sessionTexts();
         expect(texts.some((text) => text.startsWith("wrapup ballast: "))).toBe(true);
         expect(texts.filter((text) => text.startsWith("## Eidnara Wrapup"))).toEqual([]);
+    }, 420_000);
+
+    it("says why no model summarized: one that the provider does not know, and one without a key", async () => {
+        const summarizeWith = (history_summarizer: Record<string, unknown>): void =>
+            writeFileSync(
+                join(env.dataDir, "fixture-config", "eidnara", "eidnara.jsonc"),
+                JSON.stringify({ ...DAEMON_CONFIG, history_summarizer }),
+            );
+        const failures = async (): Promise<unknown> => {
+            const status = await host.primaryStatus(sessionId, env.workdir, "session.status");
+            return (status.history_summarizer as { model_failures?: unknown }).model_failures;
+        };
+        const unknown = `amazon-bedrock/${UNKNOWN_MODEL}`;
+        summarizeWith({ module_model: unknown, module_fallback_models: ["openai/gpt-6"] });
+        const wrapups: string[] = [];
+        for (let attempt = 1; (await failures()) === undefined && attempt <= 3; attempt += 1) {
+            await prompt(`unsummarized ${attempt}: ${"ballast words ".repeat(400)}`);
+            wrapups.push(await answered("eidnara-wrapup", "4"));
+        }
+
+        // OpenCode wrote the provider's error to its output and exited with 1; read as a bare exit status it would be `unknown`.
+        const asked = peers.closure.requests.filter(({ modelId }) => modelId === UNKNOWN_MODEL);
+        expect(await failures(), `${wrapups.join("\n---\n")}\n${diagnostics()}`).toEqual([
+            { model: unknown, cause: "refused" },
+            { model: "openai/gpt-6", cause: "credential_missing" },
+        ]);
+        expect(asked.map(({ status, userAgent }) => [status, userAgent])).toEqual(
+            asked.map(() => [400, expect.stringContaining("opencode/1.19.6")]),
+        );
+        expect(asked).not.toEqual([]);
+        const shown = await answered("eidnara-status", "");
+        for (const fact of [
+            "HistorySummarizer: The last try to summarize this session failed.",
+            `The call to \`${unknown}\` was refused`,
+            "The daemon could not call `openai/gpt-6`, and the session gave it no credential",
+        ])
+            expect(shown).toContain(fact);
+
+        summarizeWith(DAEMON_CONFIG.history_summarizer);
+        await prompt("a message behind the change of the model");
+        expect(await failures()).toBeUndefined();
+        const others = peers.closure.requests.filter(({ modelId }) => modelId !== UNKNOWN_MODEL);
+        peers.closure.requests.splice(0, peers.closure.requests.length, ...others);
     }, 420_000);
 
     it("answers commands while a turn is undone, and the turn can still be restored", async () => {

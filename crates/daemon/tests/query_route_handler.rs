@@ -557,9 +557,10 @@ async fn a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_und
     daemon.shutdown().await;
 }
 
-/// Inference that runs and declares its artifact unusable is a fault, not a busy lane: the request ends `embedding_failed`, and the lane it disabled reports `disabled` to the next request.
+/// Inference that runs and declares its artifact unusable is a fault, not a busy lane: the request ends `embedding_failed`, and the lane it disabled reports `disabled` to the next request. The first slice behind the fault finds no ready lane to take the projection's identity from and closes the route, which then answers `lane_not_ready`. Slices start every five seconds, so the test holds them back until the answer between the two is read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after() {
+    use daemon::search_lifecycle_owner::SliceEvent;
     let daemon = converged_daemon().await;
     let project = daemon.project().to_owned();
     daemon
@@ -572,6 +573,23 @@ async fn an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_
             .await,
     );
     assert_eq!(answer["lanes"]["dense"]["status"], "complete", "{answer}");
+
+    let (arrived, at_its_start) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(held);
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    owner.tap_slice_events_for_test(move |event| {
+        if matches!(event, SliceEvent::Waiting { .. }) {
+            let _ = arrived.send(());
+            // Nothing is sent. The wait ends when `release` is dropped, by a failed assertion as well.
+            let _ = held.lock().unwrap().recv();
+        }
+    });
+    // One loop runs the slices in turn, so none is under way once the next one waits at its start.
+    tokio::task::spawn_blocking(move || at_its_start.recv_timeout(Duration::from_secs(30)))
+        .await
+        .unwrap()
+        .expect("a slice starts");
 
     daemon
         .engine()
@@ -593,6 +611,26 @@ async fn an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_
     assert_eq!(answer["degraded"], true);
     assert_eq!(answer["lanes"]["dense"]["status"], "unavailable");
     assert_eq!(answer["lanes"]["dense"]["reason"], "disabled");
+
+    drop(release);
+    let started = Instant::now();
+    let closed = loop {
+        let answer = body(
+            daemon
+                .outcome(request(&project, "id:rule explicit contract"))
+                .await,
+        );
+        if answer["kind"] == "terminal" {
+            break answer;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "no slice closed the route: {answer}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(terminal(&closed), "lane_unavailable");
+    assert_eq!(closed["reason"], "lane_not_ready", "{closed}");
     daemon.shutdown().await;
 }
 

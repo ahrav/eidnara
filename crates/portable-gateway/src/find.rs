@@ -1,6 +1,7 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows whose stored or answered text holds a term of the query and stops once the
-//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
+//! memory rows whose stored or answered text holds a term it takes from the query ([`scan_query`]) and stops once the
+//! rows it holds are settled, the expiry rule, the reference ranking over those terms, the cut at the limit, a chain
+//! lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves, the
@@ -12,8 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, TermMatcher,
-    expired, rank_counted,
+    MAX_LINEAGE_BYTES, MAX_QUERY_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -23,8 +24,8 @@ use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
-/// memory whose stored or answered text holds a term of its query, and stops at the next one, with `scan_bound`
-/// unless the rows it holds are settled against that row.
+/// memory whose stored or answered text holds a term it takes from its query, and stops at the next one, with
+/// `scan_bound` unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -35,6 +36,31 @@ const PAGE_ROWS: usize = 8_192;
 const FIRST_PAGE_ROWS: usize = 512;
 
 const DECISION: &str = "decision";
+
+/// The words a Find leaves out of a query's terms by the rule of [`scan_query`]: those of Apache Lucene's
+/// `EnglishAnalyzer.ENGLISH_STOP_WORDS_SET` without `a`, which is too short to be a term. A term is found inside
+/// longer words too (`in` in `main`, `or` in `store`), so most memories hold one of these, and a scan for a question
+/// would be served most of the store for them.
+const STOP_WORDS: [&str; 32] = [
+    "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it", "no",
+    "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they",
+    "this", "to", "was", "will", "with",
+];
+
+/// The one string whose terms a Find's scan counts and asks its pages for: the terms of `query` that are no word of
+/// [`STOP_WORDS`], joined by spaces. It is `query` itself where no such term stands, so the list leaves no query
+/// without a term, and where the joined terms pass [`MAX_QUERY_BYTES`], which lowering can make of a shorter query and
+/// the daemon's read refuses.
+fn scan_query(query: &str) -> String {
+    let mut terms = query_terms(query);
+    terms.retain(|term| !STOP_WORDS.contains(&term.as_str()));
+    let kept = terms.join(" ");
+    if kept.is_empty() || kept.len() > MAX_QUERY_BYTES {
+        query.to_owned()
+    } else {
+        kept
+    }
+}
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
 /// decides what has expired.
@@ -315,7 +341,7 @@ fn partial(gap: Gap) -> Coverage {
 
 /// A memory the scan keeps: what ranks it, and what its result carries.
 struct Memory {
-    /// How many of the query's terms its summary, a line feed and the rationale that Read answers
+    /// How many of the scan's terms its summary, a line feed and the rationale that Read answers
     /// ([`Payload::answered`]) contain.
     matched: usize,
     recency: u64,
@@ -431,8 +457,8 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan asks each page for the memory rows whose stored or answered text holds a term of the query, and
-/// reads on
+/// coverage. The query's terms are those of [`scan_query`].
+/// The scan asks each page for the memory rows whose stored or answered text holds a term of the query, and reads on
 /// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
@@ -469,7 +495,8 @@ pub(crate) async fn search<D: Daemon>(
     if budget.left().is_zero() {
         return (Vec::new(), Coverage::Unavailable);
     }
-    let terms = TermMatcher::new(&request.query);
+    let query = scan_query(&request.query);
+    let terms = TermMatcher::new(&query);
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
@@ -488,7 +515,7 @@ pub(crate) async fn search<D: Daemon>(
     let gap = loop {
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
-            matching: &request.query,
+            matching: &query,
             max_rows,
         });
         max_rows = PAGE_ROWS.min(2 * max_rows);
@@ -802,5 +829,32 @@ async fn served<D: Daemon>(
         if !heads.truncated || !progressed {
             return Ok(true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
+    /// [`scan_query`] holds the kept terms to, so neither changes alone.
+    #[test]
+    fn the_contract_document_lists_the_stop_words() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (_, behind) = joined
+            .split_once("omits every whole term equal to ")
+            .expect("the sentence stands");
+        let bound = format!("{},{:03}", MAX_QUERY_BYTES / 1_000, MAX_QUERY_BYTES % 1_000);
+        let (list, _) = behind
+            .split_once(&format!(
+                " when at least one unlisted term is present and the distinct unlisted terms joined by single \
+                 spaces take at most {bound} bytes."
+            ))
+            .expect("the sentence ends its list and names the bound");
+        let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
+        assert_eq!(listed, BTreeSet::from(STOP_WORDS));
     }
 }

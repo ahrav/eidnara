@@ -7,14 +7,35 @@ describe("test selection arguments", () => {
             parseArgs(["--mode", "rust", "--timeout", "600000", "--max-concurrency", "1"]),
         ).toEqual({
             mode: "rust",
+            part: null,
             timeoutMs: 600_000,
             maxConcurrency: 1,
         });
         expect(parseArgs(["--mode", "rust"])).toEqual({
             mode: "rust",
+            part: null,
             timeoutMs: 120_000,
             maxConcurrency: null,
         });
+    });
+
+    it("accepts the two parts and no other name", () => {
+        expect(parseArgs(["--mode", "rust", "--part", "payload"]).part).toBe("payload");
+        expect(parseArgs(["--mode", "rust", "--part", "fixture"]).part).toBe("fixture");
+        for (const part of [["Payload"], [""], []]) {
+            expect(() => parseArgs(["--mode", "rust", "--part", ...part])).toThrow(UsageError);
+        }
+    });
+
+    it("gives each file to exactly one part", () => {
+        const payload = selectedTestFiles("rust", "payload");
+        const fixture = selectedTestFiles("rust", "fixture");
+        expect([...payload, ...fixture].sort()).toEqual(selectedTestFiles("rust"));
+        expect(payload).toEqual([
+            "tests/fixture-production-search.test.ts",
+            "tests/payload-fused-search.test.ts",
+            "tests/payload-gateway-memory.test.ts",
+        ]);
     });
 
     it("rejects every mode other than rust as a usage error", () => {
@@ -33,7 +54,7 @@ describe("test selection arguments", () => {
 
     it("selects exactly the manifest's files", () => {
         const files = selectedTestFiles("rust");
-        expect(files.length).toBe(45);
+        expect(files.length).toBe(46);
         expect(files).toContain("tests/pi-smoke.test.ts");
         expect(files).toContain("tests/pi-rust-delivery.test.ts");
         expect(files).toContain("tests/rust-native-delivery.test.ts");

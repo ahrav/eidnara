@@ -56,8 +56,8 @@ before any `supervisor` call. The only allocation before the parse is a
 resident scratch reservation (`:314`), an RAII local that drops on return.
 
 Existing checks, verified, all in `tests/model_execution_protocol.rs`, a default-harness
-binary CI runs via `cargo nextest run --profile ci --workspace --all-targets`
-(`.github/workflows/ci.yml:733-735`), Linux-gated at
+binary that one of CI's workspace nextest jobs runs via `cargo nextest run
+--profile ci --workspace` (`.github/workflows/ci.yml`), Linux-gated at
 `tests/model_execution_protocol.rs:4`:
 
 - `each_valid_operation_decodes_its_exact_schema` (`:71-166`): the five

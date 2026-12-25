@@ -7,13 +7,14 @@
 
 use super::json::{media_kind, opaque_arc, set_string, set_value, string_field, synth_tool_id};
 use std::borrow::{Borrow, Cow};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
 use crate::injection::SYNTHETIC_TIMESTAMP;
+use crate::transform::RESERVED_ID_PREFIX;
 use crate::wire::{
     BlockKind, HarnessMeta, IngressMessage, MediaBlock, MessageOrigin, OpaqueBlock, OutputKind,
     ProviderExtras, ResultBlock, ResultBlockKind, ToolOutput, WireBlock, WireMessage,
@@ -109,6 +110,104 @@ fn is_compaction_summary(message: &Value) -> bool {
         })
 }
 
+/// Whether `message` can stay out of the daemon's own messages whatever Eidnara folds: a compaction
+/// summary, which leaves the window from its third message on, or a message whose parts are all
+/// synthetic.
+fn is_left_out(message: &Value) -> bool {
+    is_compaction_summary(message)
+        || message
+            .get("parts")
+            .and_then(Value::as_array)
+            .is_some_and(|parts| is_synthetic_message(parts))
+}
+
+/// The id of a line that OpenCode wrote for the model in the user's place, such as the one that says
+/// the user ran a command: a user message whose parts are all synthetic text. A message with no
+/// `info.id` is none, since Eidnara's own synthetic messages reach OpenCode without one.
+fn host_line_id(message: &Value) -> Option<&str> {
+    let info = message_info(message);
+    let id = own_id(info).filter(|id| !id.starts_with(RESERVED_ID_PREFIX))?;
+    let parts = message.get("parts").and_then(Value::as_array)?;
+    let is_text = |part: &Value| part.get("type").and_then(Value::as_str) == Some("text");
+    let is_user = info.get("role").and_then(Value::as_str) == Some("user");
+    (is_user && is_synthetic_message(parts) && parts.iter().all(is_text)).then_some(id)
+}
+
+fn own_id(value: &Value) -> Option<&str> {
+    value.get("id").and_then(Value::as_str)
+}
+
+/// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message.
+fn message_key(message: &Value) -> Cow<'_, str> {
+    own_id(message_info(message))
+        .or_else(|| own_id(message))
+        .map_or_else(
+            || Cow::Owned(format!("opencode-hash-{}", stable_hash_prefix(message, 24))),
+            Cow::Borrowed,
+        )
+}
+
+/// Puts the lines ([`host_line_id`]) of the native window `window` back into `output`, the answer
+/// encoded from it, each as the window holds it.
+///
+/// A line speaks of the one message behind it, so it stands before that message and only while the
+/// answer holds it. Messages that are always left out ([`is_left_out`]) are passed over in finding
+/// it. The lines at the window's end go behind the last of its messages that the answer holds, and
+/// behind the daemon's todo row if that follows it, where they stand once a message follows them. A
+/// line that the answer holds already stays where it is.
+pub(crate) fn restore_host_lines(window: &[Arc<Value>], output: &mut Vec<Arc<Value>>) {
+    if !window.iter().any(|message| host_line_id(message).is_some()) {
+        return;
+    }
+    let mut lines: Vec<(usize, Arc<Value>)> = Vec::new();
+    {
+        let served: HashMap<Cow<'_, str>, usize> = output
+            .iter()
+            .enumerate()
+            .map(|(index, message)| (message_key(message), index))
+            .collect();
+        let place = |message: &Value| served.get(&*message_key(message)).copied();
+        let mut before = window
+            .iter()
+            .rev()
+            .find_map(|message| place(message))
+            .map(|last| {
+                let todo = output.get(last + 1).is_some_and(|row| is_todo_row(row));
+                last + 1 + usize::from(todo)
+            });
+        let mut restored = HashSet::new();
+        for message in window.iter().rev() {
+            let held = place(message);
+            if held.is_some() || !is_left_out(message) {
+                before = held;
+            } else if let Some(id) = host_line_id(message)
+                && let Some(index) = before
+                && restored.insert(id)
+            {
+                lines.push((index, Arc::clone(message)));
+            }
+        }
+    }
+    // The places descend, so an insert moves no place still to come, and of two lines at one place
+    // the earlier goes in last and stands first.
+    for (index, line) in lines {
+        output.insert(index, line);
+    }
+}
+
+/// Whether `message` is the daemon's todo pair, as [`render_synthetic_todo_pair`] encodes it.
+fn is_todo_row(message: &Value) -> bool {
+    message
+        .get("parts")
+        .and_then(Value::as_array)
+        .is_some_and(|parts| {
+            parts
+                .iter()
+                .any(|part| part.get("syntheticTodoMarker") == Some(&Value::Bool(true)))
+        })
+}
+
 /// The envelope a message's fields are read from: its `info` object, else the message itself.
 fn message_info(message: &Value) -> &Value {
     match message.get("info") {
@@ -157,9 +256,7 @@ fn decode_rows<'a, E>(
 
     for (ordinal, raw_message) in rows {
         let info = message_info(raw_message);
-        let stable_key = string_field(info, "id")
-            .or_else(|| string_field(raw_message, "id"))
-            .unwrap_or_else(|| format!("opencode-hash-{}", stable_hash_prefix(raw_message, 24)));
+        let stable_key = message_key(raw_message).into_owned();
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
@@ -1743,6 +1840,132 @@ pub(crate) mod tests {
         // Only `summary: true` with `finish: "stop"` marks a compaction summary.
         for mid in ["msg_s7", "msg_s8", "msg_s9", "msg_s10"] {
             assert_eq!(meta(mid).finish.as_deref(), Some("stop"), "{mid}");
+        }
+    }
+
+    fn text(id: &str, role: &str) -> Arc<Value> {
+        let part = json!({"type": "text", "text": id});
+        Arc::new(json!({"info": {"id": id, "role": role}, "parts": [part]}))
+    }
+
+    fn line(id: &str) -> Arc<Value> {
+        let mut line = Arc::unwrap_or_clone(text(id, "user"));
+        line["parts"][0]["synthetic"] = json!(true);
+        Arc::new(line)
+    }
+
+    /// The texts of `output` once the lines of `window` are back in it.
+    fn restored(window: &[Arc<Value>], output: &[&Arc<Value>]) -> Vec<String> {
+        let mut output: Vec<_> = output.iter().map(|&message| Arc::clone(message)).collect();
+        restore_host_lines(window, &mut output);
+        output
+            .iter()
+            .map(|message| message["parts"][0]["text"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// A line stands directly before the message that follows it, and leaves with that message.
+    /// Eidnara's own first messages, which have no id, stay in front.
+    #[test]
+    fn a_line_goes_back_before_the_message_that_follows_it() {
+        let own = Arc::new(json!({"info": {"role": "user"},
+            "parts": [{"type": "text", "text": "m0", "synthetic": true}]}));
+        let (u1, a1, u2) = (
+            text("u1", "user"),
+            text("a1", "assistant"),
+            text("u2", "user"),
+        );
+        let (l1, l2, end) = (line("l1"), line("l2"), line("end"));
+        let window = [&u1, &l1, &l2, &a1, &u2, &end].map(Arc::clone);
+        assert_eq!(
+            restored(&window, &[&own, &u1, &a1, &u2]),
+            ["m0", "u1", "l1", "l2", "a1", "u2", "end"]
+        );
+        assert_eq!(
+            restored(&window, &[&own, &u2]),
+            ["m0", "u2", "end"],
+            "a fold or a drop takes the line with the message it speaks of"
+        );
+        assert_eq!(restored(&window, &[&own]), ["m0"]);
+        let whole = [&own, &u1, &l1, &l2, &a1, &u2, &end];
+        assert_eq!(
+            restored(&window, &whole),
+            ["m0", "u1", "l1", "l2", "a1", "u2", "end"],
+            "a line that the answer holds comes once"
+        );
+        assert_eq!(restored(&window[..1], &[&own, &u1]), ["m0", "u1"]);
+        let repeated = [&l1, &l1, &a1].map(Arc::clone);
+        assert_eq!(restored(&repeated, &[&own, &a1]), ["m0", "l1", "a1"]);
+    }
+
+    /// A line at the window's end stands behind the daemon's todo row, where it stands on the next pass,
+    /// so the answer only grows at its end.
+    #[test]
+    fn a_line_at_the_end_keeps_its_place_once_a_message_follows_it() {
+        let part = json!({"type": "tool", "text": "todo", "syntheticTodoMarker": true});
+        let todo = Arc::new(json!({"info": {"role": "assistant"}, "parts": [part]}));
+        let (u1, a1, u2) = (
+            text("u1", "user"),
+            text("a1", "assistant"),
+            text("u2", "user"),
+        );
+        let window = [&u1, &a1, &line("l1"), &line("l2"), &u2].map(Arc::clone);
+        assert_eq!(
+            restored(&window[..4], &[&u1, &a1, &todo]),
+            ["u1", "a1", "todo", "l1", "l2"]
+        );
+        assert_eq!(
+            restored(&window, &[&u1, &a1, &todo, &u2]),
+            ["u1", "a1", "todo", "l1", "l2", "u2"]
+        );
+    }
+
+    /// A message without an `info.id` is found by the id that the decoder gives it.
+    #[test]
+    fn a_line_finds_a_message_by_the_id_the_decoder_gives_it() {
+        let parts = json!([{"type": "text", "text": "next"}]);
+        for next in [
+            json!({"id": "top", "info": {"role": "user"}, "parts": parts}),
+            json!({"info": {"role": "user"}, "parts": parts}),
+        ] {
+            let window = [line("l1"), Arc::new(next)];
+            let messages = derive_opencode_window(&window).unwrap();
+            let served: Vec<&WireMessage> =
+                messages[1..].iter().map(|message| &message.ck).collect();
+            let sidecar = decode_opencode_sidecar(&window);
+            let encoded = encode_opencode_shared(&served, &sidecar, Some("ses"), &[]);
+            let encoded: Vec<&Arc<Value>> = encoded.iter().collect();
+            assert_eq!(restored(&window, &encoded), ["l1", "next"]);
+        }
+    }
+
+    #[test]
+    fn a_message_that_is_no_line_of_the_host_stays_out() {
+        let changed = |change: &dyn Fn(&mut Value)| {
+            let mut row = Arc::unwrap_or_clone(line("l"));
+            change(&mut row);
+            Arc::new(row)
+        };
+        let tool = json!({"type": "tool", "callID": "c", "tool": "bash", "synthetic": true});
+        for (case, row) in [
+            (
+                "a tool call beside the text",
+                changed(&|row| row["parts"].as_array_mut().unwrap().push(tool.clone())),
+            ),
+            (
+                "a message of Eidnara's own",
+                changed(&|row| {
+                    row["info"].as_object_mut().unwrap().remove("id");
+                }),
+            ),
+            ("a reserved id", line("eidnara_m0")),
+            (
+                "an assistant's synthetic text",
+                changed(&|row| row["info"]["role"] = json!("assistant")),
+            ),
+        ] {
+            let next = text("u", "user");
+            assert_eq!(restored(&[row, next.clone()], &[&next]), ["u"], "{case}");
         }
     }
 

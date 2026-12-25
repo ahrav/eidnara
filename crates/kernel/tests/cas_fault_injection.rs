@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+use kernel::commit_refusal::StorageRefusal;
 use kernel::{
     ArtifactDeletionFault, ArtifactDeletionHook, ArtifactDeletionIdentity, ArtifactDeletionKind,
     ArtifactDeletionRequest, ArtifactErrorKind, ArtifactGcFault, ArtifactIngestFault,
@@ -28,6 +29,11 @@ use sha2::{Digest, Sha256};
 mod canonical_state;
 
 use canonical_state::{scan_objects, scan_unexpected_objects};
+
+#[path = "support/file_size_limit_child.rs"]
+mod file_size_limit_child;
+
+use file_size_limit_child::in_a_child_that_ignores_sigxfsz;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 const CHILD_MODE: &str = "EIDNARA_CAS_FAULT_CHILD_MODE";
@@ -1277,39 +1283,19 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
     assert_eq!(store.artifact_latch_cause(), None);
 }
 
-/// Whether this process is the child of the test `name`. Elsewhere it runs that test alone in a child that ignores
-/// `SIGXFSZ`, as `eidnara-host` does, and holds the child to a pass: a file-size limit and the signal's disposition are
-/// a process's own, so a test that lowers the limit lowers it in its child alone.
-fn in_a_child_that_ignores_sigxfsz(name: &str) -> bool {
-    if std::env::var_os(CHILD_MODE).is_some() {
-        return true;
-    }
-    let output = Command::new("sh")
-        .args(["-c", "trap '' XFSZ; exec \"$@\"", "sh"])
-        .arg(std::env::current_exe().unwrap())
-        .args(["--exact", name, "--nocapture"])
-        .env(CHILD_MODE, "file-size-limit")
-        .output()
-        .unwrap();
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success() && said.contains("1 passed"),
-        "{output:?}"
-    );
-    false
+/// Sets this process's soft file-size limit to `bytes`, and to its hard limit for `None`.
+fn limit_file_size(bytes: Option<u64>) {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let maximum = getrlimit(Resource::Fsize).maximum;
+    let current = bytes.or(maximum);
+    setrlimit(Resource::Fsize, Rlimit { current, maximum }).unwrap();
 }
 
 /// What `call` answers under a file-size limit of `bytes`, which is lifted behind the call.
 fn under_a_file_size_limit<T>(bytes: u64, call: impl FnOnce() -> T) -> T {
-    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
-    let unlimited = getrlimit(Resource::Fsize);
-    let limited = Rlimit {
-        current: Some(bytes),
-        maximum: unlimited.maximum,
-    };
-    setrlimit(Resource::Fsize, limited).unwrap();
+    limit_file_size(Some(bytes));
     let answered = call();
-    setrlimit(Resource::Fsize, unlimited).unwrap();
+    limit_file_size(None);
     answered
 }
 
@@ -1422,6 +1408,102 @@ fn a_purge_whose_intent_append_the_file_size_limit_refuses_is_exhaustion_and_is_
     let served = SemanticState::read(root.path());
     assert!(!object_path(root.path(), &handle.digest).exists());
     assert_eq!(served.tombstones, [handle.digest]);
+}
+
+fn log_length(root: &Path) -> u64 {
+    fs::metadata(root.join("kernel.sqlite-wal")).unwrap().len()
+}
+
+/// An ingest whose reservation's commit the file-size limit refuses, with the payload's own file inside the limit,
+/// reads `StorageExhausted`: it latches nothing and leaves the store as it was and no temporary file, and the same
+/// ingest is stored once the limit is lifted. An ingest that answers `ReferenceCommit` for every engine error fails
+/// here: no caller sends that one again.
+#[test]
+fn an_ingest_whose_reservation_a_file_size_limit_refuses_is_retriable_and_is_stored_behind_the_limit()
+ {
+    const NAME: &str = "an_ingest_whose_reservation_a_file_size_limit_refuses_is_retriable_and_is_stored_behind_the_limit";
+    if !in_a_child_that_ignores_sigxfsz(NAME) {
+        return;
+    }
+    let (root, store) = seeded_store();
+    let before = SemanticState::read(root.path());
+    let ingest = || store.ingest_artifact(ingest_request("small", b"inside the limit"));
+    let limit = log_length(root.path()) + 1;
+    assert!(limit > 16, "the payload's own file fits");
+    let refused = under_a_file_size_limit(limit, ingest).unwrap_err();
+    let grown = log_length(root.path());
+    assert_eq!(
+        grown, limit,
+        "the refused write is the log's, up to the limit"
+    );
+    assert_eq!(
+        store.refused_commits(),
+        None,
+        "the reservation is no intent commit"
+    );
+    assert_eq!(refused.kind(), ArtifactErrorKind::StorageExhausted);
+    assert!(refused.is_retriable());
+    assert_the_refusal_latched_and_left_nothing(&store, root.path(), &before);
+
+    let handle = ingest().unwrap();
+    assert_eq!(store.read_artifact(&handle).unwrap(), b"inside the limit");
+    let served = SemanticState::read(root.path());
+    assert_eq!((served.canonical_refs.len(), served.objects.len()), (1, 1));
+}
+
+/// The limit falls to the log's length behind the reservation's commit. It refuses the reference of a new ingest and
+/// then the cleanup that would remove the reservation; a stored ingest sent again replays its receipt, which writes
+/// nothing, and the limit refuses the release alone. Each leaves its reservation `Live`. A purge of the artifact, stored
+/// ahead of both, completes on the open store with no artifact write between, and no reservation stands behind it.
+/// A purge under the limit, whose own removal of the reservation is refused, comes first and writes no intent, which
+/// the limit has room for: a store that forgets the reservation there keeps it, and the purge behind the limit is
+/// refused. The refused reference's cause is the engine's word, `io_error`.
+#[test]
+fn a_reservation_whose_removal_a_file_size_limit_refuses_is_in_no_purges_way_behind_the_limit() {
+    const NAME: &str = "a_reservation_whose_removal_a_file_size_limit_refuses_is_in_no_purges_way_behind_the_limit";
+    if !in_a_child_that_ignores_sigxfsz(NAME) {
+        return;
+    }
+    for (key, answer, cause) in [
+        (
+            "new",
+            Err(ArtifactErrorKind::StorageExhausted),
+            Some(StorageRefusal::IoError),
+        ),
+        ("stored", Ok(()), None),
+    ] {
+        let (root, store) = seeded_store();
+        let handle = store
+            .ingest_artifact(ingest_request("stored", CLEANED))
+            .unwrap();
+        let answered = store.ingest_artifact_with_protocol_hook_for_test(
+            ingest_request(key, CLEANED),
+            None,
+            |at| {
+                if at == ArtifactIngestHook::AfterReservation {
+                    limit_file_size(Some(log_length(root.path())));
+                }
+            },
+        );
+        let live = [(handle.digest.clone(), "Live".to_string())];
+        assert_eq!(SemanticState::read(root.path()).reservations, live, "{key}");
+        let refused = store.refused_commits().map(|run| run.cause);
+        assert_eq!(refused, cause, "{key}");
+        assert!(!store.artifact_ingestion_fail_closed(), "{key}");
+
+        let purge = || store.delete_artifact(purge_request("purge", &handle.digest));
+        assert!(purge().is_err(), "{key}: a purge under the limit");
+        let intents = fs::read(root.path().join("purge-intent.jsonl")).unwrap();
+        assert_eq!(intents, b"", "{key}");
+        assert_eq!(SemanticState::read(root.path()).reservations, live, "{key}");
+        limit_file_size(None);
+        let purged = purge();
+        assert_eq!(SemanticState::read(root.path()).reservations, [], "{key}");
+        purged.unwrap();
+        assert!(!object_path(root.path(), &handle.digest).exists(), "{key}");
+        let answered = answered.map(drop).map_err(|error| error.kind());
+        assert_eq!(answered, answer, "{key}");
+    }
 }
 
 fn seeded_store() -> (tempfile::TempDir, KernelStore) {
@@ -1618,8 +1700,8 @@ fn behind_a_refused_cleanup(
 /// The cleanup of a failed reference on a full device: the object's entry kept, or removed with its shard's sync
 /// refused, and the removal of the reservation committed, or rolled back. None latches, and none does harm: a second
 /// ingest of the digest is stored and reads back equal, a collector pass behind the grace reclaims the file, and a
-/// store opened again recovers and ingests. A reservation whose removal rolled back leaves with the collector's
-/// reclaim of its file, and where no file stands, with the next open.
+/// store opened again recovers and ingests. A reservation whose removal rolled back leaves with the store's next
+/// artifact write, a collector pass that finds no file among them, or with the next open.
 #[test]
 fn a_cleanup_refused_for_lack_of_space_latches_nothing_and_leaves_nothing_in_the_way() {
     for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
@@ -1654,8 +1736,7 @@ fn a_cleanup_refused_for_lack_of_space_latches_nothing_and_leaves_nothing_in_the
                 );
                 let state = SemanticState::read(root.path());
                 assert_eq!(state.objects, [], "{case}");
-                let without_a_file = usize::from(rolled_back && !kept);
-                assert_eq!(state.reservations.len(), without_a_file, "{case}");
+                assert_eq!(state.reservations, [], "{case}");
                 assert!(!store.artifact_ingestion_fail_closed(), "{case}");
 
                 let (root, store) = behind_a_refused_cleanup(step, errno, rolled_back);
@@ -1668,25 +1749,68 @@ fn a_cleanup_refused_for_lack_of_space_latches_nothing_and_leaves_nothing_in_the
     }
 }
 
-/// After cleanup rolls back, the remaining `Live` reservation blocks purges of the same digest until its one-hour lease
-/// expires or the store reopens.
+/// The `Live` reservation that a rolled back cleanup leaves is gone behind the next ingest of its artifact, so a purge
+/// on the open store completes. A store that keeps it refuses the purge until its one-hour lease expires or the store
+/// reopens.
 #[test]
-fn a_reservation_left_by_a_rolled_back_cleanup_refuses_a_purge_until_the_store_reopens() {
+fn a_reservation_left_by_a_rolled_back_cleanup_leaves_with_the_next_ingest_and_a_purge_completes() {
     let (root, store) = behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, true);
     let handle = store
         .ingest_artifact(ingest_request("again", CLEANED))
         .unwrap();
-    let object = object_path(root.path(), &handle.digest);
-    let purge = || purge_request("purge", &handle.digest);
-    let refused = store.delete_artifact(purge()).unwrap_err();
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+    store
+        .delete_artifact(purge_request("purge", &handle.digest))
+        .unwrap();
+    assert!(!object_path(root.path(), &handle.digest).exists());
+}
+
+/// A process killed behind its reservation leaves a `Live` row with an hour's lease, which the next open keeps where
+/// the artifact has invalidated references alone. The open store does not owe that row: a purge of the artifact, stored
+/// again by then, is refused beside it and changes nothing. The open that finds the artifact referenced removes the
+/// row, and the same purge completes.
+#[test]
+fn another_processs_live_reservation_refuses_a_purge_until_the_next_open_removes_it() {
+    let payload = b"crash reservation";
+    let digest = reservation_digest();
+    let (root, store) = seeded_store();
+    store
+        .ingest_artifact(ingest_request("first", payload))
+        .unwrap();
+    store
+        .delete_artifact(ArtifactDeletionRequest {
+            kind: ArtifactDeletionKind::Delete,
+            operator_id: None,
+            target_locator: None,
+            reason: None,
+            ..purge_request("delete", &digest)
+        })
+        .unwrap();
+    drop(store);
+    run_crash_child(root.path(), "post-reservation");
+
+    let store = KernelStore::open(root.path()).unwrap();
+    store
+        .ingest_artifact(ingest_request("again", payload))
+        .unwrap();
+    let object = object_path(root.path(), &digest);
+    let purge = ArtifactDeletionRequest {
+        deleted_at: last_commit_ms(root.path()),
+        ..purge_request("purge", &digest)
+    };
+    let before = SemanticState::read(root.path());
+    assert_eq!(before.reservations, [(digest.clone(), "Live".into())]);
+    let refused = store.delete_artifact(purge.clone()).unwrap_err();
     assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
-    assert_eq!(SemanticState::read(root.path()).reservations.len(), 1);
     assert!(object.exists());
+    assert_eq!(SemanticState::read(root.path()), before);
     drop(store);
 
     let store = KernelStore::open(root.path()).unwrap();
-    store.delete_artifact(purge()).unwrap();
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+    store.delete_artifact(purge).unwrap();
     assert!(!object.exists());
+    assert_eq!(SemanticState::read(root.path()).tombstones, [digest]);
 }
 
 /// Cleanup clears both reservations. An `Unlink` failure leaves the shared object in place; an `UnlinkSync` failure
@@ -1716,6 +1840,223 @@ fn a_batchs_cleanup_latches_only_for_a_failure_other_than_exhausted_storage() {
             let next = ingest_batch(&store, "next", &[CLEANED]);
             assert_eq!(next.is_err(), latches, "{case}");
         }
+    }
+}
+
+/// A refused batch of two payloads leaves a `Live` reservation for each cleanup that rolls back, and the next batch
+/// removes them. A store that remembers one of two, that forgets both where one cleanup commits, or that pays its debts
+/// ahead of a single ingest alone, keeps a row here.
+#[test]
+fn the_reservations_a_refused_batch_leaves_are_gone_behind_the_next_batch() {
+    for rolled_back in [1, 2] {
+        let (root, store) = seeded_store();
+        refuse(&store, ArtifactStorageStep::PublishSync, Some(Errno::NOSPC));
+        let mut cleanups = 0;
+        store.on_storage_step_for_test(ArtifactStorageStep::CleanupCommit, move || {
+            cleanups += 1;
+            (cleanups <= rolled_back).then_some(Errno::NOSPC.raw_os_error())
+        });
+        assert!(ingest_batch(&store, "refused", &[b"first", b"second"]).is_err());
+        refuse(&store, ArtifactStorageStep::PublishSync, None);
+        let left = SemanticState::read(root.path()).reservations;
+        assert_eq!(left.len(), rolled_back);
+        ingest_batch(&store, "next", &[b"third"]).unwrap();
+        assert_eq!(SemanticState::read(root.path()).reservations, []);
+    }
+}
+
+/// A release that commits behind a refused cleanup of the same batch settles its own reservation alone: the other stays
+/// owed and is gone behind the next batch. A batch is cleaned last to first, so the new payload's cleanup is refused
+/// ahead of the stored one's release. A release that forgets every debt keeps the row here.
+#[test]
+fn a_release_that_commits_leaves_a_refused_cleanups_reservation_owed() {
+    let (root, store) = seeded_store();
+    store
+        .ingest_artifact(ingest_request("stored", CLEANED))
+        .unwrap();
+    let steps = [
+        ArtifactStorageStep::PublishSync,
+        ArtifactStorageStep::CleanupCommit,
+    ];
+    for step in steps {
+        refuse(&store, step, Some(Errno::NOSPC));
+    }
+    assert!(ingest_batch(&store, "refused", &[CLEANED, b"new"]).is_err());
+    for step in steps {
+        refuse(&store, step, None);
+    }
+    let new = format!("{:x}", Sha256::digest(b"new"));
+    let left = SemanticState::read(root.path()).reservations;
+    assert_eq!(left, [(new, "Live".to_string())]);
+    ingest_batch(&store, "next", &[b"third"]).unwrap();
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+}
+
+/// A panic of a batch's own operation leaves its reservations `Live` with no cleanup behind them, and the store still
+/// removes them ahead of its next artifact write, here a purge.
+#[test]
+fn the_reservations_of_a_batch_whose_operation_panics_are_in_no_purges_way() {
+    let (root, store) = seeded_store();
+    let handle = store
+        .ingest_artifact(ingest_request("stored", CLEANED))
+        .unwrap();
+    let requests = vec![
+        ingest_request("one", CLEANED),
+        ingest_request("two", CLEANED),
+    ];
+    let batch = std::panic::AssertUnwindSafe(|| {
+        store.ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| {
+            panic!("the operation panics")
+        })
+    });
+    assert!(std::panic::catch_unwind(batch).is_err());
+    assert_eq!(SemanticState::read(root.path()).reservations.len(), 2);
+    store
+        .delete_artifact(purge_request("purge", &handle.digest))
+        .unwrap();
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+}
+
+/// A reservation that an ingest leaves between the collector's snapshot and its first candidate is gone behind the
+/// pass that reclaims another object. A collector that pays its debts at its start alone keeps it.
+#[test]
+fn a_reservation_left_inside_a_collectors_pass_is_gone_behind_its_next_reclaim() {
+    let (root, store) = behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, false);
+    let past_grace = last_commit_ms(root.path()) + DAY_MS;
+    let mut left = 0;
+    let pass = store
+        .run_staging_maintenance_with_hook_for_test(past_grace, || {
+            leave_an_owed_reservation(&store);
+            left = SemanticState::read(root.path()).reservations.len();
+        })
+        .unwrap();
+    assert_eq!(left, 1);
+    assert_eq!(pass.artifact_gc.reclaimed_objects, 1);
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+}
+
+/// An ingest whose directories' sync and whose cleanup's commit a full device refuses: its `Live` reservation stays.
+fn leave_an_owed_reservation(store: &KernelStore) {
+    let steps = [
+        ArtifactStorageStep::PublishSync,
+        ArtifactStorageStep::CleanupCommit,
+    ];
+    for step in steps {
+        refuse(store, step, Some(Errno::NOSPC));
+    }
+    store
+        .ingest_artifact(ingest_request("owed", b"owed"))
+        .unwrap_err();
+    for step in steps {
+        refuse(store, step, None);
+    }
+}
+
+/// A fence that another opener raised reaches the caller as `FenceLost` also where a removal is owed, whose own fence
+/// check meets it first: it ends the collector's pass at the candidate, and a batch ahead of its operation. A removal
+/// that answers `Io` there has the pass count the candidate as failed and go on to the next.
+#[test]
+fn a_lost_fence_met_at_an_owed_removal_ends_a_collectors_pass_and_a_batch() {
+    let (root, store) = behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, false);
+    let past_grace = last_commit_ms(root.path()) + DAY_MS;
+    let pass = store.run_staging_maintenance_with_hook_for_test(past_grace, || {
+        leave_an_owed_reservation(&store);
+        let raise = "UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0";
+        let beside = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        assert_eq!(beside.execute(raise, []), Ok(1));
+    });
+    assert_eq!(pass.unwrap_err(), KernelError::FenceLost);
+    let state = SemanticState::read(root.path());
+    assert_eq!((state.objects.len(), state.reservations.len()), (1, 1));
+    let batch = ingest_batch(&store, "batch", &[b"batched"]);
+    assert_eq!(batch, Err(KernelError::FenceLost));
+}
+
+/// The removal takes the rows the store owes and no other: a `Live` row of the same digest that it does not owe stays,
+/// an owed row that the collector took over stays, and a store whose fence another opener raised removes none.
+#[test]
+fn the_removal_of_owed_reservations_takes_no_other_row() {
+    let owing = || behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, true);
+    let digest = format!("{:x}", Sha256::digest(CLEANED));
+    let beside = |root: &Path| Connection::open(root.join("kernel.sqlite")).unwrap();
+    let left = |root: &Path| -> Vec<(String, String)> {
+        rows(
+            &beside(root),
+            "SELECT reservation_id,state FROM artifact_ingestion_reservations",
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+    };
+
+    let (root, store) = owing();
+    insert_stale_live_reservation(root.path(), &digest, store.lease_epoch());
+    store
+        .ingest_artifact(ingest_request("other", b"another payload"))
+        .unwrap();
+    assert_eq!(left(root.path()), [("prior-live".into(), "Live".into())]);
+
+    for (takes, state, kind) in [
+        (
+            "UPDATE artifact_ingestion_reservations SET state='Reclaiming',reclaim_started_at=1",
+            "Reclaiming",
+            ArtifactErrorKind::ReclaimInProgress,
+        ),
+        (
+            "UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0",
+            "Live",
+            ArtifactErrorKind::ReferenceCommit,
+        ),
+    ] {
+        let (root, store) = owing();
+        let [(owed, _)] = &left(root.path())[..] else {
+            panic!("one owed row");
+        };
+        assert_eq!(beside(root.path()).execute(takes, []), Ok(1));
+        let refused = store.ingest_artifact(ingest_request("again", CLEANED));
+        assert_eq!(refused.unwrap_err().kind(), kind);
+        assert_eq!(left(root.path()), [(owed.clone(), state.to_string())]);
+    }
+}
+
+/// The class of a refused reference is the refusal's own: it is exhausted storage where the limit is lifted behind the
+/// refusal and ahead of the ingest's answer, here by the store's observer, and where the root was moved behind the
+/// open and an empty directory stands at its old path. An ingest that reads the limit at its end fails the first, and
+/// one that measures the log at the path the store was opened by fails the second.
+#[test]
+fn a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root() {
+    const NAME: &str = "a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root";
+    if !in_a_child_that_ignores_sigxfsz(NAME) {
+        return;
+    }
+    for moved in [false, true] {
+        let parent = tempfile::tempdir().unwrap();
+        let (opened, stands) = (parent.path().join("opened"), parent.path().join("stands"));
+        let store = KernelStore::open(&opened).unwrap();
+        seed_domain(&store);
+        let root = if moved {
+            fs::rename(&opened, &stands).unwrap();
+            fs::create_dir(&opened).unwrap();
+            stands
+        } else {
+            store.observe_refused_commits(|_, _| limit_file_size(None));
+            opened
+        };
+        let refused = store.ingest_artifact_with_protocol_hook_for_test(
+            ingest_request("refused", b"refused"),
+            None,
+            |at| {
+                if at == ArtifactIngestHook::AfterReservation {
+                    limit_file_size(Some(log_length(&root)));
+                }
+            },
+        );
+        let limit = rustix::process::getrlimit(rustix::process::Resource::Fsize);
+        let lifted = limit.current == limit.maximum;
+        assert_eq!(lifted, !moved, "the observer alone lifts the limit");
+        limit_file_size(None);
+        let cause = store.refused_commits().map(|run| run.cause);
+        assert_eq!(cause, Some(StorageRefusal::IoError), "moved {moved}");
+        let kind = refused.unwrap_err().kind();
+        assert_eq!(kind, ArtifactErrorKind::StorageExhausted, "moved {moved}");
     }
 }
 

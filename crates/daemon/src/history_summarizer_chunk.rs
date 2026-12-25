@@ -31,7 +31,7 @@ use crate::history_summarizer_prompt::{
 };
 use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
-    is_host_summary,
+    boundary_splits_completed_tool_arc, is_host_summary,
 };
 use crate::wire::{BlockKind, FlatBlock, IngressMessage, fingerprint_digest};
 use std::sync::Arc;
@@ -83,16 +83,52 @@ struct FlatMessage<'a> {
     blocks: Vec<&'a FlatBlock>,
 }
 
+/// One message of a run as the run's line shows it. `part` is what the alias table will freeze; its
+/// alias is assigned when the chunk keeps the message.
+#[derive(Debug, Clone)]
+struct RunPart {
+    part: FrozenAlias,
+    commit_hashes: Vec<String>,
+    has_narrative: bool,
+}
+
+/// A run: the messages of one side in a row, which the chunk shows on one line. `parts` has the
+/// messages that show something, `meta` also those among them that do not.
 #[derive(Debug, Clone)]
 struct ChunkBlock {
     role: String,
     start_ordinal: u64,
-    end_ordinal: u64,
-    /// The rendered parts, as the alias table will freeze them; `alias` is assigned when the block is kept.
-    parts: Vec<FrozenAlias>,
+    parts: Vec<RunPart>,
     meta: Vec<MessageMeta>,
-    commit_hashes: Vec<String>,
-    is_tool_only: bool,
+}
+
+impl ChunkBlock {
+    /// The ordinal of the last of the run's first `count` parts.
+    fn end_ordinal(&self, count: usize) -> u64 {
+        self.parts[count - 1].part.ordinal
+    }
+
+    /// The messages up to the last of the run's first `count` parts.
+    fn meta_through(&self, count: usize) -> &[MessageMeta] {
+        let end = self.end_ordinal(count);
+        &self.meta[..self.meta.partition_point(|meta| meta.ordinal <= end)]
+    }
+
+    fn commit_hashes(&self, count: usize) -> Vec<String> {
+        let mut hashes = self.parts[0].commit_hashes.clone();
+        for part in &self.parts[1..count] {
+            if !part.commit_hashes.is_empty() {
+                hashes = merge_commit_hashes(&hashes, &part.commit_hashes);
+            }
+        }
+        hashes
+    }
+
+    fn truncate(&mut self, count: usize) {
+        let kept = self.meta_through(count).len();
+        self.meta.truncate(kept);
+        self.parts.truncate(count);
+    }
 }
 
 enum MessagePart {
@@ -128,7 +164,15 @@ impl<'a> IdentitySelection<'a> {
         }
     }
 
-    fn admit(&mut self, meta: &[MessageMeta], first_block: bool) -> bool {
+    /// The entries of `meta`, the selection's serialized length with them in it, and the first message without an identity.
+    fn measured(
+        &self,
+        meta: &[MessageMeta],
+    ) -> (
+        Vec<HistorySummarizerSelectedMessageIdentity>,
+        usize,
+        Option<String>,
+    ) {
         let mut serialized_len = self.serialized_len;
         let mut entries = Vec::new();
         let mut missing = None;
@@ -148,6 +192,15 @@ impl<'a> IdentitySelection<'a> {
                     .len();
             entries.push(entry);
         }
+        (entries, serialized_len, missing)
+    }
+
+    fn has_room_for(&self, meta: &[MessageMeta]) -> bool {
+        self.measured(meta).1 <= SELECTED_IDENTITY_BUDGET_BYTES
+    }
+
+    fn admit(&mut self, meta: &[MessageMeta], first_block: bool) -> bool {
+        let (entries, serialized_len, missing) = self.measured(meta);
         if serialized_len > SELECTED_IDENTITY_BUDGET_BYTES {
             if first_block {
                 self.refused_len = Some(serialized_len);
@@ -178,11 +231,18 @@ struct Builder<'a> {
     commit_cluster_count: usize,
     last_flushed_role: String,
     aliases: FrozenAliasTable,
+    completed_tool_arcs: Vec<MessageRange>,
 }
 
 impl<'a> Builder<'a> {
-    fn new(budget: usize, start_ordinal: u64, identities: Option<IdentitySelection<'a>>) -> Self {
+    fn new(
+        budget: usize,
+        start_ordinal: u64,
+        identities: Option<IdentitySelection<'a>>,
+        completed_tool_arcs: Vec<MessageRange>,
+    ) -> Self {
         Self {
+            completed_tool_arcs,
             identities,
             budget,
             total_tokens: 0,
@@ -227,154 +287,175 @@ impl<'a> Builder<'a> {
     }
 
     fn push_message(&mut self, meta: MessageMeta, part: MessagePart) -> bool {
-        let (role, part, commit_hashes, msg_has_narrative) = match part {
+        let (role, part) = match part {
             MessagePart::Noise => {
                 self.pending_noise_meta.push(meta);
                 return true;
             }
-            MessagePart::ToolOnly(part) => return self.absorb_tool_only(meta, part),
+            MessagePart::ToolOnly(part) => (
+                "A".to_string(),
+                RunPart {
+                    part,
+                    commit_hashes: Vec::new(),
+                    has_narrative: false,
+                },
+            ),
             MessagePart::Text {
                 role,
                 part,
                 commit_hashes,
                 has_narrative,
-            } => (role, part, commit_hashes, has_narrative),
+            } => (
+                role,
+                RunPart {
+                    part,
+                    commit_hashes,
+                    has_narrative,
+                },
+            ),
         };
-        let ordinal = meta.ordinal;
         if let Some(current) = self
             .current_block
             .as_mut()
             .filter(|block| block.role == role)
         {
-            current.end_ordinal = ordinal;
             current.parts.push(part);
             current.meta.append(&mut self.pending_noise_meta);
             current.meta.push(meta);
-            current.commit_hashes = merge_commit_hashes(&current.commit_hashes, &commit_hashes);
-            if msg_has_narrative {
-                current.is_tool_only = false;
-            }
             return true;
         }
 
         if !self.flush_current_block() {
             return false;
         }
-        let start = self
+        let start_ordinal = self
             .pending_noise_meta
             .first()
-            .map(|meta| meta.ordinal)
-            .unwrap_or(ordinal);
+            .map_or(meta.ordinal, |noise| noise.ordinal);
         let mut meta_list = std::mem::take(&mut self.pending_noise_meta);
         meta_list.push(meta);
         self.current_block = Some(ChunkBlock {
             role,
-            start_ordinal: start,
-            end_ordinal: ordinal,
+            start_ordinal,
             parts: vec![part],
             meta: meta_list,
-            commit_hashes,
-            is_tool_only: !msg_has_narrative,
         });
         true
     }
 
-    fn absorb_tool_only(&mut self, meta: MessageMeta, part: FrozenAlias) -> bool {
-        let ordinal = meta.ordinal;
-        if let Some(current) = self
-            .current_block
-            .as_mut()
-            .filter(|block| block.role == "A")
-        {
-            current.end_ordinal = ordinal;
-            current.parts.push(part);
-            current.meta.append(&mut self.pending_noise_meta);
-            current.meta.push(meta);
-            return true;
-        }
-        if !self.flush_current_block() {
-            return false;
-        }
-        let start = self
-            .pending_noise_meta
-            .first()
-            .map(|meta| meta.ordinal)
-            .unwrap_or(ordinal);
-        let mut meta_list = std::mem::take(&mut self.pending_noise_meta);
-        meta_list.push(meta);
-        self.current_block = Some(ChunkBlock {
-            role: "A".to_string(),
-            start_ordinal: start,
-            end_ordinal: ordinal,
-            parts: vec![part],
-            meta: meta_list,
-            commit_hashes: Vec::new(),
-            is_tool_only: true,
-        });
-        true
-    }
-
+    /// Takes the run into the chunk, or as many of its first messages as fit. `false` when messages of it are left, which ends the chunk: its last message is then the last one that the text shows.
     fn flush_current_block(&mut self) -> bool {
-        let Some(block) = self.current_block.take() else {
+        let Some(mut block) = self.current_block.take() else {
             return true;
         };
-        // Aliases are issued before rendering so the text measured against the budget carries the markers it keeps; a block that does not fit hands its aliases back.
-        let issued_before = self.aliases.aliases.len();
-        let markers: Vec<Option<String>> = block
-            .parts
-            .iter()
-            .map(|part| self.aliases.issue(part.clone()))
-            .collect();
-        let block_text = format_block(&block, &markers);
-        let separator_tokens = if self.lines.is_empty() {
-            0
-        } else {
-            estimate_tokens("\n")
-        };
-        let block_tokens = estimate_tokens(&block_text) + separator_tokens;
+        let all = block.parts.len();
+        let markers = self.aliases.next_aliases(all);
+        let mut count = all;
+        let (mut text, mut tokens) = self.render_run(&block, &markers, all);
+        if !self.has_room_for(&block, all, tokens) {
+            count = self.leading_parts(&block, &markers);
+            if count == 0 {
+                return false;
+            }
+            (text, tokens) = self.render_run(&block, &markers, count);
+        }
+        let end_ordinal = block.end_ordinal(count);
+        let has_commits = !block.commit_hashes(count).is_empty();
+        let is_tool_only = !block.parts[..count].iter().any(|part| part.has_narrative);
+        block.truncate(count);
         let first_block = self.lines.is_empty();
-        // The first block is admitted past the budget, and so is a block behind a host summary
-        // message, so the chunk holds a message a segment can end on.
-        if (self.total_tokens + block_tokens > self.budget
-            && self.line_meta.last().is_some_and(|line| line.anchorable))
-            || self
-                .identities
-                .as_mut()
-                .is_some_and(|identities| !identities.admit(&block.meta, first_block))
+        if self
+            .identities
+            .as_mut()
+            .is_some_and(|identities| !identities.admit(&block.meta, first_block))
         {
-            self.aliases.aliases.truncate(issued_before);
-            self.current_block = Some(block);
             return false;
         }
-        if block.role == "A" && !block.commit_hashes.is_empty() && self.last_flushed_role != "A" {
+        for part in block.parts {
+            self.aliases.issue(part.part);
+        }
+        if block.role == "A" && has_commits && self.last_flushed_role != "A" {
             self.commit_cluster_count += 1;
         }
-        self.last_flushed_role.clone_from(&block.role);
-        self.last_ordinal = block
-            .meta
-            .last()
-            .map(|meta| meta.ordinal)
-            .unwrap_or(block.end_ordinal);
+        self.last_flushed_role = block.role;
+        self.last_ordinal = end_ordinal;
         self.last_message_id = block
             .meta
             .last()
             .map(|meta| meta.message_id.clone())
             .unwrap_or_default();
         self.line_meta
-            .extend(block.meta.iter().map(|meta| ChunkLine {
+            .extend(block.meta.into_iter().map(|meta| ChunkLine {
                 ordinal: meta.ordinal,
-                message_id: meta.message_id.clone(),
+                message_id: meta.message_id,
                 anchorable: meta.anchorable,
             }));
-        self.lines.push(block_text);
-        self.total_tokens += block_tokens;
-        if block.is_tool_only {
+        self.lines.push(text);
+        self.total_tokens += tokens;
+        if is_tool_only {
             self.tool_only_ranges.push(MessageRange {
                 start: block.start_ordinal,
-                end: block.end_ordinal,
+                end: end_ordinal,
             });
         }
-        true
+        count == all
+    }
+
+    /// The line of the run's first `count` parts, and what it adds to the chunk's tokens. The text measured against the budget carries the markers it keeps.
+    fn render_run(
+        &self,
+        block: &ChunkBlock,
+        markers: &[Option<String>],
+        count: usize,
+    ) -> (String, usize) {
+        let text = format_block(block, markers, count);
+        let separator_tokens = if self.lines.is_empty() {
+            0
+        } else {
+            estimate_tokens("\n")
+        };
+        let tokens = estimate_tokens(&text) + separator_tokens;
+        (text, tokens)
+    }
+
+    fn has_room_for(&self, block: &ChunkBlock, count: usize, tokens: usize) -> bool {
+        self.total_tokens + tokens <= self.budget
+            && self
+                .identities
+                .as_ref()
+                .is_none_or(|identities| identities.has_room_for(block.meta_through(count)))
+    }
+
+    /// How many of the first parts of a run that does not fit go into the chunk: as many as fit, with every tool call beside its result, and never up to a host summary message. A chunk that cannot end where it stands, for it holds nothing yet or its last message is a host summary, takes the first part it can end on, or the first call through its result, however long that is. `0` leaves the run to the next chunk.
+    fn leading_parts(&self, block: &ChunkBlock, markers: &[Option<String>]) -> usize {
+        let all = block.parts.len();
+        let (mut fitting, mut over) = (0, all);
+        while over - fitting > 1 {
+            let count = fitting.midpoint(over);
+            let (_, tokens) = self.render_run(block, markers, count);
+            if self.has_room_for(block, count, tokens) {
+                fitting = count;
+            } else {
+                over = count;
+            }
+        }
+        let can_end = |count: &usize| {
+            let last = block.meta_through(*count).last();
+            last.is_some_and(|meta| {
+                meta.anchorable
+                    && !boundary_splits_completed_tool_arc(
+                        meta.ordinal.saturating_add(1),
+                        &self.completed_tool_arcs,
+                    )
+            })
+        };
+        if let Some(count) = (1..=fitting).rev().find(can_end) {
+            return count;
+        }
+        if self.line_meta.last().is_some_and(|line| line.anchorable) {
+            return 0;
+        }
+        (1..=all).find(can_end).unwrap_or(all)
     }
 }
 
@@ -431,7 +512,8 @@ pub(crate) fn tool_arcs(blocks: &[FlatBlock]) -> ToolArcs {
 
 /// Builds the next history_summarizer chunk before `eligible_end_ordinal`.
 ///
-/// `token_budget` bounds the chunk except for a first block that exceeds it alone, which is emitted whole so the chunk is never empty, and for the block behind a host summary message, on which no history_segment can end.
+/// `token_budget` bounds the chunk, which ends on the last message its text shows: a run of one side that does not fit is split between its messages, never between a tool call and its result.
+/// The one exception is a first message, or a first call through its result, that exceeds the budget alone. It is emitted whole so the chunk is never empty. The first one behind a host summary message is emitted whole too, since no history_segment can end on the summary.
 /// A caller that must respect a provider context limit still truncates the result.
 pub fn build_history_summarizer_chunk(
     messages: &[Arc<IngressMessage>],
@@ -503,7 +585,8 @@ fn build_chunk<'a>(
         .min()
         .unwrap_or(start_ordinal);
     let tool_pairs = tool_pairs(blocks);
-    let mut builder = Builder::new(token_budget, start, identities);
+    let completed_tool_arcs = tool_arcs(blocks).completed;
+    let mut builder = Builder::new(token_budget, start, identities, completed_tool_arcs);
     let blocks_by_mid = grouped_blocks_by_mid(blocks);
     let mut highest_scanned_ordinal = end_placeholder(start);
     // Builder records system-role messages as pending metadata without rendering them.
@@ -578,7 +661,7 @@ fn build_chunk<'a>(
             aliases,
             present_ordinals,
             tool_only_ranges,
-            completed_tool_arcs: tool_arcs(blocks).completed,
+            completed_tool_arcs: builder.completed_tool_arcs,
         },
         snapshot,
         end_message_id: builder.last_message_id,
@@ -871,6 +954,8 @@ impl AssembledHistorySummarizerFiring {
             publication_fence: None,
             memory_reviewer_handoff: None,
             producer_started: None,
+            credentials: None,
+            summarizer_run: None,
             presented_token_budget: self.token_budget,
             trigger,
         }
@@ -985,9 +1070,17 @@ pub fn assemble_history_summarizer_firing(
         // An empty head that stops ahead of another message stays as the head cap left it.
         let cut_at_summary =
             !chunk.chunk.lines.is_empty() || later.next().is_some_and(|line| !line.anchorable);
+        // Behind the head's end no fence has looked, so a call ends the chunk only with its result.
+        let can_end = |line: &&ChunkLine| {
+            line.anchorable
+                && !boundary_splits_completed_tool_arc(
+                    line.ordinal.saturating_add(1),
+                    &ahead_of_tail.chunk.completed_tool_arcs,
+                )
+        };
         let end = later
-            .find(|line| line.anchorable)
-            .or_else(|| rendered_lines(&chunk.chunk).rfind(|line| line.anchorable))
+            .find(can_end)
+            .or_else(|| rendered_lines(&chunk.chunk).rfind(can_end))
             .map(|line| line.ordinal + 1);
         if cut_at_summary && let Some(end) = end {
             // The rebuild measures `has_more` against its own end; what the first build left ahead of the head's end is still to come.
@@ -1375,13 +1468,22 @@ fn tool_pairs(blocks: &[FlatBlock]) -> crate::tool_outcome::ToolPairs<'_> {
     ))
 }
 
-/// [`normalize_text`] keeps the `TC:` summary on one transcript line.
+#[cfg(test)]
+thread_local! {
+    static TOOL_SUMMARY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The `TC:` summary scans the complete displayed argument before clipping or normalizing it.
+/// [`normalize_text`] keeps the summary on one transcript line.
 pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
+    #[cfg(test)]
+    TOOL_SUMMARY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let summary = if let Some(description) = input
         .get("description")
         .and_then(Value::as_str)
         .filter(|v| !v.is_empty())
     {
+        let description = context_core::redaction::redact_durable_text(description).text;
         format!("TC: {description}")
     } else if let Some(key_arg) = extract_key_arg(input) {
         format!("TC: {name}({key_arg})")
@@ -1391,22 +1493,21 @@ pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
     normalize_text(&summary)
 }
 
-/// Renders a block with each part prefixed by the marker of its issued alias; a part the full table could not alias renders bare.
-fn format_block(block: &ChunkBlock, markers: &[Option<String>]) -> String {
-    let parts: Vec<String> = block
-        .parts
+/// Renders the first `count` parts of a run, each prefixed by its marker; a part the full table could not alias renders bare.
+fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) -> String {
+    let parts: Vec<String> = block.parts[..count]
         .iter()
         .zip(markers)
         .map(|(part, alias)| match alias {
-            Some(alias) => format!("{}{}", alias_marker(alias), part.presented),
-            None => part.presented.clone(),
+            Some(alias) => format!("{}{}", alias_marker(alias), part.part.presented),
+            None => part.part.presented.clone(),
         })
         .collect();
     format_block_line(
         &block.role,
         block.start_ordinal,
-        block.end_ordinal,
-        &block.commit_hashes,
+        block.end_ordinal(count),
+        &block.commit_hashes(count),
         &parts,
     )
 }
@@ -1744,6 +1845,84 @@ mod tests {
         assert!(built.has_more);
     }
 
+    fn read_call(id: &str) -> BlockKind {
+        BlockKind::ToolCall {
+            id: id.to_string(),
+            name: "read".to_string(),
+            input: json!({ "path": "one.rs" }),
+            provider_executed: false,
+        }
+    }
+
+    fn read_result(id: &str) -> BlockKind {
+        BlockKind::ToolResult {
+            id: id.to_string(),
+            tool_name: "read".to_string(),
+            output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
+                text: "one".to_string(),
+            }),
+            provider_executed: false,
+        }
+    }
+
+    /// Answers behind a summary are one run with it, since both have the role of the assistant.
+    #[test]
+    fn a_run_with_a_host_summary_is_split_behind_it_and_never_on_it() {
+        let long = "tail ".repeat(400);
+        let blank = || msg("c1", 1, "user", vec![]);
+        let long_as =
+            |role: &str, ordinal| msg(&format!("m{ordinal}"), ordinal, role, vec![text(&long)]);
+        for (case, messages, end) in [
+            (
+                "answers behind the summary",
+                vec![
+                    blank(),
+                    host_summary("s2", 2),
+                    long_as("assistant", 3),
+                    long_as("assistant", 4),
+                ],
+                3,
+            ),
+            (
+                "messages of the user behind it",
+                vec![
+                    blank(),
+                    host_summary("s2", 2),
+                    long_as("user", 3),
+                    long_as("user", 4),
+                ],
+                3,
+            ),
+            (
+                "a call behind it goes with its result",
+                vec![
+                    blank(),
+                    host_summary("s2", 2),
+                    msg("m3", 3, "assistant", vec![text(&long), read_call("call")]),
+                    msg("m4", 4, "user", vec![read_result("call")]),
+                    long_as("assistant", 5),
+                ],
+                4,
+            ),
+            (
+                "an answer ahead of it is where the chunk can end",
+                vec![
+                    msg("m1", 1, "assistant", vec![text("typed")]),
+                    host_summary("s2", 2),
+                    long_as("assistant", 3),
+                ],
+                1,
+            ),
+        ] {
+            let built = project_and_build(&messages, 1, 100, messages.len() as u64 + 1);
+            let lines = &built.chunk.lines;
+            assert_eq!(built.chunk.end_index, end, "{case}");
+            assert!(lines.last().is_some_and(|line| line.anchorable), "{case}");
+            assert_eq!(lines.len() as u64, end, "{case}");
+            assert!(built.has_more, "{case}");
+        }
+    }
+
     #[test]
     fn a_summary_and_a_block_that_each_fit_the_budget_are_presented_whole() {
         let fire_behind = |ahead: usize, summary_words: usize, tail_words: usize| {
@@ -1848,6 +2027,17 @@ mod tests {
         assert_eq!(range(&two, 3, 3), Some((1, 1)));
         assert_eq!(range(&two, 4, 6), Some((1, 3)));
         assert_eq!(range(&two, 5, 5), Some((1, 3)));
+
+        // Ahead of the call the head ends; behind it nothing has asked where its result is.
+        let with_call = [
+            msg("c1", 1, "user", vec![]),
+            host_summary("s2", 2),
+            msg("a3", 3, "assistant", vec![text("reads"), read_call("call")]),
+            msg("r4", 4, "user", vec![read_result("call")]),
+            user("u5", 5),
+        ];
+        assert_eq!(range(&with_call, 3, 6), Some((1, 4)));
+        assert_eq!(range(&with_call, 3, 4), None);
 
         let first = [
             msg("c1", 1, "user", vec![]),
@@ -2036,6 +2226,7 @@ mod tests {
     struct BudgetCase {
         messages: Vec<Arc<IngressMessage>>,
         identities: BTreeMap<String, Vec<BlockIdentity>>,
+        /// What a chunk holds whole or not at all, by message index: one message, or a tool call and its result, with the messages without text ahead of it.
         blocks: Vec<Vec<usize>>,
         token_budget: usize,
     }
@@ -2054,13 +2245,7 @@ mod tests {
                     )
                 })
                 .collect();
-            let mut blocks: Vec<Vec<usize>> = Vec::new();
-            for (index, (role, _)) in roles_and_mids.iter().enumerate() {
-                match blocks.last_mut() {
-                    Some(block) if roles_and_mids[block[0]].0 == *role => block.push(index),
-                    _ => blocks.push(vec![index]),
-                }
-            }
+            let blocks = (0..roles_and_mids.len()).map(|index| vec![index]).collect();
             let identities = roles_and_mids
                 .iter()
                 .map(|(_, mid)| {
@@ -2345,7 +2530,8 @@ mod tests {
     fn generated_case(turns: &[(GeneratedTurn, usize, Vec<usize>)]) -> BudgetCase {
         struct Generated {
             messages: Vec<Arc<IngressMessage>>,
-            classes: Vec<Option<&'static str>>,
+            /// Whether the message ends a block of [`BudgetCase::blocks`].
+            ends_block: Vec<bool>,
             sizes: Vec<Vec<usize>>,
         }
         impl Generated {
@@ -2353,30 +2539,28 @@ mod tests {
                 &mut self,
                 role: &str,
                 blocks: Vec<BlockKind>,
-                class: Option<&'static str>,
+                ends_block: bool,
                 prefix: usize,
                 sizes: &[usize],
             ) {
                 let ordinal = self.messages.len() as u64 + 1;
                 let mid = format!("{}{ordinal}", MID_PREFIXES[prefix % MID_PREFIXES.len()]);
                 self.messages.push(msg(&mid, ordinal, role, blocks));
-                self.classes.push(class);
+                self.ends_block.push(ends_block);
                 self.sizes.push(sizes.to_vec());
             }
         }
         let mut generated = Generated {
             messages: Vec::new(),
-            classes: Vec::new(),
+            ends_block: Vec::new(),
             sizes: Vec::new(),
         };
         for (index, (turn, prefix, sizes)) in turns.iter().enumerate() {
             let words = text(&format!("turn {index}"));
             match turn {
-                GeneratedTurn::User => {
-                    generated.push("user", vec![words], Some("U"), *prefix, sizes)
-                }
+                GeneratedTurn::User => generated.push("user", vec![words], true, *prefix, sizes),
                 GeneratedTurn::Assistant => {
-                    generated.push("assistant", vec![words], Some("A"), *prefix, sizes)
+                    generated.push("assistant", vec![words], true, *prefix, sizes)
                 }
                 GeneratedTurn::ToolExchange => {
                     let call = format!("call{index}");
@@ -2388,7 +2572,7 @@ mod tests {
                             input: json!({ "path": format!("src/{index}.rs") }),
                             provider_executed: false,
                         }],
-                        Some("A"),
+                        false,
                         *prefix,
                         sizes,
                     );
@@ -2404,25 +2588,25 @@ mod tests {
                             ),
                             provider_executed: false,
                         }],
-                        Some("A"),
+                        true,
                         *prefix,
                         sizes,
                     );
                 }
                 GeneratedTurn::System => {
-                    generated.push("system", vec![words], None, *prefix, sizes)
+                    generated.push("system", vec![words], false, *prefix, sizes)
                 }
                 GeneratedTurn::Noise => {
-                    generated.push("user", vec![text("   ")], None, *prefix, sizes)
+                    generated.push("user", vec![text("   ")], false, *prefix, sizes)
                 }
             }
         }
-        if generated.classes.iter().all(Option::is_none) {
-            generated.push("user", vec![text("closing turn")], Some("U"), 0, &[64]);
+        if !generated.ends_block.contains(&true) {
+            generated.push("user", vec![text("closing turn")], true, 0, &[64]);
         }
         let Generated {
             messages,
-            classes,
+            ends_block,
             sizes,
         } = generated;
         let identities = messages
@@ -2444,18 +2628,11 @@ mod tests {
             .position(|message| message.ck.role != "system")
             .expect("a live turn");
         let mut blocks: Vec<Vec<usize>> = Vec::new();
-        let mut current = None;
         let mut pending = Vec::new();
-        for (index, class) in classes.iter().enumerate().skip(first_live) {
+        for (index, ends_block) in ends_block.into_iter().enumerate().skip(first_live) {
             pending.push(index);
-            let Some(class) = class else {
-                continue;
-            };
-            if current == Some(*class) {
-                blocks.last_mut().unwrap().append(&mut pending);
-            } else {
+            if ends_block {
                 blocks.push(std::mem::take(&mut pending));
-                current = Some(*class);
             }
         }
         BudgetCase {
@@ -3584,6 +3761,132 @@ mod digest_chunk_tests {
         }
     }
 
+    fn text(value: &str) -> BlockKind {
+        BlockKind::Text {
+            text: value.to_owned(),
+        }
+    }
+
+    /// A long job from one prompt: each step says what it does and calls a tool, and the result follows.
+    #[test]
+    fn a_run_longer_than_the_budget_is_told_in_chunks_that_end_where_their_text_ends() {
+        const STEPS: u64 = 40;
+        let mut messages = vec![msg("u1", 1, "user", vec![text("Do the work.")])];
+        for step in 1..=STEPS {
+            let id = format!("call{step}");
+            let says = vec![text(&format!("step {step} begins")), call(&id)];
+            messages.push(msg(&format!("a{step}"), step * 2, "assistant", says));
+            let output = OutputKind::Text {
+                text: format!("step {step} ends {}", "word ".repeat(60)),
+            };
+            let reads = vec![result(&id, output)];
+            messages.push(msg(&format!("t{step}"), step * 2 + 1, "tool", reads));
+        }
+        let projection = project_messages(&messages).unwrap();
+        let chunk = |start, budget, end| {
+            build_history_summarizer_chunk(&messages, &projection.blocks, start, budget, end)
+        };
+        let last = messages.len() as u64;
+        let budget = 700;
+        let (mut told, mut start, mut chunks) = (Vec::new(), 1, 0);
+        while start <= last {
+            let mut built = chunk(start, budget, last + 1);
+            let end = built.chunk.end_index;
+            let whole = built.text.clone();
+            assert_eq!(built.chunk.start_index, start);
+            assert_eq!(built.has_more, end < last);
+            assert_eq!(presented_input(&mut built, budget), whole, "nothing is cut");
+            for step in 1..=STEPS {
+                let holds = |ordinal: u64| (start..=end).contains(&ordinal);
+                let (begins, ends) = (holds(step * 2), holds(step * 2 + 1));
+                assert_eq!(whole.contains(&format!("step {step} begins")), begins);
+                assert_eq!(whole.contains(&format!("step {step} ends")), ends);
+                assert_eq!(begins, ends, "a call stands beside its result");
+            }
+            if end < last {
+                let one_step_more = chunk(start, usize::MAX, end + 3);
+                assert!(one_step_more.token_estimate > budget, "{start}-{end}");
+            }
+            // A firing that is taken up again builds its range without the budget.
+            assert_eq!(chunk(start, usize::MAX, end + 1).text, whole);
+            told.extend(built.chunk.lines.iter().map(|line| line.ordinal));
+            start = end + 1;
+            chunks += 1;
+        }
+        assert_eq!(told, (1..=last).collect::<Vec<_>>(), "each message once");
+        assert!(chunks > 2, "{chunks}");
+        assert!(chunk(1, budget, last + 1).chunk.end_index > 1);
+    }
+
+    #[test]
+    fn only_a_message_longer_than_the_budget_is_cut_and_it_is_told_alone() {
+        let long = format!("begins {}", "word ".repeat(2_000));
+        let messages = vec![
+            msg("a1", 1, "assistant", vec![text(&long)]),
+            msg("a2", 2, "assistant", vec![text("the next message")]),
+        ];
+        let mut built = build(&messages, 500);
+        assert_eq!((built.chunk.start_index, built.chunk.end_index), (1, 1));
+        assert!(built.has_more);
+        let presented = presented_input(&mut built, 500);
+        assert!(presented.contains("begins word"), "{presented}");
+        assert!(presented.ends_with(HISTORY_SUMMARIZER_TRUNCATION_MARKER));
+        assert!(built.chunk.aliases.aliases.is_empty());
+    }
+
+    #[test]
+    fn a_split_leaves_a_call_beside_its_last_result() {
+        let done = |id: &str| {
+            let output = OutputKind::Text {
+                text: format!("output of {id}"),
+            };
+            vec![result(id, output)]
+        };
+        let calls = vec![text("I run three."), call("c1"), call("c2"), call("c3")];
+        let messages = vec![
+            msg("u1", 1, "user", vec![text("Run them.")]),
+            msg("a2", 2, "assistant", calls),
+            msg("t3", 3, "tool", done("c1")),
+            msg("t4", 4, "tool", done("c2")),
+            msg("t5", 5, "tool", done("c3")),
+            msg("a6", 6, "assistant", vec![text("All ran.")]),
+        ];
+        let projection = project_messages(&messages).unwrap();
+        let chunk = |start, budget, end| {
+            build_history_summarizer_chunk(&messages, &projection.blocks, start, budget, end)
+        };
+        let end = |start, budget| chunk(start, budget, 7).chunk.end_index;
+        let tokens_through = |last: u64| chunk(1, usize::MAX, last + 1).token_estimate;
+        assert_eq!(end(1, tokens_through(5)), 5);
+        assert_eq!(end(1, tokens_through(4)), 1, "one result is not in it");
+        assert_eq!(end(2, 1), 5, "a chunk that opens on the call is not empty");
+    }
+
+    #[test]
+    fn a_split_run_says_of_its_first_part_what_that_part_holds() {
+        let output = OutputKind::Text { text: "ok".into() };
+        let messages = vec![
+            msg("a1", 1, "assistant", vec![call("c1")]),
+            msg("t2", 2, "tool", vec![result("c1", output)]),
+            msg("a3", 3, "assistant", vec![text("committed abcdef1")]),
+        ];
+        let projection = project_messages(&messages).unwrap();
+        let chunk = |budget, end| {
+            build_history_summarizer_chunk(&messages, &projection.blocks, 1, budget, end)
+        };
+        let whole = chunk(usize::MAX, 4);
+        assert!(whole.text.contains("commits: abcdef1"), "{}", whole.text);
+        assert_eq!(whole.commit_cluster_count, 1);
+        assert!(whole.chunk.tool_only_ranges.is_empty());
+
+        let first = chunk(chunk(usize::MAX, 3).token_estimate, 4);
+        assert_eq!(first.chunk.end_index, 2);
+        assert!(!first.text.contains("commits:"), "{}", first.text);
+        assert_eq!(first.commit_cluster_count, 0);
+        let tools = MessageRange { start: 1, end: 2 };
+        assert_eq!(first.chunk.tool_only_ranges, [tools]);
+    }
+
     /// AC13 (`sc-digest-bounded-deterministic-char-boundary` legal witness): the C5 corpus case is a `completed` bash call whose output reports a failure; its message carries narrative text, and the chunk shows the digest with the refusal in its whole output.
     #[test]
     fn the_c5_case_digest_shows_completed_and_the_refusal() {
@@ -3825,6 +4128,65 @@ mod digest_chunk_tests {
             "{}",
             answered.text
         );
+    }
+
+    #[test]
+    fn protected_tool_pairs_do_not_format_call_summaries() {
+        let describe = |id: &str, description: &str| BlockKind::ToolCall {
+            id: id.to_owned(),
+            name: "read".to_owned(),
+            input: json!({ "description": description }),
+            provider_executed: false,
+        };
+        let completed = |id| {
+            let text = "done".to_owned();
+            result(id, OutputKind::Text { text })
+        };
+        let kept = describe("head", "Read the selected file.");
+        let protected = vec![
+            describe("tail", "Read the protected file."),
+            completed("tail"),
+        ];
+        let messages = [
+            msg("a1", 1, "assistant", vec![kept]),
+            msg("t2", 2, "tool", vec![completed("head")]),
+            msg("a3", 3, "assistant", protected),
+        ];
+        let projection = project_messages(&messages).unwrap();
+        // The one eligible result renders on this thread and still needs its earlier call.
+        let calls = || TOOL_SUMMARY_CALLS.with(std::cell::Cell::get);
+        let before = calls();
+        let built = build_history_summarizer_chunk(&messages, &projection.blocks, 2, 1_000, 3);
+        assert_eq!((built.chunk.start_index, built.chunk.end_index), (2, 2));
+        assert_eq!(calls() - before, 1, "producer chunk");
+        let shown = &built.text;
+        assert!(shown.contains("TC: Read the selected file."), "{shown}");
+        assert!(!shown.contains("Read the protected file."), "{shown}");
+
+        let before = calls();
+        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
+        assert_eq!(calls() - before, 1, "stored transcript");
+        assert_eq!(stored, built.text);
+    }
+
+    #[test]
+    fn a_call_summary_redacts_before_shortening() {
+        let value = "QaB".repeat(30);
+        let prefix = "é".repeat(24);
+        let tail = "tail".repeat(20);
+        let argument = format!("{prefix} password={value} {tail}");
+        let clipped = format_tool_summary("search", &json!({ "query": argument }));
+        assert!(clipped.contains("password=<REDACTED"));
+        assert!(!clipped.contains("QaB"));
+        assert!(clipped.ends_with("…)"));
+
+        let text = format!("Inspect\npassword={value}");
+        for input in [json!({ "description": text }), json!({ "symbol": text })] {
+            let shown = format_tool_summary("search", &input);
+            assert!(shown.contains("Inspect password=<REDACTED"));
+            assert!(!shown.contains("QaB"));
+            assert_eq!(shown.lines().count(), 1);
+        }
     }
 
     /// A call summary stays on its containing transcript line: whitespace in a description or key argument, such as a newline carrying a forged `[N] U:` record, collapses to single spaces in a bare call and in the call half of a digest.

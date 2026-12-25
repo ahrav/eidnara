@@ -141,7 +141,7 @@ Each record states the evidence for its label.
 | FA-E07 | [`fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics`](#fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics) | safety | `always` | daemon | active | yes | #906 |
 | FA-E08 | [`fa-e08-empty-served-history-means-unserved-and-cold`](#fa-e08-empty-served-history-means-unserved-and-cold) | safety | `always` | daemon | active | yes | #906; production reachability of a known-empty history unowned |
 | FA-E09 | [`fa-e09-missing-identities-have-consumer-specific-policies`](#fa-e09-missing-identities-have-consumer-specific-policies) | safety | `always` | daemon, store | active | partial | #905; empty-selected-set witness unowned |
-| FA-E10 | [`fa-e10-rust-model-resolution-is-user-jsonc-only`](#fa-e10-rust-model-resolution-is-user-jsonc-only) | safety | `always` | daemon | invalidated | partial | #898 (#852); #859 PR A; final-component symlink witness unowned |
+| FA-E10 | [`fa-e10-rust-model-resolution-is-user-jsonc-only`](#fa-e10-rust-model-resolution-is-user-jsonc-only) | safety | `always` | daemon | invalidated | partial | #898 (#852); #859 PR A; final-component symlink witnessed for the user and the project tier |
 | FA-E11 | [`fa-e11-typescript-expands-user-config-and-rejects-module-keys`](#fa-e11-typescript-expands-user-config-and-rejects-module-keys) | safety | `always` | plugin, pi | invalidated | yes | #898 (#852); #904 (#856) last TypeScript gate |
 | FA-E12 | [`fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader`](#fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader) | safety | `always` | cli | invalidated | yes | #898 (#852), #900 (#854); #904 (#856) last TypeScript gate |
 | FA-E13 | [`fa-e13-conflicts-disable-and-repair-toward-off`](#fa-e13-conflicts-disable-and-repair-toward-off) | safety | `always` | plugin, cli | invalidated | partial | #899 (#853), #900 (#854); #904 (#856) last TypeScript gate; TUI startup witness unowned |
@@ -751,7 +751,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every daemon bind resolves configuration
-through `effective_for_project` (`crates/daemon/src/lib.rs:4756`).
+through `effective_for_project` (called at line 4744 of `crates/daemon/src/lib.rs`
+at `0ff62b29a`, and in `crates/daemon/src/lib.rs#config_loader` in the current tree).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the `.jsonc`-only discovery
 (`discover_tier`, `crates/daemon/src/config.rs:401-408` at `0ff62b29a`, now `.jsonc` then
@@ -768,8 +769,11 @@ Exercised: partial - `tier_policy_ignores_project_models_and_rejects_project_low
 (`:1616`), and `an_oversized_tier_file_is_ignored_with_a_warning` (`:1420`)
 cover the surviving clauses and ran green in #859 PR A's run at `fd0b52aa5`; the
 replaced clauses are pinned by `jsonc_only_discovery_fails_the_fixture`
-(`:2588`) and the fixture rows (PR #898). No test witnesses the
-final-component symlink rejection.
+(`:2588`) and the fixture rows (PR #898). In the current tree a final-component
+symlink is followed in the place of the user's file and rejected in the place of a
+project's (`FinalLink`), as
+`a_user_file_behind_a_link_is_read_and_memoized_by_the_file_it_names` and
+`a_tier_whose_entry_is_a_final_symlink_is_never_memoized` witness.
 Guarantee: Rust discovers `.jsonc` tiers only, parses without variable
 substitution, bounds a tier to 1 MiB and rejects a final-component symlink,
 and derives the chain only from user-tier keys with module-model precedence
@@ -1026,8 +1030,9 @@ Type: safety
 Reachability: default-production - the default configuration has an empty
 chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:142-144` at `0ff62b29a`),
 so every daemon bind resolves the predicate through
-`ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
-every plugin boot through `loadPluginConfigDetailed`
+`ConfigCache::effective_for_project` (called at line 4744 of
+`crates/daemon/src/lib.rs` at `0ff62b29a`, and in
+`crates/daemon/src/lib.rs#config_loader` in the current tree) and every plugin boot through `loadPluginConfigDetailed`
 (`packages/opencode-plugin/src/index.ts:92`).
 Status: active
 Exercised: yes - one 49-row fixture
@@ -1927,7 +1932,8 @@ exact, and + 1 (`an_over_budget_selection_stops_at_the_longest_prefix_of_whole_b
 proptest over generated roles, escaped mid prefixes, and identity sizes, and
 `an_indivisible_block_over_the_identity_budget_no_fires_and_reserves_nothing`
 (4,000 escaped mids through a real transform, no producer start, durable
-firing state Idle with no selection). The fixed-case oracle tests use
+firing state Idle with no selection; since a run is split, its block is one
+message of 3,000 text blocks). The fixed-case oracle tests use
 directly constructed 30,000-character fingerprints
 (`crates/daemon/src/history_summarizer_chunk.rs:1776-1782`), a synthetic
 stress state; the handler tests do not.
@@ -1938,12 +1944,15 @@ Check: `always-or-unreached` - for every `Fire` outcome,
 `serde_json::to_vec(&selected_range_identities).len()` is at most
 `SELECTED_IDENTITY_BUDGET_BYTES` (262,144); the chunk is the maximal
 contiguous prefix of whole blocks that both the token check and the identity
-check admit, with the token check's exceptions for the first block and for the
-block behind a host summary message, from #1739 on; where that prefix ends on a
-host summary message, assembly builds once more to the nearest message a
-segment can end on, and
+check admit, a block being one message, or a tool call through its result,
+with the messages without text ahead of it (a run of one side is split
+between them, and the chunk never ends on a host summary message), with the
+token check's exceptions for the first block and for the first one behind a
+host summary message; where the head's end leaves that prefix on a host
+summary message, assembly builds once more to the nearest message a segment
+can end on, and
 `flush_current_block` evaluates the token limit before identity admission
-(`crates/daemon/src/history_summarizer_chunk.rs:387-395`); when the token
+(`crates/daemon/src/history_summarizer_chunk.rs#flush_current_block`); when the token
 check admits the full candidate, the identity check selects its longest
 prefix whose serialized selection fits; the chunk's text and fingerprint
 equal an unbudgeted build of that prefix; a first block
@@ -2411,9 +2420,8 @@ m1, the lead slots, and the suffix from the head, omitting the rows between
 lead and head.
 Check: `always` - baseline clause, not checked at HEAD: publication equals
 `[m0, m1, ...H[:lead], ...H[head:]]`. Replacement: for every accepted native
-pass whose consumer configuration withdraws fold authority, `output.slice(2)`
-equals the host array `H`, whether or not an earlier folding pass pinned a
-head.
+pass, `output.slice(2)` equals the host array `H`; since D78 of
+`docs/DECISIONS.md` also for one whose window ended at the cap.
 Fault/timing angle: A cold session crosses the half-cap threshold.
 Required faults and enabling state: No anchor; a host above 400 CK blocks
 or 16 MiB; an accepted additive response and publication; for the pin arm,
@@ -2815,18 +2823,19 @@ daemon serves a cold suffix under native authority".
 Guarantee: While the consumer's configuration withdraws fold authority both
 adapters omit the sizing hook and submit the entire host array in order;
 while the configuration lets Eidnara fold but the daemon's stored authority
-is still native, the one cold-narrowed dispatch is declined on
-`history_summarizer.no_fire: "native_authority"` with its output unpublished,
-and every later `null` pass submits the entire host array until a
-transformed response reports another authority.
+is still native, the one dispatch whose window ends at the cap is published
+with every host message behind the window, and every later pass submits the
+array to its end until a transformed response reports another authority. Since
+D78 of `docs/DECISIONS.md`; the lines and test names in the other fields are
+those of #1069 and #1070, and the note at the end of
+[existing-checks.md](existing-checks.md) has the names that took their place.
 Check: `always` - at dispatch without the sizing hook, or with
 `state.nativeAuthority` set by the latest transformed response
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1361`),
 `native_messages.length` equals the host length and the rows are the host's
 in order; a cold-narrowed dispatch answered with `no_fire:
 "native_authority"` declines as `native_authority` (`:1669-1680`). Falsifier:
-401 single-block rows become a 400-row suffix; a declined cold suffix is
-published over the whole array.
+801 single-block rows become an 800-row window with nothing behind it.
 Fault/timing angle: A cold window crossing half the cap; a leading Pi
 compaction summary; a bind whose authority change is still pending when the
 cold pass dispatches.
@@ -2891,16 +2900,23 @@ Status: active
 Exercised: yes - #1069's folding arm of the whole-array test sends the
 400-block suffix and keeps its pinned head; #1070's "sends the half-cap
 suffix and keeps its head pinned while Eidnara folds".
-Guarantee: Compaction-on adapters retain cold-import measurement, the pinned
-head, the lead slots, and tool-pairing head adjustment.
-Check: `always-or-unreached` - at cold selection while the consumer's
-configuration lets Eidnara fold, the suffix and pin follow `coldHead`
-(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:860-896`);
-unreached while the configuration withdraws fold authority. The first
-dispatch of a session whose stored authority is still native under a folding
-configuration runs this selection and is declined on the response (KD-P06).
-Falsifier: on mode also omits the hook.
-Fault/timing angle: A repeat after the pin.
+Guarantee: Compaction-on adapters measure the host, and end a window that
+reaches the window cap there, behind the results of its tool calls, with the
+rest of the host published behind it; the session of a subagent, which takes no
+fold, is submitted to its end. Since D78 of `docs/DECISIONS.md`: the
+suffix, the pinned head and the lead slots that this record named are gone, and
+the lines and test names in the other fields are those of #1069 and #1070.
+Check: `always-or-unreached` - while the consumer's configuration lets Eidnara
+fold, the session is not known for a subagent's, and the host passes the cap,
+the window ends where `windowEnd` of
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts` says,
+and the request carries `suffix_follows` exactly where that is ahead of the
+host's end; unreached while the configuration withdraws fold authority or the
+latest transformed response names native authority, on the second attempt behind
+`boundary_unknown`, and in a session that is known for a subagent's, each of
+which goes to the host's end at any size. Falsifier: on mode also gives no sizes
+in a session that is not known for a subagent's.
+Fault/timing angle: A repeat after the array has grown.
 Required faults and enabling state: The same oversized input under a chain.
 Confidence: high -
 [evidence](evidence/kd-p08-folding-narrowing-preserved.md).

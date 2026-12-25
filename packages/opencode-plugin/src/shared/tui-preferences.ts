@@ -74,7 +74,6 @@ export interface EidnaraTuiPrefs {
         history_summarizer: boolean;
         memory: boolean;
         status: boolean;
-        memory_classifier: boolean;
         stats: boolean;
     };
 }
@@ -92,7 +91,6 @@ export const DEFAULT_PREFS: EidnaraTuiPrefs = {
         history_summarizer: true,
         memory: true,
         status: true,
-        memory_classifier: true,
         stats: true,
     },
 };
@@ -135,7 +133,6 @@ export function resolveEidnaraPrefs(root: Record<string, unknown>): EidnaraTuiPr
             history_summarizer: bool(sections.history_summarizer, d.sections.history_summarizer),
             memory: bool(sections.memory, d.sections.memory),
             status: bool(sections.status, d.sections.status),
-            memory_classifier: bool(sections.memory_classifier, d.sections.memory_classifier),
             stats: bool(sections.stats, d.sections.stats),
         },
     };

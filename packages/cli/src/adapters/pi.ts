@@ -1,10 +1,8 @@
 import { realpathSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
-import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
 import { MissingPackageError } from "../lib/installed-package";
-import { readJsoncConfig, readJsoncTextForUpdate } from "../lib/jsonc-config";
 import {
     getEidnaraLogPath,
     getPiAgentDir,
@@ -17,6 +15,11 @@ import {
     installedPiPackage,
     PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
+import {
+    PiRefusesSettingsError,
+    readPiSettings,
+    readPiSettingsForUpdate,
+} from "../lib/pi-settings";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
 /** What a registration does to `packages[]`. */
@@ -91,7 +94,7 @@ function readPackages(file: string): {
     settings: PiSettingsLike;
     packages: unknown[];
 } {
-    const { text, value } = readJsoncTextForUpdate(file);
+    const { text, value } = readPiSettingsForUpdate(file);
     const settings: PiSettingsLike = value;
     if (settings.packages !== undefined && !Array.isArray(settings.packages)) {
         throw new Error("`packages` is not an array; refusing to replace it");
@@ -104,6 +107,8 @@ export interface PiPackagePreview {
     message: string;
     /** No `@eidnara/pi` lies beside this CLI, and no entry loads one from elsewhere. */
     packageMissing?: boolean;
+    /** Pi loads nothing from the settings as they stand, so no entry in them would help. */
+    refusedByPi?: boolean;
 }
 
 /** What `ensurePiPackageEntry` would do to the settings as they stand. It writes nothing. */
@@ -120,6 +125,7 @@ export function previewPiPackageEntry(
             ok: false,
             message: error instanceof Error ? error.message : String(error),
             packageMissing: error instanceof MissingPackageError,
+            ...(error instanceof PiRefusesSettingsError ? { refusedByPi: true } : {}),
         };
     }
 }
@@ -156,12 +162,11 @@ export function ensurePiPackageEntry(
                 packages[replaces] = source;
             }
         }
-        // Splicing in place preserves comments that comment-json attaches to the other entries.
         for (const { index } of [...plan.dead].reverse()) {
             if (index !== replaces) packages.splice(index, 1);
         }
         settings.packages = packages;
-        const written = `${stringifyJsonc(settings, null, 2)}\n`;
+        const written = `${JSON.stringify(settings, null, 2)}\n`;
         writeFileAtomic(file, written);
         return {
             ok: true,
@@ -214,8 +219,7 @@ export class PiAdapter implements HarnessAdapter {
     }
 
     hasPluginEntry(): boolean {
-        const settings = readPiSettings();
-        if (!settings) return false;
+        const settings: PiSettingsLike = readPiSettings(getPiUserExtensionsPath()).value;
         const packages = Array.isArray(settings.packages) ? settings.packages : [];
         return packages.some(
             (entry) => eidnaraPiPackageEntry(entry, getPiAgentDir())?.state === "loads",
@@ -244,9 +248,4 @@ export class PiAdapter implements HarnessAdapter {
 interface PiSettingsLike {
     packages?: unknown[];
     [k: string]: unknown;
-}
-
-function readPiSettings(): PiSettingsLike | null {
-    const result = readJsoncConfig(getPiUserExtensionsPath());
-    return result.kind === "parsed" ? (result.value as PiSettingsLike) : null;
 }

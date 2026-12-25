@@ -455,7 +455,7 @@ fn withdrawal_matches_the_kept_text_across_every_budget() {
 
 #[test]
 fn an_oversized_first_block_at_the_same_budget_is_admitted_then_withdrawn() {
-    // Production builds and presents under one budget. That budget cuts only a chunk that holds a block admitted whole past it: a first block, because nothing precedes it, as here, or the block behind a host summary message. Presenting it truncates, and its alias goes with the cut.
+    // Production builds and presents under one budget. The only cut that budget can produce is in a message the builder admits whole past it: a first message, because nothing precedes it, as here, or the first one behind a host summary message. Presenting it truncates, and its alias goes with the cut.
     let huge = "an enormous first message that no budget of this size can hold, ".repeat(40);
     let ck: Vec<Arc<IngressMessage>> = serde_json::from_value(serde_json::json!([
         {"mid":"u1","ordinal":1,"ck":{"role":"user","content":[{"kind":{"type":"text","text":huge}}]}},

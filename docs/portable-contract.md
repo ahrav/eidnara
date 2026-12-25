@@ -181,7 +181,8 @@ operations `find` and `read`.
   and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
   also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
   memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
-  binds a new one. A host that maps a session it
+  binds a new one. A file of that configuration that is there and gives no JSON object counts as one that sets the
+  key to `false`, unless the daemon holds an object that it read there earlier. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
@@ -867,9 +868,14 @@ Release 1 pins one build of this product. That build's gateway serves:
   `[{"source":"memory","operations":["find","read"]}]`;
 - no host-supplied candidates, so it refuses every Find that carries `candidates` with `malformed_request`;
 - `stale` defined and never reached, since it answers from the records themselves;
-- a ranking by the reference function of release 1, under which a record that matches no term of the query is no
-  result at all; the build lowers the query and the record's text alike and finds a term inside a longer word too,
-  so a record matches only where its lowered text holds a term of the lowered query. A query that is a record's key
+- a ranking by the reference function of release 1 over the terms this build takes from the query, under which a
+  record that matches no term of the query is no result at all; the build lowers the query and the record's text
+  alike and finds a term inside a longer word too, so a record matches only where its lowered text holds a term of
+  the lowered query. The build takes the reference function's lowered terms as the terms of the query, except that it
+  omits every whole term equal to `an`, `and`, `are`, `as`, `at`, `be`, `but`, `by`, `for`, `if`, `in`, `into`,
+  `is`, `it`, `no`, `not`, `of`, `on`, `or`, `such`, `that`, `the`, `their`, `then`, `there`, `these`, `they`,
+  `this`, `to`, `was`, `will` or `with` when at least one unlisted term is present and the distinct unlisted terms
+  joined by single spaces take at most 4,096 bytes. A query that is a record's key
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
@@ -1046,11 +1052,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   way to it is followed where the running user or root owns the link, every directory passed on the way to it is
   accepted by the same rule, and the directory that holds the link is writable by its owner alone, sticky or not; the
   data root is then the directory behind its links, for the bound above too. Any other link there is refused, and so is
-  each one that the product finds below the data root. A gateway settles which links it follows once, at its start, so
-  it is started anew where that changes, also by a repair of a directory's owner or mode. A data root under a
-  directory of another owner is refused.
-  This refusal also meets a data root inside a container whose user mapping leaves a parent of the home directory
-  unmapped, since that parent then shows another owner.
+  each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
+  after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
+  also after an owner or mode repair. A data root under a directory of another owner is refused.
+  An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
+  value for that parent; the mode and link checks still apply.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer
   the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and name the
   refused directory on standard error, or the first link on the way where a link is refused, whether or not a daemon

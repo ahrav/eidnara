@@ -357,6 +357,35 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
         }
     });
 
+    test("doctor names the package that cannot be used, and what its step knew; status does not", async () => {
+        const root = tempDir("eidnara-policy-package-");
+        try {
+            const directory = path.join(root, "eidnara", "host-bootstrap", "0.1.0");
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                bootstrapFailure: "native_payload_invalid",
+                stagingFault: { directory, fault: "it is open to other users" },
+            });
+            const doctor = await policy.doctor();
+            expect(doctor).toMatchObject({
+                command: "doctor",
+                ok: false,
+                state: "stopped",
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+            });
+            expect(policy.obstacle(doctor)).toContain(`into '${directory}': it is open to other`);
+            // The result is what `--json` prints, and it holds no path.
+            expect(JSON.stringify(doctor)).not.toContain(root);
+            const status = await policy.status();
+            expect(status.reason).toBe("not_running");
+            expect(policy.obstacle(status)).toBeUndefined();
+            expect(policy.obstacle({ ...doctor, ok: true })).toBeUndefined();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("residual roots are wedged/native_probe_unavailable and untouched", async () => {
         const root = tempDir("eidnara-policy-residual-");
         try {
@@ -764,6 +793,41 @@ describe("native invocation mapping", () => {
                     remediation: "run_daemon_restart",
                 });
                 expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the summarizer's failed runs reach the result and change no verdict", async () => {
+        const root = tempDir("eidnara-policy-summarizer-");
+        const { binary } = fakeBinary(root);
+        try {
+            const summarizer_failures = {
+                pi: {
+                    model_chain_digest: "0a".repeat(32),
+                    models: [{ position: 1, cause: "refused" }],
+                },
+            };
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    summarizer_failures,
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state: "ready", reason: "healthy" },
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.summarizer_failures).toEqual(summarizer_failures);
+                expect(parseDaemonResult(JSON.stringify(result)).summarizer_failures).toEqual(
+                    summarizer_failures,
+                );
             }
         } finally {
             rmSync(root, { recursive: true, force: true });

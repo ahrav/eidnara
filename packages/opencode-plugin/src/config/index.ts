@@ -1,22 +1,13 @@
-import { existsSync } from "node:fs";
-
-import {
-    detectConfigFile,
-    isPrototypePollutionKey,
-    parseConfigJsonc,
-} from "../shared/jsonc-parser";
+import { isPrototypePollutionKey, parseConfigJsonc } from "../shared/jsonc-parser";
 import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
-import { readRegularFileSync } from "../shared/regular-file";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import {
-    eidnaraProjectConfigBasePath,
-    eidnaraUserConfigBasePath,
-    MAX_CONFIG_TIER_BYTES,
-} from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
 import {
     type ConfigAdmission,
+    findTierFile,
+    readTierFile,
     rejectedAuthorityKeys,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
@@ -129,14 +120,12 @@ function loadConfigFileDetailed(
     configPath: string,
     source: "user" | "project",
 ): LoadedConfigFileDetailed | null {
-    if (!existsSync(configPath)) {
-        return null;
-    }
-
     let rawText: string;
+    let refusals: string[];
     try {
-        rawText = readRegularFileSync(configPath, MAX_CONFIG_TIER_BYTES);
+        ({ rawText, rejections: refusals } = readTierFile(configPath, source));
     } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
         return failedLoad(
             configPath,
             source,
@@ -144,13 +133,14 @@ function loadConfigFileDetailed(
             "project-file-io-error",
         );
     }
-    return loadConfigTextDetailed(configPath, rawText, source);
+    return loadConfigTextDetailed(configPath, rawText, source, refusals);
 }
 
 function loadConfigTextDetailed(
     configPath: string,
     rawText: string,
     source: "user" | "project",
+    refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
     try {
         const screen =
@@ -203,15 +193,17 @@ function loadConfigTextDetailed(
             source,
             substitutionFailures,
             authorityRejections: [
+                ...refusals,
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map(prefix),
         };
     } catch (error) {
+        const failure = error instanceof Error ? error.message : String(error);
         return failedLoad(
             configPath,
             source,
-            `${configPath}: failed to load config: ${error instanceof Error ? error.message : String(error)}`,
+            `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
         );
     }
@@ -540,17 +532,12 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
 export function inspectPluginConfig(directory: string): LoadResultDetailed {
     // Without an absolute home from the environment there is no user tier to read.
     const userBasePath = eidnaraUserConfigBasePath();
-    const userDetected = userBasePath === undefined ? undefined : detectConfigFile(userBasePath);
-    const projectDetected = detectConfigFile(eidnaraProjectConfigBasePath(directory));
+    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
+    const projectPath = findTierFile(eidnaraProjectConfigBasePath(directory));
 
-    const userLoaded =
-        userDetected && userDetected.format !== "none"
-            ? loadConfigFileDetailed(userDetected.path, "user")
-            : null;
+    const userLoaded = userPath === undefined ? null : loadConfigFileDetailed(userPath, "user");
     const projectLoaded =
-        projectDetected.format !== "none"
-            ? loadConfigFileDetailed(projectDetected.path, "project")
-            : null;
+        projectPath === undefined ? null : loadConfigFileDetailed(projectPath, "project");
 
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
@@ -630,7 +617,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     }
 
     const admission = admissionOf(userLoaded, projectLoaded);
-    allWarnings.push(
+    // First, since the start toast and the doctors show a few warnings alone.
+    allWarnings.unshift(
         ...withdrawUnresolvedFoldAuthority(config, admission).map((w) => `[config] ${w}`),
     );
 
@@ -721,9 +709,9 @@ export function loadUserTierConfigText(configPath: string, text: string): UserTi
 
 /** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */
 export function loadProjectTierAdmission(directory: string): ConfigAdmission {
-    const detected = detectConfigFile(eidnaraProjectConfigBasePath(directory));
-    if (detected.format === "none") return { status: "admitted" };
-    const loaded = loadConfigFileDetailed(detected.path, "project");
+    const path = findTierFile(eidnaraProjectConfigBasePath(directory));
+    if (path === undefined) return { status: "admitted" };
+    const loaded = loadConfigFileDetailed(path, "project");
     try {
         if (loaded) {
             dropRemovedConfigKeys(loaded.config);
@@ -735,7 +723,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
             reason:
                 error instanceof UnknownConfigKeyError
                     ? error.message
-                    : `${shownFilePath(detected.path)}: ${error instanceof Error ? error.message : String(error)}`,
+                    : `${shownFilePath(path)}: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
     return admissionOf(loaded);

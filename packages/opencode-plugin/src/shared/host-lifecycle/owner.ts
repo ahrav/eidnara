@@ -10,8 +10,11 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { hasParentPathComponent } from "../path-spelling";
 import {
     BootstrapError,
+    checkStagingAccess,
+    openBootstrapDirectory,
     type RetainedBootstrap,
     resolvePayloadPackageDir,
     revalidateRetainedBootstrap,
@@ -263,6 +266,10 @@ function exactRecord(
 }
 
 function bootstrapDir(dataRoot: string): string {
+    // Reject a parent segment before joining the parts, which would erase it.
+    if (hasParentPathComponent(dataRoot)) {
+        throw new BootstrapError("data_dir_insecure", "the data root contains a parent segment");
+    }
     return join(managedSubtreePath(dataRoot), "host-bootstrap", hostRelease.release.version);
 }
 
@@ -396,22 +403,38 @@ function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): Verif
 export function prepareManagedLaunchTarget(
     options: PrepareManagedLaunchTargetOptions,
 ): PreparedManagedLaunchTarget | null {
-    const payload = resolveVerifiedPayload(options);
-    const retainedPath = join(bootstrapDir(options.dataRoot), payload.launcherDigest);
+    const destDir = bootstrapDir(options.dataRoot);
+    const existing = openBootstrapDirectory(destDir, "lookup", options.dataRoot);
+    let payload: VerifiedPayload;
     try {
-        return retainedTarget(
-            revalidateRetainedBootstrap(retainedPath, payload.launcherDigest),
-            payload.payloadManifestDigest,
-            payload.payloadDir,
-        );
-    } catch (error) {
-        if (!(error instanceof BootstrapError)) throw error;
-        if (!options.allowStaging) return null;
+        payload = resolveVerifiedPayload(options);
+        if (existing !== null) {
+            try {
+                return retainedTarget(
+                    revalidateRetainedBootstrap(
+                        join(destDir, payload.launcherDigest),
+                        payload.launcherDigest,
+                        existing,
+                    ),
+                    payload.payloadManifestDigest,
+                    payload.payloadDir,
+                );
+            } catch (error) {
+                if (!(error instanceof BootstrapError)) throw error;
+            }
+        }
+    } finally {
+        if (existing !== null) closeSync(existing);
+    }
+    if (!options.allowStaging) {
+        checkStagingAccess(destDir, options.dataRoot);
+        return null;
     }
     return retainedTarget(
         stageBootstrap({
             sourcePath: payload.launcherPath,
-            destDir: bootstrapDir(options.dataRoot),
+            destDir,
+            dataRoot: options.dataRoot,
             expectedSha256: payload.launcherDigest,
         }),
         payload.payloadManifestDigest,

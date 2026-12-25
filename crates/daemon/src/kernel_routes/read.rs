@@ -5,8 +5,11 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
+use context_core::redaction::{redact_durable_text, redact_windowed_durable_text};
 use kernel::applicability::EvalBudget;
 use kernel::{
     ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, ScopeListSlot,
@@ -252,9 +255,16 @@ impl NewestRows {
     }
 }
 
+/// The most texts that [`CLEAN_TEXTS`] holds, twice the memories of the sixteen pages that a search reads. A full set
+/// is emptied.
+const MAX_CLEAN_TEXTS: usize = 2 * 16 * MAX_READ_ROWS;
+
+/// The hash of each payload that a scan of this process found nothing in.
+static CLEAN_TEXTS: LazyLock<(RandomState, Mutex<HashSet<u64>>)> = LazyLock::new(Default::default);
+
 /// A decision as a page serves it: its kind, and its payload as the JSON string tokens of the payload's two
 /// fields, each the bytes `serde_json` writes for the field's text.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct PageDecision {
     decision_kind: String,
     /// The bytes that hold both tokens.
@@ -281,18 +291,53 @@ impl PageDecision {
 
     fn from_row(decision: DecisionRow) -> Self {
         let payload = decision.payload;
-        let mut text = Vec::with_capacity(
-            json_string_len(&payload.summary) + json_string_len(&payload.rationale),
-        );
-        push_json_string(&mut text, &payload.summary);
+        Self::new(decision.decision_kind, &payload.summary, &payload.rationale)
+    }
+
+    fn new(decision_kind: String, summary: &str, rationale: &str) -> Self {
+        let mut text = Vec::with_capacity(json_string_len(summary) + json_string_len(rationale));
+        push_json_string(&mut text, summary);
         let summary = 0..text.len();
-        push_json_string(&mut text, &payload.rationale);
+        push_json_string(&mut text, rationale);
         Self {
-            decision_kind: decision.decision_kind,
+            decision_kind,
             rationale: summary.end..text.len(),
             summary,
             text,
         }
+    }
+
+    /// The decision with what the scanner of this build finds in its two texts masked. A build before this one
+    /// stored what its own scanner did not know, and the kernel changes no stored text. [`CLEAN_TEXTS`] holds the
+    /// texts that a scan left as they are, so each is scanned once.
+    fn masked(&self) -> Cow<'_, Self> {
+        let (hasher, clean) = &*CLEAN_TEXTS;
+        let text = hasher.hash_one(&self.text);
+        let clean = || clean.lock().unwrap_or_else(PoisonError::into_inner);
+        if clean().contains(&text) {
+            return Cow::Borrowed(self);
+        }
+        let decode = |token: &[u8]| serde_json::from_slice::<String>(token);
+        let (Ok(summary), Ok(rationale)) =
+            (decode(self.summary_json()), decode(self.rationale_json()))
+        else {
+            return Cow::Borrowed(self);
+        };
+        let scanned_summary = masked_text(&summary);
+        let scanned_rationale = masked_rationale(&rationale);
+        if scanned_summary == summary && scanned_rationale == rationale {
+            let mut clean = clean();
+            if clean.len() >= MAX_CLEAN_TEXTS {
+                clean.clear();
+            }
+            clean.insert(text);
+            return Cow::Borrowed(self);
+        }
+        Cow::Owned(Self::new(
+            self.decision_kind.clone(),
+            &scanned_summary,
+            &scanned_rationale,
+        ))
     }
 
     fn summary_json(&self) -> &[u8] {
@@ -928,6 +973,47 @@ pub(crate) fn read_visible_page(
     })
 }
 
+/// Where a rationale is a JSON object, as a capture writes it, each string in it is a text of its own: a mask over
+/// the whole can take the quote that ends a string along.
+fn masked_rationale(rationale: &str) -> String {
+    fn mask(value: &mut Value) -> bool {
+        match value {
+            Value::String(text) => {
+                let scanned = masked_text(text);
+                let masks = scanned != *text;
+                *text = scanned;
+                masks
+            }
+            Value::Array(values) => values
+                .iter_mut()
+                .fold(false, |masks, value| mask(value) | masks),
+            Value::Object(fields) => fields
+                .values_mut()
+                .fold(false, |masks, value| mask(value) | masks),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+    match serde_json::from_str::<Value>(rationale) {
+        Ok(mut record @ Value::Object(_)) => {
+            if mask(&mut record) {
+                record.to_string()
+            } else {
+                rationale.to_owned()
+            }
+        }
+        _ => masked_text(rationale),
+    }
+}
+
+/// `text` with what the scan finds masked, scanned in windows: a stored text can be longer than one scan takes, since
+/// a placeholder can be longer than the secret it stands for. Where the scan fails, one placeholder stands for all of
+/// it, as where the store takes a text in.
+fn masked_text(text: &str) -> String {
+    redact_windowed_durable_text(text, usize::MAX)
+        .unwrap_or_else(|_| redact_durable_text(text))
+        .text
+}
+
 fn write_optional_str(body: &mut Vec<u8>, value: Option<&str>) {
     match value {
         Some(value) => push_json_string(body, value),
@@ -963,7 +1049,7 @@ fn write_row(
 ) {
     let object = &row.object;
     body.extend_from_slice(b"{\"decision\":");
-    match decision {
+    match decision.map(PageDecision::masked) {
         Some(decision) => {
             body.extend_from_slice(b"{\"decision_kind\":");
             push_json_string(body, &decision.decision_kind);
@@ -1346,6 +1432,54 @@ mod tests {
 
     fn encoded(page: &Page, gated: bool) -> String {
         String::from_utf8(encode_page(page, gated).unwrap()).unwrap()
+    }
+
+    /// The kernel masks what it stores, so an older text is given to the page as such a store holds it. The
+    /// second page is read behind the scan that the first one made.
+    #[test]
+    fn a_secret_that_an_older_scanner_stored_is_masked_where_the_page_serves_it() {
+        let secret = ["Zx9", "!kq7"].concat();
+        let mut old = decision("memory-old");
+        old.payload.summary = format!("deploy with GPG_PASSPHRASE={secret} set");
+        let record =
+            |quote: &str| json!({ "quote": quote, "source": "memory_capture" }).to_string();
+        old.payload.rationale = record(&format!("passphrase: {secret}"));
+        let clean = decision("memory-clean");
+        let mut masked = old.clone();
+        masked.payload.summary = "deploy with GPG_PASSPHRASE=<REDACTED:password> set".to_owned();
+        masked.payload.rationale = record("passphrase: <REDACTED:password>");
+        let page = |first: PageDecision| Page {
+            known_as_of: 4,
+            tip: 4,
+            rows: vec![
+                (row("decision", "memory-old"), Some(first)),
+                (row("decision", "memory-clean"), Some(stored(&clean))),
+            ],
+            truncated: false,
+        };
+        let expected = encoded(&page(content(&masked)), false);
+        for old in [stored(&old), content(&old), stored(&old)] {
+            assert_eq!(encoded(&page(old), false), expected);
+        }
+        assert!(matches!(stored(&clean).masked(), Cow::Borrowed(_)));
+        assert!(matches!(stored(&old).masked(), Cow::Owned(_)));
+    }
+
+    /// A stored text can pass the 512 KiB that one scan takes. It is served with its secrets masked, and not put away whole.
+    #[test]
+    fn a_text_longer_than_one_scan_takes_keeps_all_but_its_secret() {
+        let words = "a line of a long memory\n".repeat(30_000);
+        assert!(words.len() > context_core::redaction::MAX_REDACTABLE_BYTES);
+        let text = |value: &str| format!("GPG_PASSPHRASE={value} set\n{words}DB_PWD={value} set");
+        let secret = ["Zx9", "!kq7"].concat();
+        let mut old = decision("memory-long");
+        old.payload.summary = text(&secret);
+        old.payload.rationale = json!({ "quote": text(&secret) }).to_string();
+        let masked = payload(&content(&old).masked());
+        let expected = text("<REDACTED:password>");
+        assert!(masked.summary == expected);
+        let expected = json!({ "quote": expected }).to_string();
+        assert!(masked.rationale == expected);
     }
 
     /// A column added to `ObjectRow` or `DecisionPayload` fails here instead of silently leaving the wire.

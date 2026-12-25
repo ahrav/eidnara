@@ -1,12 +1,18 @@
 import { parse } from "node:path";
+import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import {
     createManagedLifecyclePolicy,
     type DaemonResultV1,
     type LifecycleCommand,
+    payloadRefusal,
     resolveLifecycleDataRoot,
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
-import { unconfirmedDaemon } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
+import {
+    adviceBeside,
+    unconfirmedDaemon,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
     formatAwsCredentialsHealth,
@@ -28,6 +34,8 @@ interface DaemonPolicy {
     restart(): Promise<DaemonResultV1>;
     status(): Promise<DaemonResultV1>;
     doctor(): Promise<DaemonResultV1>;
+    /** What the refusal of `result` knew beside its reason. It can name a path, so the JSON object holds none. */
+    obstacle?(result: DaemonResultV1): string | undefined;
 }
 
 export interface DaemonCommandDependencies {
@@ -85,7 +93,7 @@ function redactResult(
     env: Record<string, string | undefined>,
 ): DaemonResultV1 {
     const root = resolveLifecycleDataRoot(env);
-    const sensitiveRoots = root.ok ? sensitiveRootsFor(root.root, env) : [];
+    const sensitiveRoots = "root" in root ? sensitiveRootsFor(root.root, env) : [];
     const redact = (value: string | null): string | null => {
         if (value === null) return null;
         try {
@@ -132,22 +140,65 @@ function isMissingReport(check: DaemonResultV1["checks"][number]): boolean {
 export interface DaemonStorageCheck {
     status: "pass" | "warn" | "fail" | "info";
     message: string;
+    /** The fault is that of the package beside this command, which a plugin need not share. */
+    ofPackage?: true;
+    /** What the same report says of the summarizer's models. */
+    summarizerFailures?: DaemonResultV1["summarizer_failures"];
 }
 
+/** What the policy knew of a refusal, escaped for a terminal, because a path in the text can hold a control character. */
+function obstacleOf(policy: DaemonPolicy, result: DaemonResultV1): string | undefined {
+    const known = policy.obstacle?.(result);
+    return known && shownPlainText(known, Number.POSITIVE_INFINITY);
+}
+
+type DoctorReport = DaemonResultV1 & { obstacle?: string | undefined };
+
 /** `runDaemonDoctor` checks the managed daemon selected by the process environment. */
-export function runDaemonDoctor(): Promise<DaemonResultV1> {
-    return defaultDependencies.createPolicy(defaultDependencies.env, "doctor").doctor();
+export async function runDaemonDoctor(): Promise<DoctorReport> {
+    const policy = defaultDependencies.createPolicy(defaultDependencies.env, "doctor");
+    const result = await policy.doctor();
+    return { ...result, obstacle: obstacleOf(policy, result) };
+}
+
+/** The line for a daemon of which there is no report: a failure where none can start. */
+function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
+    const { state, reason, obstacle } = result;
+    const remediation = adviceBeside(reason, result.remediation, obstacle);
+    const found = `Daemon ${state} (${reason}).`;
+    if (reason === "not_running")
+        return {
+            status: "info",
+            message: `${found} A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.`,
+        };
+    if (remediation === "wait_and_retry") return { status: "info", message: found };
+    // Neither warning names the daemon's state, because without an answer of the daemon the state is a guess from the directories that exist.
+    if (reason === "native_probe_unavailable")
+        return {
+            status: "warn",
+            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
+        };
+    const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
+    if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
+        return {
+            status: "warn",
+            message: `The package beside this command cannot be used (${reason}). A harness starts the daemon from the one beside its plugin. ${advice}`,
+            ofPackage: true,
+        };
+    const refused = `No daemon can start (${reason}).`;
+    const known = obstacle ?? unconfirmedDaemon(state, reason);
+    return { status: "fail", message: [refused, known, advice].filter(Boolean).join(" ") };
 }
 
 /**
- * The storage check of the daemon's report, or the warning that a running daemon gave none.
- * `daemonStorageCheck` resolves to `undefined` if `doctor()` throws, its promise rejects, or its
- * result has neither.
+ * The storage check of the daemon's report, or the warning that a running daemon gave none, or why there is no
+ * report. `daemonStorageCheck` resolves to `undefined` if `doctor()` throws or its promise rejects, and for a
+ * daemon that is well and has no storage check.
  */
 export async function daemonStorageCheck(
-    doctor: () => Promise<DaemonResultV1> = runDaemonDoctor,
+    doctor: () => Promise<DoctorReport> = runDaemonDoctor,
 ): Promise<DaemonStorageCheck | undefined> {
-    let result: DaemonResultV1;
+    let result: DoctorReport;
     try {
         result = await doctor();
     } catch {
@@ -156,11 +207,14 @@ export async function daemonStorageCheck(
     const check =
         result.checks.find((entry) => entry.id === "readiness.storage") ??
         result.checks.find(isMissingReport);
-    if (check === undefined) return undefined;
+    if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
     return {
         status: check.status === "skip" ? "info" : check.status,
         message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
+        ...(result.summarizer_failures === undefined
+            ? {}
+            : { summarizerFailures: result.summarizer_failures }),
     };
 }
 
@@ -168,7 +222,7 @@ export type DaemonStorageObservation = () => Promise<DaemonStorageCheck | undefi
 
 /** The first call reads the daemon; every later call returns that same observation. */
 export function observeDaemonStorage(
-    doctor: () => Promise<DaemonResultV1> = runDaemonDoctor,
+    doctor: () => Promise<DoctorReport> = runDaemonDoctor,
 ): DaemonStorageObservation {
     let observed: Promise<DaemonStorageCheck | undefined> | undefined;
     return () => {
@@ -182,29 +236,47 @@ export const EXPLICIT_CONNECTION_STORAGE: DaemonStorageCheck = {
     message: "Daemon storage is not checked for an explicit connection (host.connection_file).",
 };
 
-/** A harness configured with `host.connection_file` connects to the daemon identified by that file. */
-export function harnessStorageCheck(
+/**
+ * A harness configured with `host.connection_file` connects to the daemon identified by that file. The package beside
+ * this command is the plugin's too in an install as the README describes it, so where that one cannot be used, the
+ * plugin at `pluginRoot` is asked for its own. A plugin that nobody can locate leaves the warning as it is.
+ */
+export async function harnessStorageCheck(
     observe: DaemonStorageObservation,
     connectionFile: string | undefined,
+    pluginRoot: () => string | undefined,
 ): Promise<DaemonStorageCheck | undefined> {
-    return connectionFile === undefined ? observe() : Promise.resolve(EXPLICIT_CONNECTION_STORAGE);
+    if (connectionFile !== undefined) return EXPLICIT_CONNECTION_STORAGE;
+    const check = await observe();
+    if (check?.ofPackage === undefined) return check;
+    const root = pluginRoot();
+    const reason = root === undefined ? undefined : payloadRefusal(root);
+    if (reason === undefined) return check;
+    const remediation = remediationForReason(reason);
+    const advice = remediation === null ? "" : ` Remediation: ${remediation}.`;
+    return {
+        status: "fail",
+        message: `The daemon package that the plugin needs is missing or damaged (${reason}), so no daemon can start.${advice}`,
+    };
 }
 
-export function renderDaemonHuman(result: DaemonResultV1): string {
+export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): string {
     // Without the daemon's own report nothing vouches for `healthy`.
     const reason =
         result.reason === "healthy" && result.checks.some(isMissingReport)
             ? "no report"
             : result.reason;
     const lines = [`Daemon ${result.command}: ${result.state} (${reason})`];
-    // A restart that finds its own package damaged leaves the running daemon in service, and says so by the same pair.
+    // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
         result.command === "start" && !result.ok
             ? unconfirmedDaemon(result.state, result.reason)
             : undefined;
-    if (unconfirmed !== undefined) lines.push(unconfirmed);
-    if (result.remediation !== null) {
-        lines.push(`Remediation: ${result.remediation}`);
+    const known = unconfirmed ?? obstacle;
+    if (known !== undefined) lines.push(known);
+    const remediation = adviceBeside(result.reason, result.remediation, obstacle);
+    if (remediation !== null) {
+        lines.push(`Remediation: ${remediation}`);
     }
     if (result.effects !== null) {
         lines.push(
@@ -221,6 +293,12 @@ export function renderDaemonHuman(result: DaemonResultV1): string {
         lines.push(
             `AWS credentials: ${formatAwsCredentialsHealth(result.aws_credentials ?? UNKNOWN_AWS_CREDENTIALS)}`,
         );
+        for (const [harness, { models }] of Object.entries(result.summarizer_failures ?? {})) {
+            const failed = models.map(({ position, cause }) => `model ${position} (${cause})`);
+            lines.push(
+                `Summarizer: last try failed for ${harness}, by the place in the model chain: ${failed.join(", ")}`,
+            );
+        }
         // Unobserved kernel readiness renders as `unknown` so the line is never omitted.
         const kernel = result.readiness.kernel;
         lines.push(
@@ -252,9 +330,11 @@ export async function runDaemonCommand(
     }
 
     let result: DaemonResultV1;
+    let obstacle: string | undefined;
     try {
         const policy = dependencies.createPolicy(dependencies.env, parsed.action);
         result = await invoke(policy, parsed.action);
+        if (!parsed.json) obstacle = obstacleOf(policy, result);
     } catch {
         dependencies.stderr(
             `Daemon ${parsed.action} failed before a lifecycle result could be formed.`,
@@ -266,7 +346,7 @@ export async function runDaemonCommand(
     let ok: boolean;
     try {
         const redacted = redactResult(result, dependencies.env);
-        rendered = parsed.json ? JSON.stringify(redacted) : renderDaemonHuman(redacted);
+        rendered = parsed.json ? JSON.stringify(redacted) : renderDaemonHuman(redacted, obstacle);
         ok = redacted.ok;
     } catch {
         dependencies.stderr(

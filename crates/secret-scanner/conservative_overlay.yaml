@@ -407,3 +407,115 @@ rules:
   radius: 256
   value_group: value
   credential_form: private_key_body
+# The next three rules know a token of a vendor by its own shape. A shape is found behind any
+# character, since serialized text puts the letter of a `\n` before it. The bodies of the first two
+# have the alphabet of a slug, so these leave a value that reads as a name, a label of the host in
+# a URL, and a long value of words that capitals join (`reject_names`). None asks for the corpus
+# safelists (`upstream_parity`), which drop a finding near the words `test token`. An entropy floor leaves a stand-in such as `glpat-xxxxxxxxxxxxxxxxxxxx` as it is
+# written; it would also turn on the filter for windows of lower-case text, which the `char_class`
+# of 100 percent turns off again.
+#
+# GitLab's token families, each at the width the corpus asks of it: a name that is shorter stays.
+# `glrtr-` and `glwt-`, which the corpus does not know, have the 20 characters of their
+# relatives. The corpus rules report a body at that width alone; this rule takes it whole. A
+# routable token, whose body has 27 characters or more, ends in a dot, on some a two-character
+# version and a second dot, and nine characters of length and checksum. An underscore that no
+# letter or digit follows ends them, as at the end of italics. Text behind the dot of any other
+# token stays.
+- name: magic-value-gitlab-token
+  regex: '(?P<value>(?:glpat-|gldt-|glrt-|glrtr-|glft-|glsoat-|glffct-|glwt-|glimt-|GR1348941)[A-Za-z0-9_-]{27,}\.(?:[0-9a-z]{2}\.)?[0-9a-z]{9}|(?:glpat-|gldt-|glrt-|glrtr-|glft-|glsoat-|glffct-|glwt-|GR1348941)[A-Za-z0-9_-]{20,}|glimt-[A-Za-z0-9_-]{25,}|glagent-[A-Za-z0-9_-]{50,}|gloas-[A-Za-z0-9_-]{64,}|glptt-[0-9a-f]{40}[A-Za-z0-9_-]*|glcbt-[0-9A-Za-z]{1,5}_[A-Za-z0-9_-]{20,})(?:[^A-Za-z0-9_]|_(?:[^A-Za-z0-9]|$)|$)'
+  anchors: [glpat-, gloas-, gldt-, glrt-, glrtr-, glcbt-, glptt-, glft-, glimt-, glagent-, glsoat-, glffct-, glwt-, GR1348941]
+  radius: 256
+  value_group: value
+  entropy: {min_bits_per_byte: 3.0, min_len: 16, max_len: 256}
+  char_class: {max_lower_pct: 100, min_window_len: 32}
+  reject_names: true
+# A Google OAuth access token: an opaque body behind `ya29.`, or behind a short part of its own
+# as in a service account's `ya29.c.`. The corpus has no such rule, so whatever this one takes
+# was kept before. A body therefore begins as Google's do, `a0A`, `A0A` or `b0A`, or is a run of
+# 64 characters, one more than a label of a host name can have. `ya29.Storage-gateway.internal`
+# and `Maya29.Final_version.pptx` are neither. A label can begin as a token does, and a file name
+# can be longer: `reject_names` is for these. Two or more dots pad a body; one dot ends it.
+# The floor reads the first 64 bytes, which such padding does not fill.
+- name: magic-value-google-oauth-token
+  regex: 'ya29\.(?:[A-Za-z0-9]{1,2}\.)?(?:[Aab]0A[A-Za-z0-9_-]{17,}|[A-Za-z0-9_-]{64,})(?:\.{2,}[A-Za-z0-9_-]+)*'
+  anchors: ['ya29.']
+  radius: 256
+  entropy: {min_bits_per_byte: 3.0, min_len: 16, max_len: 64}
+  char_class: {max_lower_pct: 100, min_window_len: 32}
+  reject_names: true
+# The corpus rule for npm wants a word boundary ahead of the token. This rule finds one behind any
+# character. A letter, a digit, or `_` and one of them behind the 36 characters makes them a name.
+# The checksum keeps the rule from a name that has only the shape.
+- name: magic-value-npm-token
+  regex: '(?P<value>npm_[A-Za-z0-9]{36})(?:[^A-Za-z0-9_]|_(?:[^A-Za-z0-9]|$)|$)'
+  anchors: [npm_]
+  radius: 256
+  value_group: value
+  offline_validation:
+    type: crc32_base62
+    prefix_skip: 4
+    payload_len: 30
+    checksum_len: 6
+# The next six rules read names that the rules above do not know. `passphrase`, `passcode`, and
+# `passwd` are no secret words of the key gate, so these rules have no `key_group`; a keyword, which
+# is the word itself, takes its place. Each reads its value as the rule above it is named after does,
+# and a number of 4 digits or more is a PIN under every one of these names. A passphrase is mostly
+# plain words, and so is a word of prose behind a colon: one is taken in quotes or behind `=`, and
+# stays where it stands bare on its line, as under `password`.
+- name: magic-value-passphrase-assignment
+  regex: '(?-u:\b)(?i-u:[A-Za-z0-9_.-]*(?:passphrase|passcode|passwd))(?P<value>=)(?:[^\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}\\]|\\[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]|\\[^nru\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|\\u(?:[^0\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|0[^0\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|00[^0\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|000[^aAdD\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]))*'
+  anchors: &passphrase_words [passphrase, passcode, passwd]
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_group: value
+  value_suppressors_any: *overlay_value_suppressors
+  credential_form: password_assignment
+# The value in quotes of one kind, behind a name that can stand in quotes itself. The rule reports
+# what stands between them. In serialized text a value that holds a backslash stays.
+- name: magic-value-passphrase-quoted
+  regex: '(?-u:\b)(?i-u:[A-Za-z0-9_.-]*(?:passphrase|passcode|passwd))(?:\\?["''])?[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*[:=][\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?:\\"([^"\\\r\n]+)\\"|"((?:[^"\\\r\n]|\\.)+)"|''((?:[^''\\\r\n]|\\.)+)'')'
+  anchors: *passphrase_words
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_suppressors_any: *overlay_value_suppressors
+- name: magic-value-passphrase-field
+  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\b))(?i-u:[A-Za-z0-9_.-]*?(?:passphrase|passcode|passwd|[A-Za-z0-9]_pwd))[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}])'
+  anchors: &field_words [passphrase, passcode, passwd, pwd]
+  keywords_any: *field_words
+  radius: 256
+  unicode: true
+  value_group: value
+  value_suppressors_any: *overlay_value_suppressors
+  credential_form: field_value
+- name: magic-value-passphrase-option
+  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\B))--?(?i-u:[A-Za-z0-9_.-]*?(?:passphrase|passcode|passwd))[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}])'
+  anchors: *passphrase_words
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_group: value
+  value_suppressors_any: *overlay_value_suppressors
+  credential_form: option_value
+- name: magic-value-passphrase-digits
+  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\b))(?i-u:[A-Za-z0-9_.-]*(?:passphrase|passcode|passwd))(?:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*=[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*|[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]+|\\?["''][\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*)(?P<value>[0-9]{4,})'
+  anchors: *passphrase_words
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_group: value
+  credential_form: digits
+# `PWD` is the working directory of a shell, so `pwd` names a password in two places alone: as the
+# last word of a longer name (`DB_PWD=VALUE`, `"db_pwd": "VALUE"`; the field rule above reads
+# `db_pwd: VALUE`), and as a property of a connection string (`;Pwd=VALUE`). A value that begins as
+# a path, a reference, or a template does stays: `/`, `~`, `.`, `\`, `$`, `%`, `<`, `{`, `[`. So
+# does a path of the code (`config.db.pwd`).
+- name: magic-value-pwd-assignment
+  regex: '(?:(?-u:\b)(?i-u:[A-Za-z0-9_.-]*[A-Za-z0-9]_pwd)|[;&?](?i-u:pwd))(?:=|\\?["''][\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*)(?:"([^"/~.$%<{\[\\\r\n](?:[^"\\\r\n]|\\.)*)"|''([^''/~.$%<{\[\\\r\n](?:[^''\\\r\n]|\\.)*)''|([^\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}''"`;&|<>()$\\/~.%{\[](?:[^\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}''"`;&|<>()$\\]|\\.)*))'
+  anchors: [pwd]
+  keywords_any: [pwd]
+  radius: 256
+  unicode: true
+  value_suppressors_any: *overlay_value_suppressors

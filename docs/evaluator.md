@@ -2366,8 +2366,8 @@ nextest regression policy applied: the daemon's suite runs in about 28
 seconds without the campaign binary and about 79 with it, because an S0
 campaign drives sixteen fixture lives, seven of them over the 130-turn aged
 history and nine over the twelve-turn control, so the
-S0 campaign runs in its own CI job (`eval-campaign`, under
-`EIDNARA_EVAL_S0_BUDGET_MS`) rather than in the default shards, and S1 runs
+S0 campaign runs in the CI job `eval-campaign`, in a step of its own under
+`EIDNARA_EVAL_S0_BUDGET_MS`, rather than in the default shards, and S1 runs
 where a developer grants `EIDNARA_EVAL_S1_BUDGET_MS`. What S1 found: over 400 turns the
 daemon's summarizer fires more often, and one of its prompts draws a
 calibration example from the daemon's own seed corpus
@@ -2660,7 +2660,8 @@ mirroring the fault enums and hooks that exist: `search_episode`
 `embedding_dispatch` (`embedding_dispatch::DispatchFault`),
 `artifact_ingest` and `artifact_deletion` (the kernel CAS enums, including
 `after_directory_sync`, the approved directory-fsync hook), `artifact_gc`
-(`cas::gc::ArtifactGcFault`), `kernel_restore` (`backup::RestoreFault`),
+(`cas::gc::ArtifactGcFault`), `kernel_restore` (`backup::RestoreFault` without
+`MarkerRemoval`, which no rollback follows),
 `projection_batch` (`retrieval::batch::BatchFault`), `backup_before_rename`
 (the kernel's `backup_with_fault_before_rename_for_test` hook),
 `kernel_commit_fail_after_events` (the commit hook that fails inside the
@@ -2705,8 +2706,8 @@ enums, `released` for gates and lock holders, `reopen` for kills, corruption,
 and R11 (the reopen's projection rebuild clears it), and `permanent` for R24,
 whose retained receipt charges refuse admission until the retirement sweep
 frees them, ninety days on and so past any run. A restore interrupted `before_displace` or `after_displace` is
-rolled back by the handle before the fault returns and is `consumed`; only
-`recovery_failure` leaves the store for a `reopen`. A projection batch fault
+rolled back by the handle before the fault returns and is `consumed`; of the
+`kernel_restore` faults, only `recovery_failure` leaves the store for a `reopen`. A projection batch fault
 rolls its transaction back and is `consumed`, as are a backup that fails
 before its rename, a commit that fails after its events, the two
 maintenance slices' lost replies, and the reviewer completion's lost reply,

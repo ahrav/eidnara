@@ -455,7 +455,6 @@
     "Bearer abc123def456",
     "short provider prefix sk-short",
     "\u212aey=abcdefghijklmnop",
-    "api_key:hunter2",
     "{\"api_\\u006bey\":\"secret-value\"}"
   ]
 }

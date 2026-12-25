@@ -8,7 +8,7 @@ use crate::api::REVISION;
 use crate::rules::CredentialForm;
 use crate::rules::{
     CodeReferenceGate, EntropySpec, LocalContextSpec, OfflineValidationKind, OfflineValidationSpec,
-    Rule, RuleSet,
+    RULES_THIS_BUILD_ADDS, Rule, RuleSet, TOKEN_GROUP,
 };
 use crate::{
     Finding, LimitExhausted, MAX_MATCH_BYTES, RuleSource, ScanError, ScanLimits, ScanProfile,
@@ -43,6 +43,53 @@ pub(crate) fn evaluate(
     semantic_digest: [u8; 32],
     input: &str,
 ) -> Result<ScanReport, ScanError> {
+    evaluate_as(
+        rules,
+        profile,
+        limits,
+        semantic_digest,
+        Build::Current,
+        input,
+    )
+}
+
+/// The build whose scan an evaluation makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Build {
+    Current,
+    /// The build before this one: without [`RULES_THIS_BUILD_ADDS`], with the edges that the
+    /// corpus gives a token, and with the words around a token asked for by each rule that mirrors
+    /// the corpus.
+    Earlier,
+}
+
+impl Build {
+    pub(crate) fn lacks(self, rule: &Rule) -> bool {
+        self == Self::Earlier && RULES_THIS_BUILD_ADDS.contains(&rule.declaration.name.as_str())
+    }
+
+    /// The second pattern of `rule`, searched for behind the first. The first is the corpus's own,
+    /// so whatever the build before found is found, wherever a match of the second one ends.
+    fn edged(self, rule: &Rule) -> Option<&regex::bytes::Regex> {
+        rule.edged_regex.as_ref().filter(|_| self == Self::Current)
+    }
+
+    /// The words around a token say nothing about it. Around a value that reads as a name, they
+    /// are what tells that it is one. Such a value is left alone without them where only the wider
+    /// edges end it ([`is_left_alone`]).
+    fn asks_the_context(self, rule: &Rule, value: &[u8]) -> bool {
+        !rule.declaration.known_by_shape || self == Self::Earlier || reads_as_a_name(value)
+    }
+}
+
+pub(crate) fn evaluate_as(
+    rules: &RuleSet,
+    profile: ScanProfile,
+    limits: ScanLimits,
+    semantic_digest: [u8; 32],
+    build: Build,
+    input: &str,
+) -> Result<ScanReport, ScanError> {
     if input.len() > limits.max_input_bytes {
         return Err(ScanError::InputLimitExceeded);
     }
@@ -51,6 +98,7 @@ pub(crate) fn evaluate(
     let mut candidates = 0usize;
     let mut work = 0usize;
     let mut limits_hit = None;
+    let mut searched_twice = false;
 
     // Charge input bytes before preselection so `max_work_bytes` bounds preselection.
     if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
@@ -68,6 +116,9 @@ pub(crate) fn evaluate(
     let mut literal_starts = LiteralStarts::new(bytes);
 
     'rules: for rule in rules.preselect(profile, bytes) {
+        if build.lacks(rule) {
+            continue;
+        }
         if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
             limits_hit = Some(LimitExhausted::Work);
             break 'rules;
@@ -94,8 +145,9 @@ pub(crate) fn evaluate(
                         if spans.value.is_empty() {
                             continue;
                         }
-                        match evaluate_candidate_spans(rules, rule, spans, input, &mut work, limits)
-                        {
+                        match evaluate_candidate_spans(
+                            rules, build, rule, spans, input, &mut work, limits,
+                        ) {
                             Ok(Some(finding)) => findings.push(finding),
                             Ok(None) => {}
                             Err(Abort::Work) => {
@@ -122,7 +174,7 @@ pub(crate) fn evaluate(
                     break 'rules;
                 }
                 candidates += 1;
-                match evaluate_candidate(rules, rule, &captures, input, &mut work, limits) {
+                match evaluate_candidate(rules, build, rule, &captures, input, &mut work, limits) {
                     Ok(Some(finding)) => findings.push(finding),
                     Ok(None) => {}
                     Err(Abort::Work) => {
@@ -135,13 +187,34 @@ pub(crate) fn evaluate(
             }
             continue;
         }
-        for captures in rule.regex.captures_iter(bytes) {
+        let edged = build.edged(rule);
+        if edged.is_some() {
+            searched_twice = true;
+            // The charge above is for one search of the input.
+            if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
+                limits_hit = Some(LimitExhausted::Work);
+                break 'rules;
+            }
+        }
+        let tokens = edged.into_iter().flat_map(|regex| Tokens {
+            regex,
+            input: bytes,
+            at: 0,
+        });
+        for captures in rule.regex.captures_iter(bytes).chain(tokens) {
             if candidates >= limits.max_candidates {
                 limits_hit = Some(LimitExhausted::Candidates);
                 break 'rules;
             }
             candidates += 1;
-            match evaluate_candidate(rules, rule, &captures, input, &mut work, limits) {
+            if let Some(token) = edged_token(rule, &captures) {
+                // The search behind this token reads it once more.
+                if add_work(&mut work, token.len(), limits.max_work_bytes).is_err() {
+                    limits_hit = Some(LimitExhausted::Work);
+                    break 'rules;
+                }
+            }
+            match evaluate_candidate(rules, build, rule, &captures, input, &mut work, limits) {
                 Ok(Some(finding)) => findings.push(finding),
                 Ok(None) => {}
                 Err(Abort::Work) => {
@@ -152,6 +225,9 @@ pub(crate) fn evaluate(
                 Err(Abort::Invalid(error)) => return Err(error),
             }
         }
+    }
+    if searched_twice {
+        keep_one_finding_of_a_token(&mut findings);
     }
     findings.sort_by(|left, right| {
         (
@@ -180,6 +256,76 @@ pub(crate) fn evaluate(
         work_bytes: work,
         limits_hit,
     })
+}
+
+/// The matches of an edged pattern. Behind one the search goes on inside its token, one byte
+/// behind the start: a match can end at a full stop inside the next token, whose start then lies
+/// in it. Each of these patterns wants an edge ahead of a token, so none finds the same one again.
+/// The byte or the escape that ends a token can begin the next.
+struct Tokens<'r, 'h> {
+    regex: &'r regex::bytes::Regex,
+    input: &'h [u8],
+    at: usize,
+}
+
+impl<'h> Iterator for Tokens<'_, 'h> {
+    type Item = Captures<'h>;
+
+    fn next(&mut self) -> Option<Captures<'h>> {
+        let captures = self.regex.captures_at(self.input, self.at)?;
+        self.at = captures.name(TOKEN_GROUP)?.start() + 1;
+        Some(captures)
+    }
+}
+
+/// The token of a match of the edged pattern of `rule`; the corpus's own patterns have no such
+/// group.
+fn edged_token<'h>(rule: &Rule, captures: &Captures<'h>) -> Option<regex::bytes::Match<'h>> {
+    rule.edged_regex
+        .as_ref()
+        .and_then(|_| captures.name(TOKEN_GROUP))
+}
+
+/// Whether a match that the wider edges add is left alone. What is left alone is stored. What the
+/// corpus's own pattern finds stays a finding.
+///
+/// One that reads as a name is, where no part of it has more than 20 characters. The beginning of
+/// a Stripe key is two parts of a name by itself, so its body alone decides, and one in a single
+/// case reads as a word. A body like that of 20 characters or fewer is still left alone.
+///
+/// So is one of the rule for Square's tokens inside one unbroken run of base64 that goes on for 256
+/// characters or more on either side: the bytes of a program spell that rule's `EAAA`. The path of
+/// a URL is such a run as well, and a token with that much of one on both sides is taken for the
+/// bytes of a program. No finding of another rule was counted there, so those are reported, and so
+/// is a match nearer to an end of the run.
+fn is_left_alone(rule: &Rule, input: &[u8], token: regex::bytes::Match<'_>) -> bool {
+    const LONGEST_WORD: usize = 20;
+    const BESIDE: usize = 256;
+    let run = token
+        .start()
+        .checked_sub(BESIDE)
+        .and_then(|from| input.get(from..token.end() + BESIDE));
+    reads_as_a_name(token.as_bytes())
+        && name_parts(token.as_bytes()).all(|part| part.len() <= LONGEST_WORD)
+        || rule.declaration.name == "square-access-token"
+            && run.is_some_and(|run| {
+                run.iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+            })
+}
+
+/// A token that both patterns of a rule find is one finding, the one that was made first.
+fn keep_one_finding_of_a_token(findings: &mut Vec<Finding>) {
+    findings.sort_by(|left, right| {
+        (left.rule_source, &left.rule_id, left.value_span).cmp(&(
+            right.rule_source,
+            &right.rule_id,
+            right.value_span,
+        ))
+    });
+    findings.dedup_by(|later, first| {
+        later.rule_id == first.rule_id && later.value_span == first.value_span
+    });
 }
 
 /// `MAX_MATCH_BYTES` skips only the candidate's window; scanning continues and
@@ -336,6 +482,7 @@ impl<'h> Iterator for LineGatedCaptures<'_, 'h> {
 
 fn evaluate_candidate(
     rules: &RuleSet,
+    build: Build,
     rule: &Rule,
     captures: &Captures<'_>,
     input: &str,
@@ -345,7 +492,14 @@ fn evaluate_candidate(
     let Some(spans) = candidate_spans(rule, captures, input)? else {
         return Ok(None);
     };
-    evaluate_candidate_spans(rules, rule, spans, input, work, limits)
+    // A match over the limit goes on: it is reported as one that was not read.
+    if spans.full.len() <= MAX_MATCH_BYTES
+        && edged_token(rule, captures)
+            .is_some_and(|token| is_left_alone(rule, input.as_bytes(), token))
+    {
+        return Ok(None);
+    }
+    evaluate_candidate_spans(rules, build, rule, spans, input, work, limits)
 }
 
 fn candidate_spans(
@@ -355,7 +509,9 @@ fn candidate_spans(
 ) -> Result<Option<CandidateSpans>, Abort> {
     let full_match = captures.get(0).ok_or(ScanError::InvalidSpan)?;
     // A nonparticipating declared value, secret, or key group skips the candidate, rather than aborting the whole scan, reporting the whole match, or silently skipping the gate keyed on that group.
-    let (selected, value_match) = if let Some(name) = rule.declaration.value_group.as_deref() {
+    let (selected, value_match) = if let Some(token) = edged_token(rule, captures) {
+        (None, token)
+    } else if let Some(name) = rule.declaration.value_group.as_deref() {
         match captures.name(name) {
             Some(value) => (None, value),
             None => return Ok(None),
@@ -417,6 +573,7 @@ fn candidate_spans(
 
 fn evaluate_candidate_spans(
     rules: &RuleSet,
+    build: Build,
     rule: &Rule,
     spans: CandidateSpans,
     input: &str,
@@ -467,7 +624,10 @@ fn evaluate_candidate_spans(
         }
         None => value,
     };
-    if rule.declaration.reject_scalars && is_scalar(value) {
+    if rule.declaration.reject_scalars && is_scalar(value)
+        || rule.declaration.reject_names
+            && (reads_as_a_name(value) || names_a_host_or_a_file(input.as_bytes(), value_span))
+    {
         return Ok(None);
     }
     if rule
@@ -561,7 +721,7 @@ fn evaluate_candidate_spans(
         false
     };
     if (rule.source == RuleSource::Upstream || rule.declaration.upstream_parity)
-        && (rules.context_is_safelisted(window)
+        && ((build.asks_the_context(rule, value) && rules.context_is_safelisted(window))
             || rules.value_is_safelisted(value)
             || (!rule.declaration.uuid_format_secret && is_uuid(value)))
     {
@@ -1636,6 +1796,65 @@ fn local_context_allows(
     Ok(true)
 }
 
+/// Whether a value reads as a slug or a file name: three parts or more between `-`, `_` and `.`,
+/// each a word, a number, or at most four characters long. In a random body each part would have
+/// to be of one kind by chance.
+fn reads_as_a_name(value: &[u8]) -> bool {
+    name_parts(value).count() >= 3 && name_parts(value).all(is_a_word_or_a_number)
+}
+
+fn name_parts(value: &[u8]) -> impl Iterator<Item = &[u8]> {
+    value
+        .split(|byte| matches!(byte, b'-' | b'_' | b'.'))
+        .filter(|part| !part.is_empty())
+}
+
+fn is_a_word_or_a_number(part: &[u8]) -> bool {
+    let all = |kind: fn(&u8) -> bool| part.iter().all(kind);
+    part.len() <= 4 && all(u8::is_ascii_alphanumeric)
+        || all(u8::is_ascii_digit)
+        || all(u8::is_ascii_uppercase)
+        || part[0].is_ascii_alphabetic() && part[1..].iter().all(u8::is_ascii_lowercase)
+}
+
+/// Whether the value at `span` names a host or a file that is no name to [`reads_as_a_name`].
+/// Either has a dot and a letter behind it: one more label, or an extension.
+///
+/// A host stands directly behind `://`, in labels of 63 characters at most. An `@` ahead of the
+/// end of the authority makes it the user of a URL instead, and where that end is not seen within
+/// 256 bytes it is no host.
+///
+/// A file is 64 characters or more in parts of any number, each a word or a number as there, or
+/// letters of which a third at most are capitals. A random body of that length has digits among
+/// its letters, and about half of the letters are capitals. One in a single case ahead of a full
+/// stop and a letter is taken for a file all the same.
+fn names_a_host_or_a_file(input: &[u8], span: TextSpan) -> bool {
+    const LONG: usize = 64;
+    const LONGEST_LABEL: usize = 63;
+    const AUTHORITY: usize = 256;
+    let (ahead, rest) = input.split_at(span.start());
+    let (value, behind) = rest.split_at(span.len());
+    let words = |part: &[u8]| {
+        let capitals = part.iter().filter(|byte| byte.is_ascii_uppercase()).count();
+        part.iter().all(u8::is_ascii_alphabetic) && 3 * capitals <= part.len()
+    };
+    let ends = |byte: &u8| byte.is_ascii_whitespace() || b"@/?#\\\"<>`".contains(byte);
+    let is_a_host = || {
+        ahead.ends_with(b"://")
+            && value
+                .split(|byte| *byte == b'.')
+                .all(|label| (1..=LONGEST_LABEL).contains(&label.len()))
+            && match behind.iter().take(AUTHORITY).position(ends) {
+                Some(end) => behind[end] != b'@',
+                None => behind.len() <= AUTHORITY,
+            }
+    };
+    matches!(behind, [b'.', letter, ..] if letter.is_ascii_alphabetic())
+        && (is_a_host()
+            || value.len() >= LONG
+                && name_parts(value).all(|part| is_a_word_or_a_number(part) || words(part)))
+}
+
 fn is_uuid(value: &[u8]) -> bool {
     value.len() == 36
         && value.iter().enumerate().all(|(index, byte)| {
@@ -2405,7 +2624,8 @@ impl CredentialForm {
     /// text stands in for a credential.
     ///
     /// `word` is the reported span of the candidate. The returned text is a slice of
-    /// `word`, so each later gate reads bytes within the reported span.
+    /// `word`, so each later gate reads bytes within the reported span. A rule without a key
+    /// group names passwords alone, so without a `key` a PIN is a value.
     fn admitted_text<'a>(self, key: Option<&[u8]>, word: &'a [u8]) -> Option<&'a [u8]> {
         match self {
             Self::Digits | Self::DigitsQuoted => {
@@ -2437,12 +2657,12 @@ impl CredentialForm {
             }
             Self::OptionValue => {
                 key.is_some_and(is_negated_switch)
-                    || is_count(text, key.is_some_and(ends_in_memorized_secret_word))
+                    || is_count(text, key.is_none_or(ends_in_memorized_secret_word))
                     || is_placeholder_shape(text)
                     || (bare && is_code_reference(text))
             }
             Self::FieldValue => {
-                is_count(text, key.is_some_and(ends_in_memorized_secret_word))
+                is_count(text, key.is_none_or(ends_in_memorized_secret_word))
                     || is_placeholder_shape(text)
                     || (bare
                         && (closed_by_punctuation
@@ -3037,6 +3257,29 @@ mod line_gate;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every part is of one kind, and there are three or more.
+    #[test]
+    fn a_value_reads_as_a_name_by_its_parts() {
+        for name in [
+            "glimt-2-1-rosenborg-highlights",
+            "ya29.Release-Notes-for-2026-v2",
+            "sk_test_yourownkey",
+            "A--B__C",
+        ] {
+            assert!(reads_as_a_name(name.as_bytes()), "{name}");
+        }
+        for value in [
+            "",
+            "a-b",
+            "glpat-yesterdayeveningshow",
+            "glpat-q8Zt3Kp1-Lm9X-w2Vb",
+            "notes-for-the-q8Zt3Kp1Lm9Xw2Vb7Ny4",
+            "one-two-thr/ee",
+        ] {
+            assert!(!reads_as_a_name(value.as_bytes()), "{value}");
+        }
+    }
 
     #[test]
     fn scalar_classifier_is_closed() {
@@ -3723,6 +3966,7 @@ mod tests {
         let mut work = 0usize;
         evaluate_candidate(
             &EMBEDDED_RULES_FOR_TESTS,
+            Build::Current,
             rule,
             &captures,
             input,
@@ -3798,6 +4042,7 @@ mod tests {
             let mut work = 0usize;
             let outcome = evaluate_candidate(
                 &rules,
+                Build::Current,
                 &rule,
                 &captures,
                 &input,
@@ -3814,6 +4059,7 @@ mod tests {
             let mut work = 0usize;
             let outcome = evaluate_candidate(
                 &rules,
+                Build::Current,
                 &rule,
                 &captures,
                 &input,

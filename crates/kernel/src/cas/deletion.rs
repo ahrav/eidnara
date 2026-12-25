@@ -235,8 +235,10 @@ impl KernelStore {
     /// after the commit and fence check. A post-commit unlink failure returns
     /// `PurgeUnlinkPending`; retrying the purge completes pending cleanup.
     /// Reusing an operation key with a different digest or deletion payload
-    /// returns `ReferenceCommit`, and so does a deletion that is durable and that
-    /// the store could not record as acknowledged; a repeat reports it.
+    /// returns `ReferenceCommit`, and so does a new deletion ahead of which a
+    /// reservation that an earlier ingest left could not be removed. So does a
+    /// deletion that is durable and that the store could not record as
+    /// acknowledged; a repeat reports it.
     pub fn delete_artifact(
         &self,
         request: ArtifactDeletionRequest,
@@ -285,6 +287,8 @@ impl KernelStore {
             let receipt = load_deletion_receipt(&writer, &intent)?
                 .map(|receipt| receipt.bind(&state.digest, request.kind))
                 .transpose()?;
+            // The bytes of a committed purge wait for no other artifact's reservation.
+            let _ = self.remove_owed_reservations(&mut writer);
             // The purge this answers with is recorded ahead of the unlink too: a store that lost it with its log would
             // hold a live reference to bytes that are gone.
             self.record_acknowledged_tip(&writer)
@@ -315,7 +319,11 @@ impl KernelStore {
                 // receipt bound to what it found. Without one, a retry after the
                 // response was lost and the bytes re-ingested would reach the
                 // committing path and delete references this request never saw.
-                None => self.record_noop_deletion(&mut writer, &intent, &state)?,
+                None => {
+                    self.remove_owed_reservations(&mut writer)
+                        .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+                    self.record_noop_deletion(&mut writer, &intent, &state)?
+                }
             };
             self.record_acknowledged_tip(&writer)
                 .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
@@ -324,6 +332,11 @@ impl KernelStore {
             return Ok(receipt.into_result());
         }
 
+        // A deletion that is already recorded replays its receipt below, which writes nothing to the log.
+        if load_deletion_receipt(&writer, &intent)?.is_none() {
+            self.remove_owed_reservations(&mut writer)
+                .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        }
         if request.kind == ArtifactDeletionKind::Purge {
             if matches!(
                 fault,

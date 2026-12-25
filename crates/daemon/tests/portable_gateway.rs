@@ -30,6 +30,8 @@ mod memory_off;
 mod planted;
 #[path = "portable_gateway/process.rs"]
 mod process;
+#[path = "portable_gateway/questions.rs"]
+mod questions;
 #[path = "portable_gateway/race.rs"]
 mod race;
 #[path = "portable_gateway/read.rs"]
@@ -708,8 +710,8 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 
 /// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
 /// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
-/// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its two lines once.
-/// Every line of the daemon's standard error is one of those twelve or the memory reviewer's fixed line of a daemon with
+/// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its three lines once.
+/// Every line of the daemon's standard error is one of those eighteen or the memory reviewer's fixed line of a daemon with
 /// no activation record, and its standard output is the readiness line alone.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
@@ -771,9 +773,10 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     .flat_map(|refused| [refused; 2])
     .flat_map(|refused| {
         [
+            "daemon: config warning: the project tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads".to_owned(),
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
             ),
         ]
     })

@@ -27,7 +27,8 @@
 //! bound: a provider that vouches for its results at the bound may answer such a Find `complete` and another
 //! `partial` with `scan_bound`, and the contract allows both. It fails also a sequence with a scan bound that holds a
 //! memory and a Find whose query has terms and none of them in that memory's text: a build counts the records that
-//! hold a term against its bound, and the scripted provider every visible record, and the contract allows both. The
+//! hold a term it takes from the query against its bound, and the scripted provider every visible record, and the
+//! contract allows both. The
 //! generator gives every text and every query of such a sequence one word in common. And behind a gateway's first `unavailable` for the
 //! lost store it closes that gateway on both providers and drops the handle it held, since a gateway of release 1
 //! exits once its daemon is lost. A generated close of a gateway that no call started since its last close, as one
@@ -51,7 +52,7 @@ use serde_json::{Map, Value, json};
 
 /// How many sequences the lane runs: the seeds 0 to one less. The count is the smallest at which the lane in memory
 /// sees each planted defect, rounded up to a multiple of 8, and its run on a real build stays within the ticket's
-/// working budget of ten minutes of the shard job. A change to the generator's draws moves every seed, so it
+/// working budget of ten minutes of its CI job. A change to the generator's draws moves every seed, so it
 /// measures the count again, and the counts of `draws.rs` beside it, whose draws build on these sequences.
 pub const SEQUENCES: u64 = 24;
 
@@ -199,6 +200,8 @@ pub fn cut(step: &Step, exact: &Value, got: &Value) -> bool {
     }
 }
 
+/// The words a generated text and query draw. None of them, and not [`SHARED`], is a stop word, which the gateway may
+/// leave out of a query's terms and the scripted provider counts.
 const WORDS: [&str; 8] = [
     "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
 ];

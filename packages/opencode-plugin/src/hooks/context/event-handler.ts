@@ -1,4 +1,4 @@
-import { detectOverflow } from "../../features/context/overflow-detection";
+import { detectOverflow, type OverflowDetection } from "../../features/context/overflow-detection";
 import { clearWorkMetricsCarry, clearWorkMetricsCarryIfFolded } from "../../plugin/rpc-handlers";
 import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
@@ -18,11 +18,13 @@ import {
     getMessageUpdatedInfo,
     getSessionErrorInfo,
     getSessionProperties,
+    type MessageUpdatedAssistantInfo,
 } from "./event-payloads";
 import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
 import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
+import { isLengthRefusal, type Refusals } from "./refusals";
 
 export interface ContextUsageEntry {
     usage: ContextUsage;
@@ -62,8 +64,13 @@ export interface EventHandlerDeps {
      * is complete.
      */
     onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
+    refusals?: Refusals;
+    /** The provider refused the session's latest request as too long. */
+    onRefusedForLength?: (sessionId: string) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
+    /** The session's turn is over, or the user stopped it. */
+    onTurnOver?: (sessionId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
         sessionId: string,
@@ -83,22 +90,51 @@ export interface EventHandlerDeps {
     deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
-/** An overflow error means the host will rebuild the window, so the session's injection cache is stale. */
+/** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */
+export const REFUSED_FOR_LENGTH_NOTICE =
+    "The model refused this request as too long. Your message is still in the session, so send a short one, " +
+    'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
+    "that does not help, start a new session.";
+
+/** The same for the terminals of other sessions, where no terminal shows the one that was refused. */
+export const REFUSED_ELSEWHERE_NOTICE =
+    "The model refused a request as too long. Your message is still in that session, so send a short one " +
+    'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
+    "try. If that does not help, start a new session.";
+
+/**
+ * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a
+ * refusal. Those in `detection` serve an error that OpenCode gave no name.
+ */
+function isRefusedForLength(error: unknown, detection: OverflowDetection): boolean {
+    if (isRecord(error) && typeof error.name === "string" && isRecord(error.data))
+        return isLengthRefusal(error);
+    return detection.isOverflow;
+}
+
+/** The next request can be a rebuilt one, so the session's injection cache is stale. */
 function invalidateOnOverflow(
     deps: EventHandlerDeps,
     sessionId: string,
     error: unknown,
     via: string,
+    info?: MessageUpdatedAssistantInfo,
 ): void {
     const detection = detectOverflow(error);
-    if (!detection.isOverflow) {
-        return;
-    }
+    const refused = isRefusedForLength(error, detection);
+    if (!detection.isOverflow && !refused) return;
     sessionLog.warn(
         sessionId,
         `overflow detected via ${via}: reportedLimit=${detection.reportedLimit ?? "unknown"} provenance=${detection.reportedLimitProvenance ?? "n/a"} pattern=${detection.matchedPattern ?? "n/a"}`,
     );
     deps.onSessionCacheInvalidated?.(sessionId);
+    // The summary of a compaction is no request of the conversation. A fork copies messages with their
+    // times, so one that is older than its session by the clock is taken for a copy.
+    const sessionCreatedAt = deps.sessionOrigins?.peek(sessionId);
+    const isCopy =
+        typeof sessionCreatedAt === "number" && (info?.createdAt ?? Infinity) < sessionCreatedAt;
+    if (!refused || info?.summary || isCopy) return;
+    if (deps.refusals?.refuse(sessionId, info?.messageID)) deps.onRefusedForLength?.(sessionId);
 }
 
 /**
@@ -128,7 +164,11 @@ export function createEventHandler(deps: EventHandlerDeps) {
         // session alone. An error can be about something else in the session.
         if (input.event.type === "session.compacted" || input.event.type === "session.idle") {
             const sessionId = resolveSessionId(properties);
-            if (sessionId) deps.onCompactionOver?.(sessionId);
+            if (sessionId) {
+                deps.onCompactionOver?.(sessionId);
+                deps.refusals?.compactionOver(sessionId);
+            }
+            if (sessionId && input.event.type === "session.idle") deps.onTurnOver?.(sessionId);
         }
 
         if (input.event.type === "session.updated") {
@@ -157,6 +197,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (!errInfo) {
                 return;
             }
+            if (isRecord(errInfo.error) && errInfo.error.name === "MessageAbortedError")
+                deps.onTurnOver?.(errInfo.sessionID);
             try {
                 invalidateOnOverflow(deps, errInfo.sessionID, errInfo.error, "session.error");
             } catch (error) {
@@ -196,13 +238,17 @@ export function createEventHandler(deps: EventHandlerDeps) {
             }
 
             // The summary of a compaction ends no request of the conversation.
-            if (info.completedAt !== undefined && info.messageID && !info.summary)
+            if (info.completedAt !== undefined && info.messageID && !info.summary) {
                 deps.onRequestOver?.(info.sessionID, answers(info), info.messageID);
+                // The message of an overflow ends with no `finish`, so any other end says that the request fitted.
+                if (info.finish !== undefined && (info.error === undefined || info.error === null))
+                    deps.refusals?.answer(info.sessionID, info.messageID);
+            }
 
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {
                 try {
-                    invalidateOnOverflow(deps, info.sessionID, info.error, "message.updated");
+                    invalidateOnOverflow(deps, info.sessionID, info.error, "message.updated", info);
                 } catch (error) {
                     sessionLog.warn(
                         info.sessionID,
@@ -390,6 +436,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             invalidateTrueRawTokenCache({ sessionId, reason: "session.compacted" });
             // Compaction replaces the context the live usage measured, so the pre-compaction count must not carry over.
             deps.contextUsageMap.delete(sessionId);
+            deps.refusals?.compacted(sessionId);
             clearSidebarSnapshotCache(sessionId);
             deps.onSessionCacheInvalidated?.(sessionId);
             return;
@@ -418,6 +465,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             deps.onSessionCacheInvalidated?.(sessionId);
             deps.onSessionDeleted?.(sessionId, eventDirectory);
             deps.contextUsageMap.delete(sessionId);
+            deps.refusals?.end(sessionId);
             deps.subagentSessions?.delete(sessionId);
             deps.internalChildSessions?.delete(sessionId);
             invalidateTrueRawTokenCache({ sessionId, reason: "session.deleted" });

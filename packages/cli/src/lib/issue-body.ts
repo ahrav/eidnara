@@ -7,6 +7,25 @@
  *
  */
 
+import type { PromptIO } from "./prompts";
+
+/** With its host, since `gh` takes a repository without one for the host of `GH_HOST` or of its only login. */
+export const PUBLIC_ISSUE_REPOSITORY = "github.com/ahrav/eidnara";
+
+/**
+ * The question ahead of `gh issue create`, which posts the very file that it names. What is public may outlast
+ * the wish to take it back, so Enter alone posts nothing.
+ */
+export function confirmPublicIssue(
+    prompts: Pick<PromptIO, "confirm">,
+    reportPath: string,
+): Promise<boolean> {
+    return prompts.confirm(
+        `This posts the report at ${reportPath} as a public issue on GitHub under your name. Read it first: you may not be able to delete it yourself. Post it?`,
+        false,
+    );
+}
+
 /**
  * `MAX_GITHUB_BODY_BYTES` reserves 5,536 bytes below GitHub's 65,536-byte body limit.
  */

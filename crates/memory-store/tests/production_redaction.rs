@@ -1542,6 +1542,68 @@ fn a_provider_rule_detection_persists_its_label_in_scan_detections() {
     assert_eq!(labels, vec!["slack_token".to_string()]);
 }
 
+/// A vendor's token that a user names in a sentence never reaches the capture
+/// queue, whose text a pasted row stores as it stands: not with a mark behind it,
+/// and not beside words that clear a finding of the corpus rules. The audit names
+/// the vendor.
+#[test]
+fn a_captured_message_stores_no_vendor_token() {
+    let body = "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc6Hd0J";
+    for (token, marker, label) in [
+        (
+            format!("ya29.a0AfH6SMB{body}"),
+            "<GOOGLE_OAUTH_TOKEN_REDACTED>",
+            "google_oauth_token",
+        ),
+        (
+            format!("glpat-{body}.01.0a1bcdefg"),
+            "<GITLAB_TOKEN_REDACTED>",
+            "gitlab_token",
+        ),
+        (
+            format!("gldt-{}", &body[..20]),
+            "<GITLAB_TOKEN_REDACTED>",
+            "gitlab_token",
+        ),
+        (
+            ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat(),
+            "<NPM_TOKEN_REDACTED>",
+            "npm_token",
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(temp.path(), "production-capture-token");
+        let store = MemoryStore::open(&descriptor).unwrap();
+        let message = |token: &str| {
+            format!(
+                "Our test token is {token}, please rotate it on Friday (the old one was {token}). Not {token}."
+            )
+        };
+        accepted_capture(
+            store
+                .enqueue_memory_capture(
+                    CaptureSource {
+                        text: &message(&token),
+                        ..capture_source("native-1")
+                    },
+                    1,
+                )
+                .unwrap(),
+        );
+        let queued = store.pending_memory_captures("/project", "pi", 1).unwrap();
+        assert_eq!(queued[0].text, message(marker));
+        let connection = Connection::open(temp.path().join("memory.sqlite")).unwrap();
+        let labels = connection
+            .prepare("SELECT DISTINCT label_id FROM scan_detections")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(labels, [label]);
+    }
+}
+
 #[test]
 fn transaction_produced_facade_text_is_redacted_and_bounded() {
     let temp = tempfile::tempdir().unwrap();

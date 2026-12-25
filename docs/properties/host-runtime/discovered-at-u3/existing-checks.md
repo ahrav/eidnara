@@ -26,16 +26,18 @@ to an adequacy verdict.
 
 ## The coverage fact that frames this inventory
 
-**Every check in this inventory runs in CI, twice, except two `#[ignore]`
-tests and six that return early without an ONNX Runtime library.** This is the
-opposite position from the six earlier inventories, and it must not be copied
-from them. `.github/workflows/ci.yml:118` runs
-`cargo +1.98 test --workspace --all-targets --all-features --locked`, `:126`
-runs the same under `+stable`, and `:122` runs `--workspace --doc`. The root
-`Cargo.toml:10` lists `crates/host-runtime` as a workspace member. `--all-
-targets` builds the lib test target, every integration binary, and the
+**Every check in this inventory runs in CI, once on a pull request and twice on
+`main`, except, at `572315a`, two `#[ignore]` tests and six that return early
+without an ONNX Runtime library.** This is the opposite position from the six earlier
+inventories, and it must not be copied from them. In
+`.github/workflows/ci.yml`, `test-shards` and `eval-campaign` together run every
+target of the workspace with all features on the pinned toolchain, `test-shards`
+runs the doctests beside them, and `stable` runs every target again on the stable one where the event is not a pull request and
+the two toolchains differ. The root
+`Cargo.toml:10` lists `crates/host-runtime` as a workspace member. Its test
+targets are the lib test target, every integration binary, and the
 `harness = false` binary declared at `crates/host-runtime/Cargo.toml:36-38`.
-The job runs on `ubuntu-latest` (`ci.yml:14`), so the two `#[cfg(target_os =
+The jobs run on `ubuntu-latest`, so the two `#[cfg(target_os =
 "linux")]` tests in `src/local_embeddings/inference.rs` compile and run.
 
 Three attenuations apply, and they are the whole list.
@@ -274,10 +276,11 @@ the committed manifest through `load_bundle` and pins its fingerprint literal.
 The two tests meet only through the committed `manifest.json`, which selects
 its output by name and lists one external initializer with an ASCII name, so
 CI exercises the generator's independence for that manifest shape. Both tests
-run whenever CI runs the Rust test jobs: every push to `main`, merge-group,
-scheduled, or dispatched run, and a pull request whose changed paths match the
-`test` or `rust` filter, which every path under `crates/**` does
-(`.github/workflows/ci.yml:147-157`, `:702-709`, `:808-815`). The bit-flip
+run whenever CI runs the Rust test jobs in `.github/workflows/ci.yml`: the
+workspace nextest jobs (`test-shards` and `eval-campaign`) and `stable` on
+every push run of `main`, merge-group, scheduled, or dispatched run, and the
+nextest jobs alone on a pull request whose changed paths match the `test`
+filter, which every path under `crates/**` does. The bit-flip
 test's seven names are now at
 `crates/host-runtime/tests/local_embeddings_bundle.rs:318-326`.
 
@@ -493,8 +496,8 @@ caps`), so the block rows sum to more than 127.
 ## Doctests
 
 **None found.** The eighteen source files in scope contain one fence,
-`src/wire.rs:4-14`, and it is ```` ```text ````, which `ci.yml:122` does not
-compile. No `compile_fail`, no runnable example, in any ModelExecution, LocalEmbeddings,
+`src/wire.rs:4-14`, and it is ```` ```text ````, which CI's doctest
+step does not compile. No `compile_fail`, no runnable example, in any ModelExecution, LocalEmbeddings,
 closure, auth, wire, instance, or lifecycle file.
 
 ## Production assertions and guards, clustered
@@ -550,8 +553,8 @@ at `:1035-1120`.
 
 - No `should_panic` in any file in scope.
 - No `proptest`, `quickcheck`, `arbitrary`, `loom`, `shuttle`, or `miri` in
-  any file in scope. `ci.yml:133-137` checks the `shm-transport` fuzz
-  workspace, which names no `host-runtime` target.
+  any file in scope. The jobs `lint` and `stable` of `ci.yml` check the
+  `shm-transport` fuzz workspace, which names no `host-runtime` target.
 - No coverage instrumentation, so every placement statement is structural.
 - No snapshot or golden fixture other than the three committed vectors
   (`pi-valid.json`, `local_embeddings-tiny`, and the literals in

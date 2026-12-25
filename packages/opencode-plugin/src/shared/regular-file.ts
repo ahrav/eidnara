@@ -6,11 +6,11 @@ import { open } from "node:fs/promises";
  * Callers see `ENOENT` for missing paths and an `Error` for non-regular files. When `options.noFollow` is true and
  * the platform supports `O_NOFOLLOW`, a symbolic link at `filePath` fails the open with `ELOOP`.
  */
-export function readRegularFileSync(
+export function readRegularFileBytesSync(
     filePath: string,
     maxBytes?: number,
     options: { readonly noFollow?: boolean } = {},
-): string {
+): Buffer {
     const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = constants;
     const fd = openSync(
         filePath,
@@ -21,7 +21,7 @@ export function readRegularFileSync(
         if (!stat.isFile()) {
             throw new Error(`not a regular file: ${filePath}`);
         }
-        if (maxBytes === undefined) return readFileSync(fd, "utf8");
+        if (maxBytes === undefined) return readFileSync(fd);
         if (stat.size > maxBytes) {
             throw new Error(`file exceeds ${maxBytes} bytes: ${filePath}`);
         }
@@ -35,10 +35,19 @@ export function readRegularFileSync(
         if (length > stat.size) {
             throw new Error(`file grew while it was read: ${filePath}`);
         }
-        return buffer.toString("utf8", 0, length);
+        return buffer.subarray(0, length);
     } finally {
         closeSync(fd);
     }
+}
+
+/** The text of `readRegularFileBytesSync`, with U+FFFD in place of each byte that is not UTF-8. */
+export function readRegularFileSync(
+    filePath: string,
+    maxBytes?: number,
+    options?: { readonly noFollow?: boolean },
+): string {
+    return readRegularFileBytesSync(filePath, maxBytes, options).toString("utf8");
 }
 
 export async function readRegularFile(filePath: string): Promise<string> {

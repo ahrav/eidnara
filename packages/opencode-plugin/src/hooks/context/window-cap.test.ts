@@ -1,7 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import cap from "./__fixtures__/window-cap.json";
+import * as moduleWire from "./module-wire";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
+import { encodeOpenCodeWindowToCk } from "./opencode-transform-adapter";
 import { copyWindow, inspectReferenceableMessages } from "./transform-capture";
 import { openCodeMessageSize, openCodeSlotSizes, type TransformWindowSize } from "./window-cap";
 
@@ -36,11 +38,63 @@ describe("OpenCode window-cap size", () => {
         }
     });
 
-    it("gives each slot of a newest-first walk the size its own inspection gives it", () => {
+    it("counts a window behind OpenCode's own compaction as the daemon does, and an older summary beside it", () => {
+        const typed = (id: string) => ({
+            info: { id, role: "user" },
+            parts: [{ id: `${id}-p`, type: "text", text: `text of ${id}` }],
+        });
+        const compaction = (id: string) => [
+            {
+                info: { id, role: "user" },
+                parts: [{ id: `${id}-p`, type: "compaction", auto: true }],
+            },
+            {
+                info: { id: `${id}-sum`, role: "assistant", summary: true, finish: "stop" },
+                parts: [{ id: `${id}-s`, type: "text", text: "what came before" }],
+            },
+        ];
+        const plugin = (rows: unknown[]) =>
+            rows.reduce<number>((sum, row) => sum + openCodeMessageSize(row).blocks, 0);
+        const daemon = (rows: unknown[]) =>
+            encodeOpenCodeWindowToCk(rows).reduce(
+                (sum, { ck }) => sum + (ck as { content: unknown[] }).content.length,
+                0,
+            );
+        const once = [...compaction("c1"), typed("u1"), typed("u2")];
+        expect([plugin(once), daemon(once)]).toEqual([3, 3]);
+        const twice = [...compaction("c2"), typed("u1"), ...compaction("c1"), typed("u2")];
+        expect([plugin(twice), daemon(twice)]).toEqual([4, 3]);
+    });
+
+    it("gives each slot of an oldest-first walk the size its own inspection gives it", () => {
         const host = mixedHost(100);
         const sizeOf = openCodeSlotSizes(host);
-        for (let index = host.length - 1; index >= 0; index -= 1)
+        for (const index of host.keys())
             expect({ index, size: sizeOf(index) }).toEqual({ index, size: sizeAlone(host, index) });
+    });
+
+    it("encodes each slot of a walk once, at most one run past its end, and the newest only when asked", () => {
+        const host = mixedHost(100);
+        const encode = spyOn(moduleWire, "encodeOpenCodeMessagesToCk");
+        try {
+            /** The slots that `walk` has encoded, in order. */
+            const encoded = (walk: (sizeOf: (index: number) => unknown) => void) => {
+                encode.mockClear();
+                walk(openCodeSlotSizes(host));
+                return encode.mock.calls.map(([messages]) => host.indexOf(messages[0]));
+            };
+            const slots = (count: number) => Array.from({ length: count }, (_, index) => index);
+            const walkTo = (end: number) => (sizeOf: (index: number) => unknown) => {
+                for (const index of slots(end)) sizeOf(index);
+            };
+            expect(encoded(walkTo(99))).toEqual(slots(99));
+            expect(encoded(walkTo(100))).toEqual(slots(100));
+            expect(encoded(walkTo(33))).toEqual(slots(64));
+            // A walk that goes on from a measured window reads nothing ahead of it.
+            expect(encoded((sizeOf) => sizeOf(90))).toEqual(slots(99).slice(90));
+        } finally {
+            encode.mockRestore();
+        }
     });
 
     it("leaves a refused slot unsized and sizes every other slot of its run", () => {
@@ -48,7 +102,7 @@ describe("OpenCode window-cap size", () => {
         Object.defineProperty(host[60], "parts", { get: () => [], enumerable: true });
         host[50] = new Proxy({ parts: [] }, {});
         const sizeOf = openCodeSlotSizes(host);
-        for (let index = host.length - 1; index >= 0; index -= 1) {
+        for (const index of host.keys()) {
             const alone = sizeAlone(host, index);
             expect({ index, size: sizeOf(index) }).toEqual({ index, size: alone });
             expect(alone === undefined).toBe(index === 60 || index === 50);

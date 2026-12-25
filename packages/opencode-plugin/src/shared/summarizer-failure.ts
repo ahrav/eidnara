@@ -1,0 +1,333 @@
+import { createHash } from "node:crypto";
+
+export type SummarizerHost = "OpenCode" | "Pi";
+
+/** Why the summarizer gives a session nothing: one line for a narrow place, and the whole with what the user can do. */
+export interface SummarizerNotice {
+    readonly short: string;
+    readonly text: string;
+    /** `text` for a place that cannot scroll: what to do for the first model alone, and one short phrase for each other. */
+    readonly first: string;
+}
+
+interface Failure {
+    /** The configured `provider/model`. */
+    readonly model: string;
+    readonly cause: string;
+}
+
+/** A run of the model chain with this digest that gave no summary: each model by its place, from 1, and why. */
+export interface FailedRun {
+    readonly model_chain_digest: string;
+    readonly models: readonly { readonly position: number; readonly cause: string }[];
+}
+
+/** `summarizer_failures` in `host.status`: the last failed run under each harness that no summary has followed. */
+export type FailedRuns = Readonly<Partial<Record<"opencode" | "pi", FailedRun>>>;
+
+/** The environment variables that a provider's credential is read from, by its name in a `provider/model`. */
+const KEY_VARIABLES: Readonly<Record<string, string>> = {
+    anthropic: "`ANTHROPIC_API_KEY`",
+    google: "`GEMINI_API_KEY`",
+    "google-antigravity": "`GEMINI_API_KEY`",
+    openai: "`OPENAI_API_KEY`",
+    "amazon-bedrock":
+        "`AWS_PROFILE`, or `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`,",
+};
+
+const RESTART = ", close every harness, run `eidnara daemon stop`, and start again";
+const SETUP = "`eidnara setup`";
+const OTHER_MODEL = `Or choose another model with ${SETUP}.`;
+const TRIES_AGAIN = "Eidnara tries again by itself";
+
+interface Words {
+    readonly short: (model: string) => string;
+    readonly fact: (model: string, host: SummarizerHost) => string;
+    /** What the user can do, without the last period. */
+    readonly step: (host: SummarizerHost, variable: string) => string;
+    /** Whether the daemon has to start anew behind the step. */
+    readonly restart?: true;
+    /** Whether another model is a way out. */
+    readonly otherModel: boolean;
+}
+
+const UNKNOWN_CAUSE: Words = {
+    short: (model) => `the call to ${model} failed`,
+    fact: (model) => `The call to ${model} failed.`,
+    step: () => "The daemon log has the reason",
+    otherModel: false,
+};
+
+/** By the causes that the daemon names in `model_failures` of `session.status`. */
+const WORDS: Readonly<Record<string, Words>> = {
+    credential_missing: {
+        short: (model) => `no credential for ${model}`,
+        fact: (model, host) =>
+            `The daemon could not call ${model}, and the session gave it no credential for the provider. A login of ${host} does not serve for summaries.`,
+        step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
+        restart: true,
+        otherModel: true,
+    },
+    credential_refused: {
+        short: (model) => `the call to ${model} was not authorized`,
+        fact: (model) =>
+            `The call to ${model} was not authorized: the provider does not accept the credential, or gives it no access to this model.`,
+        step: (_host, variable) =>
+            `Give the credential access to the model, or put ${variable} right`,
+        restart: true,
+        otherModel: true,
+    },
+    aws_login: {
+        short: (model) => `the AWS login for ${model} has ended`,
+        fact: (model) => `The AWS login that ${model} is called with has ended.`,
+        step: () => "Run `aws sso login`; the daemon reads the new credentials by itself",
+        otherModel: true,
+    },
+    aws_credentials: {
+        short: (model) => `no AWS credentials for ${model}`,
+        fact: (model) => `The daemon got no AWS credentials for ${model} from your profile.`,
+        step: () => `${TRIES_AGAIN}. If this stays, correct the profile`,
+        restart: true,
+        otherModel: true,
+    },
+    provider_unsupported: {
+        short: (model) => `the provider of ${model} is not supported`,
+        fact: (model) =>
+            `Eidnara cannot call the provider of ${model}. It calls Anthropic, OpenAI, Google and Amazon Bedrock.`,
+        step: () => `Choose a model of one of these with ${SETUP}`,
+        otherModel: false,
+    },
+    unavailable: {
+        short: (model) => `${model} does not answer`,
+        fact: (model) =>
+            `The provider of ${model} gave no answer in time, was busy, or is over a limit of your account.`,
+        step: () => TRIES_AGAIN,
+        otherModel: true,
+    },
+    refused: {
+        short: (model) => `the call to ${model} was refused`,
+        fact: (model) =>
+            `The call to ${model} was refused, and the same call would be refused again.`,
+        step: () =>
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it",
+        otherModel: true,
+    },
+    harness_unavailable: {
+        short: (model) => `the daemon could not call ${model}`,
+        fact: (model, host) =>
+            `The daemon could not call ${model}. It can lack a verified copy of ${host}, or have been started with other credentials.`,
+        step: (host) => `Install the release of ${host} that Eidnara's README names`,
+        restart: true,
+        otherModel: false,
+    },
+    too_long: {
+        short: (model) => `the request was too long for ${model}`,
+        fact: (model) => `The part of the history to summarize was longer than ${model} takes.`,
+        step: () => `Choose a model that takes more with ${SETUP}`,
+        otherModel: false,
+    },
+    unusable_answer: {
+        short: (model) => `${model} gives no usable summary`,
+        fact: (model) => `${model} answered with a summary that Eidnara could not use.`,
+        step: () => TRIES_AGAIN,
+        otherModel: true,
+    },
+    unknown: UNKNOWN_CAUSE,
+};
+
+/** A model that Pi calls on a ChatGPT login. The daemon's calls run apart from the user's logins, so no key and no login helps it under this name. */
+const CODEX: Pick<Words, "short" | "fact" | "otherModel"> = {
+    short: (model) => `no ChatGPT login for ${model}`,
+    fact: (model) =>
+        `Pi calls ${model} on a ChatGPT login, and the daemon's calls have no login of yours.`,
+    otherModel: true,
+};
+const CODEX_WORDS: Readonly<Record<string, Words>> = {
+    credential_missing: {
+        ...CODEX,
+        step: (host) =>
+            `Write the model as \`openai/...\` in eidnara.jsonc, set \`OPENAI_API_KEY\` in the environment that ${host} starts from`,
+        restart: true,
+    },
+    credential_refused: {
+        ...CODEX,
+        step: () =>
+            "Write the model as `openai/...` in eidnara.jsonc to have it called with `OPENAI_API_KEY`",
+    },
+};
+
+/** The value of `table` under `key`, where `key` is one of its own and not of every object. */
+function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+    return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+function parseFailures(failures: unknown): Failure[] {
+    if (!Array.isArray(failures)) return [];
+    return failures.flatMap((failure: Partial<Failure> | null) =>
+        typeof failure?.model === "string" && typeof failure.cause === "string"
+            ? [{ model: failure.model, cause: failure.cause }]
+            : [],
+    );
+}
+
+/** Whether `value` is an object with the members `keys` and no other. */
+function hasExactly<K extends string>(value: unknown, ...keys: K[]): value is Record<K, unknown> {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        !Array.isArray(value) &&
+        Object.keys(value).length === keys.length &&
+        keys.every((key) => Object.hasOwn(value, key))
+    );
+}
+
+const isFailedRun = (run: unknown): run is FailedRun =>
+    hasExactly(run, "model_chain_digest", "models") &&
+    typeof run.model_chain_digest === "string" &&
+    /^[0-9a-f]{64}$/.test(run.model_chain_digest) &&
+    Array.isArray(run.models) &&
+    run.models.length > 0 &&
+    run.models.length <= 4 &&
+    run.models.every(
+        (failure, at, all) =>
+            hasExactly(failure, "position", "cause") &&
+            Number.isSafeInteger(failure.position) &&
+            // The places rise, so the first is 1 or more and none stands twice.
+            Number(failure.position) > (at === 0 ? 0 : Number(all[at - 1].position)) &&
+            typeof failure.cause === "string" &&
+            own(WORDS, failure.cause) !== undefined,
+    );
+
+/**
+ * The `summarizer_failures` of `host.status`, or `undefined` where it is absent or outside its closed shape: the
+ * members, bounds and causes that the host itself lets through.
+ */
+export function parseFailedRuns(value: unknown): FailedRuns | undefined {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+    const runs = Object.entries(value);
+    return runs.length > 0 &&
+        runs.every(([of, run]) => (of === "opencode" || of === "pi") && isFailedRun(run))
+        ? value
+        : undefined;
+}
+
+/** A model that gave no summary, by the words that a text has for it. */
+interface NamedFailure {
+    readonly name: string;
+    /** `name` inside a sentence. */
+    readonly quoted: string;
+    /** What holds the provider's credential. */
+    readonly variable: string;
+    readonly words: Words;
+}
+
+const wordsOf = (cause: string) => own(WORDS, cause) ?? UNKNOWN_CAUSE;
+
+function byName({ model, cause }: Failure): NamedFailure {
+    const name = model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").trim();
+    const provider = name.split("/", 1)[0] ?? "";
+    const variable = own(KEY_VARIABLES, provider) ?? "the key";
+    const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
+    return { name, quoted: `\`${name}\``, variable, words: codex ?? wordsOf(cause) };
+}
+
+function byPlace(position: number, cause: string): NamedFailure {
+    const model = position === 1 ? "the first model" : `model ${position}`;
+    const name = `${model} of your summarizer's chain`;
+    return { name, quoted: name, variable: "the key", words: wordsOf(cause) };
+}
+
+/**
+ * What the user reads of `history_summarizer.model_failures` in `session.status`, or `undefined` where it is absent.
+ * The daemon reports the failures of a session's last run until a model gives a usable answer or a pass reads another
+ * model chain. The next try can be under way by then, so the text speaks of the last one.
+ */
+export function summarizerNotice(
+    status: unknown,
+    host: SummarizerHost,
+): SummarizerNotice | undefined {
+    const failures =
+        typeof status === "object" && status !== null
+            ? (status as { model_failures?: unknown }).model_failures
+            : undefined;
+    return notice(
+        parseFailures(failures).map(byName),
+        host,
+        "The last try to summarize this session failed.",
+    );
+}
+
+/**
+ * What `eidnara doctor` says for `host` where the last run under it gave no summary. The daemon tells the models by their
+ * place, and `chain`, the one that the doctor reads in the configuration, has their names where the run was of the same
+ * chain. After an edit it is another, and a name from it could send the user to the wrong key. It is `undefined` where
+ * the configuration cannot be read, and empty where it names no model: Eidnara summarizes nothing then, and nothing is
+ * said.
+ */
+export function summarizerDoctorText(
+    failed: FailedRuns | undefined,
+    host: SummarizerHost,
+    chain: readonly string[] | undefined,
+): string | undefined {
+    const run = failed?.[host === "Pi" ? "pi" : "opencode"];
+    if (run === undefined || chain?.length === 0) return undefined;
+    const digest = chain && createHash("sha256").update(JSON.stringify(chain)).digest("hex");
+    const names = chain !== undefined && run.model_chain_digest === digest ? chain : [];
+    const lead = `The last try to summarize a session of ${host} failed.`;
+    const unnamed =
+        chain === undefined
+            ? "Your configuration cannot be read, so its models are not named here."
+            : "That run had another model chain than your configuration has now, so its models are not named here.";
+    return notice(
+        run.models.map(({ position, cause }) => {
+            const model = names[position - 1];
+            return model === undefined ? byPlace(position, cause) : byName({ model, cause });
+        }),
+        host,
+        names === chain ? lead : `${lead} ${unnamed}`,
+    )?.text;
+}
+
+/** What the user can do about `failures`, each sentence once and the restart behind the last step that needs it. */
+function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): string[] {
+    const steps = failures.map(({ variable, words }) => ({
+        text: words.step(host, variable),
+        restart: words.restart === true,
+    }));
+    // One step can begin with the whole of another.
+    const said = steps.filter(
+        ({ text }, index) =>
+            !steps.some((other, at) =>
+                other.text === text ? at < index : other.text.startsWith(text),
+            ),
+    );
+    const lastRestart = said.filter(({ restart }) => restart).at(-1);
+    const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
+    const offers = failures.some(({ words }) => words.otherModel);
+    return offers && !sentences.some((sentence) => sentence.includes(SETUP))
+        ? [...sentences, OTHER_MODEL]
+        : sentences;
+}
+
+function notice(
+    failures: readonly NamedFailure[],
+    host: SummarizerHost,
+    lead: string,
+): SummarizerNotice | undefined {
+    const [first] = failures;
+    if (first === undefined) return undefined;
+    const others = failures.slice(1).map(({ name, words }) => words.short(name));
+    const tell = (told: readonly NamedFailure[]) =>
+        [
+            lead,
+            ...told
+                .map(({ quoted, words }) => words.fact(quoted, host))
+                .map((fact) => fact.charAt(0).toUpperCase() + fact.slice(1)),
+            ...stepsFor(told, host),
+        ].join(" ");
+    return {
+        short: `Last summary failed: ${first.words.short(first.name)}`,
+        text: tell(failures),
+        first: `${tell([first])}${others.length === 0 ? "" : ` Also: ${others.join("; ")}.`}`,
+    };
+}

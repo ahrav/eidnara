@@ -63,17 +63,69 @@ these hold on `main`:
   (#1662). Doctor says whether pasted blocks can be kept (#1668), and a start names the daemon of another install
   (#1634).
 - 2026-12-24: Oh My Pi is no harness of Eidnara (#1633).
+- 2026-12-25: a request that runs out of its time ends alone, and the connection that it shares with others stays
+  (#1706). One rule says who may use that connection, close it and wait for it (#1707).
+- 2026-12-25: memory on Pi works with an OpenAI API key where there is no ChatGPT login (#1712), and `/eidnara-aug`
+  stays with the provider that the configuration names (#1709).
+- 2026-12-25: doctor says which Node.js runs Pi and which one the daemon needs (#1710). A citation in the records can
+  name a definition in place of a line, and fails once the definition is gone (#1708).
+- 2026-12-25: a rule counts from any plain paragraph of a user's message, not only from a message of one block (#1725).
+- 2026-12-25: a long session keeps its beginning. What has no summary yet stays in the request, and a session that is
+  long already when Eidnara meets it is summarized from its first message on (#1740, #1743, D78, D79). `/eidnara-recomp`
+  is off until it can write the summaries anew without a loss.
+- 2026-12-25: the status and doctor say why a session has no summary (#1741) and which directory keeps the daemon from
+  starting (#1715). Behind a refusal for length in OpenCode a notice says what helps, and the next request makes room
+  (#1743).
+- 2026-12-25: a vendor's token, a passphrase and a database's password are masked before a message is stored (#1728,
+  #1744), and an issue report goes out only after a yes that the user chooses (#1733).
+- 2026-12-25: the user's configuration file may be a link (#1716), and memory is off while a configuration file gives no
+  object (#1744). The daemon's own calls run on Pi 1.11.0 as well (#1720).
+- 2026-12-25: a long stretch of work is summarized in parts, each ending where the text that the summarizer was shown
+  ends, and the model is told when the user ran a command (#1744).
 
 ## Next, in order
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
-2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on, which D16's evidence
-   supports on both held-out long-project sets. A port on 2026-12-12 took five review rounds and a second attempt on
-   2026-12-14 (#1291) took three, and each round confirmed high-severity findings (D16). The next attempt reads the
-   user's file with one reader whose form leaves no member of the document unread, by construction.
-3. Take the first item of the list below.
+2. Take the first item of the list below.
 
 ## After the MVP
+
+### Ahead of the rest: the loss that the outside run of 2026-12-24 found
+
+The outside run of 11 December was repeated on `main` a17fa66db with 7,167 sessions. Rules of the project that later
+sessions followed, Pi alone against Pi with Eidnara: 37 and 45 of 100, where build `4c1ab0a65` had read 33 and 71. On
+GPT-6.2 Sol: 36 and 43, where it had read 35 and 68. Claude Code, Codex and Pi alone read within 4 points of their first
+readings. The run is exploratory: one check of its scorer missed its bound by one count, and the build and the program
+that drives the runs changed at once.
+
+The cause is one merge, #1531 of 2026-12-22, which brought the rule of #1526: a rule counted only where the whole
+message was one block of text. #1725 takes it back. Three measurements
+agree.
+
+- A replay of that run's messages through 13 builds between the two, with scripted answers and a live extractor: of
+  2,788 conventions, 1,585 reached a session's first request on `4c1ab0a65`, 1,515 to 1,677 on the later builds it tried up to
+  #1552, 719 on #1531 and 720 to 835 on the builds it tried behind it. The extractor proposed 939 of the 1,083 lost ones; the
+  store did not admit them. With #1725 two replays read 1,625 and 1,534.
+- The installed product on 37 messages of real users with 54 statements that the set's labels call lasting rules, and an
+  extractor that names each one word for word: 27 stand in the next session on `4c1ab0a65`, 21 on a17fa66db, and with
+  #1725 the same 27 as on `4c1ab0a65`. A second reader calls 15 of the 54 lasting rules, and 9 of these arrive on each of
+  the three builds.
+- The stores and requests of both runs: the rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol. Where the block held a rule, the agent followed it in 93 to 97 of 100 cases.
+
+Behind the cure, five of the run's long chains ran again with a live agent on the build of #1725: the agent followed the
+rule in 458 of 700 cases, 65.4 percent. On a17fa66db it was 38.8 percent, and on `4c1ab0a65` 72.2, the mean of four
+repeats that read between 456 and 533. So the cured build reads at the lower end of that range.
+
+No build of `main` was read by an evaluator between the two runs, so no check could show the loss. Three things follow.
+
+1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
+   5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
+   244 for a step back. Its first two readings, of 2026-12-25: 1,485 on be305f87a and 1,651 on a1d471f5c.
+2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
+   it before and after.
+3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
+   it pushes out.
 
 ### First: findings of the outside run of 2026-12-12
 

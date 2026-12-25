@@ -11,7 +11,7 @@ import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
     escapeRegex,
     isSecretKey,
-    keepsScalarValue,
+    isSecretScalar,
     redactSecretText,
     sanitizePathString,
 } from "@eidnara/opencode/shared/redaction";
@@ -31,6 +31,7 @@ import {
     hasPiAgentDir,
 } from "./paths";
 import { detectPiBinary, eidnaraPiPackageEntry, getPiVersion } from "./pi-helpers";
+import { readPiSettings } from "./pi-settings";
 import { standaloneVersion } from "./semver";
 
 /** Pi-named aliases of the shared history_summarizer-dump shapes. */
@@ -199,9 +200,10 @@ function structuredValueEnd(text: string, start: number): number {
 
 // The key may be quoted, as in a JSON object literal: `{"password": 123456}`.
 // Quoted keys and values may contain spaces, escapes, or backslash line continuations;
-// a bare key is an identifier. A `{`/`[` value matches only its opening bracket.
+// a bare key is an identifier. A `{`/`[` value matches only its opening bracket. The marks that
+// Markdown sets behind a colon (`**password:** x`) are not the value.
 const KEYED_VALUE_PATTERN =
-    /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=]\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
+    /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=](?:[*`]{1,3}(?=\s))?\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
 
 function redactKeyedText(value: string): string {
     let out = "";
@@ -276,7 +278,9 @@ function shouldRedactKey(key: string): boolean {
 
 /** Prompt fields hold arbitrary private prose; the report keeps only presence and length. */
 function isPromptKey(key: string): boolean {
-    return /^(prompt|system_prompt|description|tool_descriptions|skip_signatures)$/.test(key);
+    return /^(prompt|system_prompt|template|description|tool_descriptions|skip_signatures)$/.test(
+        key,
+    );
 }
 
 function redactProse(value: unknown): unknown {
@@ -295,12 +299,12 @@ function redactProse(value: unknown): unknown {
 
 export function sanitizeValue(value: unknown, key = ""): unknown {
     if (value === null || typeof value === "boolean") return value;
-    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`keepsScalarValue`).
-    if (typeof value === "number") {
-        return shouldRedactKey(key) && !keepsScalarValue(key, String(value)) ? "<REDACTED>" : value;
+    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`isSecretScalar`).
+    if (typeof value === "number" || typeof value === "string") {
+        if (isSecretScalar(key, String(value))) return "<REDACTED>";
     }
-    if (shouldRedactKey(key)) return "<REDACTED>";
     if (typeof value === "number") return value;
+    if (shouldRedactKey(key)) return "<REDACTED>";
     if (isPromptKey(key)) return redactProse(value);
     if (typeof value === "string") return sanitizeString(value);
     if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry));
@@ -598,7 +602,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
     // package fields report absence rather than a working-directory-relative guess.
     const agentDir = hasPiAgentDir() ? getPiAgentDir() : null;
     const settingsPath = agentDir === null ? null : getPiUserExtensionsPath();
-    const settingsParsed = settingsPath === null ? { value: {} } : readJsoncLenient(settingsPath);
+    const settingsParsed = settingsPath === null ? { value: {} } : readPiSettings(settingsPath);
     const packages = packageEntries(settingsParsed.value);
     const userConfigPath = getUserConfigPath();
     const projectConfigPath = getProjectConfigPath(cwd);
@@ -664,9 +668,23 @@ function oneLine(value: string): string {
     return value.replace(/\s*[\r\n]+\s*/g, " ");
 }
 
+/** Where Pi loads a package from. The name of another package can tell whom the user works for. */
+function packageKind(source: string): string {
+    if (/^npm:/i.test(source)) return "an npm package";
+    return /^(?:git[:+@]|ssh:|https?:)/i.test(source) ? "a git repository" : "a local path";
+}
+
 export function renderDiagnosticsMarkdown(report: PiDiagnosticReport): string {
     const configPaths = sanitizeValue(report.configPaths);
-    const settings = sanitizeValue(report.settings);
+    const others = report.conflicts.otherPiExtensions;
+    const settings = sanitizeValue({
+        ...report.settings,
+        packages: report.settings.packages.map((entry) => {
+            const source = describePackageEntry(entry);
+            return others.includes(source) ? packageKind(source) : entry;
+        }),
+    });
+    const conflicts = { ...report.conflicts, otherPiExtensions: others.map(packageKind) };
     const history_summarizerDumps = sanitizeValue(report.history_summarizerDumps);
 
     return [
@@ -713,7 +731,7 @@ export function renderDiagnosticsMarkdown(report: PiDiagnosticReport): string {
         "### Pi extension conflicts",
         "No known conflicting Pi extensions are currently registered. Other Pi packages are informational only.",
         "```json",
-        JSON.stringify(report.conflicts, null, 2),
+        JSON.stringify(conflicts, null, 2),
         "```",
         "",
         "### HistorySummarizer dumps",

@@ -1342,7 +1342,7 @@ describe("window-scoped fail-open", () => {
     });
 });
 
-describe("cold import by fold authority", () => {
+describe("a host longer than the window cap by fold authority", () => {
     const deps = (compactionOff: boolean): RustModeTransformDeps => ({
         ...makeDeps(),
         compactionOff,
@@ -1365,7 +1365,8 @@ describe("cold import by fold authority", () => {
             },
         ],
     });
-    const beyondHalfCap = (sessionId: string) => hostArray(sessionId, HALF_CAP_BLOCKS + 1);
+    const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
+    const beyondCap = (sessionId: string) => hostArray(sessionId, CAP_BLOCKS + 1);
     const nativeAuthority = {
         fired: false,
         state: "disabled",
@@ -1373,54 +1374,102 @@ describe("cold import by fold authority", () => {
         no_fire: "native_authority",
     };
 
-    it("declines a cold suffix the daemon serves under native authority and submits the whole array next", async () => {
+    it("publishes the whole array where the daemon serves its window under native authority, and submits it whole next", async () => {
         const sessionId = `pending-native-${Date.now()}`;
         const { client, bodies } = fakeDaemon({
             transform: (body) => ({
                 ...additive(sessionId, body),
                 history_summarizer: nativeAuthority,
-                note_deliveries: [{ transform_pass_id: "pass-native" }],
             }),
         });
-        const dispositions: Array<{ method: string; passId: unknown }> = [];
-        const recording: RustModeModuleClient = {
-            call: async (args) => {
-                if (args.method === "transform.ack" || args.method === "transform.nack")
-                    dispositions.push({
-                        method: args.method,
-                        passId: (args.body as Body).transform_pass_id,
-                    });
-                return client.call(args);
-            },
-        };
-        const debug = spyOn(logger.sessionLog, "debug");
-        try {
-            const transform = createRustModeTransform(deps(false), { moduleClient: recording });
-            const host = beyondHalfCap(sessionId);
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        for (const [count, submitted] of [
+            [CAP_BLOCKS + 1, CAP_BLOCKS],
+            [CAP_BLOCKS + 3, CAP_BLOCKS + 3],
+        ] as const) {
+            const host = hostArray(sessionId, count);
             const output = { messages: [...host] as unknown[] };
             await transform.run(sessionId, output);
-
-            expect(bodies[0]?.native_messages).toEqual(host.slice(1));
-            expect(output.messages).toHaveLength(host.length);
+            expect(bodies.at(-1)?.native_messages).toEqual(host.slice(0, submitted));
+            expect(bodies.at(-1)?.suffix_follows).toBe(submitted < count ? true : undefined);
+            expect(output.messages).toHaveLength(count + 2);
             for (const [index, member] of host.entries())
-                expect(output.messages[index]).toBe(member);
-            const passLine = logsOf(debug, sessionId).find((line) => line.startsWith("rust pass:"));
-            expect(passLine).toContain("decision=declined:native_authority");
-            expect(dispositions).toEqual([{ method: "transform.nack", passId: "pass-native" }]);
-
-            const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
-            const again = { messages: [...grown] as unknown[] };
-            await transform.run(sessionId, again);
-            expect(bodies[1]?.native_messages).toEqual(grown);
-            expect(again.messages).toHaveLength(grown.length + 2);
-            for (const [index, member] of grown.entries())
-                expect(again.messages[index + 2]).toBe(member);
-        } finally {
-            debug.mockRestore();
+                expect(output.messages[index + 2]).toBe(member);
         }
     });
 
-    it("returns to the pinned suffix once the daemon no longer reports native authority", async () => {
+    for (const [when, learned, first] of [
+        ["ahead of the window of its first pass", "in preflight", CAP_BLOCKS + 1],
+        ["behind a window that ended at the cap", "later", CAP_BLOCKS],
+    ] as const) {
+        it(`submits a subagent's array to its newest message, since no fold moves its window on: known ${when}`, async () => {
+            const sessionId = `subagent-${learned}-${Date.now()}`;
+            const { client, bodies } = fakeDaemon({});
+            let isSubagent = false;
+            const transform = createRustModeTransform(
+                {
+                    ...deps(false),
+                    client: {
+                        app: { agents: async () => ({ data: [] }) },
+                        session: {
+                            // The read of the directory brings the parent with it.
+                            get: async () => {
+                                isSubagent = learned === "in preflight";
+                                return { data: { directory: "/tmp/project" } };
+                            },
+                        },
+                    } as never,
+                    isSubagentSession: () => isSubagent,
+                },
+                { moduleClient: client },
+            );
+            const host = beyondCap(sessionId);
+            await transform.run(sessionId, { messages: [...host] });
+            expect(bodies[0]?.native_messages).toEqual(host.slice(0, first));
+            expect(bodies[0]?.suffix_follows).toBe(first < host.length ? true : undefined);
+
+            isSubagent = true;
+            host.push(
+                {
+                    info: { id: "m-tool", role: "assistant", sessionID: sessionId },
+                    parts: [
+                        {
+                            type: "tool",
+                            tool: "read",
+                            callID: "call-1",
+                            state: {
+                                status: "completed",
+                                input: {},
+                                output: "read behind the cap",
+                            },
+                        },
+                    ],
+                },
+                message(sessionId, "m-newest"),
+            );
+            await transform.run(sessionId, { messages: [...host] });
+            expect(bodies).toHaveLength(2);
+            expect(bodies[1]?.native_messages).toEqual(host);
+            expect(bodies[1]).not.toHaveProperty("suffix_follows");
+        });
+    }
+
+    it("names the model of the newest message, which stands behind the window", async () => {
+        const sessionId = `newest-model-${Date.now()}`;
+        const { client, bodies } = fakeDaemon({});
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        const host = beyondCap(sessionId);
+        for (const member of host)
+            (member.info as Record<string, unknown>).model = {
+                providerID: "eidnara-test",
+                modelID: member === host.at(-1) ? "newest" : "older",
+            };
+        await transform.run(sessionId, { messages: [...host] });
+        expect(bodies[0]?.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
+        expect(bodies[0]?.model_key).toBe("eidnara-test/newest");
+    });
+
+    it("ends its window at the cap again once the daemon no longer reports native authority", async () => {
         const sessionId = `authority-settled-${Date.now()}`;
         const { client, bodies } = fakeDaemon({
             transform: (body, index) =>
@@ -1436,19 +1485,17 @@ describe("cold import by fold authority", () => {
                       },
         });
         const transform = createRustModeTransform(deps(false), { moduleClient: client });
-        await transform.run(sessionId, { messages: beyondHalfCap(sessionId) });
-        const whole = hostArray(sessionId, HALF_CAP_BLOCKS + 2);
+        await transform.run(sessionId, { messages: beyondCap(sessionId) });
+        const whole = hostArray(sessionId, CAP_BLOCKS + 2);
         await transform.run(sessionId, { messages: [...whole] });
-        const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
+        const grown = hostArray(sessionId, CAP_BLOCKS + 3);
         await transform.run(sessionId, { messages: [...grown] });
 
         expect(bodies[1]?.native_messages).toEqual(whole);
-        const sent = bodies[2]?.native_messages as MessageLike[];
-        expect(sent).toHaveLength(HALF_CAP_BLOCKS);
-        expect(sent).toEqual(grown.slice(3));
+        expect(bodies[2]?.native_messages).toEqual(grown.slice(0, CAP_BLOCKS));
     });
 
-    it("submits and publishes the whole array past half the cap under native authority", async () => {
+    it("submits and publishes the whole array past the cap under native authority", async () => {
         const sessionId = `native-whole-${Date.now()}`;
         const { client, bodies } = fakeDaemon({
             transform: (body) => ({
@@ -1457,7 +1504,7 @@ describe("cold import by fold authority", () => {
             }),
         });
         const transform = createRustModeTransform(deps(true), { moduleClient: client });
-        const host = beyondHalfCap(sessionId);
+        const host = beyondCap(sessionId);
         const output = { messages: [...host] as unknown[] };
 
         await transform.run(sessionId, output);
@@ -1468,34 +1515,30 @@ describe("cold import by fold authority", () => {
         for (const [index, member] of host.entries())
             expect(output.messages[index + 2]).toBe(member);
 
-        const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
+        const grown = hostArray(sessionId, CAP_BLOCKS + 3);
         const again = { messages: [...grown] as unknown[] };
         await transform.run(sessionId, again);
         expect(bodies[1]?.native_messages).toEqual(grown);
         expect(again.messages.slice(2)).toEqual(grown);
     });
 
-    it("sends the half-cap suffix and keeps its head pinned while Eidnara folds", async () => {
-        const sessionId = `folding-suffix-${Date.now()}`;
+    it("sends the array from its first message to the cap while Eidnara folds, and publishes the rest behind it", async () => {
+        const sessionId = `folding-front-${Date.now()}`;
         const { client, bodies } = fakeDaemon({});
         const transform = createRustModeTransform(deps(false), { moduleClient: client });
-        const host = beyondHalfCap(sessionId);
-
-        await transform.run(sessionId, { messages: [...host] });
-        await transform.run(sessionId, {
-            messages: [...hostArray(sessionId, HALF_CAP_BLOCKS + 3)],
-        });
-
-        const sent = bodies.map((body) => body.native_messages as MessageLike[]);
-        expect(sent[0]).toEqual(host.slice(1));
-        expect(sent[1]?.[0]).toEqual(host[1]);
-        expect(sent[1]).toHaveLength(HALF_CAP_BLOCKS + 2);
+        for (const count of [CAP_BLOCKS + 1, CAP_BLOCKS + 3]) {
+            const host = hostArray(sessionId, count);
+            const output = { messages: [...host] as unknown[] };
+            await transform.run(sessionId, output);
+            expect(bodies.at(-1)?.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
+            expect(output.messages.slice(-(count - CAP_BLOCKS))).toEqual(host.slice(CAP_BLOCKS));
+        }
     });
 
     it("declines a candidate over the invocation budget and leaves the host array unchanged", async () => {
         const sessionId = `native-invocation-${Date.now()}`;
         const model = { providerID: "eidnara-test", modelID: "native-window" };
-        const host = beyondHalfCap(sessionId);
+        const host = beyondCap(sessionId);
         for (const member of host) (member.info as Record<string, unknown>).model = model;
         const limit = chargeInvocation(host.map(canonicalJsonLength), {
             headroomPermille: 250,
@@ -1539,10 +1582,10 @@ describe("cold import by fold authority", () => {
             },
         });
         const transform = createRustModeTransform(deps(true), { moduleClient: client });
-        const host = beyondHalfCap(sessionId);
+        const host = beyondCap(sessionId);
         await transform.run(sessionId, { messages: [...host] });
 
-        const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
+        const grown = hostArray(sessionId, CAP_BLOCKS + 3);
         const output = { messages: [...grown] as unknown[] };
         await transform.run(sessionId, output);
 
@@ -1857,7 +1900,7 @@ describe("cold import by fold authority", () => {
             const transform = createRustModeTransform(deps(compactionOff), {
                 moduleClient: client,
             });
-            await transform.run(sessionId, { messages: beyondHalfCap(sessionId) });
+            await transform.run(sessionId, { messages: beyondCap(sessionId) });
             sent.push(bodies[0] ?? {});
         }
         // Capability fields follow the adapter's registration rules for each mode.
@@ -1871,8 +1914,11 @@ describe("cold import by fold authority", () => {
         ]);
         const shared = (body: Body) =>
             Object.fromEntries(Object.entries(body).filter(([key]) => !perSession.has(key)));
-        expect(Object.keys(sent[1] ?? {}).sort()).toEqual(Object.keys(sent[0] ?? {}).sort());
-        expect(shared(sent[1] ?? {})).toEqual(shared(sent[0] ?? {}));
+        // Only where Eidnara folds does the window end at the cap, and the request says so.
+        const { suffix_follows: follows, ...folding } = sent[0] ?? {};
+        expect(follows).toBe(true);
+        expect(Object.keys(sent[1] ?? {}).sort()).toEqual(Object.keys(folding).sort());
+        expect(shared(sent[1] ?? {})).toEqual(shared(folding));
     });
 });
 

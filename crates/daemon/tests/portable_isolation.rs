@@ -1,0 +1,64 @@
+//! The owner's isolation test set against the build as it stands: two users, two overlapping teams, two
+//! organizations, a shared project, a revoked membership, and two organizations with identical resource names,
+//! project paths and session identifiers. One test a case, `case1_two_users` to `case6_identical_names`.
+//!
+//! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
+//! `principal`, `host_session`, `directory` with `existing_project`) and through a data root of its own for a
+//! daemon. A reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them; probes
+//! 5.6 and 6.8 read through a route of the test's own daemon client, as a plugin reads. Those two and 1.4, 5.3, 5.7,
+//! 5.8, 6.2 and 6.3 also look into the kernel's store or the files under the data root, which no host is given. A
+//! writer is the gateway library's `seed`, bound as the writing principal and named as the commit's actor, or a
+//! route at a project's root with the harness `opencode`, as a plugin's memory tool writes. Version 1 of the
+//! contract defines no write, so these two are the writes a host has.
+//!
+//! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
+//! fails there, and it reports itself as `same`, where that answer is the one isolation requires or the contract
+//! leaves the matter to the host, or as registered. A registered probe has a row in
+//! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
+//! The last step of each test holds the names that reported against the case's pinned list and against the case's
+//! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
+//! probe's assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number,
+//! and no probe changes its name.
+//!
+//! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
+//! two tests of a case's last step print for a case that has no probe:
+//!
+//! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
+//! --success-output final`
+//!
+//! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
+//! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
+//! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
+//!
+//! `the_registry_counts_its_rows_by_class` prints the registry's rows by class, one for each row whatever its
+//! verdict, as one line:
+//!
+//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>`
+//!
+//! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
+//! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
+//! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
+//! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
+//! the same rows. One assertion differs: a real build's daemon also serves a plugin's route the source descriptors of
+//! the memories it serves, which the fixture daemon does not publish. So 5.6 waits for them behind the switch alone,
+//! and expects its own note's and no other team's; a run on the fixture daemon shows nothing of descriptors.
+
+#![cfg(unix)]
+#![forbid(unsafe_code)]
+
+mod support;
+
+#[path = "portable_isolation/case1.rs"]
+mod case1;
+#[path = "portable_isolation/case2.rs"]
+mod case2;
+#[path = "portable_isolation/case3.rs"]
+mod case3;
+#[path = "portable_isolation/case4.rs"]
+mod case4;
+#[path = "portable_isolation/case5.rs"]
+mod case5;
+#[path = "portable_isolation/case6.rs"]
+mod case6;
+#[path = "portable_isolation/harness.rs"]
+mod harness;

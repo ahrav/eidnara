@@ -78,7 +78,7 @@ describe("Pi system prompt without native token counting", () => {
             expect(report.detail.toolDefinitionTokens).toBeNull();
             const rendered = report.rendered.join("\n");
             expect(rendered).toContain("Token counts unavailable");
-            expect(rendered).not.toContain("Conversation*");
+            expect(rendered).not.toContain("Conversation and tool calls");
             expect(rendered).not.toContain("Tool Defs");
             expect(rendered).not.toContain("█");
         } finally {

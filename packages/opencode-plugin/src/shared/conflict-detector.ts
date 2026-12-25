@@ -161,7 +161,7 @@ export function detectConflicts(
 }
 
 export const NO_FOLD_AUTHORITY_REASON =
-    "no fold authority: Eidnara compaction is off (no summarizer model is configured, or Eidnara's compaction is turned off in its config) and OpenCode's compaction.auto is false";
+    "no fold authority: Eidnara compaction is off (no summarizer model is configured, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false";
 
 export function conflictDisposition(conflicts: ConflictResult["conflicts"]): ConflictDisposition {
     const { noFoldAuthority, ...disabling } = conflicts;

@@ -27,6 +27,7 @@ import {
     DEFAULT_MOCK_RESPONSE,
     type SdkClientCore,
     type SharedHarnessOptions,
+    waitFor,
 } from "./harness-primitives";
 import type { ForwardConfig } from "./mock-provider/forward";
 import { type CapturedRequest, MockProvider } from "./mock-provider/server";
@@ -74,6 +75,8 @@ export interface HarnessHost {
 export interface RustTestHarnessOptions extends SharedHarnessOptions {
     /** Eidnara USER-tier config overrides (thresholds, memory, etc.). */
     eidnaraConfig?: Record<string, unknown>;
+    /** Leaves the model's limits out of opencode.json, as for a local model that nobody has described. */
+    omitModelLimit?: boolean;
     /** Extra environment for the fixture daemon only. */
     daemonEnv?: Record<string, string>;
     /**
@@ -236,6 +239,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
     private clientInstance: SdkClient;
     private readonly ledger = new CaptureLedger(() => this.mainRequests());
     private modelContextLimit: number | undefined;
+    private omitModelLimit: boolean | undefined;
     private readonly modelOutputLimit: number | undefined;
     /** Basic credential the serve API requires in forwarding mode; absent otherwise. */
     private readonly serveAuth: ServeAuth | undefined;
@@ -251,6 +255,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         client: SdkClient;
         logPath: string;
         modelContextLimit: number | undefined;
+        omitModelLimit: boolean | undefined;
         modelOutputLimit: number | undefined;
         serveAuth: ServeAuth | undefined;
         modelId: string;
@@ -263,6 +268,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         this.clientInstance = args.client;
         this.logPath = args.logPath;
         this.modelContextLimit = args.modelContextLimit;
+        this.omitModelLimit = args.omitModelLimit;
         this.modelOutputLimit = args.modelOutputLimit;
         this.serveAuth = args.serveAuth;
         this.modelId = args.modelId;
@@ -347,6 +353,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             client,
             logPath,
             modelContextLimit,
+            omitModelLimit: options.omitModelLimit,
             modelOutputLimit,
             serveAuth,
             modelId,
@@ -369,6 +376,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             mockProviderURL: args.mockURL,
             existingEnv: args.env,
             modelContextLimit: args.options.modelContextLimit,
+            omitModelLimit: args.options.omitModelLimit,
             modelOutputLimit: args.modelOutputLimit,
             modelId: args.modelId,
             mockApiKey: args.mockApiKey,
@@ -390,8 +398,16 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
     /**
      * Restarts `opencode serve` against the same data directory.
      * OpenCode's database, the module store, and the direct host persist across restarts.
+     * `modelContextLimit` is written into opencode.json from here on, also where the harness was
+     * created with `omitModelLimit`, which holds until then.
      */
-    async restart(opts: { eidnaraConfig?: Record<string, unknown> } = {}): Promise<void> {
+    async restart(
+        opts: { eidnaraConfig?: Record<string, unknown>; modelContextLimit?: number } = {},
+    ): Promise<void> {
+        if (opts.modelContextLimit !== undefined) {
+            this.modelContextLimit = opts.modelContextLimit;
+            this.omitModelLimit = false;
+        }
         await this.opencodeInstance.kill();
         this.opencodeInstance = await RustTestHarness.spawnServe({
             env: this.env,
@@ -400,6 +416,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             logPath: this.logPath,
             options: {
                 modelContextLimit: this.modelContextLimit,
+                omitModelLimit: this.omitModelLimit,
                 eidnaraConfig: opts.eidnaraConfig,
             },
             modelOutputLimit: this.modelOutputLimit,
@@ -413,6 +430,32 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             baseUrl: this.opencodeInstance.url,
             headers: this.serveAuth?.headers,
         }) as unknown as SdkClient;
+    }
+
+    /**
+     * Starts the project behind a `restart()` without a request to the model, and waits until the
+     * plugin has saved `contextLimit` for the model. The plugin reads the limits beside the first
+     * prompt, which can go by those of the server before.
+     */
+    async waitForSavedLimit(sessionId: string, contextLimit: number): Promise<void> {
+        await this.clientInstance.session.messages({ path: { id: sessionId } });
+        const files = new Bun.Glob("**/*.json");
+        const saved = (): (number | undefined)[] =>
+            [...files.scanSync(this.env.dataDir)]
+                .filter((path) => path.includes("model-context-limits"))
+                .flatMap((path) => {
+                    const text = readFileSync(join(this.env.dataDir, path), "utf8");
+                    const limits = JSON.parse(text) as Record<string, { contextLimit?: number }>;
+                    return Object.entries(limits)
+                        .filter(([model]) => model.endsWith(`/${this.modelId}`))
+                        .map(([, limit]) => limit.contextLimit);
+                });
+        await waitFor(
+            `the plugin's saved limit of ${contextLimit}`,
+            () => saved().includes(contextLimit) || undefined,
+            30_000,
+            () => `saved for ${this.modelId}: ${JSON.stringify(saved())}`,
+        );
     }
 
     /** Creates a session in `directory`, the isolated workdir by default. */

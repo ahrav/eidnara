@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
 import * as hostLifecycle from "./index";
+import { startObstacle } from "./policy";
 import {
     createStartRefusalAnnouncer,
     credentialProcessProfile,
@@ -297,6 +298,130 @@ describe("managed start notice", () => {
         expect(seen[1]).toContain("harness_unavailable");
     });
 
+    it("shows the directory that keeps the daemon from starting, and logs the notice without it", () => {
+        for (const listening of [true, false]) {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const seen: [string, string][] = [];
+            const listen = (): void =>
+                announcer.listen((notice, logged) => seen.push([notice, logged]));
+            if (listening) listen();
+            const obstacle = startObstacle("data_dir_insecure", "/srv/\u001b[2Kdata");
+            announcer.refused(
+                "data_dir_insecure",
+                "secure_data_directory",
+                undefined,
+                undefined,
+                obstacle,
+            );
+            if (!listening) listen();
+            const lead =
+                "Eidnara is off in this process: its daemon did not start (data_dir_insecure).";
+            const advice =
+                "Suggested fix: secure data directory. Run `eidnara doctor` for details.";
+            // Pi writes a notice to the terminal as it is.
+            const shown = obstacle?.replaceAll("\u001b", "\\u001b");
+            expect(shown).toContain("'/srv/\\u001b[2Kdata'");
+            expect(seen).toEqual([[`${lead} ${shown} ${advice}`, `${lead} ${advice}`]]);
+        }
+
+        // A new install would meet the same closed directory, so the notice advises no reinstall. The notice for a damaged package keeps that advice.
+        for (const [obstacle, reinstall] of [
+            ["What its step knew.", false],
+            [undefined, true],
+        ] as const) {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const seen: string[] = [];
+            announcer.listen((notice, logged) => seen.push(notice, logged));
+            announcer.refused(
+                "native_payload_invalid",
+                "reinstall_eidnara",
+                undefined,
+                undefined,
+                obstacle,
+            );
+            expect(seen.map((text) => text.includes("reinstall"))).toEqual([reinstall, reinstall]);
+        }
+    });
+
+    it("says of a refused start what its step knew, with a command that shows where and the rule", () => {
+        const directory = "/srv/it's here/eidnara/host-bootstrap/0.1.0";
+        const quoted = "'/srv/it'\\''s here/eidnara/host-bootstrap/0.1.0'";
+        const shows = (...paths: string[]) =>
+            `\`namei -l ${paths.join(" ")}\` shows owners, modes and links.`;
+        for (const fault of ["it belongs to user id 0", "EACCES: permission denied"]) {
+            const staged = startObstacle("native_payload_invalid", "/srv/it's here", {
+                directory,
+                fault,
+            });
+            expect(staged).toStartWith(
+                `Eidnara cannot put its launcher into ${quoted}: ${fault}. ${shows(quoted)} `,
+            );
+            // Whose directory it is stands in the fault. No text gives a command that changes an owner.
+            expect(staged).not.toContain("chown");
+        }
+
+        // A directory of ours that is refused as it stands has the host's word, and the same rule.
+        const own = startObstacle("wedged", "/srv/it's here", { directory, fault: "it is open" });
+        expect(own).toStartWith(
+            `Eidnara cannot use ${quoted}: it is open. ${shows(quoted)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`,
+        );
+
+        // A directory above ours that the step has looked at is named itself.
+        const above = startObstacle("data_dir_insecure", "/srv/it's here", {
+            directory: "/srv/it's here",
+            fault: "EACCES: permission denied",
+        });
+        const at = "'/srv/it'\\''s here'";
+        expect(above).toStartWith(
+            `Eidnara cannot use ${at}: EACCES: permission denied. ${shows(at)} It and each directory above it `,
+        );
+
+        const root = startObstacle("data_dir_insecure", "/srv/data");
+        // The command stands ahead of the rule, so a notice that is cut still holds it.
+        expect(root).toStartWith(
+            `Eidnara refuses its data root '/srv/data' or a directory above it. ${shows("'/srv/data'")} ` +
+                "Each must belong to you or to root",
+        );
+        expect(root).toContain("A symbolic link among them is followed only where it belongs");
+        // The three directories below the root whose refusal the host answers with `wedged`.
+        const three = [
+            "'/srv/data/.eidnara-coordination'",
+            "'/srv/data/eidnara/lifecycle'",
+            "'/srv/data/eidnara/run'",
+        ];
+        expect(startObstacle("wedged", "/srv/data")).toBe(
+            `A daemon hangs, or one of Eidnara's own directories is not as it has to be. ${shows(...three)} ` +
+                "Each of the three that exists is right where it belongs to you and nobody else can open or write it.",
+        );
+
+        // No directory is at fault for a damaged package or for any other reason, so there is no text beside the advice.
+        for (const reason of ["native_payload_invalid", "insufficient_storage", "not_running"])
+            expect(startObstacle(reason, "/srv/data")).toBeUndefined();
+    });
+
+    it("gives no command for a path that is not shown as it is", () => {
+        // A path that spells an escape is shown as it is, and one that holds the character is not.
+        const spelled = startObstacle("data_dir_insecure", "/srv/\\u00a0data");
+        expect(spelled).toContain("`namei -l '/srv/\\u00a0data'`");
+        for (const root of ["/srv/\u00a0data", "/srv/\tdata", "/srv/\u202edata"]) {
+            for (const obstacle of [
+                startObstacle("data_dir_insecure", root),
+                startObstacle("wedged", root),
+                startObstacle("data_dir_insecure", root, { directory: root, fault: "x" }),
+                startObstacle("native_payload_invalid", root, { directory: root, fault: "x" }),
+            ]) {
+                expect(obstacle).not.toContain("namei");
+                expect(obstacle).toContain("holds characters that cannot be shown");
+            }
+            // No command names the three directories, so the text does, with the root once.
+            const own = startObstacle("wedged", root);
+            expect(own).toContain(
+                `Look at .eidnara-coordination, eidnara/lifecycle, eidnara/run below '${root}'.`,
+            );
+            expect(own?.split(root)).toHaveLength(2);
+        }
+    });
+
     it("announces the storage notice once, queued until a listener exists", () => {
         const announcer = createStartRefusalAnnouncer(() => ({}));
         announcer.storageUnavailable();
@@ -386,6 +511,7 @@ describe("managed start notice", () => {
         const demands = outcomes.length;
         const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcomes.shift(),
+            obstacle: ({ reason }: { reason: string }) => `what ${reason} knew`,
         } as never);
         const events: string[] = [];
         try {
@@ -393,8 +519,8 @@ describe("managed start notice", () => {
                 const start = createLazyManagedDemandStart({
                     declaringModuleUrl: pathToFileURL(join(dir, "dist", "index.js")).href,
                     parentPackageName: "@eidnara/opencode",
-                    onRefusal: (reason, _remediation, _attempt, state) =>
-                        events.push(`refused:${reason}:${state}`),
+                    onRefusal: (reason, _remediation, _attempt, state, obstacle) =>
+                        events.push(`refused:${reason}:${state}`, `${obstacle}`),
                     onStorageUnavailable: () => events.push("storage_unavailable"),
                 });
                 for (let demand = 0; demand < demands; demand += 1) {
@@ -405,7 +531,11 @@ describe("managed start notice", () => {
             policy.mockRestore();
         }
         expect(outcomes).toEqual([]);
-        expect(events).toEqual(["refused:harness_unavailable:stopped", "storage_unavailable"]);
+        expect(events).toEqual([
+            "refused:harness_unavailable:stopped",
+            "what harness_unavailable knew",
+            "storage_unavailable",
+        ]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

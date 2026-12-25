@@ -553,6 +553,32 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
 /// `secure_runtime_dir` rejects a pre-existing final directory that group or other principals could write (`0o775`, `0o777`); a directory with only wider read or execute bits (`0o755`) is tightened to `0o700`. Every caller — the instance guard, lifecycle coordination, the generation and closure stores, the ModelExecution group registry, and the daemon's directory for SQLite's temporary files — therefore fails closed at startup or open on a writable directory rather than adopting it.
 /// `secure_runtime_dir` returns a pinned descriptor for the final directory after validating its ownership and mode.
 pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
+    open_or_create_managed_dir(dir_path, DirectoryAdmission::Runtime)
+}
+
+/// Open or create a private write destination through pinned, no-follow directory descriptors.
+/// Missing components are created only beneath a validated parent. Existing ancestors are not
+/// repaired, and the final directory must already be caller-owned and owner-only to be admitted.
+/// Keep later filesystem effects relative to the returned directory descriptor.
+///
+/// # Errors
+///
+/// Returns [`InstanceError::Insecure`] for an unsafe component or [`InstanceError::Io`] on failure
+/// to open, create, or sync the directory.
+pub fn open_or_create_owner_only_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
+    open_or_create_managed_dir(dir_path, DirectoryAdmission::OwnerOnly)
+}
+
+#[derive(PartialEq, Eq)]
+enum DirectoryAdmission {
+    Runtime,
+    OwnerOnly,
+}
+
+fn open_or_create_managed_dir(
+    dir_path: &Path,
+    admission: DirectoryAdmission,
+) -> Result<OwnedFd, InstanceError> {
     let flags = HARDENED_DIR_FLAGS;
     let mut current = open_safe_anchor(dir_path)
         .map_err(|e| io_err("open_anchor", dir_path, e))?
@@ -573,6 +599,7 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
         path: dir_path.to_path_buf(),
     })?;
     let saw_component = !names.is_empty();
+    let mut parent_to_sync = None;
 
     let last = names.len().saturating_sub(1);
     for (index, name) in names.into_iter().enumerate() {
@@ -585,10 +612,9 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
                     Err(rustix::io::Errno::EXIST) => false,
                     Err(e) => return Err(io_err("mkdir_component", &walked, e)),
                 };
-                // umask filters `mkdirat` modes; `chmodat` restores owner access before reopening.
-                // The traversal restores owner access before reopening a component created with mode 0000 by a restrictive umask.
-                // The subsequent no-follow open pins the reopened directory.
-                if created {
+                // The runtime's recovery policy restores access before opening a name it created.
+                // Owner-only writers change modes only through an open descriptor.
+                if created && admission == DirectoryAdmission::Runtime {
                     rustix::fs::chmodat(
                         &current,
                         name,
@@ -600,6 +626,16 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
                 let fd = openat(&current, name, flags, Mode::empty())
                     .map_err(|e| io_err("open_component", &walked, e))?;
                 if created {
+                    if admission == DirectoryAdmission::OwnerOnly {
+                        let stat = rustix::fs::fstat(&fd)
+                            .map_err(|e| io_err("fstat_component", &walked, e))?;
+                        if !is_owner_only_dir(&stat) {
+                            return Err(InstanceError::Insecure {
+                                what: "new directory is not caller-owned and owner-only",
+                                path: walked.clone(),
+                            });
+                        }
+                    }
                     rustix::fs::fchmod(&fd, Mode::from_raw_mode(0o700))
                         .map_err(|e| io_err("fchmod_component", &walked, e))?;
                     // Only the parent's fsync makes the new component's dirent durable; stores
@@ -610,7 +646,7 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
                 fd
             }
             // A crash between `mkdirat` and `chmodat` can leave an owner-owned directory without owner permissions.
-            Err(rustix::io::Errno::ACCESS) => {
+            Err(rustix::io::Errno::ACCESS) if admission == DirectoryAdmission::Runtime => {
                 if !repair_owner_access(&current, name, S_IFDIR, 0o700)
                     .map_err(|e| io_err("repair_component", &walked, e))?
                 {
@@ -628,8 +664,8 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
             }
             Err(e) => return Err(io_err("open_component", &walked, e)),
         };
-        // Replacing an intermediate component can make clients and successors resolve different inodes.
-        // The final component is validated and tightened after the loop because ownership validation permits repair.
+        // Each intermediate directory must be safe before it becomes the parent of later effects.
+        // The final directory is subject to the destination's stricter rule below.
         if index != last {
             let next_stat =
                 rustix::fs::fstat(&next).map_err(|e| io_err("fstat_component", &walked, e))?;
@@ -639,6 +675,8 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
                     path: walked.clone(),
                 });
             }
+        } else if admission == DirectoryAdmission::OwnerOnly {
+            parent_to_sync = Some(current);
         }
         current = next;
     }
@@ -659,6 +697,12 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
             path: dir_path.to_path_buf(),
         });
     }
+    if admission == DirectoryAdmission::OwnerOnly && !is_owner_only_dir(&stat) {
+        return Err(InstanceError::Insecure {
+            what: "destination directory is not owner-only",
+            path: dir_path.to_path_buf(),
+        });
+    }
     // A directory writable by another principal may contain planted files; changing its mode
     // cannot make it safe. Freshly created components were already forced to `0700` above (with
     // failures propagated), so a legitimate creation never trips this rejection.
@@ -672,6 +716,11 @@ pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
     if mode & 0o7777 != 0o700 {
         rustix::fs::fchmod(&current, Mode::from_raw_mode(0o700))
             .map_err(|e| io_err("chmod_dir", dir_path, e))?;
+    }
+    if let Some(parent) = parent_to_sync {
+        // Even an existing destination can be a newly linked directory from another installer.
+        let parent_path = dir_path.parent().unwrap_or_else(|| Path::new("."));
+        fsync(&parent).map_err(|e| io_err("fsync_parent", parent_path, e))?;
     }
     Ok(current)
 }
@@ -924,6 +973,15 @@ pub(crate) fn is_owner_only_dir(stat: &rustix::fs::Stat) -> bool {
     (mode & S_IFMT) == S_IFDIR
         && stat.st_uid == rustix::process::geteuid().as_raw()
         && mode & 0o077 == 0
+}
+
+/// A directory that `secure_runtime_dir` takes: the caller's own and writable for nobody else. A wider read or
+/// search mode is tightened there.
+pub(crate) fn is_tightened_dir(stat: &rustix::fs::Stat) -> bool {
+    let mode = mode_bits(stat);
+    (mode & S_IFMT) == S_IFDIR
+        && stat.st_uid == rustix::process::geteuid().as_raw()
+        && mode & 0o022 == 0
 }
 
 fn is_own_socket(stat: &rustix::fs::Stat) -> bool {

@@ -1,21 +1,29 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { basename, isAbsolute } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import {
+    findTierFile,
+    normalizeSummarizerChain,
+    readTierFile,
+} from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
+import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
-import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
+import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
-import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
+import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
+import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
@@ -36,6 +44,7 @@ import {
     type PiBinaryInfo,
     type PiPackageEntry,
 } from "../lib/pi-helpers";
+import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
@@ -77,6 +86,8 @@ interface DoctorDeps {
     getPiNodeVersion: (piPath: string) => string | null;
     selfVersion: () => string;
     now: () => Date;
+    /** Where the issue report is written. */
+    reportDirectory: () => string;
     execFileSync: typeof execFileSync;
     spawnSync: typeof spawnSync;
 }
@@ -98,6 +109,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     getPiNodeVersion,
     selfVersion,
     now: () => new Date(),
+    reportDirectory: tmpdir,
     execFileSync,
     spawnSync,
 };
@@ -203,6 +215,18 @@ function asEidnaraEntry(entry: unknown): PiPackageEntry | null {
     return eidnaraPiPackageEntry(entry, getPiAgentDir());
 }
 
+/**
+ * The `@eidnara/pi` package directory that Pi loads by the user's settings, or `undefined` where nobody can tell: a
+ * filter on the extensions of an entry can leave its extension off.
+ */
+function registeredPiPackage(): string | undefined {
+    if (!hasPiAgentDir()) return undefined;
+    const settings = readPiSettings(getPiUserExtensionsPath()).value;
+    const ours = packagesFrom(settings).filter((entry) => asEidnaraEntry(entry)?.state === "loads");
+    const filtered = ours.some((entry) => Object.hasOwn(Object(entry), "extensions"));
+    return filtered ? undefined : asEidnaraEntry(ours[0])?.where;
+}
+
 /** Why Pi runs without the package that `entry` names, or `null` where it loads it or nobody can look. */
 function deadPackageEntryReason(entry: PiPackageEntry): string | null {
     if (entry.state === "loads" || entry.state === "inaccessible") return null;
@@ -289,7 +313,7 @@ async function runHealthChecks(options: {
         repairPlan.addPackageEntry = true;
     } else {
         const settingsPath = getPiUserExtensionsPath();
-        const parsed = readJsoncLenient(settingsPath);
+        const parsed = readPiSettings(settingsPath);
         if (parsed.parseError) {
             add(
                 results,
@@ -326,7 +350,6 @@ async function runHealthChecks(options: {
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
     const userConfigBase = eidnaraUserConfigBasePath();
-    const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
         add(
@@ -335,26 +358,36 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
-    for (const [label, detected, required] of [
-        ...(userConfigBase === undefined
-            ? []
-            : [["user", detectConfigFile(userConfigBase), true] as const]),
-        ["project", projectConfig, false] as const,
+    for (const [label, base, required] of [
+        ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
+        ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
     ]) {
-        if (detected.format === "none") {
+        const path = findTierFile(base);
+        if (path === undefined) {
             if (required) {
-                add(results, "warn", `No ${label} eidnara.jsonc found at ${detected.path}`);
+                add(results, "warn", `No ${label} eidnara.jsonc found at ${base}.jsonc`);
                 repairPlan.writeUserConfig = true;
             } else {
-                add(results, "info", `No project Eidnara config found at ${detected.path}`);
+                add(results, "info", `No project Eidnara config found at ${base}.jsonc`);
             }
             continue;
         }
-        const fileName = basename(detected.path);
-        const parsed = readJsoncLenient(detected.path);
-        if (parsed.parseError)
-            add(results, "fail", `${label} ${fileName} is invalid JSONC: ${parsed.parseError}`);
-        else add(results, "pass", `${label} ${fileName} is valid JSONC: ${detected.path}`);
+        // The daemon counts a file that it refuses as no missing one, so `--force` writes none beside it.
+        const fileName = basename(path);
+        let text: string | undefined;
+        try {
+            const { rawText, rejections } = readTierFile(path, label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
+            text = rawText;
+            parseJsoncObject(text);
+            add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
+        } catch (error) {
+            const reason =
+                text === undefined
+                    ? `cannot be read: ${error instanceof Error ? error.message : String(error)}`
+                    : `is invalid JSONC: ${new ConfigParseError(path, text, error).message}`;
+            add(results, "fail", `${label} ${fileName} ${reason}`);
+        }
     }
 
     let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;
@@ -472,6 +505,15 @@ async function runHealthChecks(options: {
 
     if (options.storage !== undefined)
         add(results, options.storage.status, options.storage.message);
+    const noSummaries = summarizerDoctorText(
+        options.storage?.summarizerFailures,
+        "Pi",
+        // A configuration that does not load or is refused has a chain that nobody knows.
+        loadedConfig === undefined || loadedConfig.admission.status === "unresolved"
+            ? undefined
+            : normalizeSummarizerChain(loadedConfig.config.history_summarizer),
+    );
+    if (noSummaries !== undefined) add(results, "warn", noSummaries);
 
     if (!options.quiet) {
         for (const result of results) printResult(options.prompts, result);
@@ -530,7 +572,7 @@ function ghAvailableAndAuthed(deps: DoctorDeps): boolean {
         deps.execFileSync("gh", ["--version"], {
             stdio: ["ignore", "pipe", "ignore"],
         });
-        deps.execFileSync("gh", ["auth", "status"], {
+        deps.execFileSync("gh", ["auth", "status", "--hostname", "github.com"], {
             stdio: ["ignore", "pipe", "ignore"],
         });
         return true;
@@ -622,17 +664,14 @@ async function runIssueFlow(options: {
 
         spinner.start("Bundling Pi issue report");
         const bundled = await bundleIssueReport(reportForBundle, description, title, {
-            cwd: options.cwd,
+            directory: options.deps.reportDirectory(),
             now: options.deps.now(),
             sessionFilter,
         });
         spinner.stop(`Report written to ${bundled.path}`);
 
         if (ghAvailableAndAuthed(options.deps)) {
-            const shouldSubmit = await options.prompts.confirm(
-                "Submit this issue on GitHub now?",
-                false,
-            );
+            const shouldSubmit = await confirmPublicIssue(options.prompts, bundled.path);
             if (shouldSubmit) {
                 const result = options.deps.spawnSync(
                     "gh",
@@ -640,9 +679,9 @@ async function runIssueFlow(options: {
                         "issue",
                         "create",
                         "-R",
-                        "ahrav/eidnara",
+                        PUBLIC_ISSUE_REPOSITORY,
                         "--title",
-                        `[pi] ${sanitizeString(title)}`,
+                        bundled.title,
                         "--body-file",
                         bundled.path,
                     ],
@@ -698,11 +737,17 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     prompts.intro("Eidnara for Pi Doctor");
     // Pi's extension reads a project's configuration from the root of its checkout, wherever Pi was started.
     const projectRoot = resolveProjectRootDirectory(cwd);
-    const storage = await harnessStorageCheck(
-        options.daemonStorage ?? observeDaemonStorage(),
-        configuredConnectionFile(projectRoot),
-    );
-    const first = await runHealthChecks({ cwd: projectRoot, prompts, deps, storage });
+    const observe = options.daemonStorage ?? observeDaemonStorage();
+    // A repair can register the package beside this command, so the second pass asks for the plugin anew. The daemon is
+    // looked at once.
+    const storage = () =>
+        harnessStorageCheck(observe, configuredConnectionFile(projectRoot), registeredPiPackage);
+    const first = await runHealthChecks({
+        cwd: projectRoot,
+        prompts,
+        deps,
+        storage: await storage(),
+    });
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
 
@@ -714,7 +759,12 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
                 ? `Repair attempted; ${repaired.fixed} item(s) changed, ${repaired.failed} item(s) failed. Re-running health checks.`
                 : `Repair attempted; ${repaired.fixed} item(s) changed. Re-running health checks.`,
         );
-        const second = await runHealthChecks({ cwd: projectRoot, prompts, deps, storage });
+        const second = await runHealthChecks({
+            cwd: projectRoot,
+            prompts,
+            deps,
+            storage: await storage(),
+        });
         console.log("");
         prompts.log.message(
             `Summary: PASS ${second.pass} / WARN ${second.warn} / FAIL ${second.fail}`,
