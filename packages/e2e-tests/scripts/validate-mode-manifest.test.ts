@@ -22,7 +22,7 @@ const VALID_TEST_SOURCE = 'import { it } from "bun:test";\nit("x", () => {});\n'
 
 describe("mode manifest validator", () => {
     it("covers every live e2e test exactly once", () => {
-        expect(validation.files.length).toBe(44);
+        expect(validation.files.length).toBe(46);
         expect(validation.manifest.entries).toHaveLength(validation.files.length);
         expect(new Set(validation.manifest.entries.map((entry) => entry.path)).size).toBe(
             validation.files.length,
@@ -48,6 +48,7 @@ describe("mode manifest validator", () => {
             "tests/source-capture-pi.test.ts",
             "tests/typed-capture-pi.test.ts",
             "tests/untyped-prompt-pi.test.ts",
+            "tests/whole-history.test.ts",
         ]) {
             expect(tiers.get(path)).toBe("pi-rust");
             tiers.delete(path);
@@ -59,7 +60,7 @@ describe("mode manifest validator", () => {
         const entries = validation.manifest.entries;
         expect(() =>
             validateManifestDocument(manifestWith(entries.slice(0, -1)), validation.files),
-        ).toThrow(/missing manifest entries: tests\/thinking-block-safety\.test\.ts/);
+        ).toThrow(/missing manifest entries: tests\/whole-history\.test\.ts/);
     });
 
     it("rejects a duplicated or dead manifest path", () => {

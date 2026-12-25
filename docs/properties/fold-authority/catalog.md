@@ -1946,9 +1946,13 @@ Check: `always-or-unreached` - for every `Fire` outcome,
 contiguous prefix of whole blocks that both the token check and the identity
 check admit, a block being one message, or a tool call through its result,
 with the messages without text ahead of it (a run of one side is split
-between them), with the token check's first-block exception, and
+between them, and the chunk never ends on a host summary message), with the
+token check's exceptions for the first block and for the first one behind a
+host summary message; where the head's end leaves that prefix on a host
+summary message, assembly builds once more to the nearest message a segment
+can end on, and
 `flush_current_block` evaluates the token limit before identity admission
-(`crates/daemon/src/history_summarizer_chunk.rs:387-395`); when the token
+(`crates/daemon/src/history_summarizer_chunk.rs#flush_current_block`); when the token
 check admits the full candidate, the identity check selects its longest
 prefix whose serialized selection fits; the chunk's text and fingerprint
 equal an unbudgeted build of that prefix; a first block

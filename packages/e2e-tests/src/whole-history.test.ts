@@ -1,0 +1,139 @@
+import { describe, expect, it } from "bun:test";
+import { type Held, isApplied, numbersUnder, ranges, type Segment, untold } from "./whole-history";
+
+const branch: Held[] = Array.from({ length: 20 }, (_, index) => ({
+    id: `m${index + 1}`,
+    n: index + 1,
+}));
+/** Rows of five messages each, numbered from 1, the first of which begins at message `first`. */
+const rows = (count: number, first = 1): Segment[] =>
+    Array.from({ length: count }, (_, row) => ({
+        range: `${5 * row + 1}-${5 * row + 5}`,
+        start: `m${first + 5 * row}#0`,
+        end: `m${first + 5 * row + 4}#3`,
+    }));
+const history = (...shown: string[]): string =>
+    `<session-history>\n${shown.map((range) => `## ${range} · a title\na body`).join("\n\n")}\n</session-history>`;
+/** What Pi sends for its own compaction row, whose summary Eidnara wrote. */
+const piRow = (...shown: string[]): string =>
+    `The conversation history before this point was compacted into the following summary:\n\n<summary>\n${history(...shown)}\n</summary>`;
+const raw = (from: number, to = 20): Set<number> =>
+    new Set(branch.map(({ n }) => n).filter((n) => from <= n && n <= to));
+
+describe("the messages that a request does not tell", () => {
+    it("are none where each stands in it or under a summary that it shows", () => {
+        const request = { texts: [history("1-5", "6-10")], raw: raw(11) };
+        expect(untold(branch, request, rows(2))).toEqual([]);
+        expect(untold(branch, { texts: [], raw: raw(1) }, [])).toEqual([]);
+    });
+
+    it("are those ahead of a window that nothing covers", () => {
+        expect(untold(branch, { texts: [history()], raw: raw(4) }, [])).toEqual([1, 2, 3]);
+    });
+
+    it("are told by the ids of a summary and not by its numbers", () => {
+        // The daemon met the conversation at message 8 and calls it message 1.
+        const request = { texts: [history("1-5")], raw: raw(13) };
+        expect(untold(branch, request, rows(1, 8))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    it("are not those under older summaries than the oldest shown, and are those under a later one", () => {
+        const request = (...shown: string[]) => ({ texts: [history(...shown)], raw: raw(16) });
+        expect(untold(branch, request("6-10", "11-15"), rows(3))).toEqual([]);
+        expect(untold(branch, request("1-5", "11-15"), rows(3))).toEqual([6, 7, 8, 9, 10]);
+    });
+
+    it("are all that is not in it where it shows no summary, whatever the store holds", () => {
+        expect(untold(branch, { texts: [history()], raw: raw(6) }, rows(1))).toEqual([
+            1, 2, 3, 4, 5,
+        ]);
+    });
+
+    it("are not covered by a summary whose messages are on another branch", () => {
+        const edited = branch.map((held) => (held.n === 5 ? { id: "x", n: 5 } : held));
+        const request = { texts: [history("1-5")], raw: raw(5) };
+        expect(untold(edited, request, rows(1))).toEqual([1, 2, 3, 4]);
+    });
+
+    it("are those of an archive, which no request shows", () => {
+        const [first, ...others] = rows(3) as [Segment, ...Segment[]];
+        const request = { texts: [history("6-10", "11-15")], raw: raw(16) };
+        expect(untold(branch, request, [{ ...first, archive: true }, ...others])).toEqual([
+            1, 2, 3, 4, 5,
+        ]);
+    });
+
+    describe("behind a compaction of the harness", () => {
+        const tells = [1, 2, 3, 4, 5, 6];
+        /** The harness kept messages 7 to 20 behind a summary of its own, which is message 21. */
+        const compacted = (...own: Held[]): Held[] => [
+            ...branch.slice(0, 6),
+            ...own,
+            ...branch.slice(6),
+        ];
+        const own = { id: "own", n: 21, tells };
+        const kept = raw(7);
+
+        it("are told by its summary, and lost with it", () => {
+            const talk = compacted(own);
+            const held = new Set([...kept, 21]);
+            expect(untold(talk, { texts: [history()], raw: held }, [])).toEqual([]);
+            expect(untold(talk, { texts: [history()], raw: kept }, [])).toEqual(tells);
+        });
+
+        it("are told by a segment that begins on its summary, with an id or without a block", () => {
+            const request = { texts: [history("1-5")], raw: raw(11) };
+            const over = (start: string): Segment[] => [{ range: "1-5", start, end: "m10#0" }];
+            expect(untold(compacted(own), request, over("own#0"))).toEqual([]);
+            const row = { ...own, id: "" };
+            expect(untold(compacted(row, own), request, over(""))).toEqual([]);
+        });
+
+        it("are lost where a segment over its summary and the newest messages leaves out what lies between", () => {
+            const request = { texts: [history("1-5")], raw: new Set<number>() };
+            const over = [{ range: "1-5", start: "own#0", end: "m20#0" }];
+            expect(ranges(untold(compacted(own), request, over))).toBe("7-16");
+        });
+
+        it("are told by the segments from before it, which tell nothing of its summary", () => {
+            const talk = compacted(own);
+            const across = { texts: [history("6-10")], raw: raw(11) };
+            expect(untold(talk, across, rows(2).slice(1))).toEqual([1, 2, 3, 4, 5]);
+            const all = { texts: [history("1-5", "6-10")], raw: raw(11) };
+            expect(untold(talk, all, rows(2))).toEqual([]);
+        });
+
+        it("are its summary itself where that tells no other", () => {
+            const talk = [{ id: "", n: 21, tells: [] }, { id: "own", n: 21, tells: [] }, ...branch];
+            expect(untold(talk, { texts: [history()], raw: raw(1) }, [])).toEqual([21]);
+            expect(untold(talk, { texts: [], raw: new Set([...raw(1), 21]) }, [])).toEqual([]);
+        });
+
+        it("are told by an older summary that a newer one tells", () => {
+            const newer = { id: "newer", n: 22, tells: [21, 7, 8] };
+            const talk = [...branch.slice(0, 6), own, ...branch.slice(6, 8), newer];
+            expect(untold(talk, { texts: [], raw: new Set([22]) }, [])).toEqual([]);
+        });
+
+        it("are not told by the headings in Pi's row, but by what the row was found to tell", () => {
+            const request = { texts: [piRow("1-5"), "message 7 body"], raw: kept };
+            expect(untold(branch, request, rows(1))).toEqual(tells);
+        });
+    });
+
+    it("stand under a segment by its two ids, and under none that names another branch", () => {
+        expect(numbersUnder(branch, rows(1, 8))).toEqual([8, 9, 10, 11, 12]);
+        expect(numbersUnder(branch, [{ range: "1-5", start: "x#0", end: "m5#0" }])).toEqual([]);
+    });
+});
+
+it("knows a request that a pass was applied to", () => {
+    expect(isApplied({ texts: [history()], raw: raw(1) })).toBe(true);
+    expect(isApplied({ texts: ["message 1 body", history()], raw: raw(1) })).toBe(false);
+    expect(isApplied({ texts: [piRow("1-5")], raw: raw(6) })).toBe(false);
+});
+
+it("writes numbers as ranges", () => {
+    expect(ranges([1, 2, 3, 7, 9, 10])).toBe("1-3, 7, 9-10");
+    expect(ranges([])).toBe("");
+});
