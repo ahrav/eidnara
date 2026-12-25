@@ -154,8 +154,11 @@ model's window.
 - **You use OpenCode and Pi.** The harness whose session started the daemon gets summaries, the other gets none. Open
   the one with your long sessions first. To change over, close both, run `eidnara daemon stop`, and open the other one.
 - **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
-  `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. Set the same ones for
-  every terminal, in your shell's profile.
+  `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. With other AWS keys in the
+  environment it is on, but a Bedrock model makes no summaries, and a renewed `AWS_SESSION_TOKEN` counts as other keys.
+  Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
+  an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
+  `credential_process`.
 - **You keep many terminals open.** The daemon has five connections. Each OpenCode or Pi process holds one, and a
   summary needs one. With five processes open no session gets a new summary, and a sixth process runs without Eidnara,
   under a notice that names another cause (`authentication_failed`). Keep four open at most; several sessions in one
@@ -730,4 +733,3 @@ changes are made and reviewed. `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/R
 ## License
 
 MIT. Third-party notices for the native payload are in `packages/host-linux-x64-gnu/NOTICE`.
-
