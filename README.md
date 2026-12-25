@@ -179,6 +179,10 @@ npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
+To install rebuilt tarballs over an earlier install in the same directory, remove both `node_modules` and
+`package-lock.json` there before you run `npm install`: a rebuilt tarball keeps its file name, and npm 11.21.3 kept the
+earlier build without an error when neither was removed, and also when `node_modules` alone was.
+
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
 
@@ -199,10 +203,11 @@ configuration, and asks for the summarizer model. Setup keeps an existing local 
 config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and
 `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: stop every harness
 process that uses the daemon, including an OpenCode server that `opencode attach` clients use, install the new
-tarballs and OpenCode, rerun setup, run `eidnara daemon stop` with the harness's `HOME` and `XDG_DATA_HOME`, and let
-the upgraded OpenCode make the first demand. `eidnara daemon restart` reuses the running daemon's harness selection
-and reports `harness_unavailable` when the new release does not qualify it. [The CLI's README](packages/cli/README.md)
-describes every command, what setup writes for each harness, and the daemon lifecycle.
+tarballs as described below the `npm install` step, install the new OpenCode, rerun setup, run `eidnara daemon stop`
+with the harness's `HOME` and `XDG_DATA_HOME`, and let the upgraded OpenCode make the first demand.
+`eidnara daemon restart` reuses the running daemon's harness selection and reports `harness_unavailable` when the new
+release does not qualify it. [The CLI's README](packages/cli/README.md) describes every command, what setup writes for
+each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
@@ -292,21 +297,24 @@ the block; a new shell sets `contract` to the directory's path and defines `host
 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
-  `eidnara-host gateway`. You or root must own the root and every directory above it, none of them may be writable by
-  group or others unless it is sticky, and none may be a symbolic link.
-- **A start that is refused.** Where a directory on the way to the root breaks that rule, `start` answers at once with the
-  state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one line on
-  standard error names the directory. There is no daemon log then, since nothing was created. Bring that directory
-  under the rule and run `host start` again. Where you may not open such a directory, or something else about it
-  cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against the rule
-  first.
-- **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets the
-  records one Find ranks. Its exit status is 0 at the end of its input, 1 after it answered a request during which
-  the daemon was lost, 2 for arguments it does not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at
-  its start has answered no line: its host sees the end of the output once for that process, and reads the status and
-  standard error before it starts another. Status 3 holds for a start that fails whole. Under a limit on the user's
-  threads that eases while it starts, a gateway can come up with one of its two workers: its first Bind can then answer
-  `daemon_unreachable` beside a running daemon, and it exits 0 at the end of its input. Start such a gateway anew.
+  `eidnara-host gateway`. You or root must own the root and every directory above it, and none of them may be writable by
+  group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule
+  that the section [Deployment](docs/portable-contract.md#deployment) of the contract states, and the root is then the
+  directory behind its links, for the 84 bytes too; any other link is refused.
+- **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
+  once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
+  line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
+  that directory under the rule and run `host start` again. Where you may not open such a directory, or something else
+  about it cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against
+  the rule first.
+- **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
+  bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit status
+  is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
+  not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at its start has answered no line: its host sees
+  the end of the output once for that process, and reads the status and standard error before it starts another. Status 3
+  holds for a start that fails whole. Under a limit on the user's threads that eases while it starts, a gateway can come
+  up with one of its two workers: its first Bind can then answer `daemon_unreachable` beside a running daemon, and it
+  exits 0 at the end of its input. Start such a gateway anew.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
   status` until it reads `stopped`, and take a daemon that stays `stopping` or reads `wedged` for one that makes no
@@ -337,8 +345,12 @@ touch "$contract/data/eidnara/portable-seeding.marker" &&
 ```
 
 It prints the memory's `object_id` and `revision`. Right after a start the store may not be ready yet: the statement then
-answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again until it prints
-them. Then run the client:
+answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it
+answers with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
+`store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
+arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
+daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
+`store open failed` line, and for a foreign or damaged store the way on. Then run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
