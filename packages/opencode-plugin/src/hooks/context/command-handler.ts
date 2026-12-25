@@ -10,7 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
-import { flushAnswer } from "../../shared/flush-answer";
+import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
     formatFoldAuthorityLines,
@@ -634,10 +634,11 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 // Read ahead of the flush, which names nothing that waits; a failed read is said so.
                 let status: Record<string, unknown> | undefined;
                 try {
-                    status = await callRust("session.status", {
-                        method: "session.status",
-                        session_id: sessionId,
-                    });
+                    status = await callRust(
+                        "session.status",
+                        { method: "session.status", session_id: sessionId },
+                        FLUSH_STATUS_TIMEOUT_MS,
+                    );
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                 }

@@ -82,7 +82,7 @@ describe("Pi /eidnara-flush", () => {
             ["session.status", "session.flush"].map((method) => ({
                 method,
                 body: { method, session_id: "ses-1" },
-                timeoutMs: undefined,
+                timeoutMs: method === "session.status" ? 2_000 : undefined,
                 projectRoot: CWD_ROOT,
             })),
         );

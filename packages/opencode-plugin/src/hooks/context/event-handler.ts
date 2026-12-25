@@ -1,4 +1,4 @@
-import { detectOverflow } from "../../features/context/overflow-detection";
+import { detectOverflow, type OverflowDetection } from "../../features/context/overflow-detection";
 import { clearWorkMetricsCarry, clearWorkMetricsCarryIfFolded } from "../../plugin/rpc-handlers";
 import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
@@ -18,6 +18,7 @@ import {
     getMessageUpdatedInfo,
     getSessionErrorInfo,
     getSessionProperties,
+    type MessageUpdatedAssistantInfo,
 } from "./event-payloads";
 import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
 import { type LiveSessionState, recordSession } from "./live-session-state";
@@ -94,24 +95,44 @@ export const REFUSED_FOR_LENGTH_NOTICE =
     "The model refused this request as too long. Type /compact to make room; Eidnara may then have " +
     "to summarize this session anew.";
 
+/** The same for the terminals of other sessions, where no terminal shows the one that was refused. */
+export const REFUSED_ELSEWHERE_NOTICE =
+    "The model refused a request as too long. To make room, type /compact in the session that was " +
+    "refused; Eidnara may then have to summarize that session anew.";
+
+/**
+ * An error of OpenCode's own is `{ name, data }`, and its name decides whatever its text says: another
+ * error can quote such words. Those in `detection` serve an error that OpenCode gave no name.
+ */
+function isRefusedForLength(error: unknown, detection: OverflowDetection): boolean {
+    if (isRecord(error) && typeof error.name === "string" && isRecord(error.data))
+        return error.name === "ContextOverflowError";
+    return detection.isOverflow;
+}
+
 /** The next request can be a rebuilt one, so the session's injection cache is stale. */
 function invalidateOnOverflow(
     deps: EventHandlerDeps,
     sessionId: string,
     error: unknown,
     via: string,
-    messageId?: string,
+    info?: MessageUpdatedAssistantInfo,
 ): void {
     const detection = detectOverflow(error);
-    if (!detection.isOverflow) {
-        return;
-    }
+    const refused = isRefusedForLength(error, detection);
+    if (!detection.isOverflow && !refused) return;
     sessionLog.warn(
         sessionId,
         `overflow detected via ${via}: reportedLimit=${detection.reportedLimit ?? "unknown"} provenance=${detection.reportedLimitProvenance ?? "n/a"} pattern=${detection.matchedPattern ?? "n/a"}`,
     );
     deps.onSessionCacheInvalidated?.(sessionId);
-    if (deps.refusals?.refuse(sessionId, messageId)) deps.onRefusedForLength?.(sessionId);
+    // The summary of a compaction is no request of the conversation. A fork copies messages with their
+    // times, so one that is older than its session by the clock is taken for a copy.
+    const sessionCreatedAt = deps.sessionOrigins?.peek(sessionId);
+    const isCopy =
+        typeof sessionCreatedAt === "number" && (info?.createdAt ?? Infinity) < sessionCreatedAt;
+    if (!refused || info?.summary || isCopy) return;
+    if (deps.refusals?.refuse(sessionId, info?.messageID)) deps.onRefusedForLength?.(sessionId);
 }
 
 /**
@@ -141,7 +162,10 @@ export function createEventHandler(deps: EventHandlerDeps) {
         // session alone. An error can be about something else in the session.
         if (input.event.type === "session.compacted" || input.event.type === "session.idle") {
             const sessionId = resolveSessionId(properties);
-            if (sessionId) deps.onCompactionOver?.(sessionId);
+            if (sessionId) {
+                deps.onCompactionOver?.(sessionId);
+                deps.refusals?.compactionOver(sessionId);
+            }
             if (sessionId && input.event.type === "session.idle") deps.onTurnOver?.(sessionId);
         }
 
@@ -222,13 +246,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {
                 try {
-                    invalidateOnOverflow(
-                        deps,
-                        info.sessionID,
-                        info.error,
-                        "message.updated",
-                        info.messageID,
-                    );
+                    invalidateOnOverflow(deps, info.sessionID, info.error, "message.updated", info);
                 } catch (error) {
                     sessionLog.warn(
                         info.sessionID,

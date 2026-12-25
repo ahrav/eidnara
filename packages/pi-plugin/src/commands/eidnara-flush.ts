@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { flushAnswer } from "@eidnara/opencode/shared/flush-answer";
+import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "@eidnara/opencode/shared/flush-answer";
 import {
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
@@ -32,10 +32,13 @@ export function registerCtxFlushCommand(pi: ExtensionAPI, deps: RegisterCtxFlush
             }
 
             let result: string;
-            const status = await callDaemonSession(deps, ctx, "session.status", {
-                method: "session.status",
-                session_id: sessionId,
-            }).catch(() => undefined);
+            const status = await callDaemonSession(
+                deps,
+                ctx,
+                "session.status",
+                { method: "session.status", session_id: sessionId },
+                FLUSH_STATUS_TIMEOUT_MS,
+            ).catch(() => undefined);
             try {
                 const value = await callDaemonSession(deps, ctx, "session.flush", {
                     method: "session.flush",

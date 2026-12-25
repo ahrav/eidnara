@@ -456,7 +456,7 @@ describe("createEidnaraCommandHandler", () => {
                     method,
                     projectRoot: process.cwd(),
                     body: { method, session_id: "ses-flush" },
-                    timeoutMs: undefined,
+                    timeoutMs: method === "session.status" ? 2_000 : undefined,
                 })),
             );
             expect(onFlush).toHaveBeenCalledWith("ses-flush");
@@ -480,19 +480,18 @@ describe("createEidnaraCommandHandler", () => {
                         recent_firings: [
                             published(1, 5),
                             published(2),
-                            published(3),
                             published(undefined),
                             { outcome: { kind: "abandoned", class: "producer_failed" } },
                             {},
                         ],
                     },
                 },
-                "Done\n\nFlushed: 2 summaries of older turns and 3 dropped parts waited. Your next message takes in what it can of that.",
+                "Done\n\nFlushed: newer summaries of older turns and 3 dropped parts waited. Your next message takes in what it can of that.",
             ],
             [
-                "one summary",
+                "a summary alone",
                 { pending_drop_count: 0, history_summarizer: { recent_firings: [published(1)] } },
-                "Done\n\nFlushed: 1 summary of older turns waited. Your next message takes in what it can of that.",
+                "Done\n\nFlushed: newer summaries of older turns waited. Your next message takes in what it can of that.",
             ],
             [
                 "a change that no summary explains",
@@ -500,6 +499,14 @@ describe("createEidnaraCommandHandler", () => {
                 "Done\n\nFlushed: an update of its summaries, memory or notes waited. Your next message takes in what it can of that.",
             ],
             ["nothing", { ...STATUS_RESPONSE, pending_drop_count: 0 }, NOTHING],
+            [
+                "nothing behind summaries that a request holds",
+                {
+                    pending_drop_count: 0,
+                    history_summarizer: { recent_firings: [published(1, 5), published(undefined)] },
+                },
+                NOTHING,
+            ],
             [
                 "a status without a count",
                 {},

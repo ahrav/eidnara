@@ -37,13 +37,14 @@ import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import { dropWaitingAnswers } from "../../shared/rpc-notifications";
+import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import {
     type ContextUsageEntry,
     createEventHandler,
+    REFUSED_ELSEWHERE_NOTICE,
     REFUSED_FOR_LENGTH_NOTICE,
 } from "./event-handler";
 import { createGuidanceFetcher } from "./guidance-fetch";
@@ -802,12 +803,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return;
         if (refusalNoticed.has(sessionId)) return;
         refusalNoticed.set(sessionId, true);
-        const shown = showHostToast(deps.client, {
-            title: "Eidnara",
-            message: REFUSED_FOR_LENGTH_NOTICE,
-            variant: "warning",
-            duration: 20_000,
-        });
+        const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
+        const own = { ...toast, message: REFUSED_FOR_LENGTH_NOTICE };
+        if (notifySession("toast", own, sessionId)) return;
+        const shown = showHostToast(deps.client, { ...toast, message: REFUSED_ELSEWHERE_NOTICE });
         // A notice that OpenCode did not take is tried again at the next refusal.
         void shown.then((taken) => {
             if (!taken) refusalNoticed.delete(sessionId);
@@ -991,6 +990,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "experimental.chat.system.transform": systemPromptHash.handler,
         "experimental.session.compacting": async (input: { sessionID: string }) => {
             rustTransform.compacting(input.sessionID);
+            refusals.compacting(input.sessionID);
         },
         "experimental.text.complete": createTextCompleteHandler(),
         "chat.message": (

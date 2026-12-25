@@ -36,7 +36,7 @@ import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
-import { REFUSED_FOR_LENGTH_NOTICE } from "./event-handler";
+import { REFUSED_ELSEWHERE_NOTICE, REFUSED_FOR_LENGTH_NOTICE } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
@@ -3180,7 +3180,7 @@ describe("eidnara hook", () => {
         const TOAST = {
             body: {
                 title: "Eidnara",
-                message: REFUSED_FOR_LENGTH_NOTICE,
+                message: REFUSED_ELSEWHERE_NOTICE,
                 variant: "warning",
                 duration: 20_000,
             },
@@ -3209,6 +3209,8 @@ describe("eidnara hook", () => {
             return {
                 toasts: client.tui.showToast,
                 liveSessionState,
+                compacting: (sessionID: string) =>
+                    hook["experimental.session.compacting"]({ sessionID }),
                 send,
                 updated,
                 /** The answer names no usage, as a provider's can. */
@@ -3254,6 +3256,94 @@ describe("eidnara hook", () => {
             await Bun.sleep(0);
             await send("session.error", properties);
             expect(toasts).toHaveBeenCalledTimes(2);
+        });
+
+        it("is told to the terminals that show the session, and to all where none does", async () => {
+            const { toasts, refuse } = refusing();
+            const received: unknown[] = [];
+            const disconnects = ["ses-refused-shown", "ses-beside"].map((sessionId) =>
+                registerNotificationSink({
+                    sessionId,
+                    protocol: 2,
+                    send: ({ type, payload }) => received.push([sessionId, type, payload]),
+                }),
+            );
+            try {
+                await refuse("ses-refused-shown", "m-1");
+                const own = { ...TOAST.body, message: REFUSED_FOR_LENGTH_NOTICE };
+                expect(received).toEqual([["ses-refused-shown", "toast", own]]);
+                expect(toasts).not.toHaveBeenCalled();
+                await refuse("ses-refused-hidden", "m-1");
+                expect(received).toHaveLength(1);
+                expect(toasts.mock.calls).toEqual([[TOAST]]);
+            } finally {
+                for (const disconnect of disconnects) disconnect();
+            }
+        });
+
+        it("is known by OpenCode's name for the error, and by its words where it has none", async () => {
+            const { toasts, send, updated, flush } = refusing();
+            const words = { message: "prompt is too long" };
+            for (const [label, error, refused] of [
+                [
+                    "named",
+                    { name: "ContextOverflowError", data: { message: "Too many tokens" } },
+                    true,
+                ],
+                ["other", { name: "APIError", data: words }, false],
+                ["unknown", { name: "UnknownError", data: words }, false],
+                ["nameless", words, true],
+            ] as const) {
+                for (const event of ["error", "row"]) {
+                    const sessionID = `ses-refused-${label}-${event}`;
+                    toasts.mockClear();
+                    if (event === "error") await send("session.error", { sessionID, error });
+                    else await updated(sessionID, "m-1", { error });
+                    expect([sessionID, toasts.mock.calls.length]).toEqual([
+                        sessionID,
+                        refused ? 1 : 0,
+                    ]);
+                    expect((await flush(sessionID)).includes("too long")).toBe(refused);
+                }
+            }
+        });
+
+        it("is no refusal where a compaction's own summary was refused", async () => {
+            const { toasts, compacting, send, updated, flush } = refusing();
+            const sessionID = "ses-refused-summary";
+            await compacting(sessionID);
+            await send("session.error", { sessionID, error: refusal });
+            await updated(sessionID, "m-1", { summary: true, error: refusal });
+            expect(toasts).not.toHaveBeenCalled();
+            expect(await flush(sessionID)).not.toContain("too long");
+            await send("session.idle", { sessionID });
+            await updated(sessionID, "m-1", { summary: true, error: refusal });
+            expect(toasts).not.toHaveBeenCalled();
+            // OpenCode 1.15 tells of a refusal in this event alone.
+            await send("session.error", { sessionID, error: refusal });
+            expect(toasts).toHaveBeenCalledTimes(1);
+            // A refused summary has made no room, so the refusal ahead of it stands.
+            await compacting(sessionID);
+            await send("session.error", { sessionID, error: refusal });
+            await send("session.idle", { sessionID });
+            expect(await flush(sessionID)).toContain("too long");
+        });
+
+        it("is no refusal of a fork that copied it", async () => {
+            const { toasts, send, updated, flush } = refusing();
+            const id = "ses-refused-fork";
+            const time = { created: 2_000, updated: 2_000 };
+            const session = { id, projectID: "p", directory: "/tmp", title: "A fork", time };
+            await send("session.created", { info: session });
+            await updated(id, "m-1", { time: { created: 1_000 }, error: refusal });
+            expect(await flush(id)).not.toContain("too long");
+            await updated(id, "m-2", {
+                finish: "stop",
+                time: { created: 1_100, completed: 1_200 },
+            });
+            expect(toasts).not.toHaveBeenCalled();
+            await updated(id, "m-3", { time: { created: 3_000 }, error: refusal });
+            expect(toasts).toHaveBeenCalledTimes(1);
         });
 
         it("brings no notice for a subagent, for another error, or where OpenCode compacts by itself", async () => {

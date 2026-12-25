@@ -1,18 +1,24 @@
 import { isRecord } from "./record-type-guard";
 
-/** Published summaries that no request holds yet, among the last runs that the daemon names. */
-function waitingSummaries(status: Record<string, unknown>): number {
+/**
+ * How long `/eidnara-flush` waits for its `session.status`. That read shares the session's lane with a
+ * running wrapup and would otherwise get a wrapup's whole time.
+ */
+export const FLUSH_STATUS_TIMEOUT_MS = 2_000;
+
+/** Whether one of the last runs that the daemon names has published summaries that no request holds yet. */
+function hasWaitingSummaries(status: Record<string, unknown>): boolean {
     const summarizer = status.history_summarizer;
     const runs = isRecord(summarizer) ? summarizer.recent_firings : undefined;
-    if (!Array.isArray(runs)) return 0;
-    return runs.filter(
+    if (!Array.isArray(runs)) return false;
+    return runs.some(
         (run) =>
             isRecord(run) &&
             isRecord(run.outcome) &&
             run.outcome.kind === "published" &&
             typeof run.outcome.sequence === "number" &&
             typeof run.activated_at_ms !== "number",
-    ).length;
+    );
 }
 
 /**
@@ -34,9 +40,9 @@ export function flushAnswer(
         };
     }
     const waiting: string[] = [];
-    const summaries = waitingSummaries(status);
-    if (summaries > 0) {
-        waiting.push(`${summaries} ${summaries === 1 ? "summary" : "summaries"} of older turns`);
+    // One run can publish several, so they are not counted.
+    if (hasWaitingSummaries(status)) {
+        waiting.push("newer summaries of older turns");
     } else if (status.pending_m1_delta === true) {
         waiting.push("an update of its summaries, memory or notes");
     }
