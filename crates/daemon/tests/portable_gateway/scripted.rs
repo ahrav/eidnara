@@ -972,7 +972,8 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
 /// carries, since it was asked for none. Where that call
 /// fails too, a first page is `unavailable` and a later one `read_interrupted`, as for a scan of whole pages. So is a
 /// page answered with a state that is not available, one whose count does not agree with its rows, its limit of four, the
-/// room of 10 it was told or where it ends, and one with rows out of order or an id twice, with no second call. A first
+/// room of 10 it was told or where it ends, and one with rows out of order, an id twice, or a count
+/// and a row that no scan counts, one whose two marks disagree, with no second call. A first
 /// page that was read, counts past the bound and fails when
 /// asked again whole is `unavailable` too, but `partial` with `deadline` where the budget ended that call.
 #[tokio::test]
@@ -1025,6 +1026,12 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
         edited_rows(past_top, "ranked_at_most", 5),
         edited_rows(|rows| rows.reverse(), "ranked", 2),
         edited_rows(|rows| rows.push(rows[1].clone()), "ranked", 3),
+        edited_rows(|rows| rows[1]["labeled"] = json!(false), "ranked", 2),
+        edited_rows(
+            |rows| rows[1]["labeled"] = json!(false),
+            "ranked_at_most",
+            2,
+        ),
         counting(page(rows(), true), "ranked", 2),
     ];
     for page in refused {

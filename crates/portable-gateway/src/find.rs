@@ -244,8 +244,8 @@ impl Page {
     /// Whether the count of a page asked for its best `top` rows, told `room`, agrees with the rows it holds and with
     /// where it ends. With an exact count the page holds the lesser of the count and `top`. An upper bound is at most
     /// `room`, which is not 0, and the page holds at most the lesser of it and `top`. A page does not carry both, and one
-    /// that carries either names no row in its `next`. A page with no count, which the daemon served as one asked without
-    /// `top`, has nothing to agree with.
+    /// that carries either holds only rows a scan counts ([`Row::ranks`]) and names no row in its `next`. A page with no
+    /// count, which the daemon served as one asked without `top`, has nothing to agree with.
     fn counts_fit(&self, top: usize, room: u64) -> bool {
         let (rows, top) = (self.rows.len() as u64, top as u64);
         let count_fits = match (self.ranked, self.ranked_at_most) {
@@ -254,7 +254,9 @@ impl Page {
             (None, Some(count)) => rows <= count.min(top) && count <= room && room > 0,
             (Some(_), Some(_)) => false,
         };
-        count_fits && (self.next.as_ref()).is_none_or(|next| next.object_id.is_empty())
+        count_fits
+            && self.rows.iter().all(Row::ranks)
+            && (self.next.as_ref()).is_none_or(|next| next.object_id.is_empty())
     }
 
     /// The count of a page asked for its best `top` rows, where it holds them and counted more: it left out rows that a
