@@ -3904,7 +3904,9 @@ project (an exact or set value that names it, a redacted value, or any other
 operator), it loads the terms of each such scope it meets and judges them, and
 it passes over every other decision, and each decision whose scope id is not
 UTF-8, before its text is read. A decision it passes over counts toward no
-bound.
+bound. The walk keeps a decision it tests where at least one of the two texts
+above holds a term of the query, whether the page is asked with `top` or
+without.
 
 A page reads each row it serves by id through the route's served read, so the
 row passes every check a plain page's row passes. A page with no count (below)
@@ -3929,8 +3931,13 @@ source kind and lineage are at most 4,096 bytes each, and whose decision kind,
 summary and rationale are at most 524,288 bytes each. The page orders those
 rows as `rank_counted` in `crates/portable-contract/src/rank.rs` orders them
 (the row that holds more terms of the query first, as `TermMatcher` counts
-them in its summary, a line feed and rationale; then the row of the newer
-commit; then the lower object id by its bytes), holds the first `top` of that
+them in its summary, a line feed and rationale, or, where that rationale is a
+JSON object whose member `source` is the string `memory_capture`, in its
+summary, a line feed and what was said in it; then the row of the newer
+commit; then the lower object id by its bytes), with a row that holds no term
+in the text so counted, which `rank_counted` leaves out, behind every row that
+holds one and in the same order of commit and object id; it holds the first
+`top` of that
 order, and writes them in serving order. It ends where its walk ends, whatever
 `max_rows` holds: it answers `truncated: true` and the `next` of the walk's
 bound where that bound ended the walk, and `truncated: false` otherwise, which
