@@ -18,7 +18,7 @@ retry, tier-floor, and renderer checks retain their endpoint ownership.
 | --- | --- | --- |
 | [config.rs:139-145][config]; [lib.rs:5685-5692][lib] | An empty model chain produces `no_models`; configuration defaults to an empty chain. This is a reachability gate, not a fidelity check. | unaudited |
 | [chunk.rs:197-221,271-274][chunk], `Builder::part` and `push_message` | Native marker brackets are escaped; only unchanged single text blocks are marked verbatim. No material-obligation check occurs. | unaudited |
-| [chunk.rs:368-395][chunk], `flush_current_block` | A nonfirst block over budget returns its aliases and stops admission. The first block, and from #1739 on the block behind a host summary message, may exceed budget. | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#flush_current_block` | A nonfirst block over budget returns its aliases and stops admission. The first block, and from #1739 on the block behind a host summary message, may exceed budget. | unaudited |
 | [chunk.rs:1309-1340][chunk], `presented_input` | A truncated prefix keeps an alias only if its marker and complete presented bytes survive. It does not say which material facts survive. | unaudited |
 | [validate.rs:271-289,588-643][validator] | One complete output root, usable segments, mapped boundaries, and no split terminal tool arc are required; failures return validation errors. | unaudited |
 | [validate.rs:1136-1225][validator], `validate_parsed_history_segments` | Nonempty P1, legal ranges, coverage, and `unprocessed_from` are checked. The missing-tier message asks for P1-P4 although absent P2/P3 have already fallen back. | unaudited |
