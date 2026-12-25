@@ -55,7 +55,6 @@ const EMPTY_SNAPSHOT: SidebarSnapshot = {
     history_segmentCount: 0,
     memoryCount: 0,
     memoryState: null,
-    memoryBlockCount: 0,
     pendingOpsCount: 0,
     history_summarizerRunning: false,
     history_segmentInProgress: false,

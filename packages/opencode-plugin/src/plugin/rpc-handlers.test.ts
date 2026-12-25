@@ -896,14 +896,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
             snapshot.toolCallTokens;
         expect(sum).toBe(42_000);
 
-        expect(snapshot.memoryBlockCount).toBe(0);
         expect(snapshot.sessionNoteCount).toBe(0);
         expect(snapshot.readyConditionalNoteCount).toBe(0);
         expect(snapshot.lastTransformError).toBeNull();
         expect(snapshot.lastMemoryClassifierRunAt).toBeNull();
         expect(snapshot.factTokens).toBe(0);
         expect(snapshot.memoryTokens).toBe(0);
-        expect(snapshot.recompProgress).toBeNull();
         expect(Object.hasOwn(snapshot as object, "archivedHistorySegmentCount")).toBe(false);
     });
 
@@ -1229,9 +1227,6 @@ describe("buildStatusDetail", () => {
         ]);
 
         const bare = buildStatusDetail("ses-status-neutral", process.cwd());
-        expect(bare.tagCounter).toBe(0);
-        expect(bare.activeTags).toBe(0);
-        expect(bare.pendingOps).toEqual([]);
         expect(bare.isSubagent).toBe(false);
         expect(bare.lastResponseTime).toBe(0);
         // The default "5m" TTL normalizes to milliseconds; no response has been seen, so nothing counts down.

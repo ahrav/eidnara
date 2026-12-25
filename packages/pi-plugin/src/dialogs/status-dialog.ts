@@ -89,9 +89,6 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
-    memoryBlockCount: number;
-    sessionNoteCount: number;
-    readyConditionalNoteCount: number;
     pendingOpsCount: number;
     history_summarizerRunning: boolean;
     awsCredentials: AwsCredentialsView;
@@ -110,10 +107,6 @@ interface StatusDialogDetail {
     historyBlockTokens: number;
     compressionBudget: number | null;
     compressionUsage: string | null;
-    activeTags: number;
-    droppedTags: number;
-    totalTags: number;
-    activeBytes: number;
     history_segmentTokens: number;
     factTokens: number;
     memoryTokens: number;
@@ -354,9 +347,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryState}) · ${
-            s.sessionNoteCount + s.readyConditionalNoteCount
-        } notes`,
+        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryState})`,
     );
     lines.push(
         `HistorySummarizer: ${
@@ -529,9 +520,6 @@ export function buildPiStatusDetail(
         memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
-        memoryBlockCount: 0,
-        sessionNoteCount: 0,
-        readyConditionalNoteCount: 0,
         pendingOpsCount,
         history_summarizerRunning,
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
@@ -550,10 +538,6 @@ export function buildPiStatusDetail(
             compressionBudget && compressionBudget > 0
                 ? `${((historyBlockTokens / compressionBudget) * 100).toFixed(0)}%`
                 : null,
-        activeTags: 0,
-        droppedTags: 0,
-        totalTags: 0,
-        activeBytes: 0,
         history_segmentTokens: calibrated.history_segmentTokens,
         factTokens: calibrated.factTokens,
         memoryTokens: calibrated.memoryTokens,
@@ -611,7 +595,6 @@ function breakdownSegments(s: StatusDialogDetail): Array<{
             label: "Memories",
             tokens: s.memoryTokens,
             color: COLORS.memories,
-            detail: `(${s.memoryBlockCount})`,
         });
     if (s.profileTokens > 0)
         segs.push({

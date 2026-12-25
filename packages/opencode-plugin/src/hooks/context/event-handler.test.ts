@@ -42,7 +42,6 @@ const ZERO_SNAPSHOT: SidebarSnapshot = {
     systemPromptTokens: 0,
     history_segmentCount: 0,
     memoryCount: 0,
-    memoryBlockCount: 0,
     pendingOpsCount: 0,
     history_summarizerRunning: false,
     history_segmentInProgress: false,
@@ -64,7 +63,6 @@ const ZERO_SNAPSHOT: SidebarSnapshot = {
     executeThresholdClamped: false,
     newWorkTokens: 0,
     totalInputTokens: 0,
-    recompProgress: null,
     memoryState: null,
     compaction_enabled: true,
 };

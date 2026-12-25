@@ -23,7 +23,6 @@ function makeSnapshot(overrides: Partial<SidebarSnapshot> = {}): SidebarSnapshot
         history_segmentCount: 0,
         memoryCount: 0,
         memoryState: "available",
-        memoryBlockCount: 0,
         pendingOpsCount: 0,
         history_summarizerRunning: false,
         history_segmentInProgress: false,

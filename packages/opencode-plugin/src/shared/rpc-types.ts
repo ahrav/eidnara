@@ -51,7 +51,6 @@ export interface SidebarSnapshot {
     memoryTruncated?: boolean;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
-    memoryBlockCount: number;
     pendingOpsCount: number;
     history_summarizerRunning: boolean;
     history_segmentInProgress: boolean;
@@ -108,20 +107,6 @@ export interface SidebarSnapshot {
     coverageOrdinal?: number | null;
     newWorkTokens?: number | null;
     totalInputTokens?: number | null;
-    /**
-     * The session reports live recomp or session-upgrade progress; otherwise it reports null.
-     */
-    recompProgress?: {
-        /* */
-        kind?: "recomp" | "upgrade" | "embed" | "wrapup";
-        phase: "recomp" | "migration" | "done" | "failed" | "skipped";
-        processedMessages: number;
-        totalMessages: number;
-        passCount: number;
-        history_segmentsCreated: number;
-        message?: string;
-        note?: string;
-    } | null;
     memory_classifierProgress?: { task: string; processed: number; total: number } | null;
     memory_classifierBacklog?: Record<string, { pending: number; total: number }>;
 }
@@ -143,16 +128,10 @@ export function formatMemoryStatus(
 }
 
 export interface StatusDetail extends SidebarSnapshot {
-    tagCounter: number;
-    activeTags: number;
-    droppedTags: number;
     totalTags: number;
-    activeBytes: number;
     lastResponseTime: number;
-    lastNudgeTokens: number;
     lastTransformError: string | null;
     isSubagent: boolean;
-    pendingOps: Array<{ tagId: number; operation: string }>;
     contextLimit: number;
     windowGeometry?: {
         usableSoft: number;

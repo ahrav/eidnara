@@ -135,15 +135,8 @@ describe("Pi status dialog", () => {
         ).toBe(42_000);
         // The daemon reports none of the storage-backed counters, so they stay at their neutral value.
         expect(detail).toMatchObject({
-            memoryBlockCount: 0,
-            sessionNoteCount: 0,
-            readyConditionalNoteCount: 0,
             lastTransformError: null,
             isSubagent: false,
-            activeTags: 0,
-            droppedTags: 0,
-            totalTags: 0,
-            activeBytes: 0,
             factTokens: 0,
             memoryTokens: 0,
             docsTokens: 0,

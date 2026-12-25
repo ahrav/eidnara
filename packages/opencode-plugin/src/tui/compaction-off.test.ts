@@ -19,7 +19,6 @@ function snapshot(overrides: Partial<SidebarSnapshot> = {}): SidebarSnapshot {
         archivedHistorySegmentCount: 3,
         memoryCount: 5,
         memoryState: "available",
-        memoryBlockCount: 2,
         pendingOpsCount: 4,
         history_summarizerRunning: true,
         history_segmentInProgress: true,

@@ -560,7 +560,6 @@ export function buildSidebarSnapshot(
             memoryCount,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
-            memoryBlockCount: 0,
             pendingOpsCount,
             history_summarizerRunning: wrapupActive,
             history_segmentInProgress: wrapupActive,
@@ -585,7 +584,6 @@ export function buildSidebarSnapshot(
             coverageOrdinal: moduleStatus?.coverage_ordinal,
             newWorkTokens,
             totalInputTokens,
-            recompProgress: null,
         };
         // The breakdown retains its last nonzero value when inputTokens is 0 to prevent bar flicker.
         return applyStickySnapshotCache({ sessionId, directory, modelKey }, fresh);
@@ -651,15 +649,9 @@ export function buildStatusDetail(
             ?.lastResponseTime ?? 0;
     const detail: StatusDetail = {
         ...base,
-        tagCounter: 0,
-        activeTags: 0,
-        droppedTags: 0,
         totalTags,
-        activeBytes: 0,
         lastResponseTime,
-        lastNudgeTokens: 0,
         isSubagent: liveSessionState?.subagentSessions.has(sessionId) ?? false,
-        pendingOps: [],
         contextLimit: 0,
         cacheTtlMs: 0,
         cacheRemainingMs: 0,

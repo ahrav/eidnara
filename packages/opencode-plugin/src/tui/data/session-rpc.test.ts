@@ -37,7 +37,6 @@ function snapshot(sessionId: string, inputTokens: number): SidebarSnapshot {
         history_segmentCount: inputTokens > 0 ? 2 : 0,
         memoryCount: 0,
         memoryState: null,
-        memoryBlockCount: 0,
         pendingOpsCount: 0,
         history_summarizerRunning: false,
         history_segmentInProgress: false,
