@@ -76,7 +76,7 @@ pub use handler::{
 };
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,
-    managed_dir_path, runtime_dir_path,
+    managed_dir_path, runtime_dir_path, secure_runtime_dir,
 };
 pub use lifecycle::{
     COORDINATION_DIR_NAME, LIFECYCLE_RECORD_NAME, LIFETIME_LOCK_NAME, LifecyclePhase,
