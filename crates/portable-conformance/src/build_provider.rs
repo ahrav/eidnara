@@ -75,7 +75,16 @@ pub struct Launch {
     pub env: Vec<(OsString, OsString)>,
 }
 
-/// The provider over a build started as child processes; the module documentation states its rules.
+/// The provider over a build started as child processes, on Linux.
+///
+/// The data root a constructor takes is an existing directory with no `eidnara` directory in it, so one made new for
+/// each run. The running user or root owns it and every directory above it, and none of them is writable by its group
+/// or others unless sticky. With its links resolved its path holds at most 84 bytes: the build's setup socket stands
+/// below it. The temporary directory follows the same rule of owner and mode. The provider needs the process file
+/// system at `/proc` and, on `PATH`, `sha256sum`, and for a build file `sh`, `base32` and `tar` with `xz`.
+///
+/// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop; the data
+/// root stays, for its caller to remove.
 pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
@@ -117,6 +126,21 @@ struct Written {
     revision: u64,
 }
 
+/// What a provider starts from in a release manifest: the build file's path in the repository, its SHA-256, and the
+/// paths of the launcher and the payload directory in its archive.
+#[derive(Deserialize)]
+struct Release {
+    build: PinnedBuild,
+}
+
+#[derive(Deserialize)]
+struct PinnedBuild {
+    path: PathBuf,
+    sha256: String,
+    launcher: PathBuf,
+    payload_dir: PathBuf,
+}
+
 fn error(text: impl Into<String>) -> ProviderError {
     ProviderError(text.into())
 }
@@ -128,7 +152,7 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
-    /// again. Both constructors fail where the data root, the temporary directory or a directory above either breaks
+    /// again. Every constructor fails where the data root, the temporary directory or a directory above either breaks
     /// the product's ownership and mode rule, and where the data root holds a managed directory.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
@@ -141,6 +165,37 @@ impl BuildProvider {
         Ok(provider)
     }
 
+    /// A provider over the pinned build of the release whose manifest, `release/contract-release.json`, stands in the
+    /// checkout at `repository`. The build file holds the bytes the manifest pins, which is checked before anything of
+    /// it is unpacked; the rest is [`BuildProvider::from_build_file`] with the launcher and the payload directory the
+    /// manifest names. The build's children get the data root as their whole environment.
+    ///
+    /// A crate that takes this one from a git dependency finds the checkout cargo made three directories above
+    /// [`fixtures_dir`](crate::fixtures_dir).
+    pub fn from_release(repository: &Path, data_root: &Path) -> Result<Self, ProviderError> {
+        let manifest = repository.join("release/contract-release.json");
+        let what = format!("the release manifest {}", manifest.display());
+        let text = std::fs::read(&manifest).map_err(|cause| failed(&what, cause))?;
+        let Release { build } =
+            serde_json::from_slice(&text).map_err(|cause| failed(&what, cause))?;
+        let root =
+            std::fs::canonicalize(repository).map_err(|cause| failed("the repository", cause))?;
+        let what = format!("the build file {}", build.path.display());
+        let build_file = std::fs::canonicalize(root.join(&build.path));
+        let build_file = build_file.map_err(|cause| failed(&what, cause))?;
+        if !build_file.starts_with(&root) {
+            return Err(error(format!("{what} leaves the repository")));
+        }
+        Self::unpacked(
+            &build_file,
+            Some(&build.sha256),
+            &build.launcher,
+            &build.payload_dir,
+            Vec::new(),
+            data_root,
+        )
+    }
+
     /// A provider over a release's build file, the base32 text of a `tar.xz`. It decodes the file with `base32 -d`,
     /// unpacks the archive into a temporary directory and starts the launcher at `launcher` there with the payload
     /// directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
@@ -149,6 +204,17 @@ impl BuildProvider {
     /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
     pub fn from_build_file(
         build_file: &Path,
+        launcher: &Path,
+        payload_dir: &Path,
+        env: Vec<(OsString, OsString)>,
+        data_root: &Path,
+    ) -> Result<Self, ProviderError> {
+        Self::unpacked(build_file, None, launcher, payload_dir, env, data_root)
+    }
+
+    fn unpacked(
+        build_file: &Path,
+        pin: Option<&str>,
         launcher: &Path,
         payload_dir: &Path,
         env: Vec<(OsString, OsString)>,
@@ -178,6 +244,11 @@ impl BuildProvider {
         }))
         .map_err(|cause| failed("the build file's copy", cause))?;
         let identity = sha256(&copy)?;
+        if pin.is_some_and(|pin| pin != identity) {
+            return Err(error(format!(
+                "the build file has the SHA-256 {identity}, not its pin"
+            )));
+        }
         let unpacked = scratch.path.join("build");
         std::fs::create_dir(&unpacked).map_err(|cause| failed("the build directory", cause))?;
         let unpack = "base32 -d -- \"$0\" > \"$1/../build.tar.xz\" && tar -xJf \"$1/../build.tar.xz\" -C \"$1\"";

@@ -1,1 +1,4 @@
 *.sql text eol=lf
+
+# The pinned build of the contract release is text by its bytes alone: no diff, no line-ending conversion.
+release/contract-build-linux-x64-gnu.tar.xz.b32 binary

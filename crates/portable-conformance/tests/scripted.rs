@@ -1058,7 +1058,7 @@ type Gone = fn(&Stored) -> Statement;
 
 /// The refill and the bounded scan of a copy behind, where `gone` takes a copied record from the binding. The
 /// contract's section "What no answer reveals" allows the refill in its fifth exception, on freshness: a record
-/// whose visibility to the binding differs between the state searched and the records at the instant the answer is
+/// whose visibility to the binding differs between the derived state and the records at the instant the answer is
 /// made "may change that word and nothing else; it is never returned, counted or hinted at in the results". An
 /// empty place or a gap would hint at it. The second exception, which leaves a place empty and reports
 /// `read_interrupted`, is of a result hidden while its Find runs.

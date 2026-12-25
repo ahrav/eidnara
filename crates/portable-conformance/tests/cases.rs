@@ -326,13 +326,18 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
 fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
+    let (linked, tests) = include_str!("../Cargo.toml")
+        .split_once("[dev-dependencies]")
+        .unwrap();
+    assert!(!linked.contains("sha2") && tests.contains("sha2"));
     assert_eq!(
         locked_dependencies(&lock, "portable-conformance"),
         [
             "getrandom 0.2.17",
             "portable-contract",
             "serde",
-            "serde_json"
+            "serde_json",
+            "sha2 0.10.9"
         ]
     );
 }

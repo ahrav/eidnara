@@ -626,6 +626,7 @@ pub enum Label {
     Inferred,
     Outdated,
     /// Decoded also from a label word this crate does not know.
+    /// See `label` in `docs/portable-contract.md` for the records it marks.
     #[serde(other)]
     Disputed,
 }

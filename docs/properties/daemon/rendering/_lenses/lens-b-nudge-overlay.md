@@ -1027,14 +1027,14 @@ Open questions:
    `eidnara_search` each turn". This repository's root README described the hint
    as "a search hint beside a user message when a stored memory matches it".
    Closed for those texts by owner-queue row 139: both schema descriptions and
-   `README.md:311` name the session's own folded history.
-   Code side: `run_user_hint_lexical_search` (`transform.rs:8817-8935`) reads
-   exactly one source, `store.load_history_segment_candidates` (`:8840`), and scores
-   it with a local inverse-document-frequency sum (`:8898-8946`). No note table
+   `README.md:599` name the session's own folded history.
+   Code side: `run_user_hint_lexical_search` (`transform.rs:9149-9263`) reads
+   exactly one source, `store.load_history_segment_candidates` (`:9174`), and scores
+   it with a local inverse-document-frequency sum (`:9193-9226`). No note table
    and no commit index is consulted, and it is not the `eidnara_search` code path at
-   all. The comment at `:9111-9112` half-acknowledges this: "Native search
-   returns memory and history_segment results only, so it does not emit commit
-   SHA/age metadata." That sentence describes a different search than the one
+   all. No comment says so any more: `0f86c5cf5` removed the one that
+   half-acknowledged it, "Native search returns only memory and history_segment
+   results." That sentence described a different search than the one
    the function performs. Not itself a safety defect, but the configuration doc
    overstates the feature's reach, and a user disabling it to stop notes from
    leaking into prompts is solving the wrong problem.

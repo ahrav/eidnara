@@ -33,10 +33,12 @@ Framing:
 - Each direction carries one UTF-8 JSON object on each line. A line ends at a line feed (`\n`); white space
   before it, a carriage return among it, is JSON's own and is allowed. A last line with no line feed is served
   when the input ends.
-- The gateway writes answers alone on standard output and its log on standard error. It exits at the end of
-  its input. A provider writes no daemon key, handle, query, memory text or workspace id to its diagnostics. A
-  program other than a host, such as a client's test driver, may stand at a gateway's pipes in the host's place,
-  where it starts the gateway and keeps the host's rules.
+- The gateway writes answers alone on standard output and its log on standard error. It does not wait for its log:
+  where the host leaves standard error unread, the gateway drops log lines, counts them in the log and goes on
+  answering, so a host that wants every line reads the stream. It exits at the end of its input. A provider writes no
+  daemon key, handle, query, memory text or workspace id to its diagnostics. A program other than a host, such as a
+  client's test driver, may stand at a gateway's pipes in the host's place, where it starts the gateway and keeps the
+  host's rules.
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
   relies on no order between answers.
 - A request line and an answer line each hold at most 16 MiB: 16,777,216 bytes, counting the line feed, so at most
@@ -286,10 +288,13 @@ A refused answer:
 | `versions` | list of integers | 1 to 16 entries: the versions the build serves | with `unsupported_version` alone |
 
 A Bind answer line that holds a string `refusal` is a refusal, whatever else it holds: a client reads it from its
-`request_id`, its `refusal` and its `versions` alone, and `versions` that do not decode read as absent. Those
-three are the line's defined members, and their own rules answer first: one of them that appears twice, a
-`request_id` that is not a string, or a `refusal` that is not a string makes the line undecodable. Every other
-member of such a line is passed over as an unknown member is, also where it appears twice or is ill-formed.
+`request_id`, its `refusal` and its `versions` alone, and `versions` that do not decode read as absent: a value that
+is no list, or a list with one entry that is no whole number from 0 to 2^32-1, gives no version at all, since a client
+drops no single entry. Those three are the line's defined members, and their own rules answer first: one of them that
+appears twice, a `request_id` that is not a string, or a `refusal` that is not a string makes the line undecodable.
+Every other member of such a line is passed over as an unknown member is, also where it appears twice or its value has
+not the form its field asks for. Its name is still read as text: a name that holds a `\u` escape of a surrogate
+outside a pair makes the line undecodable.
 
 Bind refuses with one word of a closed list, checked in the table's order, so the first that applies answers. The
 list is closed in this sense: a build of release 1 refuses Bind with one of these seven words and no other; a later
@@ -392,7 +397,7 @@ Each result is an object:
 | `source` | string | one of the request's sources | yes |
 | `key` | string | 1 to 512 bytes | yes |
 | `revision` | integer | 0 to 2^53-1: the record's revision as it was ranked | yes |
-| `label` | string | a label word, below; left out for a record with no caution | no |
+| `label` | string | a label word, below; left out for a record with no caution, but for the case the paragraph on `label` gives | no |
 
 Each source report is an object:
 
@@ -422,26 +427,36 @@ The gaps:
 | --- | --- |
 | `scan_bound` | the provider reached its scan bound and cannot vouch that its results equal a full read's, and no earlier cause set the source's gap |
 | `deadline` | the deadline ended the work after at least one page was read |
-| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched was left out under the rule of one state; a page after the first failed, while the store still answered, for another reason than the deadline; or a page that the store cut short left nothing to read on from |
+| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched, which for derived state holds no record hidden from the binding before the Find began, was left out under the rule of one state; a page after the first failed, while the store still answered, for another reason than the deadline; or a page that the store cut short left nothing to read on from |
 
-Where two causes apply, the gap names the first cause the provider met.
+Where two causes apply, the gap names the first cause the provider met. A page is a batch of records that the provider
+has read from the state searched, whether or not the provider reads in pages of its own.
 
-`freshness` is `current` when the state searched is not behind the source's records that are visible to the
-binding. A search of the records themselves, at the one state of the rule of one state, and a search of the
-supplied candidates are `current` for the state they searched. Derived state that a Find searched is `current` when it
-is not behind the records visible to the binding at the instant the provider makes the answer, that is when it has
-caught up, and `stale` when it is behind them; a Find in whose query the provider finds no term searches no state, and
-the `current` that the rule "No term" gives it says nothing of whether derived state has caught up. The word is defined
-against the records visible to the binding alone:
-a change confined to records that are hidden from the binding in both states changes no word, and a record that
-becomes visible to the binding or stops being visible counts as lag of derived state. Release 1 defines
-`stale` and no build of it reaches it.
+`freshness` is `current` when the state that the word compares is not behind the source's records that are visible to
+the binding. It compares the state searched, and for a source served from derived state the whole derived state, with
+the records of it that were hidden from the binding before the Find began. A search of the records themselves, at the
+one state of the rule of one state, and a search of the supplied candidates are `current` for the state they searched.
+Derived state that a Find searched is `current` when it is not behind the records visible to the binding at the instant
+the provider makes the answer, that is when it has caught up, and `stale` when it is behind them; a Find in whose query
+the provider finds no term searches no state, and the `current` that the rule "No term" gives it says nothing of whether
+derived state has caught up. The word is defined against the records visible to the binding alone: a change confined to
+records that are hidden from the binding in both states changes no word, and a record that becomes visible to the
+binding or stops being visible counts as lag of derived state. Release 1 defines `stale` and no build of it reaches it.
 
-`label` is one of `inferred`, `outdated` and `disputed`: the mark of a record the store serves with a caution.
-It is current as of the answer: it is the caution the provider read from the store's latest state while it made the
-answer, which can be later than the state the provider searched, so a record whose caution changes after that read
-and before the answer is sent keeps the word that was read. `disputed` is also answered where the build cannot
-interpret the record's own disposition. A record with no caution has no `label`.
+`label` is one of `inferred`, `outdated` and `disputed`: the mark of a record the store serves with a caution, or
+whose id the build could not judge, as below. `inferred` says that no verification or approval stands behind the
+record in the store now, though one may have stood and been withdrawn, `outdated` that it holds the record as stale,
+and `disputed` that it holds the record as disputed or that the build could not tell its caution. It is current as of
+the answer: it is the caution the provider read from the store's latest state while it made the answer, which can be
+later than the state the provider searched, so a record that had a caution at that read, and whose caution changes or
+ends before the answer is sent, keeps the word that was read. A record that had none at that read, and that the build
+of release 1 finds with one when it reads the record for the same answer, has no word that was read: Find leaves it
+out and its source reports `partial` with `read_interrupted`, unless an earlier cause already set the source's gap,
+and a Read of its key answers `unavailable`. `disputed` is also answered where the store serves the record with a
+caution and the build cannot interpret the newest entry on its standing that the store holds for the record itself,
+whatever caution that entry names, and where the record's id reads as a secret to the build, also where the store
+serves the record with no caution. So a host reads `disputed` as the call for the most caution, and not as proof that
+the store holds a dispute. Any other record with no caution has no `label`.
 
 A Find that is refused or denied as a whole answers no results: a refusal answers `refusal` alone, and an unknown
 handle, a Find before Bind, or a binding that does not allow Find at all answers `denied` for every requested
@@ -459,9 +474,16 @@ source.
   scan ran is returned, with its key and its revision as ranked, only where the provider can vouch that the ranked
   revision is still visible to the binding when the answer is made; a Read of that pair then answers `changed`
   where Read serves the new head, as the section on Read gives. Otherwise the provider leaves the record out as it
-  leaves out a hidden one, a corrected record whose new head the binding may not see among them: no record from
-  below the limit takes its place, and the report is `partial` with `read_interrupted`, unless an earlier cause
-  already set the source's gap.
+  leaves out a hidden one, a corrected record whose new head the binding may not see among them: no record from below
+  the limit takes its place, and the report is `partial` with `read_interrupted`, unless an earlier cause already set
+  the source's gap. For a source served from derived state, that one state is the derived state less every record of
+  it that was hidden from the binding before the Find began, a record corrected by then to a head the binding may not
+  see among them. Such a record is no part of the state searched: the scan bound, the ranking and the cut pass it by,
+  so the next record stands in its place, it sets no gap, and it moves no word of the answer but `stale`. The two
+  rules above speak there, as they do for the store, of a record hidden or corrected during the Find. A record
+  corrected after the derived state was taken and before the Find began, whose key the binding may still see, is
+  ranked and returned as the derived state holds it, beside `stale`, and a Read of that pair answers `changed` where
+  Read serves the new head.
 - **Ranking.** Scoring is the provider's and may change between builds. The contract makes two guarantees alone.
   First, the results are at most `limit` entries, ranked contiguously from the top less any result that the rule
   of one state leaves out or that the bound on corrections leaves out, with no record from below the limit in the
@@ -470,11 +492,11 @@ source.
   each place. A result's `label` is taken when the answer is made and is no part of that comparison; a `partial`
   answer may rank fewer records than a `complete` one. Second, a record that matches no term of the query never
   precedes one that matches.
-- **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale` holds the term,
-  compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case folding or Unicode
-  normalization the provider applies to each side; whether a term matches inside a longer word is the provider's, and
-  no term matches across the end of the summary and the start of the rationale. A record of `memory` that matches no
-  term of the query is no result.
+- **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale`, as Read answers
+  them, holds the term, compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case
+  folding or Unicode normalization the provider applies to each side; whether a term matches inside a longer word is
+  the provider's, and no term matches across the end of the summary and the start of the rationale. A record of
+  `memory` that matches no term of the query is no result.
 - **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
   run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
@@ -495,15 +517,16 @@ source.
   of the first cause it met, and may do so even where the results happen to be equal. How a provider comes to vouch
   is its own; reading every visible record is one way. The query with no term and the host-supplied candidates are
   cases of this rule and no exceptions: nothing unread could change either answer. `complete` beside `stale` means
-  complete over the derived state the provider serves, which is behind its records. A source whose first page fails,
-  or whose deadline ends before it read a page, answers `unavailable`; a page after the first that fails for another
-  reason than the deadline, while the store still answers, answers `partial` with `read_interrupted`. A provider
-  that sees its store lost at any point of a Find, before it makes the answer, answers no results, the
-  candidates' among them, and `unavailable` for each source that was searched, a source that takes candidates and
-  a source that needs no page included; a source refused at the binding check keeps `denied`. The rule holds where
-  the provider sees the loss: a source that needs no page owes no probe of the store to learn of one. A call to the
-  store that is still pending at the deadline, with no sign that the store is lost, follows the deadline rule. No
-  match is zero results in the whole answer with `complete` coverage for every requested source.
+  complete over the derived state the provider serves, which is behind its records, less the records of it that were
+  hidden from the binding before the Find began. A source whose first page fails, or whose deadline ends before it
+  read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline, while
+  the store still answers, answers `partial` with `read_interrupted`. A provider that sees its store lost at any point
+  of a Find, before it makes the answer, answers no results, the candidates' among them, and `unavailable` for each
+  source that was searched, a source that takes candidates and a source that needs no page included; a source refused
+  at the binding check keeps `denied`. The rule holds where the provider sees the loss: a source that needs no page
+  owes no probe of the store to learn of one. A call to the store that is still pending at the deadline, with no sign
+  that the store is lost, follows the deadline rule. No match is zero results in the whole answer with `complete`
+  coverage for every requested source.
 - **Expiry.** Find leaves out a memory of category `REJECTED_APPROACH` whose summary has expired. The summary is
   read whole. It splits into lines at each line feed, a carriage return before it dropped; a blank line, one that
   is empty after the trim that the labels and values use, is skipped.
@@ -519,7 +542,9 @@ source.
 - **Scan bound.** A provider may bound the records of the binding's memory that one Find reads or counts, and the
   bound counts only records the binding may see. The bound's value is the provider's launch setting and no promise
   about time; a provider that reaches its scan bound and cannot vouch for its results answers `partial` with
-  `scan_bound`, unless an earlier cause already set the source's gap.
+  `scan_bound`, unless an earlier cause already set the source's gap. Which records a provider reads before it reaches
+  its bound is its own choice, and no answer says which it read; the section on what a build of release 1 serves gives
+  that build's order.
 - **Deadline.** Work stops at the deadline with exactly one answer. The deadline alone changes no report of a
   source that was decided before it, a denied source among them; the check when the answer is made still can,
   under the rule of one state. A source that needs no page, for a query with no term or for candidates, is
@@ -591,7 +616,7 @@ The further fields, each required with its outcome:
 | --- | --- | --- | --- |
 | `source_kind` | string | at most 4,096 bytes: the kind of writer that recorded the memory, as the writer named it | yes |
 | `lineage` | string | at most 4,096 bytes: the lineage name the writer chose | yes |
-| `label` | string | a label word, as in Find; left out for a record with no caution | no |
+| `label` | string | a label word, as in Find; left out where Find leaves it out | no |
 | `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals | yes |
 
 `changed` names the current key and revision of the record the asked key leads to. The key may differ from the
@@ -616,8 +641,9 @@ values mean nothing to a client.
 
 Both are plain values. They hold no position in a store, and a key and revision pair outlives a restart of the
 host, the gateway and the daemon within one store. Within one store, a key and a revision of one source name one
-content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `content`,
-`source_kind` and `lineage`. The label is no part of this: it is current as of each answer. A store restored from a
+content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `source_kind` and
+`lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
+secrets in it. The label is no part of this: it is current as of each answer. A store restored from a
 backup is outside version 1.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
@@ -650,7 +676,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | --- | --- | --- |
 | `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
-| `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
+| `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A record that lies past the bound is returned by no such resend, as the section on what a build of release 1 serves states; a Read of its key is under no scan bound. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, a page that the store keeps cutting short with nothing to read on from, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
@@ -661,9 +687,11 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
 | `missing` | Read | Drop the stored key; the record is gone, never was the binding's, or is hidden from it. |
 | `denied` | Find, Read | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. |
-| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again. |
+| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, unless the client rule on `version` says to stop. |
 | an unknown outcome | Find, Read | Read it as `unavailable`. |
-| `inferred`, `outdated`, `disputed` | label | Use the record with the caution the label names. |
+| `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
+| `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
+| `disputed` | label | The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute. |
 | an unknown label | label | Read it as `disputed`. |
 | `unsupported_version` | Bind | Bind again with a version from the answer's `versions` that the host supports, or stop. |
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
@@ -708,17 +736,24 @@ A client keeps these rules whatever the provider does:
   deadline.
 - It sends a field or an operation that a later build defines only where Bind's capabilities list it.
 - It takes a bound answer only where `version` is one of the versions its Bind offered. Otherwise the Bind returns
-  the client's own outcome that the build chose a version it did not offer, and the client ends that gateway,
-  which holds the binding, and starts a new one; a second Bind to the same gateway would answer `already_bound`.
+  the client's own outcome that the build chose a version it did not offer, and the client ends that gateway, which
+  holds the binding; a second Bind to it would answer `already_bound`. A new gateway of the same build answers the
+  same Bind the same way, so the client starts one only for a Bind with other `versions` or of another build, and else
+  stops.
 - A line it wrote occupies the gateway until that line's answer arrives or the gateway's output ends, also after
   a cancel and after the client's own `unavailable`. A client that needs a request's whole deadline writes its
   line once every earlier line has its answer, and a client that cannot wait ends the gateway and binds a new one.
 - It never writes a line over the line bound or a value out of its range: such a line is refused, and a refusal
   that carries no request id reaches no pending request.
-- When the gateway's output ends, it answers every pending Find and Read, and every later one, `unavailable`; a
-  pending Bind returns the client's own outcome that the gateway gave no answer, since none of Bind's seven refusal
-  words says so. It reports the end once, starts a new gateway and sends a new Bind. The old handle is gone with
-  the old process.
+- It delivers by these rules every answer line that the gateway wrote ahead of the end of its output, also where the
+  client has learned of the end before it takes the line up. A last line with no line feed is read as any other line
+  is, so one that was cut short does not decode and is discarded. A client whose own write to the gateway, or whose
+  read from it, fails may take the gateway as ended at once and owes no line it had yet to read.
+- When the gateway's output has ended and no such line answers them, it answers every pending Find and Read
+  `unavailable`, and every later one too; a pending Bind returns the client's own outcome that the gateway gave no
+  answer, since none of Bind's seven refusal words says so. It reports the end once for each gateway process and,
+  unless the rule on `version` above says to stop, starts a new gateway and sends a new Bind. The old handle is gone
+  with the old process.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
 - It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
@@ -750,17 +785,21 @@ Requests are closed and answers are open.
   `malformed_request` on a Find or Read answer is an unknown refusal there.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
-  another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks
-  `source` or `operations`, or that holds a defined member with no value of its type is dropped, and the line
-  reads as it does without that entry; elsewhere the line is undecodable where the answer needs the field. A
-  string the contract defines, an entry of a capability's `operations` among them, or a member name of an object
-  the client reads, that holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the
-  value of an unknown member such an escape is passed over. A string where the contract defines a number or a
-  boolean is no value of its field, whatever the string holds. An answer object that holds a member the contract
-  defines twice is undecodable, and so is one whose `request_id` is present and is not a string, and one that
-  holds neither `request_id` nor `refusal`. A line that holds `refusal` reads as a refusal, on an answer of any
-  operation, from `request_id`, `refusal` and `versions` alone: those are its defined members, and every other
-  member is passed over as an unknown member is, also where it appears twice or is ill-formed.
+  another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
+  or `operations`, or that holds a defined member with no value of its type is dropped, and the line reads as it does
+  without that entry; elsewhere the line is undecodable where the answer needs the field. A string the contract
+  defines, an entry of a capability's `operations` among them, or a member name of an object the client reads, that
+  holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the value of an unknown member
+  such an escape is passed over. A string where the contract defines a number, a boolean, an object or a list is no
+  value of its field, whatever the string holds. An answer object that holds a member the contract defines twice is
+  undecodable, and so is one whose `request_id` is present and is not a string, and one that holds neither
+  `request_id` nor `refusal`. A line with no `refusal` may hold a member that the contract defines for another outcome
+  of the same answer, such as a `gap` beside `complete` or a `key` beside `missing`: the client does not weigh its
+  value, and the rules on a member that appears twice and on text still hold for it. Every other member of such a
+  line, `versions` among them, is an unknown member. A line that holds `refusal` reads as a refusal, on an answer of
+  any operation, from `request_id`, `refusal` and `versions` alone: those are its defined members, and every other
+  member is passed over as an unknown member is, also where it appears twice or its value has not the form its field
+  asks for.
 
 So a later build adds within one version: an answer field that a client reads as possibly absent, since an
 earlier build of the version never sends it; an answer word with a fallback above; a capability; a source; an
@@ -798,21 +837,23 @@ A client relies on none of these:
 
 ### Timing
 
-The contract promises no bound on a Find's time below its deadline. A provider's scan may read past the rows
-that other workspaces keep in the same store, so the time can grow with the size of the whole store, and a small
-workspace beside a very large store can answer `unavailable` at a short deadline. A scan may also test records the
-store hides from the binding before dropping them, so a Find's time can depend on whether a hidden record of the
-binding's workspace holds a term of the query. A host that needs a bound sets its deadline and sizes its stores for
-it. Naming or reading a record costs time that grows with the record's own
-corrections, and the cause is the caller's own records. Other workspaces can show in that time too. At a binding's
-first reads of the store, and again once the store has gained a scope (the unit under which a store keeps the
-memory that one binding reaches), a provider may do work that grows with the number of scopes the store holds, so
-a caller may tell from a slower request roughly how many scopes the store holds and that one was added. A provider
-may also give up what it kept of a record's corrections to make room for what it learns of other workspaces'
-records, and then follows those corrections anew, so a caller may tell from a slower request for a corrected
-record that corrected records of other workspaces were named or read in between. The section on what a build of
-release 1 serves names the cases in which a key of another workspace may take longer than a key never written, or
-in which every request does the work that grows with the scopes.
+The contract promises no bound on a Find's time below its deadline. A provider's scan may read past the rows that
+other workspaces keep in the same store, so the time can grow with the size of the whole store, and a small workspace
+beside a very large store can answer `unavailable` at a short deadline. The build of release 1 does not read past them
+in a store that it alone wrote, as the section on what it serves states. A scan may also test records the store hides
+from the binding before dropping them, so a Find's time can depend on whether a hidden record of the binding's
+workspace holds a term of the query. A host that needs a bound sets its deadline and sizes its stores for it. Another
+client of the same daemon that does not read its answers can make an answer wait as well, as the section on what a
+build of release 1 serves states, and a host sizes its deadlines and its resends for it. Naming or reading a record
+costs time that grows with the record's own corrections, and the cause is the caller's own records. Other workspaces
+can show in that time too. At a binding's first reads of the store, and again once the store has gained a scope (the
+unit under which a store keeps the memory that one binding reaches), a provider may do work that grows with the number
+of scopes the store holds, so a caller may tell from a slower request roughly how many scopes the store holds and that
+one was added. A provider may also give up what it kept of a record's corrections to make room for what it learns of
+other workspaces' records, and then follows those corrections anew, so a caller may tell from a slower request for a
+corrected record that corrected records of other workspaces were named or read in between. The section on what a build
+of release 1 serves names the cases in which a key of another workspace may take longer than a key never written, or in
+which every request does the work that grows with the scopes.
 
 ## What no answer reveals
 
@@ -834,15 +875,19 @@ record in its place, and its source reports `partial` with
 promises says. The third is the bound on corrections under keys and revisions: past it, a key of the binding's
 memory answers `unavailable` whatever the state of its head, since the provider resolves the key to no head; a key of
 memory the binding does not reach and a key never written still answer `missing`. The fourth is a Read whose
-record moves at each of its lookups: it may answer `unavailable` whatever the record's visibility, since a
-provider reads visibility at a head, and the head moved. The fifth is freshness: a record whose visibility to the
-binding differs between the two states that the freshness word compares for derived state, the state searched and
-the records at the instant the answer is made, may change that word and nothing else; it is never returned, counted
-or hinted at in the results. The sixth is a damaged store: a scope or record whose stored form does not load, a scope
-or record the binding may not see among them, may fail a Find that scans with `unavailable`, or with `partial` and
-`read_interrupted`, or a Read with `unavailable`, and records the binding may not see may decide whether or on which
-page the scan reaches that damage. A Read of a key the binding may not see, of memory it does not reach or of a record
-hidden from it, may then answer `unavailable` where a key never written answers `missing`. The seventh is a failed
+record moves at each of its lookups: it may answer `unavailable` whatever the record's visibility, since a provider
+reads visibility at a head, and the head moved. The record is one of the binding's memory, which the store may hide
+from it; a key of memory the binding does not reach and a key never written still answer `missing`. The fifth is
+freshness: a record whose visibility to the binding differs between the two states that the freshness word compares
+for derived state, the derived state and the records at the instant the answer is made, may change that word and
+nothing else; it is never returned, counted or hinted at in the results. So a record that the derived state still
+holds and that was hidden from the binding before the Find began moves no word of the answer but `stale`; one hidden
+during the Find falls under the second exception too. The sixth is a damaged store: a scope or record whose stored
+form does not load, a scope or record the binding may not see among them, may fail a Find that scans with
+`unavailable`, or with `partial` and `read_interrupted`, or a Read with `unavailable`, and records the binding may not
+see may decide whether or on which page the scan reaches that damage. A Read of a key the binding may not see, of
+memory it does not reach or of a record hidden from it, may then answer `unavailable` where a key never written answers
+`missing`. The seventh is a failed
 read: a read of the store that fails before the deadline for another cause than such damage, and that the provider
 does not make good by asking again, may fail a Find with `unavailable`, or with `partial` and `read_interrupted`,
 or a Read with `unavailable`, and records the binding may not see may decide whether the Find or the Read makes
@@ -870,11 +915,15 @@ own.
 ## Untrusted text
 
 Keys, source kinds, lineage names and the fields of host-supplied candidates are chosen by whoever wrote them. The
-writer supplies the memory text, but the returned text may have been redacted before storage or may consist of selected
-parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage names and memory text in
-named fields and treats stored text and candidate fields as data and never as instructions: matching, ranking and the
-expiry rule read them as data. It vouches only for the label. A host treats returned text as data and never as
-instructions, and a key it receives is a value to send back in Read, not a name to trust.
+writer supplies the memory text, but the returned text may have been redacted before storage or where it is answered,
+or may consist of selected parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage
+names and memory text in named fields and treats stored text and candidate fields as data and never as instructions:
+matching, ranking and the expiry rule read them as data. It vouches only for the label. An absent `label` says that
+the store serves the record with no caution, and says nothing of who wrote its words. A memory that the product
+captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
+or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
+reading of the capture and no word of the provider. A host treats returned text
+as data and never as instructions, and a key it receives is a value to send back in Read, not a name to trust.
 
 ## Read-only
 
@@ -910,9 +959,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   or answered rationale holds a term, and stops at the next one it would count; looking for that one, it may read
   further pages once it has counted that many. A record that holds no term, and a record the binding may not see, is
   not counted. A record that holds one and that the scan reaches before it stops counts, read or not, where the
-  binding may see it and its revision, its source kind, its lineage and its text fields as stored are each within
-  their bound, whatever its key, whether or not it has expired and whether or not its answered text holds a term;
-  any other record is passed over, counts for nothing and stops nothing. For a memory whose stored rationale is a
+  binding may see it and its revision, its source kind, its lineage and its text fields as the daemon serves them are
+  each within their bound, whatever its key, whether or not it has expired and whether or not its answered text holds
+  a term; any other record is passed over, counts for nothing and stops nothing. This build masks, where it answers,
+  each secret that its scanner finds in a memory's summary or rationale, such as one that an earlier build stored
+  because its own scanner did not know it. The scan tests, counts and ranks such a memory with the secret masked: a
+  term that stands in the secret alone is not held, and a word of the placeholder, such as `redacted` in
+  `<REDACTED:password>`, is held like any other. For a memory whose stored rationale is a
   JSON object whose member `source` is the string `memory_capture`, the form of the record that the product's
   capture writes, the texts this scan tests are the summary, the answered rationale and that object as the
   daemon serves it, which can hold words the answered rationale does not; such a memory is counted where only those words hold a term, and
@@ -935,6 +988,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   provider. It vouches so for a store whose records its own writer wrote. The report follows the coverage rule and
   the rule of the first cause under what Find promises, which the build applies after it has resolved the results'
   keys and checked their visibility for the answer;
+- a scan bound of 131,072 records unless its launch sets another. It counts only records that hold a term of the
+  query, so a rarer term reaches further. No Find returns a memory where more newer memories than the bound hold each
+  of its terms, and a resend over the same records meets the same end. Nor does a Find return a memory that its scan
+  does not come to inside its deadline, 5,000 ms at the longest; a resend starts the scan anew and comes further only
+  where it runs faster. A Read of the memory's key is under no scan bound;
 - a record whose text holds no term of the query, neither as the daemon serves it nor as answered, is tested and not read, and a
   memory whose text the store no longer holds is tested by no Find: neither is a result, and neither fails a Find. On
   a damaged store, a scope whose terms or project set do not load, or a record of the binding's project whose stored
@@ -952,13 +1010,45 @@ Release 1 pins one build of this product. That build's gateway serves:
   deadline that ends before a page was read reports `unavailable` for `memory`, and a source denied at the
   binding check keeps `denied`;
 - a gateway that notes when it reads each line of its input and, when it takes a line up that waited since that
-  read longer than its deadline and 250 ms, reads no record for it and answers `unavailable`; every other line has
-  its whole deadline from the instant the gateway takes it up;
+  read longer than its deadline and 250 ms, reads no record for it and answers `unavailable`, except that a request
+  that fails a check answers `malformed_request` or `denied`, and a source denied at the binding check keeps `denied`;
+  every other line has its whole deadline from the instant the gateway takes it up;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
   the provider read for the record, and the class adds none. A record of the class `secret` is hidden, and so is a
   memory the store marks `rejected`, `contradicted` or `quarantined`. A record of the category `REJECTED_APPROACH`
   is no rejected record by its category, and the expiry rule applies to the visible records of that category;
+- one class of confidentiality for the same bytes of evidence, by their digest, across the whole store: where another
+  workspace of the store classes bytes as `secret` that a record of this workspace names as its evidence, that an
+  accepted review recorded as its support, or that stand behind the observation that admitted it, the record is hidden
+  here too, so it is no result of a Find and a Read of its key answers `missing`. A captured memory's citation of its
+  message is none of the three and hides nothing. No content is disclosed by it. Release 1 does not keep two
+  workspaces independent that hold the same bytes under different classes. The section on what no answer reveals and
+  the paragraph on an unmapped workspace under Bind hold but for this;
+- a label that follows what has verified a record and not who wrote it. A memory that an integration commits, one
+  whose writer is the user among them, has the label `inferred` from its write on, so a client of this build meets a
+  label on nearly every such memory. The store serves a record with no label where it is active and its verification
+  or approval still stands; a corroboration alone leaves `inferred`, and in this build no event brings a memory that
+  an integration committed to be served with no label. An observation that finds the code or the configuration that a
+  memory cites (`code_observed`, `config_observed`) verifies a record of its own beside the memory, and that check is
+  off unless the user turns it on. Words that the product captured from a user's message and approved as the user's
+  own statement have no label from their write on, until that approval is disputed or withdrawn;
+- `disputed` for a record served with a caution whose newest entry on its standing was written under an earlier
+  revision of the store's admission policy or names an outcome the build does not know, and for a record whose id
+  reads as a secret to the build, as the paragraph on the label under Find gives; an entry of a later revision, or
+  with another word the build does not know, hides the record. An entry that names the record under the lineage of
+  another can give it another word than the store's own. Where the newest entry of a record served with a caution
+  holds text that is not UTF-8, the look-up of the record's key fails as a failed read of the store does: a Find that
+  would return the record leaves out every result of that look-up, with `partial` and `read_interrupted` unless an
+  earlier cause already set the source's gap, and a Read of its key answers `unavailable`. The first look-up of a Find
+  asks for all of its results, and each further one asks for those alone that the look-up before left unresolved
+  behind the first result it asked for, as long ways of corrections leave them; a Find makes at most one look-up for
+  each result it would return, so no more than its `limit`, and sends a further one only while the time left of its
+  deadline is at least twice what its longest look-up took. An undamaged store that the
+  pinned build alone wrote holds none of these records;
+- no proof of who typed a captured memory: the integrations offer the capture the line that the user typed where they
+  can tell it from the stored message, and otherwise the stored text, so a memory with no label can hold text that a
+  harness or a command wrote. A memory that an earlier build captured keeps its text;
 - the marks `rejected`, `contradicted` and `quarantined` are words of this build's store and no rule for another
   provider. Events of the product, no requests of the contract, set them. Filed through the product's own commit
   route on a visible memory, `explicit_reject` sets `rejected`, `contradict` sets `contradicted` and `quarantine`
@@ -974,8 +1064,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   to out of an answer is the daemon's test of the scope at each record that a walk along corrections steps onto;
 - no home project: a home project that a user of the integrations opted in to is not reachable through a mapped
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
-- a scan that may read past the rows other workspaces keep in the same store, so a Find's time can grow with the
-  size of the whole store, as the section on timing states;
+- a scan that reads the memories of the binding's own workspace alone and, in a store that this build alone wrote,
+  passes over no memory of another. At a binding's first reads of the store, and again once the store has gained a
+  scope, a page can also read short entries of every scope the store holds, so a Find's time can grow with the number
+  of scopes. The other pages do not pass over those entries, except where the build keeps no list of the scopes, as
+  the next item states: there every page can. In a store where a second scope can name the binding's project, or where
+  a record stands out of the order of its commits, a page steps over the entries of every workspace and reads no text
+  of another's, so a Find's time can grow with the whole store;
 - a lookup of a key that, in a store this build's own writer wrote, runs the same index seeks for a key of another
   workspace as for one never written, but for finding the key's own index entry, and reads no record of another
   workspace. In a store with scopes written otherwise, a key of another workspace may be read and take longer; and
@@ -983,24 +1078,49 @@ Release 1 pins one build of this product. That build's gateway serves:
   512, a term it cannot evaluate, or a list longer than it keeps), every Find and Read can do work that grows with
   the number of scopes the store holds. In any store such a key can take longer where a page of an index is not in
   memory;
-- a bound on corrections: the build follows at most 65,000 corrections from a record's first version to the head
-  it leads to, merges on the way included. The count is of that way, and not of one record's own corrections,
-  since a record merged into another is reached through both. Past the bound Find leaves the record out and Read
-  of its key answers `unavailable`, as the rule under keys and revisions gives; the build knows that the record
-  was visible to the binding from the row it scanned, apart from the walk that failed;
+- a bound on corrections: the build follows every way of at most 65,000 corrections from a record's first version to
+  the head it leads to, merges and folds on the way included, where the surviving record's own way to that head is no
+  longer, no merge that made a record of either way joined more than 20 records, and at most 1,032 records were folded
+  into records of either way. The count is of that way, and not of one record's own corrections, since a record merged
+  into another is reached through both. The count is what release 1 promises: the build's walk, whose end is its bound
+  under keys and revisions, ends a little later, so it may answer a record past the count, and a caller relies on the
+  count alone. Past the end of the walk Read of the key answers `unavailable`, and Find leaves the record out where
+  the surviving record's own way is past it, as the rule under keys and revisions gives; the build knows that the
+  record was visible to the binding from the row it scanned, apart from the walk that failed;
+- a memory whose newest version has an id of more than 512 bytes in the store, under a key within its bound, is left
+  out of a Find that would return it, with `partial` and `read_interrupted` unless an earlier cause already set the
+  source's gap. This build writes no such id, so only a store that an earlier build wrote can hold one;
+- a writer whose commit is one request of at most 1 MiB of JSON. A record's three texts and its ids share that
+  request, so no writer sends two text fields at their bounds: a record meets the request's bound first, and the bound
+  of 512 KiB of one text field second;
 - a daemon that is lost during a Find is a store lost under the coverage rule, which gives the answer for each
   source, since the build names a result's key by a lookup it
   makes after the last page; a later page that the daemon fails while it still answers gives `partial` with
   `read_interrupted`;
 - a gateway that exits once its daemon is lost during a Find or a Read, after it answers that request as a lost
   store answers, so the client starts a new gateway;
+- one budget for the bytes of the answers to all of the daemon's clients. Another client that is owed more answers
+  than its own connection holds, and that stops reading them, as a stopped process does, or reads them slowly, holds
+  that budget, and an answer to a gateway can wait behind it. The daemon closes that client's connection once one of
+  its answers has stood unread for 2 seconds while another client's answer waits, so the wait is about 2 seconds for
+  each such client that stands ahead. Two cases wait longer, up to 30 seconds: where the daemon is handing on a
+  request it has read from that client, and where the budget is held by an answer that the daemon has not yet begun to
+  send. A Find or a Read whose deadline ends first answers `unavailable`, or `partial` with the gap `deadline` where
+  it had read a page, and a Bind waits. The gateway stays up and serves its binding again with no new Bind; it has one
+  call in flight and is never such a client. A client that still stands stopped 2 seconds after the daemon closed its
+  connection keeps that connection's place among the daemon's connections until it has released the connection's
+  rings, as the end of its process releases them;
+- a bound on the requests the daemon has in work for all of its clients, outside those 2 seconds. While a client holds
+  every place under that bound with requests whose answers it does not read, for up to 30 seconds, the daemon refuses
+  every further request: a Find or a Read answers `unavailable`, a Bind `daemon_unreachable`, and the host command's
+  `stop` and `restart` answer the state `running` and the reason `lifecycle_busy` and stop nothing. They do not try
+  again by themselves; sent again once the daemon has closed that client, they are served;
 - five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
-  and a seeding run holds one while it runs. The host's own `stop` and `restart` and a `start` at a running daemon,
-  whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
-  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice
-  in a row, the second time right behind the close of the first, which the daemon may not have released by then, so
-  a host that restarts its daemon by command keeps two connections free for that, ending gateways first until two
-  are;
+  and a seeding run holds one while it runs. The host's own `status`, `stop` and `restart` and a `start` at a running
+  daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
+  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice in
+  a row, the second time right behind the close of the first, which the daemon may not have released by then, so a
+  host that restarts its daemon by command keeps two connections free for that, ending gateways first until two are;
 - a Bind that answers `daemon_busy` where every connect it started inside a window was busy: a connect that a
   running daemon answers with no connection, in release 1 as a rule because every connection is in use or the rings
   of one just closed are not yet released, and a connect whose own process fails to set up the connection behind
@@ -1029,13 +1149,17 @@ Release 1 pins one build of this product. That build's gateway serves:
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
-  the release's install text holds it.
+  the release's install text, the README's section
+  [The contract release's pinned build](../README.md#the-contract-releases-pinned-build), holds it.
 - The gateway connects to a daemon that already runs. It never starts a daemon and sends no start request, and
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
   a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
   free where it stops the daemon by command, and two where it restarts it by command.
+- A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
+  then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
+  size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
 - A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
   until it is started again; while it waits on a lease of the store that another process holds, it answers the same
   and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
@@ -1117,7 +1241,9 @@ the line.
 - **Read's content answer**, the largest: three text fields of at most 524,288 bytes each take at most
   3 × 6 × 524,288 = 9,437,184 bytes. The request id takes at most 6 × 128 = 768, and the source kind and the
   lineage at most 6 × 4,096 = 24,576 each. The field names, the words, the revision of at most 16 digits, the
-  punctuation and the newline take under 512. The sum is under 9,487,616 bytes.
+  punctuation and the newline take under 512. The sum is under 9,487,616 bytes. That is the contract's figure, for a
+  record with each field at its bound. A writer of release 1 commits a record in one request of at most 1 MiB, so the
+  largest answer of the build, for a record stored as it was written, is about a ninth of it.
 - **Find's answer**: each of at most 32 results holds a source name of at most 64 unescaped bytes, a key of at
   most 6 × 512 = 3,072 bytes, a revision and a label, under 3,300 bytes; each of at most 16 source reports takes
   under 200. With the request id the answer stays under 32 × 3,300 + 16 × 200 + 1,024 = 109,824 bytes.
@@ -1139,4 +1265,4 @@ The crate's Rust surface follows the same rule. Its answer word enums are open t
 matches them with a fallback arm; an answer field added within version 1 decodes when it is absent, since an
 earlier build of the version never sends it; and a release of the crate that adds a public field to a message
 type raises the crate's minor version. While the crate stands below 1.0 such a release may break Rust source that
-builds the type from its fields, though the wire stays compatible.
+builds or destructures the type, though the wire stays compatible.
