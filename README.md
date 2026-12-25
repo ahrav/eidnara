@@ -343,6 +343,11 @@ change:
 
 Keys marked user-only in the schema are read from the user file alone.
 
+A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
+session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
+in every project. An earlier version that the running daemon accepted stands in for the file. Once the file is
+repaired, start a new session.
+
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; `opencode run` on its own cannot. What you type behind the name of a command that runs in

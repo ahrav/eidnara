@@ -1858,6 +1858,9 @@ contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
 permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
 `false`, the daemon and each plugin ignore a project `true` with a warning.
+A tier file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular
+file, or is a link that its tier does not follow) turns both off for every route that binds before it reads, with a
+warning, unless this daemon holds the object that an earlier load of that tier admitted.
 `memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`

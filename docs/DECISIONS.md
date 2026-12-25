@@ -503,6 +503,25 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
 
+### D38. A configuration file that gives no object turns memory off
+
+- State: in force from the pull request that lands this entry.
+- Choice: a user or project file that is there and gives no JSON object turns `memory.enabled` and
+  `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
+  earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
+  in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
+  the limit, one that cannot be opened, and a project's link, which the daemon does not follow. The daemon warns of it.
+- Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
+  were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
+  said again. Memory that has gone into a prompt cannot be taken back.
+- Known limits: a file broken over another key means no memory either, until it is repaired. `kernel.commit` and
+  `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
+  file that the daemon cannot read can still store what its memory tool is told to store.
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
+  `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
+  `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
+  `crates/daemon/tests/transform_canonical_memory.rs`.
+
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
 - State: in force from the pull request that lands owner-queue row 229.
