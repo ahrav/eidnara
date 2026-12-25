@@ -259,7 +259,9 @@ and `digest` render the rest:
   whole-output limit.
 
 Both `TC:` sites render the digest through this one formatter and the one
-call-summary formatter. The chunk builder shows it for each result: under
+call-summary formatter. The call formatter scans the complete selected tool
+description or display argument for secrets before shortening it or
+collapsing whitespace. The chunk builder shows the digest for each result: under
 its call's summary on a result-only message, and after the narrative of a
 message that holds both the call and the result, as an OpenCode assistant
 message does. One pairing routine (`tool_outcome::pair_tool_blocks`) serves
