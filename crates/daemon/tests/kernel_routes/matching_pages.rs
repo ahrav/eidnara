@@ -1615,12 +1615,16 @@ async fn asked(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Val
 /// from the wire document's clauses: one commit holds a row at each bound a stored row can meet, and the newest ones
 /// a row of both terms outside each clause a stored row can stand outside of. The plain page serves four of those, so
 /// a page that counted what its surface serves would count and lead with them. A row of one term in each text counts
-/// two, a repeated term counts once, and of one commit's rows the lower id is the better. A row outside a clause is
+/// two, a repeated term counts once, and of one commit's rows the lower id is the better. The best row of all is an
+/// expired rejected approach: a scan counts one, so a page with a clause of its own for a decision's kind or its
+/// expiry would hold another row in its place. A row outside a clause is
 /// left out though its two long texts, together past a text's bound, do not tell whether each is within it. With a
 /// `room` of the
 /// decisions the walk kept, those the surface hides and one of another domain among them, the page holds the same
 /// rows and answers that number; with one less, or none, it answers the count. A page read behind a later commit
-/// counts and holds what its own snapshot serves.
+/// counts and holds what its own snapshot serves. Three of the rows outside hold a word of their own: the page asked
+/// for it ranks decisions of which a scan counts none, holds no row, and still answers its count, `ranked` 0 or the
+/// number its walk kept. A page that left a count of zero out would read as a page asked without `top`.
 #[tokio::test]
 async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count() {
     let (daemon, _, scope_id) = project_store().await;
@@ -1641,6 +1645,13 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         both("in-lowest"),
     ];
     within[0].sensitivity = Sensitivity::Sensitive;
+    let rejected =
+        "Trigger: a needle\nRejected strategy: a thread\nRejection reason: none\nExpires at: 1";
+    let kind = portable_contract::REJECTED_APPROACH;
+    assert!(portable_contract::expired(kind, rejected, 1));
+    within[0].decision_kind = kind.to_owned();
+    within[0].payload.summary = rejected.to_owned();
+    within[0].payload.rationale = String::new();
     within[1].source_revision = 9_007_199_254_740_991;
     within[2].source_kind = "k".repeat(4_096);
     within[3].source_id = "l".repeat(4_096);
@@ -1658,6 +1669,9 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
     outside[1].source_kind = "k".repeat(4_097);
     outside[2].source_id = "l".repeat(4_097);
     outside[3].sensitivity = Sensitivity::Secret;
+    for alone in &mut outside[1..] {
+        alone.payload.rationale = "a thread apart".to_owned();
+    }
     commit_admitted(&store, "outside", outside.into());
     let mut elsewhere = both("out-domain");
     elsewhere.domain_id = "other-domain".to_owned();
@@ -1756,6 +1770,25 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
             );
             assert_eq!(served_order(&page), best, "{members} at {as_of}");
         }
+    }
+
+    // Of the three decisions that hold `apart`, the surface serves two, each outside a clause, and hides the third.
+    for (members, count, number) in [
+        (json!({"top": 1}), "ranked", 0),
+        (json!({"top": 2, "room": 2}), "ranked", 0),
+        (json!({"top": 2, "room": 3}), "ranked_at_most", 3),
+    ] {
+        let page = asked(&daemon, "apart", tip, &members).await;
+        let mut expected = json!({
+            "gated": false,
+            "known_as_of": tip,
+            "rows": [],
+            "state": {"kind": "available"},
+            "tip": later,
+            "truncated": false,
+        });
+        expected[count] = json!(number);
+        assert_eq!(page, expected, "{members}");
     }
     daemon.handler.shutdown().await.unwrap();
 }
