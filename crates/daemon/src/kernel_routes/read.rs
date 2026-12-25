@@ -9,7 +9,6 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use context_core::redaction::{redact_durable_text, redact_windowed_durable_text};
 use kernel::applicability::EvalBudget;
 use kernel::{
     ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, MatchingCandidate,
@@ -26,6 +25,7 @@ use crate::HandlerCore;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::edit_recipe::MAX_SAFE_INTEGER;
 use crate::json_string::{json_string_len, push_json_string};
+use crate::served_text::{is_known_clean, masked_text, note_clean, served};
 use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.read";
@@ -288,10 +288,6 @@ impl NewestRows {
     }
 }
 
-/// The most clean payloads that [`SCANNED`] remembers, twice the memories of the sixteen pages that a search reads. A
-/// full set is emptied.
-const MAX_CLEAN_TEXTS: usize = 2 * 16 * MAX_READ_ROWS;
-
 /// The most bytes that the masked texts in [`SCANNED`] take. The ones it holds are dropped where one more would pass it.
 const MAX_MASKED_BYTES: usize = 1024 * 1024;
 
@@ -299,15 +295,8 @@ const MAX_MASKED_BYTES: usize = 1024 * 1024;
 /// an allocator adds to each of the three, and the entry's place in a table that grows.
 const MASKED_ENTRY_BYTES: usize = 192;
 
-/// The bytes that [`SCANNED`] takes at most: the masked texts, and the table of the clean payloads, which an emptied set
-/// keeps. A table fills seven eighths of its buckets, whose number is a power of two, and each bucket has a hash and one
-/// byte of the table's own. While the table grows, the one of half the size stands beside it. Each ends in a few bytes
-/// more, for reads past its last one.
-pub(crate) const SCANNED_RETAINED_BYTES_BOUND: u64 = {
-    const END: u64 = 64;
-    let buckets = (MAX_CLEAN_TEXTS as u64 * 8).div_ceil(7).next_power_of_two();
-    (buckets + buckets / 2) * (size_of::<u64>() as u64 + 1) + 2 * END + MAX_MASKED_BYTES as u64
-};
+/// The bytes that [`SCANNED`] takes at most.
+pub(crate) const SCANNED_RETAINED_BYTES_BOUND: u64 = MAX_MASKED_BYTES as u64;
 
 /// What the scan of this process found in a stored payload: nothing, or its summary and its rationale as it masks them.
 enum Scan {
@@ -315,10 +304,9 @@ enum Scan {
     Masked(Arc<[Box<str>; 2]>),
 }
 
-/// The payloads that this process has scanned, each by its hash.
+/// The payloads in which this process has found something, each by its hash. [`note_clean`] is told of the others.
 #[derive(Default)]
 struct ScannedTexts {
-    clean: HashSet<u64>,
     masked: HashMap<u64, Arc<[Box<str>; 2]>>,
     masked_bytes: usize,
 }
@@ -330,27 +318,20 @@ fn scanned_texts() -> MutexGuard<'static, ScannedTexts> {
 }
 
 /// What the scanner of this build finds in the payload `stored`, whose summary and rationale `texts` gives; `None`
-/// where it gives none. A payload is scanned where [`SCANNED`] does not remember it. A page that encodes a decision anew
+/// where it gives none. A payload that this process remembers is not scanned again. A page that encodes a decision anew
 /// asks by the bytes of its own encoding, which can bring one scan more.
 fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) -> Option<Scan> {
+    if is_known_clean(stored) {
+        return Some(Scan::Clean);
+    }
     let hash = SCANNED.0.hash_one(stored);
-    {
-        let scanned = scanned_texts();
-        if scanned.clean.contains(&hash) {
-            return Some(Scan::Clean);
-        }
-        if let Some(shown) = scanned.masked.get(&hash) {
-            return Some(Scan::Masked(Arc::clone(shown)));
-        }
+    if let Some(shown) = scanned_texts().masked.get(&hash) {
+        return Some(Scan::Masked(Arc::clone(shown)));
     }
     let [summary, rationale] = texts()?;
     let shown = [masked_text(&summary), masked_rationale(&rationale)];
     if shown[0] == summary && shown[1] == rationale {
-        let mut scanned = scanned_texts();
-        if scanned.clean.len() >= MAX_CLEAN_TEXTS {
-            scanned.clean.clear();
-        }
-        scanned.clean.insert(hash);
+        note_clean(stored);
         return Some(Scan::Clean);
     }
     let shown = Arc::new(shown.map(String::into_boxed_str));
@@ -414,19 +395,25 @@ impl PageDecision {
         }
     }
 
-    /// The decision with what the scanner of this build finds in its two texts masked. A build before this one
-    /// stored what its own scanner did not know, and the kernel changes no stored text.
+    /// The decision with what the scanner of this build finds in its kind and its two texts masked. A build before this
+    /// one stored what its own scanner did not know, and the kernel changes no stored text. The kind has a scan of its
+    /// own, since [`SCANNED`] knows the two texts alone.
     fn masked(&self) -> Cow<'_, Self> {
         let decode = |token: &[u8]| serde_json::from_slice::<String>(token).ok();
         let texts = || {
             let (summary, rationale) = (self.summary_json(), self.rationale_json());
             Some([decode(summary)?.into(), decode(rationale)?.into()])
         };
-        match scan(&self.text, texts) {
-            Some(Scan::Masked(shown)) => {
-                Cow::Owned(Self::new(self.decision_kind.clone(), &shown[0], &shown[1]))
+        let kind = served(&self.decision_kind);
+        match (scan(&self.text, texts), kind) {
+            (Some(Scan::Masked(shown)), kind) => {
+                Cow::Owned(Self::new(kind.into_owned(), &shown[0], &shown[1]))
             }
-            Some(Scan::Clean) | None => Cow::Borrowed(self),
+            (Some(Scan::Clean) | None, Cow::Owned(decision_kind)) => Cow::Owned(Self {
+                decision_kind,
+                ..self.clone()
+            }),
+            (Some(Scan::Clean) | None, Cow::Borrowed(_)) => Cow::Borrowed(self),
         }
     }
 
@@ -1472,15 +1459,6 @@ fn string_end(bytes: &[u8], open: usize) -> usize {
     bytes.len()
 }
 
-/// `text` with what the scan finds masked, scanned in windows: a stored text can be longer than one scan takes, since
-/// a placeholder can be longer than the secret it stands for. Where the scan fails, one placeholder stands for all of
-/// it, as where the store takes a text in.
-fn masked_text(text: &str) -> String {
-    redact_windowed_durable_text(text, usize::MAX)
-        .unwrap_or_else(|_| redact_durable_text(text))
-        .text
-}
-
 fn write_optional_str(body: &mut Vec<u8>, value: Option<&str>) {
     match value {
         Some(value) => push_json_string(body, value),
@@ -1965,6 +1943,9 @@ mod tests {
         let mut masked = old.clone();
         masked.payload.summary = "deploy with GPG_PASSPHRASE=<REDACTED:password> set".to_owned();
         masked.payload.rationale = record("passphrase: <REDACTED:password>");
+        let (mut old_kind, mut masked_kind) = (clean.clone(), clean.clone());
+        (old_kind.decision_kind, masked_kind.decision_kind) =
+            crate::served_text::tests::older("a kind");
         let page = |first: PageDecision| Page {
             known_as_of: 4,
             tip: 4,
@@ -1978,6 +1959,13 @@ mod tests {
         for old in [stored(&old), content(&old), stored(&old)] {
             assert_eq!(encoded(&page(old), false), expected);
         }
+        // The kind is masked where the two texts are clean, and where they are not.
+        let expected = encoded(&page(content(&masked_kind)), false);
+        assert_eq!(encoded(&page(stored(&old_kind)), false), expected);
+        old.decision_kind.clone_from(&old_kind.decision_kind);
+        masked.decision_kind.clone_from(&masked_kind.decision_kind);
+        let expected = encoded(&page(content(&masked)), false);
+        assert_eq!(encoded(&page(stored(&old)), false), expected);
         assert!(matches!(stored(&clean).masked(), Cow::Borrowed(_)));
         assert!(matches!(stored(&old).masked(), Cow::Owned(_)));
     }
@@ -2046,25 +2034,6 @@ mod tests {
         assert_eq!(&*stopped, &*expected);
         assert!(encode_page(&page, true).is_ok());
         assert_eq!(clean(), [true; 3]);
-    }
-
-    #[test]
-    fn the_table_of_clean_texts_stays_within_its_declared_bytes() {
-        let mut texts = HashSet::<u64>::new();
-        for round in 0..2 {
-            texts.extend((0..MAX_CLEAN_TEXTS as u64).map(|text| text * 3 + round));
-            assert_eq!(texts.len(), MAX_CLEAN_TEXTS);
-            // The capacity is what seven eighths of the buckets hold.
-            let buckets = texts.capacity().div_ceil(7) * 8;
-            let bytes = (buckets * (size_of::<u64>() + 1)) as u64;
-            let bound = SCANNED_RETAINED_BYTES_BOUND - MAX_MASKED_BYTES as u64;
-            assert!(bytes <= bound && bytes > bound / 2, "{bytes} of {bound}");
-            texts.clear();
-            assert!(
-                texts.capacity() >= MAX_CLEAN_TEXTS,
-                "an emptied set keeps it"
-            );
-        }
     }
 
     /// The query that asks first is no guess at the secret, and its payload is scanned all the same.

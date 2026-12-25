@@ -3,12 +3,13 @@
 //! Search combines history_segment and note hits with deterministic rank, recency,
 //! and identifier ordering, and preserves store errors as [`MemoryToolError`].
 
-use std::{cmp::Reverse, ops::Range};
+use std::{borrow::Cow, cmp::Reverse, ops::Range};
 
-use context_core::redaction::redact_windowed_durable_text;
 use memory_store::{
     MemoryStore, MemoryStoreError, StoredHistorySegmentSearchRow, StoredNoteSearchRow,
 };
+
+use crate::served_text::served_or_none;
 
 /// Failure returned by memory-tool adapters.
 #[derive(thiserror::Error, Debug)]
@@ -183,7 +184,7 @@ impl SearchCandidate {
 
 /// `None` where the scan cannot say that it found all; such a text is no hit.
 fn masked(text: &str) -> Option<String> {
-    Some(redact_windowed_durable_text(text, usize::MAX).ok()?.text)
+    served_or_none(text).map(Cow::into_owned)
 }
 
 fn history_segment_body_text(history_segment: &StoredHistorySegmentSearchRow) -> String {
