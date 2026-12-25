@@ -16,7 +16,7 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use rustix::fd::OwnedFd;
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, fsync, mkdirat, openat};
+use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat};
 use sha2::{Digest, Sha256};
 
 use crate::file_mode::raw_mode;
@@ -27,10 +27,10 @@ use crate::instance::{
 use crate::lifecycle::is_canonical_payload_digest;
 use crate::store_fs::{
     HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir, exchange_dirs,
-    hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name, open_created_dir,
-    open_dir_for_removal, open_or_create_parents, open_rel_nofollow, path_names_descriptor,
-    read_dir_names, read_dir_names_partitioned, remove_tree, rename_no_replace, same_snapshot,
-    write_new_file,
+    fsync, hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name,
+    open_created_dir, open_dir_for_removal, open_or_create_parents, open_rel_nofollow,
+    path_names_descriptor, read_dir_names, read_dir_names_partitioned, remove_tree,
+    rename_no_replace, same_snapshot, write_new_file_unsynced,
 };
 
 const MANIFEST_NAME: &str = "manifest.json";
@@ -321,11 +321,17 @@ impl ResolvedHarnessNode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HarnessClosureError {
     detail: &'static str,
+    of_source: bool,
 }
 
 impl HarnessClosureError {
     pub fn detail(&self) -> &'static str {
         self.detail
+    }
+
+    /// Whether the files that were to be copied are at fault, and not the store.
+    pub fn is_of_source(&self) -> bool {
+        self.of_source
     }
 }
 
@@ -338,7 +344,17 @@ impl std::fmt::Display for HarnessClosureError {
 impl std::error::Error for HarnessClosureError {}
 
 fn invalid(detail: &'static str) -> HarnessClosureError {
-    HarnessClosureError { detail }
+    HarnessClosureError {
+        detail,
+        of_source: false,
+    }
+}
+
+fn unfit_source(detail: &'static str) -> HarnessClosureError {
+    HarnessClosureError {
+        detail,
+        of_source: true,
+    }
 }
 
 /// `digest` returns the SHA-256 of the validated canonical manifest encoding.
@@ -621,12 +637,14 @@ fn validate_hash(hash: &str) -> Result<(), HarnessClosureError> {
 pub struct HarnessClosureStore {
     root: PathBuf,
     root_fd: OwnedFd,
+    syncs: bool,
 }
 
 impl std::fmt::Debug for HarnessClosureStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HarnessClosureStore")
             .field("root", &self.root)
+            .field("syncs", &self.syncs)
             .finish_non_exhaustive()
     }
 }
@@ -643,7 +661,27 @@ impl HarnessClosureStore {
         let root_fd =
             secure_runtime_dir(&root).map_err(|_| invalid("closure store path is insecure"))?;
         verify_owned_directory(&root_fd)?;
-        Ok(Self { root, root_fd })
+        Ok(Self {
+            root,
+            root_fd,
+            syncs: true,
+        })
+    }
+
+    /// The store without a wait for the disk, for a copy that a running daemon takes in. Pi has 1,503 files, and to
+    /// synchronize each took 3.1 to 3.4 seconds on an NVMe disk, against 0.1 without. A power failure can tear such a
+    /// copy, and it ends the daemon as well: the next start hashes each file of a copy before it selects one.
+    #[must_use]
+    pub fn without_sync(mut self) -> Self {
+        self.syncs = false;
+        self
+    }
+
+    fn sync(&self, fd: &OwnedFd, failure: &'static str) -> Result<(), HarnessClosureError> {
+        if !self.syncs {
+            return Ok(());
+        }
+        fsync(fd).map_err(|_| invalid(failure))
     }
 
     /// An existing digest directory that fails validation is a torn closure (crash between
@@ -668,7 +706,7 @@ impl HarnessClosureStore {
         if let Ok(validated) = self.validate(&digest) {
             // A prior run may have crashed between its rename and the root fsync, so the
             // occupant's dirent is made durable before it is reported as materialized.
-            fsync(&self.root_fd).map_err(|_| invalid("closure store fsync failed"))?;
+            self.sync(&self.root_fd, "closure store fsync failed")?;
             self.verify_named_identity()?;
             return Ok(validated);
         }
@@ -682,7 +720,7 @@ impl HarnessClosureStore {
         // `STALE_TEMP_AFTER` and `prune` reclaims it.
         let _ = remove_tree(&self.root_fd, &temp_name);
         promoted?;
-        fsync(&self.root_fd).map_err(|_| invalid("closure store fsync failed"))?;
+        self.sync(&self.root_fd, "closure store fsync failed")?;
         self.verify_named_identity()?;
         self.validate(&digest)
     }
@@ -695,6 +733,14 @@ impl HarnessClosureStore {
             Ok(false) => Err(invalid("closure store was replaced under the mutator")),
             Err(_) => Err(invalid("closure store identity check failed")),
         }
+    }
+
+    /// Whether `name` is a link of this user. It is exchanged and removed as itself, and nothing follows it.
+    fn is_owned_link(&self, name: &str) -> bool {
+        rustix::fs::statat(&self.root_fd, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
+            stat.st_uid == owner_uid()
+                && rustix::fs::FileType::from_raw_mode(stat.st_mode).is_symlink()
+        })
     }
 
     /// Moves the staged temp to `digest`. A valid occupant wins and the temp is left for the
@@ -716,7 +762,7 @@ impl HarnessClosureStore {
         if protected.contains(digest) {
             return Err(invalid("corrupt digest target is protected"));
         }
-        if open_dir_for_removal(&self.root_fd, digest).is_err() {
+        if open_dir_for_removal(&self.root_fd, digest).is_err() && !self.is_owned_link(digest) {
             return Err(invalid("digest target exists but is invalid"));
         }
         exchange_dirs(&self.root_fd, temp_name, digest)
@@ -748,7 +794,7 @@ impl HarnessClosureStore {
                 first_error.get_or_insert(invalid("closure entry removal failed"));
             }
         }
-        fsync(&self.root_fd).map_err(|_| invalid("closure store fsync failed"))?;
+        self.sync(&self.root_fd, "closure store fsync failed")?;
         self.verify_named_identity()?;
         first_error.map_or(Ok(()), Err)
     }
@@ -834,11 +880,17 @@ impl HarnessClosureStore {
         ))
     }
 
-    fn create_temp(&self) -> Result<(String, OwnedFd), HarnessClosureError> {
-        let mut random = [0u8; 12];
+    /// A new name for a temporary entry of the store's root. [`Self::prune`] removes what has such a name once it is
+    /// older than [`STALE_TEMP_AFTER`].
+    pub fn temp_name() -> Result<String, HarnessClosureError> {
+        let mut random = [0u8; TEMP_HEX_LEN / 2];
         getrandom::getrandom(&mut random)
             .map_err(|_| invalid("temporary name generation failed"))?;
-        let name = format!("{TEMP_PREFIX}{}", hex(&random));
+        Ok(format!("{TEMP_PREFIX}{}", hex(&random)))
+    }
+
+    fn create_temp(&self) -> Result<(String, OwnedFd), HarnessClosureError> {
+        let name = Self::temp_name()?;
         mkdirat(&self.root_fd, name.as_str(), Mode::from_raw_mode(0o700))
             .map_err(|_| invalid("temporary closure creation failed"))?;
         // The error path removes the unreturned directory so retries do not accumulate `.tmp-*` directories.
@@ -867,8 +919,9 @@ impl HarnessClosureStore {
         for node in &candidate.manifest.nodes {
             let source_root = source_roots
                 .get(&node.source_root)
-                .ok_or_else(|| invalid("node source root is missing"))?;
-            copy_node(source_root, &files_fd, node)?;
+                .ok_or_else(|| unfit_source("node source root is missing"))?;
+            let copied = copy_node(source_root, &files_fd, node)?;
+            self.sync(&copied, "closure node fsync failed")?;
             let mut ancestor = node.path.as_str();
             while let Some((parent, _)) = ancestor.rsplit_once('/') {
                 dirs.insert(parent);
@@ -882,15 +935,15 @@ impl HarnessClosureStore {
         for rel in dirs.iter().rev() {
             let dir = open_rel_nofollow(&files_fd, rel, true)
                 .map_err(|_| invalid("closure layout directory reopen failed"))?;
-            fsync(&dir).map_err(|_| invalid("closure layout directory fsync failed"))?;
+            self.sync(&dir, "closure layout directory fsync failed")?;
         }
-        fsync(&files_fd).map_err(|_| invalid("closure files fsync failed"))?;
+        self.sync(&files_fd, "closure files fsync failed")?;
         let bytes = canonical_manifest(&candidate.manifest)?;
-        let manifest_fd = write_new_file(temp_fd, MANIFEST_NAME, &bytes, 0o600)
+        let manifest_fd = write_new_file_unsynced(temp_fd, MANIFEST_NAME, &bytes, 0o600)
             .map_err(|_| invalid("closure metadata write failed"))?;
         verify_secure_file(&manifest_fd, 0o600)?;
-        fsync(temp_fd).map_err(|_| invalid("temporary closure fsync failed"))?;
-        Ok(())
+        self.sync(&manifest_fd, "closure metadata write failed")?;
+        self.sync(temp_fd, "temporary closure fsync failed")
     }
 }
 
@@ -917,7 +970,7 @@ fn validate_source_root_set(candidate: &ClosureCandidate) -> Result<(), HarnessC
         .collect();
     let actual: BTreeSet<&str> = candidate.source_roots.keys().map(String::as_str).collect();
     if expected != actual {
-        return Err(invalid(
+        return Err(unfit_source(
             "candidate source roots do not exactly match the manifest",
         ));
     }
@@ -950,16 +1003,16 @@ fn open_source_roots(
                     let (parent, file) = path
                         .parent()
                         .zip(file)
-                        .ok_or_else(|| invalid("source root names no file"))?;
+                        .ok_or_else(|| unfit_source("source root names no file"))?;
                     (open(parent), Some(file.to_owned()))
                 }
                 opened => (opened, None),
             };
-            let directory = directory.map_err(|_| invalid("source root open failed"))?;
-            let stat =
-                rustix::fs::fstat(&directory).map_err(|_| invalid("source root stat failed"))?;
+            let directory = directory.map_err(|_| unfit_source("source root open failed"))?;
+            let stat = rustix::fs::fstat(&directory)
+                .map_err(|_| unfit_source("source root stat failed"))?;
             if mode_bits(&stat) & S_IFMT != S_IFDIR {
-                return Err(invalid("source root is not a directory"));
+                return Err(unfit_source("source root is not a directory"));
             }
             Ok((name.clone(), SourceRoot { directory, file }))
         })
@@ -970,16 +1023,18 @@ fn copy_node(
     source_root: &SourceRoot,
     files_root: &OwnedFd,
     node: &ClosureNode,
-) -> Result<(), HarnessClosureError> {
+) -> Result<OwnedFd, HarnessClosureError> {
     // The rules for a path of the manifest are not those for a name on the user's disk.
     let source = match &source_root.file {
         Some(name) => open_direct_file(&source_root.directory, name),
         None => open_relative_file(&source_root.directory, &node.source_path),
     }
-    .map_err(|_| invalid("source node is missing or insecure"))?;
-    let before = rustix::fs::fstat(&source).map_err(|_| invalid("source node stat failed"))?;
+    .map_err(|_| unfit_source("source node is missing or insecure"))?;
+    let before = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
     if mode_bits(&before) & S_IFMT != S_IFREG || before.st_size as u64 != node.size_bytes {
-        return Err(invalid("source node shape or size diverges from manifest"));
+        return Err(unfit_source(
+            "source node shape or size diverges from manifest",
+        ));
     }
 
     let (parent, basename) = create_parent_dirs(files_root, &node.path)?;
@@ -996,18 +1051,17 @@ fn copy_node(
     let (copied, sha256) =
         hash_copy(&source, Some(&destination), node.size_bytes).map_err(|error| {
             if error.kind() == std::io::ErrorKind::InvalidData {
-                invalid("source node grew during copy")
+                unfit_source("source node grew during copy")
             } else {
                 invalid("closure node copy failed")
             }
         })?;
-    fsync(&destination).map_err(|_| invalid("closure node fsync failed"))?;
-    let after = rustix::fs::fstat(&source).map_err(|_| invalid("source node stat failed"))?;
+    let after = rustix::fs::fstat(&source).map_err(|_| unfit_source("source node stat failed"))?;
     if !same_snapshot(&before, &after) || copied != node.size_bytes || sha256 != node.sha256 {
-        return Err(invalid("source node bytes diverge from manifest"));
+        return Err(unfit_source("source node bytes diverge from manifest"));
     }
     verify_secure_file(&destination, node.mode)?;
-    Ok(())
+    Ok(destination)
 }
 
 fn create_parent_dirs(
@@ -1471,4 +1525,64 @@ fn list_names(dir: &OwnedFd) -> Result<BTreeSet<String>, HarnessClosureError> {
 fn is_stale_temp(parent: &OwnedFd, name: &str) -> bool {
     rustix::fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
         .is_ok_and(|stat| is_stale_mtime(stat.st_mtime))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store_fs::SYNCS;
+
+    /// A store without sync makes the same copy as one that waits for the disk at each file and directory.
+    #[test]
+    fn a_store_without_sync_copies_and_checks_without_one() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let source = temp.path().join("source");
+        std::fs::create_dir_all(source.join("lib")).expect("source");
+        let bytes = b"a program";
+        std::fs::write(source.join("lib/program"), bytes).expect("program");
+        let candidate = ClosureCandidate {
+            manifest: ClosureManifest {
+                schema: CLOSURE_SCHEMA.to_owned(),
+                harness: "opencode".to_owned(),
+                package: "opencode-ai".to_owned(),
+                version: "1.0.0".to_owned(),
+                argument_variant: "run".to_owned(),
+                source_roots: vec!["install".to_owned()],
+                executable: Some("bin/program".to_owned()),
+                interpreter: None,
+                entrypoint: None,
+                extensions: Vec::new(),
+                nodes: vec![ClosureNode {
+                    path: "bin/program".to_owned(),
+                    source_root: "install".to_owned(),
+                    source_path: "lib/program".to_owned(),
+                    kind: NodeKind::Executable,
+                    mode: 0o700,
+                    size_bytes: bytes.len() as u64,
+                    sha256: hex(&Sha256::digest(bytes)),
+                    dependencies: Vec::new(),
+                }],
+            },
+            source_roots: BTreeMap::from([("install".to_owned(), source)]),
+        };
+        let copied = |name: &str, syncs: bool| {
+            let root = temp.path().join(name);
+            let mut store = HarnessClosureStore::open(&root).expect("store");
+            if !syncs {
+                store = store.without_sync();
+            }
+            let before = SYNCS.get();
+            let closure = store
+                .materialize(&candidate, &BTreeSet::new())
+                .expect("a copy");
+            store
+                .prune(&BTreeSet::from([closure.digest().to_owned()]))
+                .expect("prune");
+            store.validate(closure.digest()).expect("the copy checks");
+            SYNCS.get() - before
+        };
+        // The file, its directory, `files`, the manifest, the copy, and the store behind the rename and the prune.
+        assert_eq!(copied("synced", true), 7);
+        assert_eq!(copied("unsynced", false), 0);
+    }
 }

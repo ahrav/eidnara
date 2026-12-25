@@ -41,7 +41,7 @@ impl std::error::Error for ShutdownError {}
 pub trait CompositeComponent: Send + Sync + 'static {
     fn manifest(&self) -> ManifestSnapshot;
 
-    fn install_connection_key(&self, _key: [u8; 32]) {}
+    fn install_connection_key(&self, _key: [u8; 32], _daemon_id: [u8; 16]) {}
 
     /// `resources` declares immutable resources before initialization.
     /// The default returns no resource reservation.
@@ -226,10 +226,10 @@ fn shutdown_failure_note(
 impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHandler
     for StaticComposite<P, S, B>
 {
-    fn install_connection_key(&self, key: [u8; 32]) {
-        self.primary.install_connection_key(key);
-        self.secondary.install_connection_key(key);
-        self.tertiary.install_connection_key(key);
+    fn install_connection_key(&self, key: [u8; 32], daemon_id: [u8; 16]) {
+        self.primary.install_connection_key(key, daemon_id);
+        self.secondary.install_connection_key(key, daemon_id);
+        self.tertiary.install_connection_key(key, daemon_id);
     }
 
     fn manifests(&self) -> Vec<ManifestSnapshot> {

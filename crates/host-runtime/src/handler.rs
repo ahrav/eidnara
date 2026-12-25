@@ -781,7 +781,8 @@ pub trait HostHandler: Send + Sync + 'static {
 
     /// `install_connection_key` installs the incarnation bearer used for protocol-internal credential-row fingerprints.
     /// The host calls `install_connection_key` before component initialization or route binding.
-    fn install_connection_key(&self, _key: [u8; 32]) {}
+    /// `_daemon_id` is the id under which this incarnation is recorded and published.
+    fn install_connection_key(&self, _key: [u8; 32], _daemon_id: [u8; 16]) {}
 
     fn initialize(&self, init: HostInit) -> impl Future<Output = Result<(), InitError>> + Send;
 

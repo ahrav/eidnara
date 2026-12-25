@@ -377,7 +377,7 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 }
 
 /**
- * Only demands with the same envelope identity may share a result. On a running daemon, native `start` returns `harness_unavailable` when the envelope changes the direct API key set or replaces a harness digest. When the envelope adds a harness, `start` returns `already_running` and the daemon retains its running selection.
+ * Only demands with the same envelope identity may share a result. On a running daemon, native `start` returns `harness_unavailable` when the envelope changes the direct API key set. It adds a harness that the running selection lacks, and leaves aside another digest of a harness that the selection holds. In both of these cases it returns `already_running`.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {

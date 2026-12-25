@@ -748,3 +748,79 @@ async fn pi_pure_packing_yields_one_outcome_set_whatever_the_consumer_advertises
         ]
     );
 }
+
+/// A daemon that started without either harness and is given them later. Its adapters have the classes of the real ones
+/// at every moment, as an adapter that was refused at the start has.
+struct Late {
+    reads: std::sync::atomic::AtomicUsize,
+    taken_in: Mutex<Vec<Harness>>,
+}
+
+impl LlmExecutionBackend for Late {
+    fn execute(
+        &self,
+        _request: host_runtime::model_execution::backend::BackendRequest,
+        _events: host_runtime::model_execution::backend::EventSink,
+        _cancel: tokio_util::sync::CancellationToken,
+    ) -> host_runtime::model_execution::backend::BackendFuture {
+        Box::pin(async { unreachable!("the capability test never runs a model") })
+    }
+
+    fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match harness {
+            Harness::OpenCode => Some("closure_incomplete"),
+            Harness::Pi => Some("descriptor_absent"),
+        }
+    }
+
+    fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
+        match harness {
+            Harness::OpenCode => OPENCODE_CONTEXT_CAPABILITIES,
+            Harness::Pi => PI_CONTEXT_CAPABILITIES,
+        }
+    }
+
+    fn taken_in_capabilities(&self, harness: Harness) -> Option<ContextCapabilities> {
+        let taken_in = self.taken_in.lock().unwrap();
+        taken_in
+            .contains(&harness)
+            .then(|| self.context_capabilities(harness))
+    }
+}
+
+/// A harness that was unavailable at construction declares once the backend has taken it in, also with an empty table,
+/// which denies a class as unsupported. Until then it keeps its reason, also with a table that is not empty.
+#[test]
+fn a_harness_taken_in_after_construction_declares_at_the_next_bind() {
+    let backend = Arc::new(Late {
+        reads: std::sync::atomic::AtomicUsize::new(0),
+        taken_in: Mutex::new(Vec::new()),
+    });
+    let erased: Arc<dyn LlmExecutionBackend> = backend.clone();
+    let source = Arc::new(BackendDeclarations::new(&erased)) as Arc<dyn CapabilitySource>;
+    let after_construction = backend.reads.load(std::sync::atomic::Ordering::SeqCst);
+    let bind = |harness| LatchedCapabilities::read(Some(&source), harness);
+    let refused = LatchedCapabilities::Unreadable("closure_incomplete");
+    assert_eq!(bind("opencode"), refused);
+    assert_eq!(
+        bind("pi"),
+        LatchedCapabilities::Unreadable("descriptor_absent")
+    );
+    backend.taken_in.lock().unwrap().push(Harness::Pi);
+    assert_eq!(
+        bind("pi"),
+        LatchedCapabilities::Declared(PI_CONTEXT_CAPABILITIES)
+    );
+    assert_eq!(bind("opencode"), refused, "nobody has taken OpenCode in");
+    backend.taken_in.lock().unwrap().push(Harness::OpenCode);
+    assert_eq!(
+        bind("opencode"),
+        LatchedCapabilities::Declared(OPENCODE_CONTEXT_CAPABILITIES)
+    );
+    assert_eq!(
+        backend.reads.load(std::sync::atomic::Ordering::SeqCst),
+        after_construction,
+        "a bind asks for the classes and never revalidates a closure"
+    );
+}

@@ -733,8 +733,8 @@ pub async fn run_with_publish_hook<H: HostHandler>(
 
     let handler = Arc::new(handler);
     // The callback receives the bearer key; a panic inside it must not print its payload.
-    let key = *guard.key().bytes();
-    crate::panic_boundary::redact_sync(|| handler.install_connection_key(key));
+    let (key, daemon_id) = (*guard.key().bytes(), *guard.daemon_id());
+    crate::panic_boundary::redact_sync(|| handler.install_connection_key(key, daemon_id));
     let manifests = crate::panic_boundary::redact_sync(|| handler.manifests());
     let declarations = crate::panic_boundary::redact_sync(|| handler.resource_declarations());
     let (targets, reservations) = build_target_index(&manifests, &declarations)?;

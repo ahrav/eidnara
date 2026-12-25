@@ -312,6 +312,13 @@ pub trait LlmExecutionBackend: Send + Sync + 'static {
     fn context_capabilities(&self, _harness: Harness) -> ContextCapabilities {
         ContextCapabilities::NONE
     }
+
+    /// The edit classes of a harness that this backend took in while the host ran, `None` for any other: one that is still
+    /// missing, and one that the host had from its start, whatever its classes are. This is asked where a route binds, so
+    /// it reads no file.
+    fn taken_in_capabilities(&self, _harness: Harness) -> Option<ContextCapabilities> {
+        None
+    }
 }
 
 /// The gated edit classes. Append is not a class: every harness accepts an appended block, so it is never gated.
@@ -404,6 +411,13 @@ impl LlmExecutionBackend for HarnessDispatchBackend {
         match harness {
             Harness::OpenCode => self.opencode.context_capabilities(harness),
             Harness::Pi => self.pi.context_capabilities(harness),
+        }
+    }
+
+    fn taken_in_capabilities(&self, harness: Harness) -> Option<ContextCapabilities> {
+        match harness {
+            Harness::OpenCode => self.opencode.taken_in_capabilities(harness),
+            Harness::Pi => self.pi.taken_in_capabilities(harness),
         }
     }
 }

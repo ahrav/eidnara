@@ -290,12 +290,13 @@ harness that it has run model calls with, until a release of Eidnara pins others
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
-starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
-profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
-stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
-with `harness_unavailable` and runs with the product off until the daemon is stopped.
-Behind an upgrade of Pi the daemon goes on with the release that it started with, also through
+daemon started by hand, as `eidnara daemon start` starts one, holds no harness and makes no model calls. A later
+session of a harness the running daemon does not hold, with the same API keys and AWS profile, joins it and brings the
+harness: the start copies and verifies it, or takes a copy from before, and the daemon makes that harness's model calls
+from then on. A harness that cannot be copied is left out; the session runs with the product on and without those calls.
+A session with other API keys or another AWS profile is refused with `harness_unavailable` and runs with the product off
+until the daemon is stopped.
+Behind an upgrade of Pi the daemon goes on with the release that it holds, also through
 `eidnara daemon restart`, until it is stopped and a Pi session starts it.
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's

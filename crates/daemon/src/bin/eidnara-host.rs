@@ -203,7 +203,10 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
-        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED => Some("inspect_storage"),
+        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED | "harness_copy_unwritable" => {
+            Some("inspect_storage")
+        }
+        "harness_inputs_differ" => Some("run_daemon_restart"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
         "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
@@ -1028,6 +1031,25 @@ fn probe() -> Result<LifecycleProbe, InstanceError> {
     host_runtime::probe_lifecycle(None, &ProbeFreshness::default())
 }
 
+/// The id of the daemon whose record `observed` holds.
+fn recorded_daemon(observed: &LifecycleProbe) -> Option<u128> {
+    let record = observed.record.as_ref()?;
+    u128::from_str_radix(&record.daemon_id, 16).ok()
+}
+
+/// Whether `observed` is of a running daemon, and of the one with the id `daemon`.
+fn runs_as(observed: &LifecycleProbe, daemon: u128) -> bool {
+    observed.state == LifecycleState::Running && recorded_daemon(observed) == Some(daemon)
+}
+
+/// Removes the selection of a root whose daemon is stopped. A daemon that was run directly takes no lock of a `stop`, so
+/// it can have the root and have written its own selection by now; that one stays.
+fn clear_stopped_selection() {
+    if !probe().is_ok_and(|fresh| fresh.state != LifecycleState::Stopped) {
+        let _ = serve::clear_active_selection();
+    }
+}
+
 fn settle_probe(deadline: Instant) -> Result<LifecycleProbe, InstanceError> {
     loop {
         let observed = probe()?;
@@ -1122,18 +1144,26 @@ impl Runtime {
         }
     }
 
-    /// Authenticates against `publication` before `deadline`, with [`connect_by`]'s error and [`Unconnected::Failed`] for a spent budget.
-    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, Unconnected> {
+    /// Authenticates against `publication` before `deadline` and answers the daemon's version and id, with [`connect_by`]'s
+    /// error and [`Unconnected::Failed`] for a spent budget.
+    fn authenticate(
+        &self,
+        publication: &Path,
+        deadline: Instant,
+    ) -> Result<(String, u128), Unconnected> {
         if deadline <= Instant::now() {
             return Err(Unconnected::Failed);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
-            // `client.close()` uses `CLOSE_GRACE`, runs after `daemon_ver` is saved and cannot change the returned value.
+            // `client.close()` uses `CLOSE_GRACE`, runs after the answer is saved and cannot change it.
             let client = connect_by(&path, deadline).await?;
-            let daemon_ver = client.daemon_ver().to_owned();
+            let answered = (
+                client.daemon_ver().to_owned(),
+                u128::from_be_bytes(client.daemon_id()),
+            );
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-            Ok(daemon_ver)
+            Ok(answered)
         })
     }
 
@@ -1479,7 +1509,7 @@ fn start_phase(
             .exists()
             .then(|| runtime.authenticate(&publication, deadline));
         let proven = match answer {
-            Some(Ok(daemon_ver)) => Some(Some(daemon_ver)),
+            Some(Ok((daemon_ver, _))) => Some(Some(daemon_ver)),
             Some(Err(Unconnected::Full)) => Some(None),
             _ => None,
         };
@@ -1529,7 +1559,11 @@ fn start_phase(
                     generation_check: Some(("pass", "healthy")),
                 };
             }
-            if launcher_envelope.commit_selection(&publication).is_err() {
+            let started = recorded_daemon(&observed);
+            if launcher_envelope
+                .commit_selection(&publication, started)
+                .is_err()
+            {
                 // Publication may legitimately complete after `outer` once a stop is committed, so this teardown gets its own bounded window instead of an already-expired one.
                 let cleanup_outer = outer.max(Instant::now() + phase_cap(STOP_TEARDOWN));
                 let mut stopped = stop_phase(runtime, cleanup_outer).1;
@@ -1984,6 +2018,29 @@ fn running_generation_matches(
     generation_staged_from(&store, running, expected)
 }
 
+/// Whether the running daemon that `observed` names runs a generation of this launcher's production inputs lock.
+///
+/// That lock fixes the harness closures a build qualifies. A daemon of another one can refuse the digest of a harness
+/// that a join brings, and its own launcher then reads the whole selection as stale. An equal lock does not say that
+/// the daemon takes a harness in while it runs.
+fn running_generation_has_own_inputs(observed: &LifecycleProbe) -> bool {
+    let (Some(record), Ok(target), Ok(Some(store))) = (
+        observed.record.as_ref(),
+        supported_target(),
+        GenerationStore::open_probe(None),
+    ) else {
+        return false;
+    };
+    generation_has_own_inputs(&store, &record.payload_manifest_digest, target)
+}
+
+/// [`generation_identity_matches`] of the staged generation `digest`, read from its manifest alone.
+fn generation_has_own_inputs(store: &GenerationStore, digest: &str, target: &str) -> bool {
+    store
+        .manifest(digest)
+        .is_ok_and(|manifest| generation_identity_matches(&manifest, target).is_ok())
+}
+
 /// Checks that generation `digest` was staged from payload manifest digest `expected`.
 ///
 /// Within the generation directory the check reads only `manifest.json` and verifies that its bytes hash to
@@ -2316,8 +2373,13 @@ fn cmd_start(
                     return DaemonResult::new(command, false, "stopped", "harness_unavailable");
                 }
             };
+        let left_out = prepared.left_out;
         let outcome = start_phase(&runtime, generation, &anchor, outer, prepared, false);
-        start_outcome_result(command, outcome, None)
+        let mut result = start_outcome_result(command, outcome, None);
+        if result.ok {
+            warn_left_out(&mut result, left_out);
+        }
+        result
     };
     match observed.state {
         LifecycleState::Running => {
@@ -2326,8 +2388,8 @@ fn cmd_start(
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let daemon_ver = match runtime.authenticate(&publication, auth_deadline) {
-                Ok(daemon_ver) => daemon_ver,
+            let (daemon_ver, daemon_id) = match runtime.authenticate(&publication, auth_deadline) {
+                Ok(answered) => answered,
                 Err(why) => {
                     let fresh = probe().ok().map(|fresh| fresh.state);
                     return match (fresh, why) {
@@ -2361,17 +2423,30 @@ fn cmd_start(
                 });
                 return result;
             }
-            let credential_identity_key = match serve::credential_identity_key(&publication) {
-                Ok(key) => key,
-                Err(_) => {
-                    return DaemonResult::new(command, false, "running", "authentication_failed");
-                }
-            };
+            let (credential_identity_key, key_of) =
+                match serve::credential_identity_key(&publication) {
+                    Ok(read) => read,
+                    Err(_) => {
+                        return DaemonResult::new(
+                            command,
+                            false,
+                            "running",
+                            "authentication_failed",
+                        );
+                    }
+                };
+            // Three reads name the daemon: the probe ahead of the authentication, whose record holds the generation, the
+            // authentication, and the file that the key came from. A harness is brought where all three mean one daemon.
+            let takes_harnesses = key_of == daemon_id
+                && runs_as(&observed, daemon_id)
+                && running_generation_has_own_inputs(&observed);
             let prepared = match prepare_launcher_envelope(
                 launcher_envelope,
                 serve::SelectionMode::Running {
+                    daemon: daemon_id,
                     credential_identity_key: &credential_identity_key,
                     require_previous_credentials: false,
+                    takes_harnesses,
                 },
             ) {
                 Ok(prepared) => prepared,
@@ -2386,9 +2461,11 @@ fn cmd_start(
             if let Some((state, reason)) = unverified(&anchor) {
                 return DaemonResult::new(command, false, state, reason);
             }
+            let left_out = prepared.commit_joined_harness(daemon_id);
             let mut result = DaemonResult::new(command, true, "running", "already_running");
             result.versions.daemon = Some(daemon_ver);
             result.versions.proof = Some("current");
+            warn_left_out(&mut result, left_out);
             result
         }
         LifecycleState::Starting | LifecycleState::Stopping => DaemonResult::new(
@@ -2399,6 +2476,18 @@ fn cmd_start(
         ),
         LifecycleState::Wedged => DaemonResult::new(command, false, "wedged", "wedged"),
         LifecycleState::Stopped => start_from_stopped(launcher_envelope),
+    }
+}
+
+/// Says in the result of a start why the daemon has not got the harness that the session offered.
+fn warn_left_out(result: &mut DaemonResult, left_out: Option<&'static str>) {
+    if let Some(reason) = left_out {
+        result.checks.push(Check {
+            id: "artifact.harness_copy",
+            status: "warn",
+            reason,
+            remediation: remediation_for(reason),
+        });
     }
 }
 
@@ -2526,7 +2615,7 @@ fn cmd_stop() -> DaemonResult {
     match observed.state {
         // The transaction lock confines selector cleanup to stale-state removal.
         LifecycleState::Stopped => {
-            let _ = serve::clear_active_selection();
+            clear_stopped_selection();
             DaemonResult::new(command, true, "stopped", "already_stopped")
         }
         LifecycleState::Wedged => DaemonResult::new(command, false, "wedged", "wedged"),
@@ -2538,7 +2627,7 @@ fn cmd_stop() -> DaemonResult {
         ),
         LifecycleState::Running => match stop_phase(&runtime, outer) {
             (_, Ok(())) => {
-                let _ = serve::clear_active_selection();
+                clear_stopped_selection();
                 DaemonResult::new(command, true, "stopped", "stopped")
             }
             (committed, Err((state, reason))) => {
@@ -2642,7 +2731,7 @@ fn cmd_restart(
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
         match runtime.authenticate(&publication, auth_deadline) {
             Ok(_) => match serve::credential_identity_key(&publication) {
-                Ok(key) => Some(key),
+                Ok(read) => Some(read),
                 Err(_) => {
                     return DaemonResult::new(command, false, "running", "authentication_failed")
                         .with_effects(effects(false, false));
@@ -2676,9 +2765,11 @@ fn cmd_restart(
     let prepared = match prepare_launcher_envelope(
         launcher_envelope,
         match credential_identity_key.as_ref() {
-            Some(key) => serve::SelectionMode::Running {
+            Some((key, daemon)) => serve::SelectionMode::Running {
+                daemon: *daemon,
                 credential_identity_key: key,
                 require_previous_credentials: true,
+                takes_harnesses: false,
             },
             None => serve::SelectionMode::Fresh,
         },
@@ -2979,6 +3070,86 @@ mod tests {
                 refused
             }
         );
+    }
+
+    /// A start that joins brings a harness only where the running generation records this launcher's own inputs lock. The
+    /// answer is read from the manifest alone, and a generation that the store does not hold is none of this launcher's.
+    #[test]
+    fn a_join_brings_a_harness_to_a_generation_of_its_own_inputs_lock_alone() {
+        let root = tempfile::tempdir().expect("store root");
+        let root_path = root.path().canonicalize().expect("canonical store root");
+        let sources = tempfile::tempdir().expect("sources");
+        let tool = sources.path().join("tool");
+        std::fs::write(&tool, b"tool").expect("tool");
+        let store = GenerationStore::open(Some(&root_path)).expect("store");
+        let mut staged = BTreeSet::new();
+        let mut stage = |inputs_lock: &str| {
+            let digest = store
+                .stage_and_promote(
+                    &[SourceSpec {
+                        rel_path: "payload/bin/tool".to_owned(),
+                        source: tool.clone(),
+                        executable: true,
+                        expected_size: None,
+                        expected_sha256: None,
+                    }],
+                    &StageMeta {
+                        target: "linux-x64-gnu".to_owned(),
+                        release_contract_sha256: release_contract::release_contract_sha256()
+                            .to_owned(),
+                        inputs_lock_sha256: inputs_lock.to_owned(),
+                        source_payload_manifest_sha256: "c".repeat(64),
+                    },
+                    &staged,
+                )
+                .expect("stage");
+            staged.insert(digest.clone());
+            digest
+        };
+        let own = stage(daemon::production_inputs::production_inputs_lock_sha256());
+        let other = stage(&"b".repeat(64));
+        let brings = |digest: &str| generation_has_own_inputs(&store, digest, "linux-x64-gnu");
+        assert!(brings(&own));
+        assert!(!brings(&other), "a generation of another build");
+        assert!(!brings(&"e".repeat(64)), "no such generation");
+        assert!(!brings(""), "a record without a generation");
+    }
+
+    /// The daemon that a start authenticated is told from one that came in its place, and from one that starts or ends.
+    #[test]
+    fn a_probe_names_the_authenticated_daemon_only_while_it_runs() {
+        use host_runtime::{LifecyclePhase, LifecycleRecord};
+        let probe = |state, daemon_id: Option<&str>| LifecycleProbe {
+            state,
+            reason: "test",
+            record: daemon_id.map(|daemon_id| LifecycleRecord {
+                phase: LifecyclePhase::Running,
+                launch_id: "00".repeat(16),
+                daemon_id: daemon_id.to_owned(),
+                payload_manifest_digest: "a".repeat(64),
+                pid: 1,
+                written_at_ms: 0,
+            }),
+            publication: None,
+            instance_lock_free: false,
+            lifetime_lock_free: false,
+        };
+        // Sixteen different bytes, so that no other order of them names the same daemon.
+        let id = "0102030405060708090a0b0c0d0e0f10";
+        let daemon = u128::from_be_bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+        assert!(runs_as(&probe(LifecycleState::Running, Some(id)), daemon));
+        for (what, other) in [
+            (
+                "a successor",
+                probe(LifecycleState::Running, Some(&"0b".repeat(16))),
+            ),
+            ("no record", probe(LifecycleState::Running, None)),
+            ("one that starts", probe(LifecycleState::Starting, Some(id))),
+            ("one that ends", probe(LifecycleState::Stopping, Some(id))),
+            ("one that is gone", probe(LifecycleState::Stopped, Some(id))),
+        ] {
+            assert!(!runs_as(&other, daemon), "{what}");
+        }
     }
 
     /// A demand against a running generation reads only the generation's `manifest.json`. It refuses a manifest
@@ -3436,6 +3607,8 @@ mod tests {
             "not_running",
             "kernel_capacity_warn",
             KERNEL_COMMIT_REFUSED,
+            "harness_copy_unwritable",
+            "harness_inputs_differ",
             "kernel_lagging",
             "host_status_unobserved",
         ];

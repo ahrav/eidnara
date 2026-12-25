@@ -20,6 +20,7 @@
     "check_ids": [
       "artifact.bootstrap",
       "artifact.current_generation",
+      "artifact.harness_copy",
       "artifact.input_qualification",
       "artifact.native_payload",
       "compatibility.control",
@@ -246,6 +247,9 @@
       "non_failing": [
         "already_running",
         "already_stopped",
+        "harness_copy_unwritable",
+        "harness_credentials_differ",
+        "harness_inputs_differ",
         "healthy",
         "host_status_unobserved",
         "kernel_capacity_warn",
@@ -257,6 +261,8 @@
         "local_embeddings_unsupported"
       ],
       "warn_remediations": {
+        "harness_copy_unwritable": "inspect_storage",
+        "harness_inputs_differ": "run_daemon_restart",
         "host_status_unobserved": "inspect_daemon_process",
         "kernel_capacity_warn": "inspect_storage",
         "kernel_commit_refused_for_storage": "inspect_storage",

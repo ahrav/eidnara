@@ -49,6 +49,8 @@ pub struct ModelExecutionComponent {
     source_health: SourceHealthCell,
     /// The selected profile source's owner, closed and joined with the runs at shutdown.
     aws_owner: Option<SourceOwner>,
+    /// Whether the host was started without a credential for a model.
+    is_keyless: bool,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
 }
@@ -164,8 +166,17 @@ impl ModelExecutionComponent {
             credential_verifier: None,
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
+            is_keyless: false,
             state_root,
         }
+    }
+
+    /// Says that the host was started without a credential, so each model call ends as `credential_missing` and the
+    /// health reports no harness as ready.
+    #[must_use]
+    pub fn without_credentials(mut self) -> Self {
+        self.is_keyless = true;
+        self
     }
 
     /// A profile source installs the verifier when `env` is empty.
@@ -187,6 +198,7 @@ impl ModelExecutionComponent {
                 claims: OnceLock::new(),
             })),
             aws_owner: None,
+            is_keyless: false,
             state_root,
         }
     }
@@ -260,7 +272,7 @@ async fn respond(ctx: &RequestCtx, body: Vec<u8>) -> RequestOutcome {
 }
 
 impl CompositeComponent for ModelExecutionComponent {
-    fn install_connection_key(&self, key: [u8; 32]) {
+    fn install_connection_key(&self, key: [u8; 32], _daemon_id: [u8; 16]) {
         if let Some(verifier) = &self.credential_verifier {
             verifier.install(&key);
         }
@@ -484,18 +496,20 @@ impl CompositeComponent for ModelExecutionComponent {
         // A harness whose descriptor resolves but whose snapshot holds no usable credential rejects every send at `CredentialVerifier::verify`, so it cannot run either.
         // The descriptor probes open, hash, and stat closure nodes, so they run on the blocking pool; a probe that cannot complete reads as unavailable.
         // The probe is bounded well under the host's lifecycle callback deadline so a stalled closure store degrades ModelExecution instead of making the health callback host-fatal.
-        let supervisor = Arc::clone(&self.supervisor);
-        let descriptor_unavailable = tokio::time::timeout(
-            config::AVAILABILITY_PROBE_BUDGET,
-            subprocess::off_runtime(move || {
-                [Harness::OpenCode, Harness::Pi]
-                    .map(|harness| supervisor.harness_unavailable_reason(harness).is_some())
-            }),
-        )
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or([true, true]);
+        // Each harness has a job and a budget of its own: while the pool has a slot, one whose closure is still opening does
+        // not hide one that runs.
+        let probe = |harness| {
+            let supervisor = Arc::clone(&self.supervisor);
+            tokio::time::timeout(
+                config::AVAILABILITY_PROBE_BUDGET,
+                subprocess::off_runtime(move || {
+                    supervisor.harness_unavailable_reason(harness).is_some()
+                }),
+            )
+        };
+        let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));
+        let descriptor_unavailable =
+            [opencode, pi].map(|answer| answer.ok().and_then(Result::ok).unwrap_or(true));
         let source = self.source_health.get();
         let owner_runnable = self.aws_owner.is_some() && source.state != SourceState::Invalid;
         let unavailable = [Harness::OpenCode, Harness::Pi]
@@ -504,9 +518,10 @@ impl CompositeComponent for ModelExecutionComponent {
             .all(|(harness, descriptor_unavailable)| {
                 descriptor_unavailable
                     || (!owner_runnable
-                        && self.credential_verifier.as_ref().is_some_and(|verifier| {
-                            !verifier.env.any_credential_available(harness.as_str())
-                        }))
+                        && (self.is_keyless
+                            || self.credential_verifier.as_ref().is_some_and(|verifier| {
+                                !verifier.env.any_credential_available(harness.as_str())
+                            })))
             });
         let aws_credentials = source.to_json();
         if unavailable {

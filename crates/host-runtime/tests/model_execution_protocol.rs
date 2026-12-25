@@ -544,6 +544,46 @@ async fn health_reports_unavailable_when_no_harness_can_run() {
     );
 }
 
+/// A probe that outlasts the budget reads as unavailable for its own harness and leaves the other's answer standing.
+/// The clock is real, so the case takes the budget's five seconds.
+#[tokio::test]
+async fn health_stays_ready_while_the_closure_of_one_harness_still_opens() {
+    struct Opening {
+        held: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+    impl LlmExecutionBackend for Opening {
+        fn execute(
+            &self,
+            _request: BackendRequest,
+            _events: EventSink,
+            _cancel: CancellationToken,
+        ) -> BackendFuture {
+            unreachable!("health never executes a run")
+        }
+        fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
+            if harness == Harness::Pi {
+                // Ends when the test drops the sender.
+                let _ = self.held.lock().expect("held").recv();
+            }
+            None
+        }
+    }
+    let (release, held) = std::sync::mpsc::channel();
+    let component = ModelExecutionComponent::new(
+        Arc::new(Opening {
+            held: std::sync::Mutex::new(held),
+        }),
+        support::model_execution::state_root(),
+    );
+    let report = component.health().await;
+    drop(release);
+    assert_eq!(report.status, host_runtime::HealthStatus::Ok);
+    assert_eq!(
+        report.metrics.expect("model_execution reports metrics")["model_execution_state"],
+        "ready"
+    );
+}
+
 #[tokio::test]
 async fn health_counts_an_attached_profile_owner_as_a_runnable_credential() {
     use host_runtime::model_execution::aws_profile::{GraphIdentity, RootIdentity};

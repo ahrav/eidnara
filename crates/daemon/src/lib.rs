@@ -2864,10 +2864,11 @@ struct LoadAnswer {
 
 /// `Handler` is the Eidnara host primary. It owns one store lease and full-handle route state.
 /// Handler owns every module task admitted during its incarnation.
-/// Callback the host runs once with the incarnation bearer key; see [`Handler::with_connection_key_hook`].
+/// Callback the host runs once with the bearer key and the id of its incarnation; see [`Handler::with_connection_key_hook`].
 ///
 /// An `Err` fails `initialize`, which the host treats as fatal before publication.
-pub type ConnectionKeyHook = Box<dyn FnOnce([u8; 32]) -> Result<(), &'static str> + Send + 'static>;
+pub type ConnectionKeyHook =
+    Box<dyn FnOnce([u8; 32], u128) -> Result<(), &'static str> + Send + 'static>;
 
 /// The daemon's state and behavior. [`Handler`] owns one behind an `Arc` and derefs to it.
 /// Every field is behind a `Mutex`, an `Arc`, or an atomic and no method takes `&mut self`, so
@@ -14226,14 +14227,14 @@ impl CompositeComponent for Handler {
         manifest(DEFAULT_MODULE_ID)
     }
 
-    fn install_connection_key(&self, key: [u8; 32]) {
+    fn install_connection_key(&self, key: [u8; 32], daemon_id: [u8; 16]) {
         let hook = self
             .connection_key_hook
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         if let Some(hook) = hook
-            && let Err(message) = hook(key)
+            && let Err(message) = hook(key, u128::from_be_bytes(daemon_id))
         {
             *self
                 .connection_key_hook_failure
@@ -51490,11 +51491,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "4ec79ec19f666168f6e1ed1729c7b061f54729615c30eb0a0396dd9b7e43bb15"
+            "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "7ec43084a2b4dae54e5ee3fe2ce7af27003739d5776cd09d4bb89ff9a3e3d2b6"
+            "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
