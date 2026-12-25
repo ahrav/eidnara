@@ -707,7 +707,11 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references; a reservation it could not release is removed ahead of the store's next artifact write, and bytes left behind wait for the collector. The error does not name the refused request; ingesting each request alone reports it.
+    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references; a reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
+    ///
+    /// # Panics
+    ///
+    /// Where `operation` panics. Nothing is committed, the batch's reservations stay owed, and its bytes wait for the collector.
     pub fn ingest_exact_artifacts_with(
         &self,
         intent: crate::CommitIntent,
@@ -1034,6 +1038,8 @@ impl KernelStore {
         writer: &mut Connection,
         prepared: &PreparedArtifact,
     ) -> Result<(), ArtifactError> {
+        // Kept for a refused classification commit whatever the engine said: exhausted storage is told of the
+        // reservation and the reference alone.
         let commit_error = || ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
         let merged = {
             let tx = writer
@@ -1085,9 +1091,10 @@ impl KernelStore {
         Ok(())
     }
 
-    /// The kind of an ingest whose reservation or reference the engine refused as `refused` says: exhausted storage, which
-    /// a caller sends again, or a failed commit. The log is the entry below the held root, whatever stands at the path
-    /// the store was opened by.
+    /// The kind of an ingest whose reservation or reference, or the removal owed ahead of them, the engine refused as
+    /// `refused` says: exhausted storage, which a caller sends again, or a failed commit. The log is the entry below the
+    /// held root, whatever stands at the path the store was opened by. Its length is read here, behind a refused
+    /// reference's settling write, so a write that failed for another cause within a frame of the limit can count too.
     fn refused_commit_kind(&self, refused: Option<Noted>) -> ArtifactErrorKind {
         let log = rfs::statat(
             &self.root_directory,

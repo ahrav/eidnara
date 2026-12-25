@@ -235,7 +235,8 @@ impl KernelStore {
     /// after the commit and fence check. A post-commit unlink failure returns
     /// `PurgeUnlinkPending`; retrying the purge completes pending cleanup.
     /// Reusing an operation key with a different digest or deletion payload
-    /// returns `ReferenceCommit`.
+    /// returns `ReferenceCommit`, and so does a new deletion ahead of which a
+    /// reservation that an earlier ingest left could not be removed.
     pub fn delete_artifact(
         &self,
         request: ArtifactDeletionRequest,

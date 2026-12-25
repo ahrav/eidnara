@@ -207,7 +207,8 @@ impl KernelStore {
     ///
     /// `now` is Unix epoch milliseconds. Fence loss and injected faults stop the
     /// pass. Other candidate failures increment `failed_candidates` and collection
-    /// continues. `reclaimed_bytes` saturates at [`u64::MAX`].
+    /// continues; the refused removal of a reservation that an earlier ingest left is one.
+    /// `reclaimed_bytes` saturates at [`u64::MAX`].
     pub(crate) fn run_artifact_gc(
         &self,
         now: i64,

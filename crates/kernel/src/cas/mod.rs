@@ -237,16 +237,18 @@ pub struct ArtifactEgressFacts {
 pub enum ArtifactErrorKind {
     PayloadTooLarge,
     Capacity,
-    /// The store has no room for a write: of its files, or of a single ingest's reservation or reference, which the
-    /// engine refused for a full device, or beside a log at or past the process's soft file-size limit.
+    /// A write was counted as refused for lack of room: of the store's files, or of a single ingest's reservation, its
+    /// reference or the removal it owes ahead of them, where the engine names a full device, or where a write failed
+    /// beside a log at or past the process's soft file-size limit. The last is a rule for the retry and proves no cause.
     StorageExhausted,
     IngestionFailClosed,
     ReAdmissionBlocked,
     MissingObject,
     CorruptObject,
     ReferenceUnavailable,
-    /// A database step of an ingest or a deletion failed and was not classified as exhausted storage, which it can
-    /// still have been, as at an exhausted quota.
+    /// An ingest or a deletion was refused at the database and no other kind says why: a step failed and was not counted
+    /// as exhausted storage, which it can still have been, as at an exhausted quota; the writer's fence was lost; or
+    /// the operation key of a deletion holds another request's receipt.
     ReferenceCommit,
     AlignmentRebuild,
     ReclaimInProgress,

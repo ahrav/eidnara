@@ -151,14 +151,14 @@ impl KernelStore {
     ) -> Result<CommitReceipt, KernelError> {
         NOTED.set(None);
         let ended = commit();
-        let noted = noted().and_then(|noted| StorageRefusal::of(noted.error));
+        let cause = noted().and_then(|met| StorageRefusal::of(met.error));
         let transition = {
             let mut standing = self
                 .commit_refusals
                 .standing
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            match (&ended, noted) {
+            match (&ended, cause) {
                 (Ok(receipt), _) if !receipt.replayed => {
                     standing.take().map(CommitTransition::Landed)
                 }
@@ -286,7 +286,7 @@ mod tests {
         });
         let refused = store.watch_commit(|| Err(map_sqlite(engine_error(ffi::SQLITE_FULL))));
         assert!(refused.is_err() && *landed.lock().unwrap());
-        let noted = noted().map(|noted| noted.error.extended_code);
-        assert_eq!(noted, Some(ffi::SQLITE_FULL));
+        let met = noted().map(|met| met.error.extended_code);
+        assert_eq!(met, Some(ffi::SQLITE_FULL));
     }
 }
