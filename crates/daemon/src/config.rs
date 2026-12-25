@@ -6187,6 +6187,60 @@ mod memory_switch {
         }
     }
 
+    /// A load begins while the document stands in for its missing file. Ahead of its read another load takes the file for removed, and then the file is back under its old stamp. The load has read it anew, so the document is admitted again, and the next save's gap meets a held opt-out. A stand-in that passes for the settled file is answered from the cache and never admitted, and that gap turns memory on. The test ages the miss by hand in place of waiting.
+    #[test]
+    fn a_file_that_is_back_behind_its_removal_is_read_anew() {
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            let aside = dir.with_file_name("aside");
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Arc::new(Mutex::new(ConfigCache::default()));
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let settling = Arc::new(move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                let (identity, mut tier) = read(root, held)?;
+                if !tier.settled {
+                    Arc::make_mut(&mut tier).settled = true;
+                }
+                Some((identity, tier))
+            });
+            let load = {
+                let (cache, settling) = (Arc::clone(&cache), Arc::clone(&settling));
+                let project = project.path().to_path_buf();
+                move || ConfigCache::effective_for_project(&cache, &*settling, &project)
+            };
+            assert!(!load().memory_enabled, "user tier: {user_tier}");
+            std::fs::rename(&dir, &aside).unwrap();
+            assert!(
+                !load().memory_enabled,
+                "user tier: {user_tier}: it stands in"
+            );
+            let late = {
+                let (cache, load) = (Arc::clone(&cache), load.clone());
+                let (dir, aside) = (dir.clone(), aside.clone());
+                move |root: Option<&Path>, tier: &Arc<TierConfig>| {
+                    if root.is_none() == user_tier {
+                        let mut locked = cache.lock().unwrap();
+                        let missed = &mut held(&mut locked, user_tier).tier;
+                        Arc::make_mut(missed).missed = missed_ago(REMOVAL_WAIT);
+                        drop(locked);
+                        assert!(load().memory_enabled, "user tier: {user_tier}: removed");
+                        std::fs::rename(&aside, &dir).unwrap();
+                    }
+                    settling(root, tier)
+                }
+            };
+            let config = ConfigCache::effective_for_project(&cache, &late, project.path());
+            assert!(!config.memory_enabled, "user tier: {user_tier}: it is back");
+            std::fs::rename(&dir, &aside).unwrap();
+            assert!(
+                !load().memory_enabled,
+                "user tier: {user_tier}: the next gap"
+            );
+        }
+    }
+
     /// The document that stands in for an unread file is its own last version alone. An `eidnara.json` that leaves memory on is held when an `eidnara.jsonc` that cannot be read comes to stand beside it: the settings stay the held document's, and memory is off. The same holds where the `eidnara.jsonc` was held as an opt-out, an old miss let a load admit the `eidnara.json` in its place, and the next lookup finds the `eidnara.jsonc` back and broken.
     #[test]
     fn a_document_of_the_other_filename_does_not_stand_in_for_an_unread_file() {
