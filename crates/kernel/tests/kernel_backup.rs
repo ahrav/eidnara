@@ -3012,11 +3012,11 @@ mod in_a_process_that_ends {
     }
 
     /// RM3 of ticket #1722. The lines are the recovery directory made, the marker published, the family displaced,
-    /// the backup installed and opened, the marker removed and the recovery directory removed. The restore makes 21
-    /// of these calls, 8 of them syncs of a directory, as it made them at `3ce3a2238`, ahead of that ticket's
-    /// change; the two by another descriptor are SQLite's, which syncs the root where it makes a journal and a
-    /// write-ahead log for the installed file. Rejects a restore that syncs a directory once more or once less,
-    /// or removes its marker at another place among these calls.
+    /// the backup installed and opened, its commit record published, the marker removed and the recovery directory
+    /// removed. The restore makes 27 of these calls, 9 of them syncs of a directory, as it made them at `cef176b56`,
+    /// ahead of that ticket's change; the two by another descriptor are SQLite's, which syncs the root where it
+    /// makes a journal and a write-ahead log for the installed file. Rejects a restore that syncs a directory once
+    /// more or once less, or removes its marker at another place among these calls.
     #[test]
     fn a_restore_with_no_fault_makes_the_calls_through_its_directories_that_it_made() {
         let store = Closed::new();
@@ -3026,10 +3026,11 @@ mod in_a_process_that_ends {
             restored.calls_through_the_restores_entries().join(", "),
             "mkdirat root, fsync recovery, renameat root, fsync root, \
              fsync marker, renameat root, fsync root, \
-             renameat root, renameat root, renameat root, fsync recovery, fsync root, \
+             renameat root, renameat root, renameat root, renameat root, fsync recovery, fsync root, \
              renameat root, fsync root, fsync root (another descriptor), fsync root (another descriptor), \
+             unlinkat root, renameat root, unlinkat root, fsync root, \
              unlinkat root, fsync root, \
-             unlinkat recovery, unlinkat recovery, unlinkat recovery, unlinkat root, fsync root",
+             unlinkat recovery, unlinkat recovery, unlinkat recovery, unlinkat recovery, unlinkat root, fsync root",
             "{}",
             restored.calls.join("\n")
         );
