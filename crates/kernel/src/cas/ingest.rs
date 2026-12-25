@@ -473,7 +473,10 @@ impl KernelStore {
                 &prepared.digest,
             ));
         }
-        let refused = |error| ArtifactError::new(self.refused_commit_kind(Noted::of(&error)));
+        let refused = |error| {
+            crate::note_corrupt(&error);
+            ArtifactError::new(self.refused_commit_kind(Noted::of(&error)))
+        };
         reservation
             .execute_cached(
                 "INSERT INTO artifact_ingestion_reservations(
@@ -1139,7 +1142,10 @@ impl KernelStore {
         writer: &mut Connection,
         reservation_ids: &[String],
     ) -> Result<(), (KernelError, Option<Noted>)> {
-        let engine = |error| (KernelError::Io, Noted::of(&error));
+        let engine = |error| {
+            crate::note_corrupt(&error);
+            (KernelError::Io, Noted::of(&error))
+        };
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(engine)?;
@@ -1939,88 +1945,141 @@ mod tests {
         }
     }
 
-    /// A full device met by a statement ahead of the commit is exhausted storage too, at each write of the reservation
-    /// and of the reference that has no other test; a trigger on the store's own writer stands for the device. The
-    /// reference's two set the health member, and the reservation's, which is no intent commit, does not. A statement
-    /// that drops its error answers `ReferenceCommit` here.
-    #[test]
-    fn a_full_device_at_a_statement_of_the_ingest_is_exhausted_storage() {
-        use crate::commit_refusal::StorageRefusal::NoSpace;
-        use crate::{CommitIntent, DomainSpec};
-        use rusqlite::functions::FunctionFlags;
-        let intent = |key: &str| CommitIntent {
+    fn request(key: &str) -> ArtifactIngestRequest {
+        ArtifactIngestRequest {
+            intent: intent(key),
+            payload: b"stored twice".to_vec(),
+            evidence_id: format!("evidence-{key}"),
+            object_id: format!("object-{key}"),
+            object_kind: "evidence".to_string(),
+            domain_id: "domain".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: key.to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: "canonical".to_string(),
+            retain_until: None,
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        }
+    }
+
+    fn intent(key: &str) -> crate::CommitIntent {
+        crate::CommitIntent {
             producer: "test".to_string(),
             operation_key: key.to_string(),
             request_digest: format!("{:x}", Sha256::digest(key)),
             actor: "test".to_string(),
             cause: "proof".to_string(),
-        };
-        for (statement, cause) in [
-            ("INSERT ON main.artifact_ingestion_reservations", None),
-            ("UPDATE ON main.evidence_meta", Some(NoSpace)),
-            (
-                "DELETE ON main.artifact_ingestion_reservations",
-                Some(NoSpace),
-            ),
-        ] {
-            let directory = tempfile::tempdir().unwrap();
-            let store = KernelStore::open(directory.path()).unwrap();
-            store
-                .commit(intent("domain"), |envelope| {
-                    envelope.insert_domain(DomainSpec {
-                        domain_id: "domain".to_string(),
-                        object_id: "domain-object".to_string(),
-                        name: "domain".to_string(),
-                        source_kind: "fixture".to_string(),
-                        source_id: "domain".to_string(),
-                        source_revision: 1,
-                        sensitivity: Sensitivity::Normal,
-                    })?;
-                    Ok(String::new())
-                })
-                .unwrap();
-            let ingest = |key: &str| {
-                store.ingest_artifact(ArtifactIngestRequest {
-                    intent: intent(key),
-                    payload: b"stored twice".to_vec(),
-                    evidence_id: format!("evidence-{key}"),
-                    object_id: format!("object-{key}"),
-                    object_kind: "evidence".to_string(),
+        }
+    }
+
+    /// A store that holds one reference, to the bytes of every [`request`].
+    fn store_of_one_reference() -> (tempfile::TempDir, KernelStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(intent("domain"), |envelope| {
+                envelope.insert_domain(crate::DomainSpec {
                     domain_id: "domain".to_string(),
+                    object_id: "domain-object".to_string(),
+                    name: "domain".to_string(),
                     source_kind: "fixture".to_string(),
-                    source_id: key.to_string(),
+                    source_id: "domain".to_string(),
                     source_revision: 1,
-                    media_type: "text/plain".to_string(),
-                    retention_class: "canonical".to_string(),
-                    retain_until: None,
-                    asserted_sensitivity: Sensitivity::Normal,
-                    provider_egress: ProviderEgress::RemoteAllowed,
-                    provenance: None,
-                })
-            };
-            // The update changes the rows of an earlier reference to the same bytes.
-            ingest("first").unwrap();
-            {
-                let writer = store.lock_writer().unwrap();
-                writer
-                    .create_scalar_function("full_device", 0, FunctionFlags::SQLITE_UTF8, |_| {
-                        let full = ffi::Error::new(ffi::SQLITE_FULL);
-                        Err::<i64, _>(rusqlite::Error::SqliteFailure(full, None))
-                    })
-                    .unwrap();
-                let trigger = format!(
-                    "CREATE TEMP TRIGGER full BEFORE {statement} BEGIN SELECT full_device(); END"
-                );
-                writer.execute_batch(&trigger).unwrap();
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+        store.ingest_artifact(request("first")).unwrap();
+        (directory, store)
+    }
+
+    const RESERVE: &str = "INSERT ON main.artifact_ingestion_reservations";
+    const CLASSIFY: &str = "UPDATE ON main.evidence_meta";
+    const REMOVE: &str = "DELETE ON main.artifact_ingestion_reservations";
+
+    /// Has every later `statement` of the store's present writer answer the engine's `code`, in place of an earlier
+    /// statement's.
+    fn refuse_statement(store: &KernelStore, statement: &str, code: std::ffi::c_int) {
+        let writer = store.lock_writer().unwrap();
+        let flags = rusqlite::functions::FunctionFlags::SQLITE_UTF8;
+        writer
+            .create_scalar_function("refused", 0, flags, move |_| {
+                let error = ffi::Error::new(code);
+                Err::<i64, _>(rusqlite::Error::SqliteFailure(error, None))
+            })
+            .unwrap();
+        let trigger = format!(
+            "DROP TRIGGER IF EXISTS temp.refused;
+             CREATE TEMP TRIGGER refused BEFORE {statement} BEGIN SELECT refused(); END"
+        );
+        writer.execute_batch(&trigger).unwrap();
+    }
+
+    /// An engine error met by a statement ahead of the commit has the class it has at the commit, at each write of the
+    /// reservation and of the reference that has no other test, and at the removal that the refused removal owes the
+    /// next ingest: a full device is exhausted storage, and a failed write under no file-size limit is not. A trigger
+    /// on the store's own writer stands for the device. The reference's two set the health member, and the
+    /// reservation's, which is no intent commit, does not. A statement that drops its error answers `ReferenceCommit`
+    /// for the full device, and a rule that counts every storage error `StorageExhausted` for the failed write. The
+    /// count of refused intent commits shows that the second ingest behind a refused removal ends at that removal.
+    #[test]
+    fn a_statement_of_the_ingest_keeps_the_class_of_the_engines_error() {
+        use crate::commit_refusal::StorageRefusal::{IoError, NoSpace};
+        let full = (
+            ffi::SQLITE_FULL,
+            ArtifactErrorKind::StorageExhausted,
+            NoSpace,
+        );
+        let failed = (
+            ffi::SQLITE_IOERR_WRITE,
+            ArtifactErrorKind::ReferenceCommit,
+            IoError,
+        );
+        for (code, kind, cause) in [full, failed] {
+            for (statement, met) in [
+                (RESERVE, [None, None]),
+                (CLASSIFY, [Some((cause, 1)), Some((cause, 2))]),
+                (REMOVE, [Some((cause, 1)), Some((cause, 1))]),
+            ] {
+                let (_root, store) = store_of_one_reference();
+                refuse_statement(&store, statement, code);
+                for (key, met) in ["second", "third"].into_iter().zip(met) {
+                    let refused = store.ingest_artifact(request(key)).unwrap_err();
+                    assert_eq!(refused.kind(), kind, "{statement}, {code}, {key}");
+                    let run = store.refused_commits().map(|run| (run.cause, run.count));
+                    assert_eq!(run, met, "{statement}, {code}, {key}");
+                }
             }
-            let refused = ingest("second").unwrap_err();
-            assert_eq!(
-                refused.kind(),
-                ArtifactErrorKind::StorageExhausted,
-                "{statement}"
-            );
-            let met = store.refused_commits().map(|run| run.cause);
-            assert_eq!(met, cause, "{statement}");
+        }
+    }
+
+    /// A corrupt page met at an ingest's reservation, or at the removal that an earlier ingest left owed, marks the
+    /// store's writer: a writer not replaced before is replaced at the next hand-out, and the same ingest is stored on
+    /// the new one with no reservation left. A mapping that drops the mark keeps the connection that holds the page in
+    /// service.
+    #[test]
+    fn a_corrupt_page_at_a_reservation_or_its_removal_replaces_the_writer() {
+        for statement in [RESERVE, REMOVE] {
+            let (_root, store) = store_of_one_reference();
+            if statement == REMOVE {
+                refuse_statement(&store, REMOVE, ffi::SQLITE_FULL);
+                store.ingest_artifact(request("owed")).unwrap_err();
+                assert_eq!(store.owed_reservations().len(), 1);
+            }
+            refuse_statement(&store, statement, ffi::SQLITE_CORRUPT);
+            assert_eq!(store.writer_replacements_for_test(), (0, 0));
+            let refused = store.ingest_artifact(request("second")).unwrap_err();
+            assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+            store.ingest_artifact(request("second")).unwrap();
+            assert_eq!(store.writer_replacements_for_test(), (1, 1), "{statement}");
+            let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";
+            let writer = store.lock_writer().unwrap();
+            let left = writer.query_row(left, [], |row| row.get(0));
+            assert_eq!(left, Ok(0), "{statement}");
         }
     }
 
