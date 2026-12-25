@@ -1096,7 +1096,7 @@ static DEFERRED_REMOVALS: std::sync::atomic::AtomicUsize = std::sync::atomic::At
 
 /// The removals of private directories that returned an error or were never attempted, counted under the directory that held each one, for the life of the process.
 ///
-/// A removal that returns an error leaves the directory's files wherever they are, and no later job removes them. A directory that left its path before the removal ran is no longer under its own name, so the registry cannot answer for it. The removal's own result is the evidence, and it is counted where the removal returns, whether or not its run is still waiting. The count is kept by path, so every handle to one state root reads the same count.
+/// A removal that returns an error leaves the directory's files wherever they are, and no later job removes them. A directory that left its path before the removal ran is no longer under its own name, so the registry cannot answer for it. The removal's own result is the evidence, and it is counted where the removal returns, whether or not its run is still waiting. A removal that is never attempted is counted where that is known: its directory could not be queued, or `create` could not read the directory it had just made, which is then empty. The count is kept by path, so every handle to one state root reads the same count.
 fn removal_errors() -> &'static Mutex<std::collections::HashMap<PathBuf, usize>> {
     static ERRORS: OnceLock<Mutex<std::collections::HashMap<PathBuf, usize>>> = OnceLock::new();
     ERRORS.get_or_init(Mutex::default)
@@ -1110,7 +1110,7 @@ struct MadeDir {
 }
 
 impl MadeDir {
-    /// Reads the directory that was just created at `path`.
+    /// `read` records the device and inode of the directory at `path`. A symlink or other non-directory entry yields an error.
     fn read(path: &Path) -> io::Result<Self> {
         let meta = fs::symlink_metadata(path)?;
         if !meta.is_dir() {
@@ -1123,14 +1123,17 @@ impl MadeDir {
         })
     }
 
-    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in after the read, or one that took the removed directory's inode number, is not told apart.
+    fn check(&self) -> io::Result<()> {
+        let meta = fs::symlink_metadata(&self.path)?;
+        if !meta.is_dir() || (meta.dev(), meta.ino()) != (self.device, self.inode) {
+            return Err(io::Error::other("another entry took a private dir's path"));
+        }
+        Ok(())
+    }
+
+    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in after the read, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep.
     fn remove(self) -> io::Result<()> {
-        let removed = fs::symlink_metadata(&self.path).and_then(|meta| {
-            if (meta.dev(), meta.ino()) != (self.device, self.inode) {
-                return Err(io::Error::other("another entry took a private dir's path"));
-            }
-            fs::remove_dir_all(&self.path)
-        });
+        let removed = self.check().and_then(|()| fs::remove_dir_all(&self.path));
         if removed.is_err() {
             count_removal_error(&self.path);
         }
@@ -1419,6 +1422,7 @@ impl PrivateDir {
             let mut nonce = [0u8; 8];
             getrandom::getrandom(&mut nonce)
                 .map_err(|_| io::Error::other("temp-dir nonce generation failed"))?;
+            // For the sweep to recognize the directory, `candidate` must use the name format that `group_registry::run_dir_owner` accepts, including a nonempty prefix.
             let candidate = base.join(format!(
                 "{prefix}-{owner_boot}-{owner_pid}-{owner_start}-{:016x}",
                 u64::from_le_bytes(nonce)
@@ -1426,13 +1430,14 @@ impl PrivateDir {
             // `create` rejects existing entries, including symlinks, so success uses a previously absent pathname.
             match builder.create(&candidate) {
                 Ok(()) => {
-                    // Without its identity the directory cannot be removed safely, so it is counted and left, still empty, for the restart sweep.
+                    // `create` counts a `MadeDir::read` failure as a removal error before the guard exists. On success, the guard tracks the directory that occupied `candidate` at the read, including a replacement.
                     let made = MadeDir::read(&candidate)
                         .inspect_err(|_| count_removal_error(&candidate))?;
-                    // The guard is constructed before the mode is set so a failure below removes the directory through `Drop` instead of leaving it for the restart sweep.
+                    // Constructing the guard before `set_permissions` lets `Drop` attempt cleanup if `set_permissions` or `check` fails.
                     let dir = Self { made: Some(made) };
-                    // `mkdir(2)` modes are umask-filtered, so `set_permissions` forces `0700`.
+                    // The umask can restrict the `mkdir(2)` mode, so `set_permissions` sets `0700`. Because `set_permissions` follows symlinks, `check` runs after the mode change.
                     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
+                    dir.made.as_ref().expect("live until cleanup").check()?;
                     return Ok(dir);
                 }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
@@ -1501,6 +1506,8 @@ impl PrivateDir {
     }
 
     /// `merge_cleanup` propagates cleanup failures to the run terminal.
+    ///
+    /// `cleanup` returns `ErrorKind::Other` for a type, device, or inode mismatch. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails.
     pub fn cleanup(mut self) -> Result<(), CleanupFailure> {
         let made = self.made.take().expect("cleanup runs once");
         made.remove()
@@ -2605,7 +2612,7 @@ pub mod group_registry {
             Ok(root)
         }
 
-        /// The removals of private directories under this root's run root that returned an error in this process.
+        /// The removals of private directories under this root's run root that returned an error or were never attempted in this process.
         pub(crate) fn removal_errors(&self) -> usize {
             super::removal_errors()
                 .lock()
@@ -2810,7 +2817,6 @@ pub mod group_registry {
     ///
     /// The open returns at once for a FIFO that took the record's place after the directory was listed, and the regular-file check then refuses it. `O_NONBLOCK` leaves a regular file's read as it is.
     pub(super) fn read_pinned_record(path: &Path) -> io::Result<Option<String>> {
-        use std::os::unix::fs::MetadataExt;
         let file = match fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK | libc::O_NOCTTY)
@@ -2967,7 +2973,7 @@ pub mod group_registry {
         }
     }
 
-    /// `owner_boot_tag` retains the first 16 alphanumeric characters of the boot ID for filename-safe run-directory names.
+    /// `owner_boot_tag` retains the first 16 alphanumeric characters of the boot ID for filename-safe run-directory names. `run_dir_owner` accepts a tag of exactly that length.
     pub(crate) fn owner_boot_tag() -> io::Result<String> {
         Ok(boot_id()?
             .chars()
@@ -2984,6 +2990,7 @@ pub mod group_registry {
     /// `sweep_orphaned_run_dirs` removes a directory only after proving that its recorded owner is gone.
     /// (R17/R19).
     ///
+    /// The sweep considers entries for removal only when their names match the format `PrivateDir::create` writes.
     /// The sweep uses the recorded PID and start time to avoid deleting a live owner's directory.
     /// The sweep leaves unverifiable directories in place because deleting a live run's private files would break that run.
     /// disk cost.
@@ -3018,7 +3025,7 @@ pub mod group_registry {
 
     /// Counts what this process still holds in `root`.
     ///
-    /// A run reports a cleanup or record failure when the bounded wait on its removal ends first. The removal keeps running on the blocking pool or the cleanup thread and usually completes, so the run's verdict can outlive the files it describes. The registry is the record of what such a removal left: once it has returned without an error, the host holds that run's prompt material or coordination state exactly when an entry here still names it. A removal that returned an error is counted apart (`StateRoot::removal_errors`), because its directory may have left its name.
+    /// A run reports a cleanup or record failure when the bounded wait on its removal ends first. The removal keeps running on the blocking pool or the cleanup thread and usually completes, so the run's verdict can outlive the files it describes. The registry is the record of what such a removal left: once it has returned without an error, the host holds that run's prompt material or coordination state exactly when an entry here still names it. A removal that returned an error or was never attempted is counted apart (`StateRoot::removal_errors`), because its directory may have left its name.
     ///
     /// The read removes nothing and signals no process. A published record this host cannot interpret fails the read, so the caller keeps the verdicts it counted.
     ///
@@ -3092,13 +3099,16 @@ pub mod group_registry {
             fields.next()?,
             fields.next()?,
         );
-        // `parse` accepts a leading `+`, which the writer never writes.
-        let digits = |field: &str| field.bytes().all(|byte| byte.is_ascii_digit());
+        // `parse` accepts a leading `+` and leading zeros; the sweep requires the writer's canonical decimal spelling for `pid` and `start`.
+        let decimal = |field: &str| {
+            field.bytes().all(|byte| byte.is_ascii_digit())
+                && (field == "0" || !field.starts_with('0'))
+        };
         let whole = !prefix.is_empty()
             && boot.len() == 16
             && boot.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            && digits(pid)
-            && digits(start)
+            && decimal(pid)
+            && decimal(start)
             && nonce.len() == 16
             && nonce
                 .bytes()
@@ -3111,7 +3121,8 @@ pub mod group_registry {
     }
 
     fn remove_run_dir(path: &Path, removed: &mut usize) -> io::Result<()> {
-        match fs::remove_dir_all(path) {
+        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. `remove_dir` deletes an empty directory without reading it.
+        match fs::remove_dir(path).or_else(|_| fs::remove_dir_all(path)) {
             Ok(()) => {
                 *removed += 1;
                 Ok(())
@@ -3170,8 +3181,8 @@ pub mod group_registry {
                 Some(("0123456789abcdef".to_owned(), 42, 7))
             );
             assert_eq!(
-                owner("pi-0123456789abcdef-1-7-00000000deadbeef"),
-                Some(("0123456789abcdef".to_owned(), 1, 7))
+                owner("pi-0123456789abcdef-1-0-00000000deadbeef"),
+                Some(("0123456789abcdef".to_owned(), 1, 0))
             );
             for name in [
                 "0123456789abcdef-42-7-00000000deadbeef",
@@ -3181,8 +3192,10 @@ pub mod group_registry {
                 "pi-0123456789abcde_-42-7-00000000deadbeef",
                 "pi-0123456789abcdef-0-7-00000000deadbeef",
                 "pi-0123456789abcdef-+42-7-00000000deadbeef",
+                "pi-0123456789abcdef-042-7-00000000deadbeef",
                 "pi-0123456789abcdef--7-00000000deadbeef",
                 "pi-0123456789abcdef-42-+7-00000000deadbeef",
+                "pi-0123456789abcdef-42-07-00000000deadbeef",
                 "pi-0123456789abcdef-42--00000000deadbeef",
                 "pi-0123456789abcdef-42-7-0000000deadbeef",
                 "pi-0123456789abcdef-42-7-000000000deadbeef",
@@ -3308,6 +3321,39 @@ mod tests {
     #[test]
     fn a_drop_leaves_a_link_put_under_its_name() {
         a_guard_removes_only_what_it_made(Under::ALink, true);
+    }
+
+    /// `MadeDir::remove` requires the path itself to identify a directory with the recorded device and inode.
+    #[test]
+    fn a_made_dir_is_a_directory_on_its_own_device() {
+        use std::os::unix::fs::MetadataExt;
+
+        let data = tempfile::tempdir().expect("a data root");
+        let path = data.path().join("dir");
+        std::fs::create_dir(&path).expect("a directory");
+        let file = path.join("file");
+        std::fs::write(&file, b"made").expect("a file");
+        let link = data.path().join("link");
+        std::os::unix::fs::symlink(&path, &link).expect("a link");
+
+        assert!(super::MadeDir::read(&link).is_err(), "read through a link");
+        assert!(super::MadeDir::read(&file).is_err(), "read a file");
+
+        let meta = std::fs::symlink_metadata(&link).expect("the link's own metadata");
+        let with_its_inode = super::MadeDir {
+            path: link.clone(),
+            device: meta.dev(),
+            inode: meta.ino(),
+        };
+        assert!(with_its_inode.remove().is_err(), "a link is no directory");
+        assert!(link.is_symlink(), "the link was removed");
+
+        let mut on_another_device = super::MadeDir::read(&path).expect("a made directory");
+        on_another_device.device ^= 1;
+        assert!(on_another_device.remove().is_err(), "another device");
+        assert_eq!(std::fs::read(&file).expect("the file stands"), b"made");
+        let counted = super::removal_errors().lock().expect("the counts");
+        assert_eq!(counted.get(data.path()), Some(&2), "each refusal once");
     }
 
     /// A run whose spawner does not start, since the system gives the process no new thread, leaves none of its

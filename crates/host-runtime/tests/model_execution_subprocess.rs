@@ -349,6 +349,10 @@ fn main() {
             crash_orphaned_run_dirs_swept_only_for_dead_owners,
         ),
         (
+            "the_sweep_removes_an_empty_run_directory_it_cannot_read",
+            the_sweep_removes_an_empty_run_directory_it_cannot_read,
+        ),
+        (
             "the_sweep_keeps_a_directory_that_is_no_run_directory",
             the_sweep_keeps_a_directory_that_is_no_run_directory,
         ),
@@ -4751,21 +4755,50 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     let mine = PrivateDir::create(&state_root(), "model_execution-test-live").expect("create live");
     let mine_path = mine.path().to_path_buf();
 
-    let root = state_root().run_root().expect("run root");
-    let orphan = root.join("model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead");
-    fs::create_dir(&orphan).expect("create orphan dir");
-    fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
+    let name = mine_path.file_name().and_then(|name| name.to_str());
+    let fields: Vec<_> = name.expect("run dir name").rsplitn(5, '-').collect();
+    let [nonce, start, pid, boot, prefix] = fields[..] else {
+        panic!("a run directory's name has five fields: {fields:?}");
+    };
+    let later = start.parse::<u64>().expect("start") + 1;
+    // The sweep must remove a run directory with a live PID if either the boot ID or the process start time differs.
+    let orphans = [
+        format!("{prefix}-x{}-{pid}-{start}-{nonce}", &boot[1..]),
+        format!("{prefix}-{boot}-{pid}-{later}-{nonce}"),
+    ]
+    .map(|name| mine_path.with_file_name(name));
+    for orphan in &orphans {
+        fs::create_dir(orphan).expect("create orphan dir");
+        fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
+    }
 
     assert!(
-        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 1,
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 2,
         "a dead owner's run directory must be removed"
     );
-    assert!(!orphan.exists(), "the orphaned run directory must be gone");
+    for orphan in &orphans {
+        assert!(!orphan.exists(), "{} must be gone", orphan.display());
+    }
     assert!(
         mine_path.exists(),
         "a live host's run directory must survive the sweep"
     );
     mine.cleanup().expect("cleanup");
+}
+
+/// A crash between `mkdir` and the mode change can leave this directory under a restrictive umask.
+fn the_sweep_removes_an_empty_run_directory_it_cannot_read() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let unreadable = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+    fs::create_dir(&unreadable).expect("create orphan dir");
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).expect("mode 000");
+
+    assert_eq!(sweep_orphaned_run_dirs(&state).expect("sweep completes"), 1);
+    assert!(!unreadable.exists(), "the orphaned run directory stands");
 }
 
 /// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
