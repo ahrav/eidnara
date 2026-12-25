@@ -2,6 +2,7 @@
 
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as os from "node:os";
+import { plain } from "../testing/plain";
 
 import vocabulary from "./fixtures/redaction-vocabulary-v1.json";
 import {
@@ -614,6 +615,28 @@ function pemPrivateKey(kind: string): string {
     const bodyLine = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV"; // gitleaks:allow redaction-test fixture
     return `-----BEGIN ${kind}PRIVATE KEY-----\n${bodyLine}\n${bodyLine}\n-----END ${kind}PRIVATE KEY-----`;
 }
+
+describe("redactSecretText on a value of two million characters", () => {
+    const long = "Ab3".repeat(700_000);
+
+    test.each([
+        ["in double quotes", `"${long}"`],
+        ["in single quotes", `'${long}'`],
+        ["in backticks", `\`${long}\``],
+        ["bare", long],
+    ])("masks it %s, and what stands behind it", (_, value) => {
+        const behind = plain([
+            `{"api_key¦": "hunter2x"}`,
+            "'password¦': 'hunter2x y'",
+            "token¦: hunter2x",
+        ]);
+        for (const line of plain([`password¦=${value}`, `sent ${value} ok`])) {
+            const shown = redactSecretText([line, ...behind].join("\n"));
+            expect(shown.includes("hunter2x")).toBe(false);
+            expect(shown.includes(long)).toBe(line.startsWith("sent"));
+        }
+    });
+});
 
 describe("redactSecretText — bounded backtracking", () => {
     // Each input takes seconds under an unbounded quantifier around the vocabulary alternation.

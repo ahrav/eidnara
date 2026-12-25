@@ -31,12 +31,17 @@ const SECRET_SEGMENT_PATTERN = new RegExp(
 /** What a key has to hold before it is read at all; `cookie` is left to the rule for its header. */
 const SECRET_WORD_ALTERNATION = [...SECRET_WORDS, "passcode", "passphrase", "pwd"].join("|");
 const ASSIGNMENT_KEY_RUN = "[A-Za-z0-9_.-]";
-/** A quoted body spans escape pairs so `"a\"b"` is one value rather than a value and a tail. */
-const DOUBLE_QUOTED_BODY = String.raw`(?:[^"\\\n]|\\.)*`;
-const SINGLE_QUOTED_BODY = String.raw`(?:[^'\\\n]|\\.)*`;
-const BACKTICK_QUOTED_BODY = String.raw`(?:[^\`\\\n]|\\.)*`;
+/**
+ * A quoted body spans escape pairs so `"a\"b"` is one value rather than a value and a tail. It is read
+ * a run at a time: a choice for each letter keeps a way back for each, and where a long value uses up
+ * the engine's room the match fails with no error, and with it the masking of all that stands behind.
+ * An escape still keeps one, so a value with some hundred thousand escapes uses the room up as before.
+ */
+const DOUBLE_QUOTED_BODY = String.raw`[^"\\\n]*(?:\\.[^"\\\n]*)*`;
+const SINGLE_QUOTED_BODY = String.raw`[^'\\\n]*(?:\\.[^'\\\n]*)*`;
+const BACKTICK_QUOTED_BODY = String.raw`[^\`\\\n]*(?:\\.[^\`\\\n]*)*`;
 /** A bare value reads escape pairs as one character so `before\ AFTER` is one shell word. */
-const BARE_VALUE = String.raw`(?:[^\s'"\`\\]|\\.)+`;
+const BARE_VALUE = String.raw`(?:[^\s'"\`\\]+(?:\\.[^\s'"\`\\]*)*|(?:\\.[^\s'"\`\\]*)+)`;
 /** The characters of an HTTP `token`: an auth scheme or parameter name such as `AWS4-HMAC-SHA256` or `Foo+Bar`. */
 const HTTP_TOKEN = "[A-Za-z0-9!#$%&*+.^_|~-]+";
 /**
