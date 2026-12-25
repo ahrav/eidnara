@@ -21,12 +21,25 @@ import {
     untagged,
 } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
-import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
+import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
 const rust = detectRustModePrereqs();
 const pi = detectPiPrereqs();
 const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const active = rust.ok && pi.ok;
+
+/** The segments of `served`, and the messages of `m1`..`m<count>` that it holds neither themselves nor under one. */
+function told(served: string[], count: number): { segments: number; untold: number[] } {
+    const raw = new Set(served.map((text) => /message (\d+) body$/.exec(text)?.[1]));
+    // Every text, since a new m0 without a fold stands ahead of the row of an eviction, which holds the folds.
+    const ranges = served
+        .flatMap(segmentRanges)
+        .map((range) => range.split("-").map(Number) as [number, number]);
+    const untold = Array.from({ length: count }, (_, index) => index + 1).filter(
+        (n) => !raw.has(String(n)) && !ranges.some(([start, end]) => start <= n && n <= end),
+    );
+    return { segments: ranges.length, untold };
+}
 
 describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
     let binaries: Binaries;
@@ -135,6 +148,158 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
             }
         } finally {
             await run.close().catch(() => undefined);
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    /** What OpenCode's own compaction puts ahead of the messages it keeps: a row that marks it, and its summary. */
+    function compactionRows(sessionID: string): Record<string, unknown>[] {
+        const time = { created: BASE_MS + 300_500 };
+        return [
+            {
+                info: { id: "m-cut", sessionID, role: "user", time },
+                parts: [{ id: "p-cut", type: "compaction", auto: true }],
+            },
+            {
+                info: {
+                    id: "m-sum",
+                    sessionID,
+                    role: "assistant",
+                    time,
+                    summary: true,
+                    finish: "stop",
+                },
+                parts: [{ id: "p-sum", type: "text", text: "what was done so far" }],
+            },
+        ];
+    }
+
+    /**
+     * An OpenCode session of the stack. `send` serves its first `count` messages, or those from
+     * `keptFrom` on behind a compaction of OpenCode, and says whether the request holds the row that marks it.
+     */
+    async function openCodeSession(
+        stack: HermeticHostStack,
+        session: string,
+        project: string,
+        subagent = false,
+    ) {
+        const { adapter, transport, maps } = await pluginModules();
+        mkdirSync(project, { recursive: true });
+        const client = transport.createHostModuleClient(stack.connectionFile);
+        const openCode = adapter.createRustModeTransform(
+            {
+                client: {
+                    app: { agents: async () => ({ data: [] }) },
+                    session: { get: async () => ({ data: { directory: project } }) },
+                },
+                contextUsageMap: new maps.BoundedSessionMap(8),
+                clearReasoningAge: 50,
+                cacheTtl: "5m",
+                directory: project,
+                sessionDirectoryBySession: new Map(),
+                isSubagentSession: () => subagent,
+                systemPromptHashFor: () => "",
+            },
+            { moduleClient: client, projectRoot: project },
+        );
+        return {
+            disconnect: () => client.disconnect(),
+            async send(count: number, keptFrom = 1) {
+                const kept = openCodeTranscript(session, count).slice(keptFrom - 1);
+                const output = {
+                    messages: keptFrom > 1 ? [...compactionRows(session), ...kept] : kept,
+                };
+                // A declined pass leaves the array of the harness, which holds every message too.
+                expect((await openCode.run(session, output))?.kind).toBe("applied");
+                const served = output.messages.map(textOf);
+                const { segments, untold } = told(served, count);
+                return {
+                    segments,
+                    untold: untold.filter((n) => n >= keptFrom),
+                    mark: JSON.stringify(output.messages).includes('"type":"compaction"'),
+                };
+            },
+        };
+    }
+
+    // Each message is one block, and the plugins start a suffix past 400 of them.
+    it("tells the first message of an OpenCode session that grows past half the window cap ahead of its first fold", async () => {
+        const f = await startFixture([]);
+        const session = await openCodeSession(f.stack, "oc-grows", join(f.root, "oc-grows"));
+        try {
+            for (const count of [399, 401, 403])
+                expect((await session.send(count)).untold).toEqual([]);
+        } finally {
+            session.disconnect();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    it("tells each message where one large step carries an OpenCode session past half the window cap", async () => {
+        const f = await startFixture([]);
+        const session = await openCodeSession(f.stack, "oc-leaps", join(f.root, "oc-leaps"));
+        try {
+            for (const count of [399, 450]) expect((await session.send(count)).untold).toEqual([]);
+        } finally {
+            session.disconnect();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    // A subagent takes no fold at any length, so its task has to stay in the request itself.
+    it("tells a subagent of OpenCode its task past half the window cap and past the whole of it", async () => {
+        const f = await startFixture([]);
+        const session = await openCodeSession(f.stack, "oc-child", join(f.root, "oc-child"), true);
+        try {
+            for (const count of [399, 401, 810])
+                expect(await session.send(count)).toMatchObject({ segments: 0, untold: [] });
+        } finally {
+            session.disconnect();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    // The plugin sends OpenCode's own summary too. The daemon leaves it out of the window it serves (#1732).
+    it("tells all that OpenCode kept behind its own compaction once that grows past half the window cap", async () => {
+        const f = await startFixture([]);
+        const session = await openCodeSession(f.stack, "oc-compacts", join(f.root, "oc-compacts"));
+        try {
+            expect((await session.send(300)).untold).toEqual([]);
+            for (const count of [300, 302, 640])
+                expect(await session.send(count, 201)).toEqual({
+                    segments: 0,
+                    untold: [],
+                    mark: true,
+                });
+        } finally {
+            session.disconnect();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    it("tells the first message of a Pi session that grows past half the window cap ahead of its first fold", async () => {
+        const f = await startFixture([]);
+        const count = 398;
+        const run = await openPiSession(
+            f.root,
+            f.stack,
+            "pi-grows",
+            join(f.root, "pi-grows"),
+            undefined,
+            undefined,
+            count,
+        );
+        try {
+            for (const prompt of ["within it", "past it", "and once more"]) {
+                await run.harness.session.prompt(prompt);
+                const served = (run.harness.requests.at(-1)?.messages ?? []).map(textOf);
+                // Only the output of a pass has a tag ahead of the prompt.
+                expect(served.at(-1)).toMatch(new RegExp(`§\\d+§ ${prompt}`));
+                expect(told(served, count).untold).toEqual([]);
+            }
+        } finally {
+            await run.close();
             await f.stack.stop();
         }
     }, 300_000);

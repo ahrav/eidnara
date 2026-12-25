@@ -826,6 +826,182 @@ describe("transform session client cold import", () => {
         await coldPass(client, new TransformCaptureAdmission(), sizedSource(host));
         const sent = transport.calls.find((call) => call.method === "transform")?.body ?? {};
         expect(ids(sent.native_messages)).toHaveLength(HALF_CAP_BLOCKS);
+        expect(client.state("ses").pinnedHead).toBeNull();
+    });
+
+    it("sends every array whole once it sent one whole, whatever message heads it", async () => {
+        const grown = plainHost(HALF_CAP_BLOCKS + 50).values;
+        const arrays = [
+            plainHost(HALF_CAP_BLOCKS - 1).values,
+            grown,
+            // The harness compacts the session and puts two rows ahead of what it keeps.
+            [{ id: "c1", text: "compaction" }, { id: "c2", text: "its summary" }, ...grown],
+            // The first message is taken back.
+            plainHost(HALF_CAP_BLOCKS * 2, 2).values,
+        ];
+        for (const lead of [0, 1]) {
+            const host = plainHost(0);
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: arrays.map(() => coldReply(null)),
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            for (const values of arrays) {
+                host.values = values;
+                await coldPass(client, admission, sizedSource(host, lead));
+                const sent = transport.calls.at(-1)?.body ?? {};
+                expect(ids(sent.native_messages)).toEqual(ids(values));
+                expect(ids(host.published.at(-1))).toEqual(ids(values));
+            }
+        }
+    });
+
+    /** Runs a pass over each array in turn and gives the ids that each one sent, `undefined` where none were. */
+    async function sentOver(
+        arrays: PlainHost["values"][],
+        replies: { "transform.boundary": Reply[]; transform: Reply[] },
+        sourceOf: (host: PlainHost, index: number) => TransformPassSource = (host) =>
+            sizedSource(host),
+    ) {
+        const host = plainHost(0);
+        const transport = fakeTransport(replies);
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        const sent: { ids: string[] | undefined; kind: string; boundary: unknown }[] = [];
+        for (const [index, values] of arrays.entries()) {
+            host.values = values;
+            const before = transport.calls.length;
+            const { kind } = await coldPass(client, admission, sourceOf(host, index));
+            const body = transport.calls
+                .slice(before)
+                .findLast(({ method }) => method === "transform")?.body;
+            sent.push({
+                ids: body && ids(body.native_messages),
+                kind,
+                boundary: body?.boundary,
+            });
+        }
+        return { sent, host, client };
+    }
+    const none: Reply = () => ({ anchors: [] });
+    const whole = (values: PlainHost["values"]) => ({
+        ids: ids(values),
+        kind: "applied",
+        boundary: null,
+    });
+    const SHORT = plainHost(HALF_CAP_BLOCKS - 1).values;
+    const PAST = plainHost(HALF_CAP_BLOCKS + 50).values;
+    const LONGER = plainHost(HALF_CAP_BLOCKS + 60).values;
+
+    it("sends a session whole behind a pass without a measure, once it sent it whole within half the cap", async () => {
+        const { sent } = await sentOver(
+            [SHORT, PAST, LONGER],
+            {
+                "transform.boundary": [none],
+                transform: [coldReply(null), coldReply(null), coldReply(null)],
+            },
+            (host, index) => (index === 1 ? source(host) : sizedSource(host)),
+        );
+        expect(sent).toEqual([whole(SHORT), whole(PAST), whole(LONGER)]);
+    });
+
+    it("sends a session whole from its first measured array within half the cap on, where an earlier pass had no measure", async () => {
+        const { sent } = await sentOver(
+            [SHORT, SHORT, PAST],
+            {
+                "transform.boundary": [none],
+                transform: [coldReply(null), coldReply(null), coldReply(null)],
+            },
+            (host, index) => (index === 0 ? source(host) : sizedSource(host)),
+        );
+        expect(sent).toEqual([whole(SHORT), whole(SHORT), whole(PAST)]);
+    });
+
+    it("sends a session whole behind a change of the fold authority, once it sent it whole within half the cap", async () => {
+        const under =
+            (no_fire: string): Reply =>
+            (body) => ({
+                ...(coldReply(null)(body) as Record<string, unknown>),
+                history_summarizer: { fired: false, state: "idle", no_fire },
+            });
+        const { sent } = await sentOver([SHORT, PAST, LONGER], {
+            "transform.boundary": [none],
+            transform: [
+                under("native_authority"),
+                under("below_threshold"),
+                under("below_threshold"),
+            ],
+        });
+        expect(sent).toEqual([whole(SHORT), whole(PAST), whole(LONGER)]);
+    });
+
+    it("sends a session whole again once the host no longer holds its anchor", async () => {
+        const anchor = { mid: "m300", sequence: 1 };
+        const undone = PAST.filter(({ id }) => id !== anchor.mid);
+        const { sent } = await sentOver([SHORT, PAST, undone], {
+            "transform.boundary": [none, () => ({ anchors: [anchor] }), none],
+            transform: [coldReply(anchor), coldReply(anchor), coldReply(null)],
+        });
+        expect(sent).toEqual([
+            whole(SHORT),
+            { ids: ids(PAST.slice(299)), kind: "applied", boundary: anchor },
+            whole(undone),
+        ]);
+    });
+
+    it("sends a session whole again once the daemon no longer knows its anchor", async () => {
+        const anchor = { mid: "m300", sequence: 1 };
+        const unknown: Reply = () => ({
+            status: "boundary_unknown",
+            action: "BOUNDARY_UNKNOWN",
+            committed: false,
+        });
+        const { sent } = await sentOver([SHORT, PAST], {
+            "transform.boundary": [none, none],
+            transform: [coldReply(anchor), unknown, coldReply(null)],
+        });
+        expect(sent).toEqual([whole(SHORT), whole(PAST)]);
+    });
+
+    it("sends a session whole that went out untouched within half the cap, since its discovery failed", async () => {
+        const fails: Reply = () => {
+            throw new Error("timed out");
+        };
+        const { sent, host } = await sentOver([SHORT, PAST], {
+            "transform.boundary": [fails, none],
+            transform: [coldReply(null)],
+        });
+        const declined = { ids: undefined, kind: "declined", boundary: undefined };
+        expect(sent).toEqual([declined, whole(PAST)]);
+        expect(host.published.map(ids)).toEqual([ids(PAST)]);
+
+        // One that was longer all along starts at its newest half cap.
+        const long = await sentOver([PAST, LONGER], {
+            "transform.boundary": [fails, none],
+            transform: [coldReply(null)],
+        });
+        expect(long.sent[0]).toEqual(declined);
+        expect(long.sent[1]?.ids).toEqual(ids(LONGER.slice(-HALF_CAP_BLOCKS)));
+    });
+
+    it("runs a pass at its anchor where an older slot throws when it is measured", async () => {
+        const anchor = { mid: "m300", sequence: 1 };
+        const { sent, client } = await sentOver(
+            [SHORT],
+            {
+                "transform.boundary": [() => ({ anchors: [anchor] })],
+                transform: [coldReply(anchor)],
+            },
+            (host) => ({
+                ...sizedSource(host),
+                measure: () => (index) => {
+                    if (index === 10) throw new Error("a slot that cannot be read");
+                    return { blocks: 1, bytes: 10 };
+                },
+            }),
+        );
+        expect(sent).toEqual([{ ids: ids(SHORT.slice(299)), kind: "applied", boundary: anchor }]);
         expect(client.state("ses").pinnedHead).toBeUndefined();
     });
 
@@ -956,7 +1132,7 @@ describe("transform session client cold import", () => {
         await coldPass(client, new TransformCaptureAdmission(), sizedSource(host));
         const sent = transport.calls.find((call) => call.method === "transform")?.body ?? {};
         expect(ids(sent.native_messages)).toHaveLength(HALF_CAP_BLOCKS - 1);
-        expect(client.state("ses").pinnedHead).toBeUndefined();
+        expect(client.state("ses").pinnedHead).toBeNull();
     });
 });
 
