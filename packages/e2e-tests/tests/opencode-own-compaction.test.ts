@@ -29,6 +29,7 @@ const OWN_SUMMARY = `OC-OWN-SUMMARY. The user's standing rule, word for word: ${
 const EMPTY_HISTORY = "<session-history></session-history>";
 const BEHIND = "behind the compaction, turn";
 const REFUSED = "the turn the provider refuses for its length";
+const CONTINUE = "Continue if you have next steps";
 
 type Request = { body: Record<string, unknown> };
 
@@ -281,6 +282,73 @@ describe.skipIf(!rustPrereqs.ok)(
                 { fold: true, ownSummary: false, statement: true },
                 { fold: true, ownSummary: false, statement: true },
             ]);
+        }, 600_000);
+
+        /**
+         * OpenCode compacts by itself once a completed answer has filled the window, and then
+         * sends a message of its own, "Continue if you have next steps, …", for the model to go
+         * on from. Returns the last message of the request that follows OpenCode's summary call,
+         * and whether OpenCode's session holds that message of its own.
+         */
+        async function behindThresholdCompaction(eidnaraConfig: Record<string, unknown>) {
+            h = await RustTestHarness.create({
+                modelContextLimit: 30_000,
+                // What `eidnara setup` writes for OpenCode while Eidnara's compaction is off.
+                openCodeConfigExtra: { compaction: { auto: true } },
+                eidnaraConfig,
+            });
+            const sessionId = await h.createSession();
+            const turn = turnOf(h, sessionId);
+            for (let i = 1; i <= 8; i += 1) await turn(`turn ${i}: ${h.ballast(2_500)}`, 2_000);
+
+            const sent = h.mock.requests().length;
+            // The answer of this turn reports a full window; OpenCode's summary call follows it.
+            h.mock.enqueue({
+                text: "ok",
+                usage: { input_tokens: 31_000, output_tokens: 20, cache_creation_input_tokens: 0 },
+            });
+            h.mock.enqueue({
+                text: "OC-OWN-SUMMARY of what stands ahead of the tail.",
+                usage: { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0 },
+            });
+            await turn("the turn that fills the window", 2_000);
+            const harness = h;
+            await harness.waitFor(() => harness.mock.requests().length >= sent + 3, {
+                label: "the request behind OpenCode's compaction",
+            });
+
+            const stored = await storedMessages(h, sessionId);
+            const requests = (h.mock.requests() as Request[]).slice(sent);
+            const summaryCall = requests.findIndex((request) =>
+                JSON.stringify(request.body).includes("anchored summary"),
+            );
+            expect(summaryCall).toBe(1);
+            const messages = (requests[summaryCall + 1]?.body.messages ?? []) as {
+                role?: string;
+                content?: unknown;
+            }[];
+            const last = messages.at(-1);
+            return {
+                stored: stored.some((message) => message.text.startsWith(CONTINUE)),
+                lastRole: last?.role,
+                lastHoldsContinue: JSON.stringify(last?.content ?? "").includes(CONTINUE),
+            };
+        }
+
+        it("with Eidnara's compaction off, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on", async () => {
+            expect(await behindThresholdCompaction({ compaction: { enabled: false } })).toEqual({
+                stored: true,
+                lastRole: "user",
+                lastHoldsContinue: true,
+            });
+        }, 600_000);
+
+        it("with Eidnara disabled, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on", async () => {
+            expect(await behindThresholdCompaction({ enabled: false })).toEqual({
+                stored: true,
+                lastRole: "user",
+                lastHoldsContinue: true,
+            });
         }, 600_000);
     },
 );
