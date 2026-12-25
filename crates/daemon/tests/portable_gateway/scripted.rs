@@ -968,7 +968,8 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
 }
 
 /// G1: a ranked page whose call fails, as one the daemon answers `encode_failed` does, is asked for again whole, once, at
-/// the position it was asked behind, a first page at the tip, and the whole page answers in its place. Where that call
+/// the position it was asked behind, a first page at the tip, and the whole page answers in its place, whatever count it
+/// carries, since it was asked for none. Where that call
 /// fails too, a first page is `unavailable` and a later one `read_interrupted`, as for a scan of whole pages. So is a
 /// page answered with a state that is not available, one whose count does not agree with its rows, its limit of four, the
 /// room of 10 it was told or where it ends, and one with rows out of order or an id twice, with no second call. A first
@@ -988,6 +989,16 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let mut cases = vec![
         (vec![failed(), good()], &all[1..], complete()),
         (vec![first(), failed(), good()], &all[..], complete()),
+        (
+            vec![failed(), whole(counted("ranked", 3))],
+            &all[1..],
+            complete(),
+        ),
+        (
+            vec![first(), failed(), whole(counted("ranked_at_most", 11))],
+            &all[..],
+            complete(),
+        ),
         (vec![failed(), whole(None)], &[], unavailable()),
         (
             vec![first(), failed(), whole(None)],

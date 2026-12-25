@@ -604,8 +604,7 @@ pub(crate) async fn search<D: Daemon>(
         let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
-        let fits =
-            |page: &Page| page.follows(cursor.as_ref()) && (whole || page.counts_fit(limit, room));
+        let fits = |page: &Page| page.follows(cursor.as_ref()) && page.counts_fit(limit, room);
         let used = page.filter(fits).and_then(|page| {
             let ids = pass.new_ids(&page.rows)?;
             Some((page, ids))
@@ -622,7 +621,7 @@ pub(crate) async fn search<D: Daemon>(
             break Some(budget.gap());
         };
         let next = page.read_on_from(cursor.as_ref());
-        let cut = page.cut(limit).filter(|_| !whole);
+        let cut = page.cut(limit);
         // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
         let mut counted = 0;
@@ -717,6 +716,9 @@ pub(crate) struct Lost(());
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
 /// replacement of the connection that met the fault, and the next replacement waits.
+///
+/// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
+/// nothing asked for it: a page this answers has a count only where it was asked for its best rows.
 pub(crate) async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -728,8 +730,10 @@ pub(crate) async fn page<D: Daemon>(
         return Ok(None);
     }
     let mut answer = daemon.read(route, rows, left).await;
+    // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
+    let mut ranked = rows.whole();
     if answer == Err(CallFailed::Answered)
-        && let Some(whole) = rows.whole()
+        && let Some(whole) = ranked.take()
     {
         let left = budget.left();
         if left.is_zero() {
@@ -737,7 +741,13 @@ pub(crate) async fn page<D: Daemon>(
         }
         answer = daemon.read(route, whole, left).await;
     }
-    decoded(budget, answer, Page::well_formed)
+    let mut page = decoded(budget, answer, Page::well_formed)?;
+    if ranked.is_none()
+        && let Some(page) = &mut page
+    {
+        (page.ranked, page.ranked_at_most) = (None, None);
+    }
+    Ok(page)
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose root the
