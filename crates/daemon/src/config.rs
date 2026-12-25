@@ -6293,25 +6293,34 @@ mod memory_switch {
         }
     }
 
-    /// Discovery passes the `eidnara.jsonc` by, since its target cannot be looked up, and names an `eidnara.json` that leaves memory on. Ahead of the read a whole `eidnara.jsonc` that turns memory off takes the link's place. A route's reader that asks only whether the `eidnara.jsonc` still cannot be looked up answers from the `eidnara.json`.
+    /// Discovery passes the `eidnara.jsonc` by, since its target cannot be looked up, and names an `eidnara.json` that leaves memory on. Ahead of the read a whole `eidnara.jsonc` that turns memory off takes the link's place. A route's reader that asks only whether the `eidnara.jsonc` still cannot be looked up answers from the `eidnara.json`. In the second row the `eidnara.jsonc` that comes into reach leaves memory on and the `eidnara.json` turns it off: the whole `eidnara.jsonc` is the tier's document as it stands, and a reader that carries the opt-out of the `eidnara.json` over to a file it read whole turns memory off.
     #[test]
     fn a_jsonc_that_comes_into_reach_behind_discovery_is_read() {
-        for user_tier in [true, false] {
+        const KEPT: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (user_tier, into_reach, beside) in [
+            (true, OFF, "{}"),
+            (false, OFF, "{}"),
+            (true, KEPT, OFF),
+            (false, KEPT, OFF),
+        ] {
+            let row = format!("user tier: {user_tier}, into reach: {into_reach}");
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
             let dir = tier_dir(user_tier, home.path(), project.path());
-            write_tier(dir.clone(), Some(OFF), 1_000);
+            write_tier(dir.clone(), Some(into_reach), 1_000);
             let (jsonc, aside) = (dir.join("eidnara.jsonc"), dir.join("aside"));
             std::fs::rename(&jsonc, &aside).unwrap();
             std::os::unix::fs::symlink(aside.join("below"), &jsonc).unwrap();
-            std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
+            std::fs::write(dir.join("eidnara.json"), beside).unwrap();
             let named = tier_of(user_tier, dir.join("eidnara"));
-            assert_eq!(named.path, dir.join("eidnara.json"));
+            assert_eq!(named.path, dir.join("eidnara.json"), "{row}");
             std::fs::rename(&aside, &jsonc).unwrap();
             let root = (!user_tier).then_some(project.path());
             let (identity, tier) = read_discovered(root, named, &Arc::default());
-            assert_eq!((&identity.path, &tier.path), (&jsonc, &jsonc));
-            assert_eq!(tier.value.as_ref().and_then(memory_enabled_at), Some(false));
+            assert_eq!((&identity.path, &tier.path), (&jsonc, &jsonc), "{row}");
+            let written: Value = serde_json::from_str(into_reach).unwrap();
+            assert_eq!(tier.value, Some(written), "{row}");
+            assert_eq!(tier.warning, None, "{row}");
         }
     }
 
