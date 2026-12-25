@@ -296,7 +296,7 @@ commit. [The focused receipt][receipt] records execution with adequacy unaudited
   acceptance remains unresolved; #438 does not establish a global E1 guarantee.
 
 [unit-runner]: ../../../../crates/daemon/src/transform_unit.rs#L25-L51
-[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9878-L10025
+[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9891-L10038
 [host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L302-L429
 [unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L464-L529
 [receipt]: ../existing-checks.md#transform-unit-execution-receipt-2026-09-13
