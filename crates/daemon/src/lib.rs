@@ -8143,10 +8143,12 @@ impl HandlerCore {
         respond(payload)
     }
 
-    fn replayed_wrapup_response(row: memory_store::WrapupCommandRow) -> PreparedOutcome {
+    fn replayed_wrapup_response(mut row: memory_store::WrapupCommandRow) -> PreparedOutcome {
         if row.disposition == "failed"
-            && let Some((reason, summary, detail)) = terminal_wrapup_failure_fields(&row.summary)
+            && let Some((reason, mut summary, mut detail)) =
+                terminal_wrapup_failure_fields(&row.summary)
         {
+            served_text::serve([&mut summary, &mut detail]);
             return respond(json!({
                 "ok": false,
                 "disposition": "failed",
@@ -8157,6 +8159,7 @@ impl HandlerCore {
                 "replayed": true,
             }));
         }
+        served_text::serve([&mut row.summary]);
         respond(json!({
             "ok": row.disposition != "failed",
             "disposition": row.disposition,
@@ -18957,14 +18960,20 @@ fn facade_command_outcome(
             PreparedOutcome::Response(PreparedOutput::cached_bytes(bytes))
         }
         Ok(FacadeMutationOutcome::Duplicate(bytes)) => {
-            let Ok(mut envelope) = serde_json::from_slice::<Value>(&bytes) else {
-                return PreparedOutcome::Response(PreparedOutput::cached_bytes(bytes));
+            // The ledger holds the answer as the build that gave it stored it, with the note's text in it.
+            let mut answer = match serde_json::from_slice(&bytes) {
+                Ok(answer @ Value::Object(_)) => answer,
+                _ => json!({
+                    "content": [{
+                        "type": "text",
+                        "text": "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did.",
+                    }],
+                    "isError": true,
+                }),
             };
-            if let Some(object) = envelope.as_object_mut() {
-                object.insert("replayed".to_string(), Value::Bool(true));
-                return respond(envelope);
-            }
-            PreparedOutcome::Response(PreparedOutput::cached_bytes(bytes))
+            served_text::serve_json(&mut answer);
+            answer["replayed"] = json!(true);
+            respond(answer)
         }
         Err(error) if store_error_is_authority_draining(&error) => authority_draining_error(domain),
         Err(error) => tool_error_result(format!("Error: {error}")),
@@ -37264,6 +37273,89 @@ mod tests {
             &tool_text(call_facade(&handler, "eidnara_note", pending).await),
             &["the smart note", "the condition"],
         );
+    }
+
+    /// A command that is sent twice gets its first answer again, which holds the text of the note.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_answer_that_an_older_build_stored_is_given_again_masked() {
+        use served_text::tests::{older, secret};
+
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        let plain = json!({"action": "write", "content": "a note", "command_id": "plain"});
+        // No evaluator is registered, so this one is answered from the ledger ahead of the write.
+        let conditioned = json!({
+            "action": "write",
+            "content": "a note",
+            "surface_condition": "a condition",
+            "command_id": "plain",
+        });
+        let first = tool_body(call_facade(&handler, "eidnara_note", plain.clone()).await);
+        assert_eq!(first["isError"], json!(false), "{first}");
+        let store_answer = |answer: &str| {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE facade_mutation_ledger SET response_json=CAST('{answer}' AS BLOB)"
+                ))
+                .unwrap();
+        };
+        let text =
+            |of: String| json!({"content": [{"type": "text", "text": of}], "isError": false});
+        let (stored, shown) = older("Created note #1: deploy");
+        store_answer(&text(stored).to_string());
+        let mut expected = text(shown);
+        expected["replayed"] = json!(true);
+        for command in [&plain, &conditioned] {
+            let again = tool_body(call_facade(&handler, "eidnara_note", command.clone()).await);
+            assert_eq!(again, expected);
+        }
+        // Bytes that are no answer can hold anything, so none of them goes out.
+        for unreadable in [older("{").0, json!(older("text").0).to_string()] {
+            store_answer(&unreadable);
+            let again = tool_body(call_facade(&handler, "eidnara_note", plain.clone()).await);
+            assert!(!again.to_string().contains(&secret()), "{again}");
+            assert_eq!(
+                (&again["replayed"], &again["isError"]),
+                (&json!(true), &json!(true))
+            );
+        }
+        let notes = store
+            .read_project_notes("/repo", Some("session"), &["active"], 100, 0)
+            .unwrap();
+        assert_eq!(notes.len(), 1, "a replay writes nothing");
+    }
+
+    #[test]
+    fn the_end_of_a_wrapup_that_an_older_build_stored_is_given_again_masked() {
+        use served_text::tests::older;
+
+        let end = |disposition: &str, summary: String| {
+            tool_body(HandlerCore::replayed_wrapup_response(
+                memory_store::WrapupCommandRow {
+                    disposition: disposition.to_string(),
+                    rounds: 1,
+                    summary,
+                    created_at: 1,
+                },
+            ))
+        };
+        let done = end("completed", older("the end").0);
+        assert_eq!(done["summary"], json!(older("the end").1));
+        let stored = terminal_wrapup_failure_summary(
+            "no_models",
+            &older("the summary").0,
+            &older("the detail").0,
+        );
+        let failed = end("failed", stored);
+        assert_eq!(failed["summary"], json!(older("the summary").1));
+        assert_eq!(failed["detail"], json!(older("the detail").1));
+        assert_eq!(failed["reason"], json!("no_models"));
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -1,8 +1,9 @@
 //! Stored text as the running build gives it out.
 //!
 //! A build stores a text without the secrets that its own scanner knows, so a text that an earlier build stored can
-//! hold one that this build knows. The rows stay as they are. Every road on which a stored text leaves the daemon, to a
-//! harness, to an agent or into the prompt of a model, takes it through this module.
+//! hold one that this build knows. The rows stay as they are. A road on which a stored text leaves the daemon, to a
+//! harness, to an agent or into the prompt of a model, takes it through this module. D77 in `docs/DECISIONS.md` names
+//! the texts that still go out as they are stored.
 
 use std::borrow::Cow;
 use std::collections::HashSet;

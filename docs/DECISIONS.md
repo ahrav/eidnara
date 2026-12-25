@@ -880,29 +880,26 @@ repository, on the evaluation host.
   it. Where the scan of the whole fails, all the parts in that join are left out of the search and of the hint. The body
   of a hint holds a memory's text and its short form one behind the other, and both can be the same text. The scan of
   the finished hint can then take the end of the one and the start of the other for a secret and set a mark there.
-- Known limits: what is stored already stays so in the store. The running build masks it wherever it gives it out, by
-  one module (`crates/daemon/src/served_text.rs`): in a page of `kernel.read`, in what `eidnara_search` finds, in the
-  notes that `eidnara_note` reads, in the page of history segments of `session.status`, in the note that an evaluator
-  claims, in `mirror.pull`, where a note whose check was compiled from a masked text comes without the check and its hash,
-  in the hint of the automatic search, in each block and to-do list that a session holds, and
-  in the prompts that quote stored text: the summarizer's, that of the capture, that of the call that sorts statements,
-  and that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
+- Known limits: what is stored already stays so in the store. The running build masks it wherever it gives it out,
+  by one module (`crates/daemon/src/served_text.rs`): in a page of `kernel.read`, in what `eidnara_search` finds, in
+  the notes that `eidnara_note` reads, in the answer that it or `session.wrapup` gives again to a command that is
+  sent twice, in the page of history segments of `session.status`, in the note that an evaluator claims, in
+  `mirror.pull`, where a note whose check was compiled from a masked text comes without the check and its hash,
+  in the hint of the automatic search, in each block and to-do list that a session holds, and in the
+  prompts that quote stored text: the summarizer's, that of the capture, that of the call that sorts statements, and
+  that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
   provider reads the request anew from there. These still give what is stored: a message that an older build queued,
-  which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their hash
-  holds for these bytes; a block of a session whose scan fails; and a hint that an older build cut between the name of
-  a secret and the secret. What a harness has written into its own files stays there, such as a block in a session file
-  of Pi. A page of `kernel.read` for a
-  query tests the masked text and ranks by it, so its rows, their order, its length and its end say nothing about a
-  masked secret. It scans each decision ahead of the test, whatever the query, and remembers what it found, so a guess
-  that is right takes the walk no longer than one that is wrong. The first page behind a start pays for these scans.
-  `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen by the stored text, so
-  where that many newer ones match inside a secret alone, an older match is not found.
-  The search for the automatic hint, and the list of memories that
-  the capture offers to its model, match, rank and cut by the masked text of each candidate too, so a hidden word
-  neither wins a place nor takes one. The words of a placeholder count for nothing in that search, and where the
-  capture judges whether two statements speak of one thing: each hides a password, and that relates them in nothing.
-  A message or an artifact
-  that the build with version 13 stored with such a name in it is not recognized when it is offered again:
+  which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their
+  hash holds for these bytes; a block or a to-do list of a session whose scan fails; the error text of a failed
+  summary, which is no text of the user; and a hint that an older build cut between the name of a secret and the
+  secret. What a harness has written into its own files stays there, such as a block in a session file of Pi. A page
+  of `kernel.read` for a query tests the masked text and ranks by it, so its rows, their order, its length and its end
+  say nothing about a masked secret. It scans each decision ahead of the test, whatever the query, and remembers what
+  it found, so a guess that is right takes the walk no longer than one that is wrong. The first page behind a start
+  pays for these scans. `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen
+  by the stored text, so where that many newer ones match inside a secret alone, an older match is not found. A
+  message or an artifact that the build with version 13 stored with such a name in it is not recognized when it is
+  offered again:
   `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
   as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
   (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
