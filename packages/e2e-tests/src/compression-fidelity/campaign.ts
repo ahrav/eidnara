@@ -148,9 +148,22 @@ export async function withCaseHarness(
     serving: ServingConfig,
     drive: (h: RustTestHarness) => Promise<void>,
 ): Promise<void> {
-    const h = await RustTestHarness.create({
-        modelContextLimit: CONTEXT_LIMIT,
-        eidnaraConfig: eidnaraConfig(serving),
+    const start = () =>
+        RustTestHarness.create({
+            modelContextLimit: CONTEXT_LIMIT,
+            eidnaraConfig: eidnaraConfig(serving),
+        });
+    // The startup catalog probe dials the bare client. Only retry its pre-send snapshot expiry,
+    // after the failed startup has torn down its stack; never replay the case's work.
+    const h = await start().catch((error: unknown) => {
+        if (
+            error instanceof Error &&
+            error.name === "ConnectionFileError" &&
+            "code" in error &&
+            error.code === "deadline_expired"
+        )
+            return start();
+        throw error;
     });
     try {
         await awaitConnection(h);
