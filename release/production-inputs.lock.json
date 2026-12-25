@@ -237,7 +237,7 @@
     "id": "eidnara-host-release",
     "version": "0.1.0"
   },
-  "release_contract_sha256": "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85",
+  "release_contract_sha256": "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761",
   "rust_runtime": {
     "fastembed": "6.0.0",
     "ort": "2.0.0-rc.13",

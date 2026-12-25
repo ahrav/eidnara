@@ -1416,9 +1416,9 @@ async fn a_scan_stopped_by_its_bound_is_partial_unless_its_rows_are_settled() {
     );
 }
 
-/// The scan bound bounds the rows ranked and no page: a bound of two rows falls at the first page's end, over three
+/// The scan bound bounds the rows counted and no page: a bound of two rows falls at the first page's end, over three
 /// visible memories, at limit 1. The two the bound admits each hold one of the query's two terms, so the position the
-/// page answers settles nothing, and the page holds no row the bound leaves unranked: the gateway asks the next page
+/// page answers settles nothing, and the page holds no row the bound leaves uncounted: the gateway asks the next page
 /// behind the first page's last row, meets the third memory there and answers `partial` with `scan_bound`, beside
 /// the better of the two rows it ranked. The third memory holds both terms, so a scan that ranked it would answer it.
 /// A scan that stopped once it had read as many rows as its bound would ask one page, and the script's second page
@@ -1785,9 +1785,9 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
-    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: its
-    // rows are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit is, and
-    // also where the scan bound leaves a row of the page unranked.
+    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: the
+    // rows counted are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit
+    // is, and also where the scan bound leaves a row of the page uncounted.
     for (scan_bound, limit) in [(usize::MAX, 1), (1, 1), (1, 2)] {
         let (fixture, handle) = Fixture::bound(scan_bound).await;
         let rows = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];

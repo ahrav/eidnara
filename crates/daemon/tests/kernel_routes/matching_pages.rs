@@ -1793,6 +1793,49 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A row that holds a term in the words of its capture's record alone, and none in what was said in it, is counted by
+/// a scan and is no result, so a page asked with `top` counts it and orders it behind each row that holds a term. Two
+/// such rows stand here, one of them the newest of all, beside two that say `needle`, one of these a record too: the
+/// page of one row or two holds the rows that say it, the page of three the newest row beside them, and each counts
+/// four rows, with `room` and without. A page of four has nothing to choose and holds all four, as one asked without
+/// `top` does. A page that ordered the four by commit, or by their stored texts, would lead with the newest row or
+/// the older record; one that left the two out would count two, and a page of three would hold two.
+#[tokio::test]
+async fn a_row_of_its_records_own_words_is_counted_and_stands_behind_each_row_that_holds_a_term() {
+    let (daemon, _, scope_id) = project_store().await;
+    let store = daemon.store();
+    let record = |quote: &str| format!(r#"{{"source": "memory_capture", "quote": "{quote}"}}"#);
+    for (id, rationale) in [
+        ("oldest-says", record("a needle")),
+        ("older-word", record("a thread")),
+        ("newer-says", "a needle".to_owned()),
+        ("newest-word", record("a thread")),
+    ] {
+        let spec = decision(id, DOMAIN, &scope_id, "a note", &rationale);
+        commit_admitted(&store, id, vec![spec]);
+    }
+    let tip = daemon.tip();
+    let served = ["newest-word", "newer-says", "older-word", "oldest-says"];
+    for (top, best) in [
+        (1, &served[1..2]),
+        (2, &["newer-says", "oldest-says"]),
+        (3, &["newest-word", "newer-says", "oldest-says"]),
+    ] {
+        for (room, count) in [(0, "ranked"), (4, "ranked_at_most")] {
+            let members = json!({"top": top, "room": room});
+            let page = asked(&daemon, "needle source", tip, &members).await;
+            assert_eq!(served_order(&page), best, "{members}");
+            assert_eq!(page[count], 4, "{members}");
+        }
+    }
+    for members in [json!({"top": 4}), json!({})] {
+        let page = asked(&daemon, "needle source", tip, &members).await;
+        assert_eq!(served_order(&page), served, "{members}");
+        assert!(page.get("ranked").is_none(), "{members}");
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A page that answers a count ends where its walk ends and not at its rows, and the page behind it goes on there:
 /// 100 newer rows of which 50 hold the needle, behind 8,092 newer decisions of the project that the surface hides and
 /// that hold it, and 100 older rows past the walk's bound of 8,192. The first page holds the ten best of the

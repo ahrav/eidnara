@@ -25,28 +25,48 @@
 //!
 //! # What Read serves
 //!
-//! Read reads the head of the key's chain before it compares keys or revisions, so a key whose head the binding
-//! may not see answers `missing` as an unwritten key does, whatever revision it holds; one whose record moves
-//! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
-//! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
-//! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
-//! provenance holds no member for it. The surface hides the class `secret` and a memory the store marks `rejected`,
-//! `contradicted` or `quarantined`. Three residuals stand:
+//! Read reads the head of the key's chain before it compares keys or revisions, so a key that the lookup resolves to
+//! a head the binding may not see answers `missing` as an unwritten key does, whatever revision it holds, except on a
+//! damaged store: where a scope or record that the lookup or the head's read goes through does not load (the head's
+//! read goes through the project terms of every scope of the store), that call can fail, and Read then answers
+//! `unavailable`; one whose record moves twice to another live head while one Read works can answer `unavailable`. A
+//! memory of the class `sensitive` is read as any other memory of the workspace, as the plugins' explicit search serves
+//! it: the provenance's label is the caution the lookup that resolved the key read for its head, the class adds none of
+//! its own, and the provenance holds no member for it. The surface hides the class `secret` and a memory the store
+//! marks `rejected`, `contradicted` or `quarantined`.
+//!
+//! A rationale is answered as stored but for one case: a JSON object whose member `source` is the string
+//! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
+//! and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
+//! joined by ` […] ` where both do, and the empty string where neither does. The mark is the gateway's and no word of
+//! the message. Find counts a query's terms in the summary and that same text. A record that is no whole JSON object, as
+//! one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of the cut.
+//!
+//! The daemon's matching page tests the stored record and, beside it, what was said in it, so it serves every row
+//! whose answered text holds a term. The stored record holds words the answered text does not: a row
+//! can be read and counted against the scan bound for a word of the record alone; it is then no result, and beside
+//! other words it counts without that one, so a Find of such a word can read further pages before it settles, up to
+//! its bound or its deadline.
+//!
+//! Four residuals stand:
 //!
 //! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
 //!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
 //!   only a head the lookup reports as live, under a current key of a key's length and at a revision of the
 //!   contract, is read.
-//! - A key never written, a key of another workspace and a key of the binding's own workspace whose head is
-//!   hidden answer equal in every field, and the count of daemon calls behind them is not: one call for the
-//!   first two, three for the third (the lookup, the read, a second lookup), and five where its head moves once
-//!   during the Read. Timing below the deadline is outside the contract's promise, and the difference concerns
-//!   records of the binding's own workspace alone.
+//! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
+//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
+//!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
+//!   second lookup), and five where its head moves once during the Read. Timing below the deadline is outside the
+//!   contract's promise, and the difference concerns records of the binding's own workspace alone.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
 //!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
 //!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
 //!   with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of such rows and stays
 //!   inside the binding's own workspace.
+//! - On a damaged store a key under a scope whose stored terms do not load can fail the lookup, and Read then answers
+//!   `unavailable`, where a key never written answers `missing`; the contract's sixth exception under what no answer
+//!   reveals names it.
 //!
 //! # Runtime and connections
 //!
@@ -144,7 +164,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
-pub use find::{DEFAULT_SCAN_BOUND, Received};
+pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
@@ -416,10 +436,11 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows of the binding's memory that hold a term a Find takes from
-    /// its query: a scan ranks at most `rows` of them,
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory whose stored or answered text holds a
+    /// term a Find takes from its query: a scan counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
-    /// hold every such term and that next row is of an older commit than each of them; rows of other kinds and
+    /// hold every such term, in the summary and the answered rationale together, and that next row is of an
+    /// older commit than each of them; rows of other kinds and
     /// rows past the contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
@@ -535,13 +556,15 @@ impl<D: Daemon> Gateway<D> {
     /// searched. Nothing is sent to the daemon before the search.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
-    /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It ranks the
-    /// memory decisions that hold one of them, of the explicit-search surface of the
+    /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the
+    /// memory decisions whose stored or answered text holds one of them, of the explicit-search surface of the
     /// binding's project, page by page at the first page's
-    /// snapshot, of which it reads at least each page's best `limit`, keeps those within the contract's bounds and that
-    /// have not expired at
-    /// `received`, ranks them by those terms in the reference function's order, cuts at the limit, reads no further page
-    /// once it holds `limit` rows that each hold every one of the terms and the position to read on from is of an
+    /// snapshot, of which it reads at least each page's best `limit`, keeps those within the contract's bounds that have
+    /// not expired at
+    /// `received` and whose summary or answered rationale (the section "What Read serves") holds a term, ranks them by
+    /// those terms in the reference function's order, cuts at the limit, reads no further page
+    /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
+    /// position to read on from is of an
     /// older commit than each of them, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
     /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
@@ -621,7 +644,8 @@ impl<D: Daemon> Gateway<D> {
     /// the contract's range answers `missing` there too. Then a key that is not the head's current key, or another
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
-    /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
+    /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
+    /// read, with the label the lookup that resolved the key gave
     /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another

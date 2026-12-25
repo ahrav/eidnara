@@ -59,7 +59,8 @@ pub(crate) struct ReadRequest {
     gated: bool,
     /// A query of 1 to [`MAX_MATCHING_BYTES`] bytes, which holds a term: asked without `top`, the page serves, of the
     /// rows the plain page serves, the decision objects of the domain `decisions_of` whose summary, a line feed and rationale
-    /// hold a term of the query. It stands with `decisions_of` and beside no `object_ids` and no `gated: true`.
+    /// hold a term of the query, or whose rationale is a capture's record and what was said in it holds one
+    /// ([`Matching::count`]). It stands with `decisions_of` and beside no `object_ids` and no `gated: true`.
     #[serde(default)]
     matching: Option<String>,
     /// The domain whose decisions a page read with `matching` serves.
@@ -595,27 +596,52 @@ impl Matching {
         }
     }
 
-    /// How many of the query's terms a stored decision payload's summary, a line feed and its rationale hold: the
-    /// text a page serves for the decision, decoded as the kernel decodes it. `None` for a payload that does not
-    /// decode. A page asked without `top` ranks nothing, so its count ends at the first term found.
+    /// Whether the walk keeps the decision of a stored payload, and how many of the query's terms a scan of the
+    /// portable gateway counts in it; `None` for a payload that does not decode as the kernel decodes it. A page asked
+    /// without `top` ranks nothing: its number ends at the first term found and says no more than the first part.
+    ///
+    /// The walk keeps a decision where its summary, a line feed and its rationale, the text a page serves, hold a term,
+    /// or where the rationale is the record the product's capture keeps of a memory and what was said in it holds one
+    /// ([`portable_gateway::said`]). The record stores that text with JSON escapes, and a capital sigma that stands
+    /// behind the letter an escape ends in, with no cased letter after it, lowers as a final one there, so the stored
+    /// text can lack a term the answered text holds.
+    ///
+    /// The number is taken of the text the gateway answers and matches: the summary, a line feed and, for such a
+    /// record, what was said in it, else the rationale. A decision kept for a word of its record alone has zero.
     ///
     /// A payload whose stored bytes decide the count ([`PayloadTerms::count`]) is not decoded; `scratch` is that
     /// count's buffer, which a walk keeps from one payload to the next. Of any other, a page asked without `top`
     /// tests the two texts one after the other and never builds the joined text: a term holds no line feed, and
     /// lowering a text reads no character across one, so the joined text holds a term exactly where one of the two
     /// does.
-    fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<usize> {
+    ///
+    /// Where those bytes hold no term, what was said holds none either, unless the record spells a character by its
+    /// code: every other JSON escape stands for a character no term holds. So a payload with such an escape inside a
+    /// text is decoded. For a page that ranks, so is one whose bytes hold a term and the word `memory_capture`: a
+    /// record's member `source` has that value, written out or with a character spelled by its code.
+    fn count(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<(bool, usize)> {
         let ranks = self.top.is_some();
         let most = if ranks { usize::MAX } else { 1 };
+        let marks = |mark: &[u8]| memchr::memmem::find(payload, mark).is_some();
         let stored = self.stored.as_ref();
-        if let Some(count) = stored.and_then(|terms| terms.count(payload, most, scratch)) {
-            return Some(count);
+        match stored.and_then(|terms| terms.count(payload, most, scratch)) {
+            Some(0) if marks(br"\\u") => {}
+            Some(1..) if ranks && (marks(b"memory_capture") || marks(br"\\u")) => {}
+            Some(count) => return Some((count > 0, count)),
+            None => {}
         }
         let PayloadTexts { summary, rationale } = serde_json::from_slice(payload).ok()?;
         Some(if ranks {
-            self.terms.matched(&format!("{summary}\n{rationale}"))
+            let said = portable_gateway::said(&rationale);
+            let answered = said.as_deref().unwrap_or(&rationale);
+            let count = self.terms.matched(&format!("{summary}\n{answered}"));
+            let held = count > 0 || said.is_some() && self.terms.matches(&rationale);
+            (held, count)
         } else {
-            usize::from(self.terms.matches(&summary) || self.terms.matches(&rationale))
+            let held = self.terms.matches(&summary)
+                || self.terms.matches(&rationale)
+                || portable_gateway::said(&rationale).is_some_and(|said| self.terms.matches(&said));
+            (held, usize::from(held))
         })
     }
 }
@@ -673,7 +699,8 @@ fn scan_counts(row: &VisibleRow, candidate: &MatchingCandidate) -> Option<bool> 
 
 /// `candidates` in the order of [`portable_contract::rank_counted`], best first, by the number of terms each holds in
 /// `matched`; `None` where one has none, and where the registry names another commit for one than its decision does,
-/// since its place would then not be that of the row the surface serves.
+/// since its place would then not be that of the row the surface serves. A scan counts a row of zero terms too, so one
+/// is added to each number: `rank_counted` leaves out an entry of zero, and orders such a row behind the others.
 fn best_first<'a>(
     candidates: &'a [MatchingCandidate],
     matched: &HashMap<String, usize>,
@@ -687,7 +714,7 @@ fn best_first<'a>(
             return None;
         }
         Some(portable_contract::Counted {
-            matched: *matched.get(&candidate.object_id)?,
+            matched: 1 + *matched.get(&candidate.object_id)?,
             recency: u64::try_from(commit).ok()?,
             id: candidate.object_id.as_bytes(),
         })
@@ -843,7 +870,8 @@ fn ranked_rows(
 }
 
 /// The first rows after `before` in serving order, at most `max_rows`, of the decision objects of the domain that
-/// the project's surface serves and whose text holds a term of the query, with the position a pager sends as
+/// the project's surface serves and whose text, or what was said in a capture's record, holds a term of the query
+/// ([`Matching::count`]), with the position a pager sends as
 /// `before` for the next page where the page leaves rows unread; or, asked with `top`, the best `top` of the rows a
 /// scan counts, with their count and the position behind the walk where its bound ended it, where the page can rank
 /// them ahead of its reads ([`ranked_rows`]). What follows is of a page with no count.
@@ -880,8 +908,8 @@ fn matching_page(
         None => store.snapshot_tip_within_budget(budget)?,
     };
     let mut scratch = Vec::new();
-    // The number of the query's terms in each decision that holds one, under its object id, for a page that ranks. A
-    // payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
+    // The number of the query's terms a scan counts in each decision the walk keeps, under its object id, for a page
+    // that ranks. A payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
     // rows, as a plain page's read fails.
     let mut matched: HashMap<String, usize> = HashMap::new();
     let walk = store.matching_decisions_within_budget(
@@ -898,11 +926,11 @@ fn matching_page(
         &mut |object_id, payload| {
             let count = matching.count(payload, &mut scratch);
             if matching.top.is_some()
-                && let Some(count) = count.filter(|count| *count > 0)
+                && let Some((true, count)) = count
             {
                 matched.insert(object_id.to_owned(), count);
             }
-            count != Some(0)
+            count.is_none_or(|(held, _)| held)
         },
         budget,
     )?;
@@ -1755,20 +1783,31 @@ mod tests {
         Some(terms.iter().filter(|term| lowered.contains(*term)).count())
     }
 
-    /// Whether the walk keeps a decision of `payload`: its text holds a term, or it does not decode.
+    /// Whether the walk keeps a decision of `payload`, whose rationale is no capture's record: its text holds a term,
+    /// or it does not decode.
     fn held_by_the_joined_text(query: &str, payload: &[u8]) -> bool {
         counted_in_the_joined_text(query, payload) != Some(0)
     }
 
     /// The walk's term test of `payload` for `query`, with a buffer of its own, on a page asked without `top`. A page
-    /// asked with it counts each term the joined text holds.
+    /// asked with it counts each term the joined text holds, with what was said in a capture's record in its place.
     fn walk_holds(query: &str, payload: &[u8]) -> bool {
         let mut matching = Matching::new(query, "", MAX_READ_ROWS);
-        let held = matching.count(payload, &mut Vec::new()) != Some(0);
+        let held = matching.count(payload, &mut Vec::new());
+        let held = held.is_none_or(|(held, _)| held);
         matching.top = Some(1);
+        let answered = serde_json::from_slice(payload).ok();
+        let answered = answered.map(|mut payload: DecisionPayload| {
+            if let Some(said) = portable_gateway::said(&payload.rationale) {
+                payload.rationale = said;
+            }
+            serde_json::to_vec(&payload).unwrap()
+        });
         assert_eq!(
-            matching.count(payload, &mut Vec::new()),
-            counted_in_the_joined_text(query, payload),
+            matching
+                .count(payload, &mut Vec::new())
+                .map(|(_, count)| count),
+            answered.and_then(|payload| counted_in_the_joined_text(query, &payload)),
             "{query:?} in {}",
             String::from_utf8_lossy(payload)
         );
@@ -1883,6 +1922,97 @@ mod tests {
         let decoded: DecisionPayload = serde_json::from_slice(pair).unwrap();
         assert_eq!(decoded.rationale, "x\u{10400}");
         assert!(walk_holds("x\u{10428}", pair) && !walk_holds("zz", pair));
+    }
+
+    /// A rationale that is a capture's record is held by what was said in it, also where the stored record lowers
+    /// the term otherwise: the record writes the lead's line feed as an escape, and behind its letter the sigma
+    /// ahead of a digit lowers as a final one. The record is held by no term that neither text holds, and an
+    /// object of another source by its stored text alone. A test that holds every record, or one that reads what
+    /// was said in any object, answers otherwise.
+    ///
+    /// A record written by hand can spell a letter by its code, where the stored bytes lack a term that what was
+    /// said holds. A test that takes the stored bytes' answer for such a record misses the term.
+    #[test]
+    fn a_captures_record_is_held_by_what_was_said_in_it_beside_its_stored_text() {
+        let payload = |source: &str, lead: &str| {
+            let rationale = format!(r#"{{"source":"{source}","lead":"{lead}","quote":"b"}}"#);
+            let summary = "s".to_owned();
+            serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap()
+        };
+        let record = payload("memory_capture", r"a\nΣ1");
+        assert!(!held_by_the_joined_text("σ1", &record) && held_by_the_joined_text("ς1", &record));
+        assert!(walk_holds("σ1", &record) && walk_holds("ς1", &record));
+        assert!(!walk_holds("zz", &record));
+        let other = payload("handbook", r"a\nΣ1");
+        assert!(!walk_holds("σ1", &other) && walk_holds("ς1", &other));
+        for (source, lead, query, held) in [
+            ("memory_capture", r"n\u0065edle", "needle", true),
+            ("memory_capture", r"caf\u00e9", "café", true),
+            ("memory_capture", r"n\u0065edle", "zz", false),
+            ("handbook", r"n\u0065edle", "needle", false),
+        ] {
+            let answer = walk_holds(query, &payload(source, lead));
+            assert_eq!(answer, held, "{query:?} in the lead {lead} of {source}");
+        }
+    }
+
+    /// A page asked with `top` counts the terms a scan of the portable gateway counts: in the summary `s`, or the one
+    /// given, and the rationale the gateway answers. Worked by hand:
+    ///
+    /// - What was said in the record of `a needle` is `a needle […] b`. It holds `needle` and none of `source`,
+    ///   `memory_capture`, `lead` and `quote`, the words of the record itself: one term for each query of the two, and
+    ///   none for the record's words alone. The stored text holds two, and four.
+    /// - What was said in the record that spells `needle` by a letter's code is `needle […] b`: one term, where the
+    ///   stored text holds none. A member's name and the source spelled by codes are the same names: one term.
+    /// - An object of another source is answered as stored: `needle`, `lead` and `quote` are three terms, and the
+    ///   spelled letter is six characters that hold no `needle`.
+    /// - A rationale that is no object is answered as stored, also beside a summary that holds `memory_capture`: that
+    ///   word, `source` and `needle` are three terms.
+    ///
+    /// A count of the stored text alone fails the first two kinds, and one that takes any object, or the word
+    /// `memory_capture` anywhere, for a record fails the last two.
+    #[test]
+    fn a_ranked_page_counts_a_captures_record_by_what_was_said_in_it() {
+        let object = |source: &str, lead: &str| {
+            format!(r#"{{"source":"{source}","lead":"{lead}","quote":"b"}}"#)
+        };
+        let record = object("memory_capture", "a needle");
+        let coded = object("memory_capture", r"n\u0065edle");
+        let spelled = r#"{"sou\u0072ce":"m\u0065mory_capture","lead":"a needle"}"#.to_owned();
+        let (other, other_coded) = (
+            object("handbook", "a needle"),
+            object("handbook", r"n\u0065edle"),
+        );
+        let mut wrong = Vec::new();
+        for (query, summary, rationale, counted) in [
+            ("needle source", "s", &record, 1),
+            ("needle memory_capture", "s", &record, 1),
+            ("needle lead", "s", &record, 1),
+            ("needle quote", "s", &record, 1),
+            ("source memory_capture lead quote", "s", &record, 0),
+            ("needle", "s", &coded, 1),
+            ("needle lead", "s", &spelled, 1),
+            ("needle lead quote", "s", &other, 3),
+            ("needle", "s", &other_coded, 0),
+            (
+                "memory_capture source needle",
+                "memory_capture is a source",
+                &"a needle".to_owned(),
+                3,
+            ),
+        ] {
+            let mut matching = Matching::new(query, "", MAX_READ_ROWS);
+            matching.top = Some(1);
+            let (summary, rationale) = (summary.to_owned(), rationale.clone());
+            let case = format!("{query:?} in {summary:?} and {rationale}");
+            let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            let answered = matching.count(&payload, &mut Vec::new());
+            let answered = answered.map(|(_, count)| count);
+            if answered != Some(counted) {
+                wrong.push(format!("{case}: {answered:?} for {counted}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// The decode borrows a text that holds no escape and copies one that holds one, in either member. A decode

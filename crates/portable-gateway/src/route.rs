@@ -209,9 +209,9 @@ impl NextPage {
     }
 }
 
-/// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds a term of the
-/// query `matching`; with `best`, the best of them alone, and without it, or where the daemon does not rank the page,
-/// at most `max_rows` of them in serving order.
+/// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose stored or answered text
+/// holds a term of the query `matching`; with `best`, the best of them alone, and without it, or where the daemon does
+/// not rank the page, at most `max_rows` of them in serving order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matching<'a> {
     pub decisions_of: &'a str,

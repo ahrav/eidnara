@@ -806,6 +806,12 @@ impl HostHandler for TestHandler {
     }
 }
 
+/// An empty data root by its real path: the temporary directory can lie behind a link, which the host follows.
+fn temp_data_root() -> tempfile::TempDir {
+    let real = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+    tempfile::tempdir_in(real).expect("temp data root")
+}
+
 pub struct TestHost {
     pub handler: TestHandler,
     pub info: Discovered,
@@ -847,7 +853,7 @@ impl TestHost {
         tweak: impl FnOnce(&mut HostConfig),
         publish_hook: Option<host_runtime::ring_transport::PublishHook>,
     ) -> Result<Self, HostError> {
-        let data_root = tempfile::tempdir().expect("temp data root");
+        let data_root = temp_data_root();
         let mut config = HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
             daemon_ver: "eidnara-host/test".to_owned(),
@@ -1082,7 +1088,7 @@ impl CompositeTestHost {
         handler: H,
         tweak: impl FnOnce(&mut HostConfig),
     ) -> Result<Self, HostError> {
-        let data_root = tempfile::tempdir().expect("temp data root");
+        let data_root = temp_data_root();
         let mut config = HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
             daemon_ver: "eidnara-host/test".to_owned(),

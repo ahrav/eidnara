@@ -121,6 +121,7 @@ impl From<&InferenceError> for InferenceFailureKind {
 /// The lane state that has no verified identity to bind a count to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaneUnavailableState {
+    /// The lane is loading, or idle because nothing has asked for it.
     Starting,
     /// The platform never serves a lane, so no retry within this process can succeed.
     Unsupported,
