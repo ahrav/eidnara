@@ -324,13 +324,17 @@ impl HandlerCore {
         }
     }
 
-    /// `answer` with the count of messages given up that no harness was told of. The next harness
-    /// that asks for work or submits it is told, whatever its project.
+    /// `answer` with the count of messages given up that no harness was told of, and how many of them waited for their own
+    /// session. The next harness that asks for work or submits it is told, whatever its project.
     fn telling_of_given_up(&self, answer: PreparedOutcome) -> PreparedOutcome {
-        answer.with_member("given_up", || {
-            self.store()?
-                .take_given_up_captures(now_ms())
-                .map(Value::from)
+        let mut unopened = 0;
+        let answer = answer.with_member("given_up", || {
+            let told = self.store()?.take_given_up_captures(now_ms())?;
+            unopened = told.unopened;
+            Some(told.sources.into())
+        });
+        answer.with_member("given_up_unopened", || {
+            (unopened > 0).then(|| unopened.into())
         })
     }
 
@@ -1090,6 +1094,14 @@ impl CaptureWork {
         (self.reading.model).take_if(|model| !named.permits_reading(model));
     }
 
+    /// Whether what waits in the project is all for others: a session that keeps to its own sources gets none of another
+    /// one that waited at the start, and nobody gets one of another harness.
+    fn waits_for_others_alone(&self) -> bool {
+        let (harness, session) = (&self.binding.harness, &self.binding.session);
+        let waits = || (self.store).memory_capture_waits_for(&self.project(), harness, session);
+        self.binding.config.capture_keeps_to_session && !waits().unwrap_or(true)
+    }
+
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
             Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
@@ -1101,7 +1113,9 @@ impl CaptureWork {
                     if drained {
                         self.judge_drained();
                     }
-                    let mut answer = json!({"state":if drained { "ready" } else { "pending" },
+                    // For what waits for others alone this session has nothing to come back for.
+                    let is_done = drained || self.waits_for_others_alone();
+                    let mut answer = json!({"state":if is_done { "ready" } else { "pending" },
                         "pending":status.pending,"failed":status.failed,"completed":status.completed});
                     // Without a chain nobody reads what waits, and the store drops it by its age. A session whose models
                     // the user has taken out leaves it to the next one, and is no such case.

@@ -32,7 +32,7 @@ import {
     type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
@@ -85,6 +85,8 @@ export interface StatusDialogDeps {
         [modelKey: string]: number | undefined;
     };
     memoryNotice?: string;
+    /** Whether this process hands in what is said in the session. */
+    offersCapture?: boolean;
 }
 
 interface StatusDialogDetail {
@@ -131,6 +133,7 @@ interface StatusDialogDetail {
     toolDefinitionTokens: number | null;
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
+    captureStatus?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -388,6 +391,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
+    if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
     if (s.memoryNotice) {
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
             lines.push(theme.fg("warning", line));
@@ -544,6 +548,7 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
 
     return {
         sessionId,
@@ -586,6 +591,7 @@ export function buildPiStatusDetail(
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
+        ...(captureText === undefined ? {} : { captureStatus: captureText }),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

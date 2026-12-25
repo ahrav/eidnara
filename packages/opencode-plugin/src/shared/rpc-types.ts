@@ -187,6 +187,8 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
     memoryNotice?: string;
+    /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
+    captureStatus?: string;
 }
 
 export interface RpcNotificationMessage {

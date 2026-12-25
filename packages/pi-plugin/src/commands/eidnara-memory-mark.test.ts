@@ -155,7 +155,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    "Drop 2 messages of this project that wait to be read for memory? Nothing of them is remembered.",
+                    "Drop 2 messages of this project that wait to be read for memory? A long one counts as several. Nothing of them is remembered.",
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);

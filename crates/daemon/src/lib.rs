@@ -8168,8 +8168,19 @@ impl HandlerCore {
         })
     }
 
+    #[cfg(test)]
     fn handle_session_status_value(
         &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        self.session_status_behind(None, channel, request)
+    }
+
+    /// `looked` is what the user's own file has just said of capture.
+    fn session_status_behind(
+        &self,
+        looked: Option<memory_capture::switch::CaptureWord>,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
@@ -8438,8 +8449,11 @@ impl HandlerCore {
         if let Some(cell) = source_health {
             response["aws_credentials"] = cell.get().to_json();
         }
-        if let Some(waiting) = Self::waiting_messages(&store, &binding) {
+        if let Some(waiting) = self.waiting_messages(&store, &binding) {
             response["waiting_messages"] = waiting;
+        }
+        if let Some(says) = Self::capture_says(looked, &store, &binding) {
+            response["capture"] = json!(says);
         }
         if let Ok(record) = &authority_record
             // A row written behind the snapshot can have another authority than the one these runs were made under, so this answer leaves them out.
@@ -15938,7 +15952,17 @@ impl HandlerCore {
                 "todo_state.set" => self.handle_todo_state_set_value(channel, &request),
                 "session.flush" => self.handle_session_flush_value(channel, &request),
                 "session.recomp" => self.handle_session_recomp_value(channel, &request),
-                "session.status" => self.handle_session_status_value(channel, &request),
+                "session.status" => {
+                    // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
+                    let looked = if request.get("looks") == Some(&Value::Bool(true)) {
+                        let consent = self.capture_consent.clone();
+                        let looked = kernel_routes::blocking(move || consent.word()).await;
+                        Some(looked.unwrap_or_default())
+                    } else {
+                        None
+                    };
+                    self.session_status_behind(looked, channel, &request)
+                }
                 "session.delete" => {
                     entry
                         .core
@@ -46095,6 +46119,98 @@ mod tests {
         drop(store);
         let (restarted, _store) = restarted_handler(&dir, &project, session).await;
         assert_eq!(validity(&restarted), (false, true), "after a restart");
+    }
+
+    /// The status says so where the session gives what waits to no model: by the last look at the user's own file, or by what the project had turned off at the bind. It reads no file. A project that turns memory off behind the bind stops no call of the session, and a session with other keys leaves what waits to the others.
+    #[tokio::test]
+    async fn session_status_says_that_capture_is_off_with_messages_that_wait_and_without() {
+        let bound = |change: fn(&mut DaemonConfig)| {
+            let mut config = capture_binding(Path::new("/"), "pi").config;
+            change(&mut config);
+            config
+        };
+        // Whether the last look found a no, the configuration of the bind, and the one that the files hold now.
+        for (looked, bind, now, is_off) in [
+            (false, bound(|_| {}), bound(|_| {}), false),
+            (true, bound(|_| {}), bound(|_| {}), true),
+            (
+                false,
+                bound(|config| config.memory_enabled = false),
+                bound(|_| {}),
+                true,
+            ),
+            (
+                false,
+                bound(|config| config.auto_promote = false),
+                bound(|_| {}),
+                true,
+            ),
+            (
+                false,
+                bound(|_| {}),
+                bound(|config| config.memory_enabled = false),
+                false,
+            ),
+            (
+                false,
+                bound(DaemonConfig::keep_text_from_models),
+                bound(|_| {}),
+                false,
+            ),
+        ] {
+            let case = format!(
+                "{looked} {} {}",
+                bind.memory_enabled, bind.memory_auto_capture
+            );
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), now);
+            call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+            let binding = SessionBinding {
+                config: bind,
+                ..capture_binding(&project, "pi")
+            };
+            handler.bind_route(test_route(7), binding);
+            if looked {
+                // A look that a pass has begun finds it too.
+                handler
+                    .capture_yeses
+                    .store(0, std::sync::atomic::Ordering::SeqCst);
+                let no = memory_store::CaptureMark {
+                    off_ms: Some(1),
+                    ..Default::default()
+                };
+                store.keep_capture_mark(no).unwrap();
+            }
+            let key = capture_key(&project);
+            let source_of = || memory_store::memory_capture::CaptureSource {
+                project: &key,
+                harness: "pi",
+                session_id: "waits",
+                message_id: "m1",
+                role: "user",
+                text: "A fact that no model has read.",
+            };
+            for waits in [None, Some(&json!(7))] {
+                if waits.is_some() {
+                    store.enqueue_memory_capture(source_of(), 7).unwrap();
+                }
+                let status = tool_body(handler.handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                ));
+                assert_eq!(
+                    status.pointer("/waiting_messages/oldest_at_ms"),
+                    waits,
+                    "{case}"
+                );
+                let off = json!("off");
+                assert_eq!(
+                    status.get("capture"),
+                    is_off.then_some(&off),
+                    "{case}, {waits:?}"
+                );
+            }
+        }
     }
 
     /// The status counts what a session of this project and harness would send to a model: not what waits elsewhere, and nothing where the queue is empty. The user can drop that, or what waits in every project of the harness.

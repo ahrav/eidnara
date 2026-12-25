@@ -630,7 +630,7 @@ describe("createEidnaraCommandHandler", () => {
                 {
                     method: "session.status",
                     projectRoot: process.cwd(),
-                    body: { method: "session.status", session_id: "ses-status" },
+                    body: { method: "session.status", session_id: "ses-status", looks: true },
                     timeoutMs: undefined,
                 },
             ]);
@@ -680,6 +680,17 @@ describe("createEidnaraCommandHandler", () => {
             const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
 
             expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        });
+
+        it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {
+            for (const isSubagent of [false, true]) {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "on" }), {
+                    offersCapture: () => true,
+                    isSubagentSession: () => isSubagent,
+                });
+                const text = await answerOf(run("eidnara-status", `ses-capture-${isSubagent}`));
+                expect(text.includes("**Memory:** Capture is on: ")).toBe(!isSubagent);
+            }
         });
 
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {

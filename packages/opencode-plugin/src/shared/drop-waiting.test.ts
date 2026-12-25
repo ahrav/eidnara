@@ -55,7 +55,7 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: "## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project that wait to be read for memory? Nothing of them is remembered.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting --yes",
+            text: "## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project that wait to be read for memory? A long one counts as several. Nothing of them is remembered.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting --yes",
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
@@ -75,11 +75,11 @@ describe("drop-waiting", () => {
         const dropped = await answerTo("drop-waiting", { call, confirm });
         expect(questions).toEqual([
             "Drop 1 message",
-            "Drop 1 message of this project that waits to be read for memory? Nothing of it is remembered.",
+            "Drop 1 message of this project that waits to be read for memory? It can be a part of a longer one. Nothing of it is remembered.",
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
-            text: "## Eidnara Memory: Dropped\n\n1 message dropped. No memory is made of it.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.",
+            text: "## Eidnara Memory: Dropped\n\n1 message dropped. It can be a part of a longer one. No memory is made of it.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.",
         });
         expect(sent).toEqual([
             { all: false, preview: true },
@@ -90,7 +90,7 @@ describe("drop-waiting", () => {
         expect(nothing?.kind).toBe("nothing_waits");
         expect(nothing?.text).toContain("2 more wait in other projects.");
         const rest = await answerTo("drop-waiting all --yes", { call });
-        expect(rest?.text).toContain("2 messages dropped.");
+        expect(rest?.text).toContain("2 messages dropped. A long one counts as several.");
         expect(rest?.text).not.toContain("other projects");
         expect(sent.at(-1)).toEqual({ all: true, preview: false });
     });

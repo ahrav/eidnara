@@ -409,14 +409,15 @@ What a fresh install does:
   repository that starts there. Eidnara is then off for that directory: it keeps no memory, manages no context, and
   its tools refuse to run. At the first message the OpenCode TUI shows a warning that names the setting and its
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
-- Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
-  wait in the queue, where a later turn can drop one that waited over seven days. The status, `eidnara doctor` and, in
+- Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns wait
+  in the queue, where a later turn can drop one that waited over seven days. The status, `eidnara doctor` and, in
   OpenCode, setup say so. A turn waits as long where the configured model gives no answer about it: with a refused key,
   where the model is too slow, or where the provider refuses that turn and names no reason. In
-  both cases OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. They
-  also say how many were given up, for that reason or because nine tries failed, once a day at most. With
-  `memory.auto_capture` set to `false`, no turn is queued and nothing is said. `/eidnara-status` says how many messages
-  wait and since when.
+  both cases OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. They also
+  say how many were given up, for that reason or because nine tries failed, once a day at most. With
+  `memory.auto_capture` set to `false`, no turn is queued and nothing is said unasked. What was queued before stays
+  stored, also beyond the seven days, until you turn it on again or drop it. `/eidnara-status` says whether capture is on
+  or off, how many messages wait and since when; a long one counts as several there.
   A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
   one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
   can be sent with the second one: Eidnara does not keep two accounts apart in one project folder. Look at that count
@@ -433,10 +434,12 @@ What a fresh install does:
   another `XDG_DATA_HOME` for each, and with no `host.connection_file` that names one daemon for both. OpenCode's
   sign-in lies in that directory; for Pi set another `PI_CODING_AGENT_DIR` as well.
   A daemon that has no key of the model's provider is stricter with a session that shows it one: of the messages that
-  waited when the daemon was started, it gives that session its own alone, and the others wait until you open their
-  session again. One that has the key gives out what waits as said above. So start a daemon that `host.connection_file`
-  names with the key that your sessions have. Or take that setting out and let Eidnara start the daemon: that one has the
-  store under the `XDG_DATA_HOME` of the harness, and what the other one stored stays where it is.
+  waited when the daemon was started, it gives that session its own alone, and the others wait for their own session or
+  for one that shows no such key. They can be lost after seven days, and no warning comes ahead of that:
+  `/eidnara-status` counts them. One that has the key gives out what waits as said above. So start a daemon that
+  `host.connection_file` names with the key that your sessions have. Or take that setting out and let Eidnara start the
+  daemon: that one has the store under the `XDG_DATA_HOME` of the harness, and what the other one stored stays where it
+  is.
   Either way a daemon works with one key for each provider, in all your projects: with another key for each project, it
   learns from the messages of the sessions with one of them alone. Use one key for all, or give each key a store of its
   own, as two accounts have it above.

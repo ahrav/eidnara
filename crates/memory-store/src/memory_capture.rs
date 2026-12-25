@@ -7,6 +7,7 @@
 //! abandoned one whose abandonment, lay more than [`CAPTURE_REPLAY_RETENTION_MS`] back at the
 //! prune before it too.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::Ordering;
@@ -144,13 +145,17 @@ const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED B
 const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// The oldest pending sources that hold no frozen plan and were first queued
 /// before `?1`.
-const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<?1 ORDER BY created_at_ms,rowid LIMIT ?2";
+const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id,harness,session_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<?1 ORDER BY created_at_ms,rowid LIMIT ?2";
 /// When the oldest source that an expiry can drop was first queued. It asks over
 /// all projects, as the expiry does.
 const OLDEST_UNPREPARED_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 /// How many wait so in the queue of one project and harness, and since when.
 const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
-/// The same rows over every project of one harness, `?1`, each with its project.
+/// Of these, the ones up to rowid ?4 that are of another session than ?3.
+const UNPREPARED_OF_OTHERS_SQL: &str = "SELECT COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND session_id<>?3 AND rowid<=?4";
+/// Whether the queue holds a frozen plan, a source of session ?3, or one above rowid ?4.
+const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
+/// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 
@@ -180,22 +185,29 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 /// enqueue. An extraction that is out for an expired source stores nothing: each
 /// write it makes finds the row abandoned.
 ///
-/// Returns how many it abandoned.
-fn expire_unprepared_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Result<usize> {
+/// Returns those that it abandoned.
+fn expire_unprepared_captures(
+    tx: &GuardedConn<'_>,
+    now_ms: i64,
+) -> rusqlite::Result<Vec<ExpiredSource>> {
     let cutoff = now_ms.saturating_sub(CAPTURE_UNPREPARED_MAX_AGE_MS);
     let jobs = {
         let mut statement = tx.prepare_cached(EXPIRED_SOURCES_SQL)?;
         statement
             .query_map(params![cutoff, MAX_CAPTURE_EXPIRY_BATCH], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                let source = ExpiredSource {
+                    asker: (row.get(2)?, row.get(3)?),
+                    rowid: row.get(4)?,
+                };
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, source))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?
     };
-    for (project, job) in &jobs {
+    for (project, job, _) in &jobs {
         tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_EXPIRED_ERROR])?;
         retire_capture_scans(tx, project, job)?;
     }
-    Ok(jobs.len())
+    Ok(jobs.into_iter().map(|(_, _, source)| source).collect())
 }
 
 /// The project and job of each pending source of `harness` that holds no frozen plan.
@@ -248,8 +260,30 @@ impl CapturePrune {
 /// process that ends with sources untold tells of them never.
 #[derive(Default)]
 pub(crate) struct GivenUpCaptures {
-    untold: usize,
+    untold: ToldGivenUp,
     told_at_ms: Option<i64>,
+    /// The sessions that asked for work since the store was opened and get, of what waited then, their own sources alone:
+    /// at most [`MAX_ASKERS`], without the later ones.
+    askers: BTreeSet<Asker>,
+}
+
+/// How many sources were given up, for one notice to the user.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ToldGivenUp {
+    pub sources: usize,
+    /// How many of them expired while they waited for their own session, which was not seen to ask for them.
+    pub unopened: usize,
+}
+
+/// A session by its harness and its id.
+type Asker = (String, String);
+
+/// A source of a session beyond these can be counted as one whose session did not ask.
+const MAX_ASKERS: usize = 256;
+
+struct ExpiredSource {
+    asker: Asker,
+    rowid: i64,
 }
 
 /// One native completed text message, scoped by the host's route.
@@ -567,7 +601,29 @@ impl MemoryStore {
         self.memory_capture_given_up
             .lock()
             .expect("given up captures mutex")
-            .untold += sources;
+            .untold
+            .sources += sources;
+    }
+
+    /// Counts what expired as given up. A source that waited when the store was opened is one that waited for its own
+    /// session where a session of its harness gets no source of another one, and its own was not seen to ask so. That
+    /// says nothing of whether the user opened it: one that shows no key of its own is not seen here.
+    fn count_expired_captures(&self, expired: &[ExpiredSource]) {
+        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let mut given_up = self
+            .memory_capture_given_up
+            .lock()
+            .expect("given up captures mutex");
+        let is_unopened = |source: &&ExpiredSource| {
+            let (harness, _) = &source.asker;
+            let mut askers = given_up.askers.iter();
+            source.rowid <= at_open
+                && askers.any(|(asker, _)| asker == harness)
+                && !given_up.askers.contains(&source.asker)
+        };
+        let unopened = expired.iter().filter(is_unopened).count();
+        given_up.untold.sources += expired.len();
+        given_up.untold.unopened += unopened;
     }
 
     /// How many sources, of every project, were given up since the last call that answered with a
@@ -575,7 +631,7 @@ impl MemoryStore {
     /// counts as one. `None` where there is none, and while the last number is younger than
     /// [`GIVEN_UP_NOTICE_INTERVAL_MS`] by a clock that moved either way; what was given up since
     /// is kept for a later call.
-    pub fn take_given_up_captures(&self, now_ms: i64) -> Option<usize> {
+    pub fn take_given_up_captures(&self, now_ms: i64) -> Option<ToldGivenUp> {
         let mut given_up = self
             .memory_capture_given_up
             .lock()
@@ -583,7 +639,7 @@ impl MemoryStore {
         let is_early = given_up.told_at_ms.is_some_and(|told| {
             now_ms.saturating_sub(told).saturating_abs() < GIVEN_UP_NOTICE_INTERVAL_MS
         });
-        if given_up.untold == 0 || is_early {
+        if given_up.untold.sources == 0 || is_early {
             return None;
         }
         given_up.told_at_ms = Some(now_ms);
@@ -631,7 +687,7 @@ impl MemoryStore {
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
         let prune = self.claim_capture_prune(now_ms);
-        let mut expired = 0;
+        let mut expired = Vec::new();
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
             if let Some(CapturePrune {
@@ -676,9 +732,9 @@ impl MemoryStore {
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
         // After the commit, so no line and no count names a drop that was rolled back.
-        self.count_given_up_captures(expired);
+        self.count_expired_captures(&expired);
         if let Some(prune) = prune {
-            prune.log(&mut std::io::stderr(), expired);
+            prune.log(&mut std::io::stderr(), expired.len());
         }
         enqueued.ok_or_else(|| {
             MemoryStoreError::Serde("redacted capture source requires smaller fragments".into())
@@ -713,6 +769,15 @@ impl MemoryStore {
         now_ms: i64,
         session: Option<&str>,
     ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+        if let Some(session) = session {
+            let mut given_up = self
+                .memory_capture_given_up
+                .lock()
+                .expect("given up captures mutex");
+            if given_up.askers.len() < MAX_ASKERS {
+                (given_up.askers).insert((harness.to_owned(), session.to_owned()));
+            }
+        }
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
         let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &at_open];
         let sources = match session {
@@ -1174,6 +1239,46 @@ impl MemoryStore {
                 conn.query_row(UNPREPARED_IN_QUEUE_SQL, [project, harness], |row| {
                     Ok((row.get(0)?, row.get(1)?))
                 })
+            })
+            .map_err(Into::into)
+    }
+
+    /// How many of [`Self::unprepared_in_queue`] waited when this store was opened and are of another session than
+    /// `session`: those that [`Self::pending_memory_captures_for`] leaves out for it.
+    pub fn unprepared_of_other_sessions(
+        &self,
+        project: &str,
+        harness: &str,
+        session: &str,
+    ) -> Result<i64, MemoryStoreError> {
+        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        self.inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    UNPREPARED_OF_OTHERS_SQL,
+                    params![project, harness, session, at_open],
+                    |row| row.get(0),
+                )
+            })
+            .map_err(Into::into)
+    }
+
+    /// Whether anything in the queue of `project` and `harness` is left to a `session` for which
+    /// [`Self::pending_memory_captures_for`] leaves some out, whenever it is due.
+    pub fn memory_capture_waits_for(
+        &self,
+        project: &str,
+        harness: &str,
+        session: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        self.inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    WAITS_FOR_SESSION_SQL,
+                    params![project, harness, session, at_open],
+                    |row| row.get(0),
+                )
             })
             .map_err(Into::into)
     }
@@ -3573,7 +3678,12 @@ mod tests {
         };
         offer("expires", 1);
         offer("waits", 1 + WEEK_MS);
-        assert_eq!(store.take_given_up_captures(1 + WEEK_MS), None);
+        let told = |now_ms| {
+            let given_up = store.take_given_up_captures(now_ms)?;
+            assert_eq!(given_up.unopened, 0, "no session was kept from a source");
+            Some(given_up.sources)
+        };
+        assert_eq!(told(1 + WEEK_MS), None);
         offer("prunes", 1 + WEEK_MS + HOUR_MS);
 
         let now = 3 * WEEK_MS;
@@ -3615,16 +3725,111 @@ mod tests {
                 .unwrap(),
             CaptureRefusal::Abandoned
         );
-        assert_eq!(store.take_given_up_captures(now), Some(4));
+        assert_eq!(told(now), Some(4));
 
         let day = GIVEN_UP_NOTICE_INTERVAL_MS;
-        assert_eq!(store.take_given_up_captures(now + day), None);
+        assert_eq!(told(now + day), None);
         fail("fails within the day", MAX_CAPTURE_ATTEMPTS);
         fail("fails within the day too", MAX_CAPTURE_ATTEMPTS);
-        assert_eq!(store.take_given_up_captures(now + day - 1), None);
-        assert_eq!(store.take_given_up_captures(now + day), Some(2));
+        assert_eq!(told(now + day - 1), None);
+        assert_eq!(told(now + day), Some(2));
         fail("fails behind a clock that went back", MAX_CAPTURE_ATTEMPTS);
-        assert_eq!(store.take_given_up_captures(now), Some(1));
+        assert_eq!(told(now), Some(1));
+    }
+
+    /// Where a session gets no source of another one that waited at the opening of the store, such a source can expire
+    /// though a model was there to read it. It is named as one that waited for its session, unless that one has asked.
+    #[test]
+    fn what_expired_for_a_session_that_did_not_ask_is_counted_apart() {
+        for (askers, unopened) in [
+            (&[][..], 0),
+            (&[("opencode", "new")][..], 0),
+            (&[("pi", "new")][..], 2),
+            (&[("pi", "new"), ("pi", "first")][..], 1),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let offer = |session_id: &str, now_ms: i64| {
+                let source = CaptureSource {
+                    session_id,
+                    ..source("An unread project fact.")
+                };
+                store.enqueue_memory_capture(source, now_ms).unwrap();
+            };
+            offer("first", 1);
+            offer("second", 1);
+            store.restart_memory_capture_for_test();
+            offer("came since", 2);
+            for &(harness, session) in askers {
+                let pending =
+                    store.pending_memory_captures_for("/project", harness, 3, Some(session));
+                let own = pending
+                    .unwrap()
+                    .iter()
+                    .filter(|job| job.session_id == "first")
+                    .count();
+                assert_eq!(own, usize::from(session == "first"), "{askers:?}");
+            }
+            let waits = |session| {
+                store
+                    .unprepared_of_other_sessions("/project", "pi", session)
+                    .unwrap()
+            };
+            assert_eq!((waits("first"), waits("new")), (1, 2));
+
+            let expires = 2 + WEEK_MS + HOUR_MS;
+            offer("prunes", expires - HOUR_MS);
+            offer("prunes too", expires);
+            // One answer takes both numbers, so none is left for another harness that asks beside it.
+            let told = ToldGivenUp {
+                sources: 3,
+                unopened,
+            };
+            assert_eq!(
+                store.take_given_up_captures(expires),
+                Some(told),
+                "{askers:?}"
+            );
+            let day = GIVEN_UP_NOTICE_INTERVAL_MS;
+            for later in [expires, expires + day] {
+                assert_eq!(store.take_given_up_captures(later), None, "{askers:?}");
+            }
+        }
+    }
+
+    /// A session that gets of what waited at the opening its own sources alone comes back for these, for a frozen plan of
+    /// any session and for what came since. Nothing of another harness is among it.
+    #[test]
+    fn what_a_session_can_get_is_told_from_what_waits_for_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |harness: &str, session_id: &str| {
+            let source = CaptureSource {
+                harness,
+                session_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        };
+        let first = offer("pi", "first");
+        offer("opencode", "other");
+        store.restart_memory_capture_for_test();
+        let waits = |harness: &str, session: &str| {
+            let waits = store.memory_capture_waits_for("/project", harness, session);
+            waits.unwrap()
+        };
+        let row = store.capture_row_for_test("/project", &first);
+        store.begin_memory_capture_attempt(row, i64::MAX).unwrap();
+        assert!(waits("pi", "first"), "it is not due and waits all the same");
+        assert!(waits("opencode", "other"));
+        assert!(!waits("pi", "new"));
+        assert!(!waits("opencode", "new"));
+
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert!(waits("pi", "new"), "a frozen plan is of any session");
+        assert!(!waits("opencode", "new"));
+        offer("opencode", "came since");
+        assert!(waits("opencode", "new"));
     }
 
     #[test]

@@ -2679,12 +2679,49 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
+    /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
+    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
+    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
+    /// took no look says neither. A session with other keys than the daemon's has capture off by no wish of anybody, and the
+    /// others read what waits, so nothing is said of it.
+    pub(crate) fn capture_says(
+        looked: Option<CaptureWord>,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<&'static str> {
+        let config = &binding.config;
+        let is_off = matches!(looked, Some(CaptureWord::No { .. }))
+            || store.capture_mark().is_ok_and(|mark| mark.off_ms.is_some())
+            || !(config.memory_enabled && config.auto_promote);
+        if is_off {
+            return Some("off");
+        }
+        match looked.filter(|_| config.memory_auto_capture)? {
+            CaptureWord::Yes { .. } => Some("on"),
+            CaptureWord::Unanswered => Some("unanswered"),
+            CaptureWord::No { .. } | CaptureWord::Failed => None,
+        }
+    }
+
     /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks
     /// for work, under the key that it has then. `None` where nothing waits so.
-    pub(crate) fn waiting_messages(store: &MemoryStore, binding: &SessionBinding) -> Option<Value> {
+    pub(crate) fn waiting_messages(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
         let queue = store.unprepared_in_queue(&capture_project(binding), &binding.harness);
         let (count, oldest) = queue.ok()?;
-        Some(json!({"count": count, "oldest_at_ms": oldest?}))
+        let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
+        if binding.config.capture_keeps_to_session {
+            let (project, session) = (capture_project(binding), &binding.session);
+            let others = store.unprepared_of_other_sessions(&project, &binding.harness, session);
+            if let Some(others) = others.ok().filter(|others| *others > 0) {
+                waiting["in_other_sessions"] = json!(others);
+            }
+        }
+        Some(waiting)
     }
 
     fn memory_capture_binding(

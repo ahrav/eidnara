@@ -4,7 +4,7 @@ import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
-import { memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -47,16 +47,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 ...deps.resolveProjectSettings(ctx),
             };
 
-            const readDaemonStatus = async () =>
+            const readDaemonStatus = async (looks: boolean) =>
                 (await callDaemonSession(deps, ctx, "session.status", {
                     method: "session.status",
                     session_id: sessionId,
+                    ...(looks ? { looks } : {}),
                 })) as RustSessionStatus;
 
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
             try {
-                daemonStatus = await readDaemonStatus();
+                daemonStatus = await readDaemonStatus(true);
             } catch (error) {
                 statusError = clip(getErrorMessage(error), 500);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
@@ -67,9 +68,14 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 // The dialog renders a missing daemon answer as zero counts and cannot render
                 // compaction-off status, so both cases use the text path.
                 if (ctx.hasUI && daemonStatus && !deps.compactionOff) {
+                    // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
+                    // look found stands until a later answer calls capture off. An "off" is not kept: a later answer without
+                    // one means that another look has found a yes.
+                    const { capture } = daemonStatus;
+                    const found = capture === "off" ? {} : { capture };
                     await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
-                        read: readDaemonStatus,
+                        read: async () => ({ ...found, ...(await readDaemonStatus(false)) }),
                     });
                     return;
                 }
@@ -114,8 +120,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const memory = memoryStatusText(daemonStatus, dialogDeps.memoryNotice);
-                if (memory) lines.push("", `**Memory:** ${memory}`);
+                const memory = [
+                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
+                ].filter((text) => text !== undefined);
+                if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 sendCtxStatusMessage(
                     pi,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },

@@ -701,18 +701,24 @@ describe("memory capture drain", () => {
 
     it("tells what was given up alone, and what waits by a later pass", async () => {
         const waiting = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
-        const replies = [{ ...waiting, given_up: 2 }, waiting];
+        const replies = [{ ...waiting, given_up: 2, given_up_unopened: 1 }, waiting];
         const told: string[] = [];
         const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
             onSettled: (_scope, result) => told.push(result),
             onFailed: () => told.push("failed"),
             onUnread: (_scope, { oldestAtMs }) => told.push(`waits since ${oldestAtMs}`),
-            onGivenUp: (_scope, count) => told.push(`${count} given up`),
+            onGivenUp: (_scope, count, unopened) =>
+                told.push(`${count} given up, ${unopened} unopened`),
         });
         for (const _pass of [1, 2]) {
             drain.schedule(scope);
             await drain.settle();
         }
-        expect(told).toEqual(["2 given up", "pending", "waits since 1798000000000", "pending"]);
+        expect(told).toEqual([
+            "2 given up, 1 unopened",
+            "pending",
+            "waits since 1798000000000",
+            "pending",
+        ]);
     });
 });

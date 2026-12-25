@@ -19,7 +19,11 @@ import {
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
-import { markOpenCodeCommandParts, memoryStatusText } from "../../shared/memory-capture";
+import {
+    captureStatusText,
+    markOpenCodeCommandParts,
+    memoryStatusText,
+} from "../../shared/memory-capture";
 import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
@@ -525,6 +529,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
+    offersCapture?: () => boolean;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -691,6 +697,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         {
                             method: "session.status",
                             session_id: sessionId,
+                            looks: true,
                         },
                         undefined,
                         projectRoot,
@@ -761,8 +768,13 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const memory = memoryStatusText(rustStatus, deps.memoryNotice);
-                if (memory) lines.push("", `**Memory:** ${memory}`);
+                const offers =
+                    deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
+                const memory = [
+                    captureStatusText(rustStatus, offers),
+                    memoryStatusText(rustStatus, deps.memoryNotice),
+                ].filter((text) => text !== undefined);
+                if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }

@@ -6,7 +6,9 @@ import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     captureFragments,
+    captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenUpNotice,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
@@ -234,6 +236,18 @@ describe("the notice of text that no model reads", () => {
     });
 });
 
+describe("what is told of messages that were given up", () => {
+    it("names those that waited for their own session, and no others", () => {
+        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
+        const why =
+            " own session, since another one that asked shows a key that Eidnara's daemon was started without. ";
+        expect(plain).not.toContain("own session");
+        expect(named).toContain(`1 of 2 waited for its${why}`);
+        expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
+        expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
+    });
+});
+
 describe("what a status says of memory", () => {
     it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
         const oldest = Date.UTC(2026, 11, 23, 12, 5);
@@ -243,13 +257,53 @@ describe("what a status says of memory", () => {
         const waiting = memoryStatusText(status(3), undefined);
         expect(waiting).toStartWith("3 messages wait to be read for memory, the oldest since ");
         expect(waiting).toContain("2026");
-        expect(memoryStatusText(status(1), undefined)).toStartWith("1 message waits to be read");
+        expect(waiting).toEndWith(". A long one counts as several.");
+        const one = memoryStatusText(status(1), undefined);
+        expect(one).toStartWith("1 message waits to be read");
+        expect(one).toEndWith(". It can be a part of a longer one.");
         expect(memoryStatusText(status(3), "A notice, run: this")).toBe(
             `${waiting} A notice, run: this`,
         );
+        const others = (in_other_sessions: unknown) =>
+            memoryStatusText(
+                { waiting_messages: { count: 3, oldest_at_ms: oldest, in_other_sessions } },
+                undefined,
+            );
+        expect(others(2)).toBe(
+            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.`,
+        );
+        expect(others(1)).toContain(" 1 of 3 waits for its own session, since this one ");
+        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(waiting as string);
         for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
             expect(memoryStatusText(other, "A notice")).toBe("A notice");
         expect(memoryStatusText({}, undefined)).toBeUndefined();
+    });
+
+    it("names the way to drop what waits while capture is off, and no missing model", () => {
+        const status = (count: number, capture: unknown) => ({
+            waiting_messages: { count, oldest_at_ms: 1 },
+            capture,
+        });
+        // The usual case: nothing waits, and nothing else tells the user that their no was heard.
+        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(
+            "Memory takes nothing from what you say in this session now.",
+        );
+        expect(memoryStatusText(status(2, "off"), "A notice, run: this")).toBe(
+            "Memory takes nothing from what you say in this session now, and 2 earlier messages are still stored for it. A long one counts as several. This session gives them to no model until you turn that on again. To drop them, run: /eidnara-memory-mark drop-waiting",
+        );
+        expect(memoryStatusText(status(1, "off"), undefined)).toContain(
+            "1 earlier message is still stored for it. It can be a part of a longer one. This session gives it to no model",
+        );
+        expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+    });
+
+    it("calls capture on only where the daemon says so and this process hands in what is said", () => {
+        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
+        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
+        for (const capture of ["off", undefined, true])
+            expect(captureStatusText({ capture }, true)).toBeUndefined();
+        for (const capture of ["on", "unanswered"])
+            expect(captureStatusText({ capture }, false)).toBeUndefined();
     });
 });
 

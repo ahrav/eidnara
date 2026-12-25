@@ -21327,8 +21327,10 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
                 .handle_native_capture_next(test_route(channel), &next)
                 .await,
         );
-        let state = if gets.is_some() { "work" } else { "pending" };
+        // Nothing waits for this session where the one source goes to another, and the count still names it.
+        let state = if gets.is_some() { "work" } else { "ready" };
         assert_eq!(taken["state"], state, "{case}: {taken}");
+        assert!(gets.is_some() || taken["pending"] == 1, "{case}: {taken}");
         let prompt = taken["prompt"].as_str().unwrap_or_default();
         if let Some(text) = gets {
             assert!(prompt.contains(text), "{case}: {prompt}");
@@ -21336,11 +21338,103 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
         if difference == lacks && session != "s1" {
             assert!(!prompt.contains(PNPM), "{case}: {prompt}");
         }
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(channel)]
+            .binding
+            .clone();
+        let waiting = handler
+            .waiting_messages(&store, &binding)
+            .expect("both wait still");
+        let others = (difference == lacks && session != "s1").then_some(1);
+        assert_eq!(
+            waiting.get("in_other_sessions"),
+            others.map(Value::from).as_ref(),
+            "{case}"
+        );
         assert_eq!(
             queue_counts(&store, &project).0,
             1 + i64::from(later),
             "{case}"
         );
+    }
+}
+
+/// Binds `session` of Pi on `channel` with a key that the daemon was started without, so of what waited at the start it
+/// gets its own messages alone.
+fn bind_with_a_key_of_its_own(handler: &Handler, project: &Path, channel: u16, session: &str) {
+    const ASKED: &str = "anthropic";
+    let config = DaemonConfig {
+        model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
+        ..capture_config()
+    };
+    let lacks = (ASKED, host_runtime::CredentialDifference::AbsentOnHost);
+    handler.bind_session(
+        test_route(channel),
+        kernel_route_fixtures::route_identity(project, "pi", session),
+        Some(&[lacks].into_iter().collect()),
+        (
+            Arc::new(config),
+            kernel_routes::ProjectBinding::new(project),
+        ),
+    );
+}
+
+/// The answer of a session to its request for work.
+async fn next_work(handler: &Handler, channel: u16, session: &str) -> Value {
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    )
+}
+
+/// A session that gets its own messages alone has nothing to come back for where one of another session of Pi and one of
+/// OpenCode wait. One of its own that is not due is such a thing. The count beside the state is the project's.
+#[tokio::test]
+async fn a_session_is_ready_where_other_sessions_and_the_other_harness_have_what_waits() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for source in [("pi", "s1", "m1"), ("opencode", "o1", "m2")] {
+        enqueue_ago(&store, &project, source, PNPM, 1_000);
+    }
+    store.restart_memory_capture_for_test();
+    bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
+    let state = async || {
+        let answer = next_work(&handler, SECOND, "s2").await;
+        (answer["state"].clone(), answer["pending"].clone())
+    };
+    assert_eq!(state().await, (json!("ready"), json!(2)));
+    enqueue_ago(&store, &project, ("pi", "s2", "m3"), THURSDAY, 1_000);
+    let not_due = format!(
+        "UPDATE memory_capture_jobs SET retry_at_ms={}",
+        now_ms() + 60_000
+    );
+    store.execute_tag_sql_for_test(&not_due).unwrap();
+    assert_eq!(state().await, (json!("pending"), json!(3)));
+}
+
+/// A message waits for its own session, which is not opened again, and expires. One answer names it by both numbers, and
+/// the next has neither.
+#[tokio::test]
+async fn one_answer_says_how_many_were_given_up_and_how_many_of_them_for_their_session() {
+    const HOUR_MS: i64 = 3_600_000;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue_ago(&store, &project, ("pi", "s1", "m1"), PNPM, 8 * DAY_MS);
+    store.restart_memory_capture_for_test();
+    bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
+    let asked = next_work(&handler, SECOND, "s2").await;
+    assert_eq!(asked["state"], "ready", "{asked}");
+    assert_eq!(asked.get("given_up"), None, "{asked}");
+
+    // The first of these keeps the time, and the second, more than an hour later, drops what is too old.
+    for (message, ago_ms) in [("m2", 3 * HOUR_MS), ("m3", 3 * HOUR_MS / 2)] {
+        enqueue_ago(&store, &project, ("pi", "s3", message), THURSDAY, ago_ms);
+    }
+    let told = next_work(&handler, SECOND, "s2").await;
+    let numbers = (&told["given_up"], &told["given_up_unopened"]);
+    assert_eq!(numbers, (&json!(1), &json!(1)), "{told}");
+    let later = next_work(&handler, SECOND, "s2").await;
+    for name in ["given_up", "given_up_unopened"] {
+        assert_eq!(later.get(name), None, "{later}");
     }
 }
 

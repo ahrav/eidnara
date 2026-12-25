@@ -358,6 +358,19 @@ describe("Pi status dialog", () => {
         );
     });
 
+    it("says that capture is on, and not where this process hands in nothing", async () => {
+        for (const offersCapture of [true, false]) {
+            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), offersCapture },
+                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
+            );
+            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
+        }
+    });
+
     it("keeps every row within the render width, including widths under 24 columns", async () => {
         for (const width of [16, 24, 90]) {
             const sessionId = `ses-status-width-${width}`;

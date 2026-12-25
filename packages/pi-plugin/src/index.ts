@@ -900,6 +900,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryNotice: memoryExtractionNotice(cfg),
+                offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
     });
@@ -1695,8 +1696,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
                         return latest.ctx.hasUI;
                     }),
-                onGivenUp: (_scope, count) => {
-                    const notice = givenUpNotice(count);
+                onGivenUp: (_scope, count, unopened) => {
+                    const notice = givenUpNotice(count, unopened);
                     warn(`memory capture: ${notice}`);
                     const { hasUI, mode } = latest.ctx;
                     if (hasUI) latest.ctx.ui.notify(notice, "warning");

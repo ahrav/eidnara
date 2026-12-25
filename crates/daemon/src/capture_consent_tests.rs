@@ -614,6 +614,77 @@ async fn a_slow_disk_costs_no_message() {
     }
 }
 
+/// The user edits the file and asks the status whether it took, ahead of the next message. No other look comes in between.
+#[tokio::test]
+async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let offered = answer(&handler, "memory.capture", rule()).await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    for (yeses, says) in [(usize::MAX, "on"), (0, "off"), (usize::MAX, "on")] {
+        handler.capture_yeses.store(yeses, SeqCst);
+        let request = json!({"method": "session.status", "session_id": "ses", "looks": true});
+        let status = handler.dispatch_value_for_test(test_route(7), request);
+        let status = tool_body(status.await);
+        assert_eq!(status["capture"], says, "{yeses}");
+    }
+}
+
+/// A harness asks the status for its own purposes too, some of them each second. No look at the user's file comes with that,
+/// and nothing is written: the status goes by the last no, and says nothing of a yes.
+#[tokio::test]
+async fn a_status_that_the_user_did_not_ask_for_looks_at_no_file() {
+    let (handler, store, _dir, _project) = capturing().await;
+    let says = async |looks: Option<bool>| {
+        let mut request = json!({"method": "session.status", "session_id": "ses"});
+        if let Some(looks) = looks {
+            request["looks"] = json!(looks);
+        }
+        let status = handler.dispatch_value_for_test(test_route(7), request);
+        tool_body(status.await).get("capture").cloned()
+    };
+    handler.capture_yeses.store(0, SeqCst);
+    let version = || store.capture_mark().unwrap();
+    let before = version();
+    for looks in [None, Some(false)] {
+        assert_eq!(says(looks).await, None, "{looks:?}");
+        assert_eq!(version(), before, "{looks:?}");
+    }
+    assert_eq!(says(Some(true)).await, Some(json!("off")));
+    let no = version();
+    assert_ne!(no, before);
+    handler.capture_yeses.store(usize::MAX, SeqCst);
+    assert_eq!(says(None).await, Some(json!("off")));
+    assert_eq!(version(), no);
+}
+
+/// The status calls capture on where the user's file has just said so. It says of a file that gave no answer that it gave
+/// none, and nothing where the store lost the word or where the session has another key than the daemon.
+#[tokio::test]
+async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() {
+    use crate::memory_capture::switch::CaptureWord;
+    let (handler, store, _dir, project) = capturing().await;
+    let yes = handler.capture_consent.word();
+    assert!(yes.is_yes());
+    for (looked, with_our_key, with_another) in [
+        (Some(yes), Some("on"), None),
+        (Some(CaptureWord::Unanswered), Some("unanswered"), None),
+        (Some(CaptureWord::Failed), None, None),
+        (
+            Some(CaptureWord::No { unread: false }),
+            Some("off"),
+            Some("off"),
+        ),
+        (None, None, None),
+    ] {
+        let mut binding = capture_binding(&project, "pi");
+        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        assert_eq!(says, with_our_key, "{looked:?}");
+        binding.config.keep_text_from_models();
+        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        assert_eq!(says, with_another, "{looked:?}");
+    }
+}
+
 /// The mark is the user's, so a store that does not give or take it is told as that, and not as the user's no. Nothing is
 /// taken meanwhile. A no is one all the same, and it counts once the store is well again.
 #[tokio::test]

@@ -801,11 +801,36 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 | `passes`, `last_pass_ms` | unsigned integer | passes whose flag check found a project enabled, and the wall time of the last one |
 
 `session.status` of the `context` component reports what waits for a model as
-`waiting_messages`, with exactly `count` and `oldest_at_ms`: how many pending
+`waiting_messages`, with `count` and `oldest_at_ms`: how many pending
 sources without a frozen plan stand in the capture queue of the session's
 project and harness, and when the oldest was first queued. A part of a long
 message counts as one. The next session of that queue sends them, under the
-credentials that it has. The member is absent where none waits.
+credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
+started and are of other sessions, so that this one does not get them: it shows
+a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
+own session gets them, and so does one that shows no such credential. The member
+is absent where there is none.
+`waiting_messages` is absent where none waits.
+
+`capture` stands beside it, also where nothing waits. It is `"off"` where capture
+takes nothing of this session and the session gives nothing that waits to a model:
+the daemon's last look at the user's own file found no yes, which a file without a
+JSON object is as well (Section 7.9), or the configuration turned `memory.enabled` or
+`memory.auto_promote` off when the route was bound. It is `"on"` where the file says
+yes now and the configuration of the bind did too. The daemon looks at the file for
+this answer where the request holds `"looks": true`, as a consumer sends it for a user
+who asks, and waits two seconds at the most. Where the file gives none in that
+time, it goes by a no of its last look, and answers `"unanswered"` without one. A
+request without that member brings no look and no write: its answer goes by the last
+no, and says nothing of a yes. A
+project that turns memory off behind the bind stops no call of an open session, so
+the member says nothing of it. It is absent for a session whose keys are not the
+daemon's, which has capture off by no wish of the user, for one that was bound with
+`memory.auto_capture` off and whose file says yes since, and where the store does not
+keep the user's word. A consumer that does not hand in what is said, as in a
+subagent's session, says nothing of `"on"` and `"unanswered"`. While
+the user's file says no, nothing is queued and so nothing expires; behind a no of
+the project alone, an enqueue of another one can still expire what waits.
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
@@ -1426,7 +1451,11 @@ words.
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
 sources and no checkpoint admitted by a transform still waiting to reach the
-store. It does not count saved memories. Retry backoff, exhausted failures,
+store. Where the session gets, of what waited when the daemon was started, its own
+sources alone (`absent_on_host`, Section 7.2), it means so much of what this
+session can get, and `pending` beside it counts the others: those of other
+sessions and those of the other harness. It does not count
+saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
 produce `pending`. A lease that expired or was replaced while its work was
 being prepared produces `stale`. Clients treat `pending` and `stale` as work
@@ -2030,10 +2059,16 @@ many sources, of any project and harness, were abandoned or expired since the
 last answer that carried it. A part of a split message is one source. The host
 gives out each number once, and one in 24 hours at most; what is given up in
 between counts toward the next. It keeps the count in the memory of its process,
-so a restart forgets what no answer has carried, and an error carries none. The
-harness tells its user of each number: OpenCode in a toast, Pi in a notification
-where it has a UI and on stderr in print and JSON mode, and both in the plugin
-log. The native drain processes at
+so a restart forgets what no answer has carried, and an error carries none.
+`given_up_unopened` stands beside it with how many of these expired while they
+waited for their own session: they waited when the daemon was started, a session
+of their harness asked for work that does not get those of others
+(`in_other_sessions` of `session.status`), and the daemon saw no such request of
+their own. It keeps the first 256 sessions that ask so and sees no session that
+only opens, so the number is no word on what the user opened. It is absent where
+there is none. The harness tells its user of
+each number: OpenCode in a toast, Pi in a notification where it has a UI and on
+stderr in print and JSON mode, and both in the plugin log. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
 harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
 on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a

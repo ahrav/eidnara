@@ -5,6 +5,7 @@ import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
+import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -200,19 +201,61 @@ export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure 
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup`;
 
+/** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
+export function countsParts(count: number): string {
+    return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
+}
+
+/** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
+const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
+
 /**
  * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, and then `notice`, whose command stands last. `undefined` where neither is.
+ * `session.status`, how many of them this session does not get, and then `notice`, whose command stands last.
+ * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * has no other place to see it. This session gives nothing to a model then, so a model that is missing does not matter.
  */
 export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
-    const { count, oldest_at_ms: oldest } = record(record(status)?.waiting_messages) ?? {};
-    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return notice;
+    const {
+        count,
+        oldest_at_ms: oldest,
+        in_other_sessions: others,
+    } = record(record(status)?.waiting_messages) ?? {};
+    const isOff = record(status)?.capture === "off";
+    const off = "Memory takes nothing from what you say in this session now";
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
+        return isOff ? `${off}.` : notice;
+    }
+    if (isOff) {
+        const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
+        return `${off}, and ${count} earlier ${messages} still stored for it.${countsParts(count)} This session gives ${them} to no model until you turn that on again. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
+    }
     const since = new Date(oldest).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
     });
-    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.`;
+    const elsewhere =
+        typeof others === "number" && others > 0
+            ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
+            : "";
+    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
     return notice === undefined ? waiting : `${waiting} ${notice}`;
+}
+
+/**
+ * What a status says of capture that is on, or of which nobody could tell: `capture` of `session.status`. `offers` is
+ * whether this process hands in what is said in the session, which it does not for a subagent, nor where it was started
+ * with capture off. `undefined` where one of the two says nothing, and where capture is off, which
+ * {@link memoryStatusText} tells.
+ */
+export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+    if (!offers) return undefined;
+    const capture = record(status)?.capture;
+    if (capture === "on")
+        return "Capture is on: Eidnara takes in what you say in this session for memory.";
+    if (capture === "unanswered")
+        return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    return undefined;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -729,11 +772,17 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 }
 
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
- * message for one, and can hold messages of another project. */
-export function givenUpNotice(count: number): string {
+ * message for one, and can hold messages of another project. `unopened` of them waited for their own session, which the
+ * daemon did not see ask for them. It does not see each one, so the notice says nothing of what the user opened. */
+export function givenUpNotice(count: number, unopened = 0): string {
+    const waited =
+        unopened > 0
+            ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
+            : "";
     return (
         `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
         "saving memories from them failed nine times, or they waited for more than seven days. " +
+        waited +
         "No memory was saved from them. Run `eidnara setup` to choose the model that reads them."
     );
 }
@@ -749,7 +798,7 @@ export async function flushMemoryCapture(
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText) => void,
-    onGivenUp?: (count: number) => void,
+    onGivenUp?: (count: number, unopened: number) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -772,7 +821,8 @@ export async function flushMemoryCapture(
         const givenUp = record(answer)?.given_up;
         if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
             hasToldOfLoss = true;
-            onGivenUp?.(givenUp);
+            const unopened = record(answer)?.given_up_unopened;
+            onGivenUp?.(givenUp, boundedInteger(unopened, givenUp) ? unopened : 0);
         }
         return answer;
     };
@@ -872,7 +922,7 @@ export interface MemoryCaptureDrainHooks {
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
     /** Receives how many messages the daemon gave up, of any project, while the pass still runs. */
-    onGivenUp(scope: MemoryCaptureScope, count: number): void;
+    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -919,7 +969,7 @@ export function createMemoryCaptureDrain(
                         execute,
                         closing.signal,
                         (unread) => notify(() => hooks.onUnread?.(scope, unread)),
-                        (count) => notify(() => hooks.onGivenUp(scope, count)),
+                        (count, unopened) => notify(() => hooks.onGivenUp(scope, count, unopened)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error));

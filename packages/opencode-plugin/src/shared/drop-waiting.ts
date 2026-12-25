@@ -4,6 +4,7 @@
  * that its seven days make, so a message that is offered again later is not queued anew.
  */
 
+import { countsParts } from "./memory-capture";
 import { MEMORY_MARK_COMMAND, MEMORY_MARK_CONFIRM_FLAG } from "./memory-mark-command";
 
 const DROP_WORD = "drop-waiting";
@@ -109,7 +110,7 @@ export async function dropWaitingMessages(
         if (waiting.count === 0) return nothingWaits(waiting);
         const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
         const title = `Drop ${messages(waiting.count)}`;
-        const question = `${title} of ${ofWhich} that ${wait} to be read for memory? Nothing of ${them} is remembered.`;
+        const question = `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} Nothing of ${them} is remembered.`;
         if (input.confirm === undefined) {
             const words = [line, ...(all ? [ALL_WORD] : []), MEMORY_MARK_CONFIRM_FLAG];
             return {
@@ -136,7 +137,7 @@ export async function dropWaitingMessages(
         kind: "dropped",
         text: [
             "## Eidnara Memory: Dropped",
-            `${messages(dropped.count)} dropped. No memory is made of ${dropped.count === 1 ? "it" : "them"}.`,
+            `${messages(dropped.count)} dropped.${countsParts(dropped.count)} No memory is made of ${dropped.count === 1 ? "it" : "them"}.`,
             ...others(dropped),
             `${input.harness} still has its sessions: one that you open again sends its history to the model that you then use.`,
         ].join("\n\n"),
