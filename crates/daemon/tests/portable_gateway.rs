@@ -22,6 +22,8 @@ mod find;
 mod held;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/masked.rs"]
+mod masked;
 #[path = "portable_gateway/matching.rs"]
 mod matching;
 #[path = "portable_gateway/memory_off.rs"]
