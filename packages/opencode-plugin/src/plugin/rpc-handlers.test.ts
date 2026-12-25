@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,6 +9,7 @@ import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
+import { HostModuleTransport } from "../hooks/context/module-transport";
 import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
@@ -37,6 +38,7 @@ import {
 import { resetSidebarSnapshotCache } from "./sidebar-snapshot-cache";
 
 type Handler = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
+type Polls = { poll: () => Promise<SidebarSnapshot>; calls: string[] };
 
 const MISSING_CONNECTION_FILE = "/nonexistent/eidnara-rpc-handlers-test/host.json";
 const DAEMON_STATUS: RustSessionStatus = {
@@ -64,6 +66,7 @@ function register(
     status: RustSessionStatus | Error = {},
     liveSessionState = createLiveSessionState(),
     foldAuthority?: PluginFoldAuthority,
+    lifetime?: AbortSignal,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -91,6 +94,7 @@ function register(
         liveSessionState,
         rustModeModuleClient,
         foldAuthority,
+        lifetime,
     });
     return { handlers, calls, roots };
 }
@@ -248,24 +252,38 @@ describe("registerRpcHandlers", () => {
         },
     });
 
-    test("a pending authority reaches both RPCs and raises a warn conflict while they keep answering", async () => {
-        const raised: ConflictWarning[] = [];
+    /** `foldAuthority()` with every call of its publisher recorded, also one that clears a warning. */
+    function recordedAuthority() {
+        const published: [ConflictWarning | undefined, string][] = [];
+        const authority: PluginFoldAuthority = {
+            ...foldAuthority([]),
+            publish: (...call) => {
+                published.push(call);
+            },
+        };
+        return { authority, published };
+    }
+
+    test("a pending authority reaches both RPCs, and the poll alone raises a warn conflict", async () => {
+        const { authority, published } = recordedAuthority();
         const { handlers } = register(
             {},
             statusWith(
                 `fold authority eidnara; fold authority pending native: another binding is open on this session; user config ${USER_CONFIG}; session ses (last active 0s ago): idle`,
             ),
             createLiveSessionState(),
-            foldAuthority(raised),
+            authority,
         );
         const sessionId = "ses-handler-fold-pending";
 
-        const snapshot = (await handlers.get("sidebar-snapshot")?.({
-            sessionId,
-        })) as unknown as SidebarSnapshot;
         const detail = (await handlers.get("status-detail")?.({
             sessionId,
         })) as unknown as StatusDetail;
+        // The status that a user opens writes nothing. The poll raises the warning.
+        expect(published).toEqual([]);
+        const snapshot = (await handlers.get("sidebar-snapshot")?.({
+            sessionId,
+        })) as unknown as SidebarSnapshot;
 
         expect(snapshot.inputTokens).toBe(42_000);
         expect(snapshot.fold_authority?.applied).toBe("eidnara");
@@ -280,8 +298,8 @@ describe("registerRpcHandlers", () => {
         expect(detail.foldAuthorityLines).toContain(
             "- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)",
         );
-        expect(raised.map((conflict) => conflict.disposition)).toEqual(["warn", "warn"]);
-        expect(raised[0]?.reasons[0]).toStartWith(
+        expect(published).toEqual([[expect.objectContaining({ disposition: "warn" }), sessionId]]);
+        expect(published[0]?.[0]?.reasons[0]).toStartWith(
             "authority pending: restart other OpenCode instances",
         );
     });
@@ -316,18 +334,21 @@ describe("registerRpcHandlers", () => {
     });
 
     test("a stalled summarizer and an unknown daemon path render without a conflict", async () => {
-        const raised: ConflictWarning[] = [];
+        const { authority, published } = recordedAuthority();
         const { handlers } = register(
             {},
             statusWith(
                 "fold authority eidnara, summarizer stalled (no models at the last pass); user config none; session ses (last active 0s ago): last history_summarizer: no fire: no_models, publish failures: 0",
             ),
             createLiveSessionState(),
-            foldAuthority(raised),
+            authority,
         );
 
+        const sessionId = "ses-handler-fold-stalled";
+        await handlers.get("status-detail")?.({ sessionId });
+        expect(published).toEqual([]);
         const snapshot = (await handlers.get("sidebar-snapshot")?.({
-            sessionId: "ses-handler-fold-stalled",
+            sessionId,
         })) as unknown as SidebarSnapshot;
 
         expect(snapshot.fold_authority?.stalled).toBe(true);
@@ -336,7 +357,8 @@ describe("registerRpcHandlers", () => {
         expect(snapshot.fold_authority?.label).toBe(
             "summarizer stalled at the last pass: no summarizer model",
         );
-        expect(raised).toEqual([]);
+        // The poll says that there is no warning, which takes an earlier one away.
+        expect(published).toEqual([[undefined, sessionId]]);
     });
 
     test("an empty requested directory falls back to the server's directory instead of pinning an empty root", async () => {
@@ -656,6 +678,58 @@ describe("registerRpcHandlers", () => {
         expect(await pending).toEqual({ error: "sidebar snapshot unavailable" });
         await handlers.get("sidebar-snapshot")?.({ sessionId });
         expect(calls).toBe(4);
+    });
+
+    test("what an instance reads as it ends is shown by no other, neither to a poll beside it nor to one behind it", async () => {
+        const kernel = new FakeKernel();
+        seedMemories(kernel);
+        let reads = 0;
+        // The first read is not answered, and ends with its caller.
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                reads += 1;
+                if (reads > 1) return kernel.reply(request);
+                return await new Promise((_, reject) => {
+                    request.signal?.addEventListener("abort", () =>
+                        reject(new Error("the call was cancelled")),
+                    );
+                });
+            },
+        );
+        try {
+            const ends = new AbortController();
+            const [ending, staying] = [ends.signal, new AbortController().signal].map(
+                (lifetime) => {
+                    // A connection file has to exist, and nobody reads it.
+                    const config = { host: { connection_file: import.meta.path } };
+                    const { handlers, calls } = register(
+                        config,
+                        DAEMON_STATUS,
+                        createLiveSessionState(),
+                        undefined,
+                        lifetime,
+                    );
+                    const poll = async (): Promise<SidebarSnapshot> =>
+                        (await handlers.get("sidebar-snapshot")?.({
+                            sessionId: "ses-instance-ends",
+                        })) as unknown as SidebarSnapshot;
+                    return { poll, calls };
+                },
+            ) as [Polls, Polls];
+            const last = ending.poll();
+            while (reads === 0) await Bun.sleep(1);
+            const beside = staying.poll();
+            await Bun.sleep(5);
+            ends.abort();
+            expect((await last).memoryState).toBe("unavailable:daemon_absent");
+            const held = { memoryCount: 2, memoryState: "available" };
+            expect(await beside).toMatchObject(held);
+            expect(await staying.poll()).toMatchObject(held);
+            // Each instance asks for its own status once in the time that an answer is kept.
+            expect([ending.calls, staying.calls]).toEqual([["session.status"], ["session.status"]]);
+        } finally {
+            call.mockRestore();
+        }
     });
 
     test("the snapshot carries the host's compaction ownership only while Eidnara compaction is off", async () => {

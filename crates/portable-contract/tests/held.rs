@@ -1,0 +1,671 @@
+//! What the client holds of its Reads' answers, against a scripted peer that answers the client's lines in their
+//! order. Each expected answer is written out by hand, and each test names the wrong clients it fails.
+
+use std::io::{BufRead, BufReader, Write, pipe};
+use std::sync::mpsc::{Receiver, channel};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use portable_contract::{
+    BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, FindResult, HeldContent,
+    Label, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request,
+    decode_request,
+};
+use serde_json::{Value, json};
+
+/// A client whose peer answers its requests with `answers`, in their order and each under its request's id, and
+/// serves until the client is dropped. The peer returns the requests the client wrote, those behind the last answer
+/// among them.
+fn connect(answers: Vec<Value>) -> (Client, JoinHandle<Vec<Request>>) {
+    connect_until(answers, None)
+}
+
+/// [`connect`], with a peer that closes its output once `end` tells it to, behind its last answer.
+fn connect_until(
+    answers: Vec<Value>,
+    end: Option<Receiver<()>>,
+) -> (Client, JoinHandle<Vec<Request>>) {
+    let (requests, to_peer) = pipe().unwrap();
+    let (from_peer, mut answered) = pipe().unwrap();
+    let client = Client::new(BufReader::new(from_peer), to_peer).unwrap();
+    let peer = thread::spawn(move || {
+        let mut lines = BufReader::new(requests).split(b'\n');
+        let mut seen = Vec::new();
+        for mut answer in answers {
+            let line = lines.next().expect("a request").unwrap();
+            let request = decode_request(&line).expect("a valid request");
+            answer["request_id"] = json!(request.request_id());
+            seen.push(request);
+            answered
+                .write_all(format!("{answer}\n").as_bytes())
+                .unwrap();
+        }
+        if let Some(end) = end {
+            end.recv().unwrap();
+            drop(answered);
+        }
+        seen.extend(lines.map(|line| decode_request(&line.unwrap()).expect("a valid request")));
+        seen
+    });
+    (client, peer)
+}
+
+fn read(client: &mut Client, key: &str, revision: u64) -> ReadOutcome {
+    read_from(client, "memory", key, revision)
+}
+
+fn read_from(client: &mut Client, source: &str, key: &str, revision: u64) -> ReadOutcome {
+    match client.read(read_request(source, key, revision)) {
+        Reply::Answer(ReadAnswer {
+            body: ReadBody::Answered(outcome),
+            ..
+        }) => outcome,
+        other => panic!("{other:?} is an answered Read"),
+    }
+}
+
+fn read_request(source: &str, key: &str, revision: u64) -> ReadRequest {
+    ReadRequest {
+        request_id: String::new(),
+        handle: "h-1".to_owned(),
+        source: source.to_owned(),
+        key: key.to_owned(),
+        revision,
+        deadline_ms: 5000,
+    }
+}
+
+fn find_request(limit: u32) -> FindRequest {
+    FindRequest {
+        request_id: String::new(),
+        handle: "h-1".to_owned(),
+        query: "port".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit,
+        deadline_ms: 5000,
+        candidates: None,
+    }
+}
+
+/// A Find that is answered `found`.
+fn find(client: &mut Client) {
+    let reply = client.find(find_request(10));
+    assert!(
+        matches!(
+            reply,
+            Reply::Answer(FindAnswer {
+                body: FindBody::Found { .. },
+                ..
+            })
+        ),
+        "{reply:?}"
+    );
+}
+
+/// A Bind that is answered, bound or refused.
+fn bind(client: &mut Client) {
+    let request = BindRequest {
+        request_id: String::new(),
+        versions: vec![1],
+        workspace: "ws-8".to_owned(),
+        principal: "p-1".to_owned(),
+        host_session: "s-3".to_owned(),
+        sources: vec!["memory".to_owned()],
+        operations: vec!["find".to_owned(), "read".to_owned()],
+        directory: None,
+        existing_project: false,
+    };
+    let reply = client.bind(request, Duration::from_secs(5));
+    assert!(matches!(reply, BindReply::Answer(_)), "{reply:?}");
+}
+
+fn result(source: &str, key: &str, revision: u64, label: Option<Label>) -> FindResult {
+    FindResult {
+        source: source.to_owned(),
+        key: key.to_owned(),
+        revision,
+        label,
+    }
+}
+
+/// The pair `k-1` at revision 4 of the source `memory`, with no label.
+fn first() -> FindResult {
+    result("memory", "k-1", 4, None)
+}
+
+/// A `content` answer with the summary `summary` and no label. Its text with the source `memory` and a key of three
+/// bytes takes 6 + 3 + 4 (`FACT`) + the summary's + 2 (`so`) + 5 (`agent`) + 4 (`tool`) bytes, 24 beside the summary's.
+fn content(revision: u64, summary: &str) -> Value {
+    json!({
+        "outcome": "content",
+        "revision": revision,
+        "content": {"category": "FACT", "summary": summary, "rationale": "so"},
+        "provenance": {"source_kind": "agent", "lineage": "tool", "scope": "workspace"},
+    })
+}
+
+/// What the client gives for a record that [`content`] answered.
+fn held(summary: &str, label: Option<Label>) -> Option<HeldContent> {
+    Some(HeldContent {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: summary.to_owned(),
+            rationale: "so".to_owned(),
+        },
+        source_kind: "agent".to_owned(),
+        lineage: "tool".to_owned(),
+        label,
+    })
+}
+
+/// A found answer of `results`, whose source `memory` reports `complete` and `current`.
+fn found(results: &[FindResult]) -> Value {
+    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    json!({"results": results, "sources": [current]})
+}
+
+/// The label of a `content` answer.
+fn label_of(outcome: &ReadOutcome) -> Option<Label> {
+    match outcome {
+        ReadOutcome::Content { provenance, .. } => provenance.label,
+        other => panic!("{other:?} is content"),
+    }
+}
+
+/// Fails a client that gives the label its Read answered in place of the result's, one that gives content to a result
+/// kept from an earlier Find under a label that no longer stands, the latest Find's being none or another one, and
+/// one whose `Debug` form holds memory text.
+#[test]
+fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
+    let mut inferred = content(4, "port 4321");
+    inferred["provenance"]["label"] = json!("inferred");
+    let outdated = result("memory", "k-1", 4, Some(Label::Outdated));
+    let (mut client, peer) = connect(vec![
+        inferred,
+        found(&[first()]),
+        found(std::slice::from_ref(&outdated)),
+    ]);
+    let answer = read(&mut client, "k-1", 4);
+    assert_eq!(label_of(&answer), Some(Label::Inferred));
+    find(&mut client);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    assert_eq!(client.held(&outdated), None);
+    find(&mut client);
+    assert_eq!(client.held(&first()), None);
+    let disputed = result("memory", "k-1", 4, Some(Label::Disputed));
+    assert_eq!(client.held(&disputed), None);
+    assert_eq!(
+        client.held(&outdated),
+        held("port 4321", Some(Label::Outdated))
+    );
+    assert!(!format!("{client:?}").contains("port 4321"));
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client whose `read` answers a pair from what it holds, or from what it read since the latest Find, sent or
+/// not; one whose `held` sends a line; and one that drops what it holds at a `changed` or a `missing` answer, or
+/// takes it along to the pair that `changed` names.
+#[test]
+fn every_read_of_a_held_pair_is_sent_and_its_answer_withdraws_nothing() {
+    let corrected = result("memory", "k-1", 5, None);
+    let mut disputed = content(4, "port 4321");
+    disputed["provenance"]["label"] = json!("disputed");
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        found(&[first()]),
+        disputed,
+        json!({"outcome": "changed", "key": "k-1", "revision": 5}),
+        json!({"outcome": "missing"}),
+        found(std::slice::from_ref(&corrected)),
+    ]);
+    let _ = read(&mut client, "k-1", 4);
+    find(&mut client);
+    let answer = read(&mut client, "k-1", 4);
+    assert_eq!(label_of(&answer), Some(Label::Disputed));
+    let changed = ReadOutcome::Changed {
+        key: "k-1".to_owned(),
+        revision: 5,
+    };
+    for expected in [changed, ReadOutcome::Missing] {
+        assert_eq!(read(&mut client, "k-1", 4), expected);
+        assert_eq!(client.held(&first()), held("port 4321", None));
+    }
+    find(&mut client);
+    assert_eq!(client.held(&corrected), None);
+    drop(client);
+    let sent = peer.join().unwrap();
+    let reads =
+        |requests: &[Request]| (requests.iter()).all(|request| matches!(request, Request::Read(_)));
+    assert!(
+        matches!(&sent[..], [Request::Read(_), Request::Find(_), between @ .., Request::Find(_)]
+            if between.len() == 3 && reads(between)),
+        "{sent:?}"
+    );
+}
+
+/// Fails a client that fills in a Read of a held pair that brought no record from what it holds: one the gateway
+/// answers `unavailable` or `denied`, one it refuses, and one the caller cancels, which is never sent.
+#[test]
+fn a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_client_holds() {
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        found(&[first()]),
+        json!({"outcome": "unavailable"}),
+        json!({"outcome": "denied"}),
+        json!({"refusal": "malformed_request"}),
+    ]);
+    let _ = read(&mut client, "k-1", 4);
+    find(&mut client);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    for expected in [ReadOutcome::Unavailable, ReadOutcome::Denied] {
+        assert_eq!(read(&mut client, "k-1", 4), expected);
+    }
+    let refused = client.read(read_request("memory", "k-1", 4));
+    let refusal = ReadBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    assert!(
+        matches!(&refused, Reply::Answer(ReadAnswer { body, .. }) if *body == refusal),
+        "{refused:?}"
+    );
+    client.canceller().cancel();
+    let cancelled = client.read(read_request("memory", "k-1", 4));
+    assert_eq!(cancelled, Reply::Unavailable);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    drop(client);
+    let sent = peer.join().unwrap();
+    assert!(
+        matches!(&sent[..], [Request::Read(_), Request::Find(_), reads @ ..]
+            if reads.len() == 3 && reads.iter().all(|request| matches!(request, Request::Read(_)))),
+        "{sent:?}"
+    );
+}
+
+/// Fails a client that goes on giving what it holds, of that pair or of another, once a Read has answered a pair with
+/// another content, source kind or lineage, which no provider that keeps the contract does, whether a Find had named
+/// the pair by then or not; one that holds what this provider answers behind that, or holds nothing behind the next
+/// Bind; and one that takes another label for one of these.
+#[test]
+fn content_that_a_later_read_contradicts_stands_no_longer() {
+    let changed = |place: [&str; 2], value: &str| {
+        let mut answer = content(4, "port 4321");
+        answer[place[0]][place[1]] = json!(value);
+        answer
+    };
+    let cases = [
+        (changed(["content", "category"], "RULE"), false),
+        (changed(["content", "summary"], "port 5555"), false),
+        (changed(["content", "rationale"], "since"), false),
+        (changed(["provenance", "source_kind"], "user"), false),
+        (changed(["provenance", "lineage"], "import"), false),
+        (changed(["provenance", "label"], "disputed"), true),
+    ];
+    for ((answer, stands), named) in cases.iter().flat_map(|case| [(case, true), (case, false)]) {
+        let other = result("memory", "k-2", 1, None);
+        let mut answers = vec![content(1, "squash merge"), content(4, "port 4321")];
+        answers.extend(named.then(|| found(&[first(), other.clone()])));
+        answers.extend([
+            answer.clone(),
+            content(1, "squash merge"),
+            found(&[first(), other.clone()]),
+            json!({"refusal": "already_bound"}),
+            content(1, "squash merge"),
+            found(std::slice::from_ref(&other)),
+        ]);
+        let (mut client, peer) = connect(answers);
+        let _ = read(&mut client, "k-2", 1);
+        let _ = read(&mut client, "k-1", 4);
+        let both = |client: &Client| [client.held(&first()), client.held(&other)];
+        let given = [held("port 4321", None), held("squash merge", None)];
+        let expected = given.clone().map(|held| held.filter(|_| *stands));
+        if named {
+            find(&mut client);
+            assert_eq!(both(&client), given);
+        }
+        let _ = read(&mut client, "k-1", 4);
+        if named {
+            assert_eq!(both(&client), expected, "{answer}");
+        }
+        let _ = read(&mut client, "k-2", 1);
+        find(&mut client);
+        assert_eq!(both(&client), expected, "{answer}, named {named}");
+        bind(&mut client);
+        let _ = read(&mut client, "k-2", 1);
+        find(&mut client);
+        assert_eq!(client.held(&other), held("squash merge", None));
+        drop(client);
+        peer.join().unwrap();
+    }
+}
+
+/// Fails a client that keeps what it holds across a Bind, accepted or refused, also across a second Bind of the
+/// workspace and principal of the first.
+#[test]
+fn a_bind_starts_a_new_holder() {
+    let bound = json!({
+        "version": 1,
+        "handle": "h-2",
+        "capabilities": [],
+        "scope": {"workspace": "ws-8", "principal": "p-1"},
+    });
+    for answer in [bound, json!({"refusal": "already_bound"})] {
+        let round = [
+            content(4, "port 4321"),
+            found(&[first()]),
+            answer,
+            found(&[first()]),
+        ];
+        let (mut client, peer) = connect([round.clone(), round].concat());
+        for _ in 0..2 {
+            let _ = read(&mut client, "k-1", 4);
+            find(&mut client);
+            assert_eq!(client.held(&first()), held("port 4321", None));
+            bind(&mut client);
+            find(&mut client);
+            assert_eq!(client.held(&first()), None);
+        }
+        drop(client);
+        peer.join().unwrap();
+    }
+}
+
+/// Fails a client that lets content stand beside a pair the latest Find does not name, also one that differs from a
+/// held pair in its key, its revision or its source alone, whichever of the two the Find names, and one that drops a
+/// record once a Find leaves its pair out.
+#[test]
+fn a_pair_the_latest_find_does_not_name_has_no_content_and_stays_held_for_a_later_find() {
+    let near = [
+        result("memory", "k-2", 4, None),
+        result("memory", "k-1", 5, None),
+        result("notes", "k-1", 4, None),
+    ];
+    let mut others = found(&near);
+    let notes = json!({"source": "notes", "outcome": "complete", "freshness": "current"});
+    others["sources"].as_array_mut().unwrap().push(notes);
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        others,
+        found(&[first()]),
+        found(&[]),
+        found(&[first()]),
+    ]);
+    let _ = read(&mut client, "k-1", 4);
+    assert_eq!(client.held(&first()), None, "no Find has named the pair");
+    for stands in [false, true, false, true] {
+        find(&mut client);
+        let expected = held("port 4321", None).filter(|_| stands);
+        assert_eq!(client.held(&first()), expected);
+        for other in &near {
+            assert_eq!(client.held(other), None, "{other:?}");
+        }
+    }
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client that finds what it holds by the key alone, without the revision or without the source.
+#[test]
+fn a_key_at_another_revision_and_in_another_source_has_its_own_content() {
+    let records = [
+        ("memory", 4, "port 4321"),
+        ("memory", 5, "port 5555"),
+        ("notes", 4, "a note"),
+    ];
+    let named = records.map(|(source, revision, _)| result(source, "k-1", revision, None));
+    let mut all = found(&named);
+    let notes = json!({"source": "notes", "outcome": "complete", "freshness": "current"});
+    all["sources"].as_array_mut().unwrap().push(notes);
+    let mut answers = records
+        .map(|(_, revision, summary)| content(revision, summary))
+        .to_vec();
+    answers.push(all);
+    let (mut client, peer) = connect(answers);
+    for (source, revision, _) in records {
+        let _ = read_from(&mut client, source, "k-1", revision);
+    }
+    find(&mut client);
+    for (result, (_, _, summary)) in named.iter().zip(records) {
+        assert_eq!(client.held(result), held(summary, None), "{result:?}");
+    }
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client that lets content stand beside a result of a source that is reported `stale`, or with a freshness
+/// this crate does not know, one that takes another source's freshness for the result's own, and one that gives
+/// nothing beside a `partial` source's result that is `current`. Ahead of each Find that leaves the result with
+/// nothing stands one that names it, so a client whose earlier names outlive such a Find fails too.
+#[test]
+fn held_content_stands_beside_a_result_of_a_source_reported_current_alone() {
+    let memory = |outcome: &str, freshness: &str| {
+        let gap = (outcome == "partial").then_some("scan_bound");
+        json!([{"source": "memory", "outcome": outcome, "gap": gap, "freshness": freshness}])
+    };
+    let twice = |one: &str, other: &str| {
+        let report = |freshness| memory("complete", freshness)[0].clone();
+        json!([report(one), report(other)])
+    };
+    for (sources, stands) in [
+        (memory("complete", "current"), true),
+        (memory("partial", "current"), true),
+        (memory("complete", "stale"), false),
+        (memory("partial", "stale"), false),
+        (memory("complete", "recent"), false),
+        (
+            json!([{"source": "memory", "outcome": "unavailable"}]),
+            false,
+        ),
+        (
+            json!([
+                {"source": "memory", "outcome": "complete", "freshness": "stale"},
+                {"source": "notes", "outcome": "complete", "freshness": "current"},
+            ]),
+            false,
+        ),
+        (
+            json!([
+                {"source": "memory", "outcome": "complete", "freshness": "current"},
+                {"source": "notes", "outcome": "complete", "freshness": "stale"},
+            ]),
+            true,
+        ),
+        (
+            json!([{"source": "notes", "outcome": "complete", "freshness": "current"}]),
+            false,
+        ),
+        // A provider reports a source once; of two reports that disagree the client takes the careful one.
+        (twice("stale", "current"), false),
+        (twice("current", "stale"), false),
+    ] {
+        let mut answers = vec![content(4, "port 4321")];
+        if !stands {
+            answers.push(found(&[first()]));
+        }
+        answers.push(json!({"results": [first()], "sources": sources}));
+        let (mut client, peer) = connect(answers);
+        let _ = read(&mut client, "k-1", 4);
+        if !stands {
+            find(&mut client);
+            assert_eq!(client.held(&first()), held("port 4321", None));
+        }
+        let reply = client.find(find_request(10));
+        assert!(matches!(reply, Reply::Answer(_)), "{reply:?}");
+        let expected = held("port 4321", None).filter(|_| stands);
+        assert_eq!(client.held(&first()), expected, "{sources}");
+        drop(client);
+        peer.join().unwrap();
+    }
+}
+
+/// Fails a client that lets the content of a Read stand beside a result of a Find made ahead of that Read.
+#[test]
+fn content_read_behind_the_latest_find_stands_beside_the_next_find_alone() {
+    let (mut client, peer) = connect(vec![
+        found(&[first()]),
+        content(4, "port 4321"),
+        found(&[first()]),
+    ]);
+    find(&mut client);
+    let _ = read(&mut client, "k-1", 4);
+    assert_eq!(client.held(&first()), None);
+    find(&mut client);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client whose names outlive a Find that gave no found answer: one the gateway refused, one the client
+/// refused itself and one that was cancelled.
+#[test]
+fn a_find_with_no_found_answer_leaves_no_earlier_finds_names() {
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        found(&[first()]),
+        json!({"refusal": "malformed_request"}),
+        found(&[first()]),
+        found(&[first()]),
+        found(&[first()]),
+    ]);
+    let _ = read(&mut client, "k-1", 4);
+    for (what, limit, cancelled) in [
+        ("refused by the gateway", 10, false),
+        ("refused by the client", 33, false),
+        ("cancelled", 10, true),
+    ] {
+        find(&mut client);
+        assert_eq!(client.held(&first()), held("port 4321", None), "{what}");
+        if cancelled {
+            client.canceller().cancel();
+        }
+        let reply = client.find(find_request(limit));
+        assert!(
+            !matches!(
+                reply,
+                Reply::Answer(FindAnswer {
+                    body: FindBody::Found { .. },
+                    ..
+                })
+            ),
+            "{what}: {reply:?}"
+        );
+        assert_eq!(client.held(&first()), None, "{what}");
+    }
+    find(&mut client);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client that holds content answered at another revision than its Read asked for, under either revision.
+#[test]
+fn content_answered_at_another_revision_is_not_held() {
+    let corrected = result("memory", "k-1", 5, None);
+    let (mut client, peer) = connect(vec![
+        content(5, "port 5555"),
+        found(&[first(), corrected.clone()]),
+    ]);
+    let _ = read(&mut client, "k-1", 4);
+    find(&mut client);
+    for result in [first(), corrected] {
+        assert_eq!(client.held(&result), None, "{result:?}");
+    }
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client that gives held content behind its gateway's end: as soon as its reader has met the end, with no
+/// request between; and one that keeps the text once it has met the end itself, which its `Debug` form's count of
+/// held bytes shows: the record's 24 and its summary's 9, then none.
+#[test]
+fn no_content_stands_behind_the_gateways_end() {
+    let (end, ended) = channel();
+    let answers = vec![content(4, "port 4321"), found(&[first()])];
+    let (mut client, _peer) = connect_until(answers, Some(ended));
+    let _ = read(&mut client, "k-1", 4);
+    find(&mut client);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    assert!(
+        format!("{client:?}").contains("Held { bytes: 33, .. }"),
+        "{client:?}"
+    );
+    end.send(()).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while client.held(&first()).is_some() {
+        assert!(Instant::now() < until, "content stands behind the end");
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(client.take_end());
+    assert!(
+        format!("{client:?}").contains("Held { bytes: 0, .. }"),
+        "{client:?}"
+    );
+}
+
+/// Fails a client that gives content beside a Find's first results alone, or holds fewer records than one Find
+/// names: a Find of the largest limit names 32.
+#[test]
+fn every_result_of_a_find_of_the_largest_limit_has_its_content() {
+    let keys: Vec<String> = (1..=32).map(|number| format!("k-{number}")).collect();
+    let named: Vec<FindResult> = (keys.iter())
+        .map(|key| result("memory", key, 1, None))
+        .collect();
+    let mut answers: Vec<Value> = keys.iter().map(|key| content(1, key)).collect();
+    answers.push(found(&named));
+    let (mut client, peer) = connect(answers);
+    for key in &keys {
+        let _ = read(&mut client, key, 1);
+    }
+    let reply = client.find(find_request(32));
+    assert!(matches!(reply, Reply::Answer(_)), "{reply:?}");
+    for (result, key) in named.iter().zip(&keys) {
+        assert_eq!(client.held(result), held(key, None), "{key}");
+    }
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client with no bound on what it holds, or another one than 8 MiB, one that counts the latest record alone,
+/// one that counts a pair it reads again twice, one that counts characters in place of bytes, and one that makes room
+/// for a record by dropping what it holds.
+#[test]
+fn a_record_past_the_bound_is_not_held() {
+    // A small record of 24 + 1 bytes and one of 24 + 4 MiB, in letters of two bytes, leave this much for the summary
+    // of the third.
+    let half = 4 * 1024 * 1024;
+    let room = 8 * 1024 * 1024 - 25 - (24 + half) - 24;
+    for (summary_bytes, third_is_held) in [(room, true), (room + 1, false)] {
+        let (second, third) = ("é".repeat(half / 2), "t".repeat(summary_bytes));
+        let reads = [
+            ("k-1", "a"),
+            ("k-1", "a"),
+            ("k-2", &*second),
+            ("k-3", &third),
+            ("k-4", "bb"),
+        ];
+        let named = ["k-1", "k-2", "k-3", "k-4"].map(|key| result("memory", key, 1, None));
+        let mut answers = reads.map(|(_, summary)| content(1, summary)).to_vec();
+        answers.push(found(&named));
+        let (mut client, peer) = connect(answers);
+        for (key, summary) in reads {
+            let ReadOutcome::Content { content, .. } = read(&mut client, key, 1) else {
+                panic!("{key} is read, held or not");
+            };
+            assert!(
+                content.summary == summary,
+                "{key} is read whole, held or not"
+            );
+        }
+        find(&mut client);
+        let [one, two, three, four] = named.map(|result| client.held(&result));
+        assert_eq!(one, held("a", None), "what is held stays");
+        assert!(two == held(&second, None), "what is held stays");
+        // The third record fills the bound to its last byte, so the fourth finds no room; one byte more, and the
+        // third is not held and the fourth is.
+        let expected = held(&third, None).filter(|_| third_is_held);
+        assert!(three == expected, "a summary of {summary_bytes} bytes");
+        assert_eq!(four, held("bb", None).filter(|_| !third_is_held));
+        drop(client);
+        peer.join().unwrap();
+    }
+}

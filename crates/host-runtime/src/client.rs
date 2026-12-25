@@ -12,10 +12,12 @@ use std::{
     os::fd::OwnedFd,
     os::unix::net::UnixStream as StdUnixStream,
     path::Path,
+    pin::Pin,
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, Weak,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
+    task::{Context, Poll},
     time::{Duration, Instant as StdInstant},
 };
 
@@ -333,6 +335,10 @@ impl ClientRoute {
 static CLIENT_GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// The client manages one authenticated daemon generation through this connection.
+///
+/// Once the connection has ended, `open_route`, `request`, `request_stream`, `host_status` and `host_shutdown` fail
+/// with `client_closed`, not sent; `close_route` finds no route left and returns `Ok`; and `close` joins the client's
+/// tasks and returns `Ok`, or `shutdown_timeout` where they outlast its deadline.
 pub struct Client {
     inner: Arc<Inner>,
 }
@@ -349,6 +355,12 @@ impl Client {
     /// Securely discovers, authenticates, and attaches one ring generation.
     ///
     /// Discovery validates one descriptor-anchored snapshot before any dial.
+    ///
+    /// A connect cut off by its one deadline, `CLIENT_HANDSHAKE_TIMEOUT`, fails with `handshake_timeout`, also
+    /// where it waits for the daemon's proof. A step's own failure that stands ready as the deadline passes is
+    /// still reported as that failure, `setup_failed` for one. `authentication_failed` is every failure of the
+    /// authentication but its timeout, a wrong proof among them. `connection_retired` is a connection that ended
+    /// before this call handed it over.
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, ClientError> {
         Self::connect_accepting(path, |_| true).await
     }
@@ -459,6 +471,8 @@ impl Client {
             deadline,
         )
         .await?;
+        #[cfg(feature = "test-support")]
+        activation_gate();
         crate::setup_socket::commit_activation(&mut stream, deadline)
             .await
             .map_err(setup_error)?;
@@ -496,6 +510,8 @@ impl Client {
             writer: tokio::sync::Mutex::new(None),
             bridge: Mutex::new(BridgeJoin::Thread(bridge)),
             bridge_wake,
+            #[cfg(test)]
+            after_reserve: Mutex::new(None),
         });
         // The owner exists before the tasks: until the `Ok` return hands it
         // over, every way out of this function, a drop at either slot await
@@ -503,10 +519,13 @@ impl Client {
         let client = Self {
             inner: Arc::clone(&inner),
         };
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, ring_tx, data_rx, control_rx).await;
-        });
+        // The task is the `WriterTask` itself, which retires also where it is never polled.
+        let writer = tokio::spawn(writer_loop(
+            Arc::clone(&inner),
+            ring_tx,
+            data_rx,
+            control_rx,
+        ));
         let reader_inner = Arc::clone(&inner);
         let reader = tokio::spawn(async move {
             ring_reader_loop(reader_inner, ring_rx).await;
@@ -517,7 +536,7 @@ impl Client {
         // before the constructor returns — a peer that closes or sends
         // connection `Goodbye` right after setup does exactly that.
         // Returning a "ready" client then defers the failure to the first
-        // operation, which reports `connection_retired` as `NotSent`; the
+        // operation, which reports `client_closed` as `NotSent`; the
         // history_summarizer does not reconnect on that path, so a daemon reload race
         // would abort the run instead of establishing a replacement.
         if inner.retired.load(Ordering::Acquire) {
@@ -667,6 +686,13 @@ impl Client {
     }
 
     /// The request body is never replayed.
+    ///
+    /// Once the connection has ended, a call fails with `client_closed`, not sent. Where the end refuses a call
+    /// before its admission, the code is `connection_retired` or `route_not_live`, not sent. Where it settles a
+    /// pending call, the code is that of what ended the connection, with the call's own send outcome:
+    /// `connection_retired` where the client's writer task was dropped, as with its runtime. The call's own timeout
+    /// check, cancellation, deadline or response can answer ahead of the end. `writer_queue_full` refuses one call
+    /// on a live connection.
     pub async fn request(
         &self,
         route: ClientRoute,
@@ -680,6 +706,9 @@ impl Client {
             .await
     }
 
+    /// Starts a streamed call, which fails as [`Client::request`] does. `stream_capacity` answers ahead of the
+    /// admission, so it does not say that the connection is live. A stream pending at the connection's end yields
+    /// its queued items and then the terminal error, with its own send outcome.
     pub async fn request_stream(
         &self,
         route: ClientRoute,
@@ -1223,6 +1252,11 @@ struct Inner {
     /// does not depend on the writer task being polled again to wake the bridge.
     /// `Weak` so the fd still closes with the writer and bridge, not with `Inner`.
     bridge_wake: Weak<OwnedFd>,
+    /// Run once by the next `admit` that reserves a slot, ahead of the insert of its pending entry, with
+    /// `admission`, `pending` and `correlations` held. Work that takes one of them, a retirement among it, needs
+    /// another thread, which the hook must not join.
+    #[cfg(test)]
+    after_reserve: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Inner {
@@ -1311,10 +1345,6 @@ impl Inner {
                 "cancelled",
                 "request was cancelled",
             ));
-        }
-        // A stream refusal must not hide a gone writer (see `retire_closed_writer`).
-        if !self.closed.load(Ordering::Acquire) && self.data_tx.is_closed() {
-            return Err(self.retire_closed_writer());
         }
         {
             let mut streams = lock_unpoisoned(&self.streams);
@@ -1409,12 +1439,6 @@ impl Inner {
                 "connection generation is retired",
             ));
         }
-        // Ahead of the pending and queued-byte refusals, which a gateway reads as a live connection.
-        if self.data_tx.is_closed() {
-            drop(pending);
-            drop(_admission);
-            return Err(self.retire_closed_writer());
-        }
         if route
             != (RouteHandle {
                 channel: 0,
@@ -1473,8 +1497,8 @@ impl Inner {
                 return Err(error);
             }
         };
-        // Reserve inside the locks so a full queue rolls back the insert. The send stays under
-        // `admission` because the host's ingress watermark rejects a correlation below the last one
+        // Reserve inside the locks, ahead of the insert: a full queue gives back the correlation and has no entry to undo.
+        // The send stays under `admission` because the host's ingress watermark rejects a correlation below the last one
         // it saw: two admissions must enter the queue in allocation order. It runs after `pending`
         // and `correlations` are released so the writer's waker never fires under those locks.
         let permit = match self.data_tx.try_reserve() {
@@ -1488,16 +1512,25 @@ impl Inner {
                 ));
             }
             Err(mpsc::error::TrySendError::Closed(())) => {
-                // The writer task is gone (its runtime shut down, or it panicked): the generation
-                // retires as on exhausted correlations. `retire` re-enters `admission` and
-                // `pending`, so the guards are released first.
+                // The queues close only behind a recorded close, which the check above reads under the
+                // same lock (see `WriterTask`), so no writer's end reaches this arm. It answers as one
+                // would, with the guards released ahead of `retire` as on exhausted correlations.
                 drop(frame);
                 drop(correlations);
                 drop(pending);
                 drop(_admission);
-                return Err(self.retire_closed_writer());
+                self.retire("connection_retired");
+                return Err(CallError::local(
+                    SendOutcome::NotSent,
+                    "connection_retired",
+                    "connection generation is retired",
+                ));
             }
         };
+        #[cfg(test)]
+        if let Some(hook) = lock_unpoisoned(&self.after_reserve).take() {
+            hook();
+        }
         pending.insert(
             key,
             PendingState {
@@ -2151,17 +2184,6 @@ impl Inner {
         }
     }
 
-    /// A call that finds the writer task gone retires the generation and answers
-    /// `connection_retired`, not sent. The caller holds no guard that `retire` takes.
-    fn retire_closed_writer(&self) -> CallError {
-        self.retire("connection_retired");
-        CallError::local(
-            SendOutcome::NotSent,
-            "connection_retired",
-            "connection generation is retired",
-        )
-    }
-
     async fn join_tasks_until(&self, deadline: Instant) -> bool {
         let mut within_deadline = true;
         // The shared deadline bounds total shutdown time across all tasks.
@@ -2499,6 +2521,15 @@ fn signal_eventfd(fd: &OwnedFd) {
 fn drain_eventfd(fd: &OwnedFd) {
     let mut value = [0u8; size_of::<u64>()];
     let _ = rustix::io::read(fd, &mut value);
+}
+
+/// Holds the client between the grant of its rings and their activation until the file that
+/// `EIDNARA_ACTIVATION_GATE` names is read to its end.
+#[cfg(feature = "test-support")]
+fn activation_gate() {
+    if let Some(gate) = std::env::var_os("EIDNARA_ACTIVATION_GATE") {
+        let _ = std::fs::read(gate);
+    }
 }
 
 /// One attached ring bridge. The thread is parked until `setup` delivers the
@@ -2896,7 +2927,47 @@ struct InFlight {
     completed: oneshot::Receiver<Result<Publication, SendFailure>>,
 }
 
-async fn writer_loop(
+/// Retires the generation when it drops.
+struct RetireAtEnd(Arc<Inner>);
+
+impl Drop for RetireAtEnd {
+    fn drop(&mut self) {
+        self.0.retire("connection_retired");
+    }
+}
+
+/// The writer's future, which retires the generation at its end while both queues are open. The retirement waits
+/// out an admission between its reserve and its send, so it finds that call among the pending ones.
+/// Spawn it directly: built inside an `async` block, it would exist only from the first poll, and a writer
+/// dropped ahead of that would retire nothing.
+struct WriterTask {
+    // Declared, and so dropped, ahead of `frames`, which owns the queues' receivers.
+    _retire: RetireAtEnd,
+    frames: Pin<Box<dyn Future<Output = ()> + Send>>,
+}
+
+impl Future for WriterTask {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        self.frames.as_mut().poll(cx)
+    }
+}
+
+/// Builds the writer's task around `write_frames`, the loop.
+fn writer_loop(
+    inner: Arc<Inner>,
+    write: RingWriteSender,
+    data_rx: mpsc::Receiver<QueuedFrame>,
+    control_rx: mpsc::Receiver<QueuedFrame>,
+) -> WriterTask {
+    WriterTask {
+        _retire: RetireAtEnd(Arc::clone(&inner)),
+        frames: Box::pin(write_frames(inner, write, data_rx, control_rx)),
+    }
+}
+
+async fn write_frames(
     inner: Arc<Inner>,
     write: RingWriteSender,
     mut data_rx: mpsc::Receiver<QueuedFrame>,
@@ -2991,6 +3062,8 @@ async fn writer_loop(
     // wait here, in order, for a data slot; they never consume the liveness reservation.
     // Bounded by the control channel's capacity, since each entry came out of it.
     let mut held: VecDeque<QueuedFrame> = VecDeque::new();
+    // The last local, so it drops first: a panic that unwinds the loop retires ahead of the queues' close too.
+    let _retire = RetireAtEnd(Arc::clone(&inner));
     loop {
         let in_flight = data_window.len() + control_window.len();
         // One window slot is reserved for `Pong` so liveness is never stuck behind a full
@@ -3930,7 +4003,8 @@ fn cancel_classification(state: &AtomicU8) -> SendOutcome {
 }
 
 /// The authentication's own timer runs over the handshake's budget, so its timeout answers
-/// `handshake_timeout`; every other authentication error is a failed proof.
+/// `handshake_timeout`. Every other error, a wrong proof and an exchange that broke off among them, answers
+/// `authentication_failed`.
 fn authentication_error(error: AuthError) -> ClientError {
     match error {
         AuthError::Timeout { .. } => {
@@ -4024,6 +4098,7 @@ mod tests {
                 writer: tokio::sync::Mutex::new(None),
                 bridge: Mutex::new(BridgeJoin::Done),
                 bridge_wake: Weak::new(),
+                after_reserve: Mutex::new(None),
             }),
             data_rx,
             control_rx,
@@ -4153,16 +4228,331 @@ mod tests {
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
-    /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
-    /// authentication error answer `authentication_failed`.
+    /// Woken where a pending call settles, it records whether both queues are open there.
+    struct QueuesAtSettlement {
+        inner: Arc<Inner>,
+        open: AtomicBool,
+    }
+
+    impl std::task::Wake for QueuesAtSettlement {
+        fn wake(self: Arc<Self>) {
+            let closed = self.inner.data_tx.is_closed() || self.inner.control_tx.is_closed();
+            self.open.store(!closed, Ordering::Release);
+        }
+    }
+
+    fn watch_settlement(
+        inner: &Arc<Inner>,
+        rx: &mut oneshot::Receiver<UnaryTerminal>,
+    ) -> Arc<QueuesAtSettlement> {
+        let watch = Arc::new(QueuesAtSettlement {
+            inner: Arc::clone(inner),
+            open: AtomicBool::new(false),
+        });
+        let waker = std::task::Waker::from(Arc::clone(&watch));
+        assert!(
+            Pin::new(rx)
+                .poll(&mut Context::from_waker(&waker))
+                .is_pending(),
+            "the call is pending"
+        );
+        watch
+    }
+
+    /// The writer task's end by the drop of its future, before its first poll too, retires the generation while
+    /// its queues are open, stops the generation's other tasks, and settles the pending call and the pending
+    /// stream, each with its own send outcome.
+    #[test]
+    fn the_writers_end_retires_the_generation_and_settles_the_pending_calls() {
+        for (polled, state, outcome) in [
+            (true, HANDED, SendOutcome::NotSent),
+            (true, WRITING, SendOutcome::OutcomeUnknown),
+            (false, QUEUED, SendOutcome::NotSent),
+        ] {
+            let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let (kind, mut rx) = unary_sender();
+            let (_, publish) = inner
+                .admit(route(1), Vec::new(), false, kind, deadline)
+                .expect("the call is queued");
+            let settlement = watch_settlement(&inner, &mut rx);
+            let (items_tx, _items_rx) = mpsc::channel(1);
+            let (terminal_tx, mut terminal_rx) = oneshot::channel();
+            let stream_kind = PendingKind::Stream {
+                items: items_tx,
+                terminal: terminal_tx,
+                _settled: CancellationToken::new().drop_guard(),
+            };
+            inner
+                .admit(route(1), Vec::new(), false, stream_kind, deadline)
+                .expect("the stream is queued");
+            // `_writes` keeps the write uncompleted, so the writer's drop settles the call and no failed write does.
+            let (write, _writes, _control_writes) = fake_ring_writer();
+            let runtime = writer_runtime();
+            runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+            if polled {
+                runtime.block_on(tokio::task::yield_now());
+            }
+            if state == WRITING {
+                assert!(claim_for_publish(&publish), "the bridge starts the write");
+            }
+            assert_eq!(
+                publish.load(Ordering::Acquire),
+                state,
+                "polled={polled}: a polled writer has taken the call's frame"
+            );
+            drop(runtime);
+            assert!(
+                inner.retired.load(Ordering::Acquire),
+                "polled={polled}: the writer's end retires the generation"
+            );
+            assert!(
+                inner.cancel.is_cancelled(),
+                "polled={polled}: the writer's end stops the reader and the bridge"
+            );
+            assert!(
+                settlement.open.load(Ordering::Acquire),
+                "polled={polled}: the queues stand open at the retirement"
+            );
+            let settled = rx
+                .try_recv()
+                .expect("the pending call is settled at once")
+                .expect_err("with an error");
+            assert_eq!(settled.code(), "connection_retired");
+            assert_eq!(settled.outcome(), outcome);
+            // No case starts the stream's write.
+            let ended = terminal_rx
+                .try_recv()
+                .expect("the pending stream is settled at once")
+                .expect_err("with an error");
+            assert_eq!(ended.code(), "connection_retired");
+            assert_eq!(ended.outcome(), SendOutcome::NotSent);
+            assert_eq!(inner.queue_budget.used(), 0);
+        }
+    }
+
+    /// Starts `end`, which ends the writer, on a thread of its own behind the next call's reserve.
+    /// The thread waits for the admission the hook runs in, so the hook gives it up to 250 ms and does not join it:
+    /// time for a writer that wrongly closes its queue without that wait to show it. A thread that starts later ends the
+    /// writer behind the send, and no right writer depends on which it is.
+    /// Yields the thread, and whether the queue stood open when the hook ended.
+    fn end_the_writer_behind_the_next_reserve<T: Send + 'static>(
+        inner: &Inner,
+        end: impl FnOnce() -> T + Send + 'static,
+    ) -> std::sync::mpsc::Receiver<(std::thread::JoinHandle<T>, bool)> {
+        let queue = inner.data_tx.clone();
+        let (ending_tx, ending) = std::sync::mpsc::channel();
+        *lock_unpoisoned(&inner.after_reserve) = Some(Box::new(move || {
+            let thread = std::thread::spawn(end);
+            let waited = StdInstant::now();
+            while !queue.is_closed() && waited.elapsed() < Duration::from_millis(250) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            ending_tx
+                .send((thread, !queue.is_closed()))
+                .expect("the test waits");
+        }));
+        ending
+    }
+
+    /// A call holds its reserved slot when the writer ends; the writer's end waits for the call's send and then
+    /// settles it.
+    #[test]
+    fn a_writer_that_ends_between_a_calls_reserve_and_its_send_settles_the_call() {
+        let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let (write, _writes, _control_writes) = fake_ring_writer();
+        let runtime = writer_runtime();
+        runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+        let ending = end_the_writer_behind_the_next_reserve(&inner, move || drop(runtime));
+        let (kind, mut rx) = unary_sender();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the call holds its slot");
+        let (thread, open) = ending.try_recv().expect("the hook ran");
+        thread.join().expect("the writer's runtime is dropped");
+        assert!(inner.retired.load(Ordering::Acquire));
+        assert!(open, "the queue stands open while the call holds its slot");
+        let settled = rx
+            .try_recv()
+            .expect("the call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
+        assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// The waker of the data queue's reader. A frame's send wakes it on the sending thread, and it keeps whether
+    /// the admission is held there.
+    struct AdmissionAtSend {
+        inner: Arc<Inner>,
+        held: Mutex<Option<bool>>,
+    }
+
+    impl std::task::Wake for AdmissionAtSend {
+        fn wake(self: Arc<Self>) {
+            let held = matches!(
+                self.inner.admission.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
+            *lock_unpoisoned(&self.held) = Some(held);
+        }
+    }
+
+    /// A call's send runs inside its admission, the lock a retirement waits for
+    /// (`closing_under_admission_blocks_a_late_enqueue`).
+    #[test]
+    fn a_call_holds_the_admission_through_its_send() {
+        let (inner, mut data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let at_send = Arc::new(AdmissionAtSend {
+            inner: Arc::clone(&inner),
+            held: Mutex::new(None),
+        });
+        let waker = std::task::Waker::from(Arc::clone(&at_send));
+        assert!(
+            data_rx
+                .poll_recv(&mut Context::from_waker(&waker))
+                .is_pending(),
+            "the queue is empty"
+        );
+        let (kind, _rx) = unary_sender();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the call is queued");
+        assert_eq!(
+            *lock_unpoisoned(&at_send.held),
+            Some(true),
+            "the send wakes the queue's reader inside the admission"
+        );
+    }
+
+    /// A panic inside the writer's loop retires as every other end does: ahead of the queues' close, and behind the
+    /// send of a call that holds its slot.
+    #[test]
+    fn a_writer_that_panics_retires_ahead_of_its_queues_close() {
+        let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (kind, mut pending) = unary_sender();
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the first call is queued");
+        let settlement = watch_settlement(&inner, &mut pending);
+        let (write, _writes, _control_writes) = fake_ring_writer();
+        // This runtime has no timers, so the writer panics when it waits for the first call's write under a deadline.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("writer runtime");
+        let writer = runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+        let ending =
+            end_the_writer_behind_the_next_reserve(&inner, move || runtime.block_on(writer));
+        let (kind, mut reserved) = unary_sender();
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the second call holds its slot");
+        let (thread, open) = ending.try_recv().expect("the hook ran");
+        let ended = thread.join().expect("the writer's runtime ran");
+        assert!(ended.expect_err("the writer panicked").is_panic());
+        assert!(inner.retired.load(Ordering::Acquire));
+        assert!(open, "the queue stands open while the call holds its slot");
+        assert!(
+            settlement.open.load(Ordering::Acquire),
+            "the queues stand open at the retirement"
+        );
+        for rx in [&mut pending, &mut reserved] {
+            let settled = rx
+                .try_recv()
+                .expect("the call is settled at once")
+                .expect_err("with an error");
+            assert_eq!(settled.code(), "connection_retired");
+            assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        }
+        assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// Behind the writer's end the retirement has cleared the routes, so `close_route` finds nothing to close. A
+    /// `close` that waits on its Goodbye at that end finds the connection retired and returns `Ok`; a `close_route`
+    /// that waits so fails, and the calls of other routes read the writer's end and not the route's.
+    #[tokio::test]
+    async fn closes_at_the_writers_end_read_a_retired_connection() {
+        for (waiting, whole, result, sibling_code) in [
+            (false, false, Ok(()), "connection_retired"),
+            (true, true, Ok(()), "owner_close"),
+            (true, false, Err("connection_retired"), "connection_retired"),
+        ] {
+            let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+            let (write, _writes, _control_writes) = fake_ring_writer();
+            let runtime = writer_runtime();
+            runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let (kind, mut sibling) = unary_sender();
+            inner
+                .admit(route(2), Vec::new(), false, kind, deadline)
+                .expect("a call of the other route is queued");
+            let client = Client {
+                inner: Arc::clone(&inner),
+            };
+            let closed_route = ClientRoute {
+                handle: route(1),
+                generation: inner.generation,
+            };
+            let mut closing: Pin<Box<dyn Future<Output = Result<(), ClientError>> + '_>> = if whole
+            {
+                Box::pin(client.close())
+            } else {
+                Box::pin(client.close_route(closed_route))
+            };
+            if waiting {
+                let mut idle = Context::from_waker(std::task::Waker::noop());
+                assert!(closing.as_mut().poll(&mut idle).is_pending());
+                assert_eq!(
+                    inner.control_budget.used(),
+                    HEADER_LEN,
+                    "a Goodbye is queued"
+                );
+            }
+            // A runtime is not dropped inside another one.
+            std::thread::spawn(move || drop(runtime))
+                .join()
+                .expect("the writer's runtime is dropped");
+            assert_eq!(
+                closing.await.map_err(|error| error.code()),
+                result,
+                "waiting={waiting}, whole={whole}"
+            );
+            let settled = sibling
+                .try_recv()
+                .expect("the other route's call is settled")
+                .expect_err("with an error");
+            assert_eq!(
+                settled.code(),
+                sibling_code,
+                "waiting={waiting}, whole={whole}"
+            );
+            assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        }
+    }
+
+    /// The authentication's timeout answers `handshake_timeout` at every stage; a wrong proof and three samples of
+    /// the other errors answer `authentication_failed`.
     #[test]
     fn only_the_authentications_timeout_answers_handshake_timeout() {
         use crate::auth::AuthStage;
-        let timeout = AuthError::Timeout {
-            stage: AuthStage::ServerProof,
-            deadline: CLIENT_HANDSHAKE_TIMEOUT,
-        };
-        assert_eq!(authentication_error(timeout).code(), "handshake_timeout");
+        for stage in [
+            AuthStage::ClientHello,
+            AuthStage::ServerProof,
+            AuthStage::ClientAuth,
+        ] {
+            let timeout = AuthError::Timeout {
+                stage,
+                deadline: CLIENT_HANDSHAKE_TIMEOUT,
+            };
+            assert_eq!(
+                authentication_error(timeout).code(),
+                "handshake_timeout",
+                "{stage:?}"
+            );
+        }
         let others = [
             AuthError::InvalidServerProof,
             AuthError::DaemonIdMismatch,
@@ -4179,61 +4569,6 @@ mod tests {
         for error in others {
             assert_eq!(authentication_error(error).code(), "authentication_failed");
         }
-    }
-
-    /// A closed writer channel answers ahead of the stream, pending and queued-byte refusals, which a
-    /// gateway reads as a standing connection, and retires the generation.
-    #[tokio::test]
-    async fn a_closed_writer_channel_answers_ahead_of_every_capacity_refusal() {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        let (streams_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
-        *lock_unpoisoned(&streams_full.streams) = CLIENT_MAX_LIVE_STREAMS;
-        drop(data_rx);
-        let error = streams_full
-            .start_stream(route(1), Vec::new(), RequestOptions::default())
-            .expect_err("a closed channel takes no stream");
-        assert_eq!(
-            (error.outcome(), error.code()),
-            (SendOutcome::NotSent, "connection_retired")
-        );
-        assert!(streams_full.retired.load(Ordering::Acquire));
-
-        let (pending_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
-        let mut receivers = Vec::new();
-        for corr in 0..CLIENT_MAX_PENDING_REQUESTS as u64 {
-            let (kind, rx) = unary_sender();
-            let publish = Arc::new(AtomicU8::new(QUEUED));
-            let state = PendingState { publish, kind };
-            lock_unpoisoned(&pending_full.pending).insert(PendingKey::new(route(1), corr), state);
-            receivers.push(rx);
-        }
-        drop(data_rx);
-        let (kind, _rx) = unary_sender();
-        let error = pending_full
-            .admit(route(1), Vec::new(), false, kind, deadline)
-            .expect_err("a closed channel takes no frame");
-        assert_eq!(
-            (error.outcome(), error.code()),
-            (SendOutcome::NotSent, "connection_retired")
-        );
-        assert!(pending_full.retired.load(Ordering::Acquire));
-        let settled = receivers[0]
-            .try_recv()
-            .expect("a pending call is settled at once")
-            .expect_err("with an error");
-        assert_eq!(settled.code(), "connection_retired");
-
-        let (bytes_full, data_rx, _control_rx) = test_inner(0);
-        drop(data_rx);
-        let (kind, _rx) = unary_sender();
-        let error = bytes_full
-            .admit(route(1), Vec::new(), false, kind, deadline)
-            .expect_err("a closed channel takes no frame");
-        assert_eq!(
-            (error.outcome(), error.code()),
-            (SendOutcome::NotSent, "connection_retired")
-        );
-        assert!(bytes_full.retired.load(Ordering::Acquire));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -4367,10 +4702,7 @@ mod tests {
         assert!(control_rx.try_recv().is_err(), "not-sent needs no Cancel");
 
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(
             matches!(writes.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)),
@@ -4404,6 +4736,14 @@ mod tests {
         drop(data_rx.recv().await);
         drop(cancel);
         assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// A runtime for the writer alone: it polls only inside `block_on`, and its drop ends the writer.
+    fn writer_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("writer runtime")
     }
 
     /// A bridge stand-in: the writer's data and control lanes, received by the test.
@@ -4445,10 +4785,7 @@ mod tests {
             )
             .expect("admitted");
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         let ring_write = tokio::task::spawn_blocking(move || {
             writes
                 .recv_timeout(Duration::from_secs(2))
@@ -4476,10 +4813,7 @@ mod tests {
             .admit(route(1), b"late".to_vec(), false, kind, expires)
             .expect("admitted");
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         let ring_write = tokio::task::spawn_blocking(move || {
             writes
                 .recv_timeout(Duration::from_secs(2))
@@ -4526,10 +4860,7 @@ mod tests {
             publishes.push(publish);
         }
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         // The bridge takes the head and blocks on ring capacity; the rest wait in its channel.
         let head = tokio::task::spawn_blocking(move || {
             let head = writes
@@ -4749,10 +5080,7 @@ mod tests {
             )
             .expect("admitted");
         let (write, writes, control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         let request = tokio::task::spawn_blocking(move || {
             let request = writes
                 .recv_timeout(Duration::from_secs(2))
@@ -4806,10 +5134,7 @@ mod tests {
             receivers.push(rx);
         }
         let (write, writes, control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         // The bridge holds every data frame without completing it.
         let held = tokio::task::spawn_blocking(move || {
             let held: Vec<RingWrite> = (0..(WRITER_WINDOW - 1))
@@ -6400,13 +6725,11 @@ mod tests {
     async fn a_full_writer_queue_leaves_the_connection_usable() {
         let (inner, mut data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
         let deadline = Instant::now() + Duration::from_secs(30);
-        let mut receivers = Vec::new();
         for _ in 0..WRITER_QUEUE_FRAMES {
-            let (kind, rx) = unary_sender();
+            let (kind, _rx) = unary_sender();
             inner
                 .admit(route(1), Vec::new(), false, kind, deadline)
                 .expect("data slot");
-            receivers.push(rx);
         }
         let refused = lock_unpoisoned(&inner.correlations)
             .next
@@ -6423,8 +6746,10 @@ mod tests {
             .admit(route(1), Vec::new(), false, kind, deadline)
             .expect("the freed slot takes the next call");
         assert_eq!(key.corr, refused);
-        assert!(!inner.closed.load(Ordering::Acquire));
-        assert!(!inner.retired.load(Ordering::Acquire));
+        assert!(
+            !inner.cancel.is_cancelled(),
+            "the writer and the reader go on"
+        );
     }
 
     #[tokio::test]
@@ -7356,12 +7681,9 @@ mod tests {
             .expect("admitted");
         let (write, writes, _control_writes) = fake_ring_writer();
         drop(writes);
-        let writer_inner = Arc::clone(&inner);
-        tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        })
-        .await
-        .expect("writer exits after retiring");
+        tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx))
+            .await
+            .expect("writer exits after retiring");
         let error = rx.await.expect("settled").expect_err("retired");
         assert_eq!(error.outcome(), SendOutcome::NotSent);
         assert_eq!(error.code(), "write_failed");
@@ -7395,6 +7717,60 @@ mod tests {
             .expect_err("closed generation admits nothing");
         assert_eq!(error.code(), "connection_retired");
         assert_eq!(data_rx.len(), 0);
+    }
+
+    /// A call that passed the admission's first check and then waited for its lock behind a retirement reads the
+    /// recorded close under that lock: it is refused, not sent, and queues nothing, while the queues are open.
+    /// A control call, which no cleared route refuses.
+    #[test]
+    fn a_call_that_waits_for_the_admission_behind_a_retirement_is_refused_under_its_lock() {
+        let (inner, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        // The retirement takes the admission and waits here, ahead of its record.
+        let routes = lock_unpoisoned(&inner.routes);
+        let retiring = std::thread::spawn({
+            let inner = Arc::clone(&inner);
+            move || inner.retire("connection_retired")
+        });
+        let waited = StdInstant::now();
+        while inner.admission.try_lock().is_ok() {
+            assert!(
+                waited.elapsed() < Duration::from_secs(5),
+                "the retirement takes the admission ahead of the routes"
+            );
+            std::thread::yield_now();
+        }
+        let (started_tx, started) = std::sync::mpsc::channel();
+        let calling = std::thread::spawn({
+            let inner = Arc::clone(&inner);
+            move || {
+                let control = RouteHandle {
+                    channel: 0,
+                    epoch: 0,
+                };
+                let (kind, _rx) = unary_sender();
+                let deadline = Instant::now() + Duration::from_secs(30);
+                started_tx.send(()).expect("the test waits");
+                inner.admit(control, Vec::new(), false, kind, deadline)
+            }
+        });
+        // Time for the started call to pass its first check and wait for the admission. A call that comes later is
+        // refused by that check, so no assertion on a right client rests on the wait.
+        started.recv().expect("the call starts");
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(
+            !inner.retired.load(Ordering::Acquire),
+            "the retirement waits for the routes"
+        );
+        drop(routes);
+        retiring.join().expect("the retirement ends");
+        let error = calling
+            .join()
+            .expect("the call ends")
+            .expect_err("a retired generation admits nothing");
+        assert_eq!(error.code(), "connection_retired");
+        assert_eq!(error.outcome(), SendOutcome::NotSent);
+        assert!(lock_unpoisoned(&inner.pending).is_empty());
+        assert!(data_rx.is_empty(), "no frame is queued");
     }
 
     #[test]

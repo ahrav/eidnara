@@ -327,7 +327,7 @@ repository, on the evaluation host.
 - Choice: when an Eidnara config file holds an unknown key, the OpenCode server writes the refusal to the Eidnara
   log at error level and returns no hooks, and the OpenCode TUI entry shows it in a host dialog from its own read
   of the file. Pi shows it with `ctx.ui.notify` from the refused factory run's own `session_start` handler, or as
-  one stderr line for the process's first factory run in print, JSON, or OMP headless mode. Neither host gets a
+  one stderr line for the process's first factory run in print or JSON mode. Neither host gets a
   session message for it.
 - Reason: `sendIgnoredMessage` in `packages/opencode-plugin/src/hooks/context/send-session-notification.ts` calls
   `session.prompt` or `session.promptAsync` with `noReply` when no TUI toast sink is connected. On OpenCode 1.19.6
@@ -352,8 +352,8 @@ repository, on the evaluation host.
   in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
   toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has
   no in-session copy of either notice.
-- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results other than those of
-  `/eidnara-memory-mark` (D41), and the forced conflict and fold authority warnings keep their session writes.
+- Scope: these two OpenCode notices. D22 covers unknown-key refusals and D41 what a command answers. Pi and the forced
+  conflict and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -532,25 +532,104 @@ repository, on the evaluation host.
   another session within 100 milliseconds of the handler's start; the tests under `a session that OpenCode has not named
   yet` in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
 
-### D41. `/eidnara-memory-mark` in OpenCode answers in the response to its request, as a failed request
+### D41. Eidnara's commands in OpenCode answer in the response to their request, as a failed request
 
-- State: in force from 2026-12-22, for this command alone. OpenCode's part was read in its source at 1.19.6; no test
-  of this change fails when the host changes it. Owner-queue row 233 brings one that runs on that release: a command
-  answered while a turn is undone leaves the undo as it is.
-- Choice: the plugin ends the command by throwing a response that OpenCode sends as it is: status 400 with the answer
-  as plain text, for a list, an applied mark and a refusal alike, whichever client asked. It writes no row in the
-  session. A terminal with Eidnara's TUI plugin that shows the session opens the same text in a dialog. Where none
-  takes the text, OpenCode's own toast says that the command was answered, under its outcome, and quotes nothing. The
-  first command of a new session comes ahead of the moment, once a second, at which a terminal names the session it
-  shows, so the dialog is offered for a second and a half while a terminal of ours is connected, and the toast comes
-  only after that. No answer waits longer. A session that was deleted meanwhile gets an empty 204.
+- State: in force from 2026-12-22 for `/eidnara-memory-mark` and, with owner-queue row 233, for every command.
+  OpenCode's part was read in its source at 1.19.6. The Bedrock end-to-end case holds three points of it on that
+  version: the status, the media type, and that an undone turn can still be restored behind an answer.
+- Choice: the plugin ends a command by throwing a response that OpenCode sends as it is: status 400 with the answer as
+  plain text, for a success and a refusal alike, whichever client asked. It writes no row in the session. A terminal
+  with Eidnara's TUI plugin that shows the session shows the reply besides: in a dialog, or in a toast for up to 200
+  characters and five lines, where `toast_duration_ms` is not 0. A reply has been shown when a terminal acknowledges
+  it, and at no other time. The terminal does that when it opens the dialog or draws the toast. Where its own toasts
+  are muted it opens a dialog instead, and where it cannot read the details that its status dialog draws, a dialog
+  with the text of the reply. While its route is another session or a dialog is open it shows nothing and acknowledges
+  nothing, and it asks for the reply again when that is over. Until then every reply waits in memory, of one command
+  in one session the newest alone. After a second and a half without an acknowledgement, and at once where no terminal
+  of ours is connected, OpenCode's own toast says that the command was answered, under its heading, and quotes
+  nothing. The heading names the outcome; that of a
+  status or a memory list says only whether it could be read. The wait is there because a terminal looks once a second
+  which session it shows, so the first command of a new session comes ahead of the hello that names the session. A
+  terminal of an older protocol cannot acknowledge a reply by its id, so for that one the socket that took the reply
+  counts. The deletion of the session, a cap of 25 and the end of the server drop what waits; what the cap drops gets
+  its toast first. A session that was deleted meanwhile gets an empty 204, and so does a `/eidnara-aug` whose prompt
+  was sent, since the turn that it starts is what the user asked for. Its prompt was not sent where no call was made
+  or `promptAsync` was answered with a client error, which OpenCode gives ahead of taking it. After any other failure
+  it is not confirmed, since a user who sends it again can run the turn twice. Of both OpenCode's toast tells at once
+  and in every case, also behind an acknowledgement: another terminal of the session can have given that, while the
+  one that asked has cleared its input. The toast points to the prompt history and quotes nothing. A prompt that is
+  sent takes back the reply that gave the same prompt back before.
 - Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
   which makes an undo that still waits final and discards the undone messages. The request does not say which client
   sent it, and a client other than the terminal shows the text of a failed command and nothing of an empty success, so
   a terminal that shows the same session is no reason to leave the text out.
-- Cost: the status says nothing of the command. `opencode run` prints the answer behind `Error:` and exits with 1
-  also after an applied mark, so a script has to read the text. OpenCode's own terminal ignores the response. The text
-  stays out of the error's message and stack, which OpenCode puts into the traces it exports; an exporter that records
-  response bodies still holds it.
-- Evidence: the review rounds of owner-queue rows 138 part (4) and 148 part (3), findings C5, C7, and C34 of the last,
-  and the tests of `eidnara-memory-mark` in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
+- Cost: the status says nothing of the command. `opencode run` prints the answer behind `Error:`, or in the `error`
+  field of one JSON line with `--format json`, and exits with 1 also after a success, so a script reads the text. The
+  terminal ignores the response. The answers are no longer part of the conversation. The text stays out of the error's
+  message and stack, which OpenCode puts into its exported traces; an exporter of response bodies still holds it.
+- Scope: what a command answers. The prompt that `/eidnara-aug` sends for the user is a message of the session. The
+  warnings of a conflicting plugin and of the fold authority keep their session writes (D23), and a status that the
+  user asks for no longer raises the second one: the sidebar's poll does.
+- Evidence: the review rounds of owner-queue rows 138 part (4), 148 part (3) and 233, and the tests of
+  `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
+
+### D60. The daemon loads the embedding model at the first need of the search index, not at each start
+
+- State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its
+  first served pass the daemon of a standard installation holds 61.4 MB of private memory, and 761.1 MB with the model
+  loaded at the start. The first pass is served after 1,247 ms and 1,241 ms. An installation without the model's files
+  holds 60.7 MB and serves its first pass after 446 ms.
+- Choice: a configured lane starts `idle`, which is healthy. The search index's owner asks for it behind both
+  admission records, and a client asks by opening the module's route. A search never asks. A healthy model is not
+  unloaded when nothing needs it any more; a fault that disables the lane lets go of it until the next start.
+- Reason: a standard installation holds no admission records, so nobody there searches by meaning. The daemon still
+  loaded a model of about 600 MB behind each start and held it for its life.
+- Not changed: a start still hashes every file of its generation, the model's too, once in the launcher and once in the
+  daemon. A projection that is disabled while its records stay installed still loads the model.
+- Cost: an index's owner waits for the load from the first slice on instead of from the start. `idle` can be shown for
+  one health interval, 30 seconds, after a load has begun. The tarball smoke installs the records of the test-only
+  generator, since a stock installation no longer proves that the shipped ONNX Runtime works on the machine.
+- Evidence: owner-queue rows 304 and 308 with their two source readings, and the tests
+  `a_slice_asks_for_the_model_only_behind_both_admission_records`,
+  `a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it`, and
+  `a_prose_request_is_not_embedded_where_no_family_is_selected`.
+
+### D61. Each plain paragraph of a user's message is judged by itself
+
+- State: in force from 2026-12-25. It takes back the rule of #1526, on `main` since 2026-12-22, by which a sentence was
+  the user's own statement only where the whole message was one block of text.
+- Choice: a quotation is the user's statement, and can replace or contest a stored one, where the message has an id of
+  its own, the extractor names the user as the speaker, and the words stand in a paragraph of plain prose, as section 7.9
+  of `docs/host-wire-protocol.md` defines one. The session review asks for the paragraph and the speaker, and not for the
+  id. Another block in the message takes nothing from a paragraph that an empty line sets apart. A list item, a quoted
+  line, a heading and what a fence, a tag block or a line that is one tag element holds change and contest nothing,
+  whoever is read as their speaker, at the parse, at the publication and in the session review. Words with no copy in
+  text that the user wrote, such as a sentence of a file that Pi joined, are stored as `Relayed text:` whatever speaker
+  the extractor named: their place does not say whose they are. One exception stays as it was: with the
+  statement readings on, a message of one block, such as a list alone, has the standing that a reading gives its words.
+  A quoted line has none there either.
+- Reason: people write a task, leave a line empty and state a rule. Under #1526 no rule of such a message reached a later
+  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages state
+  54 lasting rules. 10 of the 37 hold more than one block, and with them 21 of the rules. 34 of the 54 stand in a plain
+  paragraph, and 10 of these 34 in a message of several blocks. An outside run counted how many of a project's rules the
+  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. How much
+  of that loss is this rule's is not shown yet.
+- Cost: prose that a user pastes without a fence, and that the extractor takes for the user's own words, is stored and
+  delivered as the user's statement, and it can replace a rule the user typed. In the recorded replies to one pasted
+  issue seven models did so in 10 of 10 runs each. A cure for it has to leave the user's own paragraphs alone.
+- Known limits: rows stored while #1526 held stay on search and are not approved anew; the same rule stated in a new
+  message is delivered. The adapters send a message over 16 KiB in fragments, and a fragment gives no standing. The
+  session review reads such a message whole and can take a rule from a plain paragraph of the 6 KiB that it shows the
+  model. What stands above a paragraph can take its standing all the same: a line of the user's that ends in a colon, a
+  backtick of the user's that nothing closes, a fence or a tag line that nothing closes, and a line that cannot be read.
+  Behind the last two the user's own words are stored as relayed text as well. A further paragraph of a list item, indented under it by less
+  than four columns, counts as plain. It is the user's own text, and it counted before #1526 as well. A fence line closes
+  a fence unless it stands four columns or more further in than the opening line. Markdown counts from the text of the
+  list item instead, so a line between the two is read otherwise here. None of the 37 messages holds a fence.
+- Evidence: owner-queue row 341, and the tests
+  `a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stands_beside_it`,
+  `a_rule_typed_behind_a_task_and_an_empty_line_is_delivered_and_corrects_an_older_one`,
+  `a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review`,
+  `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
+  `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
+  `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.

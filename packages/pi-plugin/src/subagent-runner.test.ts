@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { clip } from "@eidnara/opencode/shared/error-message";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 
-import { __test, errorForLog, isOmpHostProcess, PiSubagentRunner } from "./subagent-runner";
+import { __test, errorForLog, PiSubagentRunner } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
     agent: "context-researcher",
@@ -27,14 +27,6 @@ const ISOLATED_RETRY_MODEL_UNAVAILABLE_LOG_MESSAGE =
     "model unavailable in isolated retry: it is provided by a disabled extension; configure it through models.json or add a built-in/provider-configured fallback";
 const ISOLATED_RETRY_SILENT_LOG_MESSAGE =
     "pi subagent: child exited successfully but emitted no protocol output (no agent_end, zero stdout); a loaded Pi extension likely broke print mode; retrying with an isolated extension set (user extensions disabled for this run)";
-const OMP_ALLOWLISTABLE_TOOLS: Readonly<Record<string, true>> = {
-    read: true,
-    grep: true,
-    glob: true,
-    bash: true,
-    edit: true,
-    write: true,
-};
 
 beforeEach(() => {
     __test.resetProviderFormCache();
@@ -229,6 +221,8 @@ describe("subagent-runner pure helpers", () => {
             "read,grep,find,ls,eidnara_search",
             "--system-prompt",
             TEST_SYSTEM_PROMPT_PATH,
+            "--provider",
+            "anthropic",
             "--model",
             "anthropic/claude-sonnet",
             // `baseOptions` leaves `thinkingLevel` unset, so Pi resolves thinking for Anthropic.
@@ -279,171 +273,6 @@ describe("subagent-runner pure helpers", () => {
         }
     });
 
-    it("reads an OMP manifest only where it is a regular file of bounded size", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-manifest-test-"));
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        // An OMP manifest padded past the bound names no OMP host; a directory in its place neither.
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent", pad: "x".repeat(300 * 1024) }),
-        );
-        const directory = join(root, "nested");
-        mkdirSync(join(directory, "package.json"), { recursive: true });
-        try {
-            for (const packageDir of [root, directory]) {
-                process.env.PI_PACKAGE_DIR = packageDir;
-                expect(isOmpHostProcess()).toBe(false);
-            }
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
-    it("uses PI_CODING_AGENT_DIR only for a positively identified OMP host", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-host-test-"));
-        const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = root;
-        process.env.PI_CODING_AGENT_DIR = "/tmp/omp-profile/agent";
-        try {
-            const args = buildArgsForTest(
-                { ...baseOptions, model: "anthropic/claude-sonnet" },
-                { subagentExtensions: ["provider-package"] },
-            );
-            const firstExtension = args.indexOf("--extension");
-            expect(args.slice(firstExtension, firstExtension + 2)).toEqual([
-                "--extension",
-                "/tmp/omp-profile/agent/provider-package",
-            ]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-            else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
-    it("uses the OMP default agent dir when PI_CODING_AGENT_DIR is unset", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-default-host-test-"));
-        const previous = {
-            agentDir: process.env.PI_CODING_AGENT_DIR,
-            packageDir: process.env.PI_PACKAGE_DIR,
-            configDir: process.env.PI_CONFIG_DIR,
-            ompProfile: process.env.OMP_PROFILE,
-            piProfile: process.env.PI_PROFILE,
-        };
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = root;
-        delete process.env.PI_CODING_AGENT_DIR;
-        delete process.env.PI_CONFIG_DIR;
-        delete process.env.OMP_PROFILE;
-        delete process.env.PI_PROFILE;
-        try {
-            const args = buildArgsForTest(
-                { ...baseOptions, model: "anthropic/claude-sonnet" },
-                { subagentExtensions: ["provider-package"] },
-            );
-            const firstExtension = args.indexOf("--extension");
-            expect(args.slice(firstExtension, firstExtension + 2)).toEqual([
-                "--extension",
-                join(homedir(), ".omp/agent/provider-package"),
-            ]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            for (const [key, value] of [
-                ["PI_CODING_AGENT_DIR", previous.agentDir],
-                ["PI_PACKAGE_DIR", previous.packageDir],
-                ["PI_CONFIG_DIR", previous.configDir],
-                ["OMP_PROFILE", previous.ompProfile],
-                ["PI_PROFILE", previous.piProfile],
-            ] as const) {
-                if (value === undefined) delete process.env[key];
-                else process.env[key] = value;
-            }
-        }
-    });
-
-    it("gives a named OMP profile precedence over a stale agent-dir override", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-profile-host-test-"));
-        const previous = {
-            agentDir: process.env.PI_CODING_AGENT_DIR,
-            packageDir: process.env.PI_PACKAGE_DIR,
-            configDir: process.env.PI_CONFIG_DIR,
-            ompProfile: process.env.OMP_PROFILE,
-            piProfile: process.env.PI_PROFILE,
-        };
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = root;
-        process.env.PI_CODING_AGENT_DIR = "/tmp/stale-omp-agent";
-        process.env.PI_CONFIG_DIR = ".omp-test";
-        process.env.OMP_PROFILE = "work";
-        delete process.env.PI_PROFILE;
-        try {
-            const args = buildArgsForTest(
-                { ...baseOptions, model: "anthropic/claude-sonnet" },
-                { subagentExtensions: ["provider-package"] },
-            );
-            const firstExtension = args.indexOf("--extension");
-            expect(args.slice(firstExtension, firstExtension + 2)).toEqual([
-                "--extension",
-                join(homedir(), ".omp-test/profiles/work/agent/provider-package"),
-            ]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            for (const [key, value] of [
-                ["PI_CODING_AGENT_DIR", previous.agentDir],
-                ["PI_PACKAGE_DIR", previous.packageDir],
-                ["PI_CONFIG_DIR", previous.configDir],
-                ["OMP_PROFILE", previous.ompProfile],
-                ["PI_PROFILE", previous.piProfile],
-            ] as const) {
-                if (value === undefined) delete process.env[key];
-                else process.env[key] = value;
-            }
-        }
-    });
-
-    it("emits only OMP-supported startup flags and tool names on an OMP host", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-argv-test-"));
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = `~/${basename(root)}`;
-        try {
-            const context_researcherArgs = buildArgsForTest({
-                ...baseOptions,
-                agent: "context-researcher",
-            });
-            expect(context_researcherArgs).toContain("--no-rules");
-            expect(context_researcherArgs).not.toContain("--no-prompt-templates");
-            expect(context_researcherArgs).not.toContain("--no-context-files");
-            expect(context_researcherArgs).not.toContain("--append-system-prompt");
-            expect(context_researcherArgs).not.toContain("--no-mcp");
-            expect(context_researcherArgs).toEqual(
-                expect.arrayContaining(["--tools", "read,grep,glob"]),
-            );
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
     it("translates the canonical (OpenCode) provider to Pi's form at --model", () => {
         // `--model` receives Pi provider IDs rather than canonical provider IDs.
         expect(buildArgsForTest({ ...baseOptions, model: "openai/gpt-5.5" })).toEqual(
@@ -466,26 +295,22 @@ describe("subagent-runner pure helpers", () => {
         );
     });
 
-    it("translates every strict Pi allow-list into valid OMP built-ins", () => {
-        expect(__test.resolveHostToolAllowlist(["read", "grep", "find", "ls"], true)).toEqual([
-            "read",
-            "grep",
-            "glob",
-        ]);
-        expect(
-            __test.resolveHostToolAllowlist(["read", "aft_search", "eidnara_search"], true),
-        ).toEqual(["read"]);
-        expect(
-            __test.resolveHostToolAllowlist(["read", "find", "ls", "aft_search"], false),
-        ).toEqual(["read", "find", "ls", "aft_search"]);
-
-        for (const [agent, tools] of __test.STRICT_TOOL_ALLOWLIST) {
-            const resolved = __test.resolveHostToolAllowlist(tools, true);
-            for (const tool of resolved) {
-                expect(OMP_ALLOWLISTABLE_TOOLS[tool] === true, agent).toBe(true);
-            }
-            expect(new Set(resolved).size, agent).toBe(resolved.length);
-        }
+    it("holds Pi to the provider that the model names, and to none where it names none", () => {
+        // Pi reads a ref as an id of any provider that lists it whole, unless `--provider` names the one.
+        const chosen = (model: string | undefined) => {
+            const args = buildArgsForTest({ ...baseOptions, model });
+            return args.slice(args.indexOf("--system-prompt") + 2, -1);
+        };
+        for (const [model, provider, ref] of [
+            ["openai/gpt-5.5", "openai-codex", "openai-codex/gpt-5.5"],
+            ["google-antigravity/gemini-3", "google-antigravity", "google-antigravity/gemini-3"],
+            ["openrouter/openai/gpt-5.5", "openrouter", "openrouter/openai/gpt-5.5"],
+            ["openrouter/free", "openrouter", "openrouter/free"],
+            ["anthropic /claude-sonnet", "anthropic", "anthropic /claude-sonnet"],
+        ] as const)
+            expect(chosen(model)).toEqual(["--provider", provider, "--model", ref]);
+        expect(chosen("gpt-5.5")).toEqual(["--model", "gpt-5.5"]);
+        expect(chosen(undefined)).toEqual([]);
     });
 
     it("emits an explicit tool gate for every known Pi subagent agent", () => {
@@ -1510,6 +1335,12 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             expect(spawnImpl.mock.calls[2]?.[1]).toEqual(
                 expect.arrayContaining(["--model", "openai/gpt-5.5"]),
             );
+            // Each attempt is held to its own form of the provider.
+            const providers = spawnImpl.mock.calls.map((call) => {
+                const args = call[1] as string[];
+                return args[args.indexOf("--provider") + 1];
+            });
+            expect(providers).toEqual(["openai-codex", "openai", "openai"]);
             expect(spawnImpl.mock.calls[2]?.[1]).toContain("--no-extensions");
         } finally {
             logSpy.mockRestore();
@@ -2188,6 +2019,8 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "read,grep,find,ls,eidnara_search",
             "--system-prompt",
             expect.stringMatching(/system-prompt\.txt$/),
+            "--provider",
+            "anthropic",
             "--model",
             "anthropic/primary",
             "summarize this session",

@@ -3,16 +3,24 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
+import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import type { HostClient } from "./shared/host-client";
+import * as owner from "./shared/host-client/owner";
+import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
-import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
+import {
+    disposeInstance,
+    freshPluginServer,
+    HOST_CONFIG_ENV,
+    isolateEnv,
+} from "./testing/plugin-server";
 
 function fakeClient() {
     return {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {
@@ -24,38 +32,32 @@ function fakeClient() {
 
 describe("daemon transport teardown on instance disposal", () => {
     let rpcStartSpy: ReturnType<typeof spyOn>;
-    let disconnectSpy: ReturnType<typeof spyOn>;
+    let endSpy: ReturnType<typeof spyOn>;
     let directory: string;
     let otherDirectory: string;
     let configHome: string;
     let dataHome: string;
-    const savedEnv: Record<string, string | undefined> = {};
+    let restoreEnv: () => void;
 
     beforeEach(() => {
         directory = mkdtempSync(join(tmpdir(), "eidnara-dispose-project-"));
         otherDirectory = mkdtempSync(join(tmpdir(), "eidnara-dispose-other-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-data-"));
-        for (const key of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "EIDNARA_MODEL_EXECUTION_CHILD"]) {
-            savedEnv[key] = process.env[key];
-        }
+        restoreEnv = isolateEnv(HOST_CONFIG_ENV);
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
-        delete process.env.EIDNARA_MODEL_EXECUTION_CHILD;
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
             async () => {},
         );
-        // The plugin's client wraps a `HostModuleTransport`, so its `disconnect` reaches the prototype method.
-        disconnectSpy = spyOn(HostModuleTransport.prototype, "disconnect");
+        // The plugin's client wraps a `HostModuleTransport`, so its `end` reaches the prototype method.
+        endSpy = spyOn(HostModuleTransport.prototype, "end");
     });
 
     afterEach(() => {
-        disconnectSpy.mockRestore();
+        endSpy.mockRestore();
         rpcStartSpy.mockRestore();
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
+        restoreEnv();
         for (const dir of [directory, otherDirectory, configHome, dataHome]) {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -68,10 +70,10 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
 
             await disposeInstance(hooks, otherDirectory);
-            expect(disconnectSpy).not.toHaveBeenCalled();
+            expect(endSpy).not.toHaveBeenCalled();
 
             await disposeInstance(hooks, directory);
-            expect(disconnectSpy).toHaveBeenCalledTimes(1);
+            expect(endSpy).toHaveBeenCalledTimes(1);
         }
     });
 
@@ -115,14 +117,14 @@ describe("daemon transport teardown on instance disposal", () => {
                 "memory capture lost a command's line: capture closed before it was sent",
             );
             expect(flushSpy).toHaveBeenCalled();
-            expect(disconnectSpy).not.toHaveBeenCalled();
+            expect(endSpy).not.toHaveBeenCalled();
 
             first.resolve({ state: "accepted" });
             await disposing;
             await disposeInstance(hooks, directory);
             await dispose();
             expect(offers).toBe(1);
-            expect(disconnectSpy).toHaveBeenCalledTimes(1);
+            expect(endSpy).toHaveBeenCalledTimes(1);
         } finally {
             callSpy.mockRestore();
             logSpy.mockRestore();
@@ -219,19 +221,126 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(projectsSpy).toHaveBeenCalledTimes(1);
         });
 
-        test("the last one closes the connection that only an earlier one dialed", async () => {
+        test("one that ends closes the routes that it opened, and the connection where nobody else holds it", async () => {
+            const { ending, staying } = await twoInstances();
+            await ending.offer();
+            await accept(await offered());
+            await staying.offer();
+            await accept(await offered());
+            const goodbyes = () => {
+                const channels: number[] = [];
+                for (let frame = harness.daemon.drain(); frame; frame = harness.daemon.drain()) {
+                    if (frame.header.ty === FrameType.Goodbye) channels.push(frame.header.channel);
+                }
+                return channels;
+            };
+            goodbyes();
+
+            await ending.dispose();
+            await Bun.sleep(10);
+            // The first route of the harness is the one of the instance that ends.
+            expect(goodbyes()).toEqual([7]);
+            expect(closed()).toEqual([false]);
+
+            await staying.dispose();
+            await Bun.sleep(10);
+            // The end of the connection ends its routes.
+            expect(goodbyes()).toEqual([0]);
+            expect(closed()).toEqual([true]);
+        });
+
+        test("one that ends leaves no connection behind that it alone dialed", async () => {
             const { ending, staying } = await twoInstances();
             await ending.offer();
             await accept(await offered());
 
             await ending.dispose();
             await Bun.sleep(10);
-            expect(closed()).toEqual([false]);
+            expect(closed()).toEqual([true]);
+            expect(projectsSpy).not.toHaveBeenCalled();
 
             await staying.dispose();
             await Bun.sleep(10);
             expect(closed()).toEqual([true]);
             expect(projectsSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test("one that ends takes its kernel clients with it, and leaves the other's", async () => {
+            const resolvers = spyOn(kernelTransport, "kernelClientResolver");
+            try {
+                const { ending, staying } = await twoInstances();
+                const ended = () => resolvers.mock.calls.map(([, lifetime]) => lifetime?.aborted);
+                // The commands, the tools and the sidebar of each instance have a resolver.
+                expect(ended()).toEqual([false, false, false, false, false, false]);
+                await ending.dispose();
+                expect(ended()).toEqual([true, true, true, false, false, false]);
+                await staying.dispose();
+                expect(ended()).toEqual([true, true, true, true, true, true]);
+            } finally {
+                resolvers.mockRestore();
+            }
+        });
+
+        test("the last one that ends ends the memory tools' calls ahead of the connections, and no later call begins", async () => {
+            const order: string[] = [];
+            const tools = spyOn(kernelTransport, "disconnectKernelTransports").mockImplementation(
+                () => {
+                    order.push("tools");
+                },
+            );
+            const sweep = spyOn(owner, "closeProcessHostClients").mockImplementation(async () => {
+                order.push("connections");
+            });
+            const resolvers = spyOn(kernelTransport, "kernelClientResolver");
+            try {
+                const { ending, staying } = await twoInstances();
+                const lifetime = resolvers.mock.calls.at(-1)?.[1];
+                lifetime?.addEventListener("abort", () => order.push("lifetime"));
+                await ending.dispose();
+                expect(order).toEqual([]);
+                expect(endSpy).toHaveBeenCalledTimes(1);
+                await staying.dispose();
+                expect(order).toEqual(["lifetime", "tools", "connections"]);
+                expect(endSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                resolvers.mockRestore();
+                sweep.mockRestore();
+                tools.mockRestore();
+            }
+        });
+
+        test.each([
+            ["the connection to close", false],
+            ["a close that fails, behind a clean-up that failed", true],
+        ])("the end of the last one waits for %s", async (_name, fails) => {
+            const { ending, staying } = await twoInstances();
+            await staying.offer();
+            await accept(await offered());
+            await ending.dispose();
+            const held = Promise.withResolvers<void>();
+            const client = harness.clients[0] as HostClient;
+            const closeSpy = spyOn(client, "closeAsync").mockImplementation(() => held.promise);
+            if (fails) projectsSpy.mockRejectedValue(new Error("no private project"));
+            const flushSpy = spyOn(logger, "flushLogger");
+            try {
+                let ended = false;
+                const end = staying.dispose().then(() => {
+                    ended = true;
+                });
+                await Bun.sleep(10);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(projectsSpy).toHaveBeenCalledTimes(1);
+                expect(ended).toBe(false);
+                flushSpy.mockClear();
+                if (fails) held.reject(new Error("the daemon went first"));
+                else held.resolve();
+                await end;
+                // The log is written behind everything else.
+                expect(flushSpy).toHaveBeenCalled();
+            } finally {
+                flushSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
         });
     });
 });

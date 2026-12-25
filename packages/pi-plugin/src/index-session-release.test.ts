@@ -18,7 +18,11 @@ import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
+import * as kernelTransport from "@eidnara/opencode/hooks/context/kernel-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { HostClient } from "@eidnara/opencode/shared/host-client";
+import * as owner from "@eidnara/opencode/shared/host-client/owner";
+import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -27,6 +31,7 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
+import * as kernelClientPi from "./kernel-client-pi";
 import {
     isolatePiSessionKernelTokens,
     piSessionTokenCacheForTest,
@@ -178,11 +183,13 @@ describe("a memory list under way when Pi leaves its session", () => {
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
         const reads: string[] = [];
+        let signal: AbortSignal | undefined;
         let onRead = async (_sessionId: string): Promise<unknown> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
                 if (request.method !== "kernel.read") return { state: "ready" };
                 reads.push(request.sessionId);
+                signal = request.signal;
                 const reply = kernel.reply(request);
                 await onRead(request.sessionId);
                 return reply;
@@ -203,6 +210,8 @@ describe("a memory list under way when Pi leaves its session", () => {
             await list("list", contextOf("ses-leaves"));
             expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
             expect(answered).toHaveBeenCalledTimes(1);
+            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
+            expect(signal?.aborted).toBe(true);
         } finally {
             call.mockRestore();
         }
@@ -3458,88 +3467,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers an OMP session's user entries as stored, with no record", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
-        tempRoots.push(root);
-        writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        process.env.PI_PACKAGE_DIR = root;
-        const { offered, call } = captureCalls();
-        try {
-            const branch: unknown[] = [];
-            const { registrations } = await typingExtension(branch);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            await handlerOf(registrations, "input")(
-                { type: "input", text: "/release v2", source: "interactive" },
-                ctx,
-            );
-            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await __test.settleMemoryCapture();
-            expect(offered.filter(({ role }) => role === "user")).toEqual([
-                {
-                    id: "expanded",
-                    role: "user",
-                    text: "Cut the release branch from main on Tuesday.",
-                },
-            ]);
-            expect(branch).toHaveLength(1);
-        } finally {
-            call.mockRestore();
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
-    it("sends an OMP session's rows with no member, also beside a record on the branch", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
-        tempRoots.push(root);
-        writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        process.env.PI_PACKAGE_DIR = root;
-        const { call } = captureCalls();
-        const rows: Array<Record<string, unknown>> = [];
-        call.mockImplementation(async (input) => {
-            const body = JSON.parse(JSON.stringify(input.body ?? {}));
-            if (input.method === "transform.boundary") return { anchors: [] };
-            if (input.method === "transform") {
-                rows.push(...body.native_messages);
-                throw new Error("no reply");
-            }
-            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
-        });
-        try {
-            const expanded = userEntry("expanded", "Cut the release branch from main on Tuesday.");
-            // A record already on the branch, as a Pi process wrote it into the session file.
-            const branch: unknown[] = [
-                expanded,
-                {
-                    type: "custom",
-                    id: "recorded",
-                    timestamp: new Date().toISOString(),
-                    customType: "eidnara-typed",
-                    data: { entry: "expanded", text: "/release v2" },
-                },
-            ];
-            const { registrations } = await typingExtension(branch);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
-            Object.assign(ctx, { getSystemPrompt: () => "" });
-            await handlerOf(registrations, "context")(
-                { type: "context", messages: [structuredClone(expanded.message)] },
-                ctx,
-            );
-            expect(rows.map(({ id, type }) => ({ id, type }))).toEqual([
-                { id: "expanded", type: "message" },
-            ]);
-            expect("userTyped" in (rows[0] ?? {})).toBe(false);
-        } finally {
-            call.mockRestore();
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
     it("offers nothing for an entry whose event the bound dropped", async () => {
         const { offered, call } = captureCalls();
         try {
@@ -3758,9 +3685,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
-        const disconnect = spyOn(HostModuleTransport.prototype, "disconnect").mockImplementation(
-            () => undefined,
-        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
         try {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
@@ -3775,12 +3700,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             // Pi shuts the session down while its early offer is still in flight.
             const shutdown = handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
             await Bun.sleep(10);
-            expect(disconnect).not.toHaveBeenCalled();
+            expect(end).not.toHaveBeenCalled();
             held.resolve();
             await shutdown;
-            expect(disconnect).toHaveBeenCalledTimes(1);
+            expect(end).toHaveBeenCalledTimes(1);
         } finally {
-            disconnect.mockRestore();
+            end.mockRestore();
             call.mockRestore();
         }
     });
@@ -4529,18 +4454,85 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("disconnects the runtime's transport on session_shutdown, for a reload and for a quit", async () => {
         for (const reason of ["reload", "quit"]) {
-            const disconnect = spyOn(
-                HostModuleTransport.prototype,
-                "disconnect",
-            ).mockImplementation(() => undefined);
+            const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(
+                () => undefined,
+            );
+            const closeAsync = mock(async () => {});
+            const connect = spyOn(HostClient, "connect").mockResolvedValue({
+                isClosed: false,
+                closeAsync,
+            } as unknown as HostClient);
+            const resolvers = spyOn(kernelClientPi, "createPiKernelClientResolver");
+            // Each runs as it is, behind a note of its turn.
+            const { disconnectKernelTransports } = kernelTransport;
+            const { closeProcessHostClients } = owner;
+            const order: string[] = [];
+            const tools = spyOn(kernelTransport, "disconnectKernelTransports").mockImplementation(
+                () => {
+                    order.push("tools");
+                    disconnectKernelTransports();
+                },
+            );
+            const sweep = spyOn(owner, "closeProcessHostClients").mockImplementation(() => {
+                order.push("connections");
+                return closeProcessHostClients();
+            });
             try {
                 const { shutdown } = await registeredHandlers();
-                expect(disconnect).not.toHaveBeenCalled();
+                const lifetime = resolvers.mock.calls.at(-1)?.[1];
+                expect(lifetime?.aborted).toBe(false);
+                lifetime?.addEventListener("abort", () => order.push("lifetime"));
+                // The transport of the memory tools holds the same connection.
+                const { client } = leaseProcessHostClient({
+                    connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+                });
+                await client;
+                expect(end).not.toHaveBeenCalled();
+                expect(closeAsync).not.toHaveBeenCalled();
                 await shutdown({ reason }, contextFor(`ses-${reason}`));
-                expect(disconnect).toHaveBeenCalledTimes(1);
+                expect(end).toHaveBeenCalledTimes(1);
+                expect(closeAsync).toHaveBeenCalledTimes(1);
+                // No kernel client of this runtime begins another call, and those that run end ahead of the connections.
+                expect(lifetime?.aborted).toBe(true);
+                expect(order).toEqual(["lifetime", "tools", "connections"]);
             } finally {
-                disconnect.mockRestore();
+                sweep.mockRestore();
+                tools.mockRestore();
+                resolvers.mockRestore();
+                end.mockRestore();
+                connect.mockRestore();
             }
+        }
+    });
+
+    it("begins no next runtime before the connections of the ending one have closed", async () => {
+        const closing = Promise.withResolvers<void>();
+        const closeAsync = mock(() => closing.promise);
+        const connect = spyOn(HostClient, "connect").mockResolvedValue({
+            isClosed: false,
+            closeAsync,
+        } as unknown as HostClient);
+        try {
+            const { shutdown } = await registeredHandlers();
+            // The transport of the memory tools holds a connection; the one of the runtime has none.
+            await leaseProcessHostClient({
+                connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+            }).client;
+            const reload = async (): Promise<number> => {
+                const next = createCountingPi();
+                await eidnaraPiExtension(next.pi);
+                return next.handlers.size;
+            };
+            const ending = shutdown({ reason: "reload" }, contextFor("ses-reload"));
+            while (closeAsync.mock.calls.length === 0) await Bun.sleep(1);
+            await Bun.sleep(5);
+            expect(await reload()).toBe(0);
+            // A close that fails ends the wait as well.
+            closing.reject(new Error("the daemon went first"));
+            await ending;
+            expect(await reload()).toBeGreaterThan(0);
+        } finally {
+            connect.mockRestore();
         }
     });
 
@@ -4559,11 +4551,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 return { state: "accepted" };
             },
         );
-        const disconnect = spyOn(HostModuleTransport.prototype, "disconnect").mockImplementation(
-            () => {
-                disconnected = true;
-            },
-        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => {
+            disconnected = true;
+        });
         try {
             const { agentEnd, registrations } = await agentEndHandler();
             const shutdown = registrations.handlers.get("session_shutdown") as SessionHandler;
@@ -4574,7 +4564,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // Shutdown waits for the drain to stop, so the daemon's late reply lands while the
             // transport is still connected; the returned lease is released, never executed.
             await new Promise((resolve) => setTimeout(resolve, 0));
-            expect(disconnect).not.toHaveBeenCalled();
+            expect(end).not.toHaveBeenCalled();
             next.resolve({
                 state: "work",
                 lease: "a".repeat(32),
@@ -4586,7 +4576,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 max_duration_ms: 90000,
             });
             await closing;
-            expect(disconnect).toHaveBeenCalledTimes(1);
+            expect(end).toHaveBeenCalledTimes(1);
             await __test.settleMemoryCapture();
             expect(calls.filter((entry) => entry.afterDisconnect)).toEqual([]);
             expect(
@@ -4600,24 +4590,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             );
         } finally {
             call.mockRestore();
-            disconnect.mockRestore();
+            end.mockRestore();
         }
     });
 
     it("keeps the transport connected across a session switch", async () => {
-        const disconnect = spyOn(HostModuleTransport.prototype, "disconnect").mockImplementation(
-            () => undefined,
-        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
         try {
             const { beforeSwitch } = await registeredHandlers();
             await beforeSwitch({ reason: "resume" }, contextFor("ses-switch"));
-            expect(disconnect).not.toHaveBeenCalled();
+            expect(end).not.toHaveBeenCalled();
         } finally {
-            disconnect.mockRestore();
+            end.mockRestore();
         }
     });
 
-    it("writes a fork the records of the parent's file its branch lacks, once, in order, and none on OMP", async () => {
+    it("writes a fork the records of the parent's file its branch lacks, once, and in order", async () => {
         const dir = mkdtempSync(join(tmpdir(), "eidnara-fork-records-"));
         tempRoots.push(dir);
         const { call } = captureCalls();
@@ -4634,7 +4622,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
         const logged = spyOn(loggerModule, "log");
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
         try {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
             // it, a line that is no JSON ahead of the records, a second record of the first entry,
@@ -4689,11 +4676,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                             : [],
                     );
             /**
-             * Forks the parent at `leaf` as Pi does on a freshly loaded extension, so the host is the
-             * one `PI_PACKAGE_DIR` names at the call, and starts the fork's session with `reason` and
-             * the parent file `previous`; reads the fork's records once its session has started,
-             * then the row of the first entry. The fork takes `appends` entries of the extension and
-             * refuses the next; `warned` holds the carry's warnings of this start, each with its cause.
+             * Forks the parent at `leaf` as Pi does on a freshly loaded extension, and starts the fork's
+             * session with `reason` and the parent file `previous`; reads the fork's records once its
+             * session has started, then the row of the first entry. The fork takes `appends` entries of
+             * the extension and refuses the next; `warned` holds the carry's warnings of this start, each
+             * with its cause.
              */
             async function forkAt(
                 leaf: string,
@@ -4799,17 +4786,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect((await forkAt(lateFork)).records).toEqual(throughLate);
             expect((await forkAt(next)).records).toEqual(throughLate);
 
-            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
-            tempRoots.push(root);
-            writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
-            process.env.PI_PACKAGE_DIR = root;
-            expect((await forkAt(first)).records).toEqual([]);
             expect(readFileSync(parentFile, "utf8")).toBe(parentText);
         } finally {
             call.mockRestore();
             logged.mockRestore();
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
         }
     });
 

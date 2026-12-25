@@ -193,9 +193,9 @@ every prepared text is bounded by [`MAX_DURABLE_TEXT_BYTES`][max-text].
   `!committed`). Consumers: [session status][status-read] and
   [health][health-read] JSON, the `newest_pass_at` age computation at
   [lib.rs:6309-6320][age], and the plugin's `Passes: N received, M rejected`
-  line at [command-handler.ts:324-327][plugin]. No scheduler decision reads
+  line at [command-handler.ts:397-401][plugin]. No scheduler decision reads
   `pass_trace`; [`load_pass_scheduler_history`][sched-history] has one
-  non-store caller and it is a test at [transform.rs:13578][sched-test].
+  non-store caller and it is a test at [transform.rs:13552][sched-test].
 - Fault/timing angle: A fold moves the bump after `run_transform`, so a
   rejected or stable pass under-counts, or a rerun Emergency95 pass
   double-counts if the bump is attached to every commit.
@@ -361,7 +361,7 @@ every prepared text is bounded by [`MAX_DURABLE_TEXT_BYTES`][max-text].
   [`record_observed_scan`][record-scan] attaches the detections under action
   `substitute`. No reader compares `meta` bytes; every reader deserializes
   ([`load`][load], the [meta-select users][meta-select]), and the transform
-  compares values ([`next_meta != loaded.meta`][value-compare]). The workspace
+  compares values ([`meta != loaded.meta`][value-compare]). The workspace
   `serde_json` has `raw_value` only ([Cargo.toml:45][serde-feat]), so a
   re-serialized `Value` orders keys alphabetically, unlike struct order.
 - Fault/timing angle: A single-pass redaction that streams input and returns
@@ -516,7 +516,7 @@ tree's line numbers: `MemoryStore::load` closes at 6223, not
 [load]: ../../../../../crates/memory-store/src/lib.rs#L6640-L6667
 [full-select]: ../../../../../crates/memory-store/src/lib.rs#L4905-L4906
 [meta-select]: ../../../../../crates/memory-store/src/lib.rs#L4903-L4904
-[snapshot]: ../../../../../crates/daemon/src/transform.rs#L3009
+[snapshot]: ../../../../../crates/daemon/src/transform.rs#L2995
 [snapshot-impl]: ../../../../../crates/memory-store/src/lib.rs#L6792-L6922
 [with-conn]: ../../../../../crates/storage/src/lib.rs#L343-L360
 [fenced]: ../../../../../crates/storage/src/lib.rs#L409-L473
@@ -551,17 +551,17 @@ tree's line numbers: `MemoryStore::load` closes at 6223, not
 [cfg-compaction]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L121
 [cfg-models]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L119
 [cfg-user-mem]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L126
-[plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L324-L327
+[plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L397-L401
 
-[cas-retry]: ../../../../../crates/daemon/src/transform.rs#L1951-L1990
-[stable-call]: ../../../../../crates/daemon/src/transform.rs#L1823-L1847
-[descent-load]: ../../../../../crates/daemon/src/transform.rs#L2921
-[descend]: ../../../../../crates/daemon/src/transform.rs#L2932-L2943
-[value-compare]: ../../../../../crates/daemon/src/transform.rs#L3195
-[truncate]: ../../../../../crates/daemon/src/transform.rs#L4100-L4106
-[truncate-reload]: ../../../../../crates/daemon/src/transform.rs#L4118
-[main-commit]: ../../../../../crates/daemon/src/transform.rs#L4950
-[sched-test]: ../../../../../crates/daemon/src/transform.rs#L13578
+[cas-retry]: ../../../../../crates/daemon/src/transform.rs#L1937-L1976
+[stable-call]: ../../../../../crates/daemon/src/transform.rs#L1809-L1833
+[descent-load]: ../../../../../crates/daemon/src/transform.rs#L2907
+[descend]: ../../../../../crates/daemon/src/transform.rs#L2918-L2929
+[value-compare]: ../../../../../crates/daemon/src/transform.rs#L3563
+[truncate]: ../../../../../crates/daemon/src/transform.rs#L4074-L4080
+[truncate-reload]: ../../../../../crates/daemon/src/transform.rs#L4092
+[main-commit]: ../../../../../crates/daemon/src/transform.rs#L4924
+[sched-test]: ../../../../../crates/daemon/src/transform.rs#L13552
 
 [received]: ../../../../../crates/memory-store/src/lib.rs#L7049-L7122
 [received-doc]: ../../../../../crates/memory-store/src/lib.rs#L7046-L7048
@@ -617,15 +617,15 @@ tree's line numbers: `MemoryStore::load` closes at 6223, not
 [idx-due]: ../../../../../crates/memory-store/baseline.sql#L507-L510
 [idx-order]: ../../../../../crates/memory-store/baseline.sql#L531-L535
 
-[t-no-fire]: ../../../../../crates/daemon/src/lib.rs#L38033
-[t-emergency]: ../../../../../crates/daemon/src/lib.rs#L37516
-[t-cas]: ../../../../../crates/daemon/src/lib.rs#L23491
-[t-success]: ../../../../../crates/daemon/src/lib.rs#L24896
-[t-repeat]: ../../../../../crates/daemon/src/lib.rs#L24651
-[t-frozen]: ../../../../../crates/daemon/src/lib.rs#L24934
-[t-status]: ../../../../../crates/daemon/src/lib.rs#L24957
-[t-divergence]: ../../../../../crates/daemon/src/lib.rs#L34283
-[t-sched]: ../../../../../crates/daemon/src/transform.rs#L13548
+[t-no-fire]: ../../../../../crates/daemon/src/lib.rs#L38026
+[t-emergency]: ../../../../../crates/daemon/src/lib.rs#L37509
+[t-cas]: ../../../../../crates/daemon/src/lib.rs#L23484
+[t-success]: ../../../../../crates/daemon/src/lib.rs#L24889
+[t-repeat]: ../../../../../crates/daemon/src/lib.rs#L24644
+[t-frozen]: ../../../../../crates/daemon/src/lib.rs#L24927
+[t-status]: ../../../../../crates/daemon/src/lib.rs#L24950
+[t-divergence]: ../../../../../crates/daemon/src/lib.rs#L34276
+[t-sched]: ../../../../../crates/daemon/src/transform.rs#L13522
 [t-counter]: ../../../../../crates/daemon/tests/boundary_counter_durability.rs#L12
 [t-snap-resist]: ../../../../../crates/memory-store/src/lib.rs#L18542
 [t-snap-keeps]: ../../../../../crates/memory-store/src/lib.rs#L18596

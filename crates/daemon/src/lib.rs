@@ -138,7 +138,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use crate::conditional_note_evaluation::{
     CheckOutcome, CompileOutcome, CompiledCheckArtifact, ConditionalNoteCycleMode,
@@ -305,6 +305,8 @@ struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
     first_pass_settled: bool,
+    /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
+    scope_lists: Arc<kernel::ScopeListSlot>,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -379,6 +381,7 @@ impl RouteBindings {
                     seq,
                     binding,
                     first_pass_settled: false,
+                    scope_lists: Arc::default(),
                 },
             )
             .map(|previous| previous.binding)
@@ -2618,6 +2621,9 @@ pub const STORAGE_CONNECTIONS: u64 = 2;
 /// Search projection connections open at once at the peak: the selected family's while a rebuild's staged replacement is built and verified beside it (`crates/daemon/src/search_lifecycle_owner.rs`). Each retains its own page cache and schema snapshot, so the declaration counts both.
 pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 
+/// Slots of the lists of scopes the kernel reads work by, one for each route: the host's limit on routes, which `eidnara-host` leaves at its default.
+const SCOPE_LIST_SLOTS: u64 = 1_024;
+
 /// The component declares every resident byte it retains through [`ResourceDeclaration::retained_resident_bytes`].
 ///
 /// `max_resident_bytes` bounds process retention only when `retained_resident_bytes` is truthful.
@@ -2634,6 +2640,7 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
+/// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
 /// A ready transform snapshot holds the CK input and scalar fields, never native messages or a delta fallback, so the snapshot and lease budgets bound what `TransformRequest::snapshot_retained_bytes` charges.
@@ -2660,6 +2667,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::ingest::PAGE_DECODE_BYTES_MAX
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
     + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
+    + SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED_BYTES_BOUND
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
@@ -2824,6 +2832,27 @@ struct NativeStoreOutcome {
     evicted: usize,
 }
 
+/// How long a route's open waits for its load: under the 30 s the host gives a bind callback, whose expiry ends the daemon, and under the 5 s a plugin gives a whole transform at most, of which the open has what the wait for its turn, the connect and an earlier attempt left.
+const OPEN_LOAD_BOUND: Duration = Duration::from_secs(4);
+
+/// What a route's open reads from the file system: the effective config and the resolved root.
+type OpenLoad = (Arc<DaemonConfig>, kernel_routes::ProjectBinding);
+
+/// A load that runs: when an open asked for it, and where its answer arrives.
+#[derive(Clone)]
+struct RunningLoad {
+    began: Instant,
+    answer: watch::Receiver<Option<LoadAnswer>>,
+}
+
+/// What a load answers: when it began to read, when it was done, and what it read, which is `None` where it panicked.
+#[derive(Clone)]
+struct LoadAnswer {
+    reads_from: Instant,
+    done: Instant,
+    loaded: Option<OpenLoad>,
+}
+
 /// `Handler` is the Eidnara host primary. It owns one store lease and full-handle route state.
 /// Handler owns every module task admitted during its incarnation.
 /// Callback the host runs once with the incarnation bearer key; see [`Handler::with_connection_key_hook`].
@@ -2878,8 +2907,12 @@ pub struct HandlerCore {
     source_capture: Arc<source_capture::SourceCapture>,
     contradiction_candidates: Arc<contradiction_candidates::Candidates>,
     session_resolver: Arc<dyn SessionResolver>,
-    config: Mutex<ConfigCache>,
-    tier_reader: Box<config::TierReader>,
+    config: Arc<Mutex<ConfigCache>>,
+    tier_reader: Arc<config::TierReader>,
+    /// The running load of each root whose open waits or waited for one; see [`Self::load_for_open`]. The key holds the root's bytes: two paths that compare equal, such as `a/b` and `a/./b`, are two projects where they do not resolve.
+    open_loads: Arc<Mutex<HashMap<std::ffi::OsString, RunningLoad>>>,
+    /// [`OPEN_LOAD_BOUND`], unless a test shortens it.
+    open_load_bound: Duration,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
@@ -3764,10 +3797,19 @@ impl Handler {
     ) -> Self {
         Arc::get_mut(&mut self.core)
             .expect("the handler is not shared yet")
-            .tier_reader = Box::new(move |project_root, held| {
+            .tier_reader = Arc::new(move |project_root, held| {
             before_read(project_root);
             config::read_tier(project_root, held)
         });
+        self
+    }
+
+    /// Gives a route's open `bound` to wait for its load, in place of the daemon's own. Panics where another reference to the handler's core exists.
+    #[cfg(feature = "test-support")]
+    pub fn with_open_load_bound_for_test(mut self, bound: Duration) -> Self {
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .open_load_bound = bound;
         self
     }
 }
@@ -4035,8 +4077,10 @@ impl Handler {
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver: Arc::new(MissingSessionResolver),
-            config: Mutex::new(ConfigCache::default()),
-            tier_reader: Box::new(config::read_tier),
+            config: Arc::default(),
+            tier_reader: Arc::new(config::read_tier),
+            open_loads: Arc::default(),
+            open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
             pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
@@ -4637,8 +4681,10 @@ impl Handler {
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
-            config: Mutex::new(ConfigCache::default()),
-            tier_reader: Box::new(config::read_tier),
+            config: Arc::default(),
+            tier_reader: Arc::new(config::read_tier),
+            open_loads: Arc::default(),
+            open_load_bound: OPEN_LOAD_BOUND,
             pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
@@ -5043,10 +5089,11 @@ impl HandlerCore {
         // A route can close right after its last transform, before that
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
+        // The deletion has committed by then, so it goes on past the memo's poison.
         if trigger == "session_delete" {
             self.capture_memo
                 .lock()
-                .expect("capture memo mutex")
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session);
         }
         self.prompt_surface_epochs
@@ -5150,8 +5197,9 @@ impl HandlerCore {
     /// What the store's lineage rows say of a session with cache state that this process does not
     /// hold proven on `resolved_root`: `Some(true)` where a row is the root, `Some(false)` where
     /// they are lineage on another root, `None` with no cache state or no row. The store resolves
-    /// the root and each row anew, so it is asked on the blocking pool, where a root whose file
-    /// system does not answer holds no runtime thread. It answers for what the root names when it
+    /// the root and each row anew, with its connection released, and it is asked on the blocking
+    /// pool, so a root whose file system does not answer holds the one thread of that pool its
+    /// lookup runs on, and no other caller of the store. It answers for what the root names when it
     /// is asked: a row proves the session where the root names itself ahead of the question and
     /// behind it, and a row read while the root names another directory is refused as lineage on
     /// another root, since the store cannot say whose it is. The outer `None`: a `session.delete` ran
@@ -5294,11 +5342,100 @@ impl HandlerCore {
     }
 
     fn effective_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
+        self.config_loader()(project_root)
+    }
+
+    /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
+    fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + 'static {
         #[cfg(test)]
-        if let Some(config) = &self.fixed_config {
-            return Arc::new(config.clone());
+        let fixed = self.fixed_config.clone();
+        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        move |project_root| {
+            #[cfg(test)]
+            if let Some(config) = &fixed {
+                return Arc::new(config.clone());
+            }
+            ConfigCache::effective_for_project(&config, &*tier_reader, project_root)
         }
-        ConfigCache::effective_for_project(&self.config, &*self.tier_reader, project_root)
+    }
+
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
+        let (arrived, bound) = (Instant::now(), self.open_load_bound);
+        let deadline = arrived + bound;
+        let began = loop {
+            let mut load = self.running_load(project_root);
+            if arrived.saturating_duration_since(load.began) >= bound {
+                break load.began;
+            }
+            let answer = load.answer.wait_for(Option::is_some);
+            let Ok(answer) = tokio::time::timeout_at(deadline.into(), answer).await else {
+                break load.began;
+            };
+            let answer = answer.expect("a load answers").clone().expect("an answer");
+            // The answer's own time decides, whenever the runtime polls the open.
+            if answer.done > deadline {
+                break load.began;
+            }
+            let loaded = answer.loaded.expect("an open's load does not panic");
+            if answer.reads_from >= arrived {
+                return Some(loaded);
+            }
+            if Instant::now() >= deadline {
+                break load.began;
+            }
+        };
+        // No directory: the log keeps a line past the binding, and the client sent the root.
+        reportln!(
+            "daemon: refused a route's open: the config and the root of its project did not load within {bound:?}; that load began {:?} ago",
+            began.elapsed()
+        );
+        None
+    }
+
+    /// The running load of `project_root`, or one started here on a thread of the blocking pool. A root, by the bytes its open names, has one load at a time, so files that do not answer hold one thread for each root. It runs outside `tasks`, whose drain at shutdown has no bound.
+    fn running_load(&self, project_root: &Path) -> RunningLoad {
+        let mut loads = self.open_loads.lock().expect("open loads mutex");
+        if let Some(running) = loads.get(project_root.as_os_str()) {
+            return running.clone();
+        }
+        let (sender, answer) = watch::channel(None);
+        let began = Instant::now();
+        let running = RunningLoad { began, answer };
+        loads.insert(project_root.into(), running.clone());
+        let (load_config, root) = (self.config_loader(), project_root.to_owned());
+        let open_loads = Arc::clone(&self.open_loads);
+        tokio::task::spawn_blocking(move || {
+            // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
+            let mut loads = open_loads.lock().expect("open loads mutex");
+            if sender.receiver_count() == 1 {
+                loads.remove(root.as_os_str());
+                return;
+            }
+            drop(loads);
+            let reads_from = Instant::now();
+            let load = || {
+                (
+                    load_config(&root),
+                    kernel_routes::ProjectBinding::new(&root),
+                )
+            };
+            let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                host_runtime::redact_panics(load)
+            }));
+            // Out of the map first, so that no open joins a load that has ended.
+            open_loads
+                .lock()
+                .expect("open loads mutex")
+                .remove(root.as_os_str());
+            // A panic inside the bound of an open that waits ends the host, as one in the bind callback does.
+            let _ = sender.send(Some(LoadAnswer {
+                reads_from,
+                done: Instant::now(),
+                loaded: loaded.ok(),
+            }));
+        });
+        running
     }
 
     fn history_summarizer_active(
@@ -7334,7 +7471,7 @@ impl HandlerCore {
                 let capture_gate = core
                     .capture_commit_gate
                     .lock()
-                    .expect("capture publication mutex");
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway.
                 let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
@@ -7364,20 +7501,22 @@ impl HandlerCore {
                     })?;
                 // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
                 fence.session_deleted();
-                core.capture_memo
-                    .lock()
-                    .expect("capture memo mutex")
-                    .remove_session(&session_id);
+                // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
                 // its source gone from the queue and is dropped.
                 core.native_capture
                     .lock()
-                    .expect("native capture leases mutex")
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .forget_session_readings(&session_id);
-                // The second advance fences a pass observed while this delete held the gate.
+                // Behind the wait above, so a checkpoint admitted during it is retired too.
+                core.capture_memo
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove_session(&session_id);
+                // The second advance fences a pass observed ahead of it, while this delete held the gate.
                 core.named_files.delete_session(&session_id);
-                // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.
+                // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
                 core.source_capture.invalidate_sessions();
                 deleted
@@ -10069,12 +10208,6 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
-        let (kernel, project) = (&self.kernel, &binding.kernel_project);
-        let memory_inventory_served =
-            |inventory: &canonical_memory::MemoryInventory,
-             reads: canonical_memory::InventoryReads| {
-                canonical_memory::inventory_served(kernel, project, inventory, reads)
-            };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             project_path,
@@ -10103,7 +10236,6 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
-            memory_inventory_served: &memory_inventory_served,
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -13963,12 +14095,19 @@ impl CompositeComponent for Handler {
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
-        let config = self.effective_config(&identity.project_root);
+        let Some((config, kernel_project)) = self.load_for_open(&identity.project_root).await
+        else {
+            // The host sends an empty code as its `bind_rejected`, on which no client opens again.
+            return BindOutcome::Reject {
+                code: String::new(),
+                message: "the route's config and project root did not load in time".to_owned(),
+            };
+        };
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route(
             route,
             SessionBinding {
-                kernel_project: kernel_routes::ProjectBinding::new(&identity.project_root),
+                kernel_project,
                 project_root: identity.project_root,
                 harness: identity.harness,
                 session: identity.session,
@@ -14122,7 +14261,6 @@ impl CompositeComponent for Handler {
         {
             // The gate closes admission and the tracker together, preventing admitted spawns from escaping tracker observation.
             // The gate prevents a spawn that passed admission from landing after tracker observation stops.
-            // `TaskTracker::wait` observes only tasks spawned before `close`.
             let _gate = self.spawn_gate.lock().expect("module spawn gate mutex");
             self.cancel.cancel();
             self.tasks.close();
@@ -14133,7 +14271,9 @@ impl CompositeComponent for Handler {
         if let Some(owner) = &owner {
             owner.admission().close();
         }
+        // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
+        kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
         let mut unresolved = None;
         let owner = self.lifecycle_owner().or(owner);
@@ -19229,6 +19369,44 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
     Ok(dev_descriptor_at(data_dir))
 }
 
+/// Makes `<data_dir>/eidnara/sqlite-tmp` and names it to SQLite as this process's directory for temporary files.
+///
+/// SQLite writes a statement journal past 64 KiB, and a sort past the page cache, to such a file. With no directory
+/// named it takes `SQLITE_TMPDIR`, `TMPDIR` or `/var/tmp`, so pages of a store would leave the data root. A process
+/// that serves the stores calls this before its first store connection opens, because SQLite asks that the setting
+/// change only while no other thread uses SQLite. A directory that becomes unusable later is passed over for those
+/// places with no error.
+///
+/// # Errors
+///
+/// Returns a message when `data_dir` is relative, not UTF-8 or, with its links followed, too long for a data root, when
+/// the directory cannot be made, is another user's, can be written by others or lies behind an unsafe ancestor or a link
+/// that [`host_runtime::data_dir_path`] does not follow, or when SQLite does not take it. The message of a directory not
+/// secured names the refused entry and the reason. One of this user's that others can only read is closed to them.
+pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), String> {
+    let path = host_runtime::managed_dir_path(Some(data_dir))
+        .map_err(|_| "managed directory path failed")?
+        .join("sqlite-tmp");
+    host_runtime::secure_runtime_dir(&path)
+        .map_err(|error| format!("SQLite temporary directory could not be secured: {error}"))?;
+    Ok(set_sqlite_temporary_directory(&path)?)
+}
+
+fn set_sqlite_temporary_directory(path: &Path) -> Result<(), &'static str> {
+    const REFUSED: &str = "SQLite refused its temporary directory";
+    let name = path.to_str().ok_or("data directory is not valid UTF-8")?;
+    // SQLite passes over a directory it cannot search, and its pragma does not check that.
+    rustix::fs::access(path, rustix::fs::Access::EXEC_OK).map_err(|_| REFUSED)?;
+    let named = rusqlite::Connection::open_in_memory().and_then(|connection| {
+        connection.pragma_update(None, "temp_store_directory", name)?;
+        connection.pragma_query_value(None, "temp_store_directory", |row| row.get::<_, String>(0))
+    });
+    if named.as_deref() != Ok(name) {
+        return Err(REFUSED);
+    }
+    Ok(())
+}
+
 pub const STORE_FILE_NAME: &str = "memory.sqlite";
 
 /// Benches and tests that own a scratch directory place the store directly in `dir`; the daemon uses [`managed_store_descriptor`].
@@ -21397,6 +21575,54 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "unavailable");
     }
 
+    /// A request that a stop cancels drops its wait for a blocking store job, and the job runs on. The job here starts
+    /// behind the cancel, from a task the shutdown joins. A shutdown that waits for the handler's own tasks alone, or
+    /// for the store jobs ahead of them, returns while that job still holds its store.
+    #[tokio::test]
+    async fn shutdown_returns_only_once_a_blocking_store_job_has_ended() {
+        let handler = Handler::new();
+        let (entered, running) = tokio::sync::oneshot::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let cancel = handler.cancel.clone();
+        handler
+            .spawn_tracked_task(async move {
+                cancel.cancelled().await;
+                let job = kernel_routes::blocking(move || {
+                    let _ = entered.send(());
+                    let _ = held.recv();
+                });
+                let _ = tokio::time::timeout(Duration::ZERO, job).await;
+            })
+            .expect("the task is admitted");
+
+        let mut shutdown = std::pin::pin!(<Handler as CompositeComponent>::shutdown(&handler));
+        let own_tasks_ended = async {
+            running.await.expect("the job runs");
+            handler.tasks.wait().await;
+        };
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => panic!("the shutdown returned while the blocking job still ran"),
+            () = own_tasks_ended => {}
+        }
+        tokio::time::pause();
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_secs(60)).await;
+            let polled =
+                std::future::poll_fn(|cx| std::task::Poll::Ready(shutdown.as_mut().poll(cx)));
+            assert!(
+                polled.await.is_pending(),
+                "the shutdown returned while the blocking job still ran"
+            );
+        }
+        tokio::time::resume();
+        release.send(()).expect("the job still waits");
+        tokio::time::timeout(Duration::from_secs(20), shutdown)
+            .await
+            .expect("the shutdown returns once the job has ended")
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn shutdown_cancels_and_joins_tracked_history_summarizer_worker() {
         let handler = Handler::new();
@@ -21504,8 +21730,9 @@ mod tests {
         handler: &Handler,
         state: &BlockingLifecycleState,
     ) {
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
         tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_secs(20),
             <Handler as CompositeComponent>::shutdown(handler),
         )
         .await
@@ -21633,6 +21860,28 @@ mod tests {
             by_name["eidnara_search"].execution_mode,
             prompt_surface::ExecutionMode::Pure
         );
+    }
+
+    /// The close of a route frees its slot of scope lists, also while a copy of its binding lives on, as the review switch keeps one; and the slots the daemon declares are as many as the routes the host allows.
+    #[test]
+    fn a_closed_routes_slot_is_freed_and_each_route_has_a_declared_one() {
+        let limits = host_runtime::HostLimits::default();
+        assert_eq!(SCOPE_LIST_SLOTS, limits.max_routes as u64);
+        let (_, declared) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .unwrap();
+        let (declared, _) = declared.split_once(';').unwrap();
+        assert!(declared.contains("+ SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED"));
+        let mut bindings = RouteBindings::default();
+        let route = RouteHandle {
+            channel: 7,
+            epoch: 1,
+        };
+        bindings.insert(route, binding("/project", "session"));
+        let slot = Arc::downgrade(&bindings.by_route[&route].scope_lists);
+        assert!(slot.upgrade().is_some());
+        let copy = bindings.remove(&route);
+        assert!(copy.is_some() && slot.upgrade().is_none());
     }
 
     fn binding(root: &str, session: &str) -> SessionBinding {
@@ -26529,32 +26778,43 @@ mod tests {
         assert_eq!(issued, [reading, reading, changes, changes, extraction]);
         assert_eq!(delivered(), ["User stated: we deploy on Thursdays now"]);
 
-        // A later message of two blocks replaces nothing, so its change
-        // leaves the earlier message's replacement in place.
-        let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
-            {"id":"u8","role":"user","text":"we deploy on Tuesdays again"},
-            {"id":"u9","role":"user","text":"Does the note below hold?\n\nwe deploy on Sundays now"}
-        ]});
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
-            "accepted"
-        );
-        let issued = drain_capture(&handler, &|system, prompt| {
-            if system == reading {
-                Ok(json!({"statements":[]}).to_string())
-            } else if system == changes {
-                let words = prompt["message"].as_str().unwrap().lines().last();
-                Ok(json!({"changes":[
-                    {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
-                ]})
-                .to_string())
-            } else {
-                Ok(nothing(prompt))
-            }
-        })
-        .await;
-        assert_eq!(issued, [reading, reading, changes, changes, extraction]);
-        assert_eq!(delivered(), ["User stated: we deploy on Tuesdays again"]);
+        // A list item of a later message of two blocks replaces nothing, so
+        // its change leaves the earlier message's replacement in place. In a
+        // paragraph of its own the same line is the latest word.
+        for (ids, mark, day) in [
+            (["u8", "u9"], "- ", "Tuesdays"),
+            (["u10", "u11"], "", "Sundays"),
+        ] {
+            let later = format!("Does the note below hold?\n\n{mark}we deploy on Sundays now");
+            let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+                {"id":ids[0],"role":"user","text":"we deploy on Tuesdays now"},
+                {"id":ids[1],"role":"user","text":later}
+            ]});
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
+                "accepted"
+            );
+            let issued = drain_capture(&handler, &|system, prompt| {
+                if system == reading {
+                    Ok(json!({"statements":[]}).to_string())
+                } else if system == changes {
+                    let words = prompt["message"].as_str().unwrap().lines().last();
+                    let words = words.map(|line| line.trim_start_matches("- "));
+                    Ok(json!({"changes":[
+                        {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
+                    ]})
+                    .to_string())
+                } else {
+                    Ok(nothing(prompt))
+                }
+            })
+            .await;
+            assert_eq!(issued, [reading, reading, changes, changes, extraction]);
+            assert_eq!(
+                delivered(),
+                [format!("User stated: we deploy on {day} now")]
+            );
+        }
 
         // The extractor quotes the same sentence as a request while the
         // change reading names it as a sure replacement. The two freeze as
@@ -27319,6 +27579,304 @@ mod tests {
         assert_eq!(pending(), 1);
     }
 
+    /// Leaves `lock` as a holder that panics under it leaves it.
+    fn poison<T: Send + 'static>(lock: &Arc<Mutex<T>>) {
+        let taken = Arc::clone(lock);
+        let holder = std::thread::spawn(move || {
+            let _held = taken.lock();
+            panic!("a holder of the lock panics in this test");
+        });
+        assert!(holder.join().is_err());
+        assert!(lock.is_poisoned());
+    }
+
+    /// The route and the session of [`poison_the_gate_behind_a_deletion`].
+    const DELETED_AHEAD: (u16, &str) = (97, "deleted-ahead");
+
+    /// The answer to a `memory.capture` of one message of `session`, asked on `route`.
+    async fn capture_answer(handler: &Handler, route: u16, session: &str) -> Value {
+        let request = json!({"method":"memory.capture","session_id":session,"messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &request)
+                .await,
+        )
+    }
+
+    /// Deletes a session of `project` on a route of its own and then poisons the gate, as a holder that panics
+    /// behind that deletion leaves it.
+    async fn poison_the_gate_behind_a_deletion(handler: &Handler, project: &Path) {
+        let (route, session) = DELETED_AHEAD;
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(project, "pi")
+        };
+        handler.bind_route(test_route(route), binding);
+        let request = json!({"method":"session.delete","session_id":session});
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(route), &request)
+            .await;
+        assert_eq!(tool_body(deleted)["ok"], json!(true));
+        poison(&handler.capture_commit_gate);
+    }
+
+    /// Holds that the gate still has the id of the session deleted ahead of its poison: a capture of that session
+    /// is accepted with no job. Where a holder behind the poison empties the gate's ids as it takes the gate, the
+    /// capture gets a job.
+    async fn assert_the_gate_kept_the_deleted_session(handler: &Handler) {
+        let (route, session) = DELETED_AHEAD;
+        assert_eq!(
+            capture_answer(handler, route, session).await,
+            json!({"state":"accepted","jobs":[]})
+        );
+    }
+
+    /// Whether a holder has the capture commit gate now. A poisoned gate that nobody holds is free.
+    fn gate_is_held(handler: &Handler) -> bool {
+        matches!(
+            handler.capture_commit_gate.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    }
+
+    async fn until_the_gate_is_held(handler: &Handler) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while !gate_is_held(handler) {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "nobody holds the gate"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    /// Another writer of the memory store's file, which holds up the daemon's writes until it rolls back.
+    fn hold_store_writer(data: &Path) -> rusqlite::Connection {
+        let store = sqlite_store_path(data.join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
+        let writer = rusqlite::Connection::open(store).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        writer
+    }
+
+    /// Another holder of `lock`, on a thread of its own. The call that is returned ends it.
+    fn hold<T: Send + 'static>(lock: &Arc<Mutex<T>>) -> impl FnOnce() + use<T> {
+        let taken = Arc::clone(lock);
+        let (held, holding) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _held = taken.lock().unwrap();
+            held.send(()).unwrap();
+            let _ = released.recv();
+        });
+        holding.recv().unwrap();
+        move || {
+            drop(release);
+            holder.join().unwrap();
+        }
+    }
+
+    /// Runs `beside` while a deletion of `session`, whose rows are gone, waits for the native capture memo that
+    /// another holder has, and `behind` once the deletion has left the gate, ahead of its purge of the session's
+    /// caches. Then the deletion answers `ok`.
+    async fn around_a_delete_at_the_native_memo<T>(
+        handler: &Handler,
+        (route, project, session): (u16, &Path, &str),
+        beside: impl std::future::Future<Output = T>,
+        behind: impl AsyncFnOnce(T),
+    ) {
+        let store = handler.store().unwrap();
+        let key = capture_key(project);
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &key,
+            harness: "pi",
+            session_id: session,
+            message_id: "a row of the session",
+            role: "user",
+            text: "Use port 4321 for staging.",
+        };
+        store.enqueue_memory_capture(source, now_ms()).unwrap();
+        let pending = || store.memory_capture_status(&key).unwrap().pending;
+        assert_eq!(pending(), 1);
+        let release_leases = hold(&handler.native_capture);
+        let core = Arc::clone(&handler.core);
+        let request = json!({"method":"session.delete","session_id":session});
+        let deletion = tokio::spawn(async move {
+            core.handle_session_delete_value(test_route(route), &request)
+                .await
+        });
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while pending() > 0 {
+            assert!(tokio::time::Instant::now() < deadline, "the store deletes");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // From the store's commit to the memo the deletion does no more than memory writes.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let seen = beside.await;
+        assert!(gate_is_held(handler) && !deletion.is_finished());
+        let release_purge = hold(&handler.wrapup_sessions);
+        release_leases();
+        behind(seen).await;
+        assert!(!deletion.is_finished(), "the purge is still to come");
+        release_purge();
+        assert_eq!(tool_body(deletion.await.unwrap())["ok"], json!(true));
+    }
+
+    /// A checkpoint and a claim that meet a poisoned memo end as failures of their own: each releases its pin or its
+    /// lease while it unwinds. Where that release panics too, the process ends here.
+    #[tokio::test]
+    async fn a_holder_that_meets_a_poisoned_memo_ends_alone() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let binding = capture_binding(&project, "pi");
+        handler.bind_route(test_route(7), binding.clone());
+        let key = capture_key(&project);
+        let capture = json!({"method":"memory.capture","session_id":"ses","messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        handler.handle_memory_capture(test_route(7), &capture).await;
+        let jobs = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let plan = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]});
+        store
+            .prepare_memory_capture(jobs[0].row(), &plan.to_string())
+            .unwrap();
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        // The claim holds its lease, and the memo is poisoned while another writer holds up its write.
+        let writer = hold_store_writer(dir.path());
+        let (claimed, ()) = tokio::join!(
+            handler.handle_native_capture_next(test_route(7), &next),
+            async {
+                until_the_gate_is_held(&handler).await;
+                poison(&handler.native_capture);
+                writer.execute_batch("ROLLBACK").unwrap();
+            }
+        );
+        assert!(
+            handler.capture_commit_gate.is_poisoned(),
+            "the claim met the memo under the gate: {claimed:?}"
+        );
+        let reserved = handler
+            .native_capture
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reserved_for_test();
+        assert_eq!(reserved, 0, "the claim released its lease");
+
+        let messages = [capture_ingress(
+            "m1",
+            "assistant",
+            "Production listens on 8080.",
+            1,
+        )];
+        let checkpoint = handler
+            .capture_checkpoint(
+                Arc::clone(&store),
+                &binding,
+                &capture_transform_request(&messages),
+                1,
+                &metered_decode::unbounded_reserve(),
+            )
+            .expect("an unseen fragment needs the store");
+        poison(&handler.capture_memo);
+        assert_eq!(checkpoint.run().await, 0);
+        let memo = handler
+            .capture_memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(memo.outstanding(&key), 0, "the checkpoint released its pin");
+    }
+
+    /// Behind a holder's panic that poisons the gate alone, a capture, a frozen plan's publication, a
+    /// checkpoint and a deletion do their work, and the gate still knows the session deleted ahead of it.
+    /// Where one of them panics at the gate instead, its answer or the queue's count differs. The
+    /// publication and the checkpoint hold the gate while another writer holds up their write. Once each
+    /// of the four has held the gate it knows both deleted sessions: where one of them empties the gate's
+    /// ids as it takes the gate, or the deletion behind the panic leaves none, a last capture gets a job.
+    /// The gate's poison lifts no fence: a checkpoint admitted ahead of the first deletion stores nothing.
+    #[tokio::test]
+    async fn a_panic_under_the_capture_commit_gate_ends_no_later_holder() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let pi = |session: &str| SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler.bind_route(test_route(7), pi("ses"));
+        handler.bind_route(test_route(8), pi("another"));
+        let delete = |route: u16, session: &str| {
+            let request = json!({"method":"session.delete","session_id":session});
+            let core = Arc::clone(&handler.core);
+            async move {
+                tool_body(
+                    core.handle_session_delete_value(test_route(route), &request)
+                        .await,
+                )
+            }
+        };
+        let key = capture_key(&project);
+        let pending = || store.memory_capture_status(&key).unwrap().pending;
+        let checkpoint_of = |session: &str, id: &str, text: &str| {
+            handler
+                .capture_checkpoint(
+                    Arc::clone(&store),
+                    &pi(session),
+                    &capture_transform_request(&[capture_ingress(id, "assistant", text, 1)]),
+                    1,
+                    &metered_decode::unbounded_reserve(),
+                )
+                .expect("an unseen fragment needs the store")
+        };
+
+        let stale = checkpoint_of("ses", "m0", "Staging listens on 4321.");
+        assert_eq!(delete(7, "ses").await["ok"], json!(true));
+        poison(&handler.capture_commit_gate);
+
+        assert_eq!(stale.run().await, 0);
+        assert_eq!(
+            capture_answer(&handler, 7, "ses").await,
+            json!({"state":"accepted","jobs":[]})
+        );
+        assert_eq!(pending(), 0);
+        let taken = capture_answer(&handler, 8, "another").await;
+        assert_eq!(taken["state"], "accepted", "{taken}");
+        assert_eq!(pending(), 1);
+
+        let jobs = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let plan = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]});
+        store
+            .prepare_memory_capture(jobs[0].row(), &plan.to_string())
+            .unwrap();
+        let held_up = || {
+            let writer = hold_store_writer(dir.path());
+            let handler = &handler;
+            async move {
+                until_the_gate_is_held(handler).await;
+                writer.execute_batch("ROLLBACK").unwrap();
+            }
+        };
+        let next = json!({"method":"memory.capture.next","session_id":"another","model":"custom-native/model"});
+        let (drained, ()) = tokio::join!(
+            handler.handle_native_capture_next(test_route(8), &next),
+            held_up()
+        );
+        assert_eq!(pending(), 0, "{drained:?}");
+
+        let checkpoint = checkpoint_of("another", "m1", "Production listens on 8080.");
+        assert_eq!(tokio::join!(checkpoint.run(), held_up()).0, 1);
+        assert_eq!(pending(), 1);
+
+        assert_eq!(delete(8, "another").await["ok"], json!(true));
+        assert_eq!(pending(), 0);
+
+        for (route, session) in [(7, "ses"), (8, "another")] {
+            let refused = capture_answer(&handler, route, session).await;
+            assert_eq!(refused, json!({"state":"accepted","jobs":[]}), "{session}");
+        }
+        assert_eq!(pending(), 0);
+    }
+
     #[tokio::test]
     async fn a_capture_request_that_waits_behind_a_deletion_stores_nothing() {
         let state = Arc::new(ProducerState::default());
@@ -27343,14 +27901,7 @@ mod tests {
             )
             .await
         });
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while handler.capture_commit_gate.try_lock().is_ok() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the deletion takes the gate"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until_the_gate_is_held(&handler).await;
         let core = Arc::clone(&handler.core);
         let request = tokio::spawn(async move {
             core.handle_memory_capture(
@@ -27385,12 +27936,7 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
         // Another writer of the store's file holds the request at its first write.
-        let writer = rusqlite::Connection::open(sqlite_store_path(
-            dir.path().join("data").to_str().unwrap(),
-            DEFAULT_MODULE_ID,
-        ))
-        .unwrap();
-        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let writer = hold_store_writer(dir.path());
         let core = Arc::clone(&handler.core);
         let request = tokio::spawn(async move {
             core.handle_memory_capture(
@@ -27401,18 +27947,10 @@ mod tests {
             )
             .await
         });
-        let held = || handler.capture_commit_gate.try_lock().is_err();
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while !held() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the request takes the gate"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until_the_gate_is_held(&handler).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(
-            held() && !request.is_finished(),
+            gate_is_held(&handler) && !request.is_finished(),
             "the request keeps the gate while its write waits"
         );
         let core = Arc::clone(&handler.core);
@@ -34756,26 +35294,73 @@ mod tests {
         assert_eq!(error_frame(back), refused, "once the root is back");
     }
 
+    /// A `strace` attached to this process, which takes one at a time. Its drop ends strace with the signal strace detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s. A call that strace delays goes on once strace has detached.
+    #[cfg(target_os = "linux")]
+    struct Tracer {
+        strace: std::process::Child,
+        _attached: std::sync::MutexGuard<'static, ()>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Tracer {
+        /// Starts strace on this process's link reads with `args` behind its own, and returns once it holds every thread.
+        fn attach(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Self {
+            use std::io::BufRead as _;
+            use std::process::{Command, Stdio};
+            // A second attach waits until the first `Tracer` drops and ends its `strace` session. If an assertion unwinds through the `Tracer`, cleanup ends the session and poisons `ATTACHED`; the next attach recovers the guard.
+            static ATTACHED: Mutex<()> = Mutex::new(());
+            let attached = ATTACHED.lock().unwrap_or_else(|poison| poison.into_inner());
+            let mut strace = Command::new("strace");
+            strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
+            strace.arg(std::process::id().to_string()).args(args);
+            let mut tracer = Tracer {
+                strace: (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
+                    .spawn()
+                    .expect("this test needs strace on the PATH"),
+                _attached: attached,
+            };
+            let said = std::io::BufReader::new(tracer.strace.stderr.take().unwrap());
+            let (lines, heard) = std::sync::mpsc::channel();
+            // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
+            std::thread::spawn(move || {
+                for line in said.lines().map_while(Result::ok) {
+                    let _ = lines.send(line);
+                }
+            });
+            // strace says so once it holds every thread, and ends where it may not attach.
+            let mut notes: Vec<String> = Vec::new();
+            while !notes.last().is_some_and(|line| line.contains("attached")) {
+                match heard.recv_timeout(Duration::from_secs(10)) {
+                    Ok(line) => notes.push(line),
+                    Err(_) => panic!(
+                        "strace did not attach; it needs leave to trace a process that is no child of it \
+                         (kernel.yama.ptrace_scope 0): {notes:?}"
+                    ),
+                }
+            }
+            tracer
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Drop for Tracer {
+        fn drop(&mut self) {
+            let id = self.strace.id().to_string();
+            let _ = std::process::Command::new("kill").arg(id).status();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline && matches!(self.strace.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = self.strace.kill();
+            let _ = self.strace.wait();
+        }
+    }
+
     /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool calls and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread; a lookup that the test makes itself, and the bind's reads of both, on the same thread, show that the record sees one. A memory tool call is sent ahead of any pass of the process, behind a pass, and by a new route of the session once the close of its first has left its proof to the store: the store resolves the root on the blocking pool, where the record shows its read. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
     #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread"]
     #[tokio::test(flavor = "current_thread")]
     async fn behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread() {
-        use std::io::BufRead as _;
-        use std::process::{Child, Command, Stdio};
-        /// Ends strace with the signal it detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s.
-        struct Tracer(Child);
-        impl Drop for Tracer {
-            fn drop(&mut self) {
-                let _ = Command::new("kill").arg(self.0.id().to_string()).status();
-                let deadline = Instant::now() + Duration::from_secs(5);
-                while Instant::now() < deadline && matches!(self.0.try_wait(), Ok(None)) {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
         const CLASSIFIER: &str = "typesafe/classifier";
         let (handler, _store, dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
@@ -34790,37 +35375,12 @@ mod tests {
         let thread = std::fs::read_link("/proc/thread-self").unwrap();
         let thread = thread.file_name().unwrap().to_str().unwrap().to_owned();
 
-        let mut strace = Command::new("strace");
-        strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
-        strace.arg(std::process::id().to_string());
-        strace.arg("-o").arg(&record);
+        // `-xx` makes strace print every byte of a path as `\xNN`, quotes and non-ASCII bytes included.
+        let mut follow = vec![Path::new("-xx"), Path::new("-o"), &record];
         for path in [&link, &resolved, &mark] {
-            strace.arg("-P").arg(path);
+            follow.extend([Path::new("-P"), path]);
         }
-        let mut strace = Tracer(
-            (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
-                .spawn()
-                .expect("this test needs strace on the PATH"),
-        );
-        let said = std::io::BufReader::new(strace.0.stderr.take().unwrap());
-        let (lines, heard) = std::sync::mpsc::channel();
-        // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
-        std::thread::spawn(move || {
-            for line in said.lines().map_while(Result::ok) {
-                let _ = lines.send(line);
-            }
-        });
-        // strace says so once it holds every thread, and ends where it may not attach.
-        let mut notes: Vec<String> = Vec::new();
-        while !notes.last().is_some_and(|line| line.contains("attached")) {
-            match heard.recv_timeout(Duration::from_secs(10)) {
-                Ok(line) => notes.push(line),
-                Err(_) => panic!(
-                    "strace did not attach; it needs leave to trace a process that is no child of it \
-                     (kernel.yama.ptrace_scope 0): {notes:?}"
-                ),
-            }
-        }
+        let strace = Tracer::attach(follow);
         // A read of the mark, on this thread, ends a part of the record.
         let part_ends = || drop(std::fs::read_link(&mark));
 
@@ -34882,7 +35442,11 @@ mod tests {
             let (id, call) = line.split_once(' ')?;
             (call.trim_start().starts_with("readlink")).then_some((id == thread, call))
         });
-        let read_of = |call: &str, path: &Path| call.split('"').nth(1) == path.to_str();
+        let read_of = |call: &str, path: &Path| {
+            let bytes = path.as_os_str().as_encoded_bytes();
+            let printed: String = bytes.iter().map(|byte| format!("\\x{byte:02x}")).collect();
+            call.split('"').nth(1) == Some(&printed)
+        };
         // The serving thread's reads of each part, and beside them the reads of every other thread.
         let (mut parts, mut elsewhere) = (vec![Vec::new()], vec![Vec::new()]);
         for (own, read) in reads {
@@ -34921,6 +35485,166 @@ mod tests {
             parts[5], none,
             "the closes, the second of the project's last route"
         );
+    }
+
+    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. A note call for a session whose proof the store alone holds, which asks for its session's rows as the held call does, begins with the first three and answers inside 8 s as well; it is judged behind the other checks. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry and records there; the held session's own call stays held until the test ends strace, and is then refused as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
+    #[cfg(target_os = "linux")]
+    #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller --nocapture"]
+    #[test]
+    fn a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller() {
+        use std::sync::mpsc;
+        const HOLD: Duration = Duration::from_secs(30);
+        const OWED: Duration = Duration::from_secs(8);
+        const TRANSFORM: &str = "a transform's start";
+        const BESIDE: [(&str, u16); 3] = [
+            ("a note call for a fresh session", 10),
+            ("a note call for a warm session", 9),
+            (TRANSFORM, 11),
+        ];
+        const ON_FOUR_THREADS: std::ops::Range<u16> = 12..16;
+        const STORED: u16 = ON_FOUR_THREADS.end;
+        const PROVEN_BY_THE_STORE: &str = "a note call for a session proven by the store alone";
+        fn on_this_thread<F: Future>(call: F) -> F::Output {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(call)
+        }
+        async fn pass(handler: &Handler, channel: u16) {
+            let mut pass = request(vec![ck("m0", 0, "a")]);
+            pass["session_id"] = json!(format!("ses-{channel}"));
+            let passed = call_transform_request_on_channel(handler, channel, pass).await;
+            assert_eq!(passed["committed"], json!(true), "{passed}");
+        }
+        async fn note(handler: &Handler, channel: u16) -> PreparedOutcome {
+            call_facade_on_channel(handler, channel, "eidnara_note", note_write()).await
+        }
+        let (handler, _store, dir, second) = on_this_thread(handler_with_a_stored_proof());
+        let second = canonical_root(second);
+        let project = dir.path().join("healthy-project");
+        std::fs::create_dir_all(&project).unwrap();
+        bind_ses(&handler, 8, &project);
+        let bind = |channel: u16| {
+            let session = format!("ses-{channel}");
+            let root = project.to_str().unwrap();
+            let binding = binding_with_harness(root, OPENCODE_HARNESS, &session);
+            handler.bind_route(test_route(channel), binding);
+        };
+        (9..=STORED).for_each(&bind);
+        on_this_thread(pass(&handler, 9));
+        // The close of this session's route leaves the proof of its pass to the store, as the held session's is.
+        let (stored_session, healthy) = (format!("ses-{STORED}"), canonical_root(&project));
+        on_this_thread(pass(&handler, STORED));
+        assert!(handler.module_knows_transform_session(&stored_session, &healthy));
+        handler.unbind_route(test_route(STORED));
+        assert!(!handler.module_knows_transform_session(&stored_session, &healthy));
+        bind(STORED);
+        let handler = Arc::new(handler);
+
+        let delay = HOLD.as_micros();
+        let hold = format!("inject=readlink,readlinkat:delay_enter={delay}");
+        let record = dir.path().join("record");
+        let (at, out) = (second.to_str().unwrap(), record.to_str().unwrap());
+        let strace = Tracer::attach(["-o", out, "-e", &hold, "-P", at]);
+        let asked = Instant::now();
+        let held = std::thread::spawn({
+            let handler = Arc::clone(&handler);
+            move || on_this_thread(note(&handler, 8))
+        });
+        // `-P` filters by `at`, so the loop can match the syscall name even when strace escapes the path.
+        while !std::fs::read_to_string(&record).is_ok_and(|calls| calls.contains("readlink")) {
+            assert!(!held.is_finished(), "the call ended with no lookup on {at}");
+            assert!(asked.elapsed() < OWED, "no lookup reached {at}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let (answers, answered) = mpsc::channel();
+        let began = Instant::now();
+        for (name, channel) in BESIDE {
+            let (handler, answers) = (Arc::clone(&handler), answers.clone());
+            std::thread::spawn(move || {
+                let call = std::panic::AssertUnwindSafe(|| {
+                    if name == TRANSFORM {
+                        on_this_thread(pass(&handler, channel));
+                    } else {
+                        assert!(!tool_is_error(on_this_thread(note(&handler, channel))));
+                    }
+                });
+                let served = std::panic::catch_unwind(call).is_ok();
+                let _ = answers.send((name, served, began.elapsed()));
+            });
+        }
+        // This call asks the store for its session's rows, as the held call does. It begins with the others and is judged behind them.
+        let (proof, proven) = mpsc::channel();
+        let asking = Arc::clone(&handler);
+        std::thread::spawn(move || {
+            let served = on_this_thread(note(&asking, STORED));
+            proof.send((served, began.elapsed()))
+        });
+        let mut waiting = BESIDE.map(|(name, _)| name).to_vec();
+        while !waiting.is_empty()
+            && let Ok((name, served, took)) =
+                answered.recv_timeout(OWED.saturating_sub(began.elapsed()))
+        {
+            assert!(served, "{name} failed in {took:?}");
+            println!("{name} answered in {took:?}");
+            waiting.retain(|other| *other != name || took > OWED);
+        }
+
+        let four = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(ON_FOUR_THREADS.len())
+            .enable_all()
+            .build()
+            .unwrap();
+        // Each call has a thread of the runtime before one of them begins.
+        let each_has_a_thread = Arc::new(std::sync::Barrier::new(ON_FOUR_THREADS.len() + 1));
+        let calls = ON_FOUR_THREADS.map(|channel| {
+            let (handler, begin) = (Arc::clone(&handler), Arc::clone(&each_has_a_thread));
+            four.spawn(async move {
+                begin.wait();
+                note(&handler, channel).await
+            })
+        });
+        let calls: Vec<_> = calls.collect();
+        each_has_a_thread.wait();
+        let (ran, task) = mpsc::channel();
+        let queued = Instant::now();
+        four.spawn(async move { ran.send(queued.elapsed()) });
+        let ran = task.recv_timeout(OWED).ok();
+        println!("a task behind four note calls on four runtime threads ran: {ran:?}");
+        if !waiting.is_empty() || ran.is_none_or(|took| took > OWED) {
+            // The drop of a runtime waits for a call that holds one of its threads.
+            four.shutdown_background();
+            panic!(
+                "beside a lookup held on a second project: no answer in {OWED:?} from {waiting:?}; a task \
+                 behind four note calls on four runtime threads ran: {ran:?}"
+            );
+        }
+        for call in calls {
+            assert!(!tool_is_error(four.block_on(call).unwrap()));
+        }
+        let (served, took) = proven
+            .recv_timeout(OWED.saturating_sub(began.elapsed()))
+            .unwrap_or_else(|error| {
+                panic!(
+                    "beside a lookup held on a second project: no answer in {OWED:?} from \
+                     {PROVEN_BY_THE_STORE}: {error}"
+                )
+            });
+        println!("{PROVEN_BY_THE_STORE} answered in {took:?}");
+        assert!(took <= OWED, "{PROVEN_BY_THE_STORE} answered in {took:?}");
+        assert!(!tool_is_error(served));
+        // The store's answer alone gives this process the proof again.
+        assert!(handler.module_knows_transform_session(&stored_session, &healthy));
+        assert!(!held.is_finished(), "the lookup on {at} ended");
+        assert!(asked.elapsed() < HOLD, "its first link read may have ended");
+        drop(strace);
+        let refused = (
+            "session_unresolved".to_string(),
+            CROSS_ROOT_LINEAGE_MESSAGE.to_string(),
+        );
+        assert_eq!(error_frame(held.join().unwrap()), refused);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -46227,7 +46951,6 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
-                memory_inventory_served: &transform::tests::inventory_served,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
@@ -47841,7 +48564,7 @@ mod tests {
         let payload = &memories.decisions.values().next().unwrap().payload;
         assert_eq!(
             payload.summary,
-            "Relayed text: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
+            "User stated: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
             "the stored memory carries the reference and the error identity together"
         );
         let rationale: Value = serde_json::from_str(&payload.rationale).unwrap();
@@ -47894,7 +48617,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             memories.decisions.values().next().unwrap().payload.summary,
-            format!("Relayed text: {framing}")
+            format!("User stated: {framing}")
         );
     }
 
@@ -48019,6 +48742,22 @@ mod tests {
         }
     }
 
+    /// A plugin waits for a whole transform, the open of its route included, for its send timeout and no longer, so a refusal behind that reaches no plugin.
+    #[test]
+    fn the_bound_of_a_routes_open_stands_under_the_plugins_transform_deadline() {
+        let source =
+            include_str!("../../../packages/opencode-plugin/src/hooks/context/module-transport.ts");
+        let deadline_ms: u64 = source
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .strip_prefix("export const TRANSFORM_SEND_TIMEOUT_MS = ")
+            })
+            .and_then(|value| value.trim_end_matches(';').replace('_', "").parse().ok())
+            .expect("module-transport.ts declares TRANSFORM_SEND_TIMEOUT_MS");
+        assert!(OPEN_LOAD_BOUND < Duration::from_millis(deadline_ms));
+    }
+
     #[path = "history_open_items_tests.rs"]
     mod history_open_items_tests;
 }
@@ -48043,11 +48782,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
+            "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3"
+            "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
@@ -48158,6 +48897,25 @@ mod release_contract_tests {
             coordination["lifetime_lock"],
             json!(release_contract::LIFETIME_LOCK_NAME)
         );
+    }
+
+    /// SQLite's pragma refuses the directory it cannot write and accepts the one it cannot search.
+    #[test]
+    fn a_directory_that_sqlite_cannot_write_or_search_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for mode in [0o500, 0o600] {
+            let directory = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(mode))
+                .unwrap();
+            assert_eq!(
+                super::set_sqlite_temporary_directory(directory.path()),
+                Err("SQLite refused its temporary directory"),
+                "mode {mode:o}"
+            );
+        }
     }
 
     #[test]

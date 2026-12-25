@@ -7,13 +7,10 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { clip, type Excerpt, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import {
-    ompModelRefToCanonical,
     piModelRefToCanonical,
-    resolveModelRefForOmp,
     resolveModelRefForPi,
 } from "@eidnara/opencode/shared/harness-provider-map";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import type {
     SubagentProgressEvent,
     SubagentRunner,
@@ -116,77 +113,6 @@ const TERMINAL_DRAIN_GRACE_MS = 2_000;
 
 export const EIDNARA_PI_SUBAGENT_ENV = "EIDNARA_PI_SUBAGENT";
 
-const MAX_MANIFEST_BYTES = 256 * 1024;
-
-function packageRootIsOmp(packageRoot: string): boolean {
-    try {
-        // A manifest is read only where it is a regular file of bounded size.
-        const manifest = JSON.parse(
-            readRegularFileSync(join(packageRoot, "package.json"), MAX_MANIFEST_BYTES),
-        ) as {
-            name?: unknown;
-        };
-        return manifest.name === "@oh-my-pi/pi-coding-agent";
-    } catch {
-        return false;
-    }
-}
-
-function expandHomePath(value: string): string {
-    if (value === "~") return homedir();
-    if (value.startsWith("~/") || value.startsWith("~\\")) {
-        return resolvePath(homedir(), value.slice(2));
-    }
-    return resolvePath(value);
-}
-
-/**
- * `isOmpHostProcess` requires evidence beyond `PI_CODING_AGENT_DIR`.
- * `PI_CODING_AGENT_DIR` cannot identify OMP because upstream Pi also supports it.
- */
-export function isOmpHostProcess(): boolean {
-    const execName = basename(process.execPath).toLowerCase();
-    if (/^omp(?:\.exe)?$/.test(execName)) return true;
-
-    const packageOverride = process.env.PI_PACKAGE_DIR?.trim();
-    if (packageOverride && packageRootIsOmp(expandHomePath(packageOverride))) {
-        return true;
-    }
-
-    let current = process.argv[1] ? dirname(resolvePath(process.argv[1])) : "";
-    while (current) {
-        if (packageRootIsOmp(current)) return true;
-        const parent = dirname(current);
-        if (parent === current) break;
-        current = parent;
-    }
-    return false;
-}
-
-function normalizedOmpProfile(): string | undefined {
-    const raw = (process.env.OMP_PROFILE ?? process.env.PI_PROFILE)?.trim();
-    return raw && raw !== "default" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(raw) ? raw : undefined;
-}
-
-// OMP uses `PI_CODING_AGENT_DIR` as the custom agent-directory override.
-// A named profile ignores PI_CODING_AGENT_DIR.
-function getHostAgentSettingsDir(): string {
-    if (!isOmpHostProcess()) return join(homedir(), ".pi", "agent");
-    const configRoot = join(homedir(), process.env.PI_CONFIG_DIR?.trim() || ".omp");
-    const profile = normalizedOmpProfile();
-    if (profile) return join(configRoot, "profiles", profile, "agent");
-    const configured = process.env.PI_CODING_AGENT_DIR?.trim();
-    return configured ? resolvePath(configured) : join(configRoot, "agent");
-}
-
-function modelRefToCanonicalForHost(ref: string): string {
-    return isOmpHostProcess() ? ompModelRefToCanonical(ref) : piModelRefToCanonical(ref);
-}
-
-/** Maps a canonical or host-form model ref to the form this host registers its providers under. */
-export function resolveModelRefForHost(ref: string): string {
-    return isOmpHostProcess() ? resolveModelRefForOmp(ref) : resolveModelRefForPi(ref);
-}
 let configuredSubagentExtensions: readonly string[] | undefined;
 
 /** `undefined` restores Pi's normal extension discovery for later runners. */
@@ -198,7 +124,7 @@ function resolveSubagentExtensionEntry(entry: string): string {
     const trimmed = entry.trim();
     const isNpmSource = trimmed.startsWith("npm:");
     return !isNpmSource && !isAbsolute(trimmed)
-        ? resolvePath(getHostAgentSettingsDir(), trimmed)
+        ? resolvePath(homedir(), ".pi", "agent", trimmed)
         : trimmed;
 }
 
@@ -216,7 +142,7 @@ const SEARCH_ONLY_SUBAGENT_TOOL_AGENTS: ReadonlySet<string> = new Set(["context-
  * Agents in `STRICT_TOOL_ALLOWLIST_ENTRIES` must run under Pi's hard `--tools` allow-list, not merely a narrowed extension.
  * When AFT is absent, optional AFT tool names are absent; when a provider registers them, filtering allows them.
  *
- * Pi enforces this capability boundary; OMP appends discovered extension tools after applying `--tools` to built-ins.
+ * Pi enforces this capability boundary.
  */
 const STRICT_TOOL_ALLOWLIST_ENTRIES: readonly (readonly [string, readonly string[]])[] = [
     // ContextResearcher excludes `write`, `bash`, and `eidnara_memory`.
@@ -226,47 +152,6 @@ const STRICT_TOOL_ALLOWLIST_ENTRIES: readonly (readonly [string, readonly string
 const STRICT_TOOL_ALLOWLIST: ReadonlyMap<string, readonly string[]> = new Map(
     STRICT_TOOL_ALLOWLIST_ENTRIES,
 );
-
-/**
- * OMP validates `--tools` against built-in names before extensions register.
- * Extension tools cannot be passed to OMP's --tools flag.
- *
- * resolveHostToolAllowlist narrows only OMP's built-in surface.
- * It does not call `restrictToolNames`, so discovered AFT, MCP, and ctx tools remain available.
- */
-const OMP_TOOL_ALIASES: Readonly<Record<string, string>> = {
-    find: "glob",
-    ls: "glob",
-};
-
-const OMP_ALLOWLISTABLE_TOOLS: Readonly<Record<string, true>> = {
-    read: true,
-    grep: true,
-    glob: true,
-    bash: true,
-    edit: true,
-    write: true,
-};
-
-function resolveHostToolAllowlist(
-    tools: readonly string[],
-    ompHost: boolean = isOmpHostProcess(),
-): readonly string[] {
-    if (!ompHost) return tools;
-    const resolved: string[] = [];
-    const seen = new Set<string>();
-    for (const tool of tools) {
-        const mapped = OMP_TOOL_ALIASES[tool] ?? tool;
-        if (OMP_ALLOWLISTABLE_TOOLS[mapped] !== true || seen.has(mapped)) continue;
-        seen.add(mapped);
-        resolved.push(mapped);
-    }
-    return resolved;
-}
-
-function resolveHostTools(agent: string, ompHost: boolean): readonly string[] {
-    return resolveHostToolAllowlist(STRICT_TOOL_ALLOWLIST.get(agent) ?? [], ompHost);
-}
 
 const KNOWN_PI_SUBAGENT_AGENTS = ["context-researcher"] as const;
 
@@ -543,7 +428,7 @@ export class PiSubagentRunner implements SubagentRunner {
         // A zero-tool child needs a system prompt to receive its task instructions.
         // Otherwise, Pi can substitute a persisted user-mode prompt.
         if (
-            resolveHostTools(options.agent, isOmpHostProcess()).length === 0 &&
+            !STRICT_TOOL_ALLOWLIST.get(options.agent)?.length &&
             options.systemPrompt.trim().length === 0
         ) {
             return failBeforeSpawn(
@@ -1146,11 +1031,11 @@ function resolveProviderModelAttempt(
 ): ProviderModelAttempt | undefined {
     if (typeof model !== "string" || model.length === 0) return undefined;
 
-    const canonicalRef = modelRefToCanonicalForHost(model);
+    const canonicalRef = piModelRefToCanonical(model);
     const canonicalProvider = providerPrefix(canonicalRef);
     if (!canonicalProvider) return undefined;
 
-    const translatedRef = resolveModelRefForHost(canonicalRef);
+    const translatedRef = resolveModelRefForPi(canonicalRef);
     const translatedProvider = providerPrefix(translatedRef);
     // A provider with one form has nothing to retry.
     if (!translatedProvider || translatedProvider === canonicalProvider) return undefined;
@@ -1205,7 +1090,6 @@ export function buildArgs(
         modelRef?: string;
     },
 ): string[] {
-    const ompHost = isOmpHostProcess();
     const args: string[] = [
         "--print",
         "--mode",
@@ -1215,20 +1099,13 @@ export function buildArgs(
         // A configured user allowlist disables extension discovery with `--no-extensions` and explicitly loads only allowlisted entries.
         // Subagents need neither skills nor project context.
         "--no-skills",
-        // OMP rejects Pi's --no-prompt-templates and --no-context-files flags.
-        // OMP folds AGENTS.md-style context into rules.
-        // `--no-rules` preserves the exact child system prompt.
-        ...(ompHost
-            ? (["--no-rules"] as const)
-            : ([
-                  "--no-prompt-templates",
-                  "--no-context-files",
-                  // `--no-context-files` leaves APPEND_SYSTEM.md in. An empty text stands in its place.
-                  "--append-system-prompt",
-                  "",
-                  // Pi would connect every MCP server of the user, and `--tools` lets the child call none.
-                  "--no-mcp",
-              ] as const)),
+        "--no-prompt-templates",
+        "--no-context-files",
+        // `--no-context-files` leaves APPEND_SYSTEM.md in. An empty text stands in its place.
+        "--append-system-prompt",
+        "",
+        // Pi would connect every MCP server of the user, and `--tools` lets the child call none.
+        "--no-mcp",
         // Only unknown or explicitly zero-tool agents receive `--no-tools` below.
         // Known Eidnara children receive an explicit `--tools` allowlist.
     ];
@@ -1259,16 +1136,15 @@ export function buildArgs(
     }
 
     // Pi applies every child's explicit built-in tool gate as hard registry isolation.
-    // OMP validates only built-in names and appends discovered extension tools.
     if (!STRICT_TOOL_ALLOWLIST.has(options.agent)) {
         sessionLog(
             options.accountingSessionId ?? "pi-subagent",
             `Pi subagent agent "${options.agent}" has no strict tool allow-list; forcing --no-tools`,
         );
     }
-    const hostTools = resolveHostTools(options.agent, ompHost);
-    if (hostTools.length > 0) {
-        args.push("--tools", hostTools.join(","));
+    const tools = STRICT_TOOL_ALLOWLIST.get(options.agent) ?? [];
+    if (tools.length > 0) {
+        args.push("--tools", tools.join(","));
     } else {
         args.push("--no-tools");
     }
@@ -1288,7 +1164,14 @@ export function buildArgs(
         // The shared config stores the canonical (OpenCode) provider form.
         // Pi names the auth-plugin provider `openai` as `openai-codex`.
         // Translate to Pi's form when adding `--model` so `options.model` stays canonical elsewhere.
-        args.push("--model", opts?.modelRef ?? resolveModelRefForHost(options.model));
+        const modelRef = opts?.modelRef ?? resolveModelRefForPi(options.model);
+        // `--provider` keeps the prompt with the provider that the config names. Without it Pi reads `openai/<model>` as
+        // an id of another provider too, as OpenRouter lists it, and takes that one where it alone has a key.
+        // The ref keeps its prefix: Pi drops it, and an id such as `openrouter/free` begins with it. Pi trims the provider
+        // in a ref and not the one in the flag, and compares either without regard to case.
+        const provider = providerPrefix(modelRef)?.trim();
+        if (provider) args.push("--provider", provider);
+        args.push("--model", modelRef);
     }
 
     // Without an explicit level, Pi resolves the level.
@@ -1423,7 +1306,6 @@ export const __test = {
     parsePiEventLine,
     terminateChild,
     KNOWN_PI_SUBAGENT_AGENTS,
-    resolveHostToolAllowlist,
     STRICT_TOOL_ALLOWLIST,
     resetProviderFormCache: () => PI_PROVIDER_FORM_CACHE.clear(),
 };

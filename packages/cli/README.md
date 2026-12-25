@@ -23,8 +23,7 @@ eidnara --help
 `doctor` targets every installed harness by default. `setup` configures one
 harness per run: it uses the only installed harness, or asks which one when
 several are installed. Add `--harness opencode` or `--harness pi` to either
-command to name the harness yourself. Oh My Pi (OMP) is not supported in this
-release: `setup --harness omp` says so and changes nothing.
+command to name the harness yourself.
 
 ## Setup
 
@@ -70,15 +69,19 @@ What else OpenCode fetches when it starts is its own.
 
 `doctor` reports the harness installation, the plugin entry, the user and
 project configuration, configuration conflicts, the log file, history_summarizer
-dumps, and the `readiness.storage` check of the managed daemon for the CLI's
-data directory. That line appears only when the daemon answers its readiness
-probe. For a daemon that runs and gives no report in five seconds a warning
-stands in its place, `readiness.transport` with `host_status_unobserved`; with
+dumps, whether the messages of your sessions can give pasted blocks for search
+(`memory.pasted_text.enabled`) and what keeps them from it, both by the files
+that doctor reads and not by what a running daemon has read, and the
+`readiness.storage` check of the managed daemon for the CLI's data directory.
+That line appears only when the daemon answers its readiness probe. For a
+daemon that runs and gives no report in five seconds a warning stands in its
+place, `readiness.transport` with `host_status_unobserved`; with
 neither line, storage was not checked. A failing check makes
 doctor exit 1, and a harness configured with `host.connection_file` reports the
-check as not run. One `doctor` run observes the daemon once for every harness.
-It writes nothing. `doctor --force` repairs
-configuration only, and what it repairs depends on the harness:
+check as not run. A configuration that does not load is a failure of its own;
+doctor then sees no `host.connection_file` in it and checks the managed daemon.
+One `doctor` run observes the daemon once for every harness. It writes nothing.
+`doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
@@ -95,15 +98,10 @@ configuration only, and what it repairs depends on the harness:
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting.
-- OMP: repairs nothing and starts no `omp`. `doctor --harness omp` fails, since
-  OMP is not supported in this release. It names the commands that turn OMP's
-  own compaction and memory on again, since a setup of an earlier release may
-  have turned them off.
 
-`doctor --issue` writes `eidnara-issue-*.md`,
-`eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory
-with secrets and personal paths redacted, and offers to open a GitHub issue
-through `gh` when it is installed and authenticated.
+`doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
+current directory with secrets and personal paths redacted, and offers to open a
+GitHub issue through `gh` when it is installed and authenticated.
 
 ## Daemon lifecycle
 
@@ -125,6 +123,10 @@ eidnara daemon status --json
 the daemon. `restart` is one serialized lifecycle transaction, not separate
 CLI stop and start calls. `stop` uses authenticated lifecycle control and does
 not signal a publication PID.
+
+A `start` that meets a daemon which is not confirmed as this install's, as
+behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
+the `HOME` and `XDG_DATA_HOME` that the harness has.
 
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On

@@ -239,10 +239,13 @@ extracting `1-2264` and grepping it.
 unlike `ring_transport.rs`, which has two (`:279-290` and `:560-563`). Combined
 with `lock_unpoisoned` (`client.rs:2242-2246`), which converts every mutex
 poisoning into `PoisonError::into_inner`, a panic while holding an `Inner` mutex
-is recovered rather than propagated, and a panic in `writer_loop` or
-`ring_reader_loop` propagates as a `JoinError` into `join_tasks_until`, which
-aborts and swallows it (`let _ = task.await`, `:1691`). No `retire` runs on that
-path. Status unaudited.
+is recovered rather than propagated. Since #1535 the writer's end retires the
+generation, by a panic or otherwise: the `Drop` of `RetireAtEnd` runs `retire`
+(`crates/host-runtime/src/client.rs:2922-2926`), and one stands in the writer's
+loop. A panic in `ring_reader_loop` retires nothing by itself, and
+`join_tasks_until` discards its `JoinError`
+(`crates/host-runtime/src/client.rs:2197-2205`); the note on #1535 below says what
+follows. Status unaudited.
 
 **`unreachable!()`: 2.** `:1440` and `:1457`, both catch-all arms of the
 terminal-type match inside `dispatch`, guarded by the outer
@@ -362,7 +365,7 @@ Six, recorded because each is held by discipline rather than by a build step.
    literals.** `client.rs:129-131` mints `not_sent`, `outcome_unknown`, and
    `terminal`; `packages/plugin/src/shared/host-client/errors.ts:12` restates
    them as a `readonly string[]` and `:38` as a union type, and the TypeScript
-   retry policy branches on them (`host-client/client.ts:323`, `:331`).
+   retry policy branches on them (`host-client/client.ts:325`, `:333`).
    `client.rs:126` calls the spellings "Stable spelling used by cross-language
    recovery policy". Two definitions, no cross-check.
    `outcome_spellings_are_exact` (`:3993`) pins the Rust half only, and it never
@@ -539,11 +542,11 @@ Stated so a later pass knows what was and was not looked at.
   surviving mechanism is stronger than byte evidence, not weaker. A correction
   that simply deletes the phrase would lose the fact that the obligation is now
   discharged by a different and better mechanism. (needs human input)
-- Can a panic in `writer_loop` or `ring_reader_loop` leave the generation live and
-  every pending caller waiting to its own deadline? The absence of any
-  `catch_unwind` in `1-2264` and the `let _ = task.await` at `:1691` argue yes,
-  but proving it needs a panic seam that does not exist. (unresolved, needs an
-  injectable panic point)
+- How long can a panic in `ring_reader_loop` leave the generation live? The reader
+  has no retirement at its drop, so it lives until another cause retires it (the
+  note on #1535 below names them). Which pending
+  callers wait out their own deadline in that window needs a panic seam that does
+  not exist. (unresolved, needs an injectable panic point)
 
 ## Dated note (2026-10-12, #989)
 
@@ -554,3 +557,23 @@ invalidated. At the #989 head, the frame header is `len`, `type`, `flags`,
 `channel`, `epoch`, `corr` (20 bytes) with no version byte, and every reader
 validates the complete header before allocating or reading the body; a frame of the former 21-byte layout never reaches the ring, because the former proof domains fail authentication first. Line anchors into files #989
 changed are as of their earlier recorded head.
+
+## Dated note (2026-12-23, #1535)
+
+The references here that give a full path under `crates/host-runtime/` to
+`client.rs` and a line were written at the #1535 head and use its numbering. Every
+other line reference keeps the numbering of the recorded source or of the head its
+own note names.
+
+A reader's panic retires nothing by itself. Its dropped receiver ends the bridge
+at the next inbound frame, as the end of the setup socket does, and the writer
+then retires the generation `write_failed` at its next hand-off or lost
+completion. A write that outlives its deadline and the owner's drop retire it too.
+Until one of these, the writer's own end or a `close`, the generation stays live
+and the pending callers wait out their own deadlines.
+
+At this head `Inner::bridge` keeps the bridge thread's handle and
+`join_tasks_until` joins it, so a first `close` that returns `Ok` has waited for
+the thread's exit. The passages here on a discarded handle and on a `close` that
+returns ahead of that exit describe the recorded source. The join shows the exit
+alone, not that the setup Goodbye was written.

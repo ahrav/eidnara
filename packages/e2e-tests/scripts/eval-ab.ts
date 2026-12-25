@@ -9,7 +9,14 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
-import { type Arm, armRoot, armSpec, makeArm, type PromptResult } from "../src/ab-eval/arms";
+import {
+    type Arm,
+    armRoot,
+    armSpec,
+    MODEL_REF,
+    makeArm,
+    type PromptResult,
+} from "../src/ab-eval/arms";
 import type { CallRecord } from "../src/ab-eval/gateway";
 import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
 import { claimRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
@@ -326,7 +333,7 @@ async function main(): Promise<void> {
     );
     writeFileSync(
         join(opts.out, "options.json"),
-        JSON.stringify({ ...opts, stallAt: [...opts.stallAt] }, null, 2),
+        JSON.stringify({ ...opts, stallAt: [...opts.stallAt], model: MODEL_REF }, null, 2),
     );
     const results = await Promise.allSettled(
         specs.map(async (spec) => {

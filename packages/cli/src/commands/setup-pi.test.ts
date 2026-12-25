@@ -18,7 +18,7 @@ import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { type PiCompatibleSetupHost, runSetup, type SetupEnvironment } from "./setup-pi";
+import { runSetup, type SetupEnvironment, writeEidnaraConfig } from "./setup-pi";
 
 const tempRoots: string[] = [];
 const originalHome = process.env.HOME;
@@ -218,7 +218,6 @@ describe("Pi settings rollback", () => {
                 expect(log).toContain(`pi remove ${installedPiPackage()}`);
                 expect(log).toContain("undo the Pi plugin registration by hand");
                 expect(log).not.toContain("rolled back");
-                expect(log).not.toContain("two context managers");
             },
         );
     }
@@ -282,6 +281,53 @@ describe("the Pi package that setup registers", () => {
         );
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
         expect(existsSync(configPath)).toBe(false);
+    });
+});
+
+describe("writeEidnaraConfig", () => {
+    it("makes the picked summarizer supersede the previous module chain", () => {
+        const path = join(makeTempRoot(), "eidnara.jsonc");
+        writeFileSync(
+            path,
+            JSON.stringify({
+                history_summarizer: {
+                    model: "openai/gpt-5.5",
+                    fallback_models: ["anthropic/claude-sonnet-4-6"],
+                    module_model: "google/gemini-3.5-pro",
+                    module_fallback_models: ["google/gemini-3-flash-preview"],
+                },
+            }),
+        );
+
+        writeEidnaraConfig(path, {
+            history_summarizerModel: "anthropic/claude-haiku-4-5",
+            context_researcherEnabled: false,
+        });
+
+        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("history_summarizer", {
+            model: "anthropic/claude-haiku-4-5",
+            fallback_models: ["anthropic/claude-sonnet-4-6"],
+        });
+    });
+
+    it("keeps the saved researcher settings when setup turns it off", () => {
+        const path = join(makeTempRoot(), "eidnara.jsonc");
+        const saved = {
+            model: "github-copilot/gpt-5.4",
+            thinking_level: "high",
+            timeout_ms: 42_000,
+        };
+        writeFileSync(path, JSON.stringify({ context_researcher: { ...saved, enabled: true } }));
+
+        writeEidnaraConfig(path, {
+            history_summarizerModel: "anthropic/claude-haiku-4-5",
+            context_researcherEnabled: false,
+        });
+
+        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("context_researcher", {
+            ...saved,
+            disable: true,
+        });
     });
 });
 
@@ -403,68 +449,15 @@ describe("runSetup", () => {
         expect(config.compaction?.enabled).toBe(false);
     });
 
-    it("keeps native settings disabled when a failed registration may have left the plugin active", async () => {
-        const root = makeTempRoot();
-        const agentDir = join(root, ".pi", "agent");
-        setConfigEnv(root, agentDir);
-        mkdirSync(agentDir, { recursive: true });
-        const configPath = join(root, "eidnara.jsonc");
-        const settingsPath = join(agentDir, "settings.json");
-
-        const env: SetupEnvironment = {
-            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "0.74.0",
-            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-            paths: {
-                getPiAgentConfigDir: () => agentDir,
-                getPiUserConfigPath: () => configPath,
-                getPiUserExtensionsPath: () => settingsPath,
-            },
-        };
-        const calls: string[] = [];
-        const host: PiCompatibleSetupHost = {
-            displayName: "Fake",
-            cliName: "fake",
-            packageSource: "npm:fake",
-            // The enable command ran but its outcome could not be verified or undone.
-            ensurePluginEntry: async () => ({
-                ok: false,
-                action: "error",
-                message:
-                    "could not verify the plugin state; restoring the prior plugin state failed",
-                configPath: settingsPath,
-                pluginMayBeActive: true,
-            }),
-            beforeWrite: async () => async () => {
-                calls.push("rollbackHost");
-            },
-            rollbackPluginEntry: async () => {
-                calls.push("rollbackPluginEntry");
-            },
-        };
-        const prompts = new MockPrompts({ confirms: [true, false] });
-
-        const code = await runSetup({ prompts, env, host });
-
-        expect(code).toBe(1);
-        expect(calls).toEqual([]);
-        expect(existsSync(configPath)).toBe(false);
-        const log = prompts.messages.join("\n");
-        expect(log).toContain("could not verify the plugin state");
-        expect(log).toContain("may still be registered");
-        expect(log).toContain("outro:Setup stopped — check the Fake plugin state by hand");
-    });
-
     it.if(canRefuseWrites)(
-        "skips the native-settings rollback when the plugin registration cannot be undone",
+        "changes nothing, and says so, when the registration cannot be written",
         async () => {
             const root = makeTempRoot();
             const agentDir = join(root, ".pi", "agent");
             setConfigEnv(root, agentDir);
             mkdirSync(agentDir, { recursive: true });
-            const configPath = unwritableConfigPath(root);
+            const configPath = join(root, "eidnara.jsonc");
             const settingsPath = join(agentDir, "settings.json");
-
             const env: SetupEnvironment = {
                 detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
                 getPiVersion: () => "1.10.0",
@@ -475,249 +468,23 @@ describe("runSetup", () => {
                     getPiUserExtensionsPath: () => settingsPath,
                 },
             };
-            const calls: string[] = [];
-            const host: PiCompatibleSetupHost = {
-                displayName: "Fake",
-                cliName: "fake",
-                packageSource: "npm:fake",
-                ensurePluginEntry: async () => {
-                    calls.push("ensurePluginEntry");
-                    return {
-                        ok: true,
-                        action: "added",
-                        message: "registered",
-                        configPath: settingsPath,
-                    };
-                },
-                beforeWrite: async () => async () => {
-                    calls.push("rollbackHost");
-                },
-                rollbackPluginEntry: async () => {
-                    calls.push("rollbackPluginEntry");
-                    throw new Error("plugin undo failed");
-                },
-            };
-            // The confirmations are configureHost=true and context_researcherEnabled=false.
             const prompts = new MockPrompts({ confirms: [true, false] });
+            chmodSync(agentDir, 0o555);
+            try {
+                expect(await runSetup({ prompts, env })).toBe(1);
+            } finally {
+                chmodSync(agentDir, 0o755);
+            }
 
-            const code = await runSetup({ prompts, env, host });
-
-            expect(code).toBe(1);
-            expect(calls).toEqual(["ensurePluginEntry", "rollbackPluginEntry"]);
+            expect(existsSync(settingsPath)).toBe(false);
+            expect(existsSync(configPath)).toBe(false);
             const log = prompts.messages.join("\n");
-            expect(log).toContain("error:plugin undo failed");
-            expect(log).toContain("two context managers at once");
-            expect(log).toContain(
-                "outro:Setup stopped — undo the Fake plugin registration by hand",
-            );
+            expect(log).toContain("EACCES");
+            expect(log).toContain("outro:Setup stopped: nothing was changed.");
         },
     );
 
-    it.if(canRefuseWrites)(
-        "restores native settings when the plugin registration is undone",
-        async () => {
-            const root = makeTempRoot();
-            const agentDir = join(root, ".pi", "agent");
-            setConfigEnv(root, agentDir);
-            mkdirSync(agentDir, { recursive: true });
-            const configPath = unwritableConfigPath(root);
-            const settingsPath = join(agentDir, "settings.json");
-
-            const env: SetupEnvironment = {
-                detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.10.0",
-                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-                paths: {
-                    getPiAgentConfigDir: () => agentDir,
-                    getPiUserConfigPath: () => configPath,
-                    getPiUserExtensionsPath: () => settingsPath,
-                },
-            };
-            const calls: string[] = [];
-            const host: PiCompatibleSetupHost = {
-                displayName: "Fake",
-                cliName: "fake",
-                packageSource: "npm:fake",
-                ensurePluginEntry: async () => ({
-                    ok: true,
-                    action: "added",
-                    message: "registered",
-                    configPath: settingsPath,
-                }),
-                beforeWrite: async () => async () => {
-                    calls.push("rollbackHost");
-                },
-                rollbackPluginEntry: async () => {
-                    calls.push("rollbackPluginEntry");
-                },
-            };
-            const prompts = new MockPrompts({ confirms: [true, false] });
-
-            const code = await runSetup({ prompts, env, host });
-
-            expect(code).toBe(1);
-            expect(calls).toEqual(["rollbackPluginEntry", "rollbackHost"]);
-            expect(prompts.messages.join("\n")).toContain(
-                "outro:Setup stopped — rolled back Fake changes.",
-            );
-        },
-    );
-
-    it.if(canRefuseWrites)(
-        "reports a partial rollback when restoring native settings fails",
-        async () => {
-            const root = makeTempRoot();
-            const agentDir = join(root, ".pi", "agent");
-            setConfigEnv(root, agentDir);
-            mkdirSync(agentDir, { recursive: true });
-            const configPath = unwritableConfigPath(root);
-
-            const env: SetupEnvironment = {
-                detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.10.0",
-                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-                paths: {
-                    getPiAgentConfigDir: () => agentDir,
-                    getPiUserConfigPath: () => configPath,
-                    getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
-                },
-            };
-            const host: PiCompatibleSetupHost = {
-                displayName: "Fake",
-                cliName: "fake",
-                packageSource: "npm:fake",
-                ensurePluginEntry: async () => ({
-                    ok: true,
-                    action: "already_present",
-                    message: "present",
-                    configPath: "unused",
-                }),
-                beforeWrite: async () => async () => {
-                    throw new Error(
-                        "Could not restore OMP settings; run by hand:\n- omp config set x y",
-                    );
-                },
-            };
-            const prompts = new MockPrompts({ confirms: [true, false] });
-
-            const code = await runSetup({ prompts, env, host });
-
-            expect(code).toBe(1);
-            const log = prompts.messages.join("\n");
-            expect(log).toContain(
-                "error:Could not restore OMP settings; run by hand:\n- omp config set x y",
-            );
-            expect(log).toContain(
-                "outro:Setup stopped — Fake changes were only partly rolled back",
-            );
-        },
-    );
-
-    it("gives the host hook the compaction mode of the config setup writes", async () => {
-        const root = makeTempRoot();
-        const agentDir = join(root, ".pi", "agent");
-        setConfigEnv(root, agentDir);
-        mkdirSync(agentDir, { recursive: true });
-        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
-
-        const env: SetupEnvironment = {
-            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.10.0",
-            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-            paths: {
-                getPiAgentConfigDir: () => agentDir,
-                getPiUserConfigPath: () => configPath,
-                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
-            },
-        };
-        let seen: { compactionEnabled: boolean } | undefined;
-        const host: PiCompatibleSetupHost = {
-            displayName: "Fake",
-            cliName: "fake",
-            packageSource: "npm:fake",
-            ensurePluginEntry: async () => ({
-                ok: true,
-                action: "already_present",
-                message: "present",
-                configPath: "unused",
-            }),
-            beforeWrite: async ({ eidnara }) => {
-                seen = eidnara;
-                return async () => {};
-            },
-        };
-        const prompts = new MockPrompts({ confirms: [true, false] });
-
-        const code = await runSetup({ prompts, env, host });
-
-        expect(code).toBe(0);
-        expect(seen?.compactionEnabled).toBe(true);
-        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
-            history_summarizer?: { model?: string };
-        };
-        expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
-    });
-
-    it("passes the shared config's compaction and memory modes to the host hook", async () => {
-        const root = makeTempRoot();
-        const agentDir = join(root, ".pi", "agent");
-        setConfigEnv(root, agentDir);
-        mkdirSync(agentDir, { recursive: true });
-        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
-        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
-        writeFileSync(
-            configPath,
-            JSON.stringify({ compaction: { enabled: false }, memory: { enabled: false } }),
-        );
-
-        const env: SetupEnvironment = {
-            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.10.0",
-            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-            paths: {
-                getPiAgentConfigDir: () => agentDir,
-                getPiUserConfigPath: () => configPath,
-                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
-            },
-        };
-        let seen:
-            | { enabled: boolean; compactionEnabled: boolean; memoryEnabled: boolean }
-            | undefined;
-        const host: PiCompatibleSetupHost = {
-            displayName: "Fake",
-            cliName: "fake",
-            packageSource: "npm:fake",
-            ensurePluginEntry: async () => ({
-                ok: true,
-                action: "already_present",
-                message: "present",
-                configPath: "unused",
-            }),
-            beforeWrite: async ({ eidnara }) => {
-                seen = eidnara;
-                return async () => {};
-            },
-        };
-        const prompts = new MockPrompts({ confirms: [true, false] });
-
-        const code = await runSetup({ prompts, env, host });
-
-        expect(code).toBe(0);
-        expect(seen).toEqual({
-            enabled: true,
-            compactionEnabled: false,
-            memoryEnabled: false,
-            admission: { status: "admitted" },
-        });
-        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
-            compaction?: { enabled?: boolean };
-            memory?: { enabled?: boolean };
-        };
-        expect(config.compaction?.enabled).toBe(false);
-        expect(config.memory?.enabled).toBe(false);
-    });
-
-    it("turns both modes off and warns when Eidnara is disabled in the shared config", async () => {
+    it("warns and keeps the setting when Eidnara is disabled in the shared config", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -736,43 +503,19 @@ describe("runSetup", () => {
                 getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
             },
         };
-        let seen:
-            | { enabled: boolean; compactionEnabled: boolean; memoryEnabled: boolean }
-            | undefined;
-        const host: PiCompatibleSetupHost = {
-            displayName: "Fake",
-            cliName: "fake",
-            packageSource: "npm:fake",
-            ensurePluginEntry: async () => ({
-                ok: true,
-                action: "already_present",
-                message: "present",
-                configPath: "unused",
-            }),
-            beforeWrite: async ({ eidnara }) => {
-                seen = eidnara;
-                return async () => {};
-            },
-        };
         const prompts = new MockPrompts({ confirms: [true, false] });
 
-        const code = await runSetup({ prompts, env, host });
+        const code = await runSetup({ prompts, env });
 
         expect(code).toBe(0);
-        expect(seen).toEqual({
-            enabled: false,
-            compactionEnabled: false,
-            memoryEnabled: false,
-            admission: { status: "admitted" },
-        });
         expect(prompts.messages).toContain(
-            `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting and leaves Fake's native context-manager settings as they are.`,
+            `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
         );
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
     });
 
-    it("reports a project memory opt-out, not a project-level disable, without changing the shared-config modes", async () => {
+    it("reports a project memory opt-out and not a project-level disable", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -798,30 +541,11 @@ describe("runSetup", () => {
                     getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
                 },
             };
-            let seen: { enabled: boolean; memoryEnabled: boolean } | undefined;
-            const host: PiCompatibleSetupHost = {
-                displayName: "Fake",
-                cliName: "fake",
-                packageSource: "npm:fake",
-                ensurePluginEntry: async () => ({
-                    ok: true,
-                    action: "already_present",
-                    message: "present",
-                    configPath: "unused",
-                }),
-                beforeWrite: async ({ eidnara }) => {
-                    seen = eidnara;
-                    return async () => {};
-                },
-            };
             const prompts = new MockPrompts({ confirms: [true, false] });
 
-            const code = await runSetup({ prompts, env, host });
+            const code = await runSetup({ prompts, env });
 
             expect(code).toBe(0);
-            expect(seen?.enabled).toBe(true);
-            // Setup reports the project's `memory.enabled: false` override but passes `memoryEnabled: true` to `beforeWrite`.
-            expect(seen?.memoryEnabled).toBe(true);
             expect(prompts.messages.join("\n")).toContain(
                 `warn:Project config ${join(realpathSync(project), ".eidnara", "eidnara.jsonc")} overrides memory.enabled: false;`,
             );
@@ -854,19 +578,8 @@ describe("runSetup", () => {
                         getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
                     },
                 };
-                const host: PiCompatibleSetupHost = {
-                    displayName: "Fake",
-                    cliName: "fake",
-                    packageSource: "npm:fake",
-                    ensurePluginEntry: async () => ({
-                        ok: true,
-                        action: "already_present",
-                        message: "present",
-                        configPath: "unused",
-                    }),
-                };
                 const prompts = new MockPrompts({ confirms: [true, false] });
-                expect(await runSetup({ prompts, env, host })).toBe(0);
+                expect(await runSetup({ prompts, env })).toBe(0);
                 return {
                     path: join(realpathSync(project), ".eidnara", "eidnara.jsonc"),
                     transcript: prompts.messages.join("\n"),
@@ -919,75 +632,95 @@ describe("runSetup", () => {
                     getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
                 },
             };
-            let seen: { enabled: boolean; memoryEnabled: boolean } | undefined;
-            const host: PiCompatibleSetupHost = {
-                displayName: "Fake",
-                cliName: "fake",
-                packageSource: "npm:fake",
-                ensurePluginEntry: async () => ({
-                    ok: true,
-                    action: "already_present",
-                    message: "present",
-                    configPath: "unused",
-                }),
-                beforeWrite: async ({ eidnara }) => {
-                    seen = eidnara;
-                    return async () => {};
-                },
-            };
             const prompts = new MockPrompts({ confirms: [true, false] });
 
-            const code = await runSetup({ prompts, env, host });
+            const code = await runSetup({ prompts, env });
 
             expect(code).toBe(0);
-            expect(seen).toEqual({
-                enabled: false,
-                compactionEnabled: false,
-                memoryEnabled: false,
-                admission: { status: "admitted" },
-            });
             expect(prompts.messages.join("\n")).not.toContain("overrides");
         } finally {
             process.chdir(originalCwd);
         }
     });
 
-    it("persists history_summarizer and context_researcher thinking levels for GitHub Copilot models", async () => {
+    it.each([
+        ["openai-codex/gpt-5.4", "openai/gpt-5.4"],
+        ["google-antigravity/gemini-3-flash", "google/gemini-3-flash"],
+    ])("offers %s for the summarizer but keeps Copilot for the researcher", async (alias, canonical) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
         mkdirSync(agentDir, { recursive: true });
         const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const copilot = "github-copilot/gpt-5.4";
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
             getPiVersion: () => "1.10.0",
-            // The single available model makes the picker deterministic.
-            getAvailableModels: () => ["github-copilot/gpt-5.4"],
+            getAvailableModels: () => [copilot, alias],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
                 getPiUserConfigPath: () => configPath,
                 getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
             },
         };
-        // The confirmations are configurePi=true and context_researcherEnabled=true.
         const prompts = new MockPrompts({ confirms: [true, true] });
+        const picks = spyOn(prompts, "selectAutocomplete");
 
         const code = await runSetup({ prompts, env });
 
+        expect(picks.mock.calls.map(([, choices]) => choices.map(({ value }) => value))).toEqual([
+            [alias],
+            [copilot, alias],
+        ]);
         expect(code).toBe(0);
-        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
-            history_summarizer?: { model?: string; thinking_level?: string };
-            context_researcher?: { model?: string; thinking_level?: string; disable?: boolean };
-        };
-        expect(config.history_summarizer?.model).toBe("github-copilot/gpt-5.4");
-        expect(config.history_summarizer?.thinking_level).toBe("medium");
-        expect(config.context_researcher?.model).toBe("github-copilot/gpt-5.4");
-        expect(config.context_researcher?.thinking_level).toBe("medium");
-        expect(config.context_researcher?.disable).toBeUndefined();
+        const config = parseJsonc(readFileSync(configPath, "utf-8"));
+        expect(config).toHaveProperty("history_summarizer", { model: canonical });
+        expect(config).toHaveProperty("context_researcher", {
+            model: copilot,
+            thinking_level: "medium",
+        });
         expect(prompts.messages.join("\n")).toContain(
-            "ContextResearcher: github-copilot/gpt-5.4 (thinking: medium)",
+            `ContextResearcher: ${copilot} (thinking: medium)`,
         );
+    });
+
+    it.each([
+        false,
+        true,
+    ])("refuses a typed unsupported summarizer before changing either file (dry run: %p)", async (dryRun) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const settingsPath = join(agentDir, "settings.json");
+        const configPath = join(root, "eidnara.jsonc");
+        const settings = '{"packages":["npm:one"]}\n';
+        const config = '{"history_summarizer":{"module_model":"openai/gpt-5.4"}}\n';
+        writeFileSync(settingsPath, settings);
+        writeFileSync(configPath, config);
+
+        const copilot = "github-copilot/gpt-5.4";
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => [copilot],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => settingsPath,
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
+        const typed = spyOn(prompts, "text");
+
+        expect(await runSetup({ prompts, env, dryRun })).toBe(1);
+        expect(typed).toHaveBeenCalledTimes(1);
+        expect(prompts.messages.filter((line) => line.startsWith("error:"))).toEqual([
+            "error:Choose a provider/model from the daemon's supported summarizer providers (anthropic, google, openai, amazon-bedrock); credentials are still required.",
+        ]);
+        expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
+        expect(readFileSync(configPath, "utf-8")).toBe(config);
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {
@@ -1064,8 +797,7 @@ describe("runSetup", () => {
             history_summarizer?: { model?: string; thinking_level?: string };
             context_researcher?: { enabled?: boolean; disable?: boolean };
         };
-        // The picker shows the full model list sorted alphabetically.
-        // The mock selects "anthropic/claude-haiku-4-5" for the history_summarizer.
+        // The picker sorts the daemon-supported models alphabetically.
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
         expect(config.history_summarizer?.thinking_level).toBeUndefined();
         expect(config.context_researcher?.disable).toBe(true);

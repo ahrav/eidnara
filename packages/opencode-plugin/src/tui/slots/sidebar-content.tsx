@@ -25,19 +25,6 @@ import {
 } from "../compaction-off";
 import { loadSidebarSnapshot, type SidebarSnapshot } from "../data/session-rpc";
 
-// External callers can trigger the mounted sidebar's recomp refresh.
-// mounted SidebarContent registers its refresh here.
-let activeRecompPollKick: (() => void) | null = null;
-let activeSidebarRefresh: (() => void) | null = null;
-export function kickRecompProgressRefresh(): void {
-    activeRecompPollKick?.();
-}
-
-/** External callers can request an out-of-band sidebar status update. */
-export function refreshSidebarSnapshot(): void {
-    activeSidebarRefresh?.();
-}
-
 const SINGLE_BORDER = { type: "single" } as any;
 const REFRESH_DEBOUNCE_MS = 150;
 
@@ -564,14 +551,9 @@ const SidebarContent = (props: {
         recompTick();
     }
 
-    activeRecompPollKick = kickRecompPoll;
-    activeSidebarRefresh = refresh;
-
     onCleanup(() => {
         if (refreshTimer) clearTimeout(refreshTimer);
         stopRecompPoll();
-        if (activeRecompPollKick === kickRecompPoll) activeRecompPollKick = null;
-        if (activeSidebarRefresh === refresh) activeSidebarRefresh = null;
     });
 
     createEffect(

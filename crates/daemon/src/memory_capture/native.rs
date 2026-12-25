@@ -147,9 +147,13 @@ struct LeaseGuard {
 }
 
 impl Drop for LeaseGuard {
+    /// Runs also while a holder that met the poisoned leases unwinds, where a second panic would end the process.
     fn drop(&mut self) {
         if !self.retained {
-            let mut state = self.state.lock().expect("native capture leases mutex");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if state
                 .leases
                 .get(&self.key)
@@ -1237,8 +1241,8 @@ impl CaptureWork {
         // statement has one successor: when a source's change replaces a
         // statement, every change an earlier source of the batch makes to
         // that statement, a replacement or a narrowing, is left out. A
-        // message that is not one block replaces nothing, so its change
-        // leaves no earlier one out.
+        // change whose words are no statement of the user's replaces
+        // nothing, so it leaves no earlier one out.
         let read = if self.reading.enabled {
             let state = self.native.lock().expect("native capture leases mutex");
             let mut replaced: Vec<String> = Vec::new();
@@ -1259,13 +1263,13 @@ impl CaptureWork {
                             .changes
                             .then_some(&carried as &dyn Fn(&str) -> bool),
                     );
-                    let mut targets = statements
-                        .iter()
-                        .filter_map(|statement| statement.replaces.clone())
-                        .peekable();
-                    if targets.peek().is_some() && super::is_one_block(&job.text) {
-                        replaced.extend(targets);
-                    }
+                    let prose = super::Prose::of(&job.text);
+                    let states_whole = super::states_whole_message(job);
+                    replaced.extend(statements.iter().filter_map(|statement| {
+                        let target = statement.replaces.as_ref()?;
+                        super::states_whole_statements(states_whole, &prose, statement)
+                            .then(|| target.clone())
+                    }));
                     statements
                 })
                 .collect();
@@ -1410,10 +1414,20 @@ impl CaptureWork {
             // change a reading named carries a link and is settled among
             // the proposals.
             let evidence = decision.evidence;
-            let (read, mut proposed): (Vec<_>, Vec<_>) =
-                decision.memories.into_iter().partition(|memory| {
-                    memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
-                });
+            // Words of a fence, a tag block or a wrapped file alone have no
+            // settled speaker, whatever the model named, and are stored as text
+            // the user relays.
+            let mut memories = decision.memories;
+            if user_source {
+                for memory in &mut memories {
+                    if !prose.holds_in_user_prose(&memory.quote) {
+                        memory.speaker = None;
+                    }
+                }
+            }
+            let (read, mut proposed): (Vec<_>, Vec<_>) = memories.into_iter().partition(|memory| {
+                memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
+            });
             let widened = if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence)
             } else {

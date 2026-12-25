@@ -10,18 +10,28 @@
 
 mod support;
 
+#[path = "portable_gateway/captured.rs"]
+mod captured;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/draws.rs"]
+mod draws;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/held.rs"]
+mod held;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/matching.rs"]
 mod matching;
+#[path = "portable_gateway/memory_off.rs"]
+mod memory_off;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]
 mod process;
+#[path = "portable_gateway/race.rs"]
+mod race;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]
@@ -47,10 +57,11 @@ use host_runtime::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindRequest, MAX_REVISION, Operation, Refusal,
+    Request,
 };
 use portable_gateway::{
     BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, SeedError,
-    SeedMemory, SeedStatement, Written, internal_session, seed, unmapped_root,
+    SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -95,18 +106,15 @@ struct Daemon {
 impl Daemon {
     /// A fixture daemon whose user configuration tier is an empty directory of the test's own.
     async fn start() -> Self {
-        let state = tempfile::tempdir().expect("state root");
+        Self::start_over(tempfile::tempdir().expect("state root")).await
+    }
+
+    /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.
+    async fn start_over(state: tempfile::TempDir) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
-        let fixture = Launch::at(state.path().to_path_buf())
-            .config_home(&scratch.path().join("config-home"))
-            .start();
-        let client = fixture.client().await;
-        let route = fixture
-            .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
-            .await;
-        wait_for_store(&client, route, "readiness").await;
+        let (fixture, client) = open_stores(state.path(), scratch.path()).await;
         Self {
             fixture,
             client,
@@ -128,14 +136,7 @@ impl Daemon {
 
     /// A route opened at `root` with `harness`, as a plugin opens one with `opencode`.
     async fn route(&self, root: &Path, harness: &str, session: &str) -> ClientRoute {
-        let target = RouteTarget {
-            module_id: "context".to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        self.client
-            .open_route(target, route_identity(root, harness, session))
-            .await
-            .expect("route opens")
+        route_on(&self.client, root, harness, session).await
     }
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
@@ -217,11 +218,7 @@ impl Daemon {
         key: &str,
         operations: Vec<Value>,
     ) -> Value {
-        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, session, key, operations, vec![]);
-        request["intent"]["actor"] = json!("agent:opencode");
-        request["intent"]["request_digest"] = json!(digest);
-        request_json(&self.client, route, request).await
+        commit_answer(&self.client, route, root, session, key, operations).await
     }
 
     /// The object id and scope id of each row a read through `route` at `root` serves.
@@ -328,6 +325,48 @@ impl Daemon {
         }
         answer
     }
+}
+
+/// A fixture daemon on the state under `state`, whose user configuration tier is `scratch/config-home`, once its
+/// stores are open, and a client on it.
+async fn open_stores(state: &Path, scratch: &Path) -> (FixtureProcess, Client) {
+    let fixture = Launch::at(state.to_path_buf())
+        .config_home(&scratch.join("config-home"))
+        .start();
+    let client = fixture.client().await;
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+        .await;
+    wait_for_store(&client, route, "readiness").await;
+    (fixture, client)
+}
+
+/// [`Daemon::route`] on `client`.
+async fn route_on(client: &Client, root: &Path, harness: &str, session: &str) -> ClientRoute {
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    client
+        .open_route(target, route_identity(root, harness, session))
+        .await
+        .expect("route opens")
+}
+
+/// [`Daemon::commit_answer`] on `client`.
+async fn commit_answer(
+    client: &Client,
+    route: ClientRoute,
+    root: &Path,
+    session: &str,
+    key: &str,
+    operations: Vec<Value>,
+) -> Value {
+    let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+    let mut request = commit_request(root, session, key, operations, vec![]);
+    request["intent"]["actor"] = json!("agent:opencode");
+    request["intent"]["request_digest"] = json!(digest);
+    request_json(client, route, request).await
 }
 
 /// Fields in `extra` override matching fields in the spec.
@@ -1018,9 +1057,9 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
 /// A connect that runs past the internal client's time limit for a connect is no busy connect: the Bind answers
 /// `daemon_unreachable`, which a gateway that reads every connect that failed behind its dial as a daemon with no
 /// connection to give answers `daemon_busy`. The daemon here is stopped behind its publication, so the connect
-/// passes its limit while it waits for the daemon's proof, which the client reports as a failed authentication or
-/// as a passed limit. A limit passed at the client's own setup behind the daemon's grant is reported as a passed
-/// limit, a code the route's unit test of the connect's codes holds to `daemon_unreachable`.
+/// passes its limit while it waits for the daemon's proof. The route's unit test of the connect's codes holds the
+/// client's code for a passed limit, `handshake_timeout`, to an unreachable daemon; this test holds the Bind's refusal
+/// and that the Bind took at least the limit.
 #[tokio::test]
 async fn a_connect_that_runs_past_its_time_limit_is_unreachable_and_not_busy() {
     use rustix::process::{Pid, Signal, kill_process};
@@ -2205,11 +2244,17 @@ async fn a_refused_open_and_a_change_behind_an_admitted_one_refuse_bind() {
     let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
     host.script.refuse.store(true, Ordering::SeqCst);
     let mut gateway = Gateway::new(config.clone());
-    let refused = reached!(host, gateway.bind(&request).await);
-    assert_eq!(
-        serde_json::to_value(&refused).unwrap(),
-        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
-    );
+    // The gateway's log tells this Bind from one that found no daemon.
+    let line = serde_json::to_vec(&Request::Bind(request.clone())).unwrap();
+    let (mut answers, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut gateway, line.as_slice(), &mut answers, &mut log);
+    assert_eq!(reached!(host, served.await).unwrap(), Served::Ended);
+    let refusal = "{\"request_id\":\"b-1\",\"refusal\":\"daemon_unreachable\"}\n";
+    assert_eq!(String::from_utf8(answers).unwrap(), refusal);
+    let first = log.split(|&byte| byte == b'\n').next().unwrap();
+    let note: Value = serde_json::from_slice(first).unwrap();
+    assert_eq!(note["outcome"], "daemon_unreachable", "{note}");
+    assert_eq!(note["cause"], "route_not_opened", "{note}");
     let never_sent = put("m", "never sent");
     let seeded = reached!(host, seed(&config, &request, &never_sent).await);
     assert_eq!(seeded, Err(SeedError::Refused(Refusal::DaemonUnreachable)));

@@ -1,6 +1,8 @@
 //! `kernel.commit` retries yield one receipt and no duplicate effect, and
 //! `kernel.read` answers a batch of object ids in one call.
 
+#[path = "../../kernel/tests/support/retained_log.rs"]
+mod retained_log;
 mod support;
 
 use serde_json::json;
@@ -159,9 +161,9 @@ async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
     (first, before)
 }
 
-/// The restart recovers from the exact log bytes the orderly shutdown preserved, B's refused frames
-/// among them. The restarted daemon reads A alone, byte for byte as before B, and writes B, sent
-/// again, as a fresh commit.
+/// The restart recovers from the exact log bytes the orderly shutdown preserved, as it does while
+/// another opener reads across it, B's refused frames among them. The restarted daemon reads A
+/// alone, byte for byte as before B, and writes B, sent again, as a fresh commit.
 #[tokio::test]
 async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
     install_faults();
@@ -169,7 +171,9 @@ async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
     let (first, before) = refuse_b(&daemon).await;
     let log_path = daemon.kernel_log();
     let log = std::fs::read(&log_path).unwrap();
+    let reader = retained_log::reader_across_a_close(daemon.store().db_path_for_test());
     let data = daemon.shutdown_keeping_data().await;
+    drop(reader);
     assert!(
         std::fs::read(&log_path).unwrap() == log,
         "the log the restart recovers from is whole"

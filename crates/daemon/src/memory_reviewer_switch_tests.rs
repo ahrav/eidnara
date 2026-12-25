@@ -1131,9 +1131,9 @@ const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2
 const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
 /// The command as the plugin records and offers it: its name, and the typed line as its arguments.
 const COMMAND_LINE: &str =
-    "/release v2 now. Cut release branches from main every Wednesday from v2 on.";
+    "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
 /// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.
-const PROSE_BODY: &str = "The release of v2 follows these steps. Cut release branches from main every Wednesday from v2 on. Tag the release commit and push the tag.";
+const PROSE_BODY: &str = "The release of v2 follows these steps.\n\nCut release branches from main every Wednesday from v2 on.\n\nTag the release commit and push the tag.";
 
 /// A rig whose user stated [`THURSDAY`], then sent OpenCode message `cmd-1` of session `s2`, stored as `stored` with the plugin's record `record`, which capture offers as `offered` and makes the user's lasting statement of [`TYPED_LINE`], cited by the rule `rule`.
 async fn a_later_statement_of(
@@ -1332,7 +1332,7 @@ async fn a_typed_line_that_contests_a_statement_reviews_it_by_its_own_claim() {
     const TABS: &str = "Use tabs for indentation.";
     const SPACES: &str = "From now on indentation is four spaces.";
     const BODY: &str = "Note for the project:\nFrom now on indentation is four spaces.\nFile it under the notes of this week.";
-    const LINE: &str = "/note spaces. From now on indentation is four spaces.";
+    const LINE: &str = "/note spaces\n\nFrom now on indentation is four spaces.";
     let rig = Rig::open(ReviewApply::Apply).await;
     rig.state_rules(&[TABS]).await;
     let before = rig.candidate_rows();
@@ -1949,42 +1949,13 @@ async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
 /// A command whose template gives back its arguments alone stores the typed sentence without the slash name. The offered line does not begin with that body, so capture cites it by the rule `first`, and the typed line is the user's later word by its own claim.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_word() {
-    let body = format!("v2 now. {TYPED_LINE}");
+    let body = format!("v2\n\n{TYPED_LINE}");
     let rig = a_later_statement_of(&body, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
     rig.decides(&[KEEP]);
     assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
     let later = reviewed_on_one_later_reference(&rig);
     assert_eq!(later["text"], stated(TYPED_LINE));
     assert_eq!(later["time"], Value::Null);
-}
-
-/// A typed line whose arguments hold a blank line is a message of two blocks, and a quotation of a message that is not one block is no statement of the user's. Capture stores the typed sentence under `Relayed text: `, and it brings the user's earlier rule to no review.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_typed_line_with_a_blank_line_in_its_arguments_is_relayed_text_and_no_later_word() {
-    const LINE: &str = "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
-    let rig = Rig::open(ReviewApply::Apply).await;
-    rig.state_rules(&[THURSDAY]).await;
-    let before = rig.candidate_rows();
-    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, COMMAND_BODY, Some(LINE));
-    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
-        .await;
-    rig.candidate_row_arrives(before, "the command's body")
-        .await;
-    rig.settle_capture().await;
-    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
-    let config = rig.config.clone();
-    rig.handler
-        .bind_route(test_route(34), SessionBinding { config, ..binding });
-    let lasting =
-        |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(TYPED_LINE, "lasting")];
-    let messages = [("cmd-1", "user", LINE)];
-    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, lasting).await;
-    let (summary, _, _) = searched(&rig, TYPED_LINE).await.remove(0);
-    assert_eq!(summary, format!("Relayed text: {TYPED_LINE}"));
-    rig.flagged(&[RETIRE_CITING_LATER]);
-    assert_eq!(rig.drain().await, 0, "relayed text is no later word");
-    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
 /// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where the user marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
@@ -3460,7 +3431,7 @@ async fn a_pasted_block_beside_a_correction_leaves_the_contest_to_the_correction
             |_, _| vec![memory_auto_delivery_tests::classed(CORRECTION, "lasting")],
         )
         .await;
-        let correction = memory_id(&rig, &format!("Relayed text: {CORRECTION}")).await;
+        let correction = memory_id(&rig, &stated(CORRECTION)).await;
         let pasted = memory_id(&rig, &format!("From a user message: {log}")).await;
         rig.flagged(&[REVISE_CITING_LATER]);
         assert_eq!(rig.drain().await, 1, "{apply:?}");
@@ -5512,55 +5483,81 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     );
 }
 
-/// A later message of two blocks replaces no statement through the session review, whatever the model answers: a finding that a sentence of it replaces the rule in the user's words, with high confidence, leaves the rule live and delivered, marked contested by the sentence, and the sentence has no line of its own. The same sentence typed alone replaces the rule ([`a_later_message_that_replaces_a_statement_delivers_the_users_sentence`]). A build that holds the one-block rule in capture alone supersedes the rule here.
+/// A sentence in a paragraph of its own replaces the statement through the session review, whatever other paragraph the message holds: the rule leaves the block and the user's sentence stands there. The same words as a list item or a quoted line below another paragraph, or as an item of a list that is the whole message, change nothing and contest nothing, though the model reads them as the user's with high confidence: the rule's line ends with its text, and the pass records no row of them. A build that asks the review for a message of one block leaves the rule delivered in the first row, and one that asks no place at all marks it contested in the others.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_sentence_of_a_message_of_two_blocks_only_contests_the_statement_it_would_replace() {
-    let rig = thursday_stated().await;
+async fn a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review() {
     let sentence = "Branches are cut on Tuesdays from now on.";
-    let later = format!("Does the note below hold for us?\n\n{sentence}");
-    rig.publish_later("later-1", 1_700_000_000_000, &later)
+    const TASK: &str = "Can you look at the failing job?";
+    for (later, replaces) in [
+        (format!("{TASK}\n\n{sentence}"), true),
+        (format!("{TASK}\n\n- {sentence}"), false),
+        (format!("{TASK}\n\n> {sentence}"), false),
+        (format!("- {sentence}\n- Tag every release."), false),
+    ] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, &later)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{later:?}");
+        let block = rig.block().await;
+        let kept = searched(&rig, THURSDAY).await;
+        assert_eq!(kept.len(), 1, "{later:?}: {kept:?}");
+        let (_, visibility, rationale) = &kept[0];
+        let recorded = searched(&rig, sentence).await;
+        if replaces {
+            assert!(
+                block.contains(&stated(sentence)) && !block.contains(&stated(THURSDAY)),
+                "{later:?}: {block}"
+            );
+            assert_eq!(visibility, "labeled");
+            assert_eq!(rationale["changed_by"]["effect"], "replaced");
+            assert_eq!(recorded.len(), 1, "{recorded:?}");
+            assert_eq!(recorded[0].1, "visible");
+        } else {
+            assert!(
+                block.lines().any(|line| line.ends_with(&stated(THURSDAY)))
+                    && !block.contains(sentence),
+                "{later:?}: {block}"
+            );
+            assert_eq!(visibility, "visible", "{later:?}");
+            assert_eq!(rationale.get("changed_by"), None, "{later:?}");
+            assert_eq!(rationale.get("contested_by"), None, "{later:?}");
+            assert!(recorded.is_empty(), "{later:?}: {recorded:?}");
+        }
+    }
+}
+
+/// A finding on words that link nothing takes no earlier finding's place. The user corrects the rule in a message of its own, and a later message of the same session holds a list item that the model calls a replacement of the same rule. The pass writes one change of a statement, the latest: the item is left out ahead of that choice, so the correction replaces the rule. A build that leaves the item out only as it writes keeps the old rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_list_item_the_model_calls_a_change_leaves_the_earlier_correction_in_its_place() {
+    let rig = thursday_stated().await;
+    let typed = "Release branches are cut on Tuesdays from now on.";
+    let item = "Branches are cut on Wednesdays.";
+    rig.publish_later("later-1", 1_700_000_000_000, typed).await;
+    let notes = format!("Can you tidy these notes?\n\n- {item}");
+    rig.publish_later("later-2", 1_700_000_000_001, &notes)
         .await;
     rig.settle_capture().await;
-    rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+    rig.answers(&[&json!({"changes": [
+        {"statement": "s1", "effect": "replaced", "message": "m1", "sentence": typed,
+         "speaker": "user", "confidence": "high"},
+        {"statement": "s1", "effect": "replaced", "message": "m2", "sentence": item,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
     let block = rig.block().await;
-    let lines: Vec<&str> = block
-        .lines()
-        .filter(|line| line.contains(THURSDAY) || line.contains(sentence))
-        .collect();
-    assert_eq!(lines.len(), 1, "{block}");
-    assert!(
-        lines[0].contains(&stated(THURSDAY)) && lines[0].contains("; contested "),
-        "{block}"
-    );
-    let relayed = format!("Relayed text: {sentence}");
-    assert!(
-        lines[0].contains(&relayed) && !lines[0].contains(&stated(sentence)),
-        "the contest names the sentence as relayed text, whatever speaker the model answers: {block}"
-    );
-    let recorded = searched(&rig, sentence).await;
-    assert!(
-        recorded
-            .iter()
-            .all(|(summary, _, rationale)| *summary == relayed && rationale["speaker"] == "other"),
-        "each row of the sentence is stored as relayed text: {recorded:?}"
-    );
-    let kept = searched(&rig, THURSDAY).await;
-    assert_eq!(kept.len(), 1, "{kept:?}");
-    let (_, visibility, rationale) = &kept[0];
-    assert_eq!(visibility, "visible");
-    assert_eq!(rationale.get("changed_by"), None);
-    assert_eq!(
-        searched(&rig, sentence).await[0].1,
-        "labeled",
-        "the sentence is not approved"
-    );
+    assert!(block.contains(&stated(typed)), "{block}");
+    assert!(!block.contains(&stated(THURSDAY)), "{block}");
+    assert!(!block.contains(item), "{block}");
 }
 
-/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered and contested, and the sentence stands under no `User stated` line of its own. So does a sentence of the user's own ahead of such a file, and one in a message whose cut text is one block and whose second block stands past the cut. A sentence of a long message of one block still replaces the rule, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
+/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered with no contest, and no row of the sentence is recorded. A sentence of the user's own in a paragraph ahead of such a file replaces the rule, and so does one in a long message whose second block stands past the cut, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
+async fn a_files_sentence_in_a_cut_message_leaves_the_statement_as_it_is() {
     let sentence = "Branches are cut on Tuesdays from now on.";
     let line = "One line of the release log.";
     let lines = format!("{line}\n").repeat(1_000);
@@ -5592,13 +5589,13 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             "the user's sentence ahead of the file",
             None,
             format!("{sentence}\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go"),
-            false,
+            true,
         ),
         (
             "a second block past the cut",
             None,
             format!("{sentence}\n{lines}\nok go"),
-            false,
+            true,
         ),
         (
             "a message of one block",
@@ -5676,31 +5673,18 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             assert!(rule.is_none(), "{case}: the rule left the block: {block}");
         } else {
             let rule = rule.unwrap_or_else(|| panic!("{case}: the rule left the block: {block}"));
-            assert!(
-                rule.contains("; contested ") && rule.contains(sentence),
-                "{case}: {rule}"
-            );
-            let relayed = format!("Relayed text: {sentence}");
-            assert!(
-                rule.contains(&relayed) && !rule.contains(&stated(sentence)),
-                "{case}: the contest names the sentence as relayed text: {rule}"
-            );
+            assert!(rule.ends_with(&stated(THURSDAY)), "{case}: {rule}");
+            assert!(!block.contains(sentence), "{case}: {block}");
             let recorded = searched(&rig, sentence).await;
-            assert!(
-                !recorded.is_empty()
-                    && recorded.iter().all(|(summary, _, rationale)| {
-                        *summary == relayed && rationale["speaker"] == "other"
-                    }),
-                "{case}: each row of the sentence is stored as relayed text: {recorded:?}"
-            );
+            assert!(recorded.is_empty(), "{case}: {recorded:?}");
         }
     }
 }
 
-/// One session replaces the rule in a message of one block and then relays a note in a message of two blocks, and the answer names both as replacing the rule in the user's words. The test states what the user's sentence should do: replace the rule, so that it is delivered as a statement of its own, contested by the relayed sentence or not, and the rule leaves the block. It does not hold, and the test is ignored as a stated limit: a pass writes one finding for a statement, the latest message's, and passes the earlier message's over. Here the later finding is held to a contest, so the rule stays delivered, contested by the relayed sentence, and the sentence typed alone changes nothing. Before the one-block rule the same pass replaced the rule by the relayed sentence and passed the typed one over as well.
+/// One session replaces the rule in a message of its own and then relays a note in a paragraph of a later message, and the answer names both as replacing the rule in the user's words. The test states what the user's sentence should do: replace the rule, so that it is delivered as a statement of its own, contested by the relayed sentence or not, and the rule leaves the block. It does not hold, and the test is ignored as a stated limit: a pass writes one finding for a statement, the latest message's, and passes the earlier message's over. Here the model reads the relayed sentence as the user's, so it replaces the rule, and the sentence typed alone is passed over.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a stated limit: a pass writes one finding for a statement, the latest message's"]
-async fn a_replacement_typed_alone_ahead_of_a_message_of_two_blocks_replaces_the_statement() {
+async fn a_replacement_typed_alone_ahead_of_a_relayed_note_replaces_the_statement() {
     let rig = thursday_stated().await;
     let typed = "Release branches are cut on Tuesdays from now on.";
     let relayed = "Branches are cut on Wednesdays.";
@@ -5742,9 +5726,9 @@ async fn a_replacement_typed_alone_ahead_of_a_message_of_two_blocks_replaces_the
     );
 }
 
-/// A finding of `moot` or `ended` on a sentence of a message the reviewer cut at 6 KiB follows the blocks of the uncut text, as a replacement does. Where the cut falls right behind a tag element that opens a longer line, the shown text ends in a line that reads as a block of its own and the whole message is one block: the rule is retired and the work is ended. Where a second block stands past the cut, the shown text is one block and the whole message is not: the rule and the work stay delivered, contested by the sentence. A build that counts the blocks of the shown text does the opposite in each of the four.
+/// A finding of `moot` or `ended` on a sentence of a message the reviewer cut at 6 KiB follows the uncut text, as a replacement does. Where the cut falls right behind a tag element that opens a longer line, the whole message is plain prose: the rule is retired and the work is ended. Where a list item stands past the cut in the sentence's own run of lines, the shown text reads as plain prose and the whole message does not: the rule and the work stay delivered with no contest. A build that asks the shown text alone retires and ends in both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_cut_message_retires_and_ends_by_the_blocks_of_its_uncut_text() {
+async fn a_cut_message_retires_and_ends_by_its_uncut_text() {
     let plan = "Next session we add the export command.";
     let lines = "One line of the release log.\n".repeat(1_000);
     let tag = "<note>x</note>";
@@ -5759,21 +5743,21 @@ async fn a_cut_message_retires_and_ends_by_the_blocks_of_its_uncut_text() {
             "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
             &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
         );
-        let apart = format!("{sentence}\n{lines}\nok go");
+        let listed = format!("{sentence}\n{lines}- tag the release\nok go");
         for (case, later, acts) in [
             (
                 "a cut right behind a tag element that opens a longer line",
                 &joined,
                 true,
             ),
-            ("a second block past the cut", &apart, false),
+            ("a list item past the cut", &listed, false),
         ] {
             let case = format!("{effect}, {case}");
             let shown = &later[..6 * 1024];
             assert!(
                 shown.ends_with(tag) == acts
-                    && later.contains("\n\n") != acts
-                    && !shown.contains("\n\n"),
+                    && later.contains("\n- ") != acts
+                    && !shown.contains("\n- "),
                 "{case}"
             );
             let (rig, held) = if effect == "ended" {
@@ -5822,11 +5806,7 @@ async fn a_cut_message_retires_and_ends_by_the_blocks_of_its_uncut_text() {
                 &rationale["changed_by"]
             };
             assert_eq!(cause["session"] == "s2", acts, "{case}: {rationale}");
-            assert_eq!(
-                rationale["contested_by"]["memory"].is_string(),
-                !acts,
-                "{case}: {rationale}"
-            );
+            assert_eq!(rationale.get("contested_by"), None, "{case}: {rationale}");
         }
     }
 }

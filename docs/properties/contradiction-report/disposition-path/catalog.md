@@ -103,11 +103,12 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:15043` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:15037` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:776` and
-`packages/opencode-plugin/src/hooks/context/command-handler.ts:566,631`.
+`packages/pi-plugin/src/index.ts:777` and
+`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
+which `packages/opencode-plugin/src/index.ts:443-456` installs.
 Records on Kernel internals name the production writer that reaches them.
 
 ## Index
@@ -394,7 +395,7 @@ route refuses both rows before the write (`not_found`,
 construct this record's enabling state.
 Confidence: high - [evidence](evidence/admission-evidence-citation-is-existence-checked-only.md).
 Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
-(`schema.rs:250`, `open.rs:1227`), and `map_sqlite`.
+(`schema.rs:250`, `open.rs:1242`), and `map_sqlite`.
 Existing check: none for liveness. `kernel_admission.rs:4211`
 (`a_trigger_whose_evidence_is_gone_cannot_admit`) covers the trigger
 query (`validate_trigger`, `admission.rs:2899`), a different path. Status
@@ -592,8 +593,8 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), and both
-command callers pass it in (`command-handler.ts:478`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:127`). A user's command given again
+command callers pass it in (in the current tree `command-handler.ts:534`,
+`pi-plugin/src/commands/eidnara-memory-mark.ts:123`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:342-353`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
@@ -648,7 +649,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`pi-plugin/src/index.ts:776`; `command-handler.ts:631`).
+(`pi-plugin/src/index.ts:832`;
+`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
 Exercised: partial - `memory-mark-command.test.ts:357-1007` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
@@ -913,7 +915,7 @@ whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
 (`commit.rs:1323-1337`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
-(`management_binding`, `crates/daemon/src/lib.rs:6917-6952`). Holds on
+(`management_binding`, `crates/daemon/src/lib.rs:6918-6953`). Holds on
 every request, so `always`.
 Fault/timing angle: none in time; the fault is a client that claims
 another surface.

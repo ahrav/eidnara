@@ -13,6 +13,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use daemon::memory_reviewer::activation::bedrock_credential_identity;
 use daemon::memory_reviewer::model_request::{BEDROCK_CREDENTIAL_NAME, valid_region};
@@ -1270,8 +1271,8 @@ pub fn run() -> Result<(), &'static str> {
 
     // The daemon serves only the generation selected by the envelope. This is the one full validation of the
     // running generation: a warm demand reads only its manifest (`generation_staged_from` in `eidnara-host.rs`).
-    // The embedding lane loads its staged files once, in the activation that follows publication; the AWS
-    // credential helper runs the running image (`aws_refresh`).
+    // The embedding lane loads its staged files at most once, when something first needs it, and holds them to
+    // their recorded digests then; the AWS credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
         .inspect_err(log_cause)
         .map_err(|_| "generation store probe failed")?
@@ -1284,6 +1285,9 @@ pub fn run() -> Result<(), &'static str> {
         .map_err(|_| "runtime directory resolution failed")?
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
+    daemon::name_sqlite_temporary_directory(&root)
+        .inspect_err(log_cause)
+        .map_err(|_| "SQLite temporary directory is unavailable")?;
 
     let env = EnvSnapshot::capture_from(
         envelope
@@ -1385,7 +1389,7 @@ pub fn run() -> Result<(), &'static str> {
         .build()
         .map_err(|_| "tokio runtime construction failed")?;
     let shutdown = CancellationToken::new();
-    runtime.block_on(async {
+    run_to_end(runtime, async {
         let signal_shutdown = shutdown.clone();
         // Install both handlers before starting the host so either signal cancels it.
         let mut terminate =
@@ -1411,11 +1415,73 @@ pub fn run() -> Result<(), &'static str> {
     })
 }
 
+/// How long the end of the serving mode waits for the runtime's threads, such as one that removes the lifecycle record behind a failed shutdown. Blocking work that outlasts this is cut at the process's exit. A graceful shutdown has joined the tasks it tracks by then; a write whose request was cancelled can be outside them.
+const RUNTIME_END: Duration = Duration::from_secs(1);
+
+/// Runs `work` on `runtime` and ends the runtime within [`RUNTIME_END`]. Dropping the runtime would wait for every thread of its blocking pool, also for one that loads a route's open from files that do not answer.
+fn run_to_end<T>(runtime: tokio::runtime::Runtime, work: impl Future<Output = T>) -> T {
+    let ended = runtime.block_on(work);
+    runtime.shutdown_timeout(RUNTIME_END);
+    ended
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[cfg(not(target_os = "macos"))]
     use host_runtime::local_embeddings::LocalEmbeddingsLimits;
+
+    /// A thread that does not return, as one that waits in a call on a file system that does not answer, does not hold the end of the serving mode.
+    #[test]
+    fn the_end_of_the_runtime_leaves_a_parked_thread_behind() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
+        let (parked, entered) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let began = std::time::Instant::now();
+        let ended = run_to_end(runtime, async move {
+            tokio::task::spawn_blocking(move || {
+                parked.send(()).unwrap();
+                let _ = held.recv_timeout(Duration::from_secs(30));
+            });
+            entered.recv().unwrap();
+            "ended"
+        });
+        assert_eq!(ended, "ended");
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            began.elapsed()
+        );
+        drop(release);
+    }
+
+    /// A task that the end of the runtime drops, as the one that holds the instance behind a failed shutdown, runs its destructor to its end.
+    #[test]
+    fn the_end_of_the_runtime_waits_for_the_destructor_of_a_dropped_task() {
+        struct Record(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for Record {
+            fn drop(&mut self) {
+                std::thread::sleep(Duration::from_millis(100));
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
+        let removed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let record = Record(Arc::clone(&removed));
+        run_to_end(runtime, async move {
+            tokio::spawn(async move {
+                let _record = record;
+                std::future::pending::<()>().await;
+            });
+        });
+        assert!(removed.load(std::sync::atomic::Ordering::SeqCst));
+    }
 
     /// The committed manifest of the bundle every Linux payload ships.
     #[cfg(not(target_os = "macos"))]
@@ -1545,7 +1611,13 @@ mod tests {
         SecondaryComponent::initialize(&complete)
             .await
             .expect("configured lane initializes");
-        assert!(matches!(complete.status(), LocalEmbeddingsStatus::Starting));
+        assert!(matches!(complete.status(), LocalEmbeddingsStatus::Idle));
+        let health = CompositeComponent::health(&complete).await;
+        assert_eq!(health.status, host_runtime::HealthStatus::Ok);
+        assert_eq!(
+            health.metrics.expect("metrics")["local_embeddings_state"],
+            "idle"
+        );
     }
 
     #[test]

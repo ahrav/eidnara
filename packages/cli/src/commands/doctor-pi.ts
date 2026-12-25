@@ -6,9 +6,11 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
-import { loadPiConfig } from "@eidnara/pi/config";
+import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
@@ -17,6 +19,7 @@ import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
+import { describePastedText } from "../lib/pasted-text";
 import {
     getEidnaraLogPath,
     getPiAgentDir,
@@ -26,6 +29,7 @@ import {
 import {
     detectPiBinary,
     eidnaraPiPackageEntry,
+    getPiNodeVersion,
     getPiVersion,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
@@ -70,6 +74,7 @@ interface DoctorDeps {
     collectDiagnostics: typeof collectDiagnostics;
     detectPiBinary: () => PiBinaryInfo | null;
     getPiVersion: (piPath: string) => string | null;
+    getPiNodeVersion: (piPath: string) => string | null;
     selfVersion: () => string;
     now: () => Date;
     execFileSync: typeof execFileSync;
@@ -90,6 +95,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     collectDiagnostics,
     detectPiBinary,
     getPiVersion,
+    getPiNodeVersion,
     selfVersion,
     now: () => new Date(),
     execFileSync,
@@ -142,6 +148,34 @@ function readLastNonEmptyLine(path: string): string | undefined {
 
 function add(results: CheckResult[], status: CheckStatus, message: string): void {
     results.push({ status, message });
+}
+
+/**
+ * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from the Pi that starts
+ * it, so a daemon that another harness starts again in between has none. Behind a `connectionFile` Pi starts no daemon.
+ */
+function addPiNode(
+    results: CheckResult[],
+    node: string | null,
+    connectionFile: string | undefined,
+): void {
+    const pinned = productionInputs.harness_runtimes.node;
+    const need = `the daemon's own Pi calls need Node.js ${pinned} from nodejs.org`;
+    if (node === null)
+        add(results, "info", `The Node.js that runs this Pi could not be told; ${need}`);
+    else if (node === pinned)
+        add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
+    else {
+        const restart =
+            connectionFile === undefined
+                ? ", close every harness, run `eidnara daemon stop`, and start Pi first"
+                : "";
+        add(
+            results,
+            "warn",
+            `Pi runs on Node.js ${node}, and ${need}. A daemon that this Pi starts folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${restart}.`,
+        );
+    }
 }
 
 function printResult(prompts: PromptIO, result: CheckResult): void {
@@ -229,6 +263,11 @@ async function runHealthChecks(options: {
         } else {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+            addPiNode(
+                results,
+                options.deps.getPiNodeVersion(pi.path),
+                configuredConnectionFile(options.cwd),
+            );
         }
     }
 
@@ -318,8 +357,21 @@ async function runHealthChecks(options: {
         else add(results, "pass", `${label} ${fileName} is valid JSONC: ${detected.path}`);
     }
 
-    const loadedConfig = loadPiConfig({ cwd: options.cwd });
-    if (loadedConfig.warnings.length > 0) {
+    let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;
+    let refusal: unknown;
+    try {
+        loadedConfig = loadPiConfigDetailed({ cwd: options.cwd });
+    } catch (error) {
+        refusal = error;
+    }
+    if (loadedConfig === undefined) {
+        // An unknown key: Pi's extension refuses the same configuration and starts nothing.
+        add(
+            results,
+            "fail",
+            `Pi Eidnara config does not load: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
+        );
+    } else if (loadedConfig.warnings.length > 0) {
         for (const warning of loadedConfig.warnings.slice(0, 4)) add(results, "warn", warning);
         if (loadedConfig.warnings.length > 4) {
             add(
@@ -332,8 +384,8 @@ async function runHealthChecks(options: {
         add(results, "pass", "Pi Eidnara config loads successfully");
     }
 
-    const history_summarizerModel = loadedConfig.config.history_summarizer?.model?.trim() ?? "";
-    const history_summarizerThinkingLevel = loadedConfig.config.history_summarizer?.thinking_level;
+    const history_summarizerModel = loadedConfig?.config.history_summarizer?.model?.trim() ?? "";
+    const history_summarizerThinkingLevel = loadedConfig?.config.history_summarizer?.thinking_level;
     if (history_summarizerModel.startsWith("github-copilot/") && !history_summarizerThinkingLevel) {
         add(
             results,
@@ -360,6 +412,11 @@ async function runHealthChecks(options: {
         const eidnara = asEidnaraEntry(entry);
         return eidnara?.state === "loads" ? [eidnara.where] : [];
     });
+    const inPi =
+        loading.length === 0
+            ? "doctor found no entry in Pi's user settings that loads Eidnara"
+            : undefined;
+    add(results, "info", describePastedText(loadedConfig, inPi));
     if (loading.length > 1) {
         add(
             results,
@@ -620,6 +677,15 @@ async function runIssueFlow(options: {
     }
 }
 
+/** A configuration that does not load names no file here; the health checks fail with the reason. */
+function configuredConnectionFile(cwd: string): string | undefined {
+    try {
+        return loadPiConfig({ cwd }).config.host?.connection_file;
+    } catch {
+        return undefined;
+    }
+}
+
 export async function runDoctor(options: RunDoctorOptions = {}): Promise<number> {
     const deps = depsFrom(options);
     const prompts = options.prompts ?? deps.prompts;
@@ -630,11 +696,13 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     }
 
     prompts.intro("Eidnara for Pi Doctor");
+    // Pi's extension reads a project's configuration from the root of its checkout, wherever Pi was started.
+    const projectRoot = resolveProjectRootDirectory(cwd);
     const storage = await harnessStorageCheck(
         options.daemonStorage ?? observeDaemonStorage(),
-        loadPiConfig({ cwd }).config.host?.connection_file,
+        configuredConnectionFile(projectRoot),
     );
-    const first = await runHealthChecks({ cwd, prompts, deps, storage });
+    const first = await runHealthChecks({ cwd: projectRoot, prompts, deps, storage });
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
 
@@ -646,7 +714,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
                 ? `Repair attempted; ${repaired.fixed} item(s) changed, ${repaired.failed} item(s) failed. Re-running health checks.`
                 : `Repair attempted; ${repaired.fixed} item(s) changed. Re-running health checks.`,
         );
-        const second = await runHealthChecks({ cwd, prompts, deps, storage });
+        const second = await runHealthChecks({ cwd: projectRoot, prompts, deps, storage });
         console.log("");
         prompts.log.message(
             `Summary: PASS ${second.pass} / WARN ${second.warn} / FAIL ${second.fail}`,

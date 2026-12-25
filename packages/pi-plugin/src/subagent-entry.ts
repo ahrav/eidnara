@@ -20,8 +20,6 @@
  * `PiSubagentRunner` starts child Pi processes with `EIDNARA_PI_SUBAGENT=1` and this entry's `--extension` path.
  *
  * Pi applies the per-agent `--tools` list to the complete registry.
- * OMP applies `--tools` only to built-ins and appends discovered extension tools afterward.
- * OMP's `--tools` list budgets tools but does not sandbox extension tools.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

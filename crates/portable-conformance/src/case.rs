@@ -13,6 +13,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::fs::DirEntry;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -29,6 +31,11 @@ use crate::provider::{BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, Stor
 use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
+
+/// The most entries of a case directory, which holds case files alone.
+const MAX_ENTRIES: usize = 1024;
+
+const MAX_FILE_BYTES: usize = 1_048_576;
 
 pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 
@@ -314,6 +321,15 @@ pub struct FindExpect {
     /// request supplied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
+    /// Two or more memories, all found as `includes` asks or all absent as `excludes` asks. So that a provider finds
+    /// all of them or none, whichever runs of the query it takes as terms, the Find states `complete` and `current` for
+    /// each source it asks, carries no candidates and no name, joins no other Find and has a limit above the memories
+    /// put, counted once for each source, under no scan bound below them; its query is one word or more in ASCII
+    /// letters and spaces (U+0020) alone; and each memory can stand in `includes`, stands in no `excludes`, states no
+    /// expiry and holds every run of the query, in any letter case, as a whole word of its summary or its rationale,
+    /// between spaces or an end of the field. The loader holds `count` to the memories of the other members alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub all_or_none: Vec<String>,
     /// Memories each found as `includes` asks, with this label: the caution stated of it, or `inferred` or `none`
     /// for a memory with no stated caution, which of the two the provider's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -458,7 +474,7 @@ fn closed<'de, D: Deserializer<'de>, T: Serialize + DeserializeOwned>(
     }
 }
 
-/// A case file the suite refuses, with the reason.
+/// A case file or a case directory the suite refuses, with the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaseError {
     pub file: PathBuf,
@@ -475,27 +491,33 @@ impl std::error::Error for CaseError {}
 
 /// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
-/// file, or holds an entry other than a `.json` file is refused. `CaseError.file` names `dir` when listing fails
-/// or yields no entries, and names the entry otherwise.
+/// file or more than 1,024 entries, or holds a symbolic link or anything else but a regular `.json` file of at most
+/// 1,048,576 bytes is refused; a hard link is a regular file. Two texts at the contract's bound of 524,288 bytes do
+/// not fit a file, so a case that holds them is built in memory and given to [`run`](crate::run). `CaseError.file`
+/// names `dir` when listing fails, yields no entries or passes the bound, and names the entry otherwise. The bounds
+/// hold what is read and not what a case costs to check, and `dir` itself is followed where it is a symbolic link. On
+/// Unix alone, the loader checks behind the open that the opened file is the entry.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
         reason,
     };
-    let listed: Result<Vec<PathBuf>, _> = std::fs::read_dir(dir).and_then(|entries| {
-        entries
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect()
-    });
-    let mut files = listed.map_err(|error| refuse(dir, error.to_string()))?;
-    files.sort();
-    if files.is_empty() {
+    let listed: Result<Vec<DirEntry>, _> =
+        std::fs::read_dir(dir).and_then(|entries| entries.take(MAX_ENTRIES + 1).collect());
+    let mut entries = listed.map_err(|error| refuse(dir, error.to_string()))?;
+    if entries.len() > MAX_ENTRIES {
+        let reason = format!("the directory holds more than {MAX_ENTRIES} entries");
+        return Err(refuse(dir, reason));
+    }
+    entries.sort_by_cached_key(DirEntry::path);
+    if entries.is_empty() {
         return Err(refuse(dir, "the directory holds no case file".into()));
     }
     let mut names = HashSet::new();
     let mut cases = Vec::new();
-    for file in files {
-        let case = load_case(&file).map_err(|reason| refuse(&file, reason))?;
+    for entry in entries {
+        let file = entry.path();
+        let case = load_case(&entry).map_err(|reason| refuse(&file, reason))?;
         if !names.insert(case.name.clone()) {
             let reason = format!("a second case is named {:?}", case.name);
             return Err(refuse(&file, reason));
@@ -505,11 +527,8 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     Ok(cases)
 }
 
-fn load_case(file: &Path) -> Result<Case, String> {
-    if !file.is_file() || file.extension().is_none_or(|extension| extension != "json") {
-        return Err("a case directory holds `.json` files alone".into());
-    }
-    let text = std::fs::read(file).map_err(|error| error.to_string())?;
+fn load_case(entry: &DirEntry) -> Result<Case, String> {
+    let text = read_case(entry)?;
     let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
@@ -517,6 +536,42 @@ fn load_case(file: &Path) -> Result<Case, String> {
     }
     case.check()?;
     Ok(case)
+}
+
+/// On Unix, `read_case` reads the opened file only where its device and inode numbers are the entry's, as examined
+/// ahead of the open and as it stands behind it, a regular file at both. On Linux with glibc, both metadata checks
+/// resolve the entry in the directory that was listed, even if the directory's path has been rebound; where the
+/// standard library resolves an entry by its path, they follow the path. If the path names a named pipe when
+/// `File::open` runs, the open waits for a writer.
+fn read_case(entry: &DirEntry) -> Result<Vec<u8>, String> {
+    let failed = |error: std::io::Error| error.to_string();
+    let file = entry.path();
+    let examined = entry.metadata().map_err(failed)?;
+    if !examined.is_file() || file.extension().is_none_or(|extension| extension != "json") {
+        return Err("a case directory holds regular `.json` files alone, and no link".into());
+    }
+    let opened = std::fs::File::open(&file).map_err(failed)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let held = opened.metadata().map_err(failed)?;
+        // The open handle keeps its inode number from another file, so the entry's equal number behind the open is the
+        // same file; the number taken ahead of the open may have passed to another since.
+        let named = entry.metadata().map_err(failed)?;
+        let same = |seen: &std::fs::Metadata| {
+            seen.is_file() && (held.dev(), held.ino()) == (seen.dev(), seen.ino())
+        };
+        if !same(&examined) || !same(&named) {
+            return Err("another file took the entry's place while it was read".into());
+        }
+    }
+    let mut text = Vec::new();
+    let mut bounded = opened.take(MAX_FILE_BYTES as u64 + 1);
+    bounded.read_to_end(&mut text).map_err(failed)?;
+    if text.len() > MAX_FILE_BYTES {
+        return Err(format!("a case file holds at most {MAX_FILE_BYTES} bytes"));
+    }
+    Ok(text)
 }
 
 /// A JSON value in which every object names each member once, at every depth.
@@ -586,6 +641,8 @@ impl<'de> Visitor<'de> for UniqueVisitor {
 struct Declared {
     workspaces: HashMap<String, WorkspaceStatement>,
     memories: HashSet<String>,
+    /// The summary and the rationale each memory holds now.
+    texts: HashMap<String, Rc<[String; 2]>>,
     /// How many corrections each corrected memory has had.
     corrected: HashMap<String, usize>,
     retired: HashSet<String>,
@@ -700,6 +757,8 @@ impl Declared {
     }
 
     fn text(&mut self, memory: &str, summary: &str, rationale: &str) {
+        let texts = Rc::new([summary.to_owned(), rationale.to_owned()]);
+        self.texts.insert(memory.to_owned(), texts);
         let within = !self.oversized.contains(memory)
             && summary.len() <= MAX_TEXT_FIELD_BYTES
             && rationale.len() <= MAX_TEXT_FIELD_BYTES;
@@ -1047,7 +1106,7 @@ impl Declared {
             }
             if held.lo == 0 {
                 continue;
-            } else if member.call.query.is_empty() {
+            } else if member.call.wordless() {
                 return refuse("a Find of the empty query reads no record, so it finds nothing");
             }
             let open = |source: &str| {
@@ -1083,7 +1142,8 @@ impl Declared {
                 return refuse(CLASH);
             }
             // A memory a Find states is in its pool, at the revision it holds at the Find's step.
-            for memory in member.call.expect.memories() {
+            let expect = &member.call.expect;
+            for memory in expect.memories().chain(&expect.all_or_none) {
                 let latest = self.state(memory, member.step).map(|mark| mark.corrections);
                 match self.entry(member, MEMORY_SOURCE, memory) {
                     Some((corrections, _)) if Some(corrections) == latest => {}
@@ -1143,7 +1203,7 @@ impl Declared {
                         return refuse(LOSS);
                     }
                     let blank = |(class, m): (usize, &Member<FindCall>)| {
-                        m.call.query.is_empty() && !reads_none(class)
+                        m.call.wordless() && !reads_none(class)
                     };
                     if searching().any(blank) {
                         return refuse(EMPTY);
@@ -1320,7 +1380,7 @@ impl Declared {
             let open = |source: &String| {
                 member.allows(source, Operation::Find) && !closed.contains(source.as_str())
             };
-            !member.call.query.is_empty()
+            !member.call.wordless()
                 && (member.call.sources.iter().any(open) || member.call.candidates.is_some())
         };
         let pairs = equal
@@ -1653,9 +1713,10 @@ impl Case {
                         write.marks() && class.expect.memory.as_ref() == Some(memory)
                     })
                 };
-                // A write of the memory a Read's key names, which the binding reaches, changes its answer: a caution
-                // only where the answer is content, at its latest pair. Behind the loss the Read answers `unavailable`,
-                // and the rule of the loss judges the class.
+                // A write of the memory a Read's key names, which the binding reaches, changes its answer, but not one
+                // that the Reads up to here state as `unavailable`: a provider past its bound on corrections gives it
+                // whatever the memory's state. A caution changes only an answer of content, at the latest pair. Behind
+                // the loss the Read answers `unavailable`, and the rule of the loss judges the class.
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(MEMORY_SOURCE, Operation::Read))
@@ -1694,6 +1755,7 @@ impl Case {
                 let reading = read.reply() == Some(false)
                     && class.expect.refused.is_none()
                     && class.expect.outcome != Some(ReadWord::Denied)
+                    && class.expect.outcome != Some(ReadWord::Unavailable)
                     && (class.calls.iter()).all(|m| m.allows(MEMORY_SOURCE, Operation::Read));
                 let seen = |then: &Declared, grant: Option<&Grant>, memory: &str| {
                     then.served(memory).is_ok() && then.reaches(grant, memory).is_ok()
@@ -1727,6 +1789,12 @@ impl Case {
 }
 
 impl FindCall {
+    /// Whether the query is empty or spaces (U+0020) alone, in which no provider finds a term: the empty query of the
+    /// loader's rules and reasons. Of another query with no letter, which marks are terms is the provider's.
+    fn wordless(&self) -> bool {
+        self.query.bytes().all(|byte| byte == b' ')
+    }
+
     /// The call's request line with placeholder ids.
     fn placeholder(&self) -> Vec<u8> {
         let request = FindRequest {
@@ -1910,8 +1978,9 @@ impl FindExpect {
         if self.refused.is_some() && self.expects_results() {
             return Err("a refused Find holds no results and no sources".into());
         }
-        let found: Vec<&String> = self.memories().collect();
-        for memory in &found {
+        // The memories the answer holds, and those of a list, each of which an answer must be able to hold.
+        let asked: Vec<&String> = self.memories().chain(&self.all_or_none).collect();
+        for memory in &asked {
             declared.served(memory)?;
             if declared.lapsed.contains(*memory) {
                 return Err(format!("{memory:?} has expired, so Find leaves it out"));
@@ -1923,21 +1992,22 @@ impl FindExpect {
         for memory in &self.excludes {
             known(&declared.memories, memory)?;
         }
-        if let Some(excluded) = self.excludes.iter().find(|memory| found.contains(memory)) {
+        if let Some(excluded) = self.excludes.iter().find(|memory| asked.contains(memory)) {
             return Err(format!("{excluded:?} is both expected and excluded"));
         }
+        self.all_or_none(find, declared)?;
         if self.before.iter().any(|(first, second)| first == second) {
             return Err("a memory cannot rank ahead of itself".into());
         }
         if cyclic(&self.before) {
             return Err("the expected order holds a cycle".into());
         }
-        let distinct = found.iter().collect::<HashSet<_>>().len();
+        let distinct = self.found().len();
         let fewest = self.count.unwrap_or(distinct);
         if fewest < distinct || fewest > limit as usize {
             return Err("the expected results cannot fit the count and the limit".into());
         }
-        if find.query.is_empty() && fewest > 0 {
+        if find.wordless() && fewest > 0 {
             return Err("a Find of the empty query reads no record, so it finds nothing".into());
         }
         let read = |report: &SourceReport| match &report.coverage {
@@ -1945,7 +2015,7 @@ impl FindExpect {
             Coverage::Complete { freshness } => *freshness != Freshness::Current,
             _ => false,
         };
-        if find.query.is_empty() && self.sources.iter().flatten().any(read) {
+        if find.wordless() && self.sources.iter().flatten().any(read) {
             return Err(EMPTY.into());
         }
         let named = self.sources.iter().flatten().map(|report| &report.source);
@@ -1960,12 +2030,12 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
-        for memory in &found {
+        for memory in &asked {
             declared.reaches(grant, memory)?;
         }
         // A lost store gives the memory source no result; another source or a candidate may give one.
         let gives = gives_result(find, self, grant);
-        if declared.unavailable && (!found.is_empty() || (fewest > 0 && !gives)) {
+        if declared.unavailable && (!asked.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
         let mut reports = self.sources.iter().flatten();
@@ -1988,10 +2058,76 @@ impl FindExpect {
         let memory_searched = allowed(MEMORY_SOURCE)
             && find.sources.iter().any(|source| source == MEMORY_SOURCE)
             && reports.all(|report| report.source != MEMORY_SOURCE || searches(report));
-        if !found.is_empty() && !memory_searched {
+        if !asked.is_empty() && !memory_searched {
             return Err("a Find that does not search the memory source finds no memory".into());
         }
         Ok(())
+    }
+
+    /// Refuses an `all_or_none` list of which a provider that keeps the contract may find some and not all, or which a
+    /// wrong answer meets; `check` holds each of its memories to what it asks of one in `includes`, but for the count.
+    /// The loader reads no clock, so a memory that states an expiry, which `includes` takes, is refused here.
+    fn all_or_none(&self, find: &FindCall, declared: &Declared) -> Result<(), String> {
+        let listed: BTreeSet<&String> = self.all_or_none.iter().collect();
+        if listed.is_empty() {
+            return Ok(());
+        }
+        let current = |report: &SourceReport| {
+            let freshness = Freshness::Current;
+            report.coverage == Coverage::Complete { freshness }
+        };
+        let reported = (self.sources.as_ref()).is_some_and(|reports| reports.iter().all(current));
+        let puts = declared.memories.len();
+        let plain = |c: char| c.is_ascii_alphabetic() || c == ' ';
+        let mut runs = find.query.split(' ').filter(|run| !run.is_empty());
+        let expires = |memory: &&String| {
+            declared.rejected.contains(*memory)
+                && expired(REJECTED_APPROACH, &declared.texts[*memory][0], u64::MAX)
+        };
+        let holds = |memory: &&String, run: &str| {
+            let texts = &declared.texts[*memory];
+            let mut words = texts.iter().flat_map(|text| text.split(' '));
+            words.any(|word| word.eq_ignore_ascii_case(run))
+        };
+        let rules = [
+            (listed.len() > 1, "names two distinct memories or more"),
+            (
+                reported,
+                "states complete and current for each source its Find asks",
+            ),
+            (
+                find.candidates.is_none(),
+                "stands in a Find with no candidates",
+            ),
+            (
+                find.limit as usize > puts * find.sources.len(),
+                "needs a limit above the memories put, counted once for each source its Find asks",
+            ),
+            (
+                declared.scan_bound.is_none_or(|bound| bound >= puts),
+                "needs a scan bound of the memories put or more",
+            ),
+            (
+                !find.wordless() && find.query.chars().all(plain),
+                "needs a query of one word or more in ASCII letters and spaces alone",
+            ),
+            (
+                find.name.is_none() && self.equal_to.is_none() && self.prefix_of.is_none(),
+                "stands in a Find with no name that joins no other",
+            ),
+            (
+                runs.all(|run| listed.iter().all(|memory| holds(memory, run))),
+                "names memories that each hold every run of the query as a word",
+            ),
+            (
+                !listed.iter().any(expires),
+                "names memories that state no expiry",
+            ),
+        ];
+        match rules.iter().find(|(kept, _)| !kept) {
+            Some((_, rule)) => Err(format!("all_or_none {rule}")),
+            None => Ok(()),
+        }
     }
 
     /// The expectation as a call of an earlier step meets it: a memory put since then is excluded already.
@@ -2475,7 +2611,7 @@ impl Declared {
     /// of a query count as terms is a provider's, and one that finds none reads no record and answers `current`. A
     /// caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
     fn word(&self, member: &Member<FindCall>, source: &str) -> Option<Word> {
-        if member.call.query.is_empty() {
+        if member.call.wordless() {
             return Some(Word::Fresh(Freshness::Current));
         }
         let view = self.view(source, member.step);

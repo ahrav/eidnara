@@ -151,6 +151,12 @@ async function eventually(check: () => boolean): Promise<void> {
     }
 }
 
+/** Pi takes an error that is not younger than the last compaction, by the millisecond, for a stale one. */
+async function clockPastCompaction(h: TestAgentSession): Promise<void> {
+    const compactedAt = Date.parse(compactions(h).at(-1)?.timestamp as string);
+    await eventually(() => Date.now() > compactedAt);
+}
+
 const SETTINGS = { compaction: { enabled: true, keepRecentTokens: 1 } };
 
 interface CompactionEnd {
@@ -248,6 +254,7 @@ describe("Pi eviction", () => {
             const evicted = compactions(harness).length;
             const requests = harness.requests.length;
             const ends = compactionEnds(harness);
+            await clockPastCompaction(harness);
             harness.respond([
                 fauxAssistantMessage("", {
                     stopReason: "error",
@@ -322,6 +329,7 @@ describe("Pi eviction", () => {
             });
             await harness.session.prompt(`three ${"x".repeat(400)}`);
             const ends = compactionEnds(harness);
+            await clockPastCompaction(harness);
             harness.respond([
                 fauxAssistantMessage("", {
                     stopReason: "error",
@@ -363,6 +371,7 @@ describe("Pi eviction", () => {
             await harness.session.prompt(`three ${"x".repeat(400)}`);
             const ends = compactionEnds(harness);
             const before = harness.requests.length;
+            await clockPastCompaction(harness);
             harness.respond([
                 fauxAssistantMessage("", {
                     stopReason: "error",
@@ -903,23 +912,6 @@ describe("Pi eviction", () => {
             expect(compactions(h)).toHaveLength(before + added);
             expect(compactions(h).every((entry) => entry.summary === M0)).toBe(true);
             expect(h.requests).toHaveLength(requests);
-        } finally {
-            daemon.call.mockRestore();
-        }
-    });
-
-    it("tells the user on a host whose event gives no reason, as OMP's", async () => {
-        const daemon = foldingDaemon();
-        const { ui, notices } = recordingUi();
-        const omp = answering((event) => {
-            Reflect.deleteProperty(event, "reason");
-            return undefined;
-        });
-        try {
-            const h = await evictedSession(daemon, ui, [omp.extension, eidnaraPiExtension]);
-            omp.armed.now = true;
-            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
-            expect(notices).toEqual([UNUSED]);
         } finally {
             daemon.call.mockRestore();
         }

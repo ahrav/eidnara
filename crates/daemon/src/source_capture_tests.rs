@@ -1093,6 +1093,124 @@ async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 
+/// The publication takes a gate that an earlier holder's panic poisoned, holds it while it publishes, and the
+/// window's one source is live. Where it panics at that gate nothing is published, and where it gives the gate up
+/// the gate is free at the commit. The gate keeps the id of a session deleted ahead of the panic, and its poison
+/// lifts no fence: a window handed off ahead of a deletion publishes nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
+    let gate = Arc::clone(&handler.capture_commit_gate);
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&held);
+    *handler
+        .source_capture
+        .between_screen_and_commit
+        .lock()
+        .unwrap() = Some(Arc::new(move || {
+        let taken = matches!(gate.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        seen.lock().unwrap().push(taken);
+    }));
+    let window = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "said behind the panic",
+    )];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
+    assert_eq!(*held.lock().unwrap(), [true]);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    let (entered, go) = park_source_publish(&handler);
+    let later = [opencode_user(
+        "msg_u2",
+        1_700_000_000_001,
+        "said ahead of the deletion",
+    )];
+    pass(&handler, transform_with(&later, "base-2")).await;
+    wait_parked(entered).await;
+    let request = json!({"method": "session.delete", "session_id": SESSION});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(7), &request)
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
+    go.send(()).unwrap();
+    settle(&handler).await;
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert!(live(&store, OccurrenceClass::Messages).is_empty());
+    assert_eq!(report(&handler)["session_invalidated"], 1);
+}
+
+/// A deletion takes three poisoned memos past their poison, so it ends as a whole one does: it answers `ok`, and a
+/// publication handed off ahead of it publishes nothing. Where it panics at either memo ahead of its advance of the
+/// epoch, the window goes live behind the recovered gate.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_at_poisoned_memos_leaves_nothing_to_a_queued_window() {
+    let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
+    let (entered, go) = park_source_publish(&handler);
+    let window = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "deleted before publication",
+    )];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    wait_parked(entered).await;
+    poison(&handler.capture_memo);
+    poison(&handler.native_capture);
+    handler.named_files.poison_for_test();
+    let deleted = handler
+        .core
+        .handle_session_delete_value(
+            test_route(7),
+            &json!({"method": "session.delete", "session_id": SESSION}),
+        )
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
+    go.send(()).unwrap();
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    assert!(live(&store, OccurrenceClass::Messages).is_empty());
+    assert_eq!(report(&handler)["session_invalidated"], 1);
+}
+
+/// A pass that runs while a deletion waits for a memo, its store commit behind it, has its window fenced. A pass
+/// behind the deletion publishes. Where the epoch advances ahead of the wait, the first window goes live too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_window_handed_off_while_a_delete_waits_for_a_memo_is_not_published() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let (entered, go) = park_source_publish(&handler);
+    let window = |text: &str| [opencode_user("msg_u1", 1_700_000_000_000, text)];
+    let beside = async {
+        pass(
+            &handler,
+            transform_with(&window("said beside the delete"), "base-1"),
+        )
+        .await;
+        wait_parked(entered).await;
+    };
+    let behind = async |()| {
+        go.send(()).unwrap();
+        settle(&handler).await;
+    };
+    let deleted = (7, project.as_path(), SESSION);
+    around_a_delete_at_the_native_memo(&handler, deleted, beside, behind).await;
+    let store = kernel_store(&handler);
+    assert_eq!(report(&handler)["session_invalidated"], 1);
+    assert!(live(&store, OccurrenceClass::Messages).is_empty());
+    *handler.source_capture.before_publish.lock().unwrap() = None;
+    pass(
+        &handler,
+        transform_with(&window("said behind the delete"), "base-2"),
+    )
+    .await;
+    settle(&handler).await;
+    assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
+}
+
 /// C3: a budget spent before the kernel writer is acquired commits nothing; the response was already returned, and the slot and charges are released.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_spent_budget_before_the_writer_commits_nothing() {
@@ -1633,6 +1751,13 @@ async fn a_rerun_keeps_one_live_generation_across_a_restart() {
         opencode_user("msg_u1", 1_700_000_000_000, "run the tests"),
         opencode_rerun(1_700_000_001_500, "flaky\n"),
     ];
+    // While a commit under the live one is not recorded as acknowledged, it settles nothing.
+    commit_unrecorded(&store);
+    pass(&handler, transform_with(&stale, "base-unrecorded")).await;
+    settle(&handler).await;
+    assert_eq!(report(&handler)["units_superseded"], 0);
+    store.fail_commit_record_writes_for_test(false);
+    let tip = store.tip().unwrap();
     pass(&handler, transform_with(&stale, "base-4")).await;
     settle(&handler).await;
     assert_eq!(store.tip().unwrap(), tip);
@@ -1984,7 +2109,7 @@ async fn a_route_claiming_another_harness_captures_nothing() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; the next call resumes from a fresh pass, crosses the snapshot boundary, and leaves nothing of the session live; a retry commits nothing.
+/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write; once it does, a retry confirms the completion and commits nothing. The completion is asserted for that retry alone, a pass over an inventory with nothing left: no call here reaches it in a later snapshot.
 #[tokio::test]
 async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
@@ -2025,8 +2150,16 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
     let one = NonZeroUsize::new(1).unwrap();
     assert!(!source_capture::retire_session_pages(&store, session, one, 5).unwrap());
     assert_eq!(live_for_session(&store, SESSION).len(), captured - 5);
-    assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
-    assert!(live_for_session(&store, SESSION).is_empty());
+    // The last page's retirement is durable while its commit record is not written. A repeat finds nothing left and
+    // confirms no deletion until the record is.
+    assert!(!source_capture::retire_session_pages(&store, session, one, captured - 6).unwrap());
+    store.fail_commit_record_writes_for_test(true);
+    for left in ["one page", "none"] {
+        let refused = source_capture::retire_session_pages(&store, session, one, usize::MAX);
+        assert_eq!(refused, Err(kernel::KernelError::Io), "{left} left");
+        assert!(live_for_session(&store, SESSION).is_empty());
+    }
+    store.fail_commit_record_writes_for_test(false);
     let tip = store.tip().unwrap();
     assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
     assert_eq!(store.tip().unwrap(), tip, "a retry commits nothing");
@@ -2269,6 +2402,40 @@ async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_
         decisions,
         "document capture creates no decision"
     );
+}
+
+/// Leaves `store` with a commit that is durable and not recorded as acknowledged, and with a record that takes no write.
+fn commit_unrecorded(store: &KernelStore) {
+    store.fail_commit_record_writes_for_test(true);
+    let intent = kernel::CommitIntent {
+        producer: "source-capture-test".to_owned(),
+        operation_key: "unrecorded".to_owned(),
+        request_digest: "0".repeat(64),
+        actor: "test".to_owned(),
+        cause: "unrecorded".to_owned(),
+    };
+    let answer = store.commit(intent, |_| Ok(String::new())).map(drop);
+    assert_eq!(answer, Err(kernel::KernelError::Io));
+}
+
+/// A repeat that finds a document retired rests on every commit up to its snapshot. While the newest is not recorded as acknowledged, it counts no document as missing.
+#[tokio::test]
+async fn a_retired_document_is_not_settled_before_its_commit_is_recorded() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# Architecture\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    std::fs::remove_file(&doc).unwrap();
+    document_pass(&handler, "base-2").await;
+    commit_unrecorded(&store);
+    assert!(live_document(&store, "ARCHITECTURE.md").is_empty());
+    let missing = count(&handler, "documents_missing");
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_missing"), missing);
+    store.fail_commit_record_writes_for_test(false);
+    document_pass(&handler, "base-4").await;
+    assert_eq!(count(&handler, "documents_missing"), missing + 2);
 }
 
 /// A `repository_documents` lineage another domain owns is left alone: a missing local file at its path retires nothing and counts as missing, as the text path refuses to supersede a row the capture does not own.

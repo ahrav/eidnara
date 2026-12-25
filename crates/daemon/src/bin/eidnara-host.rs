@@ -1,7 +1,7 @@
 //! `eidnara-host` is the lifecycle and serve executable.
 //!
 //! `eidnara-host` depends on `daemon` and `host-runtime`; neither dependency depends on `eidnara-host`.
-//! `--version`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
+//! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use daemon::release_contract;
-use host_runtime::generation::{GenerationError, GenerationStore, SourceSpec, StageMeta};
+use host_runtime::generation::{
+    GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
+};
 use host_runtime::model_execution::aws_helper;
 use host_runtime::{
     Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
@@ -333,6 +335,7 @@ impl DaemonResult {
 
 enum Command {
     Version,
+    Help,
     ReleaseInfo,
     InputLockDigest,
     BuildProfile,
@@ -418,15 +421,23 @@ const SEARCH_OPERATOR_SESSION: &str = "search-operator";
 /// The time one `search` operation may take, connection included.
 const SEARCH_DEADLINE: Duration = Duration::from_secs(30);
 
+/// Whether `value` asks for help. No flag and no path takes it, so an operator who asks what to type runs nothing.
+fn asks_help(value: impl AsRef<std::ffi::OsStr>) -> bool {
+    matches!(value.as_ref().to_str(), Some("--help" | "-h"))
+}
+
 fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     let flag = |name: &str, rest: &[&str]| -> Result<String, String> {
         let mut value = None;
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             if *arg != name {
-                return Err(format!("unknown search argument {arg}"));
+                return Err(refusal("unknown search argument", arg));
             }
-            let Some(next) = iter.next().filter(|next| !next.is_empty()) else {
+            let Some(next) = iter
+                .next()
+                .filter(|next| !next.is_empty() && !asks_help(next))
+            else {
                 return Err(format!("{name} requires a value"));
             };
             if value.replace((*next).to_owned()).is_some() {
@@ -449,7 +460,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
                 let into = match *arg {
                     "--operator" => &mut operator,
                     "--reason" => &mut reason,
-                    other => return Err(format!("unknown search argument {other}")),
+                    other => return Err(refusal("unknown search argument", other)),
                 };
                 into.push(*arg);
                 into.push(iter.next().copied().unwrap_or(""));
@@ -551,7 +562,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         return 3;
     };
     let (connection_file, error) = match publication_path() {
-        // A refused root is told as a missing one is; its path stays, so a Bind serves once the root is made safe.
+        // A refused root is told as a missing one is; its path stays, so a Bind serves once that path is made safe.
         Ok(path) => {
             let look = || NamespaceAnchor::capture(None).err();
             let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
@@ -657,7 +668,7 @@ impl Write for QueuedLog {
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing.
+/// writes nothing, and stderr also names that file.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
@@ -688,6 +699,16 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         Ok(written) => written,
         Err(error) => {
             gateway_error(&format!("seeding {error}"));
+            // `managed` and the connection file come from one data root, so here the word speaks of the marker alone.
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::NO_MARKER
+            {
+                let marker = managed.join(portable_gateway::SEEDING_MARKER);
+                gateway_error(&format!(
+                    "the marker file {} is absent or is not a regular file",
+                    marker.display()
+                ));
+            }
             return 1;
         }
     };
@@ -708,7 +729,54 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is the lifecycle observation alone; status also asks a running daemon's host.status once)";
+const USAGE: &str = "\
+usage: eidnara-host <command>
+
+  serve
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe
+      (the lifecycle observation alone)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  gateway [--scan-bound <rows>]
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)";
+
+/// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
+const OPTIONS: [&str; 10] = [
+    "--payload-dir",
+    "--payload-manifest-digest",
+    "--scan-bound",
+    "--seed",
+    "--authorization",
+    "--operator",
+    "--reason",
+    "--version",
+    "--help",
+    "-h",
+];
+
+/// `reason`, with `arg` behind it only where `arg` is one of `OPTIONS`. `reason` is printed as it is, and its
+/// `'static` keeps an argument borrowed from the command line out of its place.
+fn refusal(reason: &'static str, arg: &str) -> String {
+    if OPTIONS.contains(&arg) {
+        format!("{reason}: {arg}")
+    } else {
+        reason.to_owned()
+    }
+}
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -747,18 +815,24 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         let rest = iter
             .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
-        return if first == "search" {
-            parse_search(&rest).map(Command::Search)
-        } else {
-            parse_gateway(&rest).map(Command::Gateway)
+        return match (first, rest.as_slice()) {
+            ("search", rest) => parse_search(rest).map(Command::Search),
+            (_, ["--help" | "-h"]) => Ok(Command::Help),
+            (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
     }
     if first == "install-search-admission" {
         let paths: Vec<PathBuf> = iter.map(PathBuf::from).collect();
-        let [manifest, campaign] = <[PathBuf; 2]>::try_from(paths).map_err(|_| {
-            "install-search-admission takes a manifest and a campaign path".to_owned()
-        })?;
+        let paths = <[PathBuf; 2]>::try_from(paths).ok();
+        let [manifest, campaign] = paths
+            .filter(|paths| !paths.iter().any(asks_help))
+            .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
+    }
+    // Each command of the match below parses with nothing behind it, so this call fails only on a first word that is
+    // no command, ahead of its arguments.
+    if args.len() > 1 {
+        parse_args(&args[..1])?;
     }
     let mut payload_dir: Option<PathBuf> = None;
     let mut payload_manifest_digest: Option<String> = None;
@@ -774,7 +848,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             let Some(value) = iter.next() else {
                 return Err("--payload-dir requires a value".to_owned());
             };
-            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") {
+            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") || asks_help(value) {
                 return Err("--payload-dir requires a nonempty value".to_owned());
             }
             payload_dir = Some(PathBuf::from(value));
@@ -797,11 +871,12 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             }
             payload_manifest_digest = Some(value.to_owned());
         } else {
-            return Err(format!("unexpected argument: {arg}"));
+            return Err(refusal("unexpected argument", arg));
         }
     }
     match first {
         "--version" => Ok(Command::Version),
+        "--help" | "-h" => Ok(Command::Help),
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
@@ -817,7 +892,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             payload_manifest_digest,
         }),
         "serve" => Ok(Command::Serve),
-        other => Err(format!("unknown command: {other}")),
+        other => Err(refusal("unknown command", other)),
     }
 }
 
@@ -857,7 +932,7 @@ fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> 
 /// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
-    let refused = NamespaceAnchor::capture(None).err();
+    let refused = host_runtime::check_data_root(None).err();
     let (state, reason) = instance_failure(&refused.filter(refuses_data_root)?);
     Some(DaemonResult::new(command, false, state, reason))
 }
@@ -1606,7 +1681,7 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
 ///
 /// `validate` does not verify that the generation matches the running binary.
 fn generation_identity_matches(
-    manifest: &host_runtime::generation::GenerationManifest,
+    manifest: &GenerationManifest,
     target: &str,
 ) -> Result<(), (&'static str, &'static str)> {
     if manifest.target != target {
@@ -1666,12 +1741,49 @@ fn generation_launcher(
         .map_err(|_| ("stopped", "native_payload_invalid"))
 }
 
+/// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
+/// `expected`, the one that staging the payload would give, and it is whole.
+///
+/// A start that uses it renames nothing, so it owes the two syncs that a staging would have made: the directory that
+/// names `current`, ahead of the prune, which removes what `current` no longer names, and the directory that names the
+/// generation. `reclaim` holds what the prune has to keep, and is `None` where that is unknown and nothing is removed.
+/// A sync that fails ends the start with its reason. `Ok(None)` asks for a staging: the generation is missing, damaged
+/// or another one.
+fn settle_installed(
+    store: &GenerationStore,
+    reclaim: Option<&BTreeSet<String>>,
+    expected: Option<&str>,
+    transaction: &LifecycleTransactionLock,
+    selector: &mut dyn FnMut(host_runtime::generation::ProfileEvent) -> Result<(), GenerationError>,
+    staging: &mut host_runtime::generation::StageObserver<'_>,
+) -> Result<Option<host_runtime::generation::ValidatedGeneration>, (&'static str, &'static str)> {
+    let current = store
+        .reconcile_current(transaction, selector)
+        .map_err(|e| generation_failure(&e))?;
+    if let Some(protected) = reclaim {
+        store.prune(protected).map_err(|e| generation_failure(&e))?;
+    }
+    let host_runtime::generation::CurrentProfile::Current(digest) = current else {
+        return Ok(None);
+    };
+    if expected != Some(digest.as_str()) {
+        return Ok(None);
+    }
+    store
+        .confirm_staged(&digest, transaction, staging)
+        .map_err(|e| generation_failure(&e))
+}
+
 /// Resolves and validates a staged generation for the current build target.
 ///
 /// `payload_manifest_digest` requires the resolved generation to have been staged from that digest; a mismatch returns `native_payload_invalid`.
 ///
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
+///
+/// The current generation is used as it stands where it is the one that staging that payload would give and validates in
+/// full, so a start of the release that is installed copies nothing and asks for no free room. A damaged one is staged
+/// anew, unless a daemon runs from it or the pins of the projection cannot be read.
 fn resolve_generation(
     payload_dir: Option<&Path>,
     payload_manifest_digest: Option<&str>,
@@ -1682,32 +1794,35 @@ fn resolve_generation(
     let target = supported_target()?;
     match payload_dir {
         Some(dir) => {
-            // `stage_and_promote` checks capacity and hashes every source while copying, so a payload that does not fit or does not match its manifest fails here.
             let payload = payload_sources(dir, payload_manifest_digest)?;
             let store = GenerationStore::open(None).map_err(|e| generation_failure(&e))?;
+            // `prune` keeps the current generation by itself. Named here, a damaged one could not be replaced.
             let mut protected = BTreeSet::new();
-            if let Ok(host_runtime::generation::CurrentProfile::Current(current)) =
-                store.read_current()
-            {
-                protected.insert(current);
-            }
             if let Some(digest) = running_generation {
                 protected.insert(digest.to_owned());
             }
             let data_home = host_runtime::data_dir_path(None)
                 .map_err(|_| ("stopped", "native_payload_invalid"))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
-            if let Ok(pins) =
-                daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
+            let reclaims =
+                match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
                     &data_home,
                     transaction,
-                )
-            {
-                protected.extend(pins);
-                store
-                    .prune(&protected)
-                    .map_err(|e| generation_failure(&e))?;
-            }
+                ) {
+                    Ok(pins) => {
+                        protected.extend(pins);
+                        true
+                    }
+                    Err(_) => {
+                        // One of the unknown references can name the current generation, so a damaged one stays too.
+                        if let Ok(host_runtime::generation::CurrentProfile::Current(digest)) =
+                            store.read_current()
+                        {
+                            protected.insert(digest);
+                        }
+                        false
+                    }
+                };
             let meta = StageMeta {
                 target: target.to_owned(),
                 release_contract_sha256: release_contract::release_contract_sha256().to_owned(),
@@ -1717,6 +1832,25 @@ fn resolve_generation(
                     .unwrap_or("unqualified-dev-manifest")
                     .to_owned(),
             };
+            // An unqualified payload names no hashes and is staged at each start.
+            let expected = GenerationManifest::expected(&meta, &payload.sources)
+                .map(|manifest| manifest.digest());
+            if let Some(installed) = settle_installed(
+                &store,
+                reclaims.then_some(&protected),
+                expected.as_deref(),
+                transaction,
+                &mut |_| Ok(()),
+                &mut |_| Ok(()),
+            )? {
+                let launcher = generation_launcher(&installed)?;
+                return Ok(ResolvedGeneration {
+                    digest: installed.digest,
+                    launcher,
+                });
+            }
+            // Staging checks the capacity and hashes each source as it copies it, so a payload that does not fit or does not
+            // match its manifest fails here.
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
                 .map_err(|e| generation_failure(&e))?;
@@ -1788,12 +1922,12 @@ fn running_generation_matches(
 /// `digest`. A match decides the recorded source digest alone; the staged files, the warm demand's other checks
 /// and component readiness stay outside it. `digest` must name a generation that a launch validated, such as the
 /// running daemon's generation: the daemon's own validation at startup hashed every staged file (`serve::run`),
-/// its embedding lane loads its staged files once, in the activation that follows publication, and its AWS
-/// credential helper runs the running image (`serve::aws_refresh`).
+/// its embedding lane loads its staged files at most once, when something first needs it, and holds them to
+/// their recorded digests then, and its AWS credential helper runs the running image (`serve::aws_refresh`).
 ///
 /// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
 /// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
-/// damaged tree only when no profile, pin, retained composition or running daemon protects it
+/// damaged tree only when no owner profile, pin, retained composition or running daemon protects it
 /// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
 fn generation_staged_from(
     store: &GenerationStore,
@@ -2581,6 +2715,7 @@ fn emit(result: DaemonResult) -> i32 {
 }
 
 fn real_main() -> i32 {
+    spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // Helper mode runs before any host, runtime, or storage initialization.
     if args.len() == 1 && args[0] == aws_helper::HELPER_ARG {
@@ -2603,6 +2738,7 @@ fn real_main() -> i32 {
             );
             0
         }
+        Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {
             println!("{}", release_contract::RELEASE_CONTRACT_JSON);
             0
@@ -2884,6 +3020,134 @@ mod tests {
                 "schema {schema}"
             );
         }
+    }
+
+    /// A start that uses the installed payload settles the selector ahead of the prune that acts on it, and the generation
+    /// ahead of its use, with or without a prune. Where one of these syncs fails the start ends with the reason, and
+    /// nothing behind it is done. A generation of another digest is not used, and neither is a damaged one.
+    #[test]
+    fn a_start_settles_the_selector_and_the_generation_ahead_of_its_use() {
+        use host_runtime::generation::GENERATIONS_DIR_NAME;
+        use rustix::io::Errno;
+        use std::cell::RefCell;
+        let Some(target) = build_target() else {
+            return;
+        };
+        let root = tempfile::tempdir().expect("root");
+        let root_path = root.path().canonicalize().expect("canonical root");
+        let store = GenerationStore::open(Some(&root_path)).expect("store");
+        let stage = |bytes: &[u8]| {
+            let source = root_path.join("notices.txt");
+            std::fs::write(&source, bytes).expect("source");
+            let digest = store
+                .stage_and_promote(
+                    &[SourceSpec {
+                        rel_path: "payload/notices.txt".to_owned(),
+                        source,
+                        executable: false,
+                        expected_size: None,
+                        expected_sha256: None,
+                    }],
+                    &StageMeta {
+                        target: target.to_owned(),
+                        release_contract_sha256: release_contract::release_contract_sha256()
+                            .to_owned(),
+                        inputs_lock_sha256: "b".repeat(64),
+                        source_payload_manifest_sha256: "c".repeat(64),
+                    },
+                    &BTreeSet::new(),
+                )
+                .expect("stage");
+            (
+                store.root().join(GENERATIONS_DIR_NAME).join(&digest),
+                digest,
+            )
+        };
+        let (former, former_digest) = stage(b"former");
+        let (installed, digest) = stage(b"notices");
+        let transaction =
+            LifecycleTransactionLock::acquire_exclusive(Some(&root_path)).expect("transaction");
+        let settle =
+            |reclaim: Option<&BTreeSet<String>>, expected: &str, fails: Option<(&str, Errno)>| {
+                // Each step with whether the generation that `current` no longer names is still there.
+                let steps = RefCell::new(Vec::new());
+                let step = |event: String| {
+                    let failure = fails.filter(|(at, _)| *at == event);
+                    steps.borrow_mut().push((event, former.exists()));
+                    failure.map_or(Ok(()), |(_, errno)| Err(errno))
+                };
+                let found = settle_installed(
+                    &store,
+                    reclaim,
+                    Some(expected),
+                    &transaction,
+                    &mut |event| {
+                        step(format!("{event:?}")).map_err(|_| GenerationError::InsufficientStorage)
+                    },
+                    &mut |event| step(format!("{event:?}")),
+                );
+                (
+                    found.map(|generation| generation.map(|generation| generation.digest)),
+                    steps.into_inner(),
+                )
+            };
+        let selector = |former: bool| {
+            ["BeforeDirectorySync", "AfterDirectorySync"].map(|step| (step.to_owned(), former))
+        };
+        let generation = |former: bool| {
+            ["BeforeGenerationsSync", "AfterGenerationsSync"].map(|step| (step.to_owned(), former))
+        };
+        let nothing = BTreeSet::new();
+
+        assert_eq!(
+            settle(None, &digest, None),
+            (
+                Ok(Some(digest.clone())),
+                [selector(true), generation(true)].concat()
+            )
+        );
+        for (count, at) in ["BeforeDirectorySync", "AfterDirectorySync"]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                settle(Some(&nothing), &digest, Some((at, Errno::NOSPC))),
+                (
+                    Err(("stopped", "insufficient_storage")),
+                    selector(true)[..=count].to_vec()
+                ),
+                "{at}"
+            );
+            assert!(former.exists(), "nothing is pruned behind {at}");
+        }
+        for (errno, reason) in [
+            (Errno::IO, "native_payload_invalid"),
+            (Errno::NOSPC, "insufficient_storage"),
+        ] {
+            assert_eq!(
+                settle(None, &digest, Some(("BeforeGenerationsSync", errno))),
+                (
+                    Err(("stopped", reason)),
+                    [&selector(true)[..], &generation(true)[..1]].concat()
+                )
+            );
+        }
+        assert_eq!(
+            settle(Some(&nothing), &digest, None),
+            (
+                Ok(Some(digest.clone())),
+                [selector(true), generation(false)].concat()
+            )
+        );
+        assert_eq!(
+            settle(None, &former_digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
+        std::fs::write(installed.join("payload/notices.txt"), b"NOTICES").expect("damage");
+        assert_eq!(
+            settle(None, &digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
     }
 
     #[test]
@@ -3255,6 +3519,112 @@ mod tests {
         ));
     }
 
+    /// `OPTIONS` is what a refusal may repeat, so it holds each word of the usage that begins with a dash and no other.
+    #[test]
+    fn options_are_the_ones_the_usage_names() {
+        let named: BTreeSet<&str> = USAGE
+            .split(|c: char| c.is_whitespace() || "[]<>".contains(c))
+            .filter(|word| word.starts_with('-'))
+            .collect();
+        assert_eq!(named, BTreeSet::from(OPTIONS));
+    }
+
+    /// I3: a refusal repeats a caller's word only where the whole word is one of the binary's options. The first table
+    /// runs each command of the usage and an unknown word, and looks for the marked word alone; the two behind it
+    /// compare the whole reason.
+    #[test]
+    fn no_refusal_repeats_a_word_that_is_not_an_option() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let refused = |line: &[&str]| {
+            // `!` stands for a byte outside UTF-8.
+            let byte = |byte| if byte == b'!' { 0xff } else { byte };
+            let os = |word: &&str| std::ffi::OsString::from_vec(word.bytes().map(byte).collect());
+            parse_args(&line.iter().map(os).collect::<Vec<_>>()).err()
+        };
+        // The first word of every line of the usage; its notes give words that are no command.
+        let commands = USAGE
+            .lines()
+            .filter_map(|line| line.split_whitespace().next());
+        for command in commands.chain(["-h", "zebrine"]) {
+            for tail in [
+                "zebrine",
+                "--zebrine",
+                "--seed zebrine",
+                "--seed=zebrine",
+                "--payload-dir zebrine zebrine",
+                "--payload-manifest-digest zebrine",
+                "--scan-bound zebrine",
+                "recover --authorization zebrine --authorization=zebrine",
+                "abandon --operator zebrine --reason zebrine --reason=zebrine",
+            ] {
+                let line: Vec<&str> = [command].into_iter().chain(tail.split(' ')).collect();
+                let reason = refused(&line);
+                // `install-search-admission` takes any two of these words as its paths.
+                let taken = command == "install-search-admission" && line.len() == 3;
+                assert_eq!(reason.is_none(), taken, "{line:?}");
+                let reason = reason.unwrap_or_default();
+                assert!(!reason.contains("zebrine"), "{line:?}: {reason}");
+            }
+        }
+        let digest = "a".repeat(64);
+        for row in [
+            "zebrine!: command is not valid UTF-8",
+            "zebrine zebrine! zebrine: unknown command",
+            "status zebrine!: argument is not valid UTF-8",
+            "gateway zebrine!: argument is not valid UTF-8",
+            "start --payload-dir --zebrine: --payload-dir requires a nonempty value",
+            "start --payload-dir zebrine --payload-dir: duplicate --payload-dir",
+            "start --payload-manifest-digest zebrine!: --payload-manifest-digest requires a UTF-8 value",
+            "start --payload-manifest-digest --zebrine: --payload-manifest-digest requires a value",
+            "start --payload-manifest-digest DIGEST --payload-manifest-digest zebrine: duplicate --payload-manifest-digest",
+            "search recover --authorization zebrine --authorization: --authorization requires a value",
+            "search recover --authorization zebrine --authorization zebrine: duplicate --authorization",
+            "search abandon --operator zebrine: search requires --reason",
+            // The words no line above holds; then a word of the usage that is no option, as the first word and as
+            // an argument at each of the three refusals of one.
+            "start --payload-dir: --payload-dir requires a value",
+            "start --payload-manifest-digest zebrine: --payload-manifest-digest requires lowercase SHA-256",
+            "gateway --scan-bound zebrine: --scan-bound requires a positive number of rows",
+            "install-search-admission zebrine: install-search-admission takes a manifest and a campaign path",
+            "recover: unknown command",
+            "status serve: unexpected argument",
+            "search recover status: unknown search argument",
+            "search abandon gateway: unknown search argument",
+        ] {
+            let (line, reason) = row.split_once(": ").expect("a line and its reason");
+            let line = line.replace("DIGEST", &digest);
+            let line: Vec<&str> = line.split(' ').collect();
+            assert_eq!(refused(&line).as_deref(), Some(reason), "{row}");
+        }
+        assert_eq!(refused(&[]).as_deref(), Some("missing command"));
+        for option in OPTIONS {
+            let named = format!("unexpected argument: {option}");
+            assert_eq!(refused(&["status", option]), Some(named));
+            for other in [
+                format!("{option}=zebrine"),
+                format!("{option} zebrine"),
+                format!("{option}zebrine"),
+                format!("zebrine {option}"),
+                format!("{option} "),
+                format!(" {option}"),
+                option.to_uppercase(),
+                option[..option.len() - 1].to_owned(),
+                // No option either, and it holds no marked word: a number.
+                "1".to_owned(),
+            ] {
+                for (ahead, reason) in [
+                    ("", "unknown command"),
+                    ("status", "unexpected argument"),
+                    ("search recover", "unknown search argument"),
+                    ("search abandon", "unknown search argument"),
+                ] {
+                    let line: Vec<&str> = ahead.split_whitespace().chain([&*other]).collect();
+                    assert_eq!(refused(&line).as_deref(), Some(reason), "{line:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn launcher_envelope_accepts_only_bounded_descriptors_and_credentials() {
         let mut envelope = serve::LauncherEnvelope::empty();
@@ -3434,10 +3804,10 @@ mod tests {
                 },
             ),
             (
-                &["search", "abandon", "--reason", "lost", "--operator", "op"],
+                &["search", "abandon", "--reason", "-lost", "--operator", "op"],
                 SearchOperation::Abandon {
                     operator_id: "op".to_owned(),
-                    reason: "lost".to_owned(),
+                    reason: "-lost".to_owned(),
                 },
             ),
         ] {

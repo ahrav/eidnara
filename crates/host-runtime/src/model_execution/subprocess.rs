@@ -518,14 +518,14 @@ pub async fn run(
         command.env(name, value);
     }
 
-    // The registrar starts before the spawn job because `spawn` blocks the spawner thread until the child execs.
+    // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
     // `abort_registration` keeps a stalled record publication from wedging this task: once set, the registrar withholds the exec barrier, so the child aborts before executing harness code.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let registrar_abort = Arc::clone(&abort_registration);
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
     // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
-    let registrar = tokio::spawn(off_runtime(move || {
+    let registrar = off_runtime(move || {
         let mut pid_bytes = [0u8; size_of::<libc::pid_t>()];
         let mut filled = 0;
         while filled < pid_bytes.len() {
@@ -551,9 +551,10 @@ pub async fn run(
         // The already-published record is returned even when this write fails; the caller owns its removal.
         let _ = rustix::io::write(&exec_barrier_write, &[1u8]);
         Some(record)
-    }));
+    });
 
     let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
+    let registrar = tokio::spawn(registrar);
     // Dropping `env` releases its environment-sized allocation before concurrent runs continue.
     drop(env);
     // A stalled record publication blocks the spawner thread, not this task: cancellation and the run deadline stop waiting, and the abort flag makes the registrar withhold the exec barrier.
@@ -658,6 +659,8 @@ pub async fn run(
     let spawned = spawned
         .expect("the biased select returned either a spawn result or an abort")
         .map_err(|_| {
+            // The job's end of the pid report is closed. A registrar that still waits for a slot gives up its ends too.
+            registrar.abort();
             io::Error::other("the model_execution-spawner thread dropped a spawn reply")
         })?;
     let group_record = registrar.await.ok().and_then(Result::ok).flatten();
@@ -1172,6 +1175,8 @@ pub(crate) fn within<T: Send + 'static>(
 /// `pdeathsig` SIGKILLs a leader when its forking thread exits, so a retiring `spawn_blocking` thread may not fork.
 /// The spawn blocks its thread for the whole exec-barrier handshake, so forking on runtime workers would let concurrent runs occupy every worker and stall request handling, cancellation, and shutdown.
 /// The job owns the parent-side handshake pipe ends: the raw fd numbers captured by `pre_exec` must stay valid until the fork happens, even when the requesting task gives up first.
+///
+/// A spawner thread that the system does not start is this run's error, and the next run starts the thread. Whatever the system's reason, the error takes a kind that `spawn_failure` classifies transient, and holds the reason as its inner error (`get_ref`).
 fn queue_spawn(
     command: tokio::process::Command,
     pid_report_write: std::os::fd::OwnedFd,
@@ -1184,8 +1189,8 @@ fn queue_spawn(
         reply: tokio::sync::oneshot::Sender<io::Result<tokio::process::Child>>,
         handle: tokio::runtime::Handle,
     }
-    static SPAWNER: OnceLock<std::sync::mpsc::SyncSender<SpawnJob>> = OnceLock::new();
-    let sender = SPAWNER.get_or_init(|| {
+    static SPAWNER: Mutex<Option<std::sync::mpsc::SyncSender<SpawnJob>>> = Mutex::new(None);
+    let sender = crate::keep_started(&SPAWNER, || {
         // The queue is bounded at the backend-process cap so a stalled spawn causes later runs to fail fast instead of retaining unbounded jobs, pipe descriptors, and blocked registrars.
         let (sender, jobs) =
             std::sync::mpsc::sync_channel::<SpawnJob>(super::config::MAX_BACKEND_PROCESSES);
@@ -1200,10 +1205,10 @@ fn queue_spawn(
                     drop(job.handshake_fds);
                     let _ = job.reply.send(spawned);
                 }
-            })
-            .expect("spawn the model_execution-spawner thread");
-        sender
-    });
+            })?;
+        Ok(sender)
+    })
+    .map_err(|refused| io::Error::new(io::ErrorKind::WouldBlock, refused))?;
     let (reply, spawned) = tokio::sync::oneshot::channel();
     sender
         .try_send(SpawnJob {
@@ -1500,11 +1505,11 @@ impl Drop for PrivateDir {
 
 /// One immortal thread performs best-effort removals for dropped [`PrivateDir`] guards.
 /// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed `remove_dir_all` already relies on.
-/// A removal that returns an error and a directory that cannot be queued are both counted as removal errors.
+/// A removal that returns an error, a directory that cannot be queued, and one whose cleanup thread does not start are each counted as a removal error.
 fn defer_remove_dir(path: PathBuf) {
     use std::sync::atomic::Ordering;
-    static CLEANUP: OnceLock<std::sync::mpsc::SyncSender<PathBuf>> = OnceLock::new();
-    let sender = CLEANUP.get_or_init(|| {
+    static CLEANUP: Mutex<Option<std::sync::mpsc::SyncSender<PathBuf>>> = Mutex::new(None);
+    let sender = crate::keep_started(&CLEANUP, || {
         let (sender, paths) = std::sync::mpsc::sync_channel::<PathBuf>(BLOCKING_SLOTS);
         std::thread::Builder::new()
             .name("model_execution-cleanup".to_owned())
@@ -1514,10 +1519,13 @@ fn defer_remove_dir(path: PathBuf) {
                     let _ = remove_private_dir(&path);
                     DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
                 }
-            })
-            .expect("spawn the model_execution-cleanup thread");
-        sender
+            })?;
+        Ok(sender)
     });
+    let Ok(sender) = sender else {
+        count_removal_error(&path);
+        return;
+    };
     DEFERRED_REMOVALS.fetch_add(1, Ordering::Release);
     if let Err(
         std::sync::mpsc::TrySendError::Full(path)
@@ -2702,7 +2710,7 @@ pub mod group_registry {
             let checksum = sha256_hex(body.as_bytes());
             body.push_str(&checksum);
             body.push('\n');
-            // A record is visible only once it is complete: a host crash between create and write must not leave a truncated record that the sweep discards without signaling its group.
+            // A record is visible only once it is complete: a host crash between create and write must not leave a truncated record that the sweep discards without signaling its group. The sync before the rename keeps a power cut from leaving the published name with no bytes.
             let temp = dir.join(format!(".{name}.tmp"));
             let written = fs::OpenOptions::new()
                 .write(true)
@@ -2713,7 +2721,8 @@ pub mod group_registry {
                     use std::io::Write;
                     // The `open(2)` mode is umask-filtered; `fchmod` through the descriptor forces `0600` so a successor daemon can read the record after a crash.
                     file.set_permissions(fs::Permissions::from_mode(0o600))?;
-                    file.write_all(body.as_bytes())
+                    file.write_all(body.as_bytes())?;
+                    file.sync_all()
                 })
                 .and_then(|()| fs::rename(&temp, &path));
             if written.is_err() {
@@ -2740,7 +2749,7 @@ pub mod group_registry {
     /// `sweep` kills groups recorded by dead host incarnations and removes their entries.
     /// `sweep` leaves entries owned by live hosts untouched, so concurrent hosts do not sweep each other's runs.
     ///
-    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record.
+    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record. A record of no bytes is removed.
     /// Treating an unknown `/proc` result as "no orphan" can refire a run while its descendant executes.
     pub fn sweep_orphaned_groups(root: &StateRoot) -> io::Result<usize> {
         let dir = root.registry_dir()?;
@@ -2838,9 +2847,11 @@ pub mod group_registry {
             return Ok(0);
         };
         // A record from a different boot is removed without signaling because its PIDs may be reused. The boot line is trusted only when the record's checksum verifies, so a corrupted boot line cannot masquerade as a stale record.
-        if Entry::verified_body(&text)
-            .and_then(|body| body.lines().nth(1))
-            .is_some_and(|boot| boot != current_boot)
+        // A record of no bytes names no boot, group or owner, and it is retired without signaling. A host publishes a record only once it is whole, so the expected source is an earlier build whose unsynced record a power cut emptied.
+        if text.is_empty()
+            || Entry::verified_body(&text)
+                .and_then(|body| body.lines().nth(1))
+                .is_some_and(|boot| boot != current_boot)
         {
             remove_swept_record(path)?;
             return Ok(0);
@@ -3027,7 +3038,7 @@ pub mod group_registry {
             {
                 continue;
             }
-            // A published record this host cannot interpret may be its own, so the read answers unknown, as the startup sweep does for the same record.
+            // A published record this host cannot interpret may be its own, so the read answers unknown. The startup sweep refuses it too, unless it holds no bytes.
             let Some(record) = Entry::parse(&text) else {
                 return Err(io::Error::other(
                     "a published registry record cannot be interpreted",
@@ -3087,6 +3098,93 @@ mod tests {
         let idle = super::filesystem_jobs_idle();
         super::DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
         assert!(!idle);
+    }
+
+    /// A run whose spawner does not start, since the system gives the process no new thread, leaves none of its
+    /// handshake pipes open while every blocking slot is taken. The process's limit and its one spawner are the
+    /// subject, so the test runs itself again as a child. Where the registrar starts ahead of the refusal, it waits
+    /// for a slot with two pipe ends. A private directory dropped in the same moment stays, and no thread owes its
+    /// removal.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_run_refused_at_the_spawner_leaves_no_pipe_open() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        const CHILD: &str = "EIDNARA_REFUSED_SPAWNER_TEST_CHILD";
+        const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
+        if std::env::var_os(CHILD).is_none() {
+            // libtest names tests without the crate segment that `module_path!` includes.
+            let (_, module) = module_path!().split_once("::").expect("a module path");
+            let test = stringify!(a_run_refused_at_the_spawner_leaves_no_pipe_open);
+            let child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+                .args(["--exact", &format!("{module}::{test}"), "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .expect("the child runs");
+            let said = String::from_utf8_lossy(&child.stdout);
+            let reported = String::from_utf8_lossy(&child.stderr);
+            assert!(child.status.success(), "{said}\n{reported}");
+            assert!(said.contains("1 passed"), "{said}");
+            if said.contains(UNBOUND) {
+                assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
+                eprintln!("{UNBOUND}");
+            }
+            return;
+        }
+        // The child's own bound: its parent waits for its end, and the test holds every blocking slot.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            eprintln!("the child outlasted its bound");
+            std::process::exit(1);
+        });
+        let data = tempfile::tempdir().expect("a data root");
+        let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+        let dropped = super::PrivateDir::create(&root, "refused-cleanup").expect("a private dir");
+        let left = dropped.path().to_owned();
+        let spec = super::SubprocessSpec {
+            executable: "/bin/true".into(),
+            args: Vec::new(),
+            env: Vec::new(),
+            working_dir: data.path().to_owned(),
+            stdin: zeroize::Zeroizing::new(Vec::new()),
+            inherit_fds: Vec::new(),
+            state_root: root,
+            rlimits: Vec::new(),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let _slots = super::blocking_slots()
+            .try_acquire_many(super::BLOCKING_SLOTS as u32)
+            .expect("every slot is free");
+        let open = || std::fs::read_dir("/proc/self/fd").expect("fds").count();
+        let before = open();
+        let whole = getrlimit(Resource::Nproc);
+        let short = Rlimit {
+            current: Some(1),
+            maximum: whole.maximum,
+        };
+        setrlimit(Resource::Nproc, short).expect("the soft limit lowers");
+        if std::thread::Builder::new().spawn(|| {}).is_ok() {
+            println!("{UNBOUND}");
+            return;
+        }
+        let (limits, cancel) = (super::SubprocessLimits::default(), Default::default());
+        let run = super::run(spec, &limits, &cancel, super::StdoutFilter::default());
+        let refused = runtime.block_on(run).err().expect("the spawner is refused");
+        assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+        // The system's reason stands inside the error of a refused thread, and a refused fork has none inside.
+        let inner = refused.get_ref().and_then(|inner| inner.downcast_ref());
+        let reason = inner.and_then(std::io::Error::raw_os_error);
+        assert_eq!(reason, Some(libc::EAGAIN), "{refused:?}");
+        assert_eq!(open(), before);
+
+        // The cleanup thread does not start either. Where its refused removal is counted as one it still owes, the
+        // filesystem jobs of this process never read idle again.
+        drop(dropped);
+        assert!(left.is_dir(), "no thread removed the dropped directory");
+        let owed = super::DEFERRED_REMOVALS.load(std::sync::atomic::Ordering::Acquire);
+        assert_eq!(owed, 0, "no thread owes the refused removal");
     }
 
     /// A FIFO that takes a record's place after the directory was listed has no writer, and a blocking open of it never returns. The pinned read opens without blocking and refuses the FIFO as no regular file.

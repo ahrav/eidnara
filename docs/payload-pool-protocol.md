@@ -269,7 +269,9 @@ returns and both handles drop, or moves to the quarantined bucket.
 The host treats end-of-file on both data doorbells as proof that the peer
 dropped its rings and every lease. If the peer still holds either two seconds
 after the host endpoint retires, the backing charge moves to the quarantined
-bucket. If quarantine accounting fails, the charge stays active for the
+bucket. When the host later reads end-of-file on both data doorbells, the
+charge becomes active again and refunds after the host's last lease returns.
+If quarantine accounting fails, the charge stays active for the
 process lifetime. Storage whose release is unproved is never refunded.
 
 One connection commits 191,668,296 bytes: two mappings of 95,825,920 bytes and
@@ -283,7 +285,7 @@ Blocks are backed on first touch. Pages are never returned to the kernel, so
 resident bytes grow toward the connection's charge over its lifetime.
 The ceiling bounds resident bytes, not only virtual commitment. Quarantined
 charges count against the same ceiling. Five quarantined connections exhaust
-the process until it restarts.
+the process until one of their charges refunds or the process restarts.
 
 ## 10. Source-access contract
 

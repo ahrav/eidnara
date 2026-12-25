@@ -133,7 +133,8 @@ interface CallMarks {
 function evicted(m0: string): string {
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
-    return opening >= 0 ? m0.slice(0, opening) : m0;
+    if (opening >= 0) return m0.slice(0, opening);
+    return m0.startsWith("<project-memory>\n") ? "" : m0;
 }
 
 interface PassObservation {

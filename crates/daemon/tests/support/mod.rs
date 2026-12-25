@@ -18,6 +18,8 @@ pub mod flock;
 pub mod gateway_process;
 pub mod git_repo;
 pub mod glibc;
+#[cfg(target_os = "linux")]
+pub mod held_calls;
 pub mod host_ingest;
 pub mod in_process_host;
 pub mod kernel_daemon;

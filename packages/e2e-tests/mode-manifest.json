@@ -220,7 +220,7 @@
         {
             "path": "tests/rust-fm-oc-5.test.ts",
             "tier": "rust-only",
-            "rationale": "failure-mode drill 5: a paused host produces a transport timeout served raw, and passes recover after SIGCONT",
+            "rationale": "failure-mode drill 5: a paused host produces a transport timeout served raw, and passes recover after SIGCONT; a boundary look that runs out of its second costs its own pass alone, and the next pass and a memory write begun beside it are served on the same connection",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -336,6 +336,14 @@
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/command-run-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request",
             "contract_refs": [
                 "U5-PORT"
             ]

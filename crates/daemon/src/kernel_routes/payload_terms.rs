@@ -1,0 +1,264 @@
+//! Whether a stored decision payload holds a term of a query, read from the stored bytes where they decide it. The
+//! payloads the bytes do not decide are left to the caller's decode, so the answer never differs from the decode's.
+
+use std::ops::Range;
+
+use memchr::memmem;
+use portable_contract::ascii_lowering_suffices;
+
+use crate::json_string::canonical_string_end;
+
+/// The string tokens of the summary and of the rationale of a payload that is the text the kernel writes for a
+/// decision payload: the two fields in stored order, each string in `serde_json`'s encoding. Any other text is
+/// `None`. A page serves these tokens as they are stored, so the encoding is held to `serde_json`'s own bytes; the
+/// term test needs no more than that each escape stands for a character no term holds.
+pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usize>)> {
+    const SUMMARY: &[u8] = b"{\"summary\":";
+    const RATIONALE: &[u8] = b",\"rationale\":";
+    let payload = payload.as_bytes();
+    if !payload.starts_with(SUMMARY) {
+        return None;
+    }
+    let summary = SUMMARY.len()..canonical_string_end(payload, SUMMARY.len())?;
+    if !payload[summary.end..].starts_with(RATIONALE) {
+        return None;
+    }
+    let start = summary.end + RATIONALE.len();
+    let rationale = start..canonical_string_end(payload, start)?;
+    (payload[rationale.end..] == *b"}").then_some((summary, rationale))
+}
+
+/// The terms of a query, held for a search of stored bytes.
+pub(super) struct PayloadTerms {
+    /// A searcher for each term of ASCII.
+    ascii: Vec<memmem::Finder<'static>>,
+    /// Whether every term is ASCII.
+    all_ascii: bool,
+}
+
+impl PayloadTerms {
+    /// The terms of `query`, as [`portable_contract::query_terms`] reads them.
+    pub(super) fn new(query: &str) -> Self {
+        let terms = portable_contract::query_terms(query);
+        let ascii: Vec<_> = (terms.iter())
+            .filter(|term| term.is_ascii())
+            .map(|term| memmem::Finder::new(term.as_bytes()).into_owned())
+            .collect();
+        Self {
+            all_ascii: ascii.len() == terms.len(),
+            ascii,
+        }
+    }
+
+    /// What `TermMatcher::matches` answers for the payload's summary, a line feed and its rationale, where the
+    /// stored bytes decide it; `None` where they do not, and the caller decodes the payload.
+    ///
+    /// The bytes decide it for a payload in the form [`canonical_tokens`] reads for which lowering `A` to `Z` alone
+    /// suffices ([`ascii_lowering_suffices`]). In such a payload every escape stands for a quote, a backslash or a
+    /// control byte, none of which a term holds, since a term is letters, digits and `_`. `scratch` takes the two
+    /// texts with a line feed between them and one in the place of each escape, and `A` to `Z` lowered, so it holds
+    /// a term of ASCII exactly where the lowered text does; a term outside ASCII stands in no text of ASCII.
+    pub(super) fn held(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<bool> {
+        let text = std::str::from_utf8(payload).ok()?;
+        if !ascii_lowering_suffices(self.all_ascii, text) {
+            return None;
+        }
+        let (summary, rationale) = canonical_tokens(text)?;
+        scratch.clear();
+        push_text(scratch, &payload[summary.start + 1..summary.end - 1]);
+        scratch.push(b'\n');
+        push_text(scratch, &payload[rationale.start + 1..rationale.end - 1]);
+        scratch.make_ascii_lowercase();
+        Some(self.ascii.iter().any(|term| term.find(scratch).is_some()))
+    }
+}
+
+/// Appends the text of a canonical string token's content to `out`, with a line feed in the place of each
+/// character the token escapes: `serde_json` writes an escape as two bytes, or as the six of `\u00xx`.
+fn push_text(out: &mut Vec<u8>, mut content: &[u8]) {
+    while let Some(at) = memchr::memchr(b'\\', content) {
+        out.extend_from_slice(&content[..at]);
+        out.push(b'\n');
+        let escape = if content[at + 1] == b'u' { 6 } else { 2 };
+        content = &content[at + escape..];
+    }
+    out.extend_from_slice(content);
+}
+
+#[cfg(test)]
+mod tests {
+    use kernel::DecisionPayload;
+    use portable_contract::query_terms;
+    use proptest::prelude::Strategy as _;
+
+    use super::PayloadTerms;
+
+    /// The payload the kernel stores for the two texts.
+    fn stored(summary: &str, rationale: &str) -> Vec<u8> {
+        serde_json::to_vec(&DecisionPayload {
+            summary: summary.to_owned(),
+            rationale: rationale.to_owned(),
+        })
+        .unwrap()
+    }
+
+    /// The answer the rule defines: whether the decoded texts, joined by a line feed and lowered whole, contain a
+    /// term of the query. `None` for a payload that does not decode.
+    fn decoded(query: &str, payload: &[u8]) -> Option<bool> {
+        let DecisionPayload { summary, rationale } = serde_json::from_slice(payload).ok()?;
+        let lowered = format!("{summary}\n{rationale}").to_lowercase();
+        Some(query_terms(query).iter().any(|term| lowered.contains(term)))
+    }
+
+    fn held(query: &str, payload: &[u8]) -> Option<bool> {
+        PayloadTerms::new(query).held(payload, &mut Vec::new())
+    }
+
+    /// The stored bytes answer for the payloads the kernel writes, so a search that always left them to the decode
+    /// fails here. The cases share one buffer, so a search that kept what an earlier payload left in it fails too.
+    #[test]
+    fn the_stored_bytes_answer_for_payloads_the_kernel_writes() {
+        let mut scratch = Vec::new();
+        for (query, summary, rationale, expected) in [
+            ("needle", "A NEEDLE here", "none", true),
+            ("needle", "nothing", "a Needle", true),
+            ("absent thread", "a Needle", "and a THREAD", true),
+            // A term never reaches from the end of the summary into the rationale.
+            ("needle", "the nee", "dle", false),
+            // The letter of an escape is no letter of the text: `\n` before `eedle`, `\t` before `hread`.
+            ("needle", "a\needle", "", false),
+            ("thread", "", "a\thread", false),
+            ("u0001 0001 001b 1b", "a\u{1}b", "", false),
+            // An escape parts the letters on its two sides, whatever its length.
+            ("needle", "nee\ndle", "nee\"dle nee\\dle nee\u{1}dle", false),
+            // What stands behind an escape of either length is text again, and so is what stands before one.
+            ("ab", "\u{1}ab\u{1}", "", true),
+            ("quotes", "a \"needle\" in \\quotes\\", "", true),
+            // A text outside ASCII holds a term of ASCII in its runs of ASCII alone.
+            (
+                "needle",
+                "CAFÉ \u{2014} a Needle\u{2019}s eye",
+                "Σίσυφος",
+                true,
+            ),
+            ("cafe", "CAFÉ \u{2014}", "", false),
+            ("ss", "Straße", "", false),
+            // A text of ASCII holds no term that has a character outside it.
+            ("café cafe", "a CAFE", "", true),
+            ("café", "a CAFE", "", false),
+            ("needle", "", "", false),
+            // A query is searched for by its terms, which are lowered.
+            ("NEEDLE Thread", "a needle", "", true),
+        ] {
+            let payload = stored(summary, rationale);
+            let case = format!("{query:?} in {summary:?} and {rationale:?}");
+            assert_eq!(decoded(query, &payload), Some(expected), "{case}");
+            let answered = PayloadTerms::new(query).held(&payload, &mut scratch);
+            assert_eq!(answered, Some(expected), "{case}");
+        }
+    }
+
+    /// The stored bytes give no answer where lowering decides more than they show: a text with one of the two
+    /// characters that lower into ASCII, in the summary or in the rationale, and a term outside ASCII against a text
+    /// outside ASCII, alone or beside a term of ASCII. A search of the bytes alone answers `false` for each of the six;
+    /// so does one that asks the rule of the summary alone, for the two with the rationale, and one that takes a
+    /// query for ASCII by one of its terms, for the last.
+    #[test]
+    fn the_stored_bytes_give_no_answer_where_lowering_decides() {
+        for (query, summary, rationale) in [
+            ("kelvin", "300 \u{212A}elvin", ""),
+            ("taxi", "TAX\u{130}", ""),
+            ("café", "CAFÉ", ""),
+            ("kelvin", "", "300 \u{212A}elvin"),
+            ("taxi", "none", "TAX\u{130}"),
+            ("thread café", "CAFÉ", ""),
+        ] {
+            let payload = stored(summary, rationale);
+            let case = format!("{query:?} in {summary:?} and {rationale:?}");
+            assert_eq!(decoded(query, &payload), Some(true), "{case}");
+            assert_eq!(held(query, &payload), None, "{case}");
+        }
+    }
+
+    /// A payload in another form than the kernel's is left to the decode, whether it decodes or not: what holds of a
+    /// payload that does not decode is the caller's to say.
+    #[test]
+    fn a_payload_in_another_form_is_left_to_the_decode() {
+        for other in [
+            &b"{\"rationale\":\"needle\",\"summary\":\"needle\"}"[..],
+            b"{ \"summary\":\"needle\",\"rationale\":\"\"}",
+            b"{\"summary\":\"needle\",\"rationale\":\"\"} ",
+            b"{\"summary\":\"needle\",\"rationale\":\"\",\"more\":1}",
+            b"{\"summary\":\"\\u006eeedle\",\"rationale\":\"\"}",
+            b"{\"summary\":\"needle\\/\",\"rationale\":\"\"}",
+            b"{\"summary\":\"needle\x01\",\"rationale\":\"\"}",
+            b"{\"summary\":\"needle\xff\",\"rationale\":\"\"}",
+            b"{\"summary\":\"needle\",\"rationale\":\"",
+            b"",
+        ] {
+            assert_eq!(held("needle", other), None, "{}", other.escape_ascii());
+        }
+    }
+
+    /// Text of pieces that meet the rule's edges: letter cases, characters a payload escapes beside the letters an
+    /// escape is written with, and characters whose lowering changes their bytes, their count or by their place.
+    fn text() -> impl proptest::strategy::Strategy<Value = String> {
+        let piece = proptest::sample::select(vec![
+            "needle", "Needle", "NEEDLE", "nee", "dle", "n", "t", "u", "b", "f", "r", "x_y", "_",
+            "42", "0041", "u0041", "i", "I", "k", "K", "ss", " ", " ", "\n", "\t", "\r", "\"",
+            "\\", "\u{1}", "\u{1f}", "\u{7f}", "/", "é", "É", "Σ", "σ", "ς", "\u{130}", "\u{212A}",
+            "ı", "\u{307}", "ß", "ẞ", "ǅ", "\u{2014}", "\u{2019}", "😀",
+        ]);
+        let piece = proptest::prop_oneof![
+            8 => piece.prop_map(str::to_owned),
+            1 => proptest::prelude::any::<char>().prop_map(String::from),
+        ];
+        proptest::collection::vec(piece, 0..12).prop_map(|pieces| pieces.concat())
+    }
+
+    proptest::proptest! {
+        /// For the payload the kernel writes for any two texts, an answer of the stored bytes is the decoded text's:
+        /// for the query, and for each of its terms alone, so for the count of its terms. A text of ASCII is always
+        /// answered for.
+        #[test]
+        fn an_answer_of_the_stored_bytes_is_the_decoded_texts(
+            query in text(),
+            summary in text(),
+            rationale in text(),
+        ) {
+            let payload = stored(&summary, &rationale);
+            for query in std::iter::once(&query).chain(&query_terms(&query)) {
+                let (answered, expected) = (held(query, &payload), decoded(query, &payload));
+                proptest::prop_assert!(
+                    answered == expected || (answered.is_none() && !payload.is_ascii()),
+                    "{query:?}: {answered:?} for {expected:?}"
+                );
+            }
+        }
+
+        /// For any bytes built of the payload's own syntax, an answer of the stored bytes is that of a payload that
+        /// decodes. The two members' names and marks stand in place, so that many of the payloads have the form the
+        /// bytes answer for.
+        #[test]
+        fn an_answer_for_any_bytes_is_that_of_a_payload_that_decodes(
+            texts in proptest::array::uniform2(proptest::collection::vec(
+                proptest::prop_oneof![
+                    12 => proptest::sample::select(vec![
+                        "needle", "Needle", "nee", "dle", "\\n", "\\\"", "\\\\", "\\u0001", "\\u0041", "\\u00e9",
+                        "\\/", "\\", "\"", "\",\"rationale\":\"", "}", " ", "\u{1}", "é", "\u{212A}",
+                    ]).prop_map(|part| part.as_bytes().to_vec()),
+                    1 => proptest::prelude::any::<u8>().prop_map(|byte| vec![byte]),
+                ],
+                0..5,
+            )),
+        ) {
+            let [summary, rationale] = texts.map(|parts| parts.concat());
+            let payload = [&b"{\"summary\":\""[..], &summary, b"\",\"rationale\":\"", &rationale, b"\"}"].concat();
+            for query in ["needle", "eedle", "u0001 0041"] {
+                if let Some(answered) = held(query, &payload) {
+                    proptest::prop_assert_eq!(Some(answered), decoded(query, &payload));
+                }
+            }
+        }
+    }
+}

@@ -2,8 +2,8 @@
 //! own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the gateway's
 //! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], and the
 //! conformance crate's test stub and the TypeScript plugins rank with their own code. The daemon's matching page
-//! of `kernel.read` asks a [`TermMatcher`] only whether a decision's text holds a term, to choose the candidates
-//! it reads; it counts and ranks nothing. [`rank`] states its place.
+//! of `kernel.read` asks a [`TermMatcher`], or of some payloads their stored bytes, only whether a decision's text
+//! holds a term, to choose the candidates it reads; it counts and ranks nothing. [`rank`] states its place.
 
 use std::cmp::Reverse;
 
@@ -49,9 +49,12 @@ pub fn query_terms(query: &str) -> Vec<String> {
 
 /// The positions in `entries` of at most `limit` results, best first.
 ///
-/// This function is outside the contract: scoring is the provider's and may change between builds, and the
-/// contract promises its two ranking guarantees alone (the section "What Find promises" of the contract
-/// document). A caller relies on no other property of the order, and no answer exposes its reasons.
+/// The order this function gives is outside the contract: scoring is the provider's and may change between builds,
+/// and the contract promises its two ranking guarantees alone (the section "What Find promises" of the contract
+/// document). A caller relies on no other property of the order, and no answer exposes its reasons. One rule on which
+/// entries are results is inside it: under the same section a record of `memory` that matches no term of the query is
+/// no result. Within that section's rules, which parts of a query are terms, and whether one matches inside a longer
+/// word, is the provider's.
 ///
 /// An entry is a result when its lowered text contains at least one term of [`query_terms`]. Results order by
 /// the count of distinct terms they contain, more first, then by the higher recency, then by the lower id in byte
@@ -117,11 +120,36 @@ pub struct Counted<'a> {
 /// with [`rank_counted`], so it can check its deadline between entries.
 #[must_use]
 pub fn matched_terms(terms: &[String], text: &str) -> usize {
-    let text = text.to_lowercase();
+    let text = lowered_for(terms, text);
     terms
         .iter()
         .filter(|term| text.contains(term.as_str()))
         .count()
+}
+
+/// Where it answers `true`, lowering `A` to `Z` alone in `text` leaves every term of a query found or not found as
+/// lowering the whole text by `str::to_lowercase` does; `false` says only that the two can differ. `ascii_terms` says
+/// that every term of the query is ASCII.
+///
+/// In a text of ASCII the two lowerings give the same bytes. In any other text they agree for terms of ASCII
+/// where the text holds neither `İ` (U+0130), which lowers to `i` and a combining dot, nor the Kelvin sign
+/// (U+212A), which lowers to `k`: every other character outside ASCII lowers to characters outside ASCII, so
+/// the runs of ASCII in the lowered text are the lowered runs of ASCII in the text, and a term of ASCII stands
+/// inside one such run or nowhere.
+#[must_use]
+pub fn ascii_lowering_suffices(ascii_terms: bool, text: &str) -> bool {
+    text.is_ascii() || (ascii_terms && !text.contains('\u{130}') && !text.contains('\u{212A}'))
+}
+
+/// `text` lowered for a search for `terms`: `A` to `Z` alone where [`ascii_lowering_suffices`], and whole elsewhere.
+/// The whole lowering goes character by character behind the first one outside ASCII, so the shorter one saves work
+/// where much of the text stands behind it, and none in a text of ASCII.
+fn lowered_for(terms: &[String], text: &str) -> String {
+    if ascii_lowering_suffices(terms.iter().all(|term| term.is_ascii()), text) {
+        text.to_ascii_lowercase()
+    } else {
+        text.to_lowercase()
+    }
 }
 
 /// [`rank`] over entries whose term counts are taken: the positions of at most `limit` entries with a count
@@ -144,8 +172,10 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 /// count is a measured value of one x86-64 host (AMD EPYC 9R14), where the two ways cross at about 24 terms for
 /// rows of 150 bytes and at about 37 for rows of 4,000 bytes, with terms that are words of the rows' own text,
 /// so that from 40 terms the automaton lost on neither; other processors, texts and shares of absent terms were
-/// not measured. [`TermMatcher::matches`] takes the same switch; where its two ways cross was not measured.
-const AUTOMATON_TERMS: usize = 40;
+/// not measured. [`TermMatcher::matches`] takes the same switch, and so does the daemon's search of stored payload
+/// bytes; where their ways cross was not measured, nor where the count's do since texts are lowered by
+/// [`ascii_lowering_suffices`].
+pub const AUTOMATON_TERMS: usize = 40;
 
 /// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
 /// much again: sixteen times what the terms of a query of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII
@@ -219,7 +249,7 @@ impl TermMatcher {
         match &self.automaton {
             Some(automaton) => automaton.matches(text),
             None => {
-                let text = text.to_lowercase();
+                let text = lowered_for(&self.terms, text);
                 self.terms.iter().any(|term| text.contains(term.as_str()))
             }
         }
@@ -346,7 +376,7 @@ impl Automaton {
 
     /// Hands `scan` the bytes the automaton reads for `text`. A text of ASCII alone is read as it stands, since
     /// the columns fold `A` to `Z` onto `a` to `z`, which is what lowering does to such a text; any other text
-    /// is lowered first, as [`matched_terms`] lowers it.
+    /// is lowered whole first.
     fn read<T>(text: &str, scan: impl FnOnce(&[u8]) -> T) -> T {
         if text.is_ascii() {
             scan(text.as_bytes())
