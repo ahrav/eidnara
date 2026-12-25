@@ -6357,6 +6357,48 @@ mod memory_switch {
         }
     }
 
+    /// The user's `eidnara.json` is a link to a whole document that turns memory off, and the `eidnara.jsonc` beside it is absent, cannot be looked up, or is gone once discovery has named it. The opt-out counts in each. A reader that opens no link of the user's reads a rejected file and no opt-out. The lookup that comes with the tier shows the file its read opened: one that stamps the link shows another, and the cache keeps no merge of it.
+    #[test]
+    fn the_opt_out_of_a_users_linked_json_counts_beside_an_absent_or_unreachable_jsonc() {
+        for (state, unread) in [
+            ("absent", false),
+            ("out of reach", true),
+            ("gone at its read", false),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(true, home.path(), project.path());
+            std::fs::create_dir(&dir).unwrap();
+            let (jsonc, whole) = (dir.join("eidnara.jsonc"), dir.join("whole"));
+            std::fs::write(&whole, OFF).unwrap();
+            std::os::unix::fs::symlink(&whole, dir.join("eidnara.json")).unwrap();
+            if state == "out of reach" {
+                std::os::unix::fs::symlink(whole.join("below"), &jsonc).unwrap();
+            }
+            let user = move |held: &Arc<TierConfig>| {
+                let gone = state == "gone at its read";
+                if gone {
+                    std::fs::write(&jsonc, "{}").unwrap();
+                }
+                let named = discover_user_tier(dir.join("eidnara"));
+                if gone {
+                    std::fs::remove_file(&jsonc).unwrap();
+                }
+                read_discovered(None, named, held)
+            };
+            let (identity, tier) = user(&Arc::default());
+            assert_eq!(identity.stamp, tier.stamp, "{state}");
+            let reader = move |root: Option<&Path>, held: &Arc<TierConfig>| match root {
+                Some(_) => read_tier(root, held),
+                None => Some(user(held)),
+            };
+            let config =
+                ConfigCache::effective_for_project(&Mutex::default(), &reader, project.path());
+            assert!(!config.memory_enabled, "{state}");
+            assert_eq!(config.tier_unread, unread, "{state}");
+        }
+    }
+
     /// The verifier's cache and the sweep's hold a grant of the `eidnara.json`, which then revokes it beside an `eidnara.jsonc` that cannot be looked up. They discover as they did before a route's reader took such a file for the tier's, so the revocation counts.
     #[test]
     fn a_grant_revoked_in_the_json_ends_beside_a_jsonc_that_cannot_be_looked_up() {
