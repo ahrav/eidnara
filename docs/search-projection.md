@@ -42,7 +42,11 @@ Each lifecycle slice:
 
 1. Reads the admission records and derives the running `ProjectionIdentity`
    from the ready embeddings lane, the manifest's limit protocol, and the kernel
-   incarnation.
+   incarnation. Behind both records it asks for the lane, and the first slice
+   that does so begins the load of the embedding model. It asks ahead of its look
+   at the lifecycle record, so a disabled projection whose records are still
+   installed loads the model too. Without the records no slice asks, and a search
+   never does; a bind of the `local_embeddings` module is the only other asker.
 2. Refreshes admission from what the daemon has opened.
 3. Advances the record: builds or selects a replacement for an Intent, or for a
    Current record reopens the selected family once and then runs one catch-up
@@ -406,7 +410,10 @@ preparation of valid records failed reports `lane_not_ready`,
 `limits_unbounded`, or `kernel_unreadable` the same way. A `retrieval.query` whose pin the gate refuses answers
 `lane_unavailable` with the same code as its `reason`, `no_family` once
 the gate admits but no family is selected, and `family_refused` when the gate
-admits a selected family whose own checks refused the pin. Codes name the gate or condition,
+admits a selected family whose own checks refused the pin. The route looks for a selected family before it
+embeds the query, and computes no vector where it knows of none. While a slice or another reader holds the
+manager it cannot know, and embeds the query. A family that is selected between that look and the pin serves the
+request without its dense lane, whose reason is then `no_family`. Codes name the gate or condition,
 never record content. OpenCode's `/eidnara-status` renders the block as
 `Search admission`.
 

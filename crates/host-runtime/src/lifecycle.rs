@@ -1512,9 +1512,9 @@ mod tests {
     }
 
     /// `check_data_root` refuses a directory that a group can write, as the root and on the way to it, and passes a
-    /// root whose managed directory is not safe, since it reads nothing below the root. It follows no link and takes
-    /// no other entry for a directory: it refuses a symbolic link to a directory that passes, a path below that link
-    /// whose own spelling passes, and a regular file. It also passes the two roots it leaves to the walk of a managed
+    /// root whose managed directory is not safe, since it reads nothing below the root. It judges the directory behind a
+    /// link that only its owner can have placed, and refuses a link that leads to a directory a group can write, a link
+    /// that others can have placed, and a regular file. It also passes the two roots it leaves to the walk of a managed
     /// directory: a check that walks to every root refuses the file system's root, under which a daemon starts.
     #[test]
     fn the_check_of_a_data_root_judges_the_root_it_can_walk_to() {
@@ -1522,6 +1522,7 @@ mod tests {
         for (name, mode) in [
             ("shared", 0o775),
             ("shared/own", 0o700),
+            ("sticky", 0o1777),
             ("eidnara", 0o777),
             ("real", 0o700),
             ("real/below", 0o700),
@@ -1534,13 +1535,18 @@ mod tests {
         let shared = root.path().join("shared");
         let link = root.path().join("link");
         std::os::unix::fs::symlink("real", &link).expect("link");
+        let into_shared = root.path().join("into-shared");
+        std::os::unix::fs::symlink("shared", &into_shared).expect("link");
+        let placed = root.path().join("sticky/link");
+        std::os::unix::fs::symlink("../real", &placed).expect("link");
         let file = root.path().join("file");
         std::fs::write(&file, b"").expect("file");
         for (given, refused) in [
             (shared.clone(), &shared),
             (shared.join("own"), &shared),
-            (link.clone(), &link),
-            (link.join("below"), &link),
+            (into_shared.clone(), &shared),
+            (placed.clone(), &placed),
+            (placed.join("below"), &placed),
             (file.clone(), &file),
         ] {
             let judged = check_data_root(Some(&given));
@@ -1553,6 +1559,8 @@ mod tests {
             root.path(),
             &root.path().join("absent"),
             &root.path().join("real/below"),
+            &link,
+            &link.join("below"),
             Path::new("/"),
             &shared.join(".."),
         ] {
