@@ -73,9 +73,10 @@ pub enum ArtifactGcFaultKind {
     AfterUnlink,
 }
 
-/// `backup::RestoreFault`: a restore interrupted at a named point. The handle
-/// rolls the interruption back itself before returning the fault, so the fault
-/// is consumed; only a forced recovery failure leaves the store for a reopen.
+/// `backup::RestoreFault` without `MarkerRemoval`, which no rollback follows: a
+/// restore interrupted at a named point. The handle rolls the interruption back
+/// itself before returning the fault, so the fault is consumed; of these three,
+/// only a forced recovery failure leaves the store for a reopen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RestoreFaultKind {
