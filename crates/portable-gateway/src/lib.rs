@@ -39,8 +39,9 @@
 //! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
 //! and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
 //! joined by ` […] ` where both do, and the empty string where neither does. The mark is the gateway's and no word of
-//! the message. Find counts a query's terms in the summary and that same text. A record that is no whole JSON object, as
-//! one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of the cut.
+//! the message. Find counts the terms it takes from a query in the summary and that same text. A record that is no whole
+//! JSON object, as one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of
+//! the cut.
 //!
 //! The daemon's matching page tests the stored record and, beside it, what was said in it, so it serves every row
 //! whose answered text holds a term. The stored record holds words the answered text does not: a row
