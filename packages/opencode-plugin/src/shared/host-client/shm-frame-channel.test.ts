@@ -1574,6 +1574,7 @@ describe("mandatory shared-memory channel", () => {
         expect(channel.stats().queuedControlFrames).toBe(32);
         expect(channel.isClosed()).toBe(false);
         expect(budget.used).toBe(63 * (HEADER_LEN + 4) + 33 * HEADER_LEN);
+        expect(channel.takesControl()).toBe(false);
 
         state.full = false;
         mock.readiness()?.();
@@ -1585,6 +1586,7 @@ describe("mandatory shared-memory channel", () => {
             Array.from({ length: 16 }, (_, index) => BigInt(index + 1)),
         );
         expect(channel.stats().queuedControlFrames).toBe(0);
+        expect(channel.takesControl()).toBe(true);
         expect(budget.used).toBe(0);
 
         state.full = true;
@@ -1595,6 +1597,31 @@ describe("mandatory shared-memory channel", () => {
         channel.sendControl(responseHeader(FrameType.Goodbye, 0n, 0));
         expect(closes).toEqual(["control_exhausted"]);
         expect(budget.used).toBe(0);
+    });
+
+    test("a channel whose waiting data holds the memory takes no control frame, and says so without closing", () => {
+        const budget = new ByteBudget(2 * HEADER_LEN + 3);
+        const state = { full: true, arm: () => true };
+        const mock = parkingNative(state);
+        const channel = new ShmFrameChannel({
+            nativeChannel: mock.native,
+            budget,
+            maxBodyLen: 1 << 20,
+            handlers: { onFrame: () => {}, onClosed: () => {} },
+        });
+        channel.beginFrames();
+        expect(channel.takesControl()).toBe(true);
+        channel.produce(responseHeader(FrameType.Request, 1n, 4), {
+            byteLength: 4,
+            fill: (cursor) => cursor.write(new Uint8Array(4)),
+        });
+        expect(channel.takesControl()).toBe(false);
+        expect(channel.isClosed()).toBe(false);
+        state.full = false;
+        mock.readiness()?.();
+        expect(channel.takesControl()).toBe(true);
+        channel.close();
+        expect(channel.takesControl()).toBe(false);
     });
 
     test("flush waits for queued frames to publish or for its deadline, so a close does not drop a waiting Goodbye", async () => {

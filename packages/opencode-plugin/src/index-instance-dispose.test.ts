@@ -3,9 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
+import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
 import type { HostClient } from "./shared/host-client";
+import * as owner from "./shared/host-client/owner";
 import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
@@ -30,7 +32,7 @@ function fakeClient() {
 
 describe("daemon transport teardown on instance disposal", () => {
     let rpcStartSpy: ReturnType<typeof spyOn>;
-    let disconnectSpy: ReturnType<typeof spyOn>;
+    let endSpy: ReturnType<typeof spyOn>;
     let directory: string;
     let otherDirectory: string;
     let configHome: string;
@@ -48,12 +50,12 @@ describe("daemon transport teardown on instance disposal", () => {
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
             async () => {},
         );
-        // The plugin's client wraps a `HostModuleTransport`, so its `disconnect` reaches the prototype method.
-        disconnectSpy = spyOn(HostModuleTransport.prototype, "disconnect");
+        // The plugin's client wraps a `HostModuleTransport`, so its `end` reaches the prototype method.
+        endSpy = spyOn(HostModuleTransport.prototype, "end");
     });
 
     afterEach(() => {
-        disconnectSpy.mockRestore();
+        endSpy.mockRestore();
         rpcStartSpy.mockRestore();
         restoreEnv();
         for (const dir of [directory, otherDirectory, configHome, dataHome]) {
@@ -68,10 +70,10 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
 
             await disposeInstance(hooks, otherDirectory);
-            expect(disconnectSpy).not.toHaveBeenCalled();
+            expect(endSpy).not.toHaveBeenCalled();
 
             await disposeInstance(hooks, directory);
-            expect(disconnectSpy).toHaveBeenCalledTimes(1);
+            expect(endSpy).toHaveBeenCalledTimes(1);
         }
     });
 
@@ -115,14 +117,14 @@ describe("daemon transport teardown on instance disposal", () => {
                 "memory capture lost a command's line: capture closed before it was sent",
             );
             expect(flushSpy).toHaveBeenCalled();
-            expect(disconnectSpy).not.toHaveBeenCalled();
+            expect(endSpy).not.toHaveBeenCalled();
 
             first.resolve({ state: "accepted" });
             await disposing;
             await disposeInstance(hooks, directory);
             await dispose();
             expect(offers).toBe(1);
-            expect(disconnectSpy).toHaveBeenCalledTimes(1);
+            expect(endSpy).toHaveBeenCalledTimes(1);
         } finally {
             callSpy.mockRestore();
             logSpy.mockRestore();
@@ -261,6 +263,50 @@ describe("daemon transport teardown on instance disposal", () => {
             await Bun.sleep(10);
             expect(closed()).toEqual([true]);
             expect(projectsSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test("one that ends takes its kernel clients with it, and leaves the other's", async () => {
+            const resolvers = spyOn(kernelTransport, "kernelClientResolver");
+            try {
+                const { ending, staying } = await twoInstances();
+                const ended = () => resolvers.mock.calls.map(([, lifetime]) => lifetime?.aborted);
+                // The commands, the tools and the sidebar of each instance have a resolver.
+                expect(ended()).toEqual([false, false, false, false, false, false]);
+                await ending.dispose();
+                expect(ended()).toEqual([true, true, true, false, false, false]);
+                await staying.dispose();
+                expect(ended()).toEqual([true, true, true, true, true, true]);
+            } finally {
+                resolvers.mockRestore();
+            }
+        });
+
+        test("the last one that ends ends the memory tools' calls ahead of the connections, and no later call begins", async () => {
+            const order: string[] = [];
+            const tools = spyOn(kernelTransport, "disconnectKernelTransports").mockImplementation(
+                () => {
+                    order.push("tools");
+                },
+            );
+            const sweep = spyOn(owner, "closeProcessHostClients").mockImplementation(async () => {
+                order.push("connections");
+            });
+            const resolvers = spyOn(kernelTransport, "kernelClientResolver");
+            try {
+                const { ending, staying } = await twoInstances();
+                const lifetime = resolvers.mock.calls.at(-1)?.[1];
+                lifetime?.addEventListener("abort", () => order.push("lifetime"));
+                await ending.dispose();
+                expect(order).toEqual([]);
+                expect(endSpy).toHaveBeenCalledTimes(1);
+                await staying.dispose();
+                expect(order).toEqual(["lifetime", "tools", "connections"]);
+                expect(endSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                resolvers.mockRestore();
+                sweep.mockRestore();
+                tools.mockRestore();
+            }
         });
 
         test.each([

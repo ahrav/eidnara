@@ -37,6 +37,7 @@ const NOT_EXERCISED_CHANNEL: FrameChannel = {
     reserve: notExercised,
     send: notExercised,
     sendControl: notExercised,
+    takesControl: notExercised,
     flush: notExercised,
     close: notExercised,
     isClosed: () => false,

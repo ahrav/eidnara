@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RING_FULL_MESSAGE } from "@eidnara/shm-native";
+import { closeProcessHostClients } from "../../shared/host-client/owner";
 import { FrameType } from "../../shared/host-client/protocol";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
@@ -9,7 +10,11 @@ import {
     MEMORY_SUMMARY,
     type ModuleCall,
 } from "./__tests__/connection-turnover-harness";
-import { createKernelClient, kernelClientResolver } from "./kernel-transport";
+import {
+    createKernelClient,
+    disconnectKernelTransports,
+    kernelClientResolver,
+} from "./kernel-transport";
 import { HostModuleTransport } from "./module-transport";
 
 const SESSION = "session-shared-connection";
@@ -29,12 +34,13 @@ afterEach(async () => {
 
 const transformCall: ModuleCall = (args) => transform.call(args);
 
-function search() {
+function search(lifetime?: AbortSignal) {
     return executeEidnaraSearch(
         {
-            kernelClient: kernelClientResolver({
-                host: { connection_file: harness.connectionFile },
-            }),
+            kernelClient: kernelClientResolver(
+                { host: { connection_file: harness.connectionFile } },
+                lifetime,
+            ),
             resolveProjectPath: () => "git:shared-connection",
         },
         { query: "release branch" },
@@ -343,3 +349,108 @@ test("a look that the daemon never answers ends the connection when its cleanup 
     expect(harness.connections).toBe(2);
     memory.disconnect();
 }, 20_000);
+
+/** A kernel client of the instance that ends with `lifetime`. */
+const clientOf = (lifetime: AbortSignal) =>
+    createKernelClient({
+        sessionId: SESSION,
+        projectRoot: harness.root,
+        config: { host: { connection_file: harness.connectionFile } },
+        lifetime,
+    });
+
+const retireOver = (lifetime: AbortSignal) =>
+    clientOf(lifetime).commit({
+        actor: "assistant",
+        operationId: "retire-at-the-end",
+        cause: "eidnara_memory",
+        operations: [{ op: "retire_decision", object_id: MEMORY_ID }],
+        tokens: [],
+    });
+
+test("an instance that ends beside another one sends nothing more, and what it has sent is cancelled alone", async () => {
+    await harness.warm(transformCall, SESSION);
+    const ending = new AbortController();
+    const waiting = clientOf(ending.signal).read({ surface: "explicit_search" });
+    const open = await harness.nextRequest();
+    expect(open.json.op).toBe("route.open");
+    ending.abort();
+    expect((await waiting).state).toMatchObject({ kind: "unavailable", reason: "daemon_absent" });
+    // The route opens on for the instance that stays, whose requests are the only ones over it.
+    harness.openRoute(open);
+    const staying = await harness.serve(search(new AbortController().signal));
+    expect(staying.answered).toEqual(["retrieval.query", "kernel.read"]);
+    expect(staying.result.status).toBe("complete");
+
+    const second = new AbortController();
+    const writing = retireOver(second.signal);
+    const write = await harness.nextRequest();
+    expect(write.json.method).toBe("kernel.commit");
+    second.abort();
+    expect((await writing).state).toMatchObject({ kind: "unavailable", reason: "outcome_unknown" });
+    await Bun.sleep(30);
+    expect(harness.cancelsOf(write)).toBe(1);
+    harness.daemon.fail(write.header, { code: "cancelled", message: "request cancelled" });
+    expect((await harness.serve(search())).result.status).toBe("complete");
+    expect(harness.connections).toBe(1);
+    expect(harness.clients[0]?.isClosed).toBe(false);
+});
+
+test("an operation of an ended instance does not go on, alone or beside the next instance", async () => {
+    // Each of these asks a second time by itself when its first attempt ends with the connection.
+    const operations = {
+        "route.open": (lifetime: AbortSignal) => search(lifetime).then(({ status }) => status),
+        "kernel.read": async (lifetime: AbortSignal) =>
+            (await clientOf(lifetime).read({ surface: "explicit_search" })).state,
+        "kernel.commit": async (lifetime: AbortSignal) => (await retireOver(lifetime)).state,
+    };
+    for (const [held, operation] of Object.entries(operations)) {
+        const ending = new AbortController();
+        const dialed = harness.connections;
+        const asked = operation(ending.signal);
+        if (held !== "route.open") await harness.acceptRoute();
+        const request = await harness.nextRequest();
+        expect(request.json.op ?? request.json.method).toBe(held);
+
+        ending.abort();
+        disconnectKernelTransports();
+        const closed = closeProcessHostClients();
+        // A close waits for a route that opens.
+        if (held === "route.open") harness.openRoute(request);
+        // The next instance uses the same transport while the old operation ends.
+        const next = await harness.serve(search(new AbortController().signal));
+        expect(next.result.status).toBe("complete");
+        expect(next.answered).toEqual(["route.open", "retrieval.query", "kernel.read"]);
+        const ended = await Promise.race([asked, Bun.sleep(1_000)]);
+        if (held === "route.open") expect(ended).toBe("invalid");
+        else if (held === "kernel.read") expect(ended).toMatchObject({ kind: "unavailable" });
+        // The daemon can have stored a write that it received.
+        else expect(ended).toMatchObject({ kind: "unavailable", reason: "outcome_unknown" });
+        // A call that begins only now asks for nothing either.
+        disconnectKernelTransports();
+        await Promise.all([closed, closeProcessHostClients()]);
+        await operation(ending.signal);
+        // One connection of the old instance, and one of the next.
+        expect(harness.connections).toBe(dialed + 2);
+    }
+});
+
+test("the end of the kernel transports ends a call that has no route yet, and a later call is answered", async () => {
+    await harness.warm(transformCall, SESSION);
+    const kernel = createKernelClient({
+        sessionId: SESSION,
+        projectRoot: harness.root,
+        config: { host: { connection_file: harness.connectionFile } },
+    });
+    const ranked = () => kernel.query({ query: "release branch", destination: "local" });
+    const waiting = ranked();
+    const open = await harness.nextRequest();
+    expect(open.json.op).toBe("route.open");
+    disconnectKernelTransports();
+    harness.openRoute(open);
+    expect((await waiting).state).not.toEqual({ kind: "available" });
+    // The transform's transport holds the connection on, and the client that was resolved before still works.
+    expect(harness.clients[0]?.isClosed).toBe(false);
+    expect((await harness.serve(ranked())).result.state).toEqual({ kind: "available" });
+    expect(harness.connections).toBe(1);
+});

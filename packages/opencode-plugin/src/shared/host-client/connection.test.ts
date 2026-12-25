@@ -137,11 +137,16 @@ class FakeChannel implements SetupFrameChannel {
         throw new Error("send is not used by these tests");
     }
 
-    sendControl(header: EnvelopeHeader): void {
+    takesControl(): boolean {
+        return !this.closed;
+    }
+
+    sendControl(header: EnvelopeHeader, hooks?: FrameSendHooks): void {
         if (this.closed) return;
         if (this.sendControlError !== null) throw this.sendControlError;
         this.controls.push(header);
         this.controlHook?.();
+        hooks?.onComplete?.();
     }
 
     async flush(): Promise<void> {}
