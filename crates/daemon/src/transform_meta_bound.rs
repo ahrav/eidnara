@@ -700,6 +700,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         channel1_reduce_suppressed => boolean;
         last_execute_ordinal => int;
         last_emergency_input_sample => 24;
+        last_emergency_ceiling_tokens => 24;
         has_prior_emergency_drop => boolean;
         deferred_execute_state => directive;
         pending_compaction_marker => text(memory_store::MAX_STATE_SYNC_ID_BYTES) + 96;
@@ -923,6 +924,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         channel1_reduce_suppressed: true,
         last_execute_ordinal: u64::MAX,
         last_emergency_input_sample: f64::MIN,
+        last_emergency_ceiling_tokens: Some(f64::MIN),
         has_prior_emergency_drop: true,
         deferred_execute_state: Some(memory_store::DeferredExecuteState {
             reason: escaped(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES),

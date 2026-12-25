@@ -19192,7 +19192,8 @@ fn scheduler_usage_numbers(
     parsed: &TransformRequest,
     persisted: Option<&memory_store::ModuleUsage>,
 ) -> (f64, f64, f64) {
-    let usage = transform::effective_usage(parsed.usage.as_ref(), persisted);
+    let usage =
+        transform::effective_usage(parsed.usage.as_ref(), persisted, parsed.geometry.as_ref());
     usage_numbers(Some(&usage), parsed.geometry.as_ref())
 }
 
@@ -20320,7 +20321,11 @@ mod tests {
             (&base, None),
         ] {
             let request = parsed(request.clone());
-            let scheduler_usage = transform::effective_usage(request.usage.as_ref(), persisted);
+            let scheduler_usage = transform::effective_usage(
+                request.usage.as_ref(),
+                persisted,
+                request.geometry.as_ref(),
+            );
             let limit = transform::effective_context_limit_tokens(
                 &scheduler_usage,
                 request.geometry.as_ref(),
