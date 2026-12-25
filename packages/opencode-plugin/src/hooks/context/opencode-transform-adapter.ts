@@ -584,8 +584,12 @@ export function createRustModeTransform(
                 return directory;
             },
             readWindow: (start, end) => copyWindow(target, start, end),
-            // The window ends at the cap only while Eidnara folds: nothing moves it on otherwise.
-            ...(deps.compactionOff === true ? {} : { measure: () => openCodeSlotSizes(target) }),
+            // The window ends at the cap only where a fold moves the next one on: Eidnara folds, and the
+            // session is no subagent's. `preflight` can be what learns of its parent, so it is asked here.
+            measure: () =>
+                deps.compactionOff === true || deps.isSubagentSession(sessionId)
+                    ? undefined
+                    : openCodeSlotSizes(target),
             idOf: messageId,
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&

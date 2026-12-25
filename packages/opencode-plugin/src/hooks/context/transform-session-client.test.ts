@@ -730,7 +730,7 @@ describe("a request that would pass the model's limit", () => {
     const AHEAD = 10_803;
 
     interface CountedHost extends PlainHost {
-        values: { id: string; text: string; tokens?: number; image?: string }[];
+        values: { id: string; text: string; tokens?: number; parts?: unknown[] }[];
     }
 
     /**
@@ -769,6 +769,15 @@ describe("a request that would pass the model's limit", () => {
                 { op: "keep", source: "input", start: 0, count: ids(body.native_messages).length },
             ],
         });
+
+    /** The daemon keeps the window and puts a block with `text` in front. */
+    const withBlock =
+        (summarizer: Summarizer, text: string): Reply =>
+        (body) => {
+            const kept = whole(summarizer)(body) as { operations: unknown[] };
+            const insert = { op: "insert", values: [{ id: "eidnara:synthetic:memory", text }] };
+            return { ...kept, operations: [insert, ...kept.operations] };
+        };
 
     /** The daemon has the summary of the messages up to `m8`. */
     const foldedWith =
@@ -1041,6 +1050,31 @@ describe("a request that would pass the model's limit", () => {
         }
     });
 
+    it("says nothing of a wait where the user stopped the turn before it, and waits at the next try", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const stopping: Reply = (body) => {
+            turn.abort();
+            return whole(BUSY)(body);
+        };
+        const { send, told, turn, asked, discoveries } = edge(
+            host,
+            [stopping, whole(BUSY), folded],
+            [over],
+        );
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(host.published).toEqual([]);
+        expect(asked()).toEqual(["pass"]);
+        expect(told).toEqual([]);
+
+        // The same newest message again, in a turn of its own.
+        discoveries.push(() => ({ anchors: [] }));
+        const { signal } = new AbortController();
+        expect((await send({ turn: signal })).kind).toBe("applied");
+        expect(host.published.map(ids)).toEqual([FOLDED]);
+        expect(asked()).toEqual(["pass", "pass", "look", AHEAD]);
+        expect(told).toEqual(["begins"]);
+    });
+
     it("ends with the turn also where the harness does not name the directory again for the last pass", async () => {
         const host = edgeHost(LIMIT - 200);
         const { send, told, turn, asked } = edge(host, [whole(BUSY)], [over]);
@@ -1102,7 +1136,7 @@ describe("a request that would pass the model's limit", () => {
     it("counts no picture by its length, and nothing where the provider took more than the limit", async () => {
         const image = `data:image/png;base64,${"A".repeat(400_000)}`;
         const picture = edgeHost(LIMIT - 200, 0);
-        picture.values.push({ id: "m12", text: "look", image });
+        picture.values.push({ id: "m12", text: "look", parts: [{ type: "file", url: image }] });
         for (const [host, changes] of [
             [picture, {}],
             [edgeHost(LIMIT + 1), {}],
@@ -1116,6 +1150,86 @@ describe("a request that would pass the model's limit", () => {
             expect(ids(host.published.at(-1))).toEqual(all(host));
             expect(asked()).toEqual(["pass"]);
             expect(told).toEqual([]);
+        }
+    });
+
+    it("counts a text that looks like the data of a picture", async () => {
+        // As long as `THOUSAND`.
+        for (const text of ["7".repeat(3_500), `data:text/plain;base64,${"QUJD".repeat(1_000)}`]) {
+            const host = edgeHost(LIMIT - 200, 0);
+            for (const value of host.values)
+                if (value.id === "m11") value.text = text.slice(0, 3_500);
+            const { send, told, asked } = edge(host, [whole(BUSY), folded], [over]);
+            expect((await send()).kind).toBe("applied");
+            expect(asked()).toEqual(["pass", "look", AHEAD]);
+            expect(told).toEqual(["begins"]);
+            expect(host.published.map(ids)).toEqual([FOLDED]);
+        }
+    });
+
+    it("counts what the daemon puts into the request, once", async () => {
+        // The answer and the new message take 1,003 tokens, so both fit, and a block of 1,000 does not.
+        for (const [text, waits] of [
+            [THOUSAND, true],
+            ["x y ".repeat(100), false],
+        ] as const) {
+            const host = edgeHost(LIMIT - 5_000);
+            const { send, told, asked } = edge(
+                host,
+                [whole(IDLE), withBlock(BUSY, text), folded],
+                [over],
+            );
+            await send();
+            host.values.push(
+                { id: "m12", text: "an answer", tokens: LIMIT - 1_500 },
+                { id: "m13", text: THOUSAND },
+            );
+            expect((await send()).kind).toBe("applied");
+            expect(asked()).toEqual(["pass", "pass", ...(waits ? ["look", LIMIT + 503] : [])]);
+            expect(told).toEqual(waits ? ["begins"] : []);
+            expect(ids(host.published.at(-1))[0]).toBe(
+                waits ? "eidnara:synthetic:m0" : "eidnara:synthetic:memory",
+            );
+        }
+
+        // The harness was started anew: the request that was counted can have held the block.
+        const resumed = edge(edgeHost(LIMIT - 1_500), [withBlock(BUSY, THOUSAND)]);
+        expect((await resumed.send()).kind).toBe("applied");
+        expect(resumed.asked()).toEqual(["pass"]);
+
+        const again = edgeHost(LIMIT - 5_000);
+        const same = edge(again, [withBlock(IDLE, THOUSAND), withBlock(BUSY, THOUSAND)]);
+        await same.send();
+        again.values.push(
+            { id: "m12", text: "an answer", tokens: LIMIT - 500 },
+            { id: "m13", text: "ok" },
+        );
+        await same.send();
+        expect(same.asked()).toEqual(["pass", "pass"]);
+        expect([...resumed.told, ...same.told]).toEqual([]);
+    });
+
+    it("asks once more, by the count, also where the answer that it has is too large to go out", async () => {
+        // A block of 20,000 tokens is refused by the budget. By the count the daemon can make room for the request.
+        const large = withBlock(IDLE, THOUSAND.repeat(20));
+        for (const [second, kind] of [
+            [folded, "applied"],
+            [large, "declined"],
+        ] as const) {
+            const host = edgeHost(LIMIT - 5_000);
+            const { send, told, asked } = edge(host, [whole(IDLE), large, second]);
+            const changes = { contextLimit: () => LIMIT };
+            await send(changes);
+            host.values.push(
+                { id: "m12", text: "an answer", tokens: LIMIT - 1_500 },
+                { id: "m13", text: THOUSAND },
+            );
+            expect((await send(changes)).kind).toBe(kind);
+            expect(asked()).toEqual(["pass", "pass", LIMIT + 19_503]);
+            expect(told).toEqual([]);
+            expect(host.published.slice(1).map(ids)).toEqual(
+                kind === "applied" ? [[...FOLDED, "m12", "m13"]] : [],
+            );
         }
     });
 
@@ -1225,13 +1339,17 @@ describe("transform session client over a host longer than the window cap", () =
 
     it("ends the window behind the answers of its tool calls", async () => {
         const host = plainHost(CAP_BLOCKS + 10);
-        const answers = new Set([CAP_BLOCKS, CAP_BLOCKS + 1]);
+        const asked: number[] = [];
         const calling = {
             ...sizedSource(host),
-            startsRest: (index: number) => !answers.has(index),
+            restStart: (index: number) => {
+                asked.push(index);
+                return CAP_BLOCKS + 2;
+            },
         };
         const sent = await walk([null]).send(calling);
         expect(sent.native_messages).toHaveLength(CAP_BLOCKS + 2);
+        expect(asked).toEqual([CAP_BLOCKS]);
         expect(ids(host.published[0])).toEqual(ids(host.values));
     });
 

@@ -2893,7 +2893,8 @@ Exercised: yes - #1069's folding arm of the whole-array test sends the
 suffix and keeps its head pinned while Eidnara folds".
 Guarantee: Compaction-on adapters measure the host, and end a window that
 reaches the window cap there, behind the results of its tool calls, with the
-rest of the host published behind it. Since D78 of `docs/DECISIONS.md`: the
+rest of the host published behind it; the session of a subagent, which takes no
+fold, is submitted to its end. Since D78 of `docs/DECISIONS.md`: the
 suffix, the pinned head and the lead slots that this record named are gone, and
 the lines and test names in the other fields are those of #1069 and #1070.
 Check: `always-or-unreached` - while the consumer's configuration lets Eidnara

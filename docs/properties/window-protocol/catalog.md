@@ -750,11 +750,12 @@ gates.
 Guarantee: A window is contiguous in the host array. It starts at the
 message a non-null boundary names, or at the first message of the host with
 null. It goes to the end of the host, or, while the consumer's configuration
-lets Eidnara fold and the latest transformed response does not name native
-authority, to the message that carries it to the window cap and past the
-results of its tool calls; the request then carries `suffix_follows`, and
-every host message behind the window is published behind the daemon's output,
-unchanged (Section 7.10.3 of `docs/host-wire-protocol.md`).
+lets Eidnara fold, the session is not known for a subagent's, and the latest
+transformed response does not name native authority, to the message that
+carries it to the window cap and past the results of its tool calls; the
+request then carries `suffix_follows`, and every host message behind the
+window is published behind the daemon's output, unchanged (Section 7.10.3 of
+`docs/host-wire-protocol.md`).
 Check: `always` - At capture and send, native membership is exactly
 `host[boundaryIndex..end)`, and the first mid equals the declared mid; ids
 inside the window are unique; sequence is a JavaScript safe integer. `end` is

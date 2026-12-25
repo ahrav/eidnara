@@ -708,7 +708,11 @@ describe("Pi context handler in compaction-off mode", () => {
         ["queue_full", daemonError("queue_full"), 200_000],
         [
             "an invocation budget refusal",
-            (body: Json) => additive(body, null, "m".repeat(400_000)),
+            // As each answer of the daemon in this mode, it names the authority: no request is counted then.
+            (body: Json) => ({
+                ...additive(body, null, "m".repeat(400_000)),
+                history_summarizer: { no_fire: "native_authority" },
+            }),
             16_000,
         ],
     ] as const)("leaves Pi's array unchanged when %s declines the pass", async (_, decline, contextWindow) => {

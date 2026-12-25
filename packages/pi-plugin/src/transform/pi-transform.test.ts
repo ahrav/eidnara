@@ -20,7 +20,7 @@ import {
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
-import { createPiTransform, entryRow, PiAlignment } from "./pi-transform";
+import { behindAnswers, createPiTransform, entryRow, PiAlignment } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 
@@ -1390,6 +1390,40 @@ describe("Pi branch longer than the window cap", () => {
         expect(sent).toHaveLength(older.length + 4);
         expect(sent.at(-1)?.role).toBe("toolResult");
         expect(sent[0]?.id).toBe("e1");
+    });
+
+    it("finds the start behind the last answer in one read of the messages", () => {
+        const rows = (roles: readonly string[]) => {
+            const read: number[] = [];
+            const messages = roles.map((role, index) => ({
+                get role() {
+                    read.push(index);
+                    return role;
+                },
+            }));
+            return { messages, read };
+        };
+        const typed = Array.from({ length: 1_000 }, () => "user");
+        for (const [roles, start, reads] of [
+            [
+                ["toolResult", ...typed, "toolResult", "user", "assistant", "toolResult"],
+                1_002,
+                1_004,
+            ],
+            [[...typed, "assistant", "toolResult"], 0, 1_001],
+            [typed, 0, 1_000],
+            [["assistant"], 0, 1],
+        ] as const) {
+            const { messages, read } = rows(roles);
+            expect(behindAnswers(messages, 0)).toBe(start);
+            expect(read).toHaveLength(reads);
+        }
+        expect(
+            behindAnswers(
+                ["user", "toolResult"].map((role) => ({ role })),
+                2,
+            ),
+        ).toBe(2);
     });
 
     it("reads the pass inputs through the newest message, each with the time of its own entry", async () => {

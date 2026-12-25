@@ -1387,6 +1387,62 @@ describe("a host longer than the window cap by fold authority", () => {
         }
     });
 
+    for (const [when, learned, first] of [
+        ["ahead of the window of its first pass", "in preflight", CAP_BLOCKS + 1],
+        ["behind a window that ended at the cap", "later", CAP_BLOCKS],
+    ] as const) {
+        it(`submits a subagent's array to its newest message, since no fold moves its window on: known ${when}`, async () => {
+            const sessionId = `subagent-${learned}-${Date.now()}`;
+            const { client, bodies } = fakeDaemon({});
+            let isSubagent = false;
+            const transform = createRustModeTransform(
+                {
+                    ...deps(false),
+                    client: {
+                        app: { agents: async () => ({ data: [] }) },
+                        session: {
+                            // The read of the directory brings the parent with it.
+                            get: async () => {
+                                isSubagent = learned === "in preflight";
+                                return { data: { directory: "/tmp/project" } };
+                            },
+                        },
+                    } as never,
+                    isSubagentSession: () => isSubagent,
+                },
+                { moduleClient: client },
+            );
+            const host = beyondCap(sessionId);
+            await transform.run(sessionId, { messages: [...host] });
+            expect(bodies[0]?.native_messages).toEqual(host.slice(0, first));
+            expect(bodies[0]?.suffix_follows).toBe(first < host.length ? true : undefined);
+
+            isSubagent = true;
+            host.push(
+                {
+                    info: { id: "m-tool", role: "assistant", sessionID: sessionId },
+                    parts: [
+                        {
+                            type: "tool",
+                            tool: "read",
+                            callID: "call-1",
+                            state: {
+                                status: "completed",
+                                input: {},
+                                output: "read behind the cap",
+                            },
+                        },
+                    ],
+                },
+                message(sessionId, "m-newest"),
+            );
+            await transform.run(sessionId, { messages: [...host] });
+            expect(bodies).toHaveLength(2);
+            expect(bodies[1]?.native_messages).toEqual(host);
+            expect(bodies[1]).not.toHaveProperty("suffix_follows");
+        });
+    }
+
     it("names the model of the newest message, which stands behind the window", async () => {
         const sessionId = `newest-model-${Date.now()}`;
         const { client, bodies } = fakeDaemon({});

@@ -23,10 +23,47 @@ describe("the count of a request ahead of its answer", () => {
         };
         const words = ["text", "héllo", "tool", "read", "a.ts", "body", "file", "image/png"];
         expect(textBytes(row)).toBe(Buffer.byteLength(words.join("")));
-        // Pi gives a picture as base64 alone. A long text of one letter is no picture where it has a space.
-        expect(textBytes({ type: "image", data: `${"QUJD".repeat(400)}Zg==` })).toBe(5);
-        expect(textBytes(`${"a".repeat(2_000)} b`)).toBe(2_002);
         expect(textBytes([1, true, null, undefined])).toBe(0);
+    });
+
+    it("leaves a picture, a file and a signature out by their place, and no text that looks like one", () => {
+        const base64 = `${"QUJD".repeat(400)}Zg==`;
+        const dataUrl = `data:image/png;base64,${base64}`;
+        const said = (...words: string[]) => Buffer.byteLength(words.join(""));
+        // Pi gives a picture as base64 alone, and OpenCode as the url of a file part.
+        for (const [value, bytes] of [
+            [{ type: "image", data: base64, mimeType: "image/png" }, said("image", "image/png")],
+            [{ type: "file", url: dataUrl, mime: "image/png" }, said("file", "image/png")],
+            [{ type: "text", text: "hi", textSignature: base64 }, said("text", "hi")],
+            [
+                { type: "thinking", thinking: "hm", thinkingSignature: base64 },
+                said("thinking", "hm"),
+            ],
+            [
+                { type: "toolCall", id: "c", name: "x", arguments: {}, thoughtSignature: base64 },
+                said("toolCall", "x"),
+            ],
+        ] as const)
+            expect(textBytes(value)).toBe(bytes);
+        for (const text of [base64, "7".repeat(5_000), dataUrl, `${dataUrl} and what it shows`]) {
+            const { length } = text;
+            expect(textBytes({ type: "text", text })).toBe(4 + length);
+            expect(textBytes({ role: "user", content: text })).toBe(4 + length);
+            expect(textBytes({ type: "tool", state: { output: text } })).toBe(4 + length);
+        }
+    });
+
+    it("counts every member of a tool call's arguments, whatever its name", () => {
+        const args = {
+            files: [{ id: "a.ts", data: "one", details: { snapshot: "two" } }],
+            metadata: { type: "image", data: "three", url: "four" },
+        };
+        const inArguments = Buffer.byteLength("a.tsonetwoimagethreefour");
+        for (const call of [
+            { type: "toolCall", arguments: args },
+            { type: "tool", state: { input: args, metadata: args } },
+        ])
+            expect(textBytes(call)).toBe(call.type.length + inArguments);
     });
 
     it("sees a run to wait for where the daemon began one or follows one", () => {

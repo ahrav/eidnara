@@ -729,11 +729,17 @@ repository, on the evaluation host.
 - Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
-  fold moves the next window on, until one reaches the newest message. A request whose window ends early says so
+  fold moves the next window on, until one reaches the newest message. The window of a subagent's session goes to its
+  newest message at once, since the daemon folds no such session. A request whose window ends early says so
   (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
   gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
   out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
+  There is one exception, which is older than this decision and stays. Where eight runs over the same part have failed
+  for what the part holds, a note takes its place and says which messages it stands for: "Messages 5-9 were not
+  summarized". Such a run brought no usable summary, or its text was too long for the model, or the provider rejected
+  that text; an outage, a key and the name of a model do not count. From the fourth on, each failed run halves the
+  part. Without the note a part that no model can summarize would end all folding of the session.
 - Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
   answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
   could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
@@ -748,8 +754,8 @@ repository, on the evaluation host.
   provider reads about three times the session's tokens anew on the way, since each fold changes the request's
   beginning. By arithmetic, with blocks of equal size: not measured.
 - Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
-  behind the gap. A session whose runs all fail keeps every message and reaches the end of the model's window, where
-  the provider refuses the request; before, the front of its window was left out and nothing said so. While the window
+  behind the gap. A session that no model answers for keeps every message and reaches the end of the model's window,
+  where the provider refuses the request; before, the front of its window was left out and nothing said so. While the window
   ends early there is no search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing
   of what the harness itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon
   still leaves the summary of OpenCode's own compaction out of each window (#1739 is to keep it).
@@ -788,7 +794,8 @@ repository, on the evaluation host.
 - Cost: a user can wait up to 90 seconds, and by a wrong count for nothing. Sixteen calls, of two models and over
   37,000 or 90,000 tokens, took 11 to 34 seconds each, on one day and with no queue ahead of them.
 - Known limits: nothing is counted for the first request behind a start where the session has a summary already, where
-  the harness has compacted it, or where another model gave the latest answer. A run that takes longer or fails leaves
+  the harness has compacted it, or where another model gave the latest answer. For any other first request behind a
+  start, what Eidnara puts in is not counted, since the request before it can have held the same. A run that takes longer or fails leaves
   a request that the provider can refuse. Text of another density than 3.5 bytes a token moves the count, by the
   difference alone. The wait ends where OpenCode reports the session idle, which it does at once when a turn is stopped
   (seen with 1.19.6).

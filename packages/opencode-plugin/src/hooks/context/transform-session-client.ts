@@ -323,7 +323,10 @@ export interface TransformSessionState {
     initialized: boolean;
     consecutiveFailures: number;
     passCount: number;
-    /** The declared anchor: `null` sends the whole array, `undefined` is not yet discovered. */
+    /**
+     * The declared anchor, which the next window starts at: `null` starts it at the first message, and
+     * `undefined` is not yet discovered.
+     */
     boundary: TransformBoundary | null | undefined;
     /**
      * The size of the first `count` slots of the latest window, from the message `head` to the
@@ -776,7 +779,7 @@ export interface TransformPassPreparation {
  * One pass's view of its harness. Every method reads the host or the adapter's own state except
  * `publish`, the one host write, which runs after every check the pass makes.
  *
- * Each attempt calls, in order: `preflight`, `measure` and `startsRest` for the window's end,
+ * Each attempt calls, in order: `preflight`, `measure` and `restStart` for the window's end,
  * `readWindow` on the newest slots behind the window and on the window, `idOf` on the window,
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
  * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
@@ -847,14 +850,15 @@ export interface TransformPassSource {
     publicationRejection(slots: number): string | null;
     /**
      * The returned function gives the CK sizes of host slots for one synchronous walk. A source
-     * without `measure` sends its window to the end of the host.
+     * without `measure`, or one that answers `undefined`, sends its window to the end of the host.
      */
-    measure?(): (index: number) => TransformWindowSize | undefined;
+    measure?(): ((index: number) => TransformWindowSize | undefined) | undefined;
     /**
-     * Whether what stands behind a window may start at host slot `index`: `false` while a tool call
-     * ahead of it has its answer there or later. Every slot may start it when this is absent.
+     * The first host slot from `index` on at which what stands behind a window may start: behind the
+     * last answer to a tool call ahead of `index`. It is `index` where none comes, and when this is
+     * absent. It is asked once for a window, and one read of the slots has to do.
      */
-    startsRest?(index: number): boolean;
+    restStart?(index: number): number;
     /** `false` for a harness that keeps its own array on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
     /**
@@ -1033,7 +1037,7 @@ export function hostIdFilter(
  * cap, or at the end of the host. What stands behind it goes out as the harness made it, and each
  * fold moves the next window on, so a host of any length is folded from its first message and no
  * message is left out. The end moves on past slots that answer a tool call of the window. A source
- * without `measure` has its window whole, and so has one with a slot that `measure` cannot size,
+ * that measures nothing has its window whole, and so has one with a slot that `measure` cannot size,
  * which is a slot the source's capture refuses.
  */
 function windowEnd(
@@ -1067,8 +1071,7 @@ function windowEnd(
     const last = next > start ? host.idAt(next - 1) : undefined;
     if (last !== undefined) state.measured = { head, last, count: next - start, size };
     if (!isAtCap(size)) return length;
-    while (next < length && source.startsRest?.(next) === false) next += 1;
-    return next;
+    return source.restStart?.(next) ?? next;
 }
 
 export function createTransformSessionClient(
@@ -1390,9 +1393,9 @@ export function createTransformSessionClient(
         };
         /**
          * The tokens that the provider would count for this request, where they pass `limit`: its own
-         * count of the latest answered one, with the text that came since and without what this pass
-         * takes out. `undefined` too where the two requests cannot be compared, and where the
-         * provider has already taken a longer one than `limit`.
+         * count of the latest answered one, with the text that came since and what this pass puts in,
+         * and without what it takes out. `undefined` too where the two requests cannot be compared,
+         * and where the provider has already taken a longer one than `limit`.
          */
         const countPast = (
             limit: number | undefined,
@@ -1411,14 +1414,15 @@ export function createTransformSessionClient(
             }
             if (counted === undefined || counted > limit) return undefined;
             const { sent } = state;
-            // Ahead of the first pass the harness sent its own array.
+            // Ahead of its first pass this client knows of no request. The harness sent its own array, or
+            // an earlier process sent one that held already what the daemon puts in.
             if (!sent && (boundary !== null || source.isCompacted?.())) return undefined;
             const newest = sent ? scanHostIds(host, (id) => id === sent.newestId) : answer - 1;
             if (newest >= answer || (sent && newest < 0)) return undefined;
             const window = captured.members;
             const since = textBetween(newest + 1, host.length, captured);
             const inTokens = (bytes: number): number => bytes / BYTE_BUDGET_BYTES_PER_TOKEN;
-            if (since === undefined || counted + inTokens(since) <= limit) return undefined;
+            if (since === undefined) return undefined;
             const windowEnd = sent
                 ? window.findIndex((message) => source.idOf(message) === sent.windowEndId)
                 : -1;
@@ -1426,7 +1430,9 @@ export function createTransformSessionClient(
             const before = sent
                 ? textBytesOf(previous ?? []) + textBytesOf(window.slice(windowEnd + 1))
                 : textBytesOf(window);
-            const tokens = counted + inTokens(since - (before - textBytesOf(candidate)));
+            const grown = textBytesOf(candidate) - before;
+            // Without `sent` the two cannot be told apart, so what is put in counts against a known request alone.
+            const tokens = counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
             return tokens > limit ? Math.ceil(tokens) : undefined;
         };
         const judge = (
@@ -2110,6 +2116,9 @@ export function createTransformSessionClient(
                     // once more.
                     if (!follows && !ahead) return again(false);
                     if (follows && !ahead?.hasWaited) {
+                        // The turn can have ended while the daemon answered. Then nothing waits, and a
+                        // later request with the same newest message still can.
+                        if (source.turn?.aborted) throw new PassDeclined(sessionId, "stopped");
                         state.waitedFor = newestId;
                         tellWait("begins");
                         // This pass keeps what it has, with its charge. Unless the run is known to have

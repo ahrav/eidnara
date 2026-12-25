@@ -26,7 +26,7 @@ export interface SentRequest {
     readonly windowEndId: string;
 }
 
-/** Members of a message that no provider is sent: ids, the harness's own records, a tool's details. */
+/** What a harness keeps for itself on a message or a part: ids, its own records, a tool's details. No provider is sent it. */
 const UNSENT: ReadonlySet<string> = new Set([
     "details",
     "files",
@@ -39,18 +39,47 @@ const UNSENT: ReadonlySet<string> = new Set([
     "snapshot",
 ]);
 
-/** The data of an image or a file, which a provider does not count by its length. */
-const EMBEDDED = /^(?:data:[^,]*;base64,|[A-Za-z0-9+/_-]{1024,}={0,2}$)/;
+/** The arguments of a tool call, in OpenCode and in Pi. Their members are the model's own, and a provider is sent each. */
+const ARGUMENTS: ReadonlySet<string> = new Set(["arguments", "input"]);
+
+/**
+ * Whether the member `key` of `part` is one that a provider does not count by its length: the data of
+ * a picture, a file, or a signature. It is told by its place, since a text can look like any of them.
+ */
+function isOpaque(part: Record<string, unknown>, key: string): boolean {
+    switch (key) {
+        case "data":
+            return part.type === "image";
+        case "url":
+            return part.type === "file";
+        case "textSignature":
+        case "thinkingSignature":
+        case "thoughtSignature":
+            return true;
+        default:
+            return false;
+    }
+}
 
 /** UTF-8 bytes of the text in a message, for plain data that a capture's inspection has admitted. */
 export function textBytes(value: unknown): number {
-    if (typeof value === "string") return EMBEDDED.test(value) ? 0 : Buffer.byteLength(value);
+    return textBytesIn(value, true);
+}
+
+/** `isHarness` says that the members of `value` are the harness's own, and not a tool call's arguments. */
+function textBytesIn(value: unknown, isHarness: boolean): number {
+    if (typeof value === "string") return Buffer.byteLength(value);
     if (value === null || typeof value !== "object") return 0;
     let bytes = 0;
-    if (Array.isArray(value)) for (const item of value) bytes += textBytes(item);
-    else
-        for (const [key, member] of Object.entries(value))
-            if (!UNSENT.has(key)) bytes += textBytes(member);
+    if (Array.isArray(value)) {
+        for (const item of value) bytes += textBytesIn(item, isHarness);
+        return bytes;
+    }
+    const members = value as Record<string, unknown>;
+    for (const [key, member] of Object.entries(members)) {
+        if (isHarness && (UNSENT.has(key) || isOpaque(members, key))) continue;
+        bytes += textBytesIn(member, isHarness && !ARGUMENTS.has(key));
+    }
     return bytes;
 }
 

@@ -325,6 +325,22 @@ function evictedSummary(committed: CompactionEntry | undefined): string | undefi
         : undefined;
 }
 
+/**
+ * The first message from `index` on that may start what stands behind a window: the one behind the
+ * last `toolResult` ahead of the next assistant message, or `index` where none comes. Such a result
+ * answers a `toolCall` of the assistant message before it, and messages of other roles can stand
+ * between the results of one.
+ */
+export function behindAnswers(messages: readonly unknown[], index: number): number {
+    let start = index;
+    for (let at = index; at < messages.length; at += 1) {
+        const role = (messages[at] as Json | undefined)?.role;
+        if (role === "assistant") break;
+        if (role === "toolResult") start = at + 1;
+    }
+    return start;
+}
+
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
@@ -389,16 +405,7 @@ export function createPiTransform(options: PiTransformOptions) {
                       },
                   }
                 : {}),
-            // A `toolResult` row answers a `toolCall` of the assistant row before it, and rows of
-            // other roles can stand between the results of one row.
-            startsRest(index) {
-                for (let at = index; at < hostLength; at += 1) {
-                    const role = (inputs.messages[at] as Json | undefined)?.role;
-                    if (role === "toolResult") return false;
-                    if (role === "assistant") break;
-                }
-                return true;
-            },
+            restStart: (index) => behindAnswers(inputs.messages, index),
             idOf: (value) => (value as PiRow).id,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
