@@ -2803,16 +2803,15 @@ fn publish_output_from_awaiting(
             if failures_if_refused.is_some() {
                 validating.model_failures = failures_if_refused;
             }
-            persist_history_summarizer_state(
-                store,
-                session_id,
-                abandon_with_detail(
-                    &validating,
-                    failure_backoff_at_ms,
-                    Some(format!("validate rejected: {err}{cap_hint}")),
-                    AbandonClass::ValidationRejected,
-                ),
-            )?;
+
+            let mut refused = abandon_with_detail(
+                &validating,
+                failure_backoff_at_ms,
+                Some(format!("validate rejected: {err}{cap_hint}")),
+                AbandonClass::ValidationRejected,
+            );
+            refused.current_firing_mut().refused_answer = Some(bounded_detail(&output.text));
+            persist_history_summarizer_state(store, session_id, refused)?;
             return Err(HistorySummarizerDriveError::Validation(err));
         }
     };
@@ -7551,11 +7550,64 @@ mod tests {
             state.last_failure.as_deref(),
             Some(format!("validate rejected: {final_error}").as_str()),
         );
+        // The daemon logs the error and shows the failure in its status, so neither quotes the answer.
+        assert!(
+            !final_error.to_string().contains("flat fallback"),
+            "{final_error}"
+        );
+        let begins: Vec<_> = state
+            .recent_firings
+            .iter()
+            .map(|firing| firing.refused_answer.as_deref().expect("both were refused"))
+            .collect();
+        assert!(begins[0].contains("flat primary"), "{begins:?}");
+        assert!(begins[1].contains("flat fallback"), "{begins:?}");
         assert_eq!(state.failure_backoff_at_ms, Some(180_000));
         assert!(
             completion_after_long_model_run() < state.failure_backoff_at_ms.unwrap(),
             "a model run longer than the cooldown must not leave immediate refire eligible"
         );
+    }
+
+    /// How a refused answer began outlives the firings behind it, so that somebody can tell why it was
+    /// refused. A secret that the cut would halve is replaced ahead of it, since half a one is not known.
+    #[tokio::test]
+    async fn a_refused_answer_leaves_its_beginning_with_its_firing() {
+        use memory_store::summarizer_timeline::REFUSED_ANSWER_MAX_BYTES;
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+        let token = checksummed_github_token();
+        let opening = "I will not write that summary. ";
+        let filler = "x".repeat(REFUSED_ANSWER_MAX_BYTES - opening.len() - 12);
+        let refused = format!("{opening}{filler} {token} and more behind it");
+        let mut producer = ScriptedProducer::default()
+            .with_start(Ok(run_handle("run-refused")))
+            .with_output(Ok(producer_output(refused)))
+            .with_start(Ok(run_handle("run-valid")))
+            .with_output(Ok(producer_output(history_summarizer_xml("summary"))));
+
+        run_history_summarizer_firing(
+            &mut producer,
+            fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+        )
+        .await
+        .expect("the second model's summary is taken");
+
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.last_failure, None);
+        let [refused, published] = state.recent_firings.as_slice() else {
+            panic!("two entries, got {:?}", state.recent_firings);
+        };
+        assert_eq!(published.refused_answer, None);
+        let begins = refused.refused_answer.as_deref().expect("it is kept");
+        assert!(begins.starts_with(opening), "{begins}");
+        assert!(!begins.contains(&token[..8]), "{begins}");
+        assert!(begins.len() <= REFUSED_ANSWER_MAX_BYTES, "{begins}");
     }
 
     #[tokio::test]

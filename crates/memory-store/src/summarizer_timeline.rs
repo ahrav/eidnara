@@ -12,6 +12,9 @@ pub const RECENT_FIRINGS_CAPACITY: usize = 8;
 /// The largest no-fire detail an entry keeps, in serialized JSON string bytes without the quotes, cut at a character boundary.
 pub const NO_FIRE_DETAIL_MAX_BYTES: usize = 128;
 
+/// The most an entry keeps of a refused answer, measured and cut as [`NO_FIRE_DETAIL_MAX_BYTES`] is.
+pub const REFUSED_ANSWER_MAX_BYTES: usize = 256;
+
 /// Which daemon entry path started a firing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -221,6 +224,9 @@ pub struct RecentFiring {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub activated_by_first_fold: bool,
     pub outcome: Option<FiringOutcome>,
+    /// How the answer began that validation refused. It can hold words of the conversation, so it stands in the session's own row, which a deletion of the session takes, and in no log line. An answer to a client goes through [`HistorySummarizerDurableState::without_refused_answers`]. The store redacts the text before it cuts it to [`REFUSED_ANSWER_MAX_BYTES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_answer: Option<String>,
 }
 
 /// Per-session counts. `firings`, `published`, and `superseded_before_activation` commit with the transition they count; `validation_rejected`, `invalidated`, and `connect_failed` are written after the failure and can be lost to a crash in between.
@@ -379,6 +385,7 @@ impl RecentFiring {
             activated_at_ms: None,
             activated_by_first_fold: false,
             outcome: None,
+            refused_answer: None,
         }
     }
 }
@@ -619,6 +626,8 @@ mod tests {
             outcome: Some(FiringOutcome::Abandoned {
                 class: AbandonClass::CallerFenceRejected,
             }),
+            // Six serialized bytes each.
+            refused_answer: Some("\u{1}".repeat(REFUSED_ANSWER_MAX_BYTES / 6)),
         };
         let meta = ModuleMeta {
             history_summarizer: HistorySummarizerDurableState {

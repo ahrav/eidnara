@@ -409,6 +409,7 @@ fn history_summarizer_bound() -> usize {
         activated_at_ms => INT;
         activated_by_first_fold => BOOLEAN;
         outcome => outcome;
+        refused_answer => ascii(timeline::REFUSED_ANSWER_MAX_BYTES);
     }));
     let recent_firings = timeline::RECENT_FIRINGS_CAPACITY * (recent_firing + 1) + 2;
     let counters = object(&inventory!(timeline::FiringCounters {
@@ -537,6 +538,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         outcome: Some(timeline::FiringOutcome::Abandoned {
             class: timeline::AbandonClass::CallerFenceRejected,
         }),
+        refused_answer: Some("\"".repeat(timeline::REFUSED_ANSWER_MAX_BYTES / 2)),
     };
     memory_store::HistorySummarizerDurableState {
         state: memory_store::HistorySummarizerPhase::AwaitingProducer,

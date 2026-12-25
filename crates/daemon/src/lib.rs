@@ -7849,7 +7849,7 @@ impl HandlerCore {
             "history_summarizer": {
                 "consecutive_publish_failures": consecutive_publish_failures,
                 "publish_health_degraded": consecutive_publish_failures >= 3,
-                "recent_firings": loaded.meta.history_summarizer.recent_firings,
+                "recent_firings": loaded.meta.history_summarizer.without_refused_answers().recent_firings,
                 "counters": loaded.meta.history_summarizer.counters,
                 "pending_eligibility": loaded.meta.history_summarizer.pending_eligibility,
             },
@@ -9429,7 +9429,8 @@ impl HandlerCore {
                 };
             }
         };
-        let mut history_summarizer = json!(&loaded.meta.history_summarizer);
+        let mut history_summarizer =
+            json!(loaded.meta.history_summarizer.without_refused_answers());
         let history_summarizer_fields = history_summarizer
             .as_object_mut()
             .expect("history_summarizer status serializes as an object");
@@ -43582,6 +43583,51 @@ mod tests {
                 .unwrap()
                 .iter()
                 .all(|entry| entry["action"].is_string())
+        );
+    }
+
+    /// Both status answers carry the list of firings. How a refused answer began is in the store alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_status_answer_shows_how_a_refused_answer_began() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        let summarizer = &mut meta.history_summarizer;
+        summarizer.firing_seq = 1;
+        summarizer.record_fire(FiringTrigger::default(), 1, None);
+        summarizer.record_outcome(
+            memory_store::summarizer_timeline::FiringOutcome::Abandoned {
+                class: memory_store::summarizer_timeline::AbandonClass::ValidationRejected,
+            },
+        );
+        summarizer.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+
+        let session_status = handler.handle_session_status_value(
+            test_route(7),
+            &json!({ "method": "session.status", "session_id": "ses" }),
+        );
+        let status = handler.handle_status_value(&json!({
+            "method": "status",
+            "session_id": "ses",
+        }));
+        for answer in [session_status, status].map(tool_body) {
+            let firing = &answer["history_summarizer"]["recent_firings"][0];
+            assert_eq!(
+                firing["outcome"]["class"], "validation_rejected",
+                "{answer}"
+            );
+            assert!(!answer.to_string().contains("words of hers"), "{answer}");
+        }
+        let stored = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(
+            stored.recent_firings[0].refused_answer.as_deref(),
+            Some("words of hers")
         );
     }
 

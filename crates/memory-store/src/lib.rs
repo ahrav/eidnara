@@ -1254,6 +1254,16 @@ impl HistorySummarizerDurableState {
         }
     }
 
+    /// The state as an answer to a client carries it: how a refused answer began stays in the store,
+    /// since it can hold words of the conversation.
+    pub fn without_refused_answers(&self) -> Self {
+        let mut shown = self.clone();
+        for firing in &mut shown.recent_firings {
+            firing.refused_answer = None;
+        }
+        shown
+    }
+
     /// The idle state with everything in flight cleared; the sequence and the carried facts survive.
     pub fn cleared_of_in_flight_firing(&self) -> Self {
         HistorySummarizerDurableState {
@@ -6479,6 +6489,14 @@ fn shape_stored_meta<'a>(
             .as_mut()
         {
             no_fire.detail = value;
+        }
+        if let Some(value) = shaped_meta_text(
+            write,
+            "refused_answer",
+            firing.refused_answer.as_deref(),
+            summarizer_timeline::REFUSED_ANSWER_MAX_BYTES,
+        )? {
+            shaped.to_mut().history_summarizer.recent_firings[index].refused_answer = Some(value);
         }
     }
     if let Some(value) = shaped_meta_text(
