@@ -1136,16 +1136,17 @@ fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> O
 }
 
 /// `base` ends in a name without an extension, so appending `.jsonc` names the
-/// same path as `with_extension("jsonc")`.
+/// same path as `with_extension("jsonc")`. The `.json` answers only where the `.jsonc` is known to
+/// be absent: one whose status call fails otherwise is chosen, and its read reports the failure.
 fn discover_tier(base: PathBuf) -> SourceIdentity {
     let mut jsonc = base.into_os_string();
     jsonc.push(".jsonc");
     let (jsonc, exists) = SourceIdentity::lstat(jsonc.into());
-    if exists {
+    if exists || jsonc.error {
         return jsonc;
     }
     let (json, exists) = SourceIdentity::lstat(jsonc.path.with_extension("json"));
-    let chosen = exists || (json.error && !jsonc.error);
+    let chosen = exists || json.error;
     if chosen { json } else { jsonc }
 }
 
@@ -5594,7 +5595,7 @@ mod memory_switch {
         }
     }
 
-    /// The target lies below a regular file, so its lookup fails for every user, and not for absence. The link stays the tier's file: with nothing held the route is flagged, and a held opt-out stands at every load, with no second look. A link whose target is absent is the control: discovery falls through to the `eidnara.json`, and the opt-out waits for a second look.
+    /// The target lies below a regular file, so its lookup fails for every user, and not for absence. The link stays the tier's file: with nothing held the route is flagged, and a held opt-out stands at every load, with no second look. A link whose target is absent is the control: it is no file of the tier, and the opt-out waits for a second look.
     #[test]
     fn a_link_whose_target_cannot_be_looked_up_is_no_missing_file() {
         for (name, held) in [
@@ -5639,6 +5640,47 @@ mod memory_switch {
                 assert!(!config.tier_unread, "{row}: the target is absent");
                 assert_eq!(config.opt_out_missing, held, "{row}: the target is absent");
             }
+        }
+    }
+
+    /// The two names differ by one byte, so at one length of their directory the kernel looks the `eidnara.json` up and refuses the path of the `eidnara.jsonc` as too long. A file the daemon could not look up counts as there: the whole `eidnara.json` beside it gives no setting, and the route is flagged. With a directory one byte shorter, the control, the `eidnara.jsonc` is known to be absent and the `eidnara.json` stands.
+    #[test]
+    fn a_failed_status_call_on_the_jsonc_leaves_the_json_beside_it_unread() {
+        for (user_tier, refused) in [(true, true), (true, false), (false, true), (false, false)] {
+            let row = format!("user tier: {user_tier}, refused: {refused}");
+            let scratch = tempfile::tempdir().unwrap();
+            let (dir, longest) = if user_tier {
+                ("eidnara", "/eidnara/eidnara.jsonc")
+            } else {
+                (".eidnara", "/.eidnara/eidnara.jsonc")
+            };
+            // The kernel's limit counts the byte that ends a path.
+            let limit = usize::try_from(libc::PATH_MAX).unwrap() - usize::from(!refused);
+            let mut root = scratch.path().join("root");
+            while root.as_os_str().len() + longest.len() < limit {
+                let left = limit - longest.len() - root.as_os_str().len() - 1;
+                root.push("d".repeat(if left < 200 { left } else { 100 }));
+            }
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            let json = root.join(dir).join("eidnara.json");
+            std::fs::write(&json, r#"{ "execute_threshold_percentage": 70 }"#).unwrap();
+            let status = std::fs::symlink_metadata(json.with_extension("jsonc")).unwrap_err();
+            assert_eq!(status.kind() != io::ErrorKind::NotFound, refused, "{row}");
+
+            let absent = scratch.path().join("absent");
+            let (user, project) = if user_tier {
+                (&root, &absent)
+            } else {
+                (&absent, &root)
+            };
+            let reader = reader_of(user.join("eidnara/eidnara"));
+            let config = ConfigCache::effective_for_project(&Mutex::default(), &reader, project);
+            assert_eq!(config.tier_unread, refused, "{row}");
+            assert_eq!(
+                config.execute_threshold_percentage == 70.0,
+                !refused,
+                "{row}"
+            );
         }
     }
 
