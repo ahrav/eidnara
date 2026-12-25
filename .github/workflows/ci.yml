@@ -75,15 +75,21 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same ref supersedes the run in flight.
-# `main` preserves in-progress runs; newer pending runs replace older pending
-# runs. Scale-driver, qualification, and lexical-scale dispatches run
-# independently of other runs on their ref.
+# On a pull request, a newer push supersedes the run in flight.
+# On `main`, one run works at a time and no push cancels it. GitHub keeps only
+# the newest waiting run and cancels the older waiting ones before they start,
+# so each run tests a batch: the landings that no earlier run answered for. The
+# `landing-verdict` job writes the result on each landing of the batch. A
+# landing therefore has its verdict within two runs. The event is part of the
+# group, so a scheduled run never takes the place of a waiting push run.
+# Scale-driver, qualification, and lexical-scale dispatches run independently
+# of other runs on their ref.
 concurrency:
   group: >-
     ${{ github.event_name == 'workflow_dispatch'
     && (inputs.scale_driver != '' || inputs.qualification || inputs.lexical_scale)
-    && format('scale-{0}', github.run_id) || format('ci-{0}', github.ref) }}
+    && format('scale-{0}', github.run_id)
+    || format('ci-{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -716,7 +722,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # Each shard compiles only the binaries it runs: linking the
+        # integration tests is most of the build. The second pattern negates
+        # the first, so every test binary belongs to exactly one shard,
+        # including one that a later change adds. The letters balance the
+        # measured build and test times of the two shards.
+        include:
+          - shard: 1
+            targets: --lib --bins --examples --benches --test '[a-l]*'
+          - shard: 2
+            targets: --test '[!a-l]*'
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -736,39 +751,50 @@ jobs:
         with:
           tool: cargo-nextest@0.9.143
 
-      - name: Tests
-        # The `slice` partition applies after nextest filters the test list.
+      - name: Fixture daemon
+        # Tests in both shards build this example themselves and hold their
+        # test thread while they wait for it.
         run: >
-          cargo +1.98 nextest run --profile ci --workspace --all-targets
-          --all-features --locked --partition slice:${{ matrix.shard }}/2
+          cargo +1.98 build -p daemon --example direct_host_fixture
+          --features direct-host-fixture --locked
+
+      - name: Tests
+        run: >
+          cargo +1.98 nextest run --profile ci --workspace
+          --all-features --locked ${{ matrix.targets }}
 
       - name: Kernel storage-exhaustion staging cells
         if: matrix.shard == 2
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare -Urm true
-          cargo +1.98 nextest run --profile ci --workspace --all-targets \
-            --all-features --locked --run-ignored only \
-            -E 'binary(vector_staging_kernel_faults)'
+          cargo +1.98 nextest run --profile ci --workspace \
+            --all-features --locked ${{ matrix.targets }} \
+            --run-ignored only -E 'binary(vector_staging_kernel_faults)'
 
       - name: Doctests
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         # nextest does not run doctests.
         run: cargo +1.98 test --workspace --doc --all-features --locked
 
+  # Reports a failed or timed-out shard under one name. GitHub skips the job
+  # when both shards pass, and a skipped check counts as passed, so a green head
+  # does not wait for one more runner.
   test:
     name: test (1.98)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, test-shards]
+    needs: test-shards
     if: >-
-      ${{ !cancelled() && (needs.changes.result != 'success' ||
-      needs.changes.outputs.test == 'true') }}
+      ${{ !cancelled() && needs.test-shards.result != 'success' &&
+      needs.test-shards.result != 'skipped' }}
     steps:
-      - name: Verify test shards
+      - name: Report the failed test shards
         env:
           SHARDS_RESULT: ${{ needs.test-shards.result }}
-        run: test "$SHARDS_RESULT" = success
+        run: |
+          echo "the test shards ended with: $SHARDS_RESULT"
+          exit 1
 
   eval-campaign:
     name: eval campaign (S0, budgeted)
@@ -862,7 +888,12 @@ jobs:
           --locked -- -D warnings
 
       - name: Tests
-        if: steps.toolchains.outputs.same != 'true'
+        # A pull request runs these tests on the pinned compiler alone, in
+        # `test-shards`. The second compiler runs them on each push run of
+        # `main`, in the merge queue, and on schedule.
+        if: >-
+          steps.toolchains.outputs.same != 'true' &&
+          github.event_name != 'pull_request'
         run: >
           cargo +stable test --workspace --all-targets --all-features
           --locked
@@ -1099,7 +1130,10 @@ jobs:
 
       # actions/cache v6.1.0; entries are content-addressed by sha256, and
       # `inputs:fetch` re-verifies every restored entry against the lock.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      # `main` alone saves the entry: one saved by a pull request takes 369 MB
+      # of the repository's 10 GB and no other branch can read it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: host-inputs
         with:
           path: target/host-inputs
           key: host-inputs-${{ hashFiles('release/production-inputs.lock.json') }}
@@ -1120,6 +1154,15 @@ jobs:
           bun run smoke:tarballs
           cargo +1.98 test -p daemon --test payload_local_embeddings \
             --locked -- --ignored --test-threads 1
+
+      # actions/cache v6.1.0
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          steps.host-inputs.outputs.cache-hit != 'true'
+        with:
+          path: target/host-inputs
+          key: ${{ steps.host-inputs.outputs.cache-primary-key }}
 
       - name: Rust-mode E2E
         # OpenCode is pinned to the version the harness closure under
@@ -1181,6 +1224,46 @@ jobs:
             git status --porcelain -- $drill_paths
             exit 1
           }
+
+  # Writes the result of this run as the commit status `ci / landing` on each
+  # landing of its batch. A job that met its time limit fails the verdict. A run
+  # that someone cancels writes none, and the next run answers for its landings.
+  landing-verdict:
+    name: verdict for each landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - changes
+      - gates
+      - lint
+      - test-shards
+      - eval-campaign
+      - stable
+      - miri
+      - valgrind
+      - two-process
+      - native-addon
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Write the verdict on each landing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}\
+            /actions/runs/${{ github.run_id }}"
+        run: scripts/write-landing-verdicts.sh
 
   # The scale report runs only when dispatched with a driver. A GitHub-hosted
   # `ubuntu-latest` runner is the reference host (#825 D21); the report's
