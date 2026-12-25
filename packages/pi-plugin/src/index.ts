@@ -21,9 +21,14 @@ import type {
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
+    type ConfigAdmission,
+    unresolvedConfigurationWarning,
+} from "@eidnara/opencode/config/fold-authority";
+import {
     type ContextResearcherConfig,
     type EidnaraConfig,
     shownFilePath,
+    shownPlainText,
     UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
@@ -49,7 +54,10 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
-import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    createStartRefusalAnnouncer,
+    START_NOTICE_REMEDY,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { log } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -146,6 +154,7 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
 const PI_RELOAD_RETRY = "Run /reload after fixing the file.";
 const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it.";
 const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
+const MAX_SHOWN_REFUSAL_CHARS = 512;
 
 /**
  * The configuration notice stays in this run's `session_start` handler: `pendingStartNotices` has
@@ -557,6 +566,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectDir: string;
         projectIdentity: string;
         config: EidnaraConfig;
+        admission: ConfigAdmission;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -576,12 +586,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        cfg: EidnaraConfig,
+        { config: cfg, admission }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
             projectIdentity: identity,
             config: cfg,
+            admission,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -601,7 +612,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const switchedConfig = switchedLoad.config;
         const switchedIdentity =
             resolveProjectIdentityForSession(dir, switchedConfig.allow_home_project) ?? "";
-        const built = buildProjectDeps(dir, switchedIdentity, switchedConfig);
+        const built = buildProjectDeps(dir, switchedIdentity, switchedLoad);
         projectDepsByDir.set(dir, built);
         return built;
     }
@@ -610,7 +621,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
-    const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, config);
+    const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
     const todowriteOverlayEnabled =
@@ -822,6 +833,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx));
         } catch (error) {
             warn("home directory notice not shown:", error);
+        }
+    });
+
+    const refusalsShown = new Set<string>();
+    // This runtime's own handler: another instance of the process would show a notice from `pendingStartNotices`.
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const { admission } = resolveCurrentProjectDeps(ctx);
+            if (admission.status === "admitted" || refusalsShown.has(admission.reason)) return;
+            const warning = unresolvedConfigurationWarning(admission.reason);
+            ctx.ui.notify(
+                `Eidnara config warning: ${shownPlainText(warning, MAX_SHOWN_REFUSAL_CHARS)} ${START_NOTICE_REMEDY} ${ctx.mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
+                "warning",
+            );
+            refusalsShown.add(admission.reason);
+        } catch (error) {
+            warn("configuration notice not shown:", error);
         }
     });
 

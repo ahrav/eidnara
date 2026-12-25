@@ -1723,7 +1723,8 @@ describe("Pi doctor", () => {
         expect(stderr.join("\n")).toContain("pi remove <path>");
     });
 
-    it("exits non-zero when --force cannot write the default user config", async () => {
+    /** `doctor --force` on a healthy setup in which `replace` puts something else where the user config's directory was. */
+    async function forcedBeside(replace: (configDir: string, root: string) => void) {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1733,27 +1734,107 @@ describe("Pi doctor", () => {
         );
         installPiPackage(agentDir);
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
-        // A regular file where the config directory belongs makes `mkdirSync` fail.
         const configDir = join(root, ".config", "eidnara");
         rmSync(configDir, { recursive: true });
-        writeFileSync(configDir, "not a directory");
+        replace(configDir, root);
         const prompts = new MockPrompts();
         const stderr: string[] = [];
         const originalConsoleError = console.error;
         console.error = (...args: unknown[]) => {
             stderr.push(args.map(String).join(" "));
         };
-
-        let code: number;
         try {
-            code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const output = prompts.messages.join("\n");
+            return { code, output, errors: stderr.join("\n"), configDir };
         } finally {
             console.error = originalConsoleError;
         }
+    }
 
+    it("names a user config that cannot be read, and --force writes none", async () => {
+        const { code, output, errors, configDir } = await forcedBeside((configDir) =>
+            writeFileSync(configDir, "not a directory"),
+        );
         expect(code).toBe(1);
-        expect(stderr.join("\n")).toContain("FAIL Could not write");
-        const output = prompts.messages.join("\n");
+        expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOTDIR");
+        expect(errors).not.toContain("Could not write");
+        expect(output).not.toContain("No user eidnara.jsonc found");
+        expect(output).toContain("Repair attempted; 0 item(s) changed. ");
+        expect(readFileSync(configDir, "utf8")).toBe("not a directory");
+    });
+
+    it("judges each file by the daemon's verdict on it, and keeps invalid JSONC for a document that does not parse", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const settings = join(root, "settings.jsonc");
+        writeFileSync(settings, JSON.stringify({ enabled: true }));
+        const run = async () => {
+            const prompts = new MockPrompts();
+            const { code, output } = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+            return { code, output };
+        };
+
+        rmSync(user);
+        symlinkSync(settings, user);
+        const linkedUser = await run();
+        expect(linkedUser.code).toBe(0);
+        expect(linkedUser.output).toContain(`PASS user eidnara.jsonc is valid JSONC: ${user}`);
+        expect(linkedUser.output).toContain("PASS project eidnara.jsonc is valid JSONC: ");
+
+        rmSync(project);
+        symlinkSync(settings, project);
+        const linkedProject = await run();
+        expect(linkedProject.code).toBe(1);
+        expect(linkedProject.output).toContain(
+            "FAIL project eidnara.jsonc cannot be read: a symbolic link in the place of a project's file",
+        );
+        expect(linkedProject.output).not.toContain("PASS project eidnara.jsonc");
+        rmSync(project);
+
+        const latin1 = Buffer.from('{ /* r\u00e9glages */ "enabled": true }', "latin1");
+        writeFileSync(settings, latin1);
+        const undecodable = await run();
+        expect(undecodable.code).toBe(1);
+        expect(undecodable.output).toContain(
+            "FAIL user eidnara.jsonc cannot be read: not valid UTF-8",
+        );
+        expect(undecodable.output).not.toContain("invalid JSONC");
+        expect(undecodable.output).not.toContain("PASS user eidnara.jsonc");
+        expect(readFileSync(settings)).toEqual(latin1);
+
+        for (const [text, where] of [
+            ['{\n  "enabled": tru\n}', " at line 2, "],
+            ["[]", "expected a JSON object at the document root"],
+            ['{ "__proto__": {} }', "unsafe prototype-pollution key at __proto__"],
+        ]) {
+            writeFileSync(settings, text);
+            const unparsed = await run();
+            expect(unparsed.code).toBe(1);
+            const line = unparsed.output
+                .split("\n")
+                .find((shown) => shown.startsWith("FAIL user eidnara.jsonc is invalid JSONC: "));
+            expect(line).toContain(where);
+        }
+    });
+
+    it("exits non-zero when --force cannot write the default user config", async () => {
+        // Behind a link that leads nowhere no file is there, and none can be made.
+        const { code, output, errors } = await forcedBeside((configDir, root) =>
+            symlinkSync(join(root, "gone"), configDir),
+        );
+        expect(code).toBe(1);
+        expect(errors).toContain("FAIL Could not write");
         expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
         expect(output).toContain("outro:Doctor could not complete the requested repair");
         expect(output).not.toContain("Doctor repair complete");

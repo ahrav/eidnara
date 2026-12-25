@@ -773,7 +773,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         [
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
             ),
         ]
     })

@@ -10,7 +10,9 @@ import {
 import {
     describeFoldAuthority,
     type FoldAuthority,
+    findTierFile,
     foldAuthorityOf,
+    readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
@@ -24,7 +26,6 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse } from "comment-json";
@@ -109,6 +110,15 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
             },
             loaded: undefined,
         };
+    }
+}
+
+/** Whether OpenCode's own auto-compaction is off by its files and variables. `false` too where nobody can look. */
+function nativeAutoCompactionOff(cwd: string): boolean {
+    try {
+        return !detectConflicts(cwd, { compactionEnabled: false }).nativeCompaction.auto;
+    } catch {
+        return false;
     }
 }
 
@@ -474,15 +484,15 @@ export async function runDoctor(
     const eidnaraConfigTiers = (
         [
             ...(userTierBase !== null
-                ? [{ label: "user", base: userTierBase, isProjectConfig: false }]
+                ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
             { label: "project", base: eidnaraProjectConfigBasePath(cwd), isProjectConfig: true },
         ] as const
     ).flatMap((tier) => {
-        const detected = detectConfigFile(tier.base);
-        return detected.format === "none"
+        const path = findTierFile(tier.base);
+        return path === undefined
             ? []
-            : [{ label: tier.label, path: detected.path, isProjectConfig: tier.isProjectConfig }];
+            : [{ label: tier.label, path, isProjectConfig: tier.isProjectConfig }];
     });
 
     if (eidnaraConfigTiers.length === 0) {
@@ -493,9 +503,10 @@ export async function runDoctor(
         const fileName = basename(tier.path);
         pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
         try {
-            const raw = readRegularFileSync(tier.path);
+            const { rawText, rejections } = readTierFile(tier.path, tier.label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
             const substituted = substituteConfigVariables({
-                text: raw,
+                text: rawText,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
@@ -588,6 +599,11 @@ export async function runDoctor(
         fail(
             `The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: ${authority.reason}`,
         );
+        if (enabled && nativeAutoCompactionOff(cwd)) {
+            warn(
+                "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew",
+            );
+        }
     } else if (conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (conflictResult === null) {

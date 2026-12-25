@@ -290,7 +290,14 @@ resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA
 ## Configuration
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
-[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
+[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link, as a tool that keeps your
+settings in a repository makes one. The daemon refuses a link in the place of a project's `.eidnara/eidnara.jsonc`, and
+either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. While a file is refused, Eidnara
+folds no new session, and one that it already folds can go on. Setup turns OpenCode's own auto-compaction off, so a new
+session there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal
+says so at the start, and so does Pi unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
+
+The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
 may set some keys alone, and a few of them in one direction. A file that `eidnara doctor --force` of an earlier release
 wrote sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is most likely to

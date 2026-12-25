@@ -6,6 +6,7 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import { findTierFile, readTierFile } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
@@ -15,7 +16,12 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
-import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
+import {
+    ConfigParseError,
+    parseJsoncObject,
+    readJsoncLenient,
+    writeEmptyUserConfig,
+} from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
@@ -326,7 +332,6 @@ async function runHealthChecks(options: {
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
     const userConfigBase = eidnaraUserConfigBasePath();
-    const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
         add(
@@ -335,26 +340,36 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
-    for (const [label, detected, required] of [
-        ...(userConfigBase === undefined
-            ? []
-            : [["user", detectConfigFile(userConfigBase), true] as const]),
-        ["project", projectConfig, false] as const,
+    for (const [label, base, required] of [
+        ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
+        ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
     ]) {
-        if (detected.format === "none") {
+        const path = findTierFile(base);
+        if (path === undefined) {
             if (required) {
-                add(results, "warn", `No ${label} eidnara.jsonc found at ${detected.path}`);
+                add(results, "warn", `No ${label} eidnara.jsonc found at ${base}.jsonc`);
                 repairPlan.writeUserConfig = true;
             } else {
-                add(results, "info", `No project Eidnara config found at ${detected.path}`);
+                add(results, "info", `No project Eidnara config found at ${base}.jsonc`);
             }
             continue;
         }
-        const fileName = basename(detected.path);
-        const parsed = readJsoncLenient(detected.path);
-        if (parsed.parseError)
-            add(results, "fail", `${label} ${fileName} is invalid JSONC: ${parsed.parseError}`);
-        else add(results, "pass", `${label} ${fileName} is valid JSONC: ${detected.path}`);
+        // The daemon counts a file that it refuses as no missing one, so `--force` writes none beside it.
+        const fileName = basename(path);
+        let text: string | undefined;
+        try {
+            const { rawText, rejections } = readTierFile(path, label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
+            text = rawText;
+            parseJsoncObject(text);
+            add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
+        } catch (error) {
+            const reason =
+                text === undefined
+                    ? `cannot be read: ${error instanceof Error ? error.message : String(error)}`
+                    : `is invalid JSONC: ${new ConfigParseError(path, text, error).message}`;
+            add(results, "fail", `${label} ${fileName} ${reason}`);
+        }
     }
 
     let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;

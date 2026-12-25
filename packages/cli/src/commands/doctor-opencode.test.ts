@@ -525,6 +525,84 @@ describe("doctor OpenCode conflict repair", () => {
             restore();
         }
     });
+
+    it("names a user file that the daemon cannot decode, says where OpenCode's own compaction is off too, and calls it valid nowhere", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const eidnaraConfig = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const { errors, successes, restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(message);
+        });
+
+        try {
+            for (const [enabled, auto, unfolded] of [
+                [true, false, 1],
+                [true, true, 0],
+                [false, false, 0],
+            ] as const) {
+                const text = `{ /* r\u00e9glages */ "enabled": ${enabled}, "history_summarizer": { "model": "a/b" } }`;
+                writeFileSync(eidnaraConfig, Buffer.from(text, "latin1"));
+                writeJsonc(opencodeConfigPath, { plugin: [PLUGIN_ENTRY], compaction: { auto } });
+                const before = readFileSync(opencodeConfigPath, "utf-8");
+                for (const lines of [errors, successes, warns]) lines.length = 0;
+                expect(await runDoctor({ force: true })).toBe(1);
+
+                const authority = errors.filter((m) =>
+                    m.includes("the fold authority is unresolved"),
+                );
+                expect(authority).toHaveLength(1);
+                expect(authority[0]).toContain(
+                    `${eidnaraConfig}: not valid UTF-8, so Eidnara's daemon does not read it`,
+                );
+                expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toEqual([]);
+                const nobody = warns.filter((m) =>
+                    m.startsWith(
+                        "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all",
+                    ),
+                );
+                expect({ enabled, auto, count: nobody.length }).toEqual({
+                    enabled,
+                    auto,
+                    count: unfolded,
+                });
+                expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("does not say that Eidnara folds beside a project tier that it cannot look at", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const infos: string[] = [];
+        const { errors, restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const authority = () => infos.splice(0).filter((m) => m.startsWith("Fold authority: "));
+
+        try {
+            await runDoctor({ cwd });
+            expect(authority()).toEqual([expect.stringContaining("Eidnara folds")]);
+
+            // A file in the place of the directory fails each look below it, for root as well.
+            writeFileSync(join(cwd, ".eidnara"), "");
+            errors.length = 0;
+            expect(await runDoctor({ cwd })).toBe(1);
+            const reason = `${join(cwd, ".eidnara", "eidnara.jsonc")}: failed to read config: ENOTDIR`;
+            expect(authority()).toEqual([expect.stringContaining(`unresolved (${reason}`)]);
+            expect(errors.some((m) => m.includes(reason))).toBe(true);
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
 });
 
 describe("doctor OpenCode read-only checks", () => {

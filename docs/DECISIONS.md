@@ -354,6 +354,12 @@ repository, on the evaluation host.
   no in-session copy of either notice.
 - Scope: these two OpenCode notices. D22 covers unknown-key refusals and D41 what a command answers. Pi and the forced
   conflict and fold authority warnings keep their session writes.
+  Pi writes its config warnings to the log, and shows the one that says that the configuration is refused with
+  `ctx.ui.notify` from the `session_start` handler of the runtime that loaded it, for the D22 reason (2026-12-24).
+  Both loaders put that warning first, since the toast and doctor list a few warnings alone.
+  A Pi with Eidnara turned off registers no handler and shows none. The warning says what a refusal does to a new session
+  and to one that Eidnara already folds, and promises nothing of the host's own compaction: setup turns OpenCode's off,
+  and a session keeps the authority that it has (OQ-3 of the fold-authority catalog).
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
