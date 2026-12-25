@@ -584,6 +584,64 @@ repository, on the evaluation host.
 - Evidence: the review rounds of owner-queue rows 138 part (4), 148 part (3) and 233, and the tests of
   `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
 
+### D44. A new scanner build finds all that the build before found, and gives capture jobs ids of its own
+
+- State: in force from 2026-12-23 with part 1 of the pull requests for owner-queue rows 130, 142, 224 and 228.
+- Choice: (a) A token of a vendor begins and ends at any byte that no name goes on with, and at the escapes of
+  serialized text, of a URL and of a terminal (`token_start`, `token_end`). The corpus names the bytes instead. The 65
+  rules that know a token by its shape and have an edge are searched for twice, by the corpus's own pattern and
+  between those edges. (b) `scan_earlier` makes the scan of the build before, down to the limits it stops at. It
+  serves to recognize what that build stored: a capture job by its id, an artifact by its digest. The row of an
+  artifact names the scanner that wrote it, and only a row that names none is taken for one of that build. (c) The id
+  of a capture job stays a digest of redacted text. Its domain is new, and an enqueue looks up the id that the build
+  before gave the source ahead of its own. (d) A rule that knows a secret token by the token's own shape does not ask
+  for the corpus's list of words that clear a finding. A keyword that the corpus asks for is still asked for: the rules
+  for the access tokens of Facebook and Airtable want the vendor's name nearby. (e) A value that reads as a name, by
+  words and numbers between hyphens, is left alone by the rules that this build adds, and wherever only the wider edges
+  of (a) end it and no part of it has more than 20 characters. Where a corpus rule ends it by itself, the words around
+  it are asked for. The rules for Google's and GitLab's tokens also leave a label of a URL's host, of 63 characters at
+  most and with no `@` behind it in the authority, and a long value of words that capitals join with an extension
+  behind it. (f) A match of the rule for Square's tokens that only the wider edges make is left alone inside a run of
+  base64 that goes on for 256 characters or more on either side. A token of any other rule is reported there.
+- Reason: (a) Each list of marks was short of one: a comma, an underscore of italics, a tag, the letter of a
+  serialized line break. In 91,421 files, 1.2 GB of code, documents and development conversations, the 65 patterns
+  match the same 97 times with either edges. A token that holds a full stop can end, by the wider edge, inside the
+  next one, so the search goes on inside each token and not at its end. (b) A retry of the same bytes was refused or
+  stored twice where the new rules redact more of them. (c) A digest of the raw text beside the redacted row would
+  confirm a guess at a short password. With one domain for both builds, an edit was taken for a replay of a row this
+  build had written, and dropped. (d) `our test token is ...` holds a real token as often as not. (e) A redaction in
+  stored text cannot be undone. No label of a host name has the 64 characters that Google's rule asks of an unknown
+  body, but one can begin as Google's tokens do. The first two parts of a Stripe key are its beginning, so a body in
+  one case would make a name of it; the names that the tests keep have parts of 18 and 13 letters. (f) The bytes of a
+  program spell `EAAA`, the beginning of a Square token. In the base64 of 20 programs and libraries of a Linux host,
+  30 MB, each on one line, the pattern with the wider edges matched 402 times, 97 of them above the entropy floor of
+  the rule, and the corpus's pattern never. None of the 402 is left with a run of 64 characters, and none with one of
+  256. The path of a URL can hold 64 such characters on both sides of a token, as two digests do, and no path with 256
+  is known here. Of the 64 other rules one matched, Facebook's, twice and below its floor. What is left alone is
+  stored, so the condition is as narrow as the count.
+- Known limits: a source that the build before queued keeps its text until its job ends. The scan of one build before
+  is known, not of two. After a return to the build before, a message that is offered again is queued once more, since
+  that build does not know the new ids. An artifact that the build before stored is refused when it is offered again,
+  where the scan of this build stops at a limit. A row of the build before, of a source or of an artifact, also
+  answers for an edit that differs only in what that build redacted. A bare host name whose label begins as a Google
+  token does, and a file name whose words hold digits, are taken for a token. The forms of Google's and GitLab's
+  tokens that no corpus rule shows are from general knowledge: the beginnings `a0A`, `A0A` and `b0A`, the version in a
+  routable token, `glrtr-` and `glwt-`. An artifact of the build before that is offered again is scanned as that build
+  did with the writer of the store held: up to 64 MiB of it (`MAX_PAYLOAD_BYTES`), while every other write of the store
+  waits. How long that takes was not measured. These tokens stay in the text: a Stripe key with a body of 20 letters or
+  fewer in one case where only a wider edge ends it, a Google token with a body in one case ahead of a full stop and a
+  letter, and a token behind a terminal color that is longer than the overlap of two windows
+  (`WINDOW_OVERLAP_BYTES`). A long file name without an extension is redacted.
+- Evidence: `the_earlier_rule_set_is_the_one_the_build_before_recorded` and
+  `this_build_finds_all_that_the_build_before_found` in `crates/secret-scanner/src/rules/monotonicity.rs`,
+  `a_match_inside_a_run_of_base64_is_left_alone`, `a_stripe_key_in_a_single_case_is_no_name` and
+  `a_google_token_too_long_for_a_host_or_with_no_extension_is_reported_whole` in
+  `crates/secret-scanner/tests/rule_canaries.rs`,
+  `a_source_the_build_before_queued_is_a_replay_of_its_job` and `an_edit_is_no_replay_of_a_row_this_build_wrote` in
+  `crates/memory-store/src/memory_capture.rs`, `a_payload_the_build_before_committed_is_replayed_under_its_digest`,
+  `a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip` and
+  `a_receipt_that_names_evidence_of_another_commit_replays_no_ingest` in `crates/kernel/tests/kernel_cas.rs`.
+
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 
 - State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its

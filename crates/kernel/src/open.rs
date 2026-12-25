@@ -180,6 +180,9 @@ pub struct KernelStore {
     /// temporary file was ever created for it.
     #[cfg(feature = "test-support")]
     pub(super) staged_artifacts: std::sync::atomic::AtomicUsize,
+    /// Payloads this store scanned as the build before this one did.
+    #[cfg(feature = "test-support")]
+    pub(super) earlier_payload_scans: std::sync::atomic::AtomicUsize,
     pub(super) artifact_cap: u64,
     /// Bytes below `objects`, seeded by the walk before startup recovery and kept
     /// current under the writer lock by every publication and unlink.
@@ -513,6 +516,8 @@ impl KernelStore {
             commit_refusals: crate::commit_refusal::CommitRefusals::default(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(feature = "test-support")]
+            earlier_payload_scans: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,
             artifact_usage: Mutex::new(crate::cas::ArtifactUsage::default()),
             #[cfg(feature = "test-support")]

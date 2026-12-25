@@ -19,7 +19,7 @@ pub use api::{
 };
 pub use rules::{CONSERVATIVE_OVERLAY_SHA256, UPSTREAM_CORPUS_SHA256};
 
-use evaluator::evaluate;
+use evaluator::{Build, evaluate, evaluate_as};
 use rules::RuleSet;
 use std::sync::{Arc, LazyLock};
 
@@ -93,6 +93,19 @@ impl Scanner {
             self.profile,
             self.limits,
             self.semantic_digest,
+            input,
+        )
+    }
+
+    /// Scans as the build before this one did, down to the limits it stops at. The report
+    /// carries this scanner's digest.
+    pub fn scan_earlier(&self, input: &str) -> Result<ScanReport, ScanError> {
+        evaluate_as(
+            &self.rules,
+            self.profile,
+            self.limits,
+            self.semantic_digest,
+            Build::Earlier,
             input,
         )
     }

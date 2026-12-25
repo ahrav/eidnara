@@ -7,7 +7,10 @@
 
 use std::fs::File;
 
-use context_core::redaction::{Detection, RedactionError, RedactionErrorKind};
+use context_core::redaction::{
+    Detection, RedactionError, RedactionErrorKind, detector_revision,
+    write_earlier_windowed_durable_text,
+};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags, OFlags};
 use serde::Serialize;
@@ -26,7 +29,9 @@ use crate::durable_fs::{
     create_new_file, durable_unlink, open_regular_nofollow, sync_all_concurrently, sync_directory,
     sync_publish_directories_with, temp_name, unlink_temp, write_and_sync,
 };
-use crate::envelope::{ObjectRow, PendingChange, check_fence, commit_with_writer};
+use crate::envelope::{
+    ObjectRow, PendingChange, PreparedIntent, check_fence, commit_with_writer, recorded_receipt,
+};
 use crate::object_write::map_write_error;
 use crate::redaction::{
     RedactedField, identity, payload_has_secret, record, redact_lossy, redact_payload,
@@ -56,6 +61,8 @@ impl Drop for StagedObject<'_> {
 }
 
 struct PreparedArtifact {
+    /// Its payload is empty, unless this build redacted something in it: then the bytes that came
+    /// are kept until [`KernelStore::replay_of_the_build_before`] takes them.
     request: ArtifactIngestRequest,
     digest: String,
     bytes: Vec<u8>,
@@ -182,10 +189,6 @@ impl PreparedArtifact {
         let affirmative_provenance = request.provenance.as_ref().is_some_and(|provenance| {
             !provenance.repository_id.trim().is_empty() && !provenance.revision.trim().is_empty()
         });
-        // A placeholder can be wider than the secret it replaces, so redaction can push the payload past the cap.
-        if bytes.len() > MAX_PAYLOAD_BYTES {
-            return Err(ArtifactError::new(ArtifactErrorKind::PayloadTooLarge));
-        }
         // A recognized secret anywhere that is stored verbatim-after-redaction must
         // raise the class, not only one in the payload; otherwise a clean payload
         // with a leaking media type stays remotely eligible.
@@ -208,7 +211,9 @@ impl PreparedArtifact {
         let redaction_metadata = detection_metadata(&payload_redaction.detections)?;
         // `clear` would keep the allocation; the payload's bytes now live in
         // `bytes` and the original buffer is released.
-        request.payload = Vec::new();
+        if payload_redaction.detections.is_empty() {
+            request.payload = Vec::new();
+        }
 
         Ok(Self {
             request,
@@ -244,6 +249,17 @@ fn scan_payload(text: &str) -> Result<RedactedField, ArtifactErrorKind> {
     redact_payload(text, MAX_PAYLOAD_DETECTIONS).map_err(scan_failure)
 }
 
+/// The digest of what the build before this one stored of `payload`, or `None` where it refused
+/// it. It can confirm a guess at what was redacted since, so it is compared and never stored.
+/// The payload is given up here, ahead of the read of the stored object.
+fn earlier_payload_digest(payload: Vec<u8>) -> Option<String> {
+    let mut hash = Sha256::new();
+    let text = std::str::from_utf8(&payload).ok()?;
+    write_earlier_windowed_durable_text(text, MAX_PAYLOAD_DETECTIONS, |piece| hash.update(piece))
+        .ok()?;
+    Some(format!("{:x}", hash.finalize()))
+}
+
 fn exact_verdict(redaction: &RedactedField) -> Result<(), ArtifactErrorKind> {
     if redaction.detections.is_empty() {
         Ok(())
@@ -264,10 +280,10 @@ pub fn exact_text_refusal(text: &str) -> Option<ArtifactErrorKind> {
 impl KernelStore {
     /// Validates, redacts, durably publishes, and references one artifact.
     ///
-    /// The returned digest covers stored bytes after text redaction. Replaying the
-    /// same commit intent succeeds only when its committed digest matches. Calls
-    /// serialize through the store writer while reserving and committing the
-    /// reference.
+    /// The returned digest covers stored bytes after text redaction. Replaying the same
+    /// commit intent succeeds only when its committed digest matches, or is that of what the
+    /// build before this one stored of the payload; the handle then names that digest. Calls
+    /// serialize through the store writer while reserving and committing the reference.
     ///
     /// # Errors
     ///
@@ -314,6 +330,13 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn staged_artifacts_for_test(&self) -> usize {
         self.staged_artifacts
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Payloads this store scanned as the build before this one did, since it opened.
+    #[cfg(feature = "test-support")]
+    pub fn earlier_payload_scans_for_test(&self) -> usize {
+        self.earlier_payload_scans
             .load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -391,7 +414,18 @@ impl KernelStore {
         if self.cas_is_failed() {
             return Err(ArtifactError::new(ArtifactErrorKind::IngestionFailClosed));
         }
-        let prepared = PreparedArtifact::new(request, fidelity)?;
+        let mut prepared = PreparedArtifact::new(request, fidelity)?;
+        let payload = std::mem::take(&mut prepared.request.payload);
+        if !payload.is_empty()
+            && let Some(handle) = self.replay_of_the_build_before(&prepared, payload)?
+        {
+            return Ok(handle);
+        }
+        // A placeholder can be wider than the secret it replaces, so redaction can push the payload
+        // past the cap. The cap is one of new bytes: a replay writes none.
+        if prepared.bytes.len() > MAX_PAYLOAD_BYTES {
+            return Err(ArtifactError::new(ArtifactErrorKind::PayloadTooLarge));
+        }
         let byte_length = u64::try_from(prepared.bytes.len())
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::InvalidInput))?;
         #[cfg(feature = "test-support")]
@@ -448,25 +482,7 @@ impl KernelStore {
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         check_fence(&reservation, self.lease_epoch())
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
-        // A digest under active reclamation must not be re-admitted.
-        if artifact_is_reclaiming(&reservation, &prepared.digest)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?
-        {
-            drop(reservation);
-            return Err(ArtifactError::for_digest(
-                ArtifactErrorKind::ReclaimInProgress,
-                &prepared.digest,
-            ));
-        }
-        if artifact_is_blocked(&reservation, &prepared.digest)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?
-        {
-            drop(reservation);
-            return Err(ArtifactError::for_digest(
-                ArtifactErrorKind::ReAdmissionBlocked,
-                &prepared.digest,
-            ));
-        }
+        refuse_withdrawn(&reservation, &prepared.digest)?;
         reservation
             .execute_cached(
                 "INSERT INTO artifact_ingestion_reservations(
@@ -622,11 +638,11 @@ impl KernelStore {
         );
         match commit_result {
             Ok(receipt) if receipt.replayed => {
-                let committed = committed_digest(&mut writer, &receipt.result);
+                let committed = committed_digest(&mut writer, &receipt);
                 match committed {
                     Ok(Some(digest)) if digest == prepared.digest => {
                         if let Err(error) =
-                            self.merge_replayed_classification(&mut writer, &prepared)
+                            self.merge_replayed_classification(&mut writer, &prepared, &digest)
                         {
                             self.cleanup_failed_reference(
                                 &mut writer,
@@ -994,13 +1010,67 @@ impl KernelStore {
         Ok(())
     }
 
+    /// The handle of the commit that `prepared` repeats, where the build before this one made it
+    /// and its scanner left other bytes of `payload`, which this build redacts something in.
+    ///
+    /// Its digest stays that of the bytes stored then, so nothing is staged. Those bytes can hold
+    /// what this build redacts: the class this build gives the payload is merged into every row
+    /// of the digest before the handle is returned. `None` leaves the request to the path of all
+    /// others, which also names what is wrong with an intent.
+    ///
+    /// The writer is held throughout, so no restore puts another history between the receipt and
+    /// the answer. The payload is scanned as that build did only where its row is there. Once the
+    /// digests agree, each answer rests on the receipt, a refusal among them, so the tip is
+    /// recorded as acknowledged ahead of it, also where no commit of the class follows.
+    fn replay_of_the_build_before(
+        &self,
+        prepared: &PreparedArtifact,
+        payload: Vec<u8>,
+    ) -> Result<Option<ArtifactHandle>, ArtifactError> {
+        let Ok(intent) = PreparedIntent::new(prepared.request.intent.clone()) else {
+            return Ok(None);
+        };
+        let failed = |_: KernelError| ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
+        let mut writer = self.lock_writer().map_err(failed)?;
+        let tx = writer
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        check_fence(&tx, self.lease_epoch()).map_err(failed)?;
+        let receipt = match recorded_receipt(&tx, &intent) {
+            Ok(Some(receipt)) => receipt,
+            Ok(None) | Err(KernelError::Conflict) => return Ok(None),
+            Err(error) => return Err(failed(error)),
+        };
+        let earlier = match unmarked_digest(&tx, &receipt)? {
+            Some(digest) if digest != prepared.digest => digest,
+            _ => return Ok(None),
+        };
+        #[cfg(feature = "test-support")]
+        self.earlier_payload_scans
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if earlier_payload_digest(payload).as_ref() != Some(&earlier) {
+            return Ok(None);
+        }
+        self.record_acknowledged_tip(&tx).map_err(failed)?;
+        refuse_withdrawn(&tx, &earlier)?;
+        drop(tx);
+        // As on every other replay, an absent or damaged object is answered with no handle.
+        self.read_verified_object(&earlier)?;
+        self.merge_replayed_classification(&mut writer, prepared, &earlier)?;
+        Ok(Some(ArtifactHandle {
+            digest: earlier,
+            evidence_id: receipt.result,
+        }))
+    }
+
     fn merge_replayed_classification(
         &self,
         writer: &mut Connection,
         prepared: &PreparedArtifact,
+        digest: &str,
     ) -> Result<(), ArtifactError> {
         let _change = self.begin_classification_change();
-        self.merge_replayed_classification_inner(writer, prepared)
+        self.merge_replayed_classification_inner(writer, prepared, digest)
     }
 
     /// A replay that only repeats the stored classification commits nothing. One
@@ -1014,6 +1084,7 @@ impl KernelStore {
         &self,
         writer: &mut Connection,
         prepared: &PreparedArtifact,
+        digest: &str,
     ) -> Result<(), ArtifactError> {
         let commit_error = || ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
         let merged = {
@@ -1022,7 +1093,7 @@ impl KernelStore {
                 .map_err(|_| commit_error())?;
             let merged = load_merged_classification(
                 &tx,
-                &prepared.digest,
+                digest,
                 prepared.sensitivity,
                 prepared.request.provider_egress,
             )
@@ -1033,7 +1104,7 @@ impl KernelStore {
         if !merged.stale {
             return Ok(());
         }
-        let outcome = merged.outcome(&prepared.digest);
+        let outcome = merged.outcome(digest);
         let intent = prepared.request.intent.derived(
             "classification",
             &format!(
@@ -1049,12 +1120,12 @@ impl KernelStore {
             |envelope| {
                 let merged = load_merged_classification(
                     envelope.tx,
-                    &prepared.digest,
+                    digest,
                     prepared.sensitivity,
                     prepared.request.provider_egress,
                 )?;
-                let outcome = merged.outcome(&prepared.digest);
-                merged.apply(envelope, &prepared.digest)?;
+                let outcome = merged.outcome(digest);
+                merged.apply(envelope, digest)?;
                 Ok(outcome)
             },
             || Ok(()),
@@ -1266,7 +1337,9 @@ fn insert_reference(
                 retention_class.text,
                 prepared.request.retain_until,
                 first_detection.map(|_| "secret_redaction"),
-                None::<&str>,
+                // On a row without a finding as well: it tells the rows of this build from those of
+                // the build before, which `replay_of_the_build_before` acknowledges.
+                detector_revision(),
                 first_detection.map(|_| prepared.redaction_metadata.as_slice()),
                 first_detection.map(|detection| detection.detector_id),
                 first_detection.map(|detection| detection.secret_type.as_str()),
@@ -1459,18 +1532,55 @@ fn load_merged_classification(
     })
 }
 
+/// The digest of the evidence that the commit of `receipt` wrote and names as its result. An
+/// operation of another kind can name evidence of an earlier commit, which proves no ingest.
 fn committed_digest(
     writer: &mut Connection,
-    evidence_id: &str,
+    receipt: &crate::CommitReceipt,
 ) -> Result<Option<String>, ArtifactError> {
     writer
         .query_row(
-            "SELECT artifact_digest FROM evidence_meta WHERE evidence_id=?1",
-            [evidence_id],
+            "SELECT artifact_digest FROM evidence_meta
+             WHERE evidence_id=?1 AND created_commit_seq=?2",
+            params![receipt.result, receipt.commit_seq],
             |row| row.get(0),
         )
         .optional()
         .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))
+}
+
+/// [`committed_digest`] of a row that a build before this one wrote: each row of this build carries
+/// its scanner's revision in `detector_version`, which those builds left empty.
+fn unmarked_digest(
+    tx: &rusqlite::Transaction<'_>,
+    receipt: &crate::CommitReceipt,
+) -> Result<Option<String>, ArtifactError> {
+    tx.query_row_cached(
+        "SELECT artifact_digest FROM evidence_meta
+         WHERE evidence_id=?1 AND created_commit_seq=?2 AND detector_version IS NULL",
+        params![receipt.result, receipt.commit_seq],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))
+}
+
+/// A digest that is being reclaimed, or whose bytes were purged, takes no reference.
+fn refuse_withdrawn(tx: &rusqlite::Transaction<'_>, digest: &str) -> Result<(), ArtifactError> {
+    let failed = |_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
+    if artifact_is_reclaiming(tx, digest).map_err(failed)? {
+        return Err(ArtifactError::for_digest(
+            ArtifactErrorKind::ReclaimInProgress,
+            digest,
+        ));
+    }
+    if artifact_is_blocked(tx, digest).map_err(failed)? {
+        return Err(ArtifactError::for_digest(
+            ArtifactErrorKind::ReAdmissionBlocked,
+            digest,
+        ));
+    }
+    Ok(())
 }
 
 fn artifact_is_blocked(
