@@ -164,7 +164,7 @@
         {
             "path": "tests/pi-own-compaction.test.ts",
             "tier": "pi-rust",
-            "rationale": "Pi's own compaction at a refusal for length inside a session Eidnara folds, against the direct-host fixture: Pi's summary call reads the evicted fold as its previous summary and no project memory; the pass behind it names no boundary and the daemon resets the history; each request behind it holds the project memory once, Pi's summary once and no fold; a refusal for length is answered within the turn once the eviction has committed, and while the eviction is due as well",
+            "rationale": "Pi's own compaction at a refusal for length inside a session Eidnara folds, against the direct-host fixture: Pi's summary call reads the evicted fold as its previous summary and no project memory; the pass behind it names no boundary and the daemon resets the history; each request behind it holds the project memory once, Pi's summary once and no fold; a refusal for length is answered within the turn once the eviction has committed, and while the eviction is due as well; a `/compact` typed in the folded session commits a due eviction or is cancelled and leaves the fold, the project memory and the statement in the requests; with Eidnara's compaction off each request behind Pi's own compaction holds its summary and the project memory once",
             "contract_refs": [
                 "U5-PORT"
             ]

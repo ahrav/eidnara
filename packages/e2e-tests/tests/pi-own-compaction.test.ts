@@ -9,10 +9,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+    awaitStore,
     type Binaries,
     buildBinaries,
     memoryId,
@@ -25,7 +27,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
-import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
+import { detectRustModePrereqs, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
 type Json = Record<string, unknown>;
 type Entry = {
@@ -43,6 +45,7 @@ const active = rust.ok && pi.ok;
 
 // Pi refuses a compaction that keeps fewer tokens than `keepRecentTokens`; these transcripts are short.
 const SETTINGS = { compaction: { enabled: true, keepRecentTokens: 1 } };
+const COMPACTION_OFF = { compaction: { enabled: false } };
 const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
 const TOKEN = "zq17";
 const STATEMENT = `From now on, name every temporary file with the prefix ${TOKEN}.`;
@@ -123,11 +126,12 @@ async function seedMemory(
     stack: { connectionFile: string; memorySeed: (...args: string[]) => Promise<Json> },
     root: string,
     project: string,
+    config: Json = {},
 ): Promise<string> {
     const { agent, extension } = await pluginModules();
     const configHome = join(root, "seed-config");
     mkdirSync(project, { recursive: true });
-    userConfig(configHome, stack.connectionFile);
+    userConfig(configHome, stack.connectionFile, config);
     const saved = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = configHome;
     extension.__test.clearPiEidnaraActive();
@@ -329,6 +333,139 @@ describe.skipIf(!active)("pi's own compaction inside a session Eidnara folds", (
         } finally {
             await run.close();
             await f.stack.stop().catch(() => undefined);
+        }
+    }, 300_000);
+
+    it("a /compact typed in a folded session evicts or is cancelled, and the requests behind it hold the fold, the project memory and the statement", async () => {
+        const f = await startSeededFixture(binaries, ["pi-typed"]);
+        roots.push(f.root);
+        const project = join(f.root, "typed");
+        const line = await seedMemory(f.stack as never, f.root, project);
+        const run = await openPiSession(f.root, f.stack, "pi-typed", project, SETTINGS);
+        const harness = run.harness as unknown as Harness & {
+            session: { compact(instructions?: string): Promise<unknown> };
+        };
+        const typed = (instructions?: string) =>
+            harness.session.compact(instructions).then(
+                () => "compacted",
+                (error: Error) => error.message,
+            );
+        const holds = (m0: string) => {
+            const request = harness.requests.at(-1);
+            const wire = JSON.stringify(request?.messages ?? []);
+            expect(textOf(request?.messages[0])).toBe(m0);
+            expect(occurrences(wire, PROJECT_MEMORY)).toBe(1);
+            expect(occurrences(wire, line)).toBe(1);
+        };
+        try {
+            // The user stops the first run, so no eviction is scheduled behind it.
+            harness.respond([assistant([{ type: "text", text: "cut" }], "aborted" as never)]);
+            await harness.session.prompt("first");
+            const m0 = textOf(harness.requests.at(-1)?.messages[0]);
+            expect(segmentRanges(m0)).toHaveLength(20);
+            expect(compactions(harness)).toHaveLength(0);
+
+            // With an eviction due, `/compact` commits it: the fold, without the project memory.
+            expect(await typed()).toBe("compacted");
+            expect(compactions(harness)).toHaveLength(1);
+            expect(compactions(harness)[0]?.fromHook).toBe(true);
+            expect(compactions(harness)[0]?.firstKeptEntryId).toBe("m40");
+            expect(segmentRanges(compactions(harness)[0]?.summary ?? "")).toHaveLength(20);
+            expect(compactions(harness)[0]?.summary).not.toContain(PROJECT_MEMORY);
+
+            await harness.session.prompt(STATEMENT);
+            holds(m0);
+            await Bun.sleep(100);
+
+            // With nothing more folded, `/compact` is cancelled, its instructions with it.
+            expect(await typed("keep the names")).toBe("Compaction cancelled");
+            expect(compactions(harness)).toHaveLength(1);
+
+            await harness.session.prompt("third");
+            holds(m0);
+            expect(occurrences(JSON.stringify(harness.requests.at(-1)?.messages), TOKEN)).toBe(1);
+            // No model wrote a summary: one request a prompt.
+            expect(harness.requests).toHaveLength(3);
+        } finally {
+            await run.close();
+            await f.stack.stop().catch(() => undefined);
+        }
+    }, 300_000);
+
+    it("with Eidnara's compaction off, behind Pi's own compaction at a refusal for length each request holds Pi's summary and the project memory once", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-own-off-")));
+        roots.push(root);
+        const dataDir = join(root, "data");
+        mkdirSync(dataDir, { recursive: true });
+        const { agent, extension } = await pluginModules();
+        const saved = process.env.XDG_CONFIG_HOME;
+        const stack = await HermeticHostStack.start({
+            dataDir,
+            fixtureBin: binaries.fixtureBin,
+            startTimeoutMs: 120_000,
+            daemonConfig: {
+                history_summarizer: { module_model: "fixture/deterministic" },
+                ...COMPACTION_OFF,
+                memory: { auto_capture: false },
+            },
+        });
+        try {
+            const project = join(root, "project");
+            mkdirSync(project, { recursive: true });
+            await awaitStore(stack, project);
+            const line = await seedMemory(stack as never, root, project, COMPACTION_OFF);
+            const configHome = join(root, "config");
+            userConfig(configHome, stack.connectionFile, COMPACTION_OFF);
+            process.env.XDG_CONFIG_HOME = configHome;
+            extension.__test.clearPiEidnaraActive();
+            const harness = (await agent.createTestAgentSession({
+                cwd: project,
+                extensionFactories: [extension.default],
+                contextWindow: 1_000_000,
+                settings: SETTINGS,
+            })) as Harness;
+            try {
+                await harness.session.prompt(STATEMENT);
+                await harness.session.prompt("second");
+                harness.respond([
+                    assistant([], "error", OVERFLOW),
+                    says(OWN_SUMMARY),
+                    says(TURN_PREFIX),
+                    says("answer behind the compaction"),
+                ]);
+                const sent = harness.requests.length;
+                await harness.session.prompt("the request the provider refuses for its length");
+                // The refused request, Pi's two summary calls, and the request again.
+                expect(harness.requests.length - sent).toBe(4);
+                expect(compactions(harness)).toHaveLength(1);
+                expect(compactions(harness)[0]?.fromHook).not.toBe(true);
+                for (const call of harness.requests.slice(sent + 1, sent + 3)) {
+                    const whole = JSON.stringify(call);
+                    expect(whole).not.toContain(PROJECT_MEMORY);
+                    expect(whole).not.toContain("<session-history>");
+                }
+
+                await harness.session.prompt("one turn later");
+                await harness.session.prompt("two turns later");
+                const behind = harness.requests.slice(sent + 3);
+                expect(behind).toHaveLength(3);
+                for (const request of behind) {
+                    const served = request.messages.map(textOf);
+                    const wire = JSON.stringify(request.messages);
+                    expect(served[0]).toContain(EMPTY_HISTORY);
+                    expect(occurrences(wire, PROJECT_MEMORY)).toBe(1);
+                    expect(served[0]).toContain(`\n${line}\n`);
+                    expect(occurrences(wire, "PI-OWN-SUMMARY")).toBe(1);
+                    expect(occurrences(wire, TOKEN)).toBe(1);
+                }
+                expect(await stack.historySummarizerLive()).toBe(false);
+            } finally {
+                await harness.dispose();
+            }
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+            await stack.stop().catch(() => undefined);
         }
     }, 300_000);
 });
