@@ -1,4 +1,5 @@
 import type { AwsSourceSelection } from "./aws-source";
+import type { Deadline } from "./deadline";
 /**
  *
  * The wire-protocol definitions come from `docs/host-wire-protocol.md`.
@@ -127,6 +128,8 @@ export interface RequestOptions {
     priority?: Priority;
     admissionClass?: AdmissionClass;
     timeoutMs?: number;
+    /** The body is written ahead of this end or not at all. A caller gives an end that comes before that of `timeoutMs`, which then bounds the wait for the answer alone. A body that was not written is reported at the end of `timeoutMs`; a caller that wants to hear of it at this end aborts then. */
+    sendBy?: Deadline;
     /** The facade attaches `HostCallError.cleanup` when this signal aborts the request. */
     signal?: AbortSignal;
     /** When `expectedDaemonId` is set, the client rejects before publication unless it matches the active authenticated daemon ID. */

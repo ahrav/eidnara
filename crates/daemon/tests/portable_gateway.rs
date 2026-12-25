@@ -24,10 +24,14 @@ mod held;
 mod label;
 #[path = "portable_gateway/matching.rs"]
 mod matching;
+#[path = "portable_gateway/memory_off.rs"]
+mod memory_off;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]
 mod process;
+#[path = "portable_gateway/questions.rs"]
+mod questions;
 #[path = "portable_gateway/race.rs"]
 mod race;
 #[path = "portable_gateway/read.rs"]
@@ -771,7 +775,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         [
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
             ),
         ]
     })

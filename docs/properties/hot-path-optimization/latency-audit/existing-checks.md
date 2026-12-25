@@ -374,7 +374,7 @@ attachment; that mechanism is unavailable on the tested Bun and Node runtimes.
 
 [serialized-writer]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L55
 [serialized-transport]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L97
-[serialized-client]: ../../../../packages/opencode-plugin/src/shared/host-client/client.test.ts#L110-L177
+[serialized-client]: ../../../../packages/opencode-plugin/src/shared/host-client/client.test.ts#L115-L252
 [serialized-unpaged]: https://github.com/ahrav/eidnara/blob/fe1d267b5e2dd254631d27c2cb3535c71082582a/packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1509-L1526
 [serialized-pager]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1427
 [serialized-hook]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L4443
@@ -551,12 +551,13 @@ did not produce.
 | [`unread_sources_and_oversized_merges_are_never_memoized`][t-memo-unread] | An unreadable guidance override, a 90,000-model user tier above the retained bound, and 200,000 repeated models whose deduplicated chain keeps that capacity leave the memo empty and serve the same merge. | unaudited |
 | [`a_tier_whose_entry_is_a_final_symlink_is_never_memoized`][t-memo-symlink] | A dangling project-tier link is not memoized, so creating its target makes the next load warn and stay `Unresolved`. | unaudited |
 | [`a_model_ttl_map_is_charged_its_node_share`][t-memo-map] | A 30,000-entry `cache_ttl` map within the tier limit, whose B-tree nodes carry it past the retained bound, leaves the memo empty. | unaudited |
-| [`a_tier_relinked_to_a_target_with_its_cached_mtime_is_never_memoized`][t-memo-relink] | A user tier renamed and replaced by a link to it keeps serving the tier cache's value and is never memoized, so editing the target makes the next load refuse the link. | unaudited |
+| [`a_project_tier_relinked_to_a_target_with_its_cached_mtime_is_never_memoized`][t-memo-relink] | A project tier renamed and replaced by a link to it makes the next load `Unresolved` and is never memoized; an edit of the target changes neither. | unaudited |
+| [`a_user_file_behind_a_link_is_read_and_memoized_by_the_file_it_names`][t-memo-user-link] | A user file behind a link is read and memoized by the stamp of the file that the link names, so an edit behind the link and a link to another file each reach the next load; a link to nothing is a missing file. | unaudited |
 | [`a_settled_source_with_a_future_mtime_is_memoized`][t-memo-future] | A tier whose mtime is a day ahead is memoized once its ctime has settled. | unaudited |
 | [`a_source_exchanged_between_its_stamp_and_its_read_is_never_memoized`][t-memo-exchange] | A user tier whose directory is exchanged between the pre-read stamp and the read serves the file read and is never memoized, so swapping the directories back serves the original on the next load. | unaudited |
 | [`mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change`][t-mtime] | A same mtime hides an edit; a new mtime reloads. | unaudited |
 | [`project_threshold_may_only_raise`][t-raise] | The `ProjectRaiseOnly` threshold. | unaudited |
-| [`project_tier_cannot_raise_the_user_memory_gate`][t-gate] | The `ProjectRaiseOnly` gate. | unaudited |
+| [`project_tier_may_only_turn_memory_and_auto_promote_off`][t-gate] | A project tier turns memory and automatic promotion off and never on. | unaudited |
 | [`hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`][t-hostile] | Privileged keys are ignored with a per-key warning. | unaudited |
 | [`a_handler_panic_maps_to_one_redacted_internal_error`][t-panic-internal] | A handler panic on the runtime worker settles as one `internal_error` terminal. | unaudited |
 | [`handler_panic_payload_is_redacted_from_process_stderr`][t-panic-stderr] | In a child process, stderr carries the fixed redacted diagnostic, not the handler payload, and an unrelated panic still reaches the prior hook. | unaudited |
@@ -873,18 +874,19 @@ not a claim that no related check exists anywhere in the repository.
 [t-golden-cron]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L1557
 [t-sched-cron]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L1027
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
-[t-memo-change]: ../../../../crates/daemon/src/config.rs#L3979
-[t-memo-raise]: ../../../../crates/daemon/src/config.rs#L4051
-[t-memo-fallback]: ../../../../crates/daemon/src/config.rs#L4108
-[t-memo-unread]: ../../../../crates/daemon/src/config.rs#L4147
-[t-memo-symlink]: ../../../../crates/daemon/src/config.rs#L4230
-[t-memo-relink]: ../../../../crates/daemon/src/config.rs#L4271
-[t-memo-future]: ../../../../crates/daemon/src/config.rs#L4313
-[t-memo-exchange]: ../../../../crates/daemon/src/config.rs#L4331
-[t-memo-map]: ../../../../crates/daemon/src/config.rs#L4199
-[t-raise]: ../../../../crates/daemon/src/config.rs#L2389
-[t-gate]: ../../../../crates/daemon/src/config.rs#L2894
-[t-hostile]: ../../../../crates/daemon/src/config.rs#L3336
+[t-memo-change]: ../../../../crates/daemon/src/config.rs#L4064
+[t-memo-raise]: ../../../../crates/daemon/src/config.rs#L4136
+[t-memo-fallback]: ../../../../crates/daemon/src/config.rs#L4193
+[t-memo-unread]: ../../../../crates/daemon/src/config.rs#L4232
+[t-memo-symlink]: ../../../../crates/daemon/src/config.rs#L4315
+[t-memo-relink]: ../../../../crates/daemon/src/config.rs#L4356
+[t-memo-user-link]: ../../../../crates/daemon/src/config.rs#L4397
+[t-memo-future]: ../../../../crates/daemon/src/config.rs#L4485
+[t-memo-exchange]: ../../../../crates/daemon/src/config.rs#L4503
+[t-memo-map]: ../../../../crates/daemon/src/config.rs#L4284
+[t-raise]: ../../../../crates/daemon/src/config.rs#L2483
+[t-gate]: ../../../../crates/daemon/src/config.rs#L3013
+[t-hostile]: ../../../../crates/daemon/src/config.rs#L3407
 [t-panic-internal]: ../../../../crates/host-runtime/tests/dispatch.rs#L551
 [t-panic-stderr]: ../../../../crates/host-runtime/tests/dispatch.rs#L603
 [t-panic-child]: ../../../../crates/host-runtime/tests/dispatch.rs#L643

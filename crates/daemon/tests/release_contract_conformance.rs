@@ -223,22 +223,34 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
     let harnesses = lock["harnesses"]
         .as_object()
         .expect("lock publishes a harnesses object");
+    let locked: Vec<(&str, &serde_json::Value)> = harnesses
+        .iter()
+        .flat_map(|(name, first)| {
+            std::iter::once(first)
+                .chain(first["also_qualified"].as_array().into_iter().flatten())
+                .map(move |entry| (name.as_str(), entry))
+        })
+        .collect();
     assert_eq!(
-        harnesses.len(),
-        daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES.len(),
-        "every locked harness has an embedded closure manifest"
-    );
-    let embedded: std::collections::BTreeSet<&str> =
         daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
             .iter()
-            .map(|(name, _, _)| *name)
-            .collect();
-    assert_eq!(
-        embedded,
-        harnesses.keys().map(String::as_str).collect(),
-        "embedded closure names are exactly the locked harness names, each once"
+            .map(|(name, digest, _)| (*name, Some(*digest)))
+            .collect::<Vec<_>>(),
+        locked
+            .iter()
+            .map(|(name, entry)| (*name, entry["closure"]["sha256"].as_str()))
+            .collect::<Vec<_>>(),
+        "the embedded closures are the locked ones, each harness's first and then its also_qualified"
     );
-    for (name, digest, bytes) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES {
+    let releases: std::collections::BTreeSet<_> = locked
+        .iter()
+        .map(|(name, entry)| (*name, entry["version"].as_str()))
+        .collect();
+    assert_eq!(releases.len(), locked.len(), "each release is locked once");
+    for ((name, digest, bytes), (_, entry)) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+        .iter()
+        .zip(&locked)
+    {
         let manifest: ClosureManifest =
             serde_json::from_str(bytes).expect("qualified closure manifest parses");
         assert_eq!(
@@ -250,7 +262,7 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
             *digest,
             "Rust-derived canonical digest for {name} must equal the embedded digest"
         );
-        let closure = &harnesses[*name]["closure"];
+        let closure = &entry["closure"];
         assert_eq!(
             closure["sha256"].as_str(),
             Some(*digest),
@@ -258,7 +270,7 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
         );
         assert_eq!(closure["qualified"], serde_json::json!(true));
         assert_eq!(
-            harnesses[*name]["version"].as_str(),
+            entry["version"].as_str(),
             Some(manifest.version.as_str()),
             "lock version for {name} must equal the embedded manifest's version"
         );
@@ -390,14 +402,18 @@ fn the_pi_manifest_path_names_the_locked_pi_and_node_releases() {
     let node = lock["harness_runtimes"]["node"]
         .as_str()
         .expect("lock names the Node release");
-    let pi = lock["harnesses"]["pi"]["version"]
-        .as_str()
-        .expect("lock names the Pi release");
-    assert_eq!(
-        lock["harnesses"]["pi"]["closure"]["manifest_path"].as_str(),
-        Some(format!("release/harness-closures/pi-linux-x64-{pi}-node-{node}.json").as_str()),
-        "the Pi manifest's file name must carry harnesses.pi.version and harness_runtimes.node"
-    );
+    let first = &lock["harnesses"]["pi"];
+    let also = first["also_qualified"].as_array().into_iter().flatten();
+    for entry in std::iter::once(first).chain(also) {
+        let pi = entry["version"]
+            .as_str()
+            .expect("lock names the Pi release");
+        assert_eq!(
+            entry["closure"]["manifest_path"].as_str(),
+            Some(format!("release/harness-closures/pi-linux-x64-{pi}-node-{node}.json").as_str()),
+            "the Pi manifest's file name must carry its release and harness_runtimes.node"
+        );
+    }
 }
 
 /// `production-inputs.lock.json` repeats the contract's platform floors,

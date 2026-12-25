@@ -253,8 +253,8 @@ impl LauncherEnvelope {
     ///
     /// Running mode rejects stale selections, unavailable supplied descriptors,
     /// forbidden selection changes, and loss of existing credential identities.
-    /// A start that joins a running daemon withholds each supplied candidate for a
-    /// harness its committed selection does not hold, so the join copies nothing
+    /// A start that joins a running daemon withholds each supplied candidate whose
+    /// digest its committed selection does not hold, so the join copies nothing
     /// for that harness and leaves the selection as it stands.
     /// Closure validation is memoized by digest during this call.
     pub fn prepare(
@@ -384,10 +384,11 @@ impl LauncherEnvelope {
     }
 }
 
-/// A start that joins a running daemon keeps the harnesses of its committed selection: a candidate for a harness that
-/// selection does not hold is withheld here, before any copy, so that harness's daemon-side model calls read
-/// `descriptor_absent` until a fresh start. The returned digests are those of every supplied candidate, withheld or
-/// not, so the prune keeps a retained copy of a withheld digest.
+/// A start that joins a running daemon keeps the harnesses of its committed selection: a candidate whose digest that
+/// selection does not hold is withheld here, before any copy. A harness that the selection lacks has no daemon-side
+/// model calls, which read `descriptor_absent`, until a fresh start; one that it holds with another qualified digest,
+/// as behind an upgrade of Pi, goes on from the copy that the daemon was started with. The returned digests are those
+/// of every supplied candidate, withheld or not, so the prune keeps a retained copy of a withheld digest.
 fn join_candidates(
     opencode: Option<HarnessCandidate>,
     pi: Option<HarnessCandidate>,
@@ -403,8 +404,11 @@ fn join_candidates(
         .flatten()
         .map(|candidate| candidate.manifest_sha256.clone())
         .collect();
-    let opencode = opencode.filter(|_| !(joining && previous.opencode.is_none()));
-    let pi = pi.filter(|_| !(joining && previous.pi.is_none()));
+    let kept = |candidate: &HarnessCandidate, selected: &Option<String>| {
+        !joining || selected.as_ref() == Some(&candidate.manifest_sha256)
+    };
+    let opencode = opencode.filter(|candidate| kept(candidate, &previous.opencode));
+    let pi = pi.filter(|candidate| kept(candidate, &previous.pi));
     (opencode, pi, digests)
 }
 
@@ -1085,6 +1089,14 @@ fn open_snapshot(
             if closure.manifest().argument_variant != "run_prompt" {
                 return Err("argument_variant_invalid");
             }
+            // The release that answers for as long as this daemon runs. A session that joins it can have another one installed.
+            let ClosureManifest {
+                package, version, ..
+            } = closure.manifest();
+            let _ = writeln!(
+                std::io::stderr(),
+                "eidnara-host serve: {harness} model calls run on {package} {version}, closure {manifest_sha256}"
+            );
             Ok(Arc::new(closure))
         }
     }
@@ -1285,6 +1297,9 @@ pub fn run() -> Result<(), &'static str> {
         .map_err(|_| "runtime directory resolution failed")?
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
+    daemon::name_sqlite_temporary_directory(&root)
+        .inspect_err(log_cause)
+        .map_err(|_| "SQLite temporary directory is unavailable")?;
 
     let env = EnvSnapshot::capture_from(
         envelope
@@ -2660,6 +2675,23 @@ mod tests {
             assert!(
                 opencode.is_some() && pi.is_some(),
                 "a start that does not join withholds nothing"
+            );
+
+            // A session of another qualified release of the selected harness joins the daemon as it is.
+            let other = Some(offer(&unrelated));
+            let (opencode, pi) = if selected == "opencode" {
+                (other, None)
+            } else {
+                (None, other)
+            };
+            let (opencode, pi, protected) = join_candidates(opencode, pi, &previous, true);
+            assert!(
+                opencode.is_none() && pi.is_none(),
+                "a join withholds another digest of {selected}"
+            );
+            assert!(
+                protected.contains(&unrelated),
+                "a retained copy of that digest outlives the prune"
             );
         }
     }

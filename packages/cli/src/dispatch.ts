@@ -58,7 +58,7 @@ export function usageText(): string {
         "",
         "  Doctor options:",
         "    doctor --force   Repair configuration conflicts",
-        "    doctor --issue   Collect diagnostics and open a GitHub issue",
+        "    doctor --issue   Write a redacted report, and post it as a public issue if you say so",
         "",
         "  Harness selection:",
         "    --harness opencode    Target OpenCode only",

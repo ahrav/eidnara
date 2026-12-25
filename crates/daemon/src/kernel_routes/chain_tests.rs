@@ -14,11 +14,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use kernel::{
-    DecisionSpec, Disposition, Envelope, KernelError, KernelStore, Preview, SurfaceVisibility,
+    DecisionSpec, Disposition, Envelope, KernelError, KernelStore, Preview, ScopeListSlot,
+    SurfaceVisibility,
 };
 use serde_json::{Value, json};
 
-use super::{Bounds, Caution, ChainEntry, caution, chain_entries, lookup};
+use super::{Bounds, Caution, ChainEntry, caution, lookup};
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, project_scope_spec,
@@ -30,6 +31,25 @@ use crate::kernel_routes::chain_memo::{
 use crate::kernel_routes::project::ScopeFilter;
 
 const PLENTY: usize = 1 << 20;
+
+/// [`super::chain_entries`] as a route's first request runs it, with no lists
+/// of scopes kept from an earlier one.
+fn chain_entries(
+    preview: &Preview<'_>,
+    filter: &mut ScopeFilter,
+    ids: &[String],
+    bounds: Bounds,
+    memo: Option<&ProjectMemo<'_>>,
+) -> Result<Vec<ChainEntry>, KernelError> {
+    super::chain_entries(
+        preview,
+        filter,
+        &ScopeListSlot::default(),
+        ids,
+        bounds,
+        memo,
+    )
+}
 
 /// A store holding the scopes of two projects, `a` and `b`, and a memo of
 /// what the lookups of the test have walked.
@@ -907,7 +927,8 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
             if let Some(entered) = entered {
                 let _ = entered.send(());
             }
-            lookup(&store, &project, &["l0".to_string()], &memo, budget)
+            let (lists, ids) = (ScopeListSlot::default(), ["l0".to_string()]);
+            lookup(&store, &project, &lists, &ids, &memo, budget)
         })
     }
 

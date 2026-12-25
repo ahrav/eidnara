@@ -25,6 +25,8 @@ export function getCompactionOffRemovedToolIds(): readonly string[] {
 export function createToolRegistry(args: {
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
+    /** Aborted when the instance ends; the memory tools begin no daemon call behind that. */
+    lifetime?: AbortSignal;
     resolveSessionDirectory?: SessionDirectoryResolver;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     registrationPromptSurface?: PromptSurfaceConfig;
@@ -42,7 +44,7 @@ export function createToolRegistry(args: {
         resolveProjectIdentityForSession(directory, pluginConfig.allow_home_project);
 
     // Registration does not depend on daemon state; each call resolves its own client.
-    const kernelClient = kernelClientResolver(pluginConfig);
+    const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);
     const allTools: Record<string, ToolDefinition> = {
         ...(compactionOff ? {} : createEidnaraReduceTools({ rustToolBackends })),
         ...createEidnaraNoteTools({ rustToolBackends }),

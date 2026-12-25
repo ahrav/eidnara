@@ -19,6 +19,7 @@ use rustix::fs::{self as rfs, AtFlags, Mode, OFlags};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::commit_record::{COMMIT_RECORD_NAME, CommitRecord};
 use super::durable_fs::{
     self, PublishOutcome, create_new_file, create_secure_directory, durable_unlink, next_unique_id,
     open_secure_directory, publish_noreplace_locked, temp_name as durable_temp_name,
@@ -688,8 +689,9 @@ impl KernelStore {
         })();
 
         match restore_result {
-            Ok((new_writer, new_readers)) => {
+            Ok((new_writer, new_readers, new_record)) => {
                 *writer = new_writer;
+                *self.commit_record() = new_record;
                 for (guard, connection) in readers.iter_mut().zip(new_readers) {
                     **guard = connection;
                 }
@@ -762,8 +764,9 @@ impl KernelStore {
                     }
                 };
                 match recovered {
-                    Ok((original_writer, original_readers)) => {
+                    Ok((original_writer, original_readers, original_record)) => {
                         *writer = original_writer;
+                        *self.commit_record() = original_record;
                         for (guard, connection) in readers.iter_mut().zip(original_readers) {
                             **guard = connection;
                         }
@@ -1730,7 +1733,9 @@ fn open_private_regular_nofollow(path: &Path) -> Result<File, KernelError> {
 /// `path` by name, so before the first write the file that pathname reaches is
 /// compared with the `name` entry of the held `root`: a root swapped in since
 /// the family was installed would otherwise have its own database fenced under
-/// a lease that never covered it.
+/// a lease that never covered it. The family's commit record is opened with it:
+/// an installed backup has none and gets one at its own highest commit, and a
+/// family moved back finds its own.
 fn open_live_family(
     root: &File,
     name: &std::ffi::OsStr,
@@ -1738,7 +1743,7 @@ fn open_live_family(
     lease_epoch: u64,
     expected_seq: i64,
     reader_count: usize,
-) -> Result<(Connection, Vec<Connection>), KernelError> {
+) -> Result<(Connection, Vec<Connection>, CommitRecord), KernelError> {
     let mut writer = open_writer(path).map_err(|_| KernelError::InvalidRestore)?;
     apply_preclassification_profile(&writer).map_err(|_| KernelError::InvalidRestore)?;
     verify_exact_identity(&mut writer).map_err(|_| KernelError::InvalidRestore)?;
@@ -1755,13 +1760,14 @@ fn open_live_family(
     assert_same_file(root, name, path, KernelError::InvalidRestore)?;
     activate_wal(&writer)?;
     stamp_writer_fence(&mut writer, lease_epoch)?;
+    let record = CommitRecord::open(root, actual_seq)?;
     super::envelope::strip_legacy_candidate_verifiers(&mut writer, lease_epoch)?;
     harden_family(path)?;
     let readers = (0..reader_count)
         .map(|_| open_reader(path))
         .collect::<Result<Vec<_>, _>>()?;
     harden_family(path)?;
-    Ok((writer, readers))
+    Ok((writer, readers, record))
 }
 
 /// The directory a restore displaces the live family into, held open together
@@ -1829,7 +1835,11 @@ impl RecoveryDir {
     }
 }
 
-/// The main database file name followed by its sidecar names.
+/// The main database file name followed by its sidecar names and its commit
+/// record's. The record names a position of this family's history alone, so it
+/// is displaced, moved back and removed with it. The main file stays first: every
+/// other member leaves the root ahead of it and comes back behind it, which
+/// `resume_restore` relies on to tell a live member from residue.
 fn family_member_names(path: &Path) -> Option<Vec<std::ffi::OsString>> {
     let mut members = vec![path.file_name()?.to_os_string()];
     // `reap_orphan_restore_recovery` keeps a directory that holds any other name, so a
@@ -1837,6 +1847,7 @@ fn family_member_names(path: &Path) -> Option<Vec<std::ffi::OsString>> {
     for sidecar in family_sidecars(path) {
         members.push(sidecar.file_name()?.to_os_string());
     }
+    members.push(COMMIT_RECORD_NAME.into());
     Some(members)
 }
 
@@ -1847,8 +1858,9 @@ fn regular_file_present(directory: &File, name: &std::ffi::OsStr) -> bool {
         .is_ok_and(|stat| rfs::FileType::from_raw_mode(stat.st_mode).is_file())
 }
 
-// Sidecars move before the main file, so the main file's presence in the
-// recovery directory means the whole family is there until its removal starts.
+// The commit record and the sidecars move before the main file, so the main file's
+// presence in the recovery directory means the whole family is there until its removal
+// starts.
 fn displace_family(path: &Path, recovery: &RecoveryDir) -> Result<(), KernelError> {
     let members = family_member_names(path).ok_or(KernelError::Io)?;
     for name in members.iter().rev() {

@@ -1379,7 +1379,7 @@ impl<'a> ClaimMaterializer<'a> {
         Ok(())
     }
 
-    /// Commits the effects of `items` in one kernel commit: every retirement, then every publication, each under its own receipt. `Ok(false)` reports a refused batch that committed nothing, which the caller applies item by item to learn the refusal.
+    /// Commits the effects of `items` in one kernel commit: every retirement, then every publication, each under its own receipt. `Ok(false)` reports a refused batch, which the caller applies item by item to learn the refusal; where its commit is durable and unacknowledged, its items replay.
     fn commit_batch(
         &self,
         items: &[BatchItem],

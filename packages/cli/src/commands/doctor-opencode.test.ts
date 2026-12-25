@@ -5,6 +5,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     writeFileSync,
@@ -522,6 +523,84 @@ describe("doctor OpenCode conflict repair", () => {
             expect(successes.some((m) => m.startsWith("Fixed:"))).toBe(false);
             expect(parseJsonc(readFileSync(opencodeConfigPath, "utf-8"))).toEqual(original);
         } finally {
+            restore();
+        }
+    });
+
+    it("names a user file that the daemon cannot decode, says where OpenCode's own compaction is off too, and calls it valid nowhere", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const eidnaraConfig = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const { errors, successes, restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(message);
+        });
+
+        try {
+            for (const [enabled, auto, unfolded] of [
+                [true, false, 1],
+                [true, true, 0],
+                [false, false, 0],
+            ] as const) {
+                const text = `{ /* r\u00e9glages */ "enabled": ${enabled}, "history_summarizer": { "model": "a/b" } }`;
+                writeFileSync(eidnaraConfig, Buffer.from(text, "latin1"));
+                writeJsonc(opencodeConfigPath, { plugin: [PLUGIN_ENTRY], compaction: { auto } });
+                const before = readFileSync(opencodeConfigPath, "utf-8");
+                for (const lines of [errors, successes, warns]) lines.length = 0;
+                expect(await runDoctor({ force: true })).toBe(1);
+
+                const authority = errors.filter((m) =>
+                    m.includes("the fold authority is unresolved"),
+                );
+                expect(authority).toHaveLength(1);
+                expect(authority[0]).toContain(
+                    `${eidnaraConfig}: not valid UTF-8, so Eidnara's daemon does not read it`,
+                );
+                expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toEqual([]);
+                const nobody = warns.filter((m) =>
+                    m.startsWith(
+                        "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all",
+                    ),
+                );
+                expect({ enabled, auto, count: nobody.length }).toEqual({
+                    enabled,
+                    auto,
+                    count: unfolded,
+                });
+                expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("does not say that Eidnara folds beside a project tier that it cannot look at", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const infos: string[] = [];
+        const { errors, restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const authority = () => infos.splice(0).filter((m) => m.startsWith("Fold authority: "));
+
+        try {
+            await runDoctor({ cwd });
+            expect(authority()).toEqual([expect.stringContaining("Eidnara folds")]);
+
+            // A file in the place of the directory fails each look below it, for root as well.
+            writeFileSync(join(cwd, ".eidnara"), "");
+            errors.length = 0;
+            expect(await runDoctor({ cwd })).toBe(1);
+            const reason = `${join(cwd, ".eidnara", "eidnara.jsonc")}: failed to read config: ENOTDIR`;
+            expect(authority()).toEqual([expect.stringContaining(`unresolved (${reason}`)]);
+            expect(errors.some((m) => m.includes(reason))).toBe(true);
+        } finally {
+            infoSpy.mockRestore();
             restore();
         }
     });
@@ -1054,6 +1133,54 @@ describe("doctor OpenCode without any home directory", () => {
         } finally {
             restore();
             homedirSpy.mockRestore();
+        }
+    });
+});
+
+describe("doctor OpenCode --issue", () => {
+    it("posts the report by a typed yes alone, and says ahead of it that the issue is public", async () => {
+        installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-issue-");
+        const posted = join(cwd, "posted");
+        const gh = join(process.env.PATH ?? "", "gh");
+        writeFileSync(gh, `#!/bin/sh\n[ "$1" = issue ] && echo "$@" >> "${posted}"\nexit 0\n`);
+        chmodSync(gh, 0o755);
+        const asked: string[] = [];
+        let typed: boolean | undefined;
+        const quiet = { start: () => undefined, stop: () => undefined, message: () => undefined };
+        const spies = [
+            spyOn(process, "cwd").mockReturnValue(cwd),
+            spyOn(prompts, "spinner").mockReturnValue(quiet),
+            spyOn(prompts, "text").mockResolvedValue("Crash token=abc123"),
+            // Enter takes the default.
+            spyOn(prompts, "confirm").mockImplementation(async (message, defaultYes = true) => {
+                if (!message.includes("GitHub")) return defaultYes;
+                asked.push(message);
+                return typed ?? defaultYes;
+            }),
+        ];
+        try {
+            expect(await runDoctor({ cwd, issue: true })).toBe(0);
+            expect(existsSync(posted)).toBe(false);
+            expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toHaveLength(1);
+            expect(asked).toHaveLength(1);
+            expect(asked[0]).toContain("as a public issue on GitHub under your name.");
+            expect(asked[0]).toContain("you may not be able to delete it yourself.");
+
+            typed = true;
+            expect(await runDoctor({ cwd, issue: true })).toBe(0);
+            const call = readFileSync(posted, "utf-8").trim();
+            const [title, report = ""] = call.split(" --body-file ");
+            expect(title).toStartWith(
+                "issue create -R github.com/ahrav/eidnara --title Crash token=",
+            );
+            // The file that the question names is the one that is posted, and it is masked.
+            expect(asked[1]).toContain(`the report at ${report} as`);
+            const body = readFileSync(report, "utf-8");
+            expect(body).toContain("Crash token=");
+            expect(call + body).not.toContain("abc123");
+        } finally {
+            for (const spy of spies) spy.mockRestore();
         }
     });
 });

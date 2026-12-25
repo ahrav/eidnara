@@ -141,7 +141,7 @@ Each record states the evidence for its label.
 | FA-E07 | [`fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics`](#fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics) | safety | `always` | daemon | active | yes | #906 |
 | FA-E08 | [`fa-e08-empty-served-history-means-unserved-and-cold`](#fa-e08-empty-served-history-means-unserved-and-cold) | safety | `always` | daemon | active | yes | #906; production reachability of a known-empty history unowned |
 | FA-E09 | [`fa-e09-missing-identities-have-consumer-specific-policies`](#fa-e09-missing-identities-have-consumer-specific-policies) | safety | `always` | daemon, store | active | partial | #905; empty-selected-set witness unowned |
-| FA-E10 | [`fa-e10-rust-model-resolution-is-user-jsonc-only`](#fa-e10-rust-model-resolution-is-user-jsonc-only) | safety | `always` | daemon | invalidated | partial | #898 (#852); #859 PR A; final-component symlink witness unowned |
+| FA-E10 | [`fa-e10-rust-model-resolution-is-user-jsonc-only`](#fa-e10-rust-model-resolution-is-user-jsonc-only) | safety | `always` | daemon | invalidated | partial | #898 (#852); #859 PR A; final-component symlink witnessed for the user and the project tier |
 | FA-E11 | [`fa-e11-typescript-expands-user-config-and-rejects-module-keys`](#fa-e11-typescript-expands-user-config-and-rejects-module-keys) | safety | `always` | plugin, pi | invalidated | yes | #898 (#852); #904 (#856) last TypeScript gate |
 | FA-E12 | [`fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader`](#fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader) | safety | `always` | cli | invalidated | yes | #898 (#852), #900 (#854); #904 (#856) last TypeScript gate |
 | FA-E13 | [`fa-e13-conflicts-disable-and-repair-toward-off`](#fa-e13-conflicts-disable-and-repair-toward-off) | safety | `always` | plugin, cli | invalidated | partial | #899 (#853), #900 (#854); #904 (#856) last TypeScript gate; TUI startup witness unowned |
@@ -768,8 +768,11 @@ Exercised: partial - `tier_policy_ignores_project_models_and_rejects_project_low
 (`:1616`), and `an_oversized_tier_file_is_ignored_with_a_warning` (`:1420`)
 cover the surviving clauses and ran green in #859 PR A's run at `fd0b52aa5`; the
 replaced clauses are pinned by `jsonc_only_discovery_fails_the_fixture`
-(`:2588`) and the fixture rows (PR #898). No test witnesses the
-final-component symlink rejection.
+(`:2588`) and the fixture rows (PR #898). In the current tree a final-component
+symlink is followed in the place of the user's file and rejected in the place of a
+project's (`FinalLink`), as
+`a_user_file_behind_a_link_is_read_and_memoized_by_the_file_it_names` and
+`a_tier_whose_entry_is_a_final_symlink_is_never_memoized` witness.
 Guarantee: Rust discovers `.jsonc` tiers only, parses without variable
 substitution, bounds a tier to 1 MiB and rejects a final-component symlink,
 and derives the chain only from user-tier keys with module-model precedence
