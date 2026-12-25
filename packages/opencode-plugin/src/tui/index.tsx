@@ -2,6 +2,7 @@
 
 import { isAbsolute } from "node:path";
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
+import { useTerminalDimensions } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
@@ -33,7 +34,7 @@ import {
     loadToastDurationMs,
     type StatusDetail,
 } from "./data/session-rpc";
-import { ResultDialog } from "./result-dialog";
+import { ResultDialog, ScrollingDialog } from "./result-dialog";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 
 const DEFAULT_TOAST_DURATION_MS = 5000;
@@ -248,17 +249,27 @@ function getSessionId(api: TuiPluginApi): string | null {
 }
 
 const R = (props: { t: TuiThemeCurrent; l: string; v: string; fg?: string }) => (
-    <box width="100%" flexDirection="row" justifyContent="space-between">
-        <text fg={props.t.textMuted}>{props.l}</text>
+    <box width="100%" flexDirection="row" justifyContent="space-between" gap={1}>
+        <text fg={props.t.textMuted} flexShrink={0}>
+            {props.l}
+        </text>
         <text fg={props.fg ?? props.t.text}>{props.v}</text>
     </box>
 );
 
-const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
+/** From this width on OpenCode gives a dialog its full 60 columns, and two sections fit beside each other. */
+const TWO_SECTIONS_MIN_WIDTH = 62;
+
+/** What needs the user stands first, since a small terminal shows the top of the dialog until it is scrolled. */
+export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
     const theme = createMemo(() => (props.api as any).theme.current);
     const t = () => theme();
     const s = () => props.s;
     const compactionOff = () => s().compaction_enabled === false;
+    const terminal = useTerminalDimensions();
+    const stacked = () => terminal().width < TWO_SECTIONS_MIN_WIDTH;
+    // In a column the basis is a height, and one of 0 would lay the sections over one another.
+    const sectionBasis = () => (stacked() ? "auto" : 0);
 
     const contextLimit = () =>
         s().contextLimit > 0
@@ -333,22 +344,25 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
 
     const barSegments = () => breakdownSegments().segs.filter((seg) => seg.tokens > 0);
 
+    const authorityLines = () => s().foldAuthorityLines?.slice(1) ?? [];
+    const isWarning = (line: string) => line.startsWith("- ⚠");
+    const attention = () => [
+        ...(s().lastTransformError ? [{ text: `⚠ ${s().lastTransformError}`, fg: t().error }] : []),
+        ...authorityLines()
+            .filter(isWarning)
+            .map((line) => ({ text: line.replace(/^- /, ""), fg: t().warning })),
+        ...(s().memoryNotice ? [{ text: s().memoryNotice, fg: t().warning }] : []),
+    ];
+
     return (
-        <box
-            flexDirection="column"
-            width="100%"
-            paddingLeft={2}
-            paddingRight={2}
-            paddingTop={1}
-            paddingBottom={1}
-        >
-            {/* Title */}
-            <box justifyContent="center" width="100%" marginBottom={1} flexDirection="row" gap={2}>
-                <text fg={t().accent}>
-                    <b>⚡ Eidnara Status</b>
-                </text>
-                <text fg={t().textMuted}>v{packageJson.version}</text>
-            </box>
+        <ScrollingDialog api={props.api} title={`⚡ Eidnara Status v${packageJson.version}`}>
+            {attention().length > 0 && (
+                <box marginBottom={1} width="100%" flexDirection="column">
+                    {attention().map(({ text, fg }) => (
+                        <text fg={fg}>{text}</text>
+                    ))}
+                </box>
+            )}
 
             <box flexDirection="row" justifyContent="space-between" width="100%">
                 {compactionOff() ? (
@@ -542,9 +556,14 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     );
                 })()}
 
-            <box flexDirection="row" width="100%" marginTop={1} gap={4}>
+            <box
+                flexDirection={stacked() ? "column" : "row"}
+                width="100%"
+                marginTop={1}
+                gap={stacked() ? 1 : 4}
+            >
                 {compactionOff() ? (
-                    <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                    <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                         <text fg={t().text}>
                             <b>Knowledge</b>
                         </text>
@@ -575,7 +594,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     </box>
                 ) : (
                     <>
-                        <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                        <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
                                 <b>Tags</b>
                             </text>
@@ -662,7 +681,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                 fg={t().textMuted}
                             />
                         </box>
-                        <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                        <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
                                 <b>Reductions</b>
                             </text>
@@ -762,31 +781,16 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 </box>
             )}
 
-            {(s().foldAuthorityLines?.length ?? 0) > 0 && (
+            {authorityLines().length > 0 && (
                 <box marginTop={1} width="100%" flexDirection="column">
                     <text fg={t().text}>
                         <b>Fold Authority</b>
                     </text>
-                    {s()
-                        .foldAuthorityLines?.slice(1)
+                    {authorityLines()
+                        .filter((line) => !isWarning(line))
                         .map((line) => (
-                            <text fg={line.startsWith("- ⚠") ? t().warning : t().textMuted}>
-                                {line.replace(/^- /, "")}
-                            </text>
+                            <text fg={t().textMuted}>{line.replace(/^- /, "")}</text>
                         ))}
-                </box>
-            )}
-
-            {s().memoryNotice && (
-                <box marginTop={1} width="100%">
-                    <text fg={t().warning}>{s().memoryNotice}</text>
-                </box>
-            )}
-
-            {/* Error (full width, conditional) */}
-            {s().lastTransformError && (
-                <box marginTop={1} width="100%">
-                    <text fg={t().error}>⚠ {s().lastTransformError}</text>
                 </box>
             )}
 
@@ -836,12 +840,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     />
                 )}
             </box>
-
-            {/* Footer */}
-            <box marginTop={1} justifyContent="flex-end" width="100%">
-                <text fg={t().textMuted}>Esc to close</text>
-            </box>
-        </box>
+        </ScrollingDialog>
     );
 };
 
