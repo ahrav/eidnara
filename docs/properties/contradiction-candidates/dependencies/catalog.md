@@ -24,7 +24,7 @@ issues, no incident history, no git-history lens.
 
 Assumption (inferred): "default build" means the daemon built without the
 `test-support` feature and run with `DaemonConfig::default()`
-(`crates/daemon/src/config.rs:312-350` in the current tree; corrected by symbol
+(`crates/daemon/src/config.rs:315-353` in the current tree; corrected by symbol
 from lines 192 to 221): `memory_enabled: true`,
 `source_capture_enabled: false`, `contradiction_candidates_enabled: false`.
 
@@ -324,7 +324,7 @@ the rows and payload bytes its page has left, and a request with neither
 through `newest_page` (`read.rs:364`); `read_visible`
 (`read.rs:668`) and `read_visible_within` (`read.rs:720`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15726`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15741`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:2131`, `:8166`, and `:8358` construct
@@ -333,7 +333,7 @@ over-cap row counts, and `:2285` and `:8115` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1512` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:41449` puts over-budget payloads through
+`crates/daemon/src/lib.rs:41729` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:381`, `:761`),
