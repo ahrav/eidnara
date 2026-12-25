@@ -30,6 +30,11 @@ mod canonical_state;
 
 use canonical_state::{scan_objects, scan_unexpected_objects};
 
+#[path = "support/file_size_limit_child.rs"]
+mod file_size_limit_child;
+
+use file_size_limit_child::in_a_child_that_ignores_sigxfsz;
+
 const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 const CHILD_MODE: &str = "EIDNARA_CAS_FAULT_CHILD_MODE";
 const CHILD_ROOT: &str = "EIDNARA_CAS_FAULT_CHILD_ROOT";
@@ -1278,28 +1283,6 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
     assert_eq!(store.artifact_latch_cause(), None);
 }
 
-/// Whether this process is the child of the test `name`. Elsewhere it runs that test alone in a child that ignores
-/// `SIGXFSZ`, as `eidnara-host` does, and holds the child to a pass: a file-size limit and the signal's disposition are
-/// a process's own, so a test that lowers the limit lowers it in its child alone.
-fn in_a_child_that_ignores_sigxfsz(name: &str) -> bool {
-    if std::env::var_os(CHILD_MODE).is_some() {
-        return true;
-    }
-    let output = Command::new("sh")
-        .args(["-c", "trap '' XFSZ; exec \"$@\"", "sh"])
-        .arg(std::env::current_exe().unwrap())
-        .args(["--exact", name, "--nocapture"])
-        .env(CHILD_MODE, "file-size-limit")
-        .output()
-        .unwrap();
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success() && said.contains("1 passed"),
-        "{output:?}"
-    );
-    false
-}
-
 /// Sets this process's soft file-size limit to `bytes`, and to its hard limit for `None`.
 fn limit_file_size(bytes: Option<u64>) {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
@@ -1445,7 +1428,14 @@ fn an_ingest_whose_reservation_a_file_size_limit_refuses_is_retriable_and_is_sto
     let (root, store) = seeded_store();
     let before = SemanticState::read(root.path());
     let ingest = || store.ingest_artifact(ingest_request("small", b"inside the limit"));
-    let refused = under_a_file_size_limit(log_length(root.path()) + 1, ingest).unwrap_err();
+    let limit = log_length(root.path()) + 1;
+    assert!(limit > 16, "the payload's own file fits");
+    let refused = under_a_file_size_limit(limit, ingest).unwrap_err();
+    let grown = log_length(root.path());
+    assert_eq!(
+        grown, limit,
+        "the refused write is the log's, up to the limit"
+    );
     assert_eq!(
         store.refused_commits(),
         None,
@@ -1465,9 +1455,9 @@ fn an_ingest_whose_reservation_a_file_size_limit_refuses_is_retriable_and_is_sto
 /// then the cleanup that would remove the reservation; a stored ingest sent again replays its receipt, which writes
 /// nothing, and the limit refuses the release alone. Each leaves its reservation `Live`. A purge of the artifact, stored
 /// ahead of both, completes on the open store with no artifact write between, and no reservation stands behind it.
-/// A purge under the limit, whose own removal of the reservation is refused, comes first: a store that forgets the
-/// reservation there keeps it, and the purge behind the limit is refused. The refused reference's cause is the engine's
-/// word, `io_error`.
+/// A purge under the limit, whose own removal of the reservation is refused, comes first and writes no intent, which
+/// the limit has room for: a store that forgets the reservation there keeps it, and the purge behind the limit is
+/// refused. The refused reference's cause is the engine's word, `io_error`.
 #[test]
 fn a_reservation_whose_removal_a_file_size_limit_refuses_is_in_no_purges_way_behind_the_limit() {
     const NAME: &str = "a_reservation_whose_removal_a_file_size_limit_refuses_is_in_no_purges_way_behind_the_limit";
@@ -1503,6 +1493,8 @@ fn a_reservation_whose_removal_a_file_size_limit_refuses_is_in_no_purges_way_beh
 
         let purge = || store.delete_artifact(purge_request("purge", &handle.digest));
         assert!(purge().is_err(), "{key}: a purge under the limit");
+        let intents = fs::read(root.path().join("purge-intent.jsonl")).unwrap();
+        assert_eq!(intents, b"", "{key}");
         assert_eq!(SemanticState::read(root.path()).reservations, live, "{key}");
         limit_file_size(None);
         let purged = purge();

@@ -7,19 +7,20 @@
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
+#[path = "../../kernel/tests/support/file_size_limit_child.rs"]
+mod file_size_limit_child;
 mod support;
 
 use std::path::PathBuf;
-use std::process::Command;
 
 use daemon::kernel_route_fixtures as fixtures;
+use file_size_limit_child::in_a_child_that_ignores_sigxfsz;
 use host_runtime::{Client, ClientRoute, TargetKind};
 use rustix::process::{Pid, Resource, Rlimit, getrlimit, prlimit};
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use support::kernel_daemon::{DOMAIN, insert_decision};
 
-const CHILD: &str = "EIDNARA_FINISH_LIMIT_CHILD";
 const SESSION: &str = "writer";
 const UPLOAD: &str = "small";
 const PAYLOAD: &[u8] = b"inside the limit";
@@ -29,29 +30,7 @@ const FRAME_BYTES: u64 = 4_096 + 24;
 /// More frames than the reservation's commit writes.
 const MOST_FRAMES: u64 = 32;
 
-/// `true` in a child that ignores `SIGXFSZ`, which the daemon it starts inherits; else runs the test `name` in such a
-/// child and holds it to a pass.
-fn in_a_child_that_ignores_sigxfsz(name: &str) -> bool {
-    if std::env::var_os(CHILD).is_some() {
-        return true;
-    }
-    let output = Command::new("sh")
-        .args(["-c", "trap '' XFSZ; exec \"$@\"", "sh"])
-        .arg(std::env::current_exe().unwrap())
-        .args(["--exact", name, "--nocapture"])
-        .env(CHILD, "1")
-        .output()
-        .unwrap();
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success() && said.contains("1 passed"),
-        "{said}\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    false
-}
-
-/// A fixture daemon that holds one upload, staged whole.
+/// A fixture daemon with the domain that the upload names.
 struct Staged {
     fixture: FixtureProcess,
     client: Client,
@@ -85,7 +64,6 @@ impl Staged {
                 vec![],
             ))
             .await;
-        staged.stage().await;
         staged
     }
 
@@ -94,7 +72,7 @@ impl Staged {
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     }
 
-    /// Sends the upload's begin and its page, which a daemon that holds the upload takes again.
+    /// Stages the upload whole: its begin and its page, which a daemon that holds the upload takes again.
     async fn stage(&self) {
         let mut begin = fixtures::ingest_begin_request(&self.project, SESSION, UPLOAD, PAYLOAD, 1);
         begin["request"]["domain_id"] = json!(DOMAIN);
@@ -162,11 +140,13 @@ async fn a_finish_whose_reservation_the_limit_refuses_is_served_behind_it_with_n
         return;
     }
     let staged = Staged::start().await;
-    let limit = staged.log_length();
+    staged.stage().await;
+    let limit = staged.log_length() + 1;
     assert!(limit > PAYLOAD.len() as u64, "the payload's own file fits");
     staged.limit_file_size(Some(limit));
     let answer = staged.finish().await;
     assert_eq!(answer["state"], refused(), "{answer}");
+    assert_eq!(staged.log_length(), limit, "the refused write is the log's");
     assert_eq!(staged.count("artifact_ingestion_reservations"), 0);
     staged.hold_to_one_artifact_behind_the_limit().await;
 }
@@ -195,5 +175,9 @@ async fn a_finish_refused_behind_its_reservation_is_served_behind_the_limit_and_
         let answer = staged.finish().await;
         assert_eq!(answer["state"], refused(), "{frames} frames: {answer}");
     }
+    let status = json!({"kind": "status", "session_id": SESSION});
+    let status = request_json(&staged.client, staged.route, status).await;
+    let cause = &status["kernel"]["commit_refusal_cause"];
+    assert_eq!(cause, "io_error", "the reference is refused: {status}");
     staged.hold_to_one_artifact_behind_the_limit().await;
 }
