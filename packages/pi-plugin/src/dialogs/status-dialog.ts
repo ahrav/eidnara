@@ -5,6 +5,7 @@ import {
     type TUI,
     truncateToWidth,
     visibleWidth,
+    wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
@@ -17,6 +18,7 @@ import {
     resolveModelCalibration,
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
     formatThresholdPercent,
@@ -29,12 +31,16 @@ import {
     type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import type { TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
+import {
+    type SummarizerNotice,
+    summarizerNotice,
+} from "@eidnara/opencode/shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -89,11 +95,11 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
-    memoryBlockCount: number;
-    sessionNoteCount: number;
-    readyConditionalNoteCount: number;
     pendingOpsCount: number;
-    history_summarizerRunning: boolean;
+    /** Absent where the last read failed. The counts are then those of the read before it. */
+    history_summarizerRunning?: boolean;
+    /** Why the summarizer's last run gave the session nothing. */
+    summarizerNotice?: SummarizerNotice;
     awsCredentials: AwsCredentialsView;
     lastTransformError: string | null;
     isSubagent: boolean;
@@ -110,10 +116,6 @@ interface StatusDialogDetail {
     historyBlockTokens: number;
     compressionBudget: number | null;
     compressionUsage: string | null;
-    activeTags: number;
-    droppedTags: number;
-    totalTags: number;
-    activeBytes: number;
     history_segmentTokens: number;
     factTokens: number;
     memoryTokens: number;
@@ -161,7 +163,7 @@ export async function showStatusDialog(
 /** Initial daemon status and the reader that refreshes it. */
 export interface DaemonStatusSource {
     initial: RustSessionStatus;
-    /** Rejects when the daemon cannot answer; the dialog then keeps the previous snapshot. */
+    /** Rejects when the daemon cannot answer; the dialog then keeps the previous counts. */
     read: () => Promise<RustSessionStatus>;
 }
 
@@ -227,7 +229,7 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
-            const [memory, daemonStatus] = await Promise.all([
+            const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
                     this.props.sessionId,
@@ -237,15 +239,17 @@ class StatusDialogComponent implements Component {
                 this.readDaemonStatus(),
             ]);
             if (this.closed) return;
-            this.daemonStatus = daemonStatus;
+            this.daemonStatus = answer ?? this.daemonStatus;
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
                 this.props.deps,
                 this.props.sessionId,
                 memory,
-                daemonStatus,
+                this.daemonStatus,
             );
+            // Whether a summary runs is known from an answer of now alone.
+            if (!answer) this.detail.history_summarizerRunning = undefined;
             this.props.tui.requestRender();
         } catch {
             // On refresh failure, retain the previous detail.
@@ -254,12 +258,12 @@ class StatusDialogComponent implements Component {
         }
     }
 
+    /** The daemon's answer, or null where it gives none. */
     private async readDaemonStatus(): Promise<RustSessionStatus | null> {
-        if (!this.props.daemon) return null;
         try {
-            return await this.props.daemon.read();
+            return (await this.props.daemon?.read()) ?? null;
         } catch {
-            return this.daemonStatus;
+            return null;
         }
     }
 
@@ -349,22 +353,29 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         lines.push(`${left}   ${right}`);
     }
     if (tokenCountsAvailable) {
-        lines.push("* Conversation includes model Reasoning; hygiene excludes it.");
+        lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryState}) · ${
-            s.sessionNoteCount + s.readyConditionalNoteCount
-        } notes`,
+        `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
     lines.push(
         `HistorySummarizer: ${
-            s.history_summarizerRunning
-                ? theme.fg("warning", "running")
-                : theme.fg("accent", "idle")
+            s.history_summarizerRunning === undefined
+                ? theme.fg("muted", "unknown")
+                : s.history_summarizerRunning
+                  ? theme.fg("warning", "running")
+                  : s.summarizerNotice
+                    ? theme.fg("warning", "last try failed")
+                    : theme.fg("accent", "idle")
         }`,
     );
+    if (s.summarizerNotice) {
+        for (const line of wrapTextWithAnsi(s.summarizerNotice.first, innerWidth)) {
+            lines.push(theme.fg("warning", line));
+        }
+    }
     lines.push(`Pending drops: ${s.pendingOpsCount}`);
     lines.push(`AWS credentials: ${formatAwsCredentialsHealth(s.awsCredentials)}`);
     if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
@@ -457,8 +468,8 @@ export function buildPiStatusDetail(
     const history_segmentCount = positiveNumber(daemonStatus?.history_segment_count) ?? 0;
     const history_segmentTokens = positiveNumber(daemonStatus?.history_segment_tokens) ?? 0;
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
-    // `wrapup_active` is the daemon's only in-flight signal, so `history_summarizerRunning` reads it.
-    const history_summarizerRunning = daemonStatus?.wrapup_active === true;
+    const history_summarizerRunning = summarizerRunning(daemonStatus);
+    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi");
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -529,11 +540,9 @@ export function buildPiStatusDetail(
         memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
-        memoryBlockCount: 0,
-        sessionNoteCount: 0,
-        readyConditionalNoteCount: 0,
         pendingOpsCount,
         history_summarizerRunning,
+        ...(notice === undefined ? {} : { summarizerNotice: notice }),
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
         lastTransformError: null,
         isSubagent: false,
@@ -550,10 +559,6 @@ export function buildPiStatusDetail(
             compressionBudget && compressionBudget > 0
                 ? `${((historyBlockTokens / compressionBudget) * 100).toFixed(0)}%`
                 : null,
-        activeTags: 0,
-        droppedTags: 0,
-        totalTags: 0,
-        activeBytes: 0,
         history_segmentTokens: calibrated.history_segmentTokens,
         factTokens: calibrated.factTokens,
         memoryTokens: calibrated.memoryTokens,
@@ -611,7 +616,6 @@ function breakdownSegments(s: StatusDialogDetail): Array<{
             label: "Memories",
             tokens: s.memoryTokens,
             color: COLORS.memories,
-            detail: `(${s.memoryBlockCount})`,
         });
     if (s.profileTokens > 0)
         segs.push({
@@ -621,7 +625,7 @@ function breakdownSegments(s: StatusDialogDetail): Array<{
         });
     if (s.conversationTokens > 0)
         segs.push({
-            label: "Conversation*",
+            label: "Conversation and tool calls*",
             tokens: s.conversationTokens,
             color: COLORS.conversation,
         });

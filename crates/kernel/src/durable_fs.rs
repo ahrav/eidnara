@@ -380,11 +380,19 @@ pub(super) fn append_and_sync(file: &mut File, bytes: &[u8]) -> Result<(), Stora
 }
 
 pub(super) fn open_regular_nofollow(directory: &File, name: &str) -> Result<File, StorageError> {
+    open_regular_nofollow_with(directory, name, OFlags::RDONLY)
+}
+
+pub(super) fn open_regular_nofollow_with(
+    directory: &File,
+    name: &str,
+    access: OFlags,
+) -> Result<File, StorageError> {
     validate_name(name)?;
     let descriptor = rfs::openat(
         directory,
         name,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(classify_open)?;
@@ -599,6 +607,9 @@ pub(super) fn temp_name(stem: &str) -> String {
 /// Relaxed ordering is sufficient because uniqueness depends only on the atomic
 /// modification order. The clock-derived prefix reduces, but does not prove,
 /// uniqueness across process restarts.
+///
+/// On Linux the identifier stays below 2^62, because the prefix is nanoseconds
+/// below 2^30 and a PID of at most 2^22. The names of a restore rely on that range.
 pub(super) fn next_unique_id() -> u64 {
     let counter = UNIQUE_ID.fetch_add(1, Ordering::Relaxed) & 0xffff_ffff;
     (unique_prefix() << 32) | counter

@@ -21,6 +21,8 @@ mkdirSync(isolatedConfigHome);
 // EIDNARA_TEST_DATA_DIR remains set when tests delete XDG_DATA_HOME.
 process.env.EIDNARA_TEST_DATA_DIR = isolatedDataHome;
 process.env.XDG_DATA_HOME = isolatedDataHome;
+// OpenCode's database is looked for below XDG_DATA_HOME, unless this variable names another file.
+delete process.env.OPENCODE_DB;
 
 // getOpenCodeConfigDir prefers OPENCODE_CONFIG_DIR over XDG_CONFIG_HOME. Setting both keeps config
 // writes out of the developer's real ~/.config/opencode, including from a test that clears

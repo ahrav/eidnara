@@ -1,9 +1,4 @@
-import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
-
-export interface CompactionOffSidebarRow {
-    label: "Memories" | "Notes" | "Archived history_segments";
-    value: string;
-}
+import type { SidebarSnapshot } from "../shared/rpc-types";
 
 /** Disabling Eidnara compaction does not enable the host's; the suffix says which owner, if any, the host reported. */
 function compactionOwnerSuffix(snapshot: SidebarSnapshot): string {
@@ -35,19 +30,4 @@ export function nativeContextLimit(snapshot: SidebarSnapshot): number {
         return Math.round(snapshot.inputTokens / (native / 100));
     }
     return snapshot.contextLimit;
-}
-
-export function compactionOffSidebarRows(snapshot: SidebarSnapshot): CompactionOffSidebarRow[] {
-    const rows: CompactionOffSidebarRow[] = [
-        { label: "Memories", value: formatMemoryStatus(snapshot) },
-    ];
-    // A zero count can mean the producer had no source for it, not an empty collection, so the row stays hidden rather than rendering a misleading 0.
-    if (snapshot.sessionNoteCount > 0) {
-        rows.push({ label: "Notes", value: String(snapshot.sessionNoteCount) });
-    }
-    const archivedCount = snapshot.archivedHistorySegmentCount ?? 0;
-    if (archivedCount > 0) {
-        rows.push({ label: "Archived history_segments", value: String(archivedCount) });
-    }
-    return rows;
 }

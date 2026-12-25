@@ -767,14 +767,19 @@ fn production_closures_from_environment_materialize() {
         );
     }
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    // The lock names each closure's manifest and digest; a Pi move still edits the literals below.
+    // The lock names each closure's manifest and digest, and that of Pi is the one of the installed release.
     let lock: serde_json::Value = serde_json::from_slice(
         &std::fs::read(repo.join("release/production-inputs.lock.json"))
             .expect("read production inputs lock"),
     )
     .expect("decode production inputs lock");
+    let locked_pi = locked_pi(&lock, &pi_install);
     let locked = |harness: &str, field: &str| -> String {
-        lock["harnesses"][harness]["closure"][field]
+        let entry = match harness {
+            "pi" => &locked_pi,
+            _ => &lock["harnesses"][harness],
+        };
+        entry["closure"][field]
             .as_str()
             .unwrap_or_else(|| panic!("lock names {field} for the {harness} closure"))
             .to_owned()
@@ -858,7 +863,6 @@ fn production_closures_from_environment_materialize() {
             )
             .expect("materialize Pi closure"),
     );
-    assert_eq!(pi.manifest().nodes.len(), 1_503);
     assert_eq!(pi.digest(), locked("pi", "sha256").as_str());
     let files = pi.path().join("files");
 
@@ -913,7 +917,7 @@ fn production_closures_from_environment_materialize() {
 
     // The entrypoint is the lock's `pi-install` anchor and the `bin.pi` of the copied package, the file a `pi`
     // process runs; each package the lock lists for the fit check is copied with that name and version.
-    let pi_install_anchor = &lock["harnesses"]["pi"]["closure"]["anchors"]["pi-install"];
+    let pi_install_anchor = &locked_pi["closure"]["anchors"]["pi-install"];
     let entrypoint_path = pi.manifest().entrypoint.clone().expect("Pi entrypoint");
     assert_eq!(
         pi_install_anchor["source_path"].as_str(),
@@ -983,7 +987,10 @@ fn production_closures_from_environment_materialize() {
             "copied Pi runtime failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "1.10.0");
+        assert_eq!(
+            Some(String::from_utf8(output.stdout).unwrap().trim()),
+            locked_pi["version"].as_str()
+        );
         tmp.path().join("node-compile-cache").exists()
     };
     assert!(
@@ -1169,6 +1176,20 @@ fn production_closures_from_environment_materialize() {
     assert_none_loaded("the Bedrock call");
 }
 
+/// The lock's entry for the Pi release installed at `install`: the first one, or one of `also_qualified`.
+fn locked_pi(lock: &serde_json::Value, install: &Path) -> serde_json::Value {
+    let package = install.join("node_modules/@earendil-works/pi-coding-agent/package.json");
+    let package: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(package).expect("read the installed package.json"))
+            .expect("decode the installed package.json");
+    let first = &lock["harnesses"]["pi"];
+    std::iter::once(first)
+        .chain(first["also_qualified"].as_array().into_iter().flatten())
+        .find(|entry| entry["version"] == package["version"])
+        .unwrap_or_else(|| panic!("the lock qualifies no Pi {}", package["version"]))
+        .clone()
+}
+
 /// Packages planted in a `node_modules` directory above the closure store, each of which records its own load:
 /// the three packages the Pi closure pins, the optional natives and the proxy-authentication package its bundle
 /// names, and the two installed Pi dependencies the daemon's run leaves unreached. The bundled `ws` requires
@@ -1198,7 +1219,7 @@ const PI_PROVIDER_APIS: [&str; 5] = [
     "openai-responses",
 ];
 
-/// The Bedrock model of the qualification call, an inference profile in Pi 1.10.0's model registry.
+/// The Bedrock model of the qualification call, an inference profile in the model registry of each qualified Pi.
 const BEDROCK_MODEL: &str = "global.anthropic.claude-haiku-5-5";
 
 /// Pi's print-mode flags as the daemon passes them, ending with the flag that takes an extension path.
@@ -1268,7 +1289,8 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
             .expect("read production inputs lock"),
     )
     .expect("decode production inputs lock");
-    let manifest_path = lock["harnesses"]["pi"]["closure"]["manifest_path"]
+    let locked_pi = locked_pi(&lock, &pi_install);
+    let manifest_path = locked_pi["closure"]["manifest_path"]
         .as_str()
         .expect("lock names the Pi closure manifest");
     let mut manifest: ClosureManifest = serde_json::from_slice(
@@ -1380,6 +1402,7 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
         (terminal, requests)
     };
     // Each sent case: the request target's prefix, then the body paths of the bound and the temperature.
+    // The catalog of each qualified Pi release lists the OpenAI model under `openai`.
     let sent: [(&str, &str, &str, &str, [&str; 2]); 5] = [
         (
             "plain",
@@ -1421,7 +1444,7 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
         (
             "plain",
             "openai",
-            "gpt-5-mini",
+            "gpt-5.4-mini",
             "/responses",
             ["/max_output_tokens", "/temperature"],
         ),

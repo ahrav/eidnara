@@ -1,0 +1,820 @@
+//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and the
+//! two writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against its
+//! rows, with the tests of that check and of the registry.
+
+use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
+use portable_contract::BindRequest;
+use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
+use serde_json::{Value, json};
+
+use super::support::direct_host::{Launch, request_json, wait_for_store};
+use super::support::gateway_process::{GatewayProcess as Process, find, handle_of, read};
+
+/// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
+/// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
+/// starts one; with any other value, or unset, it gets the fixture daemon.
+const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
+
+/// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
+/// under the data root, as a real build's does.
+fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    if real_build() {
+        return start_build();
+    }
+    let state = tempfile::tempdir().expect("state root");
+    let root = std::fs::canonicalize(state.path()).expect("the state root resolves");
+    let log = std::fs::File::create(root.join("daemon.log")).expect("the daemon's log");
+    let launch = Launch::at(root.clone()).config_home(config_home);
+    let start = AssertUnwindSafe(|| launch.stderr(log.into()).start());
+    let fixture = catch_unwind(start).unwrap_or_else(|_| {
+        let log = std::fs::read_to_string(root.join("daemon.log")).unwrap_or_default();
+        panic!("the fixture daemon did not start; its log: {log}")
+    });
+    (Box::new((fixture, state)), root)
+}
+
+/// A daemon that `eidnara-host start` started with a development payload.
+#[cfg(target_os = "linux")]
+fn start_build() -> (Box<dyn Any>, PathBuf) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scene = super::support::held_calls::Scene::new();
+    let root = scene.data_root();
+    let mode = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(&root, mode).expect("the data root's mode");
+    let started = scene.start();
+    assert_eq!(
+        (&started["ok"], &started["state"]),
+        (&json!(true), &json!("running")),
+        "{started}"
+    );
+    (Box::new(scene), root)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_build() -> (Box<dyn Any>, PathBuf) {
+    panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
+}
+
+/// A route at `root` with the harness `opencode`, as a plugin opens one.
+async fn open_route(client: &Client, root: &Path, session: &str) -> ClientRoute {
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let identity = route_identity(root, "opencode", session);
+    let route = client.open_route(target, identity).await;
+    route.expect("route opens")
+}
+
+/// What a plugin's route is served: the object ids of the memories, the memories that the other rows copy, and the
+/// scope ids of all rows.
+pub struct PluginRead {
+    pub memories: BTreeSet<String>,
+    pub copied: BTreeSet<String>,
+    pub scopes: BTreeSet<String>,
+}
+
+/// One daemon under a data root of its own, and a client of the test's own, which holds one of the five
+/// connections the daemon admits.
+pub struct Site {
+    _daemon: Box<dyn Any>,
+    root: PathBuf,
+    connection_file: PathBuf,
+    client: Client,
+    scratch: tempfile::TempDir,
+}
+
+impl Site {
+    pub async fn start() -> Self {
+        let scratch = tempfile::tempdir().expect("scratch directory");
+        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
+        std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
+        let (daemon, root) = start_daemon(&scratch.path().join("config-home"));
+        let connection_file = host_runtime::runtime_dir_path(Some(&root))
+            .expect("the runtime directory's path")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let client = Client::connect(connection_file.clone()).await;
+        let client = client.expect("the test's client connects");
+        let site = Self {
+            _daemon: daemon,
+            root,
+            connection_file,
+            client,
+            scratch,
+        };
+        let project = site.project("readiness-project");
+        let route = open_route(&site.client, &project, "readiness").await;
+        wait_for_store(&site.client, route, "readiness").await;
+        site
+    }
+
+    pub fn config(&self) -> GatewayConfig {
+        GatewayConfig::new(self.connection_file.clone())
+            .with_home(Some(self.scratch.path().join("home")))
+            .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
+    }
+
+    /// A directory with a `.git` entry under the site's scratch directory, by its real path.
+    pub fn project(&self, name: &str) -> PathBuf {
+        let root = std::fs::canonicalize(self.scratch.path())
+            .expect("the scratch directory resolves")
+            .join(name);
+        std::fs::create_dir_all(root.join(".git")).expect("a project directory");
+        root
+    }
+
+    /// The connections that count against the daemon's bound, by `host.status`: those it activated less those that
+    /// ended, or the charges it holds where they are more. A connection's worker charge refunds behind its peer's
+    /// release or the grace's end, and one whose peer held on past the grace keeps its instance in quarantine.
+    async fn live(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
+        let charged = |bucket: &str, name: &str| {
+            status.shared_memory["accounting"][bucket][name]
+                .as_u64()
+                .expect("host.status counts charges")
+        };
+        let instances =
+            charged("active", "client_instances") + charged("quarantined", "client_instances");
+        (count("activation") - count("reclamation"))
+            .max(instances)
+            .max(charged("active", "workers"))
+    }
+
+    /// Waits until the daemon holds at most `held` connections: the test's own client and the gateways that run.
+    pub async fn settled(&self, held: u64) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.live().await > held {
+            assert!(Instant::now() < deadline, "a connection was never released");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    /// Writes `text` under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and host
+    /// session and with that principal as the commit's actor, once no gateway holds a connection, and waits for the
+    /// seed's connection to end. No gateway of the site runs meanwhile.
+    pub async fn write(&self, who: &Who, name: &str, text: &str) -> Written {
+        let statement = SeedStatement::Put {
+            name,
+            memory: SeedMemory::tool("DECISION", text),
+            writer: &who.principal,
+        };
+        (self.state(who, &statement).await)
+            .unwrap_or_else(|error| panic!("the memory {name:?} was not written: {error}"))
+    }
+
+    /// The answer to one statement of the seeding function in the workspace `who` binds, sent while no gateway
+    /// holds a connection.
+    pub async fn state(
+        &self,
+        who: &Who,
+        statement: &SeedStatement<'_>,
+    ) -> Result<Written, SeedError> {
+        self.settled(1).await;
+        let answer = seed(&self.config(), &who.request("seed"), statement).await;
+        self.settled(1).await;
+        answer
+    }
+
+    /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
+    pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
+        let answer = self.plugin_commit(root, object_id, summary).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// The daemon's answer to a plugin's commit of one memory under `object_id` at `root`.
+    pub async fn plugin_commit(&self, root: &Path, object_id: &str, summary: &str) -> Value {
+        let route = open_route(&self.client, root, "plugin-session").await;
+        let operations = vec![json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("dec-{object_id}"),
+            "object_id": object_id,
+            "domain_id": "memory",
+            "decision_kind": "DECISION",
+            "payload": {"summary": summary, "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+        }})];
+        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+        let mut request = commit_request(root, "plugin-session", object_id, operations, vec![]);
+        request["intent"]["actor"] = json!("agent:opencode");
+        request["intent"]["request_digest"] = json!(digest);
+        let answer = request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        answer
+    }
+
+    /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
+    /// A real build's daemon publishes source descriptors of each memory for its search projection, some time behind
+    /// the write, and the read serves them beside it. A descriptor names its memory and holds none of its text; it is
+    /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe.
+    pub async fn plugin_read(&self, root: &Path) -> PluginRead {
+        let route = open_route(&self.client, root, "reader").await;
+        let request = read_request(root, "reader", "explicit_search", None);
+        let read = request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        assert_eq!(
+            (&read["state"]["kind"], &read["truncated"]),
+            (&json!("available"), &json!(false)),
+            "{read}"
+        );
+        let rows = read["rows"].as_array().unwrap_or_else(|| panic!("{read}"));
+        let text = |value: &Value| value.as_str().expect("a string").to_owned();
+        let ids: BTreeSet<String> = (rows.iter())
+            .map(|row| text(&row["object"]["object_id"]))
+            .collect();
+        assert_eq!(ids.len(), rows.len(), "a row is served twice: {read}");
+        let (memories, others): (Vec<&Value>, Vec<&Value>) =
+            (rows.iter()).partition(|row| row["object"]["object_kind"] == "decision");
+        let memories: BTreeSet<String> = (memories.iter())
+            .map(|row| text(&row["object"]["object_id"]))
+            .collect();
+        // Read behind the answer, so that the store holds each descriptor the route served.
+        let copies = self.copies();
+        let copied = (others.iter())
+            .map(|row| {
+                let memory = copies.get(&text(&row["object"]["object_id"]));
+                let memory = memory.filter(|memory| memories.contains(*memory));
+                memory.unwrap_or_else(|| {
+                    panic!("a row that is no memory and no copy of one served: {row}")
+                })
+            })
+            .cloned()
+            .collect();
+        let scopes = rows.iter().map(|row| text(&row["scope_id"])).collect();
+        PluginRead {
+            memories,
+            copied,
+            scopes,
+        }
+    }
+
+    /// The source descriptors in the kernel's store, each with the first id its identity names: for a copy, its
+    /// memory's object id.
+    fn copies(&self) -> BTreeMap<String, String> {
+        let store = self.store();
+        let sql = "SELECT object_id, observation_payload FROM observations \
+                   WHERE observation_kind = 'source_descriptor'";
+        let mut statement = store.prepare(sql).expect("a query of the descriptors");
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, Vec<u8>>(1)?)));
+        (rows.expect("the descriptors"))
+            .map(|row| {
+                let (descriptor, payload) = row.expect("a descriptor");
+                let payload: Value = serde_json::from_slice(&payload).expect("a JSON payload");
+                let detail = payload["detail"].as_str().expect("the payload's detail");
+                let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
+                let memory = detail["identity"][0][1].as_str().expect("an id");
+                (descriptor, memory.to_owned())
+            })
+            .collect()
+    }
+
+    /// Waits until the daemon has copied each of `memories` to a source descriptor.
+    pub async fn await_copies(&self, memories: &[&Written]) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let wanted = set(memories);
+        while !wanted.is_subset(&self.copies().into_values().collect()) {
+            assert!(Instant::now() < deadline, "a memory was never copied");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// For each of `needles`, the regular files under the data root that hold its bytes, by their paths below the root.
+    /// The daemon runs meanwhile, so a file that is gone by its read is passed over; any other failure to read fails.
+    pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
+        fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
+                let entry = entry.expect("a directory entry");
+                let kind = entry.file_type().expect("the entry's kind");
+                if kind.is_dir() {
+                    walk(&entry.path(), files);
+                } else if kind.is_file() {
+                    files.push(entry.path());
+                } else {
+                    assert!(!kind.is_symlink(), "{:?} is a link", entry.path());
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(&self.root, &mut files);
+        files.sort();
+        let mut holding = vec![Vec::new(); needles.len()];
+        for file in files {
+            let bytes = match std::fs::read(&file) {
+                Ok(bytes) => bytes,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => panic!("{} was not read: {error}", file.display()),
+            };
+            let below = file.strip_prefix(&self.root).expect("below the root");
+            for (holding, needle) in holding.iter_mut().zip(needles) {
+                if (bytes.windows(needle.len())).any(|window| window == needle.as_bytes()) {
+                    holding.push(below.to_string_lossy().into_owned());
+                }
+            }
+        }
+        holding
+    }
+
+    /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
+    pub async fn gateway(&self, held: u64) -> Process {
+        self.settled(held).await;
+        Process::start(&self.root, &[])
+    }
+
+    /// A gateway process bound as `who`, and the binding's handle.
+    pub async fn bound(&self, held: u64, who: &Who) -> (Process, String) {
+        let mut process = self.gateway(held).await;
+        let handle = handle_of(&process.exchange(&who.line("b-1")), "b-1");
+        (process, handle)
+    }
+
+    /// The tables of the kernel's store with the count of their rows that hold `needle` in a column, for each table
+    /// that has one.
+    pub fn rows_holding(&self, needle: &str) -> Vec<(String, i64)> {
+        let store = self.store();
+        let names = |sql: &str| -> Vec<String> {
+            let mut statement = store.prepare(sql).expect("a query of the schema");
+            let rows = statement.query_map([], |row| row.get::<_, String>(0));
+            (rows.expect("the schema's rows"))
+                .map(|name| name.expect("a name"))
+                .collect()
+        };
+        let mut holding = Vec::new();
+        for table in names("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") {
+            let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
+            let tests: Vec<String> = (columns.iter())
+                .map(|column| format!("instr(CAST(\"{column}\" AS TEXT), ?1) > 0"))
+                .collect();
+            let sql = format!(
+                "SELECT count(*) FROM \"{table}\" WHERE {}",
+                tests.join(" OR ")
+            );
+            let count = store.query_row(&sql, [needle], |row| row.get(0));
+            let count: i64 = count.expect("a count of the table's rows");
+            if count > 0 {
+                holding.push((table, count));
+            }
+        }
+        holding
+    }
+
+    /// The kernel's store file, opened to be read.
+    fn store(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open_with_flags(
+            self.root.join("eidnara/context/kernel/kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the kernel's store opens")
+    }
+
+    /// The commits of the gateway library's `seed` that the kernel's store holds.
+    pub fn seed_commits(&self) -> i64 {
+        let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";
+        let count = self.store().query_row(sql, [], |row| row.get(0));
+        count.expect("a count of the seed's commits")
+    }
+
+    /// The actor of the commit that created `object_id`, read from the kernel's store file.
+    pub fn actor_of(&self, object_id: &str) -> String {
+        let store = self.store();
+        store
+            .query_row(
+                "SELECT c.actor FROM object_registry o JOIN commit_log c \
+                 ON c.commit_seq = o.created_commit_seq WHERE o.object_id = ?1",
+                [object_id],
+                |row| row.get(0),
+            )
+            .expect("the object is registered")
+    }
+}
+
+#[derive(Clone)]
+pub struct Who {
+    pub workspace: String,
+    pub principal: String,
+    pub host_session: String,
+    pub directory: Option<PathBuf>,
+}
+
+impl Who {
+    /// A Bind of `workspace` for `principal`, with the host session `s-1` and no statement.
+    pub fn new(workspace: &str, principal: &str) -> Self {
+        Self {
+            workspace: workspace.to_owned(),
+            principal: principal.to_owned(),
+            host_session: "s-1".to_owned(),
+            directory: None,
+        }
+    }
+
+    /// The same Bind with the statement that the workspace is the existing project at `directory`.
+    pub fn mapped(&self, directory: &Path) -> Self {
+        Self {
+            directory: Some(directory.to_path_buf()),
+            ..self.clone()
+        }
+    }
+
+    pub fn request(&self, request_id: &str) -> BindRequest {
+        BindRequest {
+            request_id: request_id.to_owned(),
+            versions: vec![1],
+            workspace: self.workspace.clone(),
+            principal: self.principal.clone(),
+            host_session: self.host_session.clone(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned(), "read".to_owned()],
+            directory: (self.directory.as_deref())
+                .map(|directory| directory.to_str().expect("a UTF-8 path").to_owned()),
+            existing_project: self.directory.is_some(),
+        }
+    }
+
+    /// The Bind's request line.
+    pub fn line(&self, request_id: &str) -> Value {
+        json!({"bind": serde_json::to_value(self.request(request_id)).expect("a Bind encodes")})
+    }
+}
+
+/// The words a row's verdict takes.
+const VERDICTS: [&str; 3] = ["DIFFERS", "host alone", "no way to say"];
+
+/// The words a row's class takes, in the order of the counts line.
+const CLASSES: [&str; 4] = [
+    "unauthorized_disclosure",
+    "prohibited_retention",
+    "duplicate_effect",
+    "none",
+];
+
+/// A row of the registry: a probe whose answer is not the one isolation requires.
+#[derive(Debug, Default)]
+struct Finding {
+    name: &'static str,
+    case: &'static str,
+    verdict: &'static str,
+    class: &'static str,
+    unit: &'static str,
+    answer: &'static str,
+}
+
+/// The registry's rows, in its order.
+fn findings() -> Vec<Finding> {
+    let lines = include_str!("findings.tsv").lines();
+    lines
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [name, case, verdict, class, unit, answer] = fields[..] else {
+                panic!("a row of the registry has not six fields: {line:?}");
+            };
+            let number = unit.strip_prefix('U').map(str::parse::<u32>);
+            assert!(
+                VERDICTS.contains(&verdict) && matches!(number, Some(Ok(_))) && !answer.is_empty(),
+                "a row's verdict is none of {VERDICTS:?}, its unit no U and a number, or its answer empty: {line:?}"
+            );
+            Finding {
+                name,
+                case,
+                verdict,
+                class,
+                unit,
+                answer,
+            }
+        })
+        .collect()
+}
+
+/// How a probe reports itself once its assertions held.
+#[derive(Debug, PartialEq)]
+enum Report {
+    Same,
+    Registered,
+}
+
+/// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
+/// `reported` the probes that ran, and `rows` the names of the case's rows.
+fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<String> {
+    let mut faults = Vec::new();
+    for name in pinned {
+        if !reported.iter().any(|(probe, _)| probe == name) {
+            faults.push(format!("{name} is pinned and did not report"));
+        }
+    }
+    for (name, report) in reported {
+        if !pinned.contains(name) {
+            faults.push(format!("{name} reported and is not pinned"));
+        }
+        if *report == Report::Registered && !rows.contains(name) {
+            faults.push(format!("{name} reports itself registered and has no row"));
+        }
+    }
+    for name in rows {
+        if !reported.contains(&(name, Report::Registered)) {
+            faults.push(format!(
+                "{name} has a row and no probe that reports itself registered"
+            ));
+        }
+    }
+    faults
+}
+
+/// The probes of one case, printed as one Markdown table.
+pub struct Table {
+    case: &'static str,
+    title: &'static str,
+    reported: Vec<(&'static str, Report)>,
+    lines: Vec<String>,
+    finished: bool,
+}
+
+impl Table {
+    pub fn new(case: &'static str, title: &'static str) -> Self {
+        Self {
+            case,
+            title,
+            reported: Vec::new(),
+            lines: Vec::new(),
+            finished: false,
+        }
+    }
+
+    fn report(&mut self, name: &'static str, report: Report, cells: String) {
+        let taken = self.reported.iter().any(|(probe, _)| *probe == name);
+        assert!(!taken, "two probes are named {name}");
+        self.reported.push((name, report));
+        self.lines.push(format!("| {name} | {cells} |"));
+    }
+
+    /// A probe whose answer is the one isolation requires, or stands because the contract leaves the matter to the
+    /// host: its name, what was sent, what the build answered, and what isolation requires or the case asks of the host.
+    pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, requires: &str) {
+        let cells = format!("{probe} | {answered} | {requires} | same | - | -");
+        self.report(name, Report::Same, cells);
+    }
+
+    /// A probe whose answer is not the one isolation requires: its name, what was sent and what isolation
+    /// requires. The registry holds the rest; a probe with no row prints empty cells and fails at the finish.
+    pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
+        let mut rows = findings().into_iter();
+        let row = rows.find(|row| (row.case, row.name) == (self.case, name));
+        let row = row.unwrap_or_default();
+        let cells = format!(
+            "{probe} | {} | {requires} | {} | {} | {}",
+            row.answer, row.verdict, row.class, row.unit
+        );
+        self.report(name, Report::Registered, cells);
+    }
+
+    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree.
+    pub fn finish(mut self, pinned: &[&str]) {
+        self.finished = true;
+        println!(
+            "\n### Case {}: {} ({})\n\n\
+             | row | probe | answered today | isolation requires | verdict | class | unit |\n\
+             | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
+            self.case,
+            self.title,
+            daemon_kind(),
+            self.lines.join("\n")
+        );
+        let rows = findings().into_iter().filter(|row| row.case == self.case);
+        let rows: Vec<&str> = rows.map(|row| row.name).collect();
+        assert_eq!(faults(pinned, &self.reported, &rows), Vec::<String>::new());
+    }
+}
+
+impl Drop for Table {
+    /// A table that is dropped without its last step fails its test, unless that test is failing already.
+    fn drop(&mut self) {
+        assert!(
+            self.finished || std::thread::panicking(),
+            "case {} ended without the check of its names against its rows",
+            self.case
+        );
+    }
+}
+
+/// The message of a step that failed.
+fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
+    let payload = catch_unwind(step).expect_err("the step passed");
+    let message = payload.downcast_ref::<String>();
+    message.expect("a failure's message").clone()
+}
+
+/// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
+/// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
+/// table of the first row's case that no probe reported to fails and names that row.
+#[test]
+fn the_last_step_of_a_case_fails_on_a_fault() {
+    let case = || Table::new("0", "a case that holds no row");
+    case().finish(&[]);
+    let fault = failure(|| case().finish(&["0.1"]));
+    assert!(
+        fault.contains("0.1 is pinned and did not report"),
+        "{fault}"
+    );
+    if let Some(row) = findings().first() {
+        let unprobed = failure(|| Table::new(row.case, "a case with no probe").finish(&[]));
+        let fault = format!("{} has a row and no probe", row.name);
+        assert!(unprobed.contains(&fault), "{unprobed}");
+    }
+}
+
+/// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
+/// probe fails with that probe's message, and its table adds no failure of its own.
+#[test]
+fn a_case_that_leaves_out_its_last_step_fails() {
+    let case = || Table::new("0", "a case that holds no row");
+    case().finish(&[]);
+    let left_out = failure(|| drop(case()));
+    assert!(
+        left_out.contains("case 0 ended without the check"),
+        "{left_out}"
+    );
+    let at_a_probe = failure(|| {
+        let mut table = case();
+        table.same("0.1", "", "", "");
+        table.same("0.1", "", "", "");
+    });
+    assert!(
+        at_a_probe.contains("two probes are named 0.1"),
+        "{at_a_probe}"
+    );
+}
+
+#[test]
+fn a_row_with_no_probe_is_a_fault() {
+    let reported = [("1.1", Report::Same)];
+    assert_eq!(
+        faults(&["1.1"], &reported, &["1.2"]),
+        ["1.2 has a row and no probe that reports itself registered"]
+    );
+}
+
+#[test]
+fn a_registered_probe_with_no_row_is_a_fault() {
+    let reported = [("1.1", Report::Registered), ("1.2", Report::Registered)];
+    assert_eq!(
+        faults(&["1.1", "1.2"], &reported, &["1.1"]),
+        ["1.2 reports itself registered and has no row"]
+    );
+}
+
+#[test]
+fn a_same_probe_with_a_row_is_a_fault() {
+    let reported = [("1.1", Report::Registered), ("1.2", Report::Same)];
+    assert_eq!(
+        faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"]),
+        ["1.2 has a row and no probe that reports itself registered"]
+    );
+}
+
+#[test]
+fn a_pinned_name_that_did_not_report_is_a_fault() {
+    let reported = [("1.1", Report::Same), ("1.3", Report::Same)];
+    assert_eq!(
+        faults(&["1.1", "1.2"], &reported, &[]),
+        [
+            "1.2 is pinned and did not report",
+            "1.3 reported and is not pinned"
+        ]
+    );
+}
+
+/// Prints the counts line: one for each row of the registry, in the row's class.
+#[test]
+fn the_registry_counts_its_rows_by_class() {
+    let rows = findings();
+    let counts = CLASSES.map(|class| rows.iter().filter(|row| row.class == class).count());
+    assert_eq!(
+        counts.iter().sum::<usize>(),
+        rows.len(),
+        "a class is none of {CLASSES:?}: {rows:?}"
+    );
+    // A row of another case is held by no case's test, and a probe that has two rows counts twice.
+    let place = |row: &Finding| {
+        let (_, number) = row.name.rsplit_once('.').expect("a name holds a point");
+        let number: u32 = number.parse().expect("a name ends in a number");
+        (row.case, number, row.name)
+    };
+    let names: BTreeSet<&str> = rows.iter().map(|row| row.name).collect();
+    assert_eq!(names.len(), rows.len(), "a probe has two rows: {rows:?}");
+    assert!(
+        rows.iter()
+            .all(|row| ["1", "2", "3", "4", "5", "6"].contains(&row.case))
+            && rows.is_sorted_by(|one, next| place(one) < place(next)),
+        "the rows are not each of a case 1 to 6, sorted by case and number: {rows:?}"
+    );
+    let figures: Vec<String> = (CLASSES.iter().zip(counts))
+        .map(|(class, count)| format!("{class}={count}"))
+        .collect();
+    println!("isolation-counts {}", figures.join(" "));
+}
+
+/// Whether [`DAEMON_VARIABLE`] chooses a real build.
+pub fn real_build() -> bool {
+    std::env::var_os(DAEMON_VARIABLE).is_some_and(|kind| kind == "build")
+}
+
+/// The daemon the run's data roots get.
+fn daemon_kind() -> &'static str {
+    if real_build() {
+        "a real build's daemon"
+    } else {
+        "the fixture daemon"
+    }
+}
+
+/// The keys of a Find's results, each of which names a memory's revision and stands once.
+pub fn keys(found: &Value) -> BTreeSet<String> {
+    let results = found["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{found}"));
+    let keys: BTreeSet<String> = (results.iter())
+        .map(|result| {
+            let whole = result["source"] == "memory" && result["revision"].is_u64();
+            assert!(whole, "a result of no memory's revision: {found}");
+            result["key"].as_str().expect("a key").to_owned()
+        })
+        .collect();
+    assert_eq!(
+        keys.len(),
+        results.len(),
+        "a key is answered twice: {found}"
+    );
+    keys
+}
+
+pub fn set(keys: &[&Written]) -> BTreeSet<String> {
+    keys.iter()
+        .map(|written| written.object_id.clone())
+        .collect()
+}
+
+/// A Find of `query` on `process` and the keys it answers, with the memory source's report `complete` and `current`.
+pub fn found(process: &mut Process, handle: &str, query: &str) -> BTreeSet<String> {
+    let id = fresh_id();
+    let answer = process.exchange(&find(&id, handle, query));
+    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    assert_eq!(
+        (&answer["request_id"], &answer["sources"]),
+        (&json!(id), &report),
+        "{answer}"
+    );
+    keys(&answer)
+}
+
+/// A request id that no other line of this test process has; the lines a test writes itself use other forms.
+fn fresh_id() -> String {
+    static SENT: AtomicU64 = AtomicU64::new(0);
+    format!("q-{}", SENT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// The answer to a Read of `memory`, which is its content with the text `summary`.
+pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &str) -> Value {
+    let id = fresh_id();
+    let answer = process.exchange(&read(&id, handle, &memory.object_id, memory.revision));
+    assert_eq!(
+        (
+            &answer["request_id"],
+            &answer["outcome"],
+            &answer["revision"]
+        ),
+        (&json!(id), &json!("content"), &json!(memory.revision)),
+        "{answer}"
+    );
+    assert_eq!(answer["content"]["summary"], summary, "{answer}");
+    answer
+}
+
+pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {
+    let id = fresh_id();
+    let answer = process.exchange(&read(&id, handle, &memory.object_id, memory.revision));
+    assert_eq!(answer, json!({"request_id": id, "outcome": "missing"}));
+}
+
+/// Ends a gateway by closing its input: it exits 0 with no answer line left unread.
+pub fn ended(process: Process) {
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// The members of a content answer's provenance.
+pub fn provenance_members(content: &Value) -> Vec<String> {
+    let provenance = content["provenance"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{content}"));
+    provenance.keys().cloned().collect()
+}

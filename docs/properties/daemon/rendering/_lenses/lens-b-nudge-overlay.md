@@ -39,17 +39,17 @@ site, so its ordering interacts with the other four.
   at `:8641-8719`. Requires `temporal_enabled`, which is
   `tagging_active && ctx.temporal_awareness` (`:3525`).
 - **Persisted as.** One `temporal_marks` row per block
-  (`memory-store/src/lib.rs:608-617`), primary key `(session_id, block_id)`.
+  (`memory-store/src/lib.rs:613-622`), primary key `(session_id, block_id)`.
 - **First-apply gate.** Yes. The commit only inserts when the message ordinal is
   strictly above the stored overlay frontier
-  (`memory-store/src/lib.rs:7526-7541`), which is the mechanism whose stated purpose
+  (`memory-store/src/lib.rs:7531-7546`), which is the mechanism whose stated purpose
   is "to avoid first-applying overlays to closed turns"
-  (`memory-store/src/lib.rs:6506-6507`).
+  (`memory-store/src/lib.rs:6511-6512`).
 - **Consumed.** On every render, for as long as the block is in the projection
   (`transform.rs:8219-8221`). Never marked consumed.
 - **Retired by.** Nothing except a lineage descent, which deletes and then
-  re-copies the rows to the descended key (`memory-store/src/lib.rs:8642-8654`,
-  `:8736-8739`). There is no age or count reaper.
+  re-copies the rows to the descended key (`memory-store/src/lib.rs:8647-8659`,
+  `:8741-8744`). There is no age or count reaper.
 
 ### 3. The auto-search user hint (`<eidnara-search-hint>`)
 
@@ -60,11 +60,11 @@ site, so its ordering interacts with the other four.
 - **Created by.** `maybe_decide_live_user_hint` (`:8766-8823`), called at
   `:4442` when `auto_search_active` (`:3519`).
 - **Persisted as.** One `user_hints` row per block
-  (`memory-store/src/lib.rs:592-601`), primary key `(session_id, block_id)`. An
+  (`memory-store/src/lib.rs:597-606`), primary key `(session_id, block_id)`. An
   empty-text row is a durable "decided, nothing to say" record and suppresses
   future queries for that block (`transform.rs:8768`, filter at `:8131-8135`).
 - **First-apply gate.** Two of them. The overlay frontier at commit
-  (`memory-store/src/lib.rs:7541-7546`), and a second render-time guard:
+  (`memory-store/src/lib.rs:7546-7551`), and a second render-time guard:
   `user_hint_target_was_served` (`transform.rs:8539-8546`) parks the hint in
   `meta.pending_user_hint_block_ids` when the target block already appears in
   `served_output_fingerprint` and this is not a bust pass (`:4452-4459`).
@@ -72,8 +72,8 @@ site, so its ordering interacts with the other four.
   block is not parked.
 - **Retired by.** One reaper exists, and it is caller-driven: when the host sets
   `user_hints_replace_session`, the store deletes every stored hint absent from
-  the host's batch (`memory-store/src/lib.rs:7736-7760`). The field's own doc
-  explains why (`:3263-3268`). No age or count reaper.
+  the host's batch (`memory-store/src/lib.rs:7741-7765`). The field's own doc
+  explains why (`:3268-3273`). No age or count reaper.
 
 ### 4. The Channel-1 reminder (`<system-reminder>` appended to a tool result)
 
@@ -84,12 +84,12 @@ site, so its ordering interacts with the other four.
 - **Created by.** `maybe_append_channel1_nudge` (`:9142-9177`), called at `:5335`
   whenever `tagging_active`. **There is no bust-pass gate on this call.**
 - **Persisted as.** One `channel1_appends` row per block
-  (`memory-store/src/lib.rs:563-572`), primary key `(session_id, block_id)`. The
+  (`memory-store/src/lib.rs:568-577`), primary key `(session_id, block_id)`. The
   production write is the `INSERT OR IGNORE` inside the transform commit
   (`:7559-7573`); `append_channel1_nudge` (`:6461-6478`) carries
   `allow(dead_code)` outside test builds and is not a production path.
 - **First-apply gate.** **None.** Unlike the temporal mark and the user hint, the
-  Channel-1 insert at `memory-store/src/lib.rs:7559-7573` is not wrapped in the
+  Channel-1 insert at `memory-store/src/lib.rs:7564-7578` is not wrapped in the
   `previous_frontier` comparison, and nothing consults
   `served_output_fingerprint`. The target selector only requires the block to be
   in the tail (`transform.rs:9772`, `is_tail` at `:6445-6447`), which admits a
@@ -276,7 +276,7 @@ again on every pass. The suppression is entirely the caller's to assert.
 | `channel2_nudge_state` | caller | three string literals matched, anything else fails open (`:9348`) |
 | `channel2_delivered_id` | caller | compared to the pending id, otherwise unverified (`:9440-9445`) |
 | `todo_synthetic_anchor` | caller, via state sync | `pair.call_id == seed.call_id` after a local rebuild (`lib.rs:9174-9176`) |
-| `auto_search_hint_decisions` | caller, via state sync | `valid_drop_seed_block_id` per row (`memory-store/src/lib.rs:7762-7765`, fn at `:4636`) |
+| `auto_search_hint_decisions` | caller, via state sync | `valid_drop_seed_block_id` per row (`memory-store/src/lib.rs:7767-7770`, fn at `:4641`) |
 | tail `todowrite` ToolCall input | caller / agent | `normalize_todo_state_json` (`injection.rs:110-118`), whole state rejected on any malformed item |
 | tool-call ids in ingress | caller / harness | prefix-only namespace check (`injection.rs:195-197`) |
 
@@ -303,7 +303,7 @@ reach the provider array verbatim.
    and `:2023-2024` — the shipped host always computes
    `todoToolPresent` as a `boolean` and always sends it, so the absent-field
    case does not arise there either.
-4. `memory-store/src/lib.rs:2458-2461` — `channel1_reduce_suppressed` is documented
+4. `memory-store/src/lib.rs:2463-2466` — `channel1_reduce_suppressed` is documented
    as "Set by eidnara_reduce after the agent has acted on a reminder." A repository
    grep finds exactly six occurrences of the identifier: the field itself, three
    production reads (`transform.rs:9130`, `:9539`, `:9567`), one production
@@ -317,7 +317,7 @@ reach the provider array verbatim.
    `refresh_tail_hygiene_baseline` (`tail_hygiene.rs:636-690`) returns an
    `evaluable: true` baseline on a non-busting refresh whenever the measured
    prefix still matches (`:665-682`), so the decision can fire on a defer pass.
-7. `memory-store/src/lib.rs:7526-7541` versus `:7541-7546` versus `:7559-7573` —
+7. `memory-store/src/lib.rs:7531-7546` versus `:7546-7551` versus `:7564-7578` —
    temporal marks and the user hint are both gated on
    `previous_frontier`; the Channel-1 insert is not. The frontier's documented
    purpose is at `:6506-6507`.
@@ -404,7 +404,7 @@ reach the provider array verbatim.
     carries both begins with the comment and then the tag.
 25. `transform.rs:9148-9150` — the reminder's `fired_at_ms` is `ctx.now_ms`, and
     `load_channel1_appends` orders by `fired_at_ms ASC, block_id ASC`
-    (`memory-store/src/lib.rs:6484-6489`). Two rows written in the same millisecond
+    (`memory-store/src/lib.rs:6489-6494`). Two rows written in the same millisecond
     are ordered by block id, so the load order is total and deterministic even
     under a coarse clock.
 
@@ -611,8 +611,8 @@ output is JSON (`tool_result_can_carry_channel1`, `:9809-9823` rejects `Json`,
 (`:9804`) then falls back to an older block.
 Confidence: high — [evidence](../evidence/nudge-b-channel1-append-first-applies-without-a-frontier-gate.md).
 Verified the three-way asymmetry at the commit site: temporal gated at
-`memory-store/src/lib.rs:7526-7541`, user hint gated at `:7541-7546`, Channel-1
-ungated at `:7559-7573`. Verified the frontier's stated purpose at `:6506-6507`.
+`memory-store/src/lib.rs:7531-7546`, user hint gated at `:7546-7551`, Channel-1
+ungated at `:7564-7578`. Verified the frontier's stated purpose at `:6511-6512`.
 Verified `is_tail` admits a served block (`transform.rs:6445-6447`, used at
 `:9772`), and that `refresh_tail_hygiene_baseline` keeps the baseline evaluable
 on a non-busting refresh (`tail_hygiene.rs:665-682`), so the firing pass need not
@@ -701,7 +701,7 @@ followed by a `tagging_active` transform pass. The suppression cannot be observe
 because nothing sets the flag.
 Confidence: high — [evidence](../evidence/nudge-b-channel1-suppression-flag-is-never-set.md).
 `git grep reduce_suppressed` over the whole worktree returns six lines: the field
-(`memory-store/src/lib.rs:2461`), three reads (`transform.rs:9130`, `:9539`,
+(`memory-store/src/lib.rs:2466`), three reads (`transform.rs:9130`, `:9539`,
 `:9567`), one clear to `false` (`transform.rs:9131`), and one write to `true`
 inside `#[test]` (`transform.rs:23585`). The TypeScript side has no
 `reduceSuppressed` equivalent, checked by the same grep.
@@ -995,7 +995,7 @@ Open questions:
 
 2. **`channel1_reduce_suppressed` is documented as written by `eidnara_reduce` and is
    written by nothing.**
-   Contract side: `memory-store/src/lib.rs:2458-2460` — "Set by eidnara_reduce after the
+   Contract side: `memory-store/src/lib.rs:2463-2465` — "Set by eidnara_reduce after the
    agent has acted on a reminder. The next transform suppresses new Channel-1
    appends while still replaying every stored append row."
    Code side: the only write to `true` in the worktree is
@@ -1007,13 +1007,13 @@ Open questions:
 
 3. **The overlay frontier is documented as protecting closed turns from
    first-applied overlays, and one of the three overlays bypasses it.**
-   Contract side: `memory-store/src/lib.rs:6506-6507` — "Read the ordinal frontier
+   Contract side: `memory-store/src/lib.rs:6511-6512` — "Read the ordinal frontier
    used to avoid first-applying overlays to closed turns." Reinforced by
    `transform.rs:8695-8697`: "Do not advance the frontier past a user whose
    temporal decision could not be evaluated."
    Code side: inside one commit transaction, temporal marks are gated on
-   `previous_frontier` (`memory-store/src/lib.rs:7526-7541`) and the user hint is
-   gated on it (`:7541-7546`), while the Channel-1 append is inserted
+   `previous_frontier` (`memory-store/src/lib.rs:7531-7546`) and the user hint is
+   gated on it (`:7546-7551`), while the Channel-1 append is inserted
    unconditionally (`:7559-7573`). Record
    `nudge-b-channel1-append-first-applies-without-a-frontier-gate`.
 
@@ -1027,7 +1027,7 @@ Open questions:
    `eidnara_search` each turn". This repository's root README described the hint
    as "a search hint beside a user message when a stored memory matches it".
    Closed for those texts by owner-queue row 139: both schema descriptions and
-   `README.md:295` name the session's own folded history.
+   `README.md:311` name the session's own folded history.
    Code side: `run_user_hint_lexical_search` (`transform.rs:8817-8935`) reads
    exactly one source, `store.load_history_segment_candidates` (`:8840`), and scores
    it with a local inverse-document-frequency sum (`:8898-8946`). No note table
@@ -1055,7 +1055,7 @@ Open questions:
 
 6. **`append_channel1_nudge` presents as the Channel-1 write path and is dead
    outside tests.**
-   Contract side: `memory-store/src/lib.rs:6459` — "Insert one Channel-1 append row
+   Contract side: `memory-store/src/lib.rs:6464` — "Insert one Channel-1 append row
    if this block has not already received one," on a `pub(crate)` method.
    Code side: `:6460` carries
    `#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]`, and

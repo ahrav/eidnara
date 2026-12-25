@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+use context_core::redaction::redact_durable_text;
 use regex::Regex;
 use serde_json::Value;
 
@@ -115,14 +116,19 @@ pub fn format_block_line(
     format!("{} {}:{} {}", range, role, commit_suffix, parts.join(" / "))
 }
 
-/// Extracts the first recognized display argument from a JSON object.
+/// Extracts and redacts the first recognized display argument from a JSON object.
 ///
-/// Path-like keys have priority and are truncated to 60 Unicode scalar values.
-/// Symbol-like keys are returned without truncation. Non-objects return `None`.
+/// Path-like keys have priority and show up to 60 Unicode scalar values of redacted text,
+/// followed by `…` if clipped. Symbol-like keys are shown whole after redaction.
+/// Non-objects return `None`.
 pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     match crate::tool_vocabulary::display_arg(input)? {
-        crate::tool_vocabulary::DisplayArg::PathLike(value) => Some(truncate_arg(value)),
-        crate::tool_vocabulary::DisplayArg::SymbolLike(value) => Some(value.to_string()),
+        crate::tool_vocabulary::DisplayArg::PathLike(value) => {
+            Some(truncate_arg(&redact_durable_text(value).text))
+        }
+        crate::tool_vocabulary::DisplayArg::SymbolLike(value) => {
+            Some(redact_durable_text(value).text)
+        }
     }
 }
 

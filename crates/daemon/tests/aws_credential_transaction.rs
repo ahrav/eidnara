@@ -1237,15 +1237,16 @@ async fn abandoned_scratch_is_cleanup_debt_never_a_restart_credential() {
     let run_root = owner.state.run_root().unwrap();
     let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
         .unwrap()
-        .trim()
         .replace('-', "");
+    let tag = &boot[..16];
     let valid = token_json("abandoned", Duration::from_secs(3600));
-    for (name, token) in [
-        ("valid", valid.clone()),
-        ("truncated", valid[..40].to_owned()),
-        ("foreign", "{}".to_owned()),
+    // A valid token, a truncated one, and one of another shape.
+    for (nonce, token) in [
+        ("000000000000000a", valid.clone()),
+        ("000000000000000b", valid[..40].to_owned()),
+        ("000000000000000c", "{}".to_owned()),
     ] {
-        let dead = run_root.join(format!("aws-helper-{boot}-999999999-1-{name}"));
+        let dead = run_root.join(format!("aws-helper-{tag}-999999999-1-{nonce}"));
         let cache = dead.join(".aws/sso/cache");
         std::fs::create_dir_all(&cache).unwrap();
         std::fs::write(cache.join(TOKEN_FILE), token).unwrap();

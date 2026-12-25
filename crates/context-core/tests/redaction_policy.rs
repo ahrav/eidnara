@@ -144,15 +144,91 @@ fn overlapping_findings_collapse_to_one_placeholder_over_their_union() {
 fn a_value_shape_keeps_its_own_label_without_a_key_name() {
     // A provider shape carries its own label; an upstream shape with no provider
     // mapping falls back to the generic label. Every detection names the in-tree scanner.
+    let google = ["ya29.", "a0AfH6SMBq7Zt3Kp1", "Lm9Xw2Vb7Ny4Rc6Hd0"].concat();
+    let gitlab = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4"].concat();
+    // The last six characters are the checksum of the 30 before them.
+    let npm = ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
     for (input, expected, secret_type) in [
         (AWS_KEY, "<AWS_ACCESS_KEY_ID_REDACTED>", "aws_access_key_id"),
         (AGE_KEY, "<REDACTED:secret>", "secret"),
+        (
+            google.as_str(),
+            "<GOOGLE_OAUTH_TOKEN_REDACTED>",
+            "google_oauth_token",
+        ),
+        (gitlab.as_str(), "<GITLAB_TOKEN_REDACTED>", "gitlab_token"),
+        (npm.as_str(), "<NPM_TOKEN_REDACTED>", "npm_token"),
     ] {
         let redaction = redact_durable_text(input);
         assert_eq!(redaction.text, expected, "{input}");
         assert_eq!(redaction.detections.len(), 1, "{input}");
         assert_eq!(redaction.detections[0].secret_type, secret_type, "{input}");
         assert_eq!(redaction.detections[0].detector_id, DETECTOR_ID, "{input}");
+    }
+}
+
+/// Text that only begins as a vendor's token does is stored byte for byte: a host name in any
+/// case of its letters, bare and in a URL, a file name, a slug, the public beginning of a key
+/// beside the words `test token`, and a stand-in.
+#[test]
+fn a_name_behind_a_vendors_prefix_is_stored_as_it_is() {
+    let bedrock = ["bedrock-api-key-", "YmVkcm9jay5hb", "WF6b25hd3MuY29t"].concat();
+    for name in [
+        "ya29.storage-gateway-primary.example.internal",
+        "ya29.Storage-Gateway-Primary.example.internal",
+        "https://ya29.Storage-Gateway-Primary.example.internal/health",
+        "Maya29.Presentation_Final_version_2026.pptx",
+        "priya29.First_Quarter_Report_reviewer@example.com",
+        "glagent-Production-cluster-eu-west-1",
+        "feature/glimt-dashboard-export-v2",
+        "bodo-glimt-2-1-rosenborg-match-highlights-and-table",
+        "ya29.release-notes-for-the-project-memory-and-session-restart-integration-tests.md",
+        "sk_test_yourownkeygoeshere",
+        "glpat-xxxxxxxxxxxxxxxxxxxx",
+        "https://ya29.a0AReleaseGatewayCanary2026.example.internal/health",
+        "Maya29.ProjectMemory_SessionRestart_IntegrationTests_ReleaseNotes_FinalVersion.pptx",
+        "adapters.sk_test_serialization.run()",
+        bedrock.as_str(),
+    ] {
+        let text = format!("Our test token has nothing to do with {name}, as I said.");
+        let redaction = redact_durable_text(&text);
+        assert_eq!(redaction.text, text);
+        assert!(redaction.detections.is_empty(), "{name}");
+    }
+}
+
+/// A token that begins inside another match leaves no byte in the text, and the marks beside a
+/// token stay: a comma, the underscores of italics, and a color.
+#[test]
+fn no_byte_of_a_token_stays_beside_the_marks_around_it() {
+    let sendgrid = [
+        "SG",
+        "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc",
+        "Hd0Jf5Gs6Tk2Pq9Wz3Lx7Mv1Bn4Cr8Dy5Fh0Jt6KuEi",
+    ]
+    .join(".");
+    let gitlab = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4", "Rc6Hd0J.01.0a1bcdefg"].concat();
+    let stripe = ["sk_live_", "Ab3dE5fGh7Jk9Lm2Np4Qr6St"].concat();
+    let (dull, sharp) = ("A".repeat(40), "q8Zt3Kp1Lm9Xw2Vb7Ny4".repeat(2));
+    for (text, stored) in [
+        (
+            format!("use SG.{dull}.{sendgrid}, now"),
+            format!("use SG.{dull}.<REDACTED:secret>, now"),
+        ),
+        (
+            format!("use SG.{sharp}.{sendgrid}, now"),
+            "use <REDACTED:secret>, now".to_string(),
+        ),
+        (
+            format!("rotate _{gitlab}_ for now"),
+            "rotate _<GITLAB_TOKEN_REDACTED>_ for now".to_string(),
+        ),
+        (
+            format!("found \u{1b}[38;2;16;32;48m{stripe}\u{1b}[0m here"),
+            "found \u{1b}[38;2;16;32;48m<REDACTED:secret>\u{1b}[0m here".to_string(),
+        ),
+    ] {
+        assert_eq!(redact_durable_text(&text).text, stored);
     }
 }
 

@@ -10,7 +10,10 @@ import {
 import {
     describeFoldAuthority,
     type FoldAuthority,
+    findTierFile,
     foldAuthorityOf,
+    normalizeSummarizerChain,
+    readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
@@ -24,9 +27,9 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
 import {
     isDevPathPluginEntry,
@@ -37,8 +40,10 @@ import {
     collectDiagnostics,
     pluginRegisteredInLoadedLayers,
     readProjectOpenCodeConfigs,
+    registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
+import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
@@ -112,6 +117,15 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
     }
 }
 
+/** Whether OpenCode's own auto-compaction is off by its files and variables. `false` too where nobody can look. */
+function nativeAutoCompactionOff(cwd: string): boolean {
+    try {
+        return !detectConflicts(cwd, { compactionEnabled: false }).nativeCompaction.auto;
+    } catch {
+        return false;
+    }
+}
+
 function configuredConnectionFile(cwd: string): string | undefined {
     try {
         return loadPluginConfigDetailed(cwd).config.host?.connection_file;
@@ -135,7 +149,7 @@ function getSelfVersion(): string {
 
 function isGhInstalled(): boolean {
     try {
-        execSync("gh --version", { stdio: "pipe" });
+        execSync("gh --version", { env: process.env, stdio: "pipe" });
         return true;
     } catch {
         return false;
@@ -159,7 +173,21 @@ function openBrowser(url: string): void {
     }
 }
 
-async function runIssueFlow(cwd: string): Promise<number> {
+/** Why the last try to summarize a session of OpenCode failed, by the daemon's report, under the model chain that `loaded` configures. A configuration that does not load or is refused has a chain that nobody knows, which is not one without models. */
+function summarizerFailureText(
+    storage: Awaited<ReturnType<DaemonStorageObservation>>,
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined,
+): string | undefined {
+    return summarizerDoctorText(
+        storage?.summarizerFailures,
+        "OpenCode",
+        loaded === undefined || loaded.admission.status === "unresolved"
+            ? undefined
+            : normalizeSummarizerChain(loaded.config.history_summarizer),
+    );
+}
+
+async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Promise<number> {
     intro("Eidnara Issue Report");
 
     const title = await text("Issue title", {
@@ -222,12 +250,28 @@ async function runIssueFlow(cwd: string): Promise<number> {
         }
 
         s.start("Bundling issue report");
-        const bundled = await bundleIssueReport(report, description, title, sessionFilter);
+        // The daemon speaks of all sessions together, so only a report on all of them asks it, which can take seconds.
+        const summarizerFailure =
+            sessionFilter === null
+                ? summarizerFailureText(
+                      await harnessStorageCheck(observe, configuredConnectionFile(cwd), () =>
+                          registeredPluginRoot(cwd),
+                      ),
+                      resolveFoldAuthorityForDoctor(cwd).loaded,
+                  )
+                : undefined;
+        const bundled = await bundleIssueReport(
+            report,
+            description,
+            title,
+            sessionFilter,
+            summarizerFailure,
+        );
         // The bundle already sanitizes its copy; the same text goes to `gh` and the browser URL.
         const publicTitle = sanitizeDiagnosticText(title);
         s.stop(`Report written to ${bundled.path}`);
 
-        const shouldSubmit = await confirm("Submit this issue on GitHub now?", true);
+        const shouldSubmit = await confirmPublicIssue({ confirm }, bundled.path);
         if (shouldSubmit && isGhInstalled()) {
             const result = spawnSync(
                 "gh",
@@ -235,13 +279,13 @@ async function runIssueFlow(cwd: string): Promise<number> {
                     "issue",
                     "create",
                     "-R",
-                    "ahrav/eidnara",
+                    PUBLIC_ISSUE_REPOSITORY,
                     "--title",
                     publicTitle,
                     "--body-file",
                     bundled.path,
                 ],
-                { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
+                { encoding: "utf-8", env: process.env, stdio: ["ignore", "pipe", "pipe"] },
             );
 
             if (result.status === 0) {
@@ -309,13 +353,14 @@ export async function runDoctor(
 ): Promise<number> {
     const cwd = options.cwd ?? process.cwd();
     if (options.issue) {
-        return runIssueFlow(cwd);
+        return runIssueFlow(cwd, options.daemonStorage ?? observeDaemonStorage());
     }
 
     intro("Eidnara Doctor");
     const storage = await harnessStorageCheck(
         options.daemonStorage ?? observeDaemonStorage(),
         configuredConnectionFile(cwd),
+        () => registeredPluginRoot(cwd),
     );
 
     let fixed = 0;
@@ -474,15 +519,15 @@ export async function runDoctor(
     const eidnaraConfigTiers = (
         [
             ...(userTierBase !== null
-                ? [{ label: "user", base: userTierBase, isProjectConfig: false }]
+                ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
             { label: "project", base: eidnaraProjectConfigBasePath(cwd), isProjectConfig: true },
         ] as const
     ).flatMap((tier) => {
-        const detected = detectConfigFile(tier.base);
-        return detected.format === "none"
+        const path = findTierFile(tier.base);
+        return path === undefined
             ? []
-            : [{ label: tier.label, path: detected.path, isProjectConfig: tier.isProjectConfig }];
+            : [{ label: tier.label, path, isProjectConfig: tier.isProjectConfig }];
     });
 
     if (eidnaraConfigTiers.length === 0) {
@@ -493,9 +538,10 @@ export async function runDoctor(
         const fileName = basename(tier.path);
         pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
         try {
-            const raw = readRegularFileSync(tier.path);
+            const { rawText, rejections } = readTierFile(tier.path, tier.label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
             const substituted = substituteConfigVariables({
-                text: raw,
+                text: rawText,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
@@ -588,6 +634,11 @@ export async function runDoctor(
         fail(
             `The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: ${authority.reason}`,
         );
+        if (enabled && nativeAutoCompactionOff(cwd)) {
+            warn(
+                "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew",
+            );
+        }
     } else if (conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (conflictResult === null) {
@@ -729,6 +780,8 @@ export async function runDoctor(
     else if (storage?.status === "warn") warn(storage.message);
     else if (storage?.status === "fail") fail(storage.message);
     else if (storage !== undefined) log.info(storage.message);
+    const noSummaries = summarizerFailureText(storage, loaded);
+    if (noSummaries !== undefined) warn(noSummaries);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

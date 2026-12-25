@@ -1,7 +1,7 @@
 //! Inventory of production harness inputs, authored as source.
 //!
 //! The closure manifests and the lock file are committed under `release/`.
-//! The two harness closures are qualified; the lock's `production_qualified`
+//! Every harness closure of the lock is qualified; the lock's `production_qualified`
 //! stays `false` until offline oracle evidence is recorded. Each closure digest
 //! is what `host_runtime::harness_closure::manifest_digest` computes for its
 //! manifest, and `tests/release_contract_conformance.rs` holds the digests,
@@ -29,7 +29,8 @@ pub fn production_inputs_lock_sha256() -> &'static str {
     })
 }
 
-/// `(harness, canonical manifest digest, manifest JSON)` for every qualified closure.
+/// `(harness, canonical manifest digest, manifest JSON)` for every qualified closure, in the lock's order: the first
+/// of each harness, then its `also_qualified`.
 pub const QUALIFIED_HARNESS_CLOSURES: &[(&str, &str, &str)] = &[
     (
         "opencode",
@@ -40,5 +41,10 @@ pub const QUALIFIED_HARNESS_CLOSURES: &[(&str, &str, &str)] = &[
         "pi",
         "285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72",
         include_str!("../../../release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json"),
+    ),
+    (
+        "pi",
+        "e7863d2655eec9c876afb9a67e9f99c272df71f5217d3440c15ed30976775a29",
+        include_str!("../../../release/harness-closures/pi-linux-x64-1.11.0-node-24.24.0.json"),
     ),
 ];

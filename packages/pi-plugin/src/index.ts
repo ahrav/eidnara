@@ -21,17 +21,24 @@ import type {
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
+    type ConfigAdmission,
+    unresolvedConfigurationWarning,
+} from "@eidnara/opencode/config/fold-authority";
+import {
     type ContextResearcherConfig,
     type EidnaraConfig,
     shownFilePath,
+    shownPlainText,
     UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
-import { setEidnaraReduceRegisteredGlobally } from "@eidnara/opencode/hooks/context/eidnara-reduce-availability";
-import { closeKernelSession } from "@eidnara/opencode/hooks/context/kernel-transport";
+import {
+    closeKernelSession,
+    disconnectKernelTransports,
+} from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
     configureManagedDemandStart,
     createHostModuleClient,
@@ -46,7 +53,10 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
-import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    createStartRefusalAnnouncer,
+    START_NOTICE_REMEDY,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { log } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -115,8 +125,8 @@ const PREFIX = "[eidnara][pi]";
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 const pendingStartNotices: string[] = [];
-startRefusals.listen((notice) => {
-    log(`[eidnara] ${notice}`);
+startRefusals.listen((notice, logged) => {
+    log(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
 });
 const managedDemandStart = createLazyManagedDemandStart({
@@ -136,13 +146,15 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
         }
     } catch (error) {
         // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
-        warn("notice not shown:", error);
+        // Its message can hold the notice, and the notice a path.
+        warn("notice not shown:", error instanceof Error ? error.name : typeof error);
     }
 }
 
 const PI_RELOAD_RETRY = "Run /reload after fixing the file.";
 const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it.";
 const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
+const MAX_SHOWN_REFUSAL_CHARS = 512;
 
 /**
  * The configuration notice stays in this run's `session_start` handler: `pendingStartNotices` has
@@ -525,7 +537,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
-    setEidnaraReduceRegisteredGlobally(!compactionOff);
     // Pi configures child-runner extensions once at boot because the allowlist is user-tier only.
     // The returned merged config strips project-level subagent extension settings.
     configurePiSubagentExtensions(config.pi?.subagent_extensions);
@@ -554,6 +565,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectDir: string;
         projectIdentity: string;
         config: EidnaraConfig;
+        admission: ConfigAdmission;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -564,19 +576,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // One resolver serves every memory surface; it reads the configuration of the
     // project root it is asked about, so a `/cd` into another project dials with
     // that project's settings.
+    const lifetime = new AbortController();
     const kernelClient = createPiKernelClientResolver(
         (projectRoot) => resolveProjectDepsForDir(projectRoot).config,
+        lifetime.signal,
     );
 
     function buildProjectDeps(
         dir: string,
         identity: string,
-        cfg: EidnaraConfig,
+        { config: cfg, admission }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
             projectIdentity: identity,
             config: cfg,
+            admission,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -596,7 +611,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const switchedConfig = switchedLoad.config;
         const switchedIdentity =
             resolveProjectIdentityForSession(dir, switchedConfig.allow_home_project) ?? "";
-        const built = buildProjectDeps(dir, switchedIdentity, switchedConfig);
+        const built = buildProjectDeps(dir, switchedIdentity, switchedLoad);
         projectDepsByDir.set(dir, built);
         return built;
     }
@@ -605,7 +620,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
-    const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, config);
+    const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
     const todowriteOverlayEnabled =
@@ -820,10 +835,28 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
 
+    const refusalsShown = new Set<string>();
+    // This runtime's own handler: another instance of the process would show a notice from `pendingStartNotices`.
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const { admission } = resolveCurrentProjectDeps(ctx);
+            if (admission.status === "admitted" || refusalsShown.has(admission.reason)) return;
+            const warning = unresolvedConfigurationWarning(admission.reason);
+            ctx.ui.notify(
+                `Eidnara config warning: ${shownPlainText(warning, MAX_SHOWN_REFUSAL_CHARS)} ${START_NOTICE_REMEDY} ${ctx.mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
+                "warning",
+            );
+            refusalsShown.add(admission.reason);
+        } catch (error) {
+            warn("configuration notice not shown:", error);
+        }
+    });
+
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
 
-    registerCtxRecompCommand(pi, daemonSessionDeps);
+    registerCtxRecompCommand(pi);
     info("registered /eidnara-recomp");
 
     registerCtxWrapupCommand(pi, daemonSessionDeps);
@@ -1849,10 +1882,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // best-effort cleanup
         }
         // `session_shutdown` ends this runtime: the next runtime builds its own client from its own configuration, so the transport this one dialed is torn down here or its socket, poller, and ring mappings stay cached for the process lifetime.
-        moduleClient.disconnect();
-        // The memory tools have a transport of their own on the same connection, which would hold it open.
+        moduleClient.end();
+        lifetime.abort();
+        // The memory tools have a transport of their own on the same connection, which would hold it open, and a call of
+        // theirs that waits for a start check would dial behind the close.
         // The next runtime can need the place that this one has at the daemon, so it begins behind the close,
         // which has bounds of its own and does not fail.
+        disconnectKernelTransports();
         await closeProcessHostClients();
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();

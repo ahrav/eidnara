@@ -683,7 +683,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns the first storage, lock, or fence error; nothing in its page is retired.
+    /// Returns the first storage, lock, or fence error; nothing in its page is reported retired, though behind [`KernelError::Io`] the page's commit can be durable.
     pub fn expire_use_outcomes(&self, now: i64) -> Result<UseOutcomeExpiry, KernelError> {
         self.expire_use_outcomes_after_selection(now, || {})
     }

@@ -19,8 +19,8 @@
 
 use context_core::redaction::reject_secret_text;
 use kernel::{
-    Disposition, Envelope, KernelError, Preview, ScopeList, SupersessionPredecessor,
-    SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
+    Disposition, Envelope, KernelError, Preview, ScopeListSlot, ScopesThatCanMatch,
+    SupersessionPredecessor, SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -122,7 +122,8 @@ struct ChainRequest {
 /// foreign or unwritten id draws zero rows. Such an id answers `unresolved`
 /// when the walks require more rows than the request's shared row budget
 /// allows, or when a preceding entry exceeds the row budget or the byte cap
-/// ([`chain_entries`]).
+/// ([`chain_entries`]). On a route whose memory is off each id answers
+/// `absent`, and no walk runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum ChainEntry {
@@ -296,15 +297,18 @@ struct Head {
 /// The walks of one request: its snapshot, the bound project's scope test,
 /// the bounds left to it, and the project's memo where the request has one.
 struct Walks<'a, 'tx> {
-    envelope: &'a Envelope<'tx>,
+    envelope: &'a Preview<'tx>,
     filter: &'a mut ScopeFilter,
     bounds: Bounds,
     memo: Option<&'a ProjectMemo<'a>>,
     /// The scope id of the project's own scope.
     own_scope: String,
-    /// The scopes that can name the bound project, listed at the request's
-    /// first id that the project's own scope does not hold.
-    listed_scopes: Option<ScopeList>,
+    /// The route's slot for the lists of scopes its requests read by.
+    lists: &'a ScopeListSlot,
+    /// The scopes that can name the bound project, taken from the slot at the
+    /// request's first id that the project's own scope does not hold; within,
+    /// `None` where the slot keeps no lists for the request's snapshot.
+    listed_scopes: Option<Option<ScopesThatCanMatch<'a>>>,
 }
 
 impl Walks<'_, '_> {
@@ -312,8 +316,8 @@ impl Walks<'_, '_> {
     /// asked of no registry row, decision or observation: the project's own
     /// scope, which every decision and observation a route writes for it names,
     /// and where that misses each listed scope, the scopes whose project term
-    /// the listing does not rule out. `true` also where the store answers no
-    /// list, which leaves the id to the read by the id and its scope test.
+    /// the listing does not rule out. `true` also where the slot keeps no
+    /// lists, which leaves the id to the read by the id and its scope test.
     fn may_be_held(&mut self, object_id: &str) -> Result<bool, KernelError> {
         if self
             .envelope
@@ -324,16 +328,14 @@ impl Walks<'_, '_> {
         let scopes = match &self.listed_scopes {
             Some(scopes) => scopes,
             None => {
-                let listed = self
-                    .envelope
-                    .scopes_that_can_match(self.filter.scope_term())?;
+                let term = self.filter.scope_term();
+                let listed = self.envelope.scopes_that_can_match(term, self.lists)?;
                 self.listed_scopes.insert(listed)
             }
         };
-        Ok(self
-            .envelope
-            .listed_scopes_hold_object(scopes, object_id)?
-            .unwrap_or(true))
+        scopes
+            .as_ref()
+            .map_or(Ok(true), |scopes| scopes.hold_object(object_id))
     }
 
     /// The supersession columns of `object_id` when it passes the bound
@@ -343,7 +345,7 @@ impl Walks<'_, '_> {
     /// the `NotFound` of the commit route's scoped object-state test would. The
     /// test is that route's, on the scope the kernel reads for both.
     ///
-    /// Where the store answers a list of scopes, the id is read only once
+    /// Where the slot keeps lists of scopes, the id is read only once
     /// [`Self::may_be_held`] finds it under the project's own scope or a listed
     /// one, so an id another project holds under a scope the list leaves out
     /// takes the seeks of an id nobody wrote, but for finding the id's own
@@ -665,9 +667,11 @@ impl Walks<'_, '_> {
 /// takes a preview and no envelope of a commit, so what it learns for the
 /// memo is committed state. A memo taken for another history than
 /// `preview`'s is left unread and learns nothing: the lookup walks.
+/// `lists` is the route's slot for the lists of scopes its requests read by.
 pub(crate) fn chain_entries(
     preview: &Preview<'_>,
     filter: &mut ScopeFilter,
+    lists: &ScopeListSlot,
     ids: &[String],
     bounds: Bounds,
     memo: Option<&ProjectMemo<'_>>,
@@ -678,6 +682,7 @@ pub(crate) fn chain_entries(
         filter,
         bounds,
         memo: memo.filter(|memo| memo.reads(preview)),
+        lists,
         listed_scopes: None,
     };
     let mut spent = false;
@@ -716,7 +721,7 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         let (scope, parsed) =
-            match self.kernel_request::<ChainRequest>(entry.route, request, OPERATION) {
+            match self.kernel_memory_request::<ChainRequest>(entry.route, request, OPERATION) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,
             };
@@ -725,15 +730,27 @@ impl HandlerCore {
                 "{OPERATION} ids must name 1 to {MAX_CHAIN_IDS} objects"
             ));
         }
+        let Some(scope) = scope else {
+            let chains = vec![ChainEntry::Absent; parsed.ids.len()];
+            return kernel_response(&KernelOutcome::Available, json!({ "chains": chains }));
+        };
         let store = scope.store;
         let project = scope.project;
+        let lists = scope.scope_lists;
         let kernel = std::sync::Arc::clone(&self.kernel);
         // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
         // the request. A walk stops soon after the bridge raises the request's interrupt, however long its chain: its
         // reads are cached prepared statements, and the reader's progress handler counts steps across a statement's
         // runs, so each read stops within the handler's interval of its own steps once the interrupt is raised.
         read_unit(entry.runner, move |budget| {
-            lookup(&store, &project, &parsed.ids, kernel.chain_memo(), budget)
+            lookup(
+                &store,
+                &project,
+                &lists,
+                &parsed.ids,
+                kernel.chain_memo(),
+                budget,
+            )
         })
         .await
     }
@@ -744,6 +761,7 @@ impl HandlerCore {
 fn lookup(
     store: &kernel::KernelStore,
     project: &super::ProjectBinding,
+    lists: &ScopeListSlot,
     ids: &[String],
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
@@ -756,7 +774,7 @@ fn lookup(
     };
     let result = store.preview_within_budget(budget, |preview| {
         let memo = memo.of(project, preview);
-        chain_entries(preview, &mut filter, ids, bounds, Some(&memo))
+        chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo))
     });
     match result {
         Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),

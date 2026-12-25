@@ -136,7 +136,7 @@ describe("createEidnaraCommandHandler", () => {
         });
     }
 
-    for (const command of ["eidnara-wrapup", "eidnara-recomp", "eidnara-flush"] as const) {
+    for (const command of ["eidnara-wrapup", "eidnara-flush"] as const) {
         it(`refuses /${command} without a daemon call when compaction is off`, async () => {
             const onFlush = mock(() => {});
             const { run, calls } = setup(undefined, {
@@ -152,12 +152,7 @@ describe("createEidnaraCommandHandler", () => {
         });
     }
 
-    for (const command of [
-        "eidnara-status",
-        "eidnara-flush",
-        "eidnara-recomp",
-        "eidnara-wrapup",
-    ] as const) {
+    for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"] as const) {
         it(`does not send /${command} to the daemon when route resolution loses to deletion`, async () => {
             let deleted = false;
             const resolveProjectRoot = mock(async () => {
@@ -187,12 +182,7 @@ describe("createEidnaraCommandHandler", () => {
             "Eidnara Flush: Done",
             "Flushed: Changes take effect on next message.",
         ],
-        [
-            "eidnara-recomp",
-            { disposition: "started" },
-            "Eidnara Recomp: Started",
-            "HistorySummarizer recomp started.",
-        ],
+        ["eidnara-recomp", undefined, "Eidnara Recomp: Off", "/eidnara-recomp is off for now."],
         [
             "eidnara-wrapup",
             { disposition: "completed", rounds: 2, summary: "Wrapped up." },
@@ -305,13 +295,8 @@ describe("createEidnaraCommandHandler", () => {
                 "info",
                 { compactionOff: true },
             ],
-            ["eidnara-recomp", fails, "Eidnara Recomp: Failed", "error"],
-            [
-                "eidnara-recomp",
-                () => ({ disposition: "nothing_to_do" }),
-                "Eidnara Recomp: Nothing To Rebuild",
-                "info",
-            ],
+            ["eidnara-recomp", fails, "Eidnara Recomp: Off", "info"],
+            ["eidnara-wrapup", fails, "Eidnara Wrapup: Failed", "error"],
             [
                 "eidnara-wrapup",
                 () => ({ disposition: "nothing_to_compact" }),
@@ -339,7 +324,7 @@ describe("createEidnaraCommandHandler", () => {
 
     it("shows a failure as an error in the session's own terminal, up to 200 characters and five lines in a toast", async () => {
         const received = connectTui("ses-failed");
-        const title = "Eidnara Recomp: Failed";
+        const title = "Eidnara Wrapup: Failed";
         for (const [reason, characters, lines, type] of [
             ["x".repeat(173), 200, 3, "toast"],
             ["x".repeat(174), 201, 3, "action"],
@@ -349,13 +334,14 @@ describe("createEidnaraCommandHandler", () => {
             const { run } = setup(() => {
                 throw new Error(reason);
             });
-            const text = `## ${await answerOf(run("eidnara-recomp", "ses-failed"))}`;
+            const text = `## ${await answerOf(run("eidnara-wrapup", "ses-failed"))}`;
             expect([text.length, text.split("\n").length]).toEqual([characters, lines]);
             const payload =
                 type === "toast"
                     ? { title, message: text, variant: "error", answer: true }
                     : { action: "show-result-dialog", title, message: reason, answer: true };
-            expect(received.splice(0)).toMatchObject([{ type, payload }]);
+            // The toast that says it starts goes ahead of the answer.
+            expect(received.splice(0).slice(1)).toMatchObject([{ type, payload }]);
         }
     });
 
@@ -590,6 +576,23 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("### Compaction Timing");
         });
 
+        it("says why there are no summaries in place of the publish health", async () => {
+            const { run } = setup(() => ({
+                ...STATUS_RESPONSE,
+                history_summarizer: {
+                    consecutive_publish_failures: 0,
+                    model_failures: [{ model: "openai/gpt-6", cause: "credential_refused" }],
+                },
+            }));
+
+            const text = await answerOf(run("eidnara-status", "ses-status-failed"));
+
+            expect(text).toContain(
+                "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized",
+            );
+            expect(text).not.toContain("publish health");
+        });
+
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
@@ -737,65 +740,20 @@ describe("createEidnaraCommandHandler", () => {
         });
     });
 
-    describe("eidnara-recomp", () => {
-        it("sends session.recomp with a minted command id and maps `started`", async () => {
-            const { run, calls } = setup(() => ({ ok: true, disposition: "started" }));
-
-            const text = await answerOf(run("eidnara-recomp", "ses-recomp"));
-
-            expect(calls).toHaveLength(1);
-            expect(calls[0]?.method).toBe("session.recomp");
-            expect(calls[0]?.body).toMatchObject({
-                method: "session.recomp",
-                session_id: "ses-recomp",
-            });
-            expect(calls[0]?.body.command_id).toMatch(/^opencode-recomp-/);
-            expect(text).toContain("HistorySummarizer recomp started");
-        });
-
-        it("maps `already_in_progress`, `nothing_to_do`, failures, and thrown calls", async () => {
-            const cases: Array<[() => unknown, string]> = [
-                [() => ({ disposition: "already_in_progress" }), "Eidnara Recomp: Skipped"],
-                [() => ({ disposition: "nothing_to_do" }), "Nothing to rebuild"],
-                [
-                    () => ({ disposition: "failed", summary: "store locked" }),
-                    "Eidnara Recomp: Failed\n\nstore locked",
-                ],
-                [
-                    () => {
-                        throw new Error("timeout");
-                    },
-                    "Eidnara Recomp: Failed\n\ntimeout",
-                ],
-            ];
-            for (const [respond, expected] of cases) {
-                const { run } = setup(respond);
-                const text = await answerOf(run("eidnara-recomp", "ses-recomp-map"));
-                expect(text).toContain(expected);
+    it("says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon nothing", async () => {
+        const settings: Partial<Deps>[] = [
+            {},
+            { compactionOff: true },
+            { isSubagentSession: () => true },
+        ];
+        for (const extra of settings)
+            for (const args of ["", "1-11322", "--upgrade"]) {
+                const { run, calls } = setup(() => ({ disposition: "started" }), extra);
+                expect(await answerOf(run("eidnara-recomp", "ses-recomp", args))).toBe(
+                    "Eidnara Recomp: Off\n\n/eidnara-recomp is off for now. It could take the early part of a long session away from the model. Your summaries are as they were.",
+                );
+                expect(calls).toEqual([]);
             }
-        });
-
-        it("refuses a message range without a daemon call", async () => {
-            const { run, calls } = setup();
-
-            const text = await answerOf(run("eidnara-recomp", "ses-recomp-range", "1-11322"));
-
-            expect(calls).toHaveLength(0);
-            expect(text).toContain("Eidnara Recomp: Unsupported");
-            expect(text).toContain("Requested range: `1-11322`");
-            expect(text).toContain("`session.recomp` accepts no message range");
-            expect(text).toContain("Usage:");
-        });
-
-        it("rejects malformed arguments without a daemon call", async () => {
-            const { run, calls } = setup();
-
-            const text = await answerOf(run("eidnara-recomp", "ses-recomp-bad", "--upgrade"));
-
-            expect(calls).toHaveLength(0);
-            expect(text).toContain("Eidnara Recomp: Invalid Arguments");
-            expect(text).toContain("Invalid /eidnara-recomp arguments: `--upgrade`");
-        });
     });
 
     describe("eidnara-wrapup", () => {

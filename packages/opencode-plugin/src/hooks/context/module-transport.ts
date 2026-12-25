@@ -12,9 +12,9 @@ import {
     type BindIdentity,
     captureAwsSource,
     checkedProcessDaemon,
+    closingProcessClients,
     DAEMON_GENERATION_CHANGED_CODE,
     Deadline,
-    disownedProcessClients,
     HostCallError,
     type HostClient,
     type HostClientOptions,
@@ -44,7 +44,8 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
-import { defaultConnectionFilePath } from "../../shared/host-lifecycle/paths";
+import { remediationForReason } from "../../shared/host-lifecycle/contract";
+import { defaultConnectionFileSelector } from "../../shared/host-lifecycle/paths";
 import { log } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
@@ -65,11 +66,10 @@ const SERIAL_LANE_MIN_REMAINING_MS = 25;
 const CANONICAL_ROOT_CACHE_MAX_ENTRIES = 256;
 const ROUTE_OPEN_RETRY_BASE_MS = 100;
 const ROUTE_OPEN_RETRY_CAP_MS = 2_000;
-
-function getDefaultConnectionFile(): string {
-    // Dial the lifecycle resolver's path exactly; otherwise a ready demand can target a different daemon. Use application storage only when no lifecycle root resolves.
-    return defaultConnectionFilePath(getDataDir());
-}
+/** How long an opening of a route waits and begins tries, whoever waits for it. A try that is written goes on past it, to the end of the time that the client gives each try from its start. */
+const ROUTE_OPENING_BUDGET_MS = 30_000;
+/** The client's own timer for a request stands this far behind the call's deadline, so that the deadline decides. */
+const REQUEST_TIMER_MARGIN_MS = 1_000;
 
 export interface ManagedDemandResult {
     ok: boolean;
@@ -78,13 +78,17 @@ export interface ManagedDemandResult {
     authenticatedDaemonId?: Uint8Array;
 }
 
-export type ManagedDemandStart = (request: {
-    origin: ConnectionOrigin;
-    capability: "context" | "local_embeddings";
-    signal?: AbortSignal;
-    deadlineMs?: number;
-    startupEnvelope?: NativeStartupEnvelope;
-}) => Promise<ManagedDemandResult>;
+export interface ManagedDemandStart {
+    (request: {
+        origin: ConnectionOrigin;
+        capability: "context" | "local_embeddings";
+        signal?: AbortSignal;
+        deadlineMs?: number;
+        startupEnvelope?: NativeStartupEnvelope;
+    }): Promise<ManagedDemandResult>;
+    /** Reports a refused default root through the startup announcer without preparing a launch. */
+    reportRefusedRoot?: () => void;
+}
 
 export interface HostModuleTransportOptions {
     connectionFile?: string;
@@ -96,12 +100,13 @@ export interface HostModuleTransportOptions {
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
     parentPackageName: string;
-    /** Receives the reason, remediation, and shared attempt of every refused start, and the daemon's state behind it. */
+    /** Receives the reason, remediation, and shared attempt of every refused start, the daemon's state behind it, and what the policy's `obstacle` says of it. */
     onRefusal?: (
         reason: string,
         remediation: string | null,
         attempt?: object,
         state?: string,
+        obstacle?: string,
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
@@ -144,55 +149,78 @@ export function managedCredentialSourceVersion(env: Record<string, string | unde
         : "";
 }
 
+interface ClosureAnchor<From extends string> {
+    readonly from: From;
+    readonly source_path: string;
+    readonly packages?: Readonly<Record<string, string>>;
+}
+
 interface HarnessClosure {
+    /** The release of the harness that the closure pins. */
+    readonly version: string;
     readonly manifest_sha256: string;
     readonly source_roots: readonly string[];
     readonly platforms: readonly string[];
     readonly anchors: Readonly<
-        Record<
-            string,
-            {
-                readonly from: "executable" | "interpreter" | "entrypoint";
-                readonly source_path: string;
-                readonly packages?: Readonly<Record<string, string>>;
-            }
-        >
+        Record<string, ClosureAnchor<"executable" | "interpreter" | "entrypoint">>
     >;
 }
 
-/** The harnesses the lock qualifies a closure for; `lockedHarnessClosure` reads the lock by these names. */
+/** The harnesses the lock qualifies closures for; `lockedHarnessClosures` reads the lock by these names. */
 const CLOSURE_HARNESSES = ["opencode", "pi"] as const;
 type ClosureHarness = (typeof CLOSURE_HARNESSES)[number];
 
+/** A release of a harness as the lock writes it. */
+interface LockedRelease {
+    readonly version: string;
+    readonly closure: {
+        readonly sha256: string;
+        readonly source_roots: readonly string[];
+        readonly platforms: readonly string[];
+        readonly anchors: Readonly<Record<string, ClosureAnchor<string>>>;
+    };
+}
+
+/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while a harness has one. */
+const LOCKED_HARNESSES: Readonly<
+    Record<ClosureHarness, LockedRelease & { readonly also_qualified?: readonly LockedRelease[] }>
+> = productionInputs.harnesses;
+
 /**
- * The lock's closure entry carries the digest the daemon pins, the source
+ * The closures the lock qualifies for `harness`: the one of the release that CI runs, then those of
+ * `also_qualified`. Each carries the digest the daemon pins, the source
  * roots, the platforms, and one anchor per root naming which process path
  * (executable, interpreter, or entrypoint) resolves that root and the
  * path the anchor file has inside it.
  */
-function lockedHarnessClosure(harness: ClosureHarness): HarnessClosure {
-    const closure = productionInputs.harnesses[harness].closure;
-    const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
-    for (const [root, anchor] of Object.entries(closure.anchors)) {
-        if (
-            anchor.from !== "executable" &&
-            anchor.from !== "interpreter" &&
-            anchor.from !== "entrypoint"
-        ) {
-            throw new Error(`locked closure anchor for ${harness}/${root} names an unknown source`);
+function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[] {
+    const locked = LOCKED_HARNESSES[harness];
+    return [locked, ...(locked.also_qualified ?? [])].map(({ version, closure }) => {
+        const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
+        for (const [root, anchor] of Object.entries(closure.anchors)) {
+            if (
+                anchor.from !== "executable" &&
+                anchor.from !== "interpreter" &&
+                anchor.from !== "entrypoint"
+            ) {
+                throw new Error(
+                    `locked closure anchor for ${harness}/${root} names an unknown source`,
+                );
+            }
+            anchors[root] = {
+                from: anchor.from,
+                source_path: anchor.source_path,
+                ...(anchor.packages === undefined ? {} : { packages: anchor.packages }),
+            };
         }
-        anchors[root] = {
-            from: anchor.from,
-            source_path: anchor.source_path,
-            ...("packages" in anchor ? { packages: anchor.packages } : {}),
+        return {
+            version,
+            manifest_sha256: closure.sha256,
+            source_roots: closure.source_roots,
+            platforms: closure.platforms,
+            anchors,
         };
-    }
-    return {
-        manifest_sha256: closure.sha256,
-        source_roots: closure.source_roots,
-        platforms: closure.platforms,
-        anchors,
-    };
+    });
 }
 
 /**
@@ -221,7 +249,7 @@ function closureCandidate(
     interpreterVersion: string,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string } {
+    | { withheld: string; otherRelease?: true } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -256,7 +284,12 @@ function closureCandidate(
         const sourceRoot = actual.slice(0, -suffix.length) || "/";
         if (anchor.packages !== undefined) {
             const fit = installFitsClosure(sourceRoot, anchor.packages);
-            if (!fit.fits) return { withheld: `${fit.directory} ${fit.reason}` };
+            if (!fit.fits) {
+                const own = anchor.source_path.startsWith(`${fit.directory}/`);
+                const otherRelease = own && fit.reason === "holds another version";
+                const withheld = `${fit.directory} ${fit.reason}`;
+                return otherRelease ? { withheld, otherRelease } : { withheld };
+            }
         }
         sourceRoots[root] = sourceRoot;
     }
@@ -283,6 +316,7 @@ export function buildManagedStartupEnvelope(
     resolvePath: (path: string) => string = realpathSync.native,
     interpreterVersion: string = process.versions.node,
     reportWithheld: (harness: ClosureHarness, reason: string) => void = logWithheldCandidate,
+    closuresOf: (harness: ClosureHarness) => HarnessClosure[] = lockedHarnessClosures,
 ): NativeStartupEnvelope {
     const collected: Record<string, string> = {};
     for (const name of MODEL_EXECUTION_CREDENTIAL_NAMES) {
@@ -303,13 +337,17 @@ export function buildManagedStartupEnvelope(
     const harness = harnessForParentPackage(parentPackageName);
     let candidate: { manifest_sha256: string; source_roots: Record<string, string> } | undefined;
     if (harness !== null) {
-        const result = closureCandidate(
-            lockedHarnessClosure(harness),
-            executable,
-            entrypoint,
-            resolvePath,
-            interpreterVersion,
+        const closures = closuresOf(harness);
+        // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
+        // release than the one that runs here.
+        const attempts = closures.map((closure) =>
+            closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
         );
+        // Where no closure fits, the reason that counts is that of the one whose release is installed.
+        const result = attempts.find((attempt) => "candidate" in attempt) ??
+            attempts.find((attempt) => !("otherRelease" in attempt)) ?? {
+                withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+            };
         if ("candidate" in result) candidate = result.candidate;
         else reportWithheld(harness, result.withheld);
     }
@@ -327,14 +365,17 @@ export function createLazyManagedDemandStart(
     options: LazyManagedDemandStartOptions,
 ): ManagedDemandStart {
     let policy: ReturnType<typeof createManagedLifecyclePolicy> | undefined;
-    return async (request): Promise<ManagedDemandResult> => {
+    const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
         // Start the caller deadline before synchronous policy preparation, which can block abort timers; `demandStart` rejects non-positive residuals before native startup.
         const startedAt = performance.now();
-        policy ??= createManagedLifecyclePolicy({
-            mode: "mutating",
-            declaringModuleUrl: options.declaringModuleUrl,
-            parentPackageName: options.parentPackageName,
-        });
+        const attempt =
+            policy ??
+            createManagedLifecyclePolicy({
+                mode: "mutating",
+                declaringModuleUrl: options.declaringModuleUrl,
+                parentPackageName: options.parentPackageName,
+            });
+        if (attempt.hasLaunchTarget) policy = attempt;
         // Envelope construction is synchronous preparation, so it is measured before the residual is taken.
         let startupEnvelope: NativeStartupEnvelope;
         try {
@@ -348,7 +389,7 @@ export function createLazyManagedDemandStart(
         const preparationMs = performance.now() - startedAt;
         const deadlineMs =
             request.deadlineMs === undefined ? undefined : request.deadlineMs - preparationMs;
-        const outcome = await policy.demandStart({
+        const outcome = await attempt.demandStart({
             ...request,
             ...(deadlineMs === undefined ? {} : { deadlineMs }),
             startupEnvelope,
@@ -359,6 +400,7 @@ export function createLazyManagedDemandStart(
                 outcome.result.remediation ?? null,
                 outcome.attempt,
                 outcome.result.state,
+                attempt.obstacle(outcome.result),
             );
         } else if (outcome.storage === "unavailable" && outcome.storageReported === true) {
             options.onStorageUnavailable?.();
@@ -372,6 +414,11 @@ export function createLazyManagedDemandStart(
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
         };
     };
+    start.reportRefusedRoot = () => {
+        const reason = "data_dir_insecure";
+        options.onRefusal?.(reason, remediationForReason(reason), undefined, "unavailable");
+    };
+    return start;
 }
 
 export function configureManagedDemandStart(demandStart: ManagedDemandStart | undefined): void {
@@ -425,7 +472,12 @@ const LOCAL_NOT_SENT_CODES = new Set([
     "invalid_max_stream_items",
 ]);
 
+/** The code of a {@link refusedRoute}. */
+const ROUTE_REFUSED_CODE = "route_refused";
+
 function isConnectionFailure(error: unknown): boolean {
+    // The daemon said this over a connection that works, and its words can still read like a lost one.
+    if (isHostCallError(error) && error.code === ROUTE_REFUSED_CODE) return false;
     // One caller's own deadline or abort is not a connection failure. It carries ETIMEDOUT so
     // callers classifying retryability on `code` see a timeout, but treating it as a
     // connection failure would invalidate the shared connection and bump the generation,
@@ -498,15 +550,6 @@ function isStaleRouteHandleFailure(error: unknown): boolean {
 /** The facade answers `client_closed` when it refuses work on a closed client, before it writes any byte of the request. */
 function isClosedClientRefusal(error: unknown): boolean {
     return isRecord(error) && error.name === "HostClientError" && error.code === "client_closed";
-}
-
-/** A request that may be with the daemon still ran out of time, by this transport's clock or by the client's. */
-function isRequestExpiry(error: unknown): boolean {
-    const code = errorCodeOf(error);
-    return (
-        hostCallErrorKind(error) === "outcome_unknown" &&
-        (code === "request_deadline" || code === "deadline_expired")
-    );
 }
 
 /** Attach a bounded cleanup ticket when caller abort can race a possible send. */
@@ -599,8 +642,6 @@ interface OpeningRoute {
     state: {
         /** `closeSession` sets `closed` during an in-flight open; the open then skips caching its route. */
         closed: boolean;
-        /** The caller that opened ran out of its own time, which says nothing of the route. */
-        openerLeft: boolean;
     };
     promise: Promise<EnsuredRoute>;
 }
@@ -621,6 +662,9 @@ class ConnectionTurnoverError extends Error {
 
 const DAEMON_CHANGED = "daemon changed after lifecycle compatibility validation";
 
+/** The start check of a call named another daemon than the connection that the call was to join. Other calls can go on using that connection. */
+class CheckConflictError extends ConnectionTurnoverError {}
+
 /** The ways to end a lease, by what becomes of the client that other transports hold as well. */
 type LetGo = "release" | "disown" | "retire";
 
@@ -628,8 +672,19 @@ function detached(stage: string): WaiterDetachedError {
     return new WaiterDetachedError("deadline", `module transport deadline expired ${stage}`);
 }
 
+/** What the callers of an opening are told when its time is over: `last`, with which the daemon refused the route until then. A route that the host took back says nothing of the connection. */
+function refusedRoute(last: HostCallError): HostCallError {
+    if (!isConnectionFailure(last)) return last;
+    return new HostCallError(
+        "terminal",
+        `the daemon took the module route back each time: ${last.message}`,
+        ROUTE_REFUSED_CODE,
+    );
+}
+
 export class HostModuleTransport {
-    private readonly connectionFile: string;
+    private connectionFile: string | null;
+    private readonly selectDefaultConnectionFile: (() => string | null) | undefined;
     private readonly connectionOrigin: ConnectionOrigin;
     private readonly demandStart: ManagedDemandStart | undefined;
     private readonly moduleId: string;
@@ -645,10 +700,17 @@ export class HostModuleTransport {
     private sessionLanes = new Map<string, SerialLane>();
     private queuedLaneWaiters = 0;
     private wrapupSessions = new Map<string, number>();
+    /** Asks of each call under way whether its session is still open. */
+    private readonly callsUnderWay = new Set<() => boolean>();
+    private ended = false;
     private nextProbeMs = 0;
     // A caller that joins the in-flight dial inherits the dial's demand certification.
     // A caller that joins the in-flight dial does not demand certification again.
     private connectionPromise: Promise<CertifiedConnection> | null = null;
+    /** The finished start checks of the calls that joined the dial under way. A dial that reaches the daemon of one has a use as long as that call waits. */
+    private waitingChecks: { daemonId: Uint8Array; waits: () => boolean }[] = [];
+    /** The last connect that failed. Two dials of this transport can wait for one connect, and its failure counts once. */
+    private failedConnect: Promise<HostClient> | undefined;
     private backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     /** Consecutive dials whose connection-file snapshot deadline expired since the last success. */
     private snapshotExpiries = 0;
@@ -676,7 +738,12 @@ export class HostModuleTransport {
                       requestTimeoutMs,
                   };
         this.connectionOrigin = resolveConnectionOrigin({ connectionFile: options.connectionFile });
-        this.connectionFile = options.connectionFile ?? getDefaultConnectionFile();
+        this.selectDefaultConnectionFile =
+            options.connectionFile === undefined
+                ? defaultConnectionFileSelector(getDataDir)
+                : undefined;
+        this.connectionFile =
+            options.connectionFile ?? this.selectDefaultConnectionFile?.() ?? null;
         this.moduleId = options.moduleId ?? DEFAULT_MODULE_ID;
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
@@ -865,6 +932,7 @@ export class HostModuleTransport {
                     : `module transport body must carry method ${JSON.stringify(args.method)}`,
             );
         }
+        if (this.ended) throw this.sessionClosedError(args.sessionId);
         const wrapupInFlight = (this.wrapupSessions.get(args.sessionId) ?? 0) > 0;
         // The transform deadline class, which `transform.boundary` discovery shares, is a hard ceiling: a caller-supplied `timeoutMs` shortens it but never lifts it, because both run on the prompt path and must settle within one bounded budget.
         const operationTimeoutMs =
@@ -905,25 +973,31 @@ export class HostModuleTransport {
         const assertSessionOpen = (): void => {
             if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
         };
+        const isOpen = (): boolean => !sessionClosedSinceStart();
+        this.callsUnderWay.add(isOpen);
         let releaseLane: (() => void) | undefined;
         try {
             releaseLane = await this.acquireCorrectnessLane(args.sessionId, args.signal, deadline);
         } catch (error) {
             finishWrapupTracking();
+            this.callsUnderWay.delete(isOpen);
             throw error;
         }
-        // A post-write abort creates a bounded cleanup ticket.
-        // A post-write abort settles the caller promptly while the session lane remains fenced until the cleanup ticket resolves; the facade retires the generation on expiry.
+        // An abort or an expiry behind the write creates a bounded cleanup ticket.
+        // Either settles the caller promptly while the session lane remains fenced until the cleanup ticket resolves; the facade retires the generation when the ticket expires.
         let cleanupTicket: Promise<void> | null = null;
         try {
             // This layer uses the facade's replay-free routeOpen/request primitives and solely decides whether to resend a body.
             // This layer uses only the facade's replay-free `routeOpen`/`request` primitives, so it alone decides whether to resend a body.
             let replaySpent = false;
+            let checksAnew = false;
             // What failed ahead of the replay.
             let failed: unknown;
             for (;;) {
                 let ensuredRoute: EnsuredRoute | null = null;
                 let requestInvoked = false;
+                // Another holder can have closed the client, or it can have left the daemon that this transport met over it. The attempt begins without it then, and does not spend the replay on hearing of it. A body that belongs to a connection has to hear of the new one.
+                if (!args.generationSensitive) this.letGoOfEnded();
                 // The connection generation at the start of this attempt, and what the attempt runs on once it has it.
                 const attemptGeneration = this.connectionGeneration;
                 const connected: Partial<CertifiedConnection> = {};
@@ -938,6 +1012,7 @@ export class HostModuleTransport {
                         args.signal,
                         assertSessionOpen,
                         connected,
+                        checksAnew,
                     );
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
@@ -970,25 +1045,11 @@ export class HostModuleTransport {
                         !ensuredRoute.projectRoot.includes("\ufffd")
                             ? { ...args.body, project_root: ensuredRoute.projectRoot }
                             : args.body;
-                    const response = await this.beforeDeadline(
-                        ensuredRoute.client.request(ensuredRoute.route, body, {
-                            priority: Priority.Background,
-                            admissionClass: AdmissionClass.Normal,
-                            timeoutMs: Math.max(1, deadline.remainingMs()),
-                            signal: args.signal,
-                            ...(ensuredRoute.expectedDaemonId === undefined
-                                ? {}
-                                : { expectedDaemonId: ensuredRoute.expectedDaemonId }),
-                        }),
+                    const response = await this.requestUntil(
+                        ensuredRoute,
+                        body,
                         deadline,
-                        "waiting for the module response",
-                        // A local deadline after `request` invocation means the body may be on the wire, never `not_sent`.
-                        () =>
-                            new HostCallError(
-                                "outcome_unknown",
-                                "module transport deadline expired waiting for the module response",
-                                "request_deadline",
-                            ),
+                        args.signal,
                     );
                     if (
                         this.client !== ensuredRoute.client ||
@@ -1003,9 +1064,14 @@ export class HostModuleTransport {
                     }
                     return response;
                 } catch (error) {
+                    const callerAborted = args.signal?.aborted === true;
+                    // The caller's own reason comes ahead of the write. Whatever it looks like, it says nothing of the route or the connection.
+                    if (callerAborted && error === args.signal?.reason) {
+                        assertSessionOpen();
+                        throw error;
+                    }
                     cleanupTicket = cleanupTicketOf(error);
                     const kind = hostCallErrorKind(error);
-                    const callerAborted = args.signal?.aborted === true;
                     // The retry path evicts the route and retries once when the host proves no dispatch.
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
@@ -1026,9 +1092,8 @@ export class HostModuleTransport {
                             turnedOver = true;
                         }
                     } else if (cleanupTicket === null && isConnectionFailure(error)) {
-                        // A possible send invalidates the route without resending the body.
-                        // A post-write abort relies on the bounded cleanup ticket instead of resending a possibly sent body.
-                        // After a possible send, a post-write abort uses Cancel and the cleanup ticket rather than resending the body.
+                        // A lost connection invalidates the route without resending a possibly sent body.
+                        // An abort or an expiry behind the write has its cleanup ticket instead and leaves the connection to its other requests.
                         if (ensuredRoute) this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                         const teardown = this.letGoAfter(error, ensuredRoute ?? connected);
                         failed = error;
@@ -1040,7 +1105,10 @@ export class HostModuleTransport {
                     if (requestInvoked && kind === "outcome_unknown") throw error;
                     // A local close wins over recovery: neither a rebuild hint nor a replay may dispatch this body after `closeSession`.
                     assertSessionOpen();
-                    if (replayEligible && args.generationSensitive && !callerAborted) {
+                    checksAnew = error instanceof CheckConflictError;
+                    // If the transport still has the same connection, a body that was built for that connection can still be sent.
+                    const stayed = checksAnew && previousGeneration === this.connectionGeneration;
+                    if (replayEligible && args.generationSensitive && !callerAborted && !stayed) {
                         // Recovery does not cross a route or connection generation.
                         if (turnedOver || previousGeneration !== this.connectionGeneration) {
                             return {
@@ -1064,12 +1132,53 @@ export class HostModuleTransport {
             }
         } finally {
             finishWrapupTracking();
+            this.callsUnderWay.delete(isOpen);
             if (cleanupTicket) {
                 const release = releaseLane;
                 void cleanupTicket.catch(() => {}).finally(() => release());
             } else {
                 releaseLane();
             }
+        }
+    }
+
+    /**
+     * Sends `body` once, ahead of `deadline` or not at all. A request whose call runs out of time behind that ends as one
+     * that the caller aborts: the client cancels this request alone, and the error carries the ticket that settles with
+     * the daemon's answer to the `Cancel`. The session's next call waits for that, and the connection stays open for the
+     * requests of others. The answer does not say that the work has ended: a memory write can still be stored behind it.
+     * Without an answer the client gives the connection up when the ticket runs out.
+     */
+    private async requestUntil(
+        { client, route, expectedDaemonId }: EnsuredRoute,
+        body: unknown,
+        deadline: Deadline,
+        signal: AbortSignal | undefined,
+    ): Promise<unknown> {
+        const expiry = new AbortController();
+        const cancelTimer = armExpiryTimer(deadline, () => expiry.abort());
+        try {
+            return await client.request(route, body, {
+                priority: Priority.Background,
+                admissionClass: AdmissionClass.Normal,
+                timeoutMs: deadline.remainingMs() + REQUEST_TIMER_MARGIN_MS,
+                sendBy: deadline,
+                signal: signal ? AbortSignal.any([signal, expiry.signal]) : expiry.signal,
+                ...(expectedDaemonId === undefined ? {} : { expectedDaemonId }),
+            });
+        } catch (error) {
+            if (!expiry.signal.aborted || !isHostCallError(error) || error.code !== "aborted")
+                throw error;
+            const sent = error.kind !== "not_sent";
+            const expired = new HostCallError(
+                error.kind,
+                `module transport deadline expired ${sent ? "waiting for the module response" : "before the request was written"}`,
+                sent ? "request_deadline" : "deadline_expired",
+            );
+            expired.cleanup = error.cleanup;
+            throw expired;
+        } finally {
+            cancelTimer();
         }
     }
 
@@ -1108,7 +1217,13 @@ export class HostModuleTransport {
             this.routes.delete(key);
             if (connection) this.closeRouteOf(connection, cachedRoute.route);
         }
-        if (routes.length === 0 && !closedOpenings && lane?.active) {
+        // Each call of this session ends by itself after what it waits for now. A dial under way goes on for the calls of other
+        // sessions. What is left of routes and openings is theirs too, and an opening can have lost the caller that waited for it.
+        const wanted =
+            this.routes.size > 0 ||
+            this.routeOpenings.size > 0 ||
+            [...this.callsUnderWay].some((isOpen) => isOpen());
+        if (routes.length === 0 && !closedOpenings && lane?.active && !wanted) {
             void this.letGo();
         }
     }
@@ -1121,17 +1236,27 @@ export class HostModuleTransport {
         assertSessionOpen: () => void = () => {},
         /** Receives the connection that the route is opened on, so a caller whose opening fails knows which one failed. */
         connected?: Partial<CertifiedConnection>,
+        checksAnew?: boolean,
     ): Promise<EnsuredRoute> {
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
         const projectRoot = this.canonicalRoot(rawProjectRoot);
         // One identity may legitimately have multiple filesystem routes, such as worktrees. Reusing a route across roots would bind a session to the wrong tree.
         const routeKey = `${sessionId}\0${projectRoot}`;
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
-        const connection = await this.ensureConnected(deadline, signal, assertSessionOpen);
+        const connection = await this.ensureConnected(
+            deadline,
+            signal,
+            assertSessionOpen,
+            checksAnew,
+        );
         if (connected) Object.assign(connected, connection);
         const { client, expectedDaemonId, generation } = connection;
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
+        // The connection can come in the turn in which the caller leaves, who opens no route then.
+        if (signal?.aborted) {
+            throw signal.reason ?? new Error("module transport call aborted");
+        }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
@@ -1154,29 +1279,7 @@ export class HostModuleTransport {
         const opening = this.routeOpenings.get(routeKey);
         if (opening?.client === client && opening.generation === generation) {
             if ((opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")) {
-                // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
-                try {
-                    return await this.beforeDeadline(
-                        untilAborted(opening.promise, signal),
-                        deadline,
-                        "opening the module route",
-                        () => detached("while its route opened"),
-                    );
-                } catch (error) {
-                    const { openerLeft } = opening.state;
-                    if (!openerLeft || signal?.aborted || deadline.isExpired()) throw error;
-                }
-                // The caller that opened ran out of its own time, and this one has some left.
-                if (this.routeOpenings.get(routeKey) === opening)
-                    this.routeOpenings.delete(routeKey);
-                return await this.ensureRoute(
-                    sessionId,
-                    rawProjectRoot,
-                    deadline,
-                    signal,
-                    assertSessionOpen,
-                    connected,
-                );
+                return await this.waitForRoute(opening.promise, deadline, signal);
             }
             // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
             opening.state.closed = true;
@@ -1184,7 +1287,7 @@ export class HostModuleTransport {
         }
         this.detachExpired(deadline, "before its route was opened");
 
-        const state = { closed: false, openerLeft: false };
+        const state = { closed: false };
         const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
             // A local close and a turnover can each come while the route opens. Neither is a failure of the connection.
@@ -1194,18 +1297,16 @@ export class HostModuleTransport {
                 }
                 this.assertGoesOn(generation);
             };
-            const left = (stage: string): WaiterDetachedError => {
-                state.openerLeft = true;
-                return detached(stage);
-            };
             const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
             const identity: BindIdentity = {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
             };
-            // Momentary target unavailability retries with the facade's managed-route backoff, all inside the caller's deadline.
+            // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
+            const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
+            let refused: HostCallError | undefined;
             let route: RouteHandle;
             let bindVersion: string;
             for (;;) {
@@ -1213,41 +1314,50 @@ export class HostModuleTransport {
                 const credentialSource = snapshotCredentialSource(process.env);
                 bindVersion = managedCredentialSourceVersion(credentialSource);
                 routeOpening.credentialSourceVersion = bindVersion;
-                const open = client.routeOpen(target, identity, {
+                // The facade gives the connection up behind a try that it wrote and that is never answered.
+                const trying = client.routeOpen(target, identity, {
                     ...fence,
+                    sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
                 });
+                const last = refused;
                 try {
-                    // The end of this caller's time says nothing of the connection: a bind that hangs is given up at the facade's own deadline.
-                    route = await this.beforeDeadline(
-                        open,
-                        deadline,
-                        "opening the module route",
-                        () => left("while its route opened"),
-                    );
+                    // Behind a refusal nobody waits for the next answer past the budget.
+                    route = last
+                        ? await this.beforeDeadline(
+                              trying,
+                              budget,
+                              "opening the module route",
+                              () => last,
+                          )
+                        : await trying;
                     break;
                 } catch (error) {
-                    // The facade's own route-open deadline outlives this wait; a bind that succeeds after it would install a handle nobody owns.
-                    void open.then(
-                        (late) => void client.closeRoute(late).catch(() => undefined),
-                        () => undefined,
-                    );
-                    const retryable =
+                    // The try can find the time over by itself, ahead of the timer that ends the wait for it.
+                    const unsent =
                         isHostCallError(error) &&
-                        error.kind === "terminal" &&
-                        isRetryableRouteOpenCode(error.code);
-                    if (!retryable) throw error;
+                        error.kind === "not_sent" &&
+                        error.code === "deadline_expired" &&
+                        budget.isExpired();
+                    if (last && (error === last || unsent)) {
+                        // A route that comes later is nobody's.
+                        void trying.then((late) => client.closeRoute(late)).catch(() => undefined);
+                        throw last;
+                    }
+                    if (
+                        !isHostCallError(error) ||
+                        error.kind !== "terminal" ||
+                        !isRetryableRouteOpenCode(error.code)
+                    )
+                        throw error;
+                    refused = refusedRoute(error);
                     assertWanted();
                     await new Promise<void>((resolve) =>
-                        setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
+                        setTimeout(resolve, budget.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
-                    if (deadline.isExpired()) {
-                        const expired = left("while its route opened again");
-                        // A route that the host took back says nothing of the connection either.
-                        throw isConnectionFailure(error) ? expired : error;
-                    }
+                    if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     assertWanted();
                 }
@@ -1267,23 +1377,43 @@ export class HostModuleTransport {
         const promise = routeOpening.promise;
         // The opening outlives an aborted waiter: its settlement, not the waiter's, retires the map entry, so a late success is cached rather than duplicated by the next caller.
         void promise
-            .catch(() => undefined)
+            .catch((error: unknown) => {
+                // Its waiters can have left, and no call would let go of a client that has met a daemon which no start check
+                // named. It keeps a place there that the next start check can need.
+                if (errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE)
+                    void this.letGoAfter(error, connection);
+            })
             .finally(() => {
                 if (this.routeOpenings.get(routeKey) === routeOpening) {
                     this.routeOpenings.delete(routeKey);
                 }
             });
-        return await untilAborted(routeOpening.promise, signal);
+        return await this.waitForRoute(promise, deadline, signal);
+    }
+
+    /** A caller waits for a route until its own deadline or abort. The opening goes on, and the session's next call finds the route. */
+    private waitForRoute(
+        opening: Promise<EnsuredRoute>,
+        deadline: Deadline,
+        signal: AbortSignal | undefined,
+    ): Promise<EnsuredRoute> {
+        return this.beforeDeadline(
+            untilAborted(opening, signal),
+            deadline,
+            "opening the module route",
+            () => detached("while its route opened"),
+        );
     }
 
     /** The connection file the transport dials; its absence means no daemon can be reached. */
-    get connectionFilePath(): string {
+    get connectionFilePath(): string | null {
+        this.connectionFile ??= this.selectDefaultConnectionFile?.() ?? null;
         return this.connectionFile;
     }
 
     /** Advances each time this transport lets go of its connection. A mutation token's `known_as_of` is a position in the event sequence of the daemon that minted it, so an owner caching tokens across calls must discard them when this changes: the daemon behind the same connection file may have been replaced, and a cache that only advances cannot otherwise recover from a token ahead of the new daemon's sequence. Reading it lets go of a client that was closed or left its daemon meanwhile (`letGoOfEnded`), so a generation read before a call names the connection which that call uses. */
     get generation(): number {
-        // The transports of one file share a client, and each holds its own part in it. The client closes for all of them where its connection is lost, where a request ran out of time, where no start check has named its daemon, and at the end of the last runtime. It serves no request then, so this transport lets go of its part: its generation advances, its routes are dropped, and its next call takes a connection anew.
+        // The transports of one file share a client, and each holds its own part in it. The client closes for all of them where its connection is lost, where no start check has named its daemon and each of them needs one, and at the end of the last runtime. It serves no request then, so this transport lets go of its part: its generation advances, its routes are dropped, and its next call takes a connection anew.
         this.letGoOfEnded();
         return this.connectionGeneration;
     }
@@ -1307,6 +1437,15 @@ export class HostModuleTransport {
     disconnect(): void {
         for (const lane of this.sessionLanes.values()) lane.closeEpoch += 1;
         void this.letGo();
+    }
+
+    /**
+     * Disconnects as `disconnect` does, and refuses every later call. A tool or a terminal request of an instance that has
+     * ended can still wait for its session. Without this its call would take a connection that nobody lets go of.
+     */
+    end(): void {
+        this.ended = true;
+        this.disconnect();
     }
 
     canDemandStart(): boolean {
@@ -1369,15 +1508,25 @@ export class HostModuleTransport {
         return resolved;
     }
 
+    private requireConnectionFile(): string {
+        const connectionFile = this.connectionFilePath;
+        if (connectionFile === null) {
+            if (this.canDemandStart()) this.demandStart?.reportRefusedRoot?.();
+            throw Object.assign(new Error("managed data directory is insecure"), {
+                code: "data_dir_insecure",
+            });
+        }
+        return connectionFile;
+    }
+
     /**
-     * The process shares one client among the transports whose options are equal, so no option comes
-     * from the time that one call has left: each such value would open a connection of its own, and a
-     * daemon takes few. A call that has less time stops waiting by its own deadline, and the dial goes
-     * on for the next one.
+     * Transports whose options are equal share one process client, so every option is a value that all
+     * calls of the process have in common. Each call applies its own deadline while it waits, and a dial
+     * that outlasts the call completes for the next one.
      */
-    private clientOptions(): HostClientOptions {
+    private clientOptions(connectionFile: string): HostClientOptions {
         return {
-            connectionFile: this.connectionFile,
+            connectionFile,
             handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
             credentialSource: process.env,
             awsSource: managedAwsSource(process.env),
@@ -1389,9 +1538,9 @@ export class HostModuleTransport {
      * full daemon has no place, also where one of its places is held by this very process. So a transport whose
      * neighbour has passed the check takes the neighbour's connection and asks for none.
      */
-    private heldDaemon(): Uint8Array | undefined {
+    private heldDaemon(connectionFile: string): Uint8Array | undefined {
         if (this.connectionOrigin !== "managed-default" || !this.demandStart) return undefined;
-        return checkedProcessDaemon(this.connectionFile, () => this.clientOptions());
+        return checkedProcessDaemon(connectionFile, () => this.clientOptions(connectionFile));
     }
 
     private async demandManagedReadiness(
@@ -1499,31 +1648,36 @@ export class HostModuleTransport {
         deadline?: Deadline,
         signal?: AbortSignal,
         assertSessionOpen?: () => void,
+        /** The last start check of the call named another daemon than the connection of this transport, so the call joins a connection only after a new start check of its own. */
+        checksAnew = false,
     ): Promise<CertifiedConnection> {
         assertSessionOpen?.();
         if (this.client) {
             const connection = this.connectionOver(this.client);
-            if (mayServe(connection.client, connection.expectedDaemonId)) return connection;
-            void this.letGo("disown");
+            if (!mayServe(connection.client, connection.expectedDaemonId)) {
+                void this.letGo("disown");
+            } else if (!checksAnew) return connection;
         }
         const joinable = this.connectionPromise;
-        if (joinable) {
+        if (joinable && !checksAnew) {
             return await this.waitWithin(joinable, deadline, signal);
         }
         this.detachExpired(deadline, "before it asked for a daemon connection");
-        const held = this.heldDaemon();
-        // A client that was given up for its unchecked daemon keeps a place there until it is closed, and the start check or
-        // the dial can need that place. The daemon has it back a moment behind the close.
-        const closing = held === undefined && disownedProcessClients(this.connectionFile);
+        const connectionFile = this.requireConnectionFile();
+        const held = checksAnew ? undefined : this.heldDaemon(connectionFile);
+        // The daemon serves few connections at a time, and a client counts as one of them until its close has ended. The start
+        // check and the dial each need a free connection, so they wait for the closes.
+        const closing = held === undefined && this.closes(connectionFile);
+        const generation = this.connectionGeneration;
         if (closing) {
             await this.waitWithin(closing, deadline, signal);
-            return await this.ensureConnected(deadline, signal, assertSessionOpen);
+            this.assertGoesOn(generation, assertSessionOpen);
+            return await this.ensureConnected(deadline, signal, assertSessionOpen, checksAnew);
         }
         // The transport must not re-probe an unreachable daemon at full request rate.
         if (held === undefined && performance.now() < this.nextProbeMs) {
             throw this.connectionBackoffError();
         }
-        const generation = this.connectionGeneration;
         let checkedDaemonId: Uint8Array | undefined;
         try {
             checkedDaemonId = held ?? (await this.demandManagedReadiness(deadline, signal));
@@ -1542,51 +1696,111 @@ export class HostModuleTransport {
         if (signal?.aborted) {
             throw signal.reason ?? new Error("module transport call aborted");
         }
-        // certification owns a copy of the daemon ID so callers cannot mutate the array used by an active connection fence.
-        const certification: ConnectionCertification =
-            checkedDaemonId === undefined
-                ? {}
-                : { expectedDaemonId: Uint8Array.from(checkedDaemonId) };
-        const { expectedDaemonId } = certification;
+        // A copy, so that callers cannot mutate the array used by an active connection fence.
+        const expectedDaemonId = checkedDaemonId && Uint8Array.from(checkedDaemonId);
         // Another caller can have opened a dial, or completed one, while this demand was awaiting.
         // A completed dial has already cleared `connectionPromise`, so the live client is checked as well; starting a second flight here would replace it unowned and reject the first caller's in-flight response as a connection change.
-        const raced = this.connectionPromise;
-        const joined = raced
-            ? await this.waitWithin(raced, deadline, signal)
-            : this.client && this.connectionOver(this.client);
-        if (joined) {
-            // Behind the wait, the client can be this transport's by another lease already.
-            this.assertGoesOn(joined.generation, assertSessionOpen);
-            // The connection keeps the certificate that it was taken with, which its routes and requests name.
-            if (mayServe(joined.client, expectedDaemonId)) return joined;
-            void this.letGo("disown");
-            throw new ConnectionTurnoverError(DAEMON_CHANGED);
+        let joined: CertifiedConnection;
+        if (this.client && !this.connectionPromise) {
+            joined = this.connectionOver(this.client);
+        } else {
+            let dial = this.connectionPromise;
+            if (!dial) {
+                this.detachExpired(deadline, "before it dialed the daemon");
+                dial = this.dial(generation, connectionFile, expectedDaemonId);
+            } else if (expectedDaemonId) {
+                const waits = (): boolean => {
+                    if (signal?.aborted || deadline?.isExpired()) return false;
+                    try {
+                        this.assertGoesOn(generation, assertSessionOpen);
+                        return true;
+                    } catch {
+                        return false;
+                    }
+                };
+                this.waitingChecks.push({ daemonId: expectedDaemonId, waits });
+            }
+            joined = await this.waitWithin(dial, deadline, signal);
         }
-        this.detachExpired(deadline, "before it dialed the daemon");
+        // Behind the wait, the client can be this transport's by another lease already.
+        this.assertGoesOn(joined.generation, assertSessionOpen);
+        // The connection keeps the certificate that it was taken with, which its routes and requests name. So only a caller
+        // whose check named the same daemon, or who has none, may run on it, and that holds for the one that began the dial too.
+        // Without a certificate the client alone says.
+        const agrees =
+            expectedDaemonId === undefined ||
+            joined.expectedDaemonId === undefined ||
+            sameDaemonId(joined.expectedDaemonId, expectedDaemonId);
+        if (agrees && mayServe(joined.client, expectedDaemonId)) return joined;
+        // Two ids do not say which daemon is the newer one. A connection whose client names its daemon stays for the calls that
+        // use it, and the replay of this call makes a new start check: the call runs on the connection if that check names
+        // the same daemon, and fails if it does not. A connection whose client names no daemon is let go of, and the replay
+        // dials the daemon that the new start check names.
+        if (expectedDaemonId) joined.lease?.alsoChecked(expectedDaemonId);
+        if (agrees) void this.letGo("disown");
+        else if (joined.client.authenticated === null) void this.letGo();
+        throw new CheckConflictError(DAEMON_CHANGED);
+    }
+
+    /**
+     * Takes the process's client for this transport, and dials where there is none. It begins for the call whose start check
+     * named `expectedDaemonId`, and goes on without it.
+     */
+    private dial(
+        generation: number,
+        connectionFile: string,
+        expectedDaemonId: Uint8Array | undefined,
+    ): Promise<CertifiedConnection> {
+        const joiners: typeof this.waitingChecks = [];
+        this.waitingChecks = joiners;
+        // The id that the connection is certified with: of the check that began the dial, or of a call that waits for it now.
+        const certify = (
+            client: HostClient,
+            lease: ProcessClientLease,
+        ): ConnectionCertification | undefined => {
+            if (expectedDaemonId === undefined) return {};
+            const waiting = joiners.filter(({ waits }) => waits()).map(({ daemonId }) => daemonId);
+            const id = [expectedDaemonId, ...waiting].find((named) =>
+                isClientOf(client, lease, named),
+            );
+            return id && { expectedDaemonId: id };
+        };
         const connecting = (async (): Promise<CertifiedConnection> => {
+            // Another client can have begun to close during the start check. An error during this wait is no failed dial, so it
+            // begins no backoff.
+            for (let end = this.closes(connectionFile); end; end = this.closes(connectionFile)) {
+                await end;
+                this.assertGoesOn(generation);
+            }
             let lease: ProcessClientLease | null = null;
             let brought = false;
             try {
-                const options = this.clientOptions();
+                const options = this.clientOptions(connectionFile);
                 lease = leaseProcessHostClient(options, expectedDaemonId);
                 let candidate = await lease.client;
                 brought = true;
                 this.assertGoesOn(generation);
-                if (!lease.dialed && !isClientOf(candidate, lease, expectedDaemonId)) {
+                if (!lease.dialed && !certify(candidate, lease)) {
                     // The daemon was replaced while the process held a client of the old one. One more dial, or a part in the dial of a transport that has seen the same, finds the new one.
                     // It begins behind the close of a client that nobody may use, whose place it can need.
-                    await lease.disown();
-                    this.assertGoesOn(generation);
+                    let end: Promise<unknown> | undefined = lease.disown();
+                    for (; end; end = this.closes(connectionFile)) {
+                        await end;
+                        this.assertGoesOn(generation);
+                    }
                     brought = false;
                     lease = leaseProcessHostClient(options, expectedDaemonId);
                     candidate = await lease.client;
                     brought = true;
                 }
                 this.assertGoesOn(generation);
-                if (!isClientOf(candidate, lease, expectedDaemonId)) {
+                const certification = certify(candidate, lease);
+                if (!certification) {
                     void lease.disown();
                     throw new ConnectionTurnoverError(DAEMON_CHANGED);
                 }
+                if (certification.expectedDaemonId)
+                    lease.alsoChecked(certification.expectedDaemonId);
                 this.client = candidate;
                 this.lease = lease;
                 this.connectionCertification = certification;
@@ -1600,8 +1814,13 @@ export class HostModuleTransport {
                 const superseded = generation !== this.connectionGeneration;
                 void lease?.release();
                 // The dial did its part; only this transport's use for it ended. Or the process holds a client of a daemon that another check has named: the replay takes that. Two ids do not say which is newer. Where this one is, the old client sees its connection end at the replay, and the next call finds the new daemon.
-                if (brought && (superseded || this.heldDaemon() !== undefined)) throw error;
+                if (brought && (superseded || this.heldDaemon(connectionFile) !== undefined))
+                    throw error;
                 if (!superseded) void this.letGo();
+                if (!brought && lease) {
+                    if (lease.client === this.failedConnect) throw error;
+                    this.failedConnect = lease.client;
+                }
                 // One expired snapshot deadline is most often an event-loop stall in the host, which
                 // leaves the next caller free to dial. A second in a row points at a stalled
                 // filesystem, which backoff paces.
@@ -1618,9 +1837,15 @@ export class HostModuleTransport {
         void connecting
             .catch(() => {})
             .finally(() => {
+                // The transport can live on for long, and the calls that waited need not.
+                joiners.length = 0;
                 if (this.connectionPromise === connecting) this.connectionPromise = null;
             });
-        return await this.waitWithin(connecting, deadline, signal);
+        return connecting;
+    }
+
+    private closes(connectionFile: string): Promise<unknown> | undefined {
+        return closingProcessClients(connectionFile, () => this.clientOptions(connectionFile));
     }
 
     private connectionBackoffError(): Error & { code?: string } {
@@ -1641,19 +1866,17 @@ export class HostModuleTransport {
     /**
      * An attempt over `connection` failed with `error`. No error of a call says that the connection is lost: its client
      * says so, and is closed for every holder then. Otherwise this transport lets go of its own part, and the others use
-     * the connection on. A request that ran out of time closes it for all as well, since nothing else tells the daemon to
-     * end that request. Answers with the teardown that the session's next call waits for.
+     * the connection on. Answers with the teardown that the session's next call waits for.
      */
     private letGoAfter(error: unknown, connection: Partial<CertifiedConnection>): Promise<void> {
         const { client, lease, generation } = connection;
         // The transport has let go of the connection before, or it never was the attempt's: what it holds now stands.
         if (!client || error instanceof ConnectionTurnoverError) return Promise.resolve();
-        const how: LetGo =
-            isLost(client) || isRequestExpiry(error)
-                ? "retire"
-                : errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
-                  ? "disown"
-                  : "release";
+        const how: LetGo = isLost(client)
+            ? "retire"
+            : errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
+              ? "disown"
+              : "release";
         if (generation === this.connectionGeneration) return this.letGo(how);
         return lease?.[how]() ?? Promise.resolve();
     }
@@ -1668,6 +1891,8 @@ export class HostModuleTransport {
         this.metDaemonId = undefined;
         this.client = null;
         this.lease = null;
+        // A dial under way stops by itself when it next compares the generation. The next call does not wait for that dial.
+        this.connectionPromise = null;
         this.routes.clear();
         this.routeOpenings.clear();
         const teardown = lease?.[how]() ?? Promise.resolve();
@@ -1722,8 +1947,9 @@ export const __moduleTransportTest = {
     TRANSFORM_SEND_TIMEOUT_MS,
     isConnectionFailure,
     isStaleOrDeadRouteFailure,
-    lockedHarnessClosure,
+    lockedHarnessClosures,
     managedCredentialSourceVersion,
+    currentManagedDemandStart: () => configuredManagedDemandStart,
 };
 
 /**
@@ -1738,10 +1964,13 @@ export function createHostModuleClient(connectionFile: string | undefined): Host
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         disconnect: () => transport.disconnect(),
+        end: () => transport.end(),
     };
 }
 
 /** The daemon client plus the teardown its owner calls when the runtime that created it is disposed. A disposed runtime that only closed its sessions would leave the transport's socket, channel poller, and ring mappings cached for the process lifetime, and a reload with a different connection file would then hold one live transport per reload. */
 export interface HostModuleClient extends RustModeModuleClient {
     disconnect(): void;
+    /** Ends the client with its instance. No later call begins. */
+    end(): void;
 }

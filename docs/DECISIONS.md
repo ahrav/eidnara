@@ -309,6 +309,11 @@ repository, on the evaluation host.
   capture cells. Its one held-out look, with its margin fixed first, was not taken: its pressure units are a form of
   the candidate's climb start that a classifier stopped on 2026-12-17, and that stop stands. The candidate and the
   repair stay off `main`; the rules set's loss at the default budget has no named cause.
+- Evidence, 2026-12-25: in the outside run of 2026-12-24 most rules that #1526 does not explain stop at the colon scope of
+  capture: at most 104 of the net loss of 743 followed rules with Opus 5.5. A page on a form of that scope with the repair
+  was written and closed without code, since the held-out look that this decision asks for cannot be taken. What it
+  leaves aside, by a count on the outside run of 2026-12-12 with Opus 5.5: of 806 rules that were not followed there, 196
+  had a colon earlier in their paragraph as the only bar, and 315 stood behind a line that ends in a colon.
 
 ### D21. The first-request route (#1298) waits for a narrowed design
 
@@ -354,6 +359,12 @@ repository, on the evaluation host.
   no in-session copy of either notice.
 - Scope: these two OpenCode notices. D22 covers unknown-key refusals and D41 what a command answers. Pi and the forced
   conflict and fold authority warnings keep their session writes.
+  Pi writes its config warnings to the log, and shows the one that says that the configuration is refused with
+  `ctx.ui.notify` from the `session_start` handler of the runtime that loaded it, for the D22 reason (2026-12-24).
+  Both loaders put that warning first, since the toast and doctor list a few warnings alone.
+  A Pi with Eidnara turned off registers no handler and shows none. The warning says what a refusal does to a new session
+  and to one that Eidnara already folds, and promises nothing of the host's own compaction: setup turns OpenCode's off,
+  and a session keeps the authority that it has (OQ-3 of the fold-authority catalog).
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -573,6 +584,64 @@ repository, on the evaluation host.
 - Evidence: the review rounds of owner-queue rows 138 part (4), 148 part (3) and 233, and the tests of
   `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
 
+### D44. A new scanner build finds all that the build before found, and gives capture jobs ids of its own
+
+- State: in force from 2026-12-23 with part 1 of the pull requests for owner-queue rows 130, 142, 224 and 228.
+- Choice: (a) A token of a vendor begins and ends at any byte that no name goes on with, and at the escapes of
+  serialized text, of a URL and of a terminal (`token_start`, `token_end`). The corpus names the bytes instead. The 65
+  rules that know a token by its shape and have an edge are searched for twice, by the corpus's own pattern and
+  between those edges. (b) `scan_earlier` makes the scan of the build before, down to the limits it stops at. It
+  serves to recognize what that build stored: a capture job by its id, an artifact by its digest. The row of an
+  artifact names the scanner that wrote it, and only a row that names none is taken for one of that build. (c) The id
+  of a capture job stays a digest of redacted text. Its domain is new, and an enqueue looks up the id that the build
+  before gave the source ahead of its own. (d) A rule that knows a secret token by the token's own shape does not ask
+  for the corpus's list of words that clear a finding. A keyword that the corpus asks for is still asked for: the rules
+  for the access tokens of Facebook and Airtable want the vendor's name nearby. (e) A value that reads as a name, by
+  words and numbers between hyphens, is left alone by the rules that this build adds, and wherever only the wider edges
+  of (a) end it and no part of it has more than 20 characters. Where a corpus rule ends it by itself, the words around
+  it are asked for. The rules for Google's and GitLab's tokens also leave a label of a URL's host, of 63 characters at
+  most and with no `@` behind it in the authority, and a long value of words that capitals join with an extension
+  behind it. (f) A match of the rule for Square's tokens that only the wider edges make is left alone inside a run of
+  base64 that goes on for 256 characters or more on either side. A token of any other rule is reported there.
+- Reason: (a) Each list of marks was short of one: a comma, an underscore of italics, a tag, the letter of a
+  serialized line break. In 91,421 files, 1.2 GB of code, documents and development conversations, the 65 patterns
+  match the same 97 times with either edges. A token that holds a full stop can end, by the wider edge, inside the
+  next one, so the search goes on inside each token and not at its end. (b) A retry of the same bytes was refused or
+  stored twice where the new rules redact more of them. (c) A digest of the raw text beside the redacted row would
+  confirm a guess at a short password. With one domain for both builds, an edit was taken for a replay of a row this
+  build had written, and dropped. (d) `our test token is ...` holds a real token as often as not. (e) A redaction in
+  stored text cannot be undone. No label of a host name has the 64 characters that Google's rule asks of an unknown
+  body, but one can begin as Google's tokens do. The first two parts of a Stripe key are its beginning, so a body in
+  one case would make a name of it; the names that the tests keep have parts of 18 and 13 letters. (f) The bytes of a
+  program spell `EAAA`, the beginning of a Square token. In the base64 of 20 programs and libraries of a Linux host,
+  30 MB, each on one line, the pattern with the wider edges matched 402 times, 97 of them above the entropy floor of
+  the rule, and the corpus's pattern never. None of the 402 is left with a run of 64 characters, and none with one of
+  256. The path of a URL can hold 64 such characters on both sides of a token, as two digests do, and no path with 256
+  is known here. Of the 64 other rules one matched, Facebook's, twice and below its floor. What is left alone is
+  stored, so the condition is as narrow as the count.
+- Known limits: a source that the build before queued keeps its text until its job ends. The scan of one build before
+  is known, not of two. After a return to the build before, a message that is offered again is queued once more, since
+  that build does not know the new ids. An artifact that the build before stored is refused when it is offered again,
+  where the scan of this build stops at a limit. A row of the build before, of a source or of an artifact, also
+  answers for an edit that differs only in what that build redacted. A bare host name whose label begins as a Google
+  token does, and a file name whose words hold digits, are taken for a token. The forms of Google's and GitLab's
+  tokens that no corpus rule shows are from general knowledge: the beginnings `a0A`, `A0A` and `b0A`, the version in a
+  routable token, `glrtr-` and `glwt-`. An artifact of the build before that is offered again is scanned as that build
+  did with the writer of the store held: up to 64 MiB of it (`MAX_PAYLOAD_BYTES`), while every other write of the store
+  waits. How long that takes was not measured. These tokens stay in the text: a Stripe key with a body of 20 letters or
+  fewer in one case where only a wider edge ends it, a Google token with a body in one case ahead of a full stop and a
+  letter, and a token behind a terminal color that is longer than the overlap of two windows
+  (`WINDOW_OVERLAP_BYTES`). A long file name without an extension is redacted.
+- Evidence: `the_earlier_rule_set_is_the_one_the_build_before_recorded` and
+  `this_build_finds_all_that_the_build_before_found` in `crates/secret-scanner/src/rules/monotonicity.rs`,
+  `a_match_inside_a_run_of_base64_is_left_alone`, `a_stripe_key_in_a_single_case_is_no_name` and
+  `a_google_token_too_long_for_a_host_or_with_no_extension_is_reported_whole` in
+  `crates/secret-scanner/tests/rule_canaries.rs`,
+  `a_source_the_build_before_queued_is_a_replay_of_its_job` and `an_edit_is_no_replay_of_a_row_this_build_wrote` in
+  `crates/memory-store/src/memory_capture.rs`, `a_payload_the_build_before_committed_is_replayed_under_its_digest`,
+  `a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip` and
+  `a_receipt_that_names_evidence_of_another_commit_replays_no_ingest` in `crates/kernel/tests/kernel_cas.rs`.
+
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 
 - State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its
@@ -593,3 +662,63 @@ repository, on the evaluation host.
   `a_slice_asks_for_the_model_only_behind_both_admission_records`,
   `a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it`, and
   `a_prose_request_is_not_embedded_where_no_family_is_selected`.
+
+### D61. Each plain paragraph of a user's message is judged by itself
+
+- State: in force from 2026-12-25. It takes back the rule of #1526, on `main` since 2026-12-22, by which a sentence was
+  the user's own statement only where the whole message was one block of text.
+- Choice: a quotation is the user's statement, and can replace or contest a stored one, where the message has an id of
+  its own, the extractor names the user as the speaker, and the words stand in a paragraph of plain prose, as section 7.9
+  of `docs/host-wire-protocol.md` defines one. The session review asks for the paragraph and the speaker, and not for the
+  id. Another block in the message takes nothing from a paragraph that an empty line sets apart. A list item, a quoted
+  line, a heading and what a fence, a tag block or a line that is one tag element holds change and contest nothing,
+  whoever is read as their speaker, at the parse, at the publication and in the session review. Words with no copy in
+  text that the user wrote, such as a sentence of a file that Pi joined, are stored as `Relayed text:` whatever speaker
+  the extractor named: their place does not say whose they are. One exception stays as it was: with the
+  statement readings on, a message of one block, such as a list alone, has the standing that a reading gives its words.
+  A quoted line has none there either.
+- Reason: people write a task, leave a line empty and state a rule. Under #1526 no rule of such a message reached a later
+  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages hold
+  54 statements that the set's labels call lasting rules; a second reader calls 15 of them so. 10 of the 37 hold more than
+  one block, and with them 21 of the statements. 34 of the 54 stand in a plain paragraph, and 10 of these 34 in a message
+  of several blocks. An outside run counted how many of a project's rules the
+  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. By
+  the stores and requests of both runs, this rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol.
+- Cost: prose that a user pastes without a fence, and that the extractor takes for the user's own words, is stored and
+  delivered as the user's statement, and it can replace a rule the user typed. In the recorded replies to one pasted
+  issue seven models did so in 10 of 10 runs each. A cure for it has to leave the user's own paragraphs alone.
+- Known limits: rows stored while #1526 held stay on search and are not approved anew; the same rule stated in a new
+  message is delivered. The adapters send a message over 16 KiB in fragments, and a fragment gives no standing. The
+  session review reads such a message whole and can take a rule from a plain paragraph of the 6 KiB that it shows the
+  model. What stands above a paragraph can take its standing all the same: a line of the user's that ends in a colon, a
+  backtick of the user's that nothing closes, a fence or a tag line that nothing closes, and a line that cannot be read.
+  Behind the last two the user's own words are stored as relayed text as well. A further paragraph of a list item, indented under it by less
+  than four columns, counts as plain. It is the user's own text, and it counted before #1526 as well. A fence line closes
+  a fence unless it stands four columns or more further in than the opening line. Markdown counts from the text of the
+  list item instead, so a line between the two is read otherwise here. None of the 37 messages holds a fence.
+- Evidence: owner-queue row 341, and the tests
+  `a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stands_beside_it`,
+  `a_rule_typed_behind_a_task_and_an_empty_line_is_delivered_and_corrects_an_older_one`,
+  `a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review`,
+  `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
+  `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
+  `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
+
+### D72. `/eidnara-recomp` is off until a session is folded from its first message
+
+- State: in force from the pull request that lands owner-queue row 388, until owner-queue row 397 is on `main`.
+- Choice: the command stays in the list of both harnesses. It answers that it is off, whatever the session, and asks
+  the daemon nothing. The daemon keeps `session.recomp` as it is.
+- Reason: the command removes every summary of the session, which then goes out as messages. A plugin that has not seen
+  the session within half the window cap sends its newest 400 blocks at most (section 7.10.3 of
+  `docs/host-wire-protocol.md`), so what stands ahead of those was then in no summary and in no request. A session that
+  goes out whole can be longer than the model's context.
+- Rejected: to ask first whether one request can hold the session. The plugin takes that size by another measure than
+  the request's own, a second client of the session is not asked, a pass that is under way and Pi's eviction keep the
+  old summaries in use, and the limit of a virtual model is not that of the model behind it. Each can be mended, for a
+  command that then works in sessions so short that they need no summary.
+- Cost: the summaries of a session cannot be written anew. A new session starts without them.
+- Evidence: the tests "says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon
+  nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi
+  session behind /eidnara-recomp, which is off" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`.

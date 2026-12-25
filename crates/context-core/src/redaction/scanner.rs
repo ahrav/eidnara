@@ -16,6 +16,9 @@ fn provider_label(rule_id: &str) -> Option<(&'static str, &'static str)> {
         "magic-aws-access-key-id" => ("aws_access_key_id", "<AWS_ACCESS_KEY_ID_REDACTED>"),
         "magic-slack-token" => ("slack_token", "<SLACK_TOKEN_REDACTED>"),
         "magic-google-api-key" => ("google_api_key", "<GOOGLE_API_KEY_REDACTED>"),
+        "magic-value-google-oauth-token" => ("google_oauth_token", "<GOOGLE_OAUTH_TOKEN_REDACTED>"),
+        "magic-value-npm-token" => ("npm_token", "<NPM_TOKEN_REDACTED>"),
+        "magic-value-gitlab-token" => ("gitlab_token", "<GITLAB_TOKEN_REDACTED>"),
         "magic-bearer-token" => ("bearer", "<REDACTED:bearer>"),
         "magic-jwt" => ("jwt", "<JWT_REDACTED>"),
         _ => return None,
@@ -234,17 +237,10 @@ fn render_merged(input: &str, replacements: Vec<Replacement>) -> Result<Redactio
             .sum::<usize>();
     let mut text = String::with_capacity(bound);
     let reserved = text.capacity();
+    write_merged(input, &replacements, |piece| text.push_str(piece))?;
+    debug_assert!(text.capacity() == reserved, "rendering must not reallocate");
     let mut detections = Vec::with_capacity(replacements.len());
-    let mut cursor = 0;
     for replacement in replacements {
-        // Merged spans never overlap, so `replacement.start >= cursor`; a span with
-        // `replacement.start < cursor` makes this range invalid and fails closed.
-        text.push_str(
-            input
-                .get(cursor..replacement.start)
-                .ok_or_else(invalid_span)?,
-        );
-        text.push_str(&replacement.replacement);
         detections.push(Detection {
             detector_id: DETECTOR_ID,
             secret_type: replacement.secret_type,
@@ -254,11 +250,31 @@ fn render_merged(input: &str, replacements: Vec<Replacement>) -> Result<Redactio
                 .checked_sub(replacement.start)
                 .ok_or_else(invalid_span)?,
         });
+    }
+    Ok(Redaction { text, detections })
+}
+
+/// Hands `input` with each span of `merged` replaced to `write`, piece by piece. `merged` is as
+/// [`render_merged`] wants it.
+pub(super) fn write_merged(
+    input: &str,
+    merged: &[Replacement],
+    mut write: impl FnMut(&str),
+) -> Result<(), RedactionError> {
+    let mut cursor = 0;
+    for replacement in merged {
+        // Merged spans never overlap, so `replacement.start >= cursor`; a span with
+        // `replacement.start < cursor` makes this range invalid and fails closed.
+        write(
+            input
+                .get(cursor..replacement.start)
+                .ok_or_else(invalid_span)?,
+        );
+        write(&replacement.replacement);
         cursor = replacement.end;
     }
-    text.push_str(input.get(cursor..).ok_or_else(invalid_span)?);
-    debug_assert!(text.capacity() == reserved, "rendering must not reallocate");
-    Ok(Redaction { text, detections })
+    write(input.get(cursor..).ok_or_else(invalid_span)?);
+    Ok(())
 }
 
 const fn invalid_span() -> RedactionError {
@@ -412,7 +428,7 @@ mod tests {
         }
         assert_eq!(
             names.len(),
-            27,
+            30,
             "overlay rule count changed; update the classifier table"
         );
     }
@@ -432,7 +448,7 @@ mod tests {
             assert_persistable_label(secret_type);
         }
         assert_eq!(
-            providers, 10,
+            providers, 13,
             "provider label count changed; re-check the shape"
         );
         // The key-derived fallback label takes the same column.

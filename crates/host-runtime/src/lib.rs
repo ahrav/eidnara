@@ -66,6 +66,7 @@ pub use connection_file::{
     ConnectionFileError, ConnectionInfo, DAEMON_ID_LEN, KEY_LEN, MAX_CONNECTION_FILE_LEN,
     MIN_KEY_LEN, read_for_client as read_connection_file,
 };
+pub use control::MAX_FAILED_MODELS;
 #[cfg(feature = "test-support")]
 pub use control::host_status_response_json;
 pub use frame_channel::DirectWrite;
@@ -76,7 +77,7 @@ pub use handler::{
 };
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,
-    managed_dir_path, runtime_dir_path,
+    managed_dir_path, open_or_create_owner_only_dir, runtime_dir_path, secure_runtime_dir,
 };
 pub use lifecycle::{
     COORDINATION_DIR_NAME, LIFECYCLE_RECORD_NAME, LIFETIME_LOCK_NAME, LifecyclePhase,

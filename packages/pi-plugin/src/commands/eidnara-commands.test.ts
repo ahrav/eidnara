@@ -162,6 +162,19 @@ describe("Pi /eidnara-status", () => {
         return { ui, opened: () => opened };
     }
 
+    it("says in the text why there are no summaries", async () => {
+        const { pi, run } = harness();
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, history_summarizer: { model_failures } },
+        }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was refused",
+        );
+    });
+
     it("renders the daemon status fields as text when no TUI is available", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
@@ -325,78 +338,16 @@ describe("Pi /eidnara-status", () => {
 });
 
 describe("Pi /eidnara-recomp", () => {
-    const footerState = (text: string | undefined) => text?.split(" · ").at(-1);
-
-    const cases: Array<[string, string, CtxStatusEntryData["level"]]> = [
-        ["started", "HistorySummarizer recomp started.", "info"],
-        ["already_in_progress", "## Eidnara Recomp — Skipped", "warning"],
-        ["nothing_to_do", "Nothing to rebuild", "info"],
-        ["failed", "## Eidnara Recomp — Failed", "error"],
-    ];
-    for (const [disposition, expected, level] of cases) {
-        it(`maps the ${disposition} disposition`, async () => {
-            const { pi, run } = harness();
-            const module = fakeModuleClient(() => ({ result: { disposition } }));
-            registerCtxRecompCommand(pi, { moduleClient: module.client });
-            const [entry] = await run("eidnara-recomp");
-            const body = module.calls[0]?.body ?? {};
-            expect(module.calls[0]?.method).toBe("session.recomp");
-            expect(module.calls[0]?.projectRoot).toBe(CWD_ROOT);
-            expect(body).toMatchObject({ method: "session.recomp", session_id: "ses-1" });
-            expect(String(body.command_id)).toMatch(/^opencode-recomp-/);
-            expect(entry?.text).toContain(expected);
-            expect(entry?.level).toBe(level);
-        });
-    }
-
-    it("shows recomp in the footer while session.recomp is in flight and idle once it returns", async () => {
+    it("says that it is off, whatever is typed behind it, and touches no footer", async () => {
         const { pi, run, footer } = harness();
-        let footerDuringCall: string | undefined;
-        const module = fakeModuleClient(() => {
-            footerDuringCall = footer.at(-1);
-            return { result: { disposition: "started" } };
-        });
-        registerCtxRecompCommand(pi, { moduleClient: module.client });
-        await run("eidnara-recomp");
-        expect(footerState(footerDuringCall)).toBe("recomp");
-        expect(footer.map(footerState)).toEqual(["recomp", "idle"]);
-    });
-
-    it("returns the footer to idle when session.recomp throws", async () => {
-        const { pi, run, footer } = harness();
-        const module = fakeModuleClient(() => {
-            throw new Error("daemon down");
-        });
-        registerCtxRecompCommand(pi, { moduleClient: module.client });
-        const [entry] = await run("eidnara-recomp");
-        expect(entry?.text).toContain("## Eidnara Recomp — Failed");
-        expect(footer.map(footerState)).toEqual(["recomp", "idle"]);
-    });
-
-    it("refuses a message range or malformed arguments without calling the daemon or touching the footer", async () => {
-        const { pi, run, footer } = harness();
-        const module = fakeModuleClient(() => ({}));
-        registerCtxRecompCommand(pi, { moduleClient: module.client });
-        const [ranged] = await run("eidnara-recomp", "1-40");
-        expect(ranged?.text).toContain("## Eidnara Recomp — Unsupported");
-        expect(ranged?.text).toContain("Requested range: `1-40`");
-        expect(ranged?.text).toContain("`session.recomp` accepts no message range.");
-        const [, malformed] = await run("eidnara-recomp", "bogus");
-        expect(malformed?.text).toContain("## Eidnara Recomp — Invalid Arguments");
-        expect(module.calls).toHaveLength(0);
-        expect(footer).toHaveLength(0);
-    });
-
-    it("refuses in compaction-off mode", async () => {
-        const { pi, run, footer } = harness();
-        const module = fakeModuleClient(() => ({}));
-        registerCtxRecompCommand(pi, {
-            moduleClient: module.client,
-            compactionOff: true,
-        });
-        const [entry] = await run("eidnara-recomp");
-        expect(entry?.text).toBe(COMPACTION_OFF_COMMAND_UNAVAILABLE);
-        expect(module.calls).toHaveLength(0);
-        expect(footer).toHaveLength(0);
+        registerCtxRecompCommand(pi);
+        for (const args of ["", "1-40", "bogus"]) {
+            const entry = (await run("eidnara-recomp", args)).at(-1);
+            expect(entry?.text).toBe(
+                "## Eidnara Recomp: Off\n\n/eidnara-recomp is off for now. It could take the early part of a long session away from the model. Your summaries are as they were.",
+            );
+            expect(entry?.level).toBe("warning");
+        }
+        expect(footer).toEqual([]);
     });
 });

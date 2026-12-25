@@ -749,6 +749,12 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
 /// once lowered is counted and asked as it stands, by one byte too and also where it holds no stop word, and one whose
 /// terms, each once, take just the bound is not: `Ⱥ`, of two bytes, lowers to a letter of three. At limit 1 the first
 /// page settles the scan with a row that holds `notes` and no `the`, and no second page is asked.
+///
+/// Every word of the contract's list is left out around `notes`, ahead of it and behind it, so a rule that passes
+/// over one of them asks for it.
+/// A term is compared whole: `theory`, `main` and `store` hold a listed word at their start, at their end and
+/// inside, `here` ends one and `int` starts one, and each is asked. Where the kept terms find no row, the
+/// Find answers none and asks no page with the words it left out: no record decides whether a listed word counts.
 #[tokio::test]
 async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -762,9 +768,15 @@ async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
     assert_eq!(past["the ".len()..].to_lowercase().len(), 4_097);
     let unlisted = format!("notes {}", "Ⱥ".repeat(2_045));
     assert_eq!(unlisted.len(), 4_096);
+    // The 32 words of the contract's sentence, written out here as the document lists them, around `notes`.
+    let listed = "an and are as at be but by for if in into is it no not notes of on or such that the their then \
+                  there these they this to was will with";
+    let whole = "theory main store here int notes";
     for (query, kept, asked) in [
         ("the notes", ["m-8", "m-7"], "notes"),
         ("Is THE, and then: Notes?", ["m-8", "m-7"], "notes"),
+        (listed, ["m-8", "m-7"], "notes"),
+        (whole, ["m-8", "m-7"], whole),
         ("the", ["m-9", "m-7"], "the"),
         ("is the", ["m-7", "m-9"], "is the"),
         ("Build NOTES, notes", ["m-8", "m-7"], "build notes"),
@@ -815,6 +827,17 @@ async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
         .find(&find_request(&handle, "the notes", 1, 1000))
         .await;
     assert_eq!(found, answer(vec![result("m-9")], complete()));
+
+    fixture.calls();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let found = fixture
+        .find(&find_request(&handle, "the zebra", 10, 1000))
+        .await;
+    assert_eq!(found, answer(vec![], complete()));
+    assert_eq!(
+        fixture.calls(),
+        [Call::Read(None, asks("zebra", 512), limit_ms(1000))]
+    );
 }
 
 /// `body`, a page, with `count` as its member `member`, `ranked` or `ranked_at_most`.

@@ -1948,7 +1948,7 @@ conclusive reconciliation, which latches admission closed
 ([`an_object_grown_outside_the_store_and_purged_latches_at_the_next_pass`][t-usage-grown]).
 Check: `always` - For every ingest, [`check_budget`][check-budget] runs under
 the exclusive [writer lock][lock-writer] before the reservation row, the
-shard creation, and the publish rename ([`:410-419`][ingest-lock]); it reads
+shard creation, and the publish rename ([`:468-479`][ingest-lock]); it reads
 the [writer-lock count][usage-count] and refuses with [`Capacity`][cap-error]
 carrying `usage` and `cap` when `usage + byte_length > artifact_cap`, adds
 zero for a digest already present ([`object_is_present`][present]), and
@@ -1960,7 +1960,7 @@ contradicted latches the [fail-closed state][latch], and
 it stages anything. `always` because the cap is a hard promise with no
 admission on the failure arm.
 Fault/timing angle: The temp file is written and synced under `tmp`
-([`:378-404`][ingest-temp]) before the lock and the check, so `tmp` bytes are
+([`:443-462`][ingest-temp]) before the lock and the check, so `tmp` bytes are
 never counted and a refused ingest still cost one full write. Every count
 update runs inside the writer lock that publishes or unlinks, so the count
 cannot lag a publish. Bytes changed outside the store are invisible to the
@@ -2036,8 +2036,8 @@ oracle][t-oracle] assert exactly this equality.
 Fault/timing angle: Every path that changes on-disk object bytes is a
 filesystem operation beside, not inside, a SQLite transaction: publish by
 rename after the [reservation row][ingest-reservation] commits and before the
-reference commits ([`:475-523`][ingest-publish],
-[`:577-592`][ingest-commit]); unlink inside a fenced write in
+reference commits ([`:523-573`][ingest-publish],
+[`:632-647`][ingest-commit]); unlink inside a fenced write in
 [`cleanup_failed_reference`][cleanup], [`reclaim_candidate`][reclaim-cand]
 (through [`unlink_artifact`][unlink-artifact]), and
 [`complete_pending_purge_locked`][purge-unlink], each through
@@ -2061,7 +2061,7 @@ idle and every 5 s after a pass that advanced, with up to four maintenance
 calls a slice ([`SAMPLE_INTERVAL`][sample-interval]); the daemon has no purge
 caller. A clean open walks once: the
 [census][usage-census] starts on a thread of its own once the layout and any
-interrupted restore are settled ([`:348`][open-census]), runs beside the
+interrupted restore are settled ([`:393`][open-census]), runs beside the
 database open, and [seeds the count][usage-seed] before startup recovery;
 until `open` returns, the opening thread is the store's only user, so that
 walk counts the tree the writer lock would have seen. Open walks again after
@@ -2532,8 +2532,8 @@ Required faults and enabling state: A zone with DST; expressions such as
 `after_ms` at the `i64` extremes and at chrono's range edges.
 Confidence: high - [Evidence](evidence/cron-next-occurrence-matches-the-minute-stepper.md).
 The parser, the search, the cap, the conditional-note ceiling
-([`:642-671`][note-cap]), and the config acceptance
-([`is_valid_conditional_note_cron`][valid] at [config.rs][sched-accept]) are
+([`:642-671`][note-cap]), and the check of a compiled note's cron
+([`is_valid_conditional_note_cron`][valid] at [lib.rs][sched-accept]) are
 source-verified.
 Existing check: [Wildcard checks](existing-checks.md#wildcard-and-cross-cutting)
 list the differential and component tests, the Vixie test, the
@@ -2562,10 +2562,11 @@ user tier's admitted fallback from the memo, assert per-key warnings repeat
 on a memo hit, and
 assert that an unread source, an oversized merge, a deduplicated chain whose
 retained capacity exceeds the bound, a model-TTL map whose B-tree nodes
-carry it past the bound, a tier whose entry is a dangling final symlink, a
-tier relinked to a target carrying its cached mtime, and a tier whose
+carry it past the bound, a project tier whose entry is a final symlink, a
+project tier relinked to a target carrying its cached mtime, and a tier whose
 directory is exchanged between its stamp and its read are never memoized,
-and that a settled tier with a future mtime is; the mtime test and the three
+and that a settled tier with a future mtime and a user file behind a link are;
+the mtime test and the three
 raise-only tests still pass.
 Guarantee: A config edit takes effect within one pass, as today, and a
 project tier can never gain privilege through a stale or cross-project cache
@@ -2575,29 +2576,30 @@ with a new mtime, or the configured guidance override file is rewritten on
 disk, the next [`effective_config`][eff-cfg] call for that `project_root`
 returns the merge of the new contents. The
 [merged memo][memo] records a [`SourceIdentity`][identity] for the user tier,
-the project tier, whose path names its root, and the override: the path and,
-without following a final symlink, its device, inode, length, modification
-time, and change time. It [serves][memo-serves] a load only when all of them
+the project tier, whose path names its root, and the override: the path and
+the device, inode, length, modification
+time, and change time of its entry, or for the user tier of the file that a
+final symlink there names. It [serves][memo-serves] a load only when all of them
 match a fresh `stat`. A merge is [memoized][memo-store] only when every
 source was read, each source's stamp taken before its read equals the stamp
 of the file the read opened (the descriptor's `fstat`, or on a
-[`read_tier_cached`][tier-cached] hit the followed `stat` that matched its
-mtime), and every source's change time is more than
+[`read_tier_cached`][tier-cached] hit the held stamp, which a fresh look at
+the path matched), and every source's change time is more than
 [`RECENT_CHANGE_MARGIN`][memo-margin] (1 s) before the load began, so a
 rewrite inside one coarse timestamp tick after the memoized read cannot keep
 the stamp; the change time alone gates this because every write and
 attribute change moves it, while a future modification time set by a tool or
 a skewed clock settles with it. A tier rewritten with its mtime restored
-misses the memo on its changed ctime and then takes
-[`read_tier_cached`][tier-cached]'s mtime fast path, which returns the cached
-`Value`, as the [mtime test][t-mtime] asserts; that is the tier staleness
-contract at HEAD, unchanged by the memo.
+misses both the memo and the held tier of
+[`read_tier_cached`][tier-cached] on its changed ctime and is read again, as
+the [mtime test][t-mtime] asserts.
 [`merge_tiers_with_warnings`][merge] including [`ProjectRaiseOnly`][raise-only]
 runs on every miss unchanged, a hit returns the stored merge and warnings, and
 bind-frozen `SessionBinding.config` stays frozen. `always` because
 [`prepare_history_summarizer_fire`][call-fire] calls it on every non-subagent pass
 whose state load succeeds, has no `pending_rewrite`, and has no live
-history_summarizer completion pending, and [`bind`][call-bind] calls it on
+history_summarizer completion pending, and [`bind`][call-bind] loads the same
+merge through `load_for_open` on
 every route bind; the check is on each call, not on each pass.
 Fault/timing angle: A tier edit between two passes; two routes on different
 project roots alternating, which replaces the one-entry memo and re-reads the
@@ -2609,10 +2611,9 @@ not match, and a source whose pre-read stamp differs from the file the read
 opened is not memoized: a file that appears or disappears between the two, a
 directory exchanged under the path between the two (which moves no file's
 inode or change time, so swapping it back would otherwise match the stamp
-and replay the other file's contents), a dangling link, a link with a
-target (which fails the `NOFOLLOW` read), and a link placed over a cached
-tier pointing at a target that carries the cached mtime (which the tier
-cache serves from its value while the stamp names the link).
+and replay the other file's contents), and, in the place of a project tier
+or of the override, a link: a dangling one, and one with a target, which
+fails the `NOFOLLOW` read also where that target carries the held mtime.
 A tier or override whose read failed is never memoized, so a transient
 failure is retried on the next load. The memo is bounded by
 [`MERGED_CONFIG_RETAINED_BYTES_BOUND`][memo-bound], declared in the daemon's
@@ -2625,13 +2626,14 @@ later mtime; `prompt_surface.guidance_override_path` configured and its file
 rewritten with its mtime restored; two project roots bound at once.
 Confidence: high - [Evidence](evidence/effective-config-reads-observe-a-tier-change-by-the-next-pass.md).
 [`effective_for_project`][eff-proj], [`effective_from_sources`][eff-warn],
-the memo, the per-pass callers ([`:5141`][call-reattach],
-[`:5550`][call-fire-caller], [`:5956`][call-wrapup]), and the bind freeze
-([`:13074`][call-bind], [binding doc][binding-doc]) are source-verified.
+the memo, the per-pass callers ([`maybe_spawn_reattach`][call-reattach],
+[`prepare_history_summarizer_fire`][call-fire-caller],
+[`prepare_wrapup_fire`][call-wrapup]), and the bind freeze
+([`bind`][call-bind], [binding doc][binding-doc]) are source-verified.
 Existing check: [Wildcard checks](existing-checks.md#wildcard-and-cross-cutting)
 list the memo tests, the mtime test, and the three privilege tests; all
-unaudited. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
-[`effective_config`][eff-cfg]) bypass the cache and cannot exercise this
+unaudited. Unit tests built with `fixed_config`, which `config_loader` returns
+to [`effective_config`][eff-cfg], bypass the cache and cannot exercise this
 record.
 Impact: An edit is ignored for the life of the daemon, or a project tier
 reads another project's cached values.
@@ -3153,7 +3155,7 @@ evaluation of this area and its disposition are recorded in
 [paging]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L666-L676
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
 
-[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L303
+[cfg-compaction]: ../../../../crates/daemon/src/config.rs#L313
 [expand]: ../../../../crates/daemon/src/lib.rs#L4519
 [store-pc]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/lib.rs#L4863
 [history_summarizer-fire]: ../../../../crates/daemon/src/lib.rs#L5370
@@ -3231,8 +3233,8 @@ evaluation of this area and its disposition are recorded in
 [floor-a]: ../../../../crates/daemon/src/lib.rs#L9015-L9019
 [floor-b]: ../../../../crates/daemon/src/lib.rs#L9074-L9079
 [completed-call]: ../../../../crates/daemon/src/lib.rs#L10433
-[cfg-models]: ../../../../crates/daemon/src/config.rs#L301
-[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L317
+[cfg-models]: ../../../../crates/daemon/src/config.rs#L311
+[cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L327
 [cas-retry]: ../../../../crates/daemon/src/transform.rs#L1928-L1967
 [stable-call]: ../../../../crates/daemon/src/transform.rs#L1972
 [descend]: ../../../../crates/memory-store/src/lib.rs#L9984
@@ -3343,51 +3345,51 @@ evaluation of this area and its disposition are recorded in
 [fixture-arm]: ../../../../crates/host-runtime/tests/support/mod.rs#L509-L544
 [ci-miri]: ../../../../.github/workflows/ci.yml#L804-L867
 [ci-valgrind]: ../../../../.github/workflows/ci.yml#L869-L921
-[ingest]: ../../../../crates/kernel/src/cas/ingest.rs#L364
-[ingest-temp]: ../../../../crates/kernel/src/cas/ingest.rs#L378-L404
-[ingest-lock]: ../../../../crates/kernel/src/cas/ingest.rs#L410-L419
-[ingest-reservation]: ../../../../crates/kernel/src/cas/ingest.rs#L423-L470
-[ingest-publish]: ../../../../crates/kernel/src/cas/ingest.rs#L475-L523
-[ingest-commit]: ../../../../crates/kernel/src/cas/ingest.rs#L577-L592
-[check-budget]: ../../../../crates/kernel/src/cas/ingest.rs#L947
-[release-res]: ../../../../crates/kernel/src/cas/ingest.rs#L1036-L1052
-[cleanup]: ../../../../crates/kernel/src/cas/ingest.rs#L1059
-[stat-bytes]: ../../../../crates/kernel/src/cas/ingest.rs#L1495-L1497
-[walk]: ../../../../crates/kernel/src/cas/ingest.rs#L1522
-[present]: ../../../../crates/kernel/src/cas/ingest.rs#L1728
+[ingest]: ../../../../crates/kernel/src/cas/ingest.rs#L411
+[ingest-temp]: ../../../../crates/kernel/src/cas/ingest.rs#L443-L462
+[ingest-lock]: ../../../../crates/kernel/src/cas/ingest.rs#L468-L479
+[ingest-reservation]: ../../../../crates/kernel/src/cas/ingest.rs#L487-L518
+[ingest-publish]: ../../../../crates/kernel/src/cas/ingest.rs#L523-L573
+[ingest-commit]: ../../../../crates/kernel/src/cas/ingest.rs#L632-L647
+[check-budget]: ../../../../crates/kernel/src/cas/ingest.rs#L1019
+[release-res]: ../../../../crates/kernel/src/cas/ingest.rs#L1248-L1252
+[cleanup]: ../../../../crates/kernel/src/cas/ingest.rs#L1260
+[stat-bytes]: ../../../../crates/kernel/src/cas/ingest.rs#L1764-L1766
+[walk]: ../../../../crates/kernel/src/cas/ingest.rs#L1791
+[present]: ../../../../crates/kernel/src/cas/ingest.rs#L1990
 [startup]: ../../../../crates/kernel/src/cas/gc.rs#L102
 [startup-unreachable]: ../../../../crates/kernel/src/cas/gc.rs#L109-L136
-[reclaim-cand]: ../../../../crates/kernel/src/cas/gc.rs#L239
-[recovery]: ../../../../crates/kernel/src/cas/gc.rs#L330
-[unlink-artifact]: ../../../../crates/kernel/src/cas/gc.rs#L442
-[scan-objects]: ../../../../crates/kernel/src/cas/gc.rs#L663
-[purge-unlink]: ../../../../crates/kernel/src/cas/deletion.rs#L535
-[delete]: ../../../../crates/kernel/src/cas/deletion.rs#L239
+[reclaim-cand]: ../../../../crates/kernel/src/cas/gc.rs#L242
+[recovery]: ../../../../crates/kernel/src/cas/gc.rs#L341
+[unlink-artifact]: ../../../../crates/kernel/src/cas/gc.rs#L453
+[scan-objects]: ../../../../crates/kernel/src/cas/gc.rs#L674
+[purge-unlink]: ../../../../crates/kernel/src/cas/deletion.rs#L557
+[delete]: ../../../../crates/kernel/src/cas/deletion.rs#L242
 [cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L23
-[cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L317-L324
-[latch]: ../../../../crates/kernel/src/cas/mod.rs#L630
-[recover]: ../../../../crates/kernel/src/open.rs#L508-L513
-[lock-writer]: ../../../../crates/kernel/src/open.rs#L525-L542
+[cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L371-L378
+[latch]: ../../../../crates/kernel/src/cas/mod.rs#L735
+[recover]: ../../../../crates/kernel/src/open.rs#L576-L586
+[lock-writer]: ../../../../crates/kernel/src/open.rs#L597-L614
 [facts]: ../../../../crates/kernel/src/facts.rs#L148
 [maintenance]: ../../../../crates/kernel/src/retention.rs#L197
 [restore]: ../../../../crates/kernel/src/backup.rs#L422-L424
 [busy]: ../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
-[route-ingest]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L577
-[t-oracle]: ../../../../crates/kernel/tests/cas_fault_injection.rs#L350-L382
-[t-faults]: ../../../../crates/kernel/tests/cas_fault_injection.rs#L426-L494
-[t-crash]: ../../../../crates/kernel/tests/cas_fault_injection.rs#L924-L990
+[route-ingest]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L578
+[t-oracle]: ../../../../crates/kernel/tests/cas_fault_injection.rs#L359-L391
+[t-faults]: ../../../../crates/kernel/tests/cas_fault_injection.rs#L435-L591
+[t-crash]: ../../../../crates/kernel/tests/cas_fault_injection.rs#L999-L1065
 [t-orphan]: ../../../../crates/kernel/tests/kernel_gc.rs#L634
 [usage-count]: ../../../../crates/kernel/src/cas/usage.rs#L52-L59
 [usage-publish]: ../../../../crates/kernel/src/cas/usage.rs#L66-L88
 [usage-unlink]: ../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../crates/kernel/src/open.rs#L481
-[open-census]: ../../../../crates/kernel/src/open.rs#L348
+[open-seed]: ../../../../crates/kernel/src/open.rs#L553
+[open-census]: ../../../../crates/kernel/src/open.rs#L393
 [usage-seed]: ../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../crates/kernel/src/cas/usage.rs#L278-L299
-[walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608
-[walk-workers]: ../../../../crates/kernel/src/cas/ingest.rs#L1701
+[walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1817-L1870
+[walk-workers]: ../../../../crates/kernel/src/cas/ingest.rs#L1963
 [t-usage]: ../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [usage-tree-change]: ../../../../crates/kernel/src/cas/usage.rs#L41-L45
 [t-usage-raced-bound]: ../../../../crates/kernel/tests/kernel_artifact_usage.rs#L570
@@ -3472,28 +3474,28 @@ evaluation of this area and its disposition are recorded in
 [occurrence]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L630
 [note-cap]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671
 [sched-due]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735
-[sched-default]: ../../../../crates/daemon/src/config.rs#L318
-[sched-accept]: ../../../../crates/daemon/src/config.rs#L1723-L1741
-[eff-cfg]: ../../../../crates/daemon/src/lib.rs#L4944-L4953
-[binding-doc]: ../../../../crates/daemon/src/lib.rs#L237-L248
-[call-reattach]: ../../../../crates/daemon/src/lib.rs#L5206
-[call-fire]: ../../../../crates/daemon/src/lib.rs#L5508
-[call-fire-caller]: ../../../../crates/daemon/src/lib.rs#L5615
-[call-wrapup]: ../../../../crates/daemon/src/lib.rs#L6021
-[call-bind]: ../../../../crates/daemon/src/lib.rs#L13227
-[eff-proj]: ../../../../crates/daemon/src/config.rs#L690-L698
-[eff-warn]: ../../../../crates/daemon/src/config.rs#L805-L922
-[tier-cached]: ../../../../crates/daemon/src/config.rs#L1017-L1047 "read_tier_cached, which parses each tier with parse_tier"
-[merge]: ../../../../crates/daemon/src/config.rs#L1462
-[raise-only]: ../../../../crates/daemon/src/config.rs#L1486-L1497
-[memo]: ../../../../crates/daemon/src/config.rs#L567-L685
-[memo-serves]: ../../../../crates/daemon/src/config.rs#L584-L591
-[memo-store]: ../../../../crates/daemon/src/config.rs#L909-L920
-[memo-bound]: ../../../../crates/daemon/src/config.rs#L478
-[memo-margin]: ../../../../crates/daemon/src/config.rs#L483
-[identity]: ../../../../crates/daemon/src/config.rs#L508-L565
-[t-memo]: ../../../../crates/daemon/src/config.rs#L3980-L4368
-[t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
+[sched-default]: ../../../../crates/daemon/src/config.rs#L328
+[sched-accept]: ../../../../crates/daemon/src/lib.rs#L17664-L17671
+[eff-cfg]: ../../../../crates/daemon/src/lib.rs#L5336-L5338
+[binding-doc]: ../../../../crates/daemon/src/lib.rs#L258-L263
+[call-reattach]: ../../../../crates/daemon/src/lib.rs#L5683
+[call-fire]: ../../../../crates/daemon/src/lib.rs#L6012
+[call-fire-caller]: ../../../../crates/daemon/src/lib.rs#L6119
+[call-wrapup]: ../../../../crates/daemon/src/lib.rs#L6532
+[call-bind]: ../../../../crates/daemon/src/lib.rs#L14089-L14090
+[eff-proj]: ../../../../crates/daemon/src/config.rs#L767-L782
+[eff-warn]: ../../../../crates/daemon/src/config.rs#L887-L1054
+[tier-cached]: ../../../../crates/daemon/src/config.rs#L1205-L1239 "read_tier_cached, which parses each tier with parse_tier"
+[merge]: ../../../../crates/daemon/src/config.rs#L1619
+[raise-only]: ../../../../crates/daemon/src/config.rs#L1643-L1654
+[memo]: ../../../../crates/daemon/src/config.rs#L649-L762
+[memo-serves]: ../../../../crates/daemon/src/config.rs#L661-L668
+[memo-store]: ../../../../crates/daemon/src/config.rs#L1041-L1052
+[memo-bound]: ../../../../crates/daemon/src/config.rs#L518
+[memo-margin]: ../../../../crates/daemon/src/config.rs#L524
+[identity]: ../../../../crates/daemon/src/config.rs#L551-L641
+[t-memo]: ../../../../crates/daemon/src/config.rs#L4064-L4539
+[t-mtime]: ../../../../crates/daemon/src/config.rs#L4007-L4044
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7
 [pb-tls]: ../../../../crates/host-runtime/src/panic_boundary.rs#L11-L13

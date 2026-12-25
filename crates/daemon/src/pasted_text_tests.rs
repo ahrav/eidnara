@@ -372,7 +372,7 @@ async fn a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id() {
         .await;
         // Only the user's own message stores its block: a Pi bash
         // execution and an assistant message hold a block as well.
-        let mut expected = vec![relayed_row(LEAD_IN), relayed_row(RELAYED)];
+        let mut expected = vec![labeled_row(LEAD_IN), relayed_row(RELAYED)];
         if pasted_text {
             expected.insert(1, pasted_row(PASTED_REPORT));
         }
@@ -396,8 +396,8 @@ async fn a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id() {
         assert_eq!(
             offered,
             [
-                format!("Relayed text: {LEAD_IN}"),
-                format!("Relayed text: {RELAYED}")
+                format!("Relayed text: {RELAYED}"),
+                format!("User stated: {LEAD_IN}")
             ],
             "the request offers the extractor's memories, each with its id, and no pasted block"
         );
@@ -470,14 +470,37 @@ async fn a_pasted_block_is_stored_as_the_redacted_text_or_not_at_all() {
             pasted_row(
                 "The deploy script printed its environment before it failed:\n```\nDB_PASSWORD='<REDACTED:db_password>'\nexit status 3\n```"
             ),
-            relayed_row(framing),
-            relayed_row(publishing),
-            relayed_row(deploying),
+            labeled_row(framing),
+            labeled_row(publishing),
+            labeled_row(deploying),
             pasted_row(&format!(
                 "{deploying}\n```\n{}\n…\n```",
                 ["retrying the upload step"; 38].join("\n")
             )),
         ]
+    );
+}
+
+/// A Google OAuth access token a user pastes in a block is redacted in the
+/// stored row, which keeps the rest of the block and the paragraph before it.
+#[tokio::test]
+async fn a_pasted_google_oauth_token_is_stored_redacted_with_the_text_around_it() {
+    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+    let token = ["ya29.", "a0AfH6SMBq7Zt3Kp1", "Lm9Xw2Vb7Ny4Rc6Hd0"].concat();
+    let text = format!(
+        "The upload job printed this before it stopped:\n```\naccount ci-upload {token}\nexit status 7\n```"
+    );
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-1","role":"user","text":text}]),
+        |_| json!([]),
+    )
+    .await;
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(
+            "The upload job printed this before it stopped:\n```\naccount ci-upload <GOOGLE_OAUTH_TOKEN_REDACTED>\nexit status 7\n```"
+        )]
     );
 }
 
@@ -882,7 +905,7 @@ async fn a_plan_published_with_the_key_off_keeps_its_other_memories_and_their_id
     capture_round(&control, source(), extractor).await;
     let expected = searchable_rows(&control, &project);
     assert_eq!(expected.len(), 1);
-    assert_eq!(expected[0].3, format!("Relayed text: {LEAD_IN}"));
+    assert_eq!(expected[0].3, format!("User stated: {LEAD_IN}"));
     // The plan is frozen with the key on and published with it off.
     let (handler, _state, store, _dir, _) = pasted_text_handler(true).await;
     bind_earlier_session(&handler, &project);

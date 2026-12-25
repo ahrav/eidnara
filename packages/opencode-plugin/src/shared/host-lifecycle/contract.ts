@@ -8,6 +8,7 @@ import { lstatSync } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
+import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
 import type {
     CheckId,
     CheckStatus,
@@ -190,6 +191,8 @@ export interface DaemonResultV1 {
     readiness: DaemonReadiness | null;
     /** An advisory cached observation; it never authorizes dispatch. */
     aws_credentials?: AwsCredentialsHealth;
+    /** The models that gave the summarizer nothing, as `host.status` names them; absent where the daemon knows of none. */
+    summarizer_failures?: FailedRuns;
     checks: DaemonCheck[];
     versions: DaemonVersions;
 }
@@ -355,12 +358,18 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if ("readiness" in record) resultKeys.push("readiness");
     if ("shared_memory" in record) resultKeys.push("shared_memory");
     if ("aws_credentials" in record) resultKeys.push("aws_credentials");
+    if ("summarizer_failures" in record) resultKeys.push("summarizer_failures");
     requireExactKeys(record, resultKeys, "result");
     const awsCredentials =
         record.aws_credentials === undefined
             ? undefined
             : (parseAwsCredentialsBlock(record.aws_credentials) ??
               fail("aws_credentials is outside its closed shape"));
+    const summarizerFailures =
+        record.summarizer_failures === undefined
+            ? undefined
+            : (parseFailedRuns(record.summarizer_failures) ??
+              fail("summarizer_failures is outside its closed shape"));
     if (record.schema !== DAEMON_RESULT_SCHEMA) fail("schema is not eidnara.daemon/v1");
     if (record.shared_memory !== undefined && record.shared_memory !== null) {
         fail("shared_memory diagnostics are not supported by this release");
@@ -556,6 +565,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         effects,
         readiness,
         ...(awsCredentials === undefined ? {} : { aws_credentials: awsCredentials }),
+        ...(summarizerFailures === undefined ? {} : { summarizer_failures: summarizerFailures }),
         checks,
         versions,
     };

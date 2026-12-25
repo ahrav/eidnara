@@ -1,12 +1,12 @@
 import "@eidnara/opencode/config/prune-config-leaf";
-import { existsSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
-    MAX_CONFIG_TIER_BYTES,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    findTierFile,
+    readTierFile,
     rejectedAuthorityKeys,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
@@ -34,7 +34,6 @@ import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { setWindowOverlayPath } from "@eidnara/opencode/shared/window-geometry";
 
 export type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
@@ -49,11 +48,11 @@ export interface LoadPiConfigResult {
     registrationPromptSurface: PromptSurfaceConfig;
     warnings: string[];
     loadedFromPaths: string[];
+    admission: ConfigAdmission;
 }
 
 export interface LoadPiConfigResultDetailed extends LoadPiConfigResult {
     loadOutcome: LoadOutcome;
-    admission: ConfigAdmission;
     sources: {
         userConfig: LoadOutcome;
         projectConfig: LoadOutcome;
@@ -74,27 +73,13 @@ interface LoadedConfigFile extends ConfigKeySource {
     authorityRejections: string[];
 }
 
-function getProjectConfigPaths(cwd: string): string[] {
-    const basePath = eidnaraProjectConfigBasePath(cwd);
-    return [`${basePath}.jsonc`, `${basePath}.json`];
-}
-
-/** Empty when the environment provides no absolute home: there is no user tier to read. */
-function getUserConfigPaths(): string[] {
-    const basePath = eidnaraUserConfigBasePath();
-    if (basePath === undefined) return [];
-    return [`${basePath}.jsonc`, `${basePath}.json`];
-}
-
-function resolveFirstExisting(paths: string[]): string | undefined {
-    return paths.find((path) => existsSync(path));
-}
-
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
+    let read: ReturnType<typeof readTierFile> | undefined;
     try {
         // A FIFO without a writer would block a plain read; the regular-file reader rejects it and
         // a directory, so either becomes this file's load warning instead of a hang.
-        const rawText = readRegularFileSync(path, MAX_CONFIG_TIER_BYTES);
+        read = readTierFile(path, scope);
+        const { rawText, rejections: refusals } = read;
         const screen =
             scope === "user"
                 ? screenUserTier(rawText)
@@ -129,6 +114,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 (warning) => `${path}: ${warning}`,
             ),
             authorityRejections: [
+                ...refusals,
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
@@ -140,7 +126,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                       : "ok",
         };
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        // A file that went between the look and the open is a missing one, as for the daemon.
+        if (read === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        const failure = error instanceof Error ? error.message : String(error);
+        const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
         return {
             path,
@@ -411,9 +400,9 @@ function parsePiConfig(
 }
 
 export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult {
-    const { config, registrationPromptSurface, warnings, loadedFromPaths } =
+    const { config, registrationPromptSurface, warnings, loadedFromPaths, admission } =
         loadPiConfigDetailed(opts);
-    return { config, registrationPromptSurface, warnings, loadedFromPaths };
+    return { config, registrationPromptSurface, warnings, loadedFromPaths, admission };
 }
 
 function collectEmptyStringPaths(value: unknown, prefix = ""): string[] {
@@ -472,13 +461,15 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const loadedFiles: LoadedConfigFile[] = [];
     const warnings: string[] = [];
 
-    const projectPath = resolveFirstExisting(getProjectConfigPaths(cwd));
+    const projectPath = findTierFile(eidnaraProjectConfigBasePath(cwd));
     if (projectPath) {
         const loaded = loadConfigFile(projectPath, "project");
         if (loaded) loadedFiles.push(loaded);
     }
 
-    const userPath = resolveFirstExisting(getUserConfigPaths());
+    // Without an absolute home from the environment there is no user tier to read.
+    const userBasePath = eidnaraUserConfigBasePath();
+    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
     if (userPath) {
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
@@ -559,7 +550,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         warnings.push(`[merged config] ${warning}`);
     }
     const admission = admissionOf(loadedFiles);
-    warnings.push(
+    // First, since the start toast and the doctors show a few warnings alone.
+    warnings.unshift(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
         ),

@@ -1,0 +1,250 @@
+//! A mapped Bind beside the memory switch. The contract maps a workspace to "the memory that the product's explicit
+//! memory tools use for a session started in that directory". Where the user's configuration or the project's own
+//! sets `memory.enabled` to `false`, those tools use none: the plugins' kernel client answers `disabled` before any
+//! call, and the daemon's memory tool answers "memory is disabled for this project". These tests hold the gateway
+//! to the same: a Bind that maps such a project finds no record of it and reads none.
+
+use std::path::{Path, PathBuf};
+
+use portable_contract::{BindRequest, FindRequest, ReadRequest};
+use portable_gateway::Gateway;
+use serde_json::json;
+
+use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start};
+use crate::support::direct_host::request_json;
+
+/// The id of the memory a plugin wrote while memory was on.
+const KEPT: &str = "kept-before-the-switch";
+
+/// The query of every Find, a word of the kept memories.
+const QUERY: &str = "plugin";
+
+/// The memory tool's answers on a route whose memory is on and on one whose memory is off.
+const TOOL_ON: &str = "memory reads are served";
+const TOOL_OFF: &str = "memory is disabled for this project";
+
+/// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
+/// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
+const ON: &str = r#"{"memory": {"enabled": true}}"#;
+const OFF: &str = r#"{"memory": {"enabled": false}}"#;
+const OFF_AS_A_STRING: &str = r#"{"memory": {"enabled": "false"}}"#;
+const OFF_IN_A_REFUSED_FILE: &str = r#"{"memory": {"enabled": false}, "compaction": {"modle": 1}}"#;
+
+/// The daemon's memory tool, as a plugin's session started at `root` reaches it behind a new route.
+async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
+    let route = daemon.route(root, "opencode", "tool-session").await;
+    let call = json!({"name": "eidnara_memory", "arguments": {"action": "get"}});
+    let answer = request_json(&daemon.client, route, call).await.to_string();
+    daemon
+        .client
+        .close_route(route)
+        .await
+        .expect("route closes");
+    answer
+}
+
+/// The bytes a gateway bound as `handle` answers to a Find for a word of the kept memories and to a Read of `key`,
+/// both received at [`start`], where the gateway's clock stands.
+async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
+    let find = FindRequest {
+        request_id: "f".to_owned(),
+        handle: handle.to_owned(),
+        query: QUERY.to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 32,
+        deadline_ms: 5_000,
+        candidates: None,
+    };
+    let read = ReadRequest {
+        request_id: "r".to_owned(),
+        handle: handle.to_owned(),
+        source: "memory".to_owned(),
+        key: key.to_owned(),
+        revision: 1,
+        deadline_ms: 5_000,
+    };
+    [
+        String::from_utf8(super::find(gateway, &find).await).unwrap(),
+        serde_json::to_string(&gateway.read(&read, start()).await).unwrap(),
+    ]
+}
+
+/// What a gateway newly bound with `request` answers; its binding ends behind the answers.
+async fn served(daemon: &Daemon, request: &BindRequest, key: &str) -> [String; 2] {
+    let mut gateway = daemon.gateway().with_clock(start);
+    let handle = handle_of(&gateway.bind(request).await);
+    let answers = answers(&gateway, &handle, key).await;
+    end(daemon, gateway).await;
+    answers
+}
+
+/// Ends the binding of `gateway` and waits until the daemon has released its connection.
+async fn end(daemon: &Daemon, gateway: Gateway) {
+    let ended = daemon.ended_connections().await;
+    gateway.close().await;
+    daemon.await_ended_connections(ended + 1).await;
+}
+
+/// Checks that the answers hold the kept memory of `key`.
+fn assert_served([found, content]: &[String; 2], key: &str) {
+    let (found, content) = (decoded(found.as_bytes()), decoded(content.as_bytes()));
+    assert_eq!(found["results"][0]["key"], key, "{found}");
+    assert_eq!(content["outcome"], "content", "{content}");
+}
+
+/// Checks that the answers are those of a project that holds no memory.
+fn assert_none([found, content]: &[String; 2]) {
+    let (found, content) = (decoded(found.as_bytes()), decoded(content.as_bytes()));
+    assert_eq!(
+        (&found["results"], &found["sources"][0]["outcome"]),
+        (&json!([]), &json!("complete")),
+        "found with memory off: {found}"
+    );
+    assert_eq!(
+        content["outcome"], "missing",
+        "read with memory off: {content}"
+    );
+}
+
+/// A checkout `name` in the daemon's scratch directory.
+fn checkout(daemon: &Daemon, name: &str) -> PathBuf {
+    let checkout = std::fs::canonicalize(daemon.scratch.path())
+        .unwrap()
+        .join(name);
+    std::fs::create_dir_all(checkout.join(".git")).unwrap();
+    checkout
+}
+
+/// The project's own tier under its root, which may turn memory off for the project.
+fn project_tier(_: &Daemon, checkout: &Path) -> PathBuf {
+    checkout.join(".eidnara/eidnara.jsonc")
+}
+
+/// The user's tier under the configuration home, which may turn memory off for every project.
+fn user_tier(daemon: &Daemon, _: &Path) -> PathBuf {
+    let config_home = daemon.scratch.path().join("config-home");
+    config_home.join("eidnara/eidnara.jsonc")
+}
+
+/// Writes `config` as the tier at `file`, and checks that the daemon reads its switch for a new route at
+/// `checkout`: the memory tool answers there by the configuration the route was opened with.
+async fn switch_memory(daemon: &Daemon, checkout: &Path, file: &Path, config: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, config).unwrap();
+    let tool = memory_tool(daemon, checkout).await;
+    let expected = if config == ON { TOOL_ON } else { TOOL_OFF };
+    assert!(tool.contains(expected), "{tool}");
+}
+
+/// A project a plugin wrote one memory in, served through a mapped Bind before `tier` holds `off` and not
+/// after. The first Bind is the control that the memory is there to find, and the memory tool's answer the control
+/// that the daemon read the switch for a route at this root.
+async fn a_project_that_turns_memory_off_is_served_no_more(
+    tier: fn(&Daemon, &Path) -> PathBuf,
+    off: &str,
+) {
+    let daemon = Daemon::start().await;
+    let checkout = checkout(&daemon, "checkout");
+    daemon.plugin_put(&checkout, KEPT).await;
+    assert_served(
+        &served(&daemon, &mapped("b-on", "ws-switch", &checkout), KEPT).await,
+        KEPT,
+    );
+    let tool = memory_tool(&daemon, &checkout).await;
+    assert!(tool.contains(TOOL_ON), "{tool}");
+
+    switch_memory(&daemon, &checkout, &tier(&daemon, &checkout), off).await;
+    assert_none(&served(&daemon, &mapped("b-off", "ws-switch", &checkout), KEPT).await);
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_memory_off() {
+    a_project_that_turns_memory_off_is_served_no_more(project_tier, OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_memory_off() {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_holds_the_switch_as_a_string() {
+    a_project_that_turns_memory_off_is_served_no_more(project_tier, OFF_AS_A_STRING).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_a_refused_user_file_turns_memory_off() {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_A_REFUSED_FILE).await;
+}
+
+/// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
+/// that holds one, an unmapped workspace that holds one and a project that holds none answer the bytes that the last
+/// answered while its memory was on. The daemon's output names none of them: it holds no memory's id, no root of a
+/// binding and not the query, where it holds the line of a configuration file that the last Bind found malformed.
+#[tokio::test]
+async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory() {
+    const UNMAPPED: &str = "kept-in-the-unmapped-workspace";
+    let daemon = Daemon::start().await;
+    let [holding, empty] = ["holding", "empty"].map(|name| checkout(&daemon, name));
+    daemon.plugin_put(&holding, KEPT).await;
+    daemon.plugin_put(Path::new(ALPHA_ROOT), UNMAPPED).await;
+    let tier = user_tier(&daemon, &empty);
+    let holding = mapped("b-1", "ws-holding", &holding);
+    let unmapped = bind_request("b-2", &[1], "ws-alpha", "p-1");
+    let none = mapped("b-3", "ws-empty", &empty);
+    assert_served(&served(&daemon, &holding, KEPT).await, KEPT);
+    assert_served(&served(&daemon, &unmapped, UNMAPPED).await, UNMAPPED);
+    let of_none = served(&daemon, &none, KEPT).await;
+    assert_none(&of_none);
+
+    switch_memory(&daemon, &empty, &tier, OFF).await;
+    for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
+        let answers = served(&daemon, request, key).await;
+        assert_eq!(answers, of_none, "{}", request.workspace);
+    }
+
+    let malformed = project_tier(&daemon, &empty);
+    std::fs::create_dir_all(malformed.parent().unwrap()).unwrap();
+    std::fs::write(&malformed, "{ memory: 1 }").unwrap();
+    assert_eq!(served(&daemon, &none, KEPT).await, of_none);
+    let roots = std::fs::canonicalize(daemon.scratch.path()).unwrap();
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let output = fixture.shutdown();
+    let written = format!("{}{}", output.stdout, output.stderr);
+    assert!(written.contains("is not valid JSONC"), "{written}");
+    for named in [KEPT, UNMAPPED, QUERY, ALPHA_ROOT, roots.to_str().unwrap()] {
+        assert!(!written.contains(named), "{named}: {written}");
+    }
+}
+
+/// A binding keeps the switch it was made under until it ends: one made while memory is on serves the memory behind
+/// a change to `false`, and one made while it is off serves none behind a change to `true`. In each direction the
+/// older binding is first asked once a newer one, made by the same request, holds the other setting. So a gate that
+/// loads the configuration at a request, also at the first alone, and one keyed on the newest binding fail here.
+#[tokio::test]
+async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
+    let daemon = Daemon::start().await;
+    let checkout = checkout(&daemon, "checkout");
+    let tier = project_tier(&daemon, &checkout);
+    daemon.plugin_put(&checkout, KEPT).await;
+    let request = mapped("b-1", "ws-switch", &checkout);
+
+    let mut made_on = daemon.gateway().with_clock(start);
+    let on = handle_of(&made_on.bind(&request).await);
+    switch_memory(&daemon, &checkout, &tier, OFF).await;
+    let mut made_off = daemon.gateway().with_clock(start);
+    let off = handle_of(&made_off.bind(&request).await);
+    assert_served(&answers(&made_on, &on, KEPT).await, KEPT);
+    end(&daemon, made_on).await;
+
+    switch_memory(&daemon, &checkout, &tier, ON).await;
+    let mut made_on = daemon.gateway().with_clock(start);
+    let on = handle_of(&made_on.bind(&request).await);
+    assert_none(&answers(&made_off, &off, KEPT).await);
+    assert_served(&answers(&made_on, &on, KEPT).await, KEPT);
+    end(&daemon, made_off).await;
+    end(&daemon, made_on).await;
+}

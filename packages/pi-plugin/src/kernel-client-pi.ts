@@ -63,9 +63,11 @@ export function forgetPiSessionKernelTokens(sessionId: string): void {
 /**
  * `resolveConfig` runs per call because `/cd` can move a Pi process between
  * projects with different `memory.enabled` or connection-file settings.
+ * No call begins once `lifetime`, the signal of the runtime, is aborted.
  */
 export function createPiKernelClientResolver(
     resolveConfig: (projectRoot: string) => KernelClientConfig,
+    lifetime?: AbortSignal,
 ): KernelClientResolver {
     return ({ sessionId, projectRoot }) => {
         const config = resolveConfig(projectRoot);
@@ -77,6 +79,7 @@ export function createPiKernelClientResolver(
             sessionId,
             projectRoot,
             config,
+            lifetime,
             ...(isolated ? { tokens: isolated.tokens } : {}),
         });
     };

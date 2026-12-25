@@ -39,8 +39,9 @@
 //! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
 //! and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
 //! joined by ` […] ` where both do, and the empty string where neither does. The mark is the gateway's and no word of
-//! the message. Find counts a query's terms in the summary and that same text. A record that is no whole JSON object, as
-//! one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of the cut.
+//! the message. Find counts the terms it takes from a query in the summary and that same text. A record that is no whole
+//! JSON object, as one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of
+//! the cut.
 //!
 //! The daemon's matching page tests the stored record and, beside it, what was said in it, so it serves every row
 //! whose answered text holds a term. The stored record holds words the answered text does not: a row
@@ -57,8 +58,9 @@
 //! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
 //!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
 //!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
-//!   second lookup), and five where its head moves once during the Read. Timing below the deadline is outside the
-//!   contract's promise, and the difference concerns records of the binding's own workspace alone.
+//!   second lookup), and five where its head moves once during the Read. That difference in calls concerns records of
+//!   the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
+//!   timing.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
 //!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
 //!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
@@ -561,7 +563,7 @@ impl<D: Daemon> Gateway<D> {
     /// binding's project, page by page at the first page's
     /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
     /// kind, lineage or stored text is past its bound, keeps those that have not expired at
-    /// `received` and whose summary or answered rationale (the section "What Read serves") holds a term, ranks them by
+    /// `received` and whose summary or answered rationale (the section "What Read serves") holds one of them, ranks them by
     /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, reads no further page
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an

@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HostCallError } from "../../shared/host-client";
+import { HostCallError, HostClient } from "../../shared/host-client";
+import { connectionFilePath } from "../../shared/host-lifecycle/paths";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
@@ -11,6 +14,7 @@ import {
     type KernelTransportCall,
     TokenCache,
 } from "../../shared/kernel-client";
+import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import {
     closeKernelSession,
     createKernelClient,
@@ -21,7 +25,12 @@ import {
     sharedConnectionFilesForTest,
     sharedStateForTest,
 } from "./kernel-transport";
-import { HostModuleTransport, type ManagedDemandStart } from "./module-transport";
+import {
+    __moduleTransportTest,
+    configureManagedDemandStart,
+    HostModuleTransport,
+    type ManagedDemandStart,
+} from "./module-transport";
 
 const PROJECT = "/repo/project";
 const SESSION = "session-a";
@@ -71,16 +80,89 @@ function client(transport: KernelTransport): KernelClient {
 }
 
 describe("createKernelTransport reachability gate", () => {
-    test("a managed transport with demand start is reachable before its connection file exists", () => {
+    test("a managed Kernel gate leaves the publication selection to the connection attempt", () => {
         const transport = managedTransport();
+        let selections = 0;
+        Object.defineProperty(transport, "connectionFilePath", {
+            get: () => {
+                selections++;
+                return null;
+            },
+        });
         expect(transport.canDemandStart()).toBe(true);
         expect(createKernelTransport(transport).connectionFileExists()).toBe(true);
+        expect(selections).toBe(0);
     });
 
     test("an explicit connection file never demand-starts, so a missing file is unreachable", () => {
         const transport = explicitTransport();
         expect(transport.canDemandStart()).toBe(false);
         expect(createKernelTransport(transport).connectionFileExists()).toBe(false);
+    });
+
+    test.each([
+        "confirmed refusal",
+        "metadata I/O failure",
+    ])("a passive default transport does not dial after %s", async (fault) => {
+        const dir = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-root-gate-"));
+        const real = join(dir, "real");
+        const holder = join(dir, "holder");
+        mkdirSync(real, { mode: 0o700 });
+        mkdirSync(holder, { mode: 0o700 });
+        const spelled = fault === "confirmed refusal" ? join(holder, "data") : real;
+        if (fault === "confirmed refusal") {
+            symlinkSync(real, spelled);
+            execFileSync("chmod", ["1777", holder]);
+        }
+        const savedRoot = process.env.XDG_DATA_HOME;
+        const savedDemand = __moduleTransportTest.currentManagedDemandStart();
+        configureManagedDemandStart(undefined);
+        process.env.XDG_DATA_HOME = spelled;
+        let failLookup = fault === "metadata I/O failure";
+        const lstat = fs.lstatSync;
+        const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+            if (failLookup && file === spelled) {
+                throw Object.assign(new Error("failed metadata lookup"), { code: "EIO" });
+            }
+            return lstat(file, options);
+        });
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        try {
+            const module = new HostModuleTransport();
+            const transport = createKernelTransport(module);
+            const call = {
+                sessionId: SESSION,
+                projectRoot: dir,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+            } as const;
+            expect(module.canDemandStart()).toBe(false);
+            expect(module.connectionFilePath).toBeNull();
+            expect(transport.connectionFileExists()).toBe(false);
+            await expect(transport.call(call)).rejects.toMatchObject({ code: "data_dir_insecure" });
+            expect(dial).not.toHaveBeenCalled();
+
+            failLookup = false;
+            execFileSync("chmod", ["0700", holder]);
+            let admitted = module;
+            if (fault === "confirmed refusal") {
+                expect(module.connectionFilePath).toBeNull();
+                process.env.XDG_DATA_HOME = real;
+                admitted = new HostModuleTransport();
+            }
+            expect(admitted.connectionFilePath).toBe(connectionFilePath(real));
+            await expect(createKernelTransport(admitted).call(call)).rejects.toThrow(
+                "dial observed",
+            );
+            expect(dial).toHaveBeenCalledTimes(1);
+        } finally {
+            dial.mockRestore();
+            lookup.mockRestore();
+            configureManagedDemandStart(savedDemand);
+            if (savedRoot === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = savedRoot;
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     test("a kernel call on a managed demand-start transport reaches the transport", async () => {
@@ -213,6 +295,76 @@ describe("createKernelTransport store lifecycle translation", () => {
     });
 });
 
+describe("the lifetime of a kernel client", () => {
+    test("a route that the daemon refuses is not dropped for an instance that has ended meanwhile", async () => {
+        for (const ends of [true, false]) {
+            const lifetime = new AbortController();
+            let dropped = 0;
+            const client = createKernelClient({
+                sessionId: "ses",
+                projectRoot: "/repo",
+                config: {},
+                lifetime: lifetime.signal,
+                transport: {
+                    connectionFileExists: () => true,
+                    call: async () => {
+                        if (ends) lifetime.abort();
+                        throw new HostCallError("terminal", "no binding", "route_unbound");
+                    },
+                    ensureRoute: async () => {
+                        dropped += 1;
+                    },
+                },
+            });
+            const { state } = await client.read({ surface: "explicit_search" });
+            expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            expect(dropped).toBe(ends ? 0 : 1);
+        }
+    });
+
+    test("leaves a transport that is an instance of a class each of its members, and asks it nothing behind the end", async () => {
+        class Counted extends FakeKernelTransport {
+            asked = 0;
+            override connectionFileExists(): boolean {
+                this.asked += 1;
+                return super.connectionFileExists();
+            }
+        }
+        class Named extends Counted {
+            daemon = "first";
+            connectionIdentity(): string {
+                return this.daemon;
+            }
+        }
+        for (const transport of [new Counted(), new Named()]) {
+            const lifetime = new AbortController();
+            const client = createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config: {},
+                transport,
+                lifetime: lifetime.signal,
+            });
+            const read = () => client.read({ surface: "explicit_search" });
+            expect(isAvailable(await read())).toBe(true);
+            if (transport instanceof Named) transport.daemon = "second";
+            expect(isAvailable(await read())).toBe(true);
+            const named = transport.calls.map((call) => call.connectionIdentity);
+            expect(named).toEqual(
+                transport instanceof Named ? ["first", "second"] : [undefined, undefined],
+            );
+            const { asked } = transport;
+            expect(asked).toBeGreaterThan(0);
+
+            lifetime.abort();
+            const { state } = await read();
+            expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            expect(transport.calls).toHaveLength(2);
+            expect(transport.asked).toBe(asked);
+        }
+    });
+});
+
 describe("shared transport eviction", () => {
     afterEach(() => {
         resetKernelClientsForTest();
@@ -277,6 +429,28 @@ describe("shared transport eviction", () => {
         expect(fresh.tokens.get(PROJECT, "mem_b")).toBeUndefined();
         const result = await stale.read({ surface: "auto_inject" });
         expect(result.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+    });
+
+    test("a client that is resolved behind the end of its instance takes no state, and drops none that another has", async () => {
+        const last = files.at(-1) as string;
+        for (const file of files.slice(0, -1)) {
+            createKernelClient({ sessionId: SESSION, projectRoot: PROJECT, config: config(file) });
+        }
+        const resolve = (lifetime: AbortSignal) =>
+            createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config: config(last),
+                lifetime,
+            });
+        const late = resolve(AbortSignal.abort());
+        const { state } = await late.read({ surface: "explicit_search" });
+        expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
+
+        // One of a live instance takes the place of the oldest.
+        resolve(new AbortController().signal);
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(1).map(keyOf));
     });
 
     test("the managed default and an explicit empty path never share a state", () => {

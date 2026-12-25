@@ -45,6 +45,9 @@ interface Reply {
     body: Buffer;
 }
 
+/** The peer knows every model id but this one, and refuses it in Bedrock's words. */
+export const UNKNOWN_MODEL = "no-such-model-v1:0";
+
 const ROUTE = /^\/model\/([^/]+)\/converse-stream$/;
 
 function flatHeaders(headers: IncomingHttpHeaders | Http2Headers): Record<string, string> {
@@ -189,6 +192,13 @@ export class BedrockPeer {
             }
             if (!signatureValid) {
                 return errorReply(403, "InvalidSignatureException", "signature mismatch");
+            }
+            if (modelId === UNKNOWN_MODEL) {
+                return errorReply(
+                    400,
+                    "ValidationException",
+                    "The provided model identifier is invalid.",
+                );
             }
             let request: ConverseRequest;
             try {

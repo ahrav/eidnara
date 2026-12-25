@@ -15,8 +15,9 @@
 //! gives `EIO`.
 //!
 //! Limits. The fault refuses every write to a named file (in one arm of the ignored test, each from a thread's fortieth
-//! of one name on), also one in place, which a full volume of a block file system still takes. It names files that exist when it is set, so a file made under a new name later is not
-//! refused. The dev host has no runtime manifest, so its search lifecycle stands at `admission closed` in every arm.
+//! of one name on), also one in place, which a full volume of a block file system still takes. It names files by path,
+//! so a file made under a path it does not name is not refused. The dev host has no runtime manifest, so its search
+//! lifecycle stands at `admission closed` in every arm.
 //!
 //! ```text
 //! cargo test --locked -p daemon --test portable_gateway_full_volume_log -- --test-threads 1
@@ -812,7 +813,7 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
             println!("{lines:#?}");
             assert_eq!(host.refusal_lines(), lines, "one line at each end");
             let cause = cause.expect("a cause");
-            let first = format!("{REFUSED}{cause}); inspect the data volume, no restart is needed");
+            let first = format!("{REFUSED}{cause}); inspect the data volume");
             assert_eq!(lines.len(), 2, "{lines:?}");
             assert_eq!(lines[0], first);
             // The daemon's own commits can be refused beside the test's, so the count is at least one.

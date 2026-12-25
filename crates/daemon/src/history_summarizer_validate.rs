@@ -266,6 +266,21 @@ fn validation_error(message: impl Into<String>) -> HistorySummarizerValidationEr
     }
 }
 
+/// What an output without one complete `<output>` root lacks. The reason is stored and logged, and the
+/// output is not, so it names the fault and quotes nothing.
+fn output_root_fault(text: &str) -> &'static str {
+    let opens = output_tag_regex()
+        .find_iter(text)
+        .any(|tag| !tag.as_str().starts_with("</"));
+    if opens {
+        "nothing closes its <output>"
+    } else if text.contains("<history_segment") {
+        "its history_segments have no <output> before them"
+    } else {
+        "it holds no <output> and no history_segment"
+    }
+}
+
 /// The parser requires one complete history_summarizer-output envelope and uses the TypeScript host parser's permissive extraction semantics within that root.
 /// Malformed inner XML yields fewer usable structures for validation to assess.
 pub fn parse_history_segment_output(
@@ -274,9 +289,11 @@ pub fn parse_history_segment_output(
     // Models wrap the document in a Markdown fence or add a sentence after it; the one
     // complete root is still required, and everything outside it is ignored rather than fatal.
     let Some(root) = output_document_regex().captures(text) else {
-        return Err(validation_error(
-            "HistorySummarizer output must be one complete <output> root document.",
-        ));
+        return Err(validation_error(format!(
+            "HistorySummarizer output must be one complete <output> root document: {}; it is {} bytes long.",
+            output_root_fault(text),
+            text.len()
+        )));
     };
     let root_body = root
         .name("body")
@@ -1208,6 +1225,13 @@ fn validate_parsed_history_segments(
         if unprocessed_from == chunk_end.saturating_add(1) {
             return None;
         }
+        // The prompt does not say what a model writes here once it has covered everything, and some
+        // name the last message they did. In a chunk of one message a segment can be about nothing
+        // else, so no message is lost. In a longer chunk the same index can mean that the last
+        // segment ends too late, over messages that it does not tell of.
+        if chunk_ordinals == [unprocessed_from] {
+            return None;
+        }
         if unprocessed_from < chunk_start || unprocessed_from > chunk_end {
             return Some(format!(
                 "<unprocessed_from> {unprocessed_from} is outside chunk {chunk_start}-{chunk_end}"
@@ -1843,6 +1867,33 @@ full narrative
             let error = parse_history_segment_output(malformed).expect_err("invalid root rejected");
             assert!(error.message.contains("<output> root document"));
         }
+        // The stored reason names what is missing, and no word of the output.
+        let prose = "I cannot summarize SECRET-PLAN.";
+        let cut = "<OUTPUT lang=\"en\"><history_segments>SECRET-PLAN";
+        let headless = format!("{rootless}</output>");
+        for (output, fault) in [
+            (truncated, "nothing closes its <output>"),
+            (cut, "nothing closes its <output>"),
+            (
+                rootless,
+                "its history_segments have no <output> before them",
+            ),
+            (
+                headless.as_str(),
+                "its history_segments have no <output> before them",
+            ),
+            (prose, "it holds no <output> and no history_segment"),
+            ("", "it holds no <output> and no history_segment"),
+        ] {
+            let error = parse_history_segment_output(output).expect_err("invalid root rejected");
+            assert_eq!(
+                error.message,
+                format!(
+                    "HistorySummarizer output must be one complete <output> root document: {fault}; it is {} bytes long.",
+                    output.len()
+                )
+            );
+        }
         // Two complete documents are still two, wherever the second one sits.
         let doubled = format!(
             "{}\n{}",
@@ -1871,6 +1922,36 @@ full narrative
         assert_eq!(parsed.unprocessed_from, Some(2));
         let bare = parse_history_segment_output(&document).expect("bare root parses");
         assert_eq!(parsed.history_segments, bare.history_segments);
+    }
+
+    /// A model that has covered everything can name the last message it did, and not the one behind
+    /// it. With one message in the chunk that loses nothing. With more it can also mean that a
+    /// segment ends over messages it does not tell of.
+    #[test]
+    fn the_index_of_the_last_message_is_taken_for_covered_in_a_chunk_of_one_message_alone() {
+        let validate = |chunk: &HistorySummarizerChunk, covered: (u64, u64), tag: u64| {
+            let text = xml(&[(covered.0, covered.1, "covered")], tag, "");
+            validate_history_summarizer_output(&text, chunk, &[], ValidateOptions::default())
+        };
+        for tag in [4, 5] {
+            let validated = validate(&chunk(4, 4), (4, 4), tag).expect("the one message is told");
+            assert_eq!(validated.history_segments.len(), 1);
+            assert_eq!(validated.history_segments[0].end_message, 4);
+            assert_eq!(validated.unprocessed_from, 5);
+        }
+        for tag in [3, 6] {
+            let error = validate(&chunk(4, 4), (4, 4), tag).expect_err("no message of the chunk");
+            assert!(error.message.contains("is outside chunk 4-4"), "{error}");
+        }
+        for tag in [4, 5] {
+            let error = validate(&chunk(4, 5), (4, 5), tag).expect_err("one of two can be untold");
+            assert!(
+                error
+                    .message
+                    .contains("does not match completed chunk boundary 6"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

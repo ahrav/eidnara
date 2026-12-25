@@ -2,19 +2,24 @@
 
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui";
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
+import type { JSX } from "solid-js";
 
 /** The rows a dialog takes below its top edge beside its text: the title, the closing line and the space around them. */
 const FRAME_ROWS = 7;
 const MIN_TEXT_ROWS = 3;
 
 /**
- * Shows the answer to a command. OpenCode's own alert cuts a text that is longer than the terminal,
- * so this one scrolls by the arrow keys, while its title and its closing line stay. OpenCode binds the
- * page, home and end keys to the session behind a dialog, and they close it. OpenCode places a dialog a
- * quarter down the terminal and closes it on escape.
+ * A dialog whose content scrolls. OpenCode cuts a dialog that is longer than the terminal, its own
+ * alert among them, so this one scrolls by the arrow keys, while its title and its closing line stay.
+ * OpenCode binds the page, home and end keys to the session behind a dialog, and they close it. OpenCode
+ * places a dialog a quarter down the terminal and closes it on escape.
  * Beside a scroll bar OpenTUI wraps text one column wider than it shows, so one column stays free.
  */
-export const ResultDialog = (props: { api: TuiPluginApi; title: string; message: string }) => {
+export const ScrollingDialog = (props: {
+    api: TuiPluginApi;
+    title: string;
+    children: JSX.Element;
+}) => {
     const theme = () => props.api.theme.current;
     const terminal = useTerminalDimensions();
     const textRows = () => {
@@ -34,7 +39,7 @@ export const ResultDialog = (props: { api: TuiPluginApi; title: string; message:
                 <b>{props.title}</b>
             </text>
             <scrollbox focused maxHeight={textRows()} paddingRight={1}>
-                <text fg={theme().textMuted}>{props.message}</text>
+                {props.children}
             </scrollbox>
             {/* biome-ignore lint/a11y/noStaticElementInteractions: opentui `text` is a terminal layout node, not a DOM element. */}
             <text fg={theme().textMuted} flexShrink={0} onMouseUp={closeByClick}>
@@ -43,3 +48,10 @@ export const ResultDialog = (props: { api: TuiPluginApi; title: string; message:
         </box>
     );
 };
+
+/** Shows the answer to a command. */
+export const ResultDialog = (props: { api: TuiPluginApi; title: string; message: string }) => (
+    <ScrollingDialog api={props.api} title={props.title}>
+        <text fg={props.api.theme.current.textMuted}>{props.message}</text>
+    </ScrollingDialog>
+);

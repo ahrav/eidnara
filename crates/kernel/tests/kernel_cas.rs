@@ -793,6 +793,28 @@ fn commit_failure_cleans_reference_and_errors_never_leak_payload() {
     );
 }
 
+/// A first ingest that is durable and whose commit record's write failed answers a failure and keeps the object its
+/// reference names; its repeat answers the handle.
+#[test]
+fn a_first_ingest_whose_commit_record_was_not_written_keeps_its_object() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let ingest = || store.ingest_artifact(request("unrecorded", b"unrecorded".to_vec()));
+    let tip = store.tip().unwrap() + 1;
+    store.fail_commit_record_writes_for_test(true);
+    let refused = ingest().map_err(|error| error.kind());
+    assert_eq!(refused.map(drop), Err(ArtifactErrorKind::ReferenceCommit));
+    // Ahead of the repeat, which would put missing bytes back.
+    let digest = format!("{:x}", Sha256::digest(b"unrecorded"));
+    let object = artifact_path(root.path(), &digest);
+    assert_eq!(fs::read(object).unwrap(), b"unrecorded");
+    store.fail_commit_record_writes_for_test(false);
+    let handle = ingest().unwrap();
+    assert_eq!(store.tip().unwrap(), tip, "one reference");
+    assert!(artifact_path(root.path(), &handle.digest).is_file());
+}
+
 #[test]
 fn failed_repopulation_commit_keeps_invalidated_retained_object_bytes() {
     let root = tempfile::tempdir().unwrap();
@@ -1041,6 +1063,341 @@ fn replayed_intent_over_different_bytes_publishes_no_unreferenced_object() {
         store.read_artifact(&handle).unwrap(),
         b"committed bytes".to_vec()
     );
+}
+
+/// Puts `bytes` in the place of what `handle` names, as a build whose scanner left them so
+/// committed them, and returns their digest. `bytes` are as many as the object holds. The row
+/// names no scanner, as each row of the build before.
+fn committed_by_the_build_before(
+    root: &std::path::Path,
+    handle: &ArtifactHandle,
+    bytes: &[u8],
+) -> String {
+    let digest = format!("{:x}", Sha256::digest(bytes));
+    let (now, then) = (
+        artifact_path(root, &handle.digest),
+        artifact_path(root, &digest),
+    );
+    let mode = fs::metadata(&now).unwrap().permissions();
+    fs::remove_file(&now).unwrap();
+    plant_shard_entry(root, &digest, |path| fs::write(path, bytes).unwrap());
+    fs::set_permissions(&then, mode).unwrap();
+    let changed = Connection::open(root.join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE evidence_meta SET artifact_digest=?2,artifact_reference=?3,detector_version=NULL
+             WHERE evidence_id=?1 AND byte_length=?4",
+            params![
+                handle.evidence_id,
+                digest,
+                format!("objects/{}/{}", &digest[..2], &digest[2..]),
+                i64::try_from(bytes.len()).unwrap()
+            ],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    digest
+}
+
+/// A token whose placeholder is longer than itself.
+fn short_token() -> String {
+    ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
+}
+
+/// A payload is committed by a build whose scanner leaves a token in it, and its request comes
+/// again after the upgrade. The commit is acknowledged under its own digest, whose bytes are
+/// denied as secret from then on, and nothing is published beside it. Other bytes under the
+/// same intent are still refused.
+#[test]
+fn a_payload_the_build_before_committed_is_replayed_under_its_digest() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let token = short_token();
+    let raw = format!("upload with {token}, please").into_bytes();
+    let sent = |payload: Vec<u8>| ArtifactIngestRequest {
+        intent: intent("upgrade", &raw),
+        ..request("upgrade", payload)
+    };
+    let first = store.ingest_artifact(sent(vec![b'x'; raw.len()])).unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+    let published = published_objects(root.path());
+
+    let again = store.ingest_artifact(sent(raw.clone())).unwrap();
+    assert_eq!(again.digest, digest);
+    assert_eq!(again.evidence_id, first.evidence_id);
+    assert_eq!(
+        store
+            .artifact_eligibility(&again, ArtifactDestination::Local)
+            .unwrap(),
+        ArtifactEligibility::Denied(EligibilityDeniedReason::Secret)
+    );
+
+    let other = format!("download with {token}, please").into_bytes();
+    let error = store.ingest_artifact(sent(other)).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::InvalidInput);
+
+    assert_eq!(published_objects(root.path()), published);
+    assert_eq!(staged_entries(root.path()), 0);
+    assert_eq!(reservation_count(root.path()), 0);
+
+    // The class is merged already, so nothing would be written: the fence is asked all the same.
+    store.invalidate_writer_fence_for_test().unwrap();
+    let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::ReferenceCommit);
+}
+
+/// The bytes of such a commit are read before it is acknowledged, as on every other replay. Where
+/// they are damaged the request is refused, and nothing is published or replaced.
+#[test]
+fn a_damaged_payload_of_the_build_before_is_not_acknowledged() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let raw = format!("upload with {}, please", short_token()).into_bytes();
+    let sent = |payload: Vec<u8>| ArtifactIngestRequest {
+        intent: intent("damaged", &raw),
+        ..request("damaged", payload)
+    };
+    let first = store.ingest_artifact(sent(vec![b'x'; raw.len()])).unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+    let published = published_objects(root.path());
+    let object = artifact_path(root.path(), &digest);
+
+    for damaged in [
+        raw[..raw.len() - 1].to_vec(),
+        vec![b'x'; raw.len()],
+        Vec::new(),
+    ] {
+        fs::write(&object, &damaged).unwrap();
+        let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+        assert_eq!(error.kind(), ArtifactErrorKind::CorruptObject);
+        assert_eq!(fs::read(&object).unwrap(), damaged);
+    }
+    assert_eq!(published_objects(root.path()), published);
+    assert_eq!(staged_entries(root.path()), 0);
+    assert_eq!(reservation_count(root.path()), 0);
+
+    fs::write(&object, &raw).unwrap();
+    let again = store.ingest_artifact(sent(raw.clone())).unwrap();
+    assert_eq!(again.digest, digest);
+}
+
+/// Where the object of such a commit is gone the request is told so: nothing is staged in its
+/// place, since the bytes that came can hold a credential. A purged digest is named as purged,
+/// also once its object is unlinked.
+#[test]
+fn an_absent_payload_of_the_build_before_is_named_and_not_written_again() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let raw = format!("upload with {}, please", short_token()).into_bytes();
+    let sent = |payload: Vec<u8>| ArtifactIngestRequest {
+        intent: intent("absent", &raw),
+        ..request("absent", payload)
+    };
+    let first = store.ingest_artifact(sent(vec![b'x'; raw.len()])).unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+    fs::remove_file(artifact_path(root.path(), &digest)).unwrap();
+    let staged = store.staged_artifacts_for_test();
+
+    let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::MissingObject);
+
+    let connection = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    connection
+        .execute(
+            "INSERT INTO artifact_purge_tombstones(artifact_digest,artifact_reference,operator_id,reason,purged_at,commit_seq)
+             SELECT ?1,?2,'operator','test',1,MAX(commit_seq) FROM commit_log",
+            params![digest, format!("objects/{}/{}", &digest[..2], &digest[2..])],
+        )
+        .unwrap();
+    let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::ReAdmissionBlocked);
+
+    assert_eq!(store.staged_artifacts_for_test(), staged);
+    assert!(published_objects(root.path()).is_empty());
+    assert_eq!(reservation_count(root.path()), 0);
+}
+
+/// The answer to such a request rests on the receipt of that commit, so it is given only behind
+/// the record of the tip: by a replay that finds its class merged and commits nothing, and by a
+/// refusal.
+#[test]
+fn a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let raw = format!("upload with {}, please", short_token()).into_bytes();
+    let sent = |payload: Vec<u8>| ArtifactIngestRequest {
+        intent: intent("recorded", &raw),
+        ..request("recorded", payload)
+    };
+    let first = store.ingest_artifact(sent(vec![b'x'; raw.len()])).unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+    let (object, aside) = (
+        artifact_path(root.path(), &digest),
+        root.path().join("aside"),
+    );
+    let merged = store.tip().unwrap() + 1;
+
+    // The first attempt merges the class in a commit that is durable and not recorded. The second
+    // has nothing left to commit, and the third would name the object as missing.
+    store.fail_commit_record_writes_for_test(true);
+    for attempt in ["the merge of the class", "its repeat", "its object gone"] {
+        if attempt == "its object gone" {
+            fs::rename(&object, &aside).unwrap();
+        }
+        let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            ArtifactErrorKind::ReferenceCommit,
+            "{attempt}"
+        );
+        assert_eq!(store.tip().unwrap(), merged, "{attempt}");
+    }
+    store.fail_commit_record_writes_for_test(false);
+
+    let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::MissingObject);
+    let record = fs::read(root.path().join("acknowledged-commits")).unwrap();
+    let slot = |at: usize| i64::from_le_bytes(record[at..at + 8].try_into().unwrap());
+    assert_eq!(slot(0).max(slot(16)), merged);
+
+    fs::rename(&aside, &object).unwrap();
+    let again = store.ingest_artifact(sent(raw.clone())).unwrap();
+    assert_eq!(again.digest, digest);
+    assert_eq!(store.tip().unwrap(), merged, "the replay commits nothing");
+}
+
+/// An operation of another kind can name evidence that an earlier commit wrote. Its receipt proves no
+/// ingest: a request under its intent is refused, though its bytes are those of the evidence, whose
+/// class stays. This holds for a row of this build and for one of the build before.
+#[test]
+fn a_receipt_that_names_evidence_of_another_commit_replays_no_ingest() {
+    for by_the_build_before in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let raw = format!("upload with {}, please", short_token()).into_bytes();
+        let neutral = vec![b'x'; raw.len()];
+        let mut written = store
+            .ingest_artifact(request("written", neutral.clone()))
+            .unwrap();
+        let payload = if by_the_build_before {
+            written.digest = committed_by_the_build_before(root.path(), &written, &raw);
+            raw
+        } else {
+            neutral
+        };
+        let named = ArtifactIngestRequest {
+            asserted_sensitivity: Sensitivity::Secret,
+            ..request("named", payload)
+        };
+        store
+            .commit(named.intent.clone(), |_| Ok(written.evidence_id.clone()))
+            .unwrap();
+        let (tip, published) = (store.tip().unwrap(), published_objects(root.path()));
+
+        let error = store.ingest_artifact(named).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            ArtifactErrorKind::InvalidInput,
+            "{by_the_build_before}"
+        );
+        assert_eq!(
+            store
+                .artifact_eligibility(&written, ArtifactDestination::Local)
+                .unwrap(),
+            ArtifactEligibility::Allowed
+        );
+        assert_eq!(store.tip().unwrap(), tip);
+        assert_eq!(published_objects(root.path()), published);
+        assert_eq!(staged_entries(root.path()), 0);
+        assert_eq!(reservation_count(root.path()), 0);
+    }
+}
+
+/// This build stored a text that held the placeholder of a token. The request comes again with
+/// the token in its place, of which the build before left that very text. The row is no row of
+/// that build, so these are other bytes under the same intent, and the class of the first stays.
+/// The same row without the mark of this build is taken for one of that build.
+#[test]
+fn a_row_this_build_wrote_is_no_commit_of_the_build_before() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let sentence = |token: &str| format!("Upload with {token}, please.").into_bytes();
+    let stored = sentence("<REDACTED:secret>Rc6Hd0J");
+    let edited = sentence(&["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4", "Rc6Hd0J"].concat());
+    let sent = |payload: &[u8]| ArtifactIngestRequest {
+        intent: intent("marked", &stored),
+        ..request("marked", payload.to_vec())
+    };
+    let class = |handle: &ArtifactHandle| {
+        store
+            .artifact_eligibility(handle, ArtifactDestination::Local)
+            .unwrap()
+    };
+    let first = store.ingest_artifact(sent(&stored)).unwrap();
+    assert_eq!(first.digest, format!("{:x}", Sha256::digest(&stored)));
+    let published = published_objects(root.path());
+
+    let error = store.ingest_artifact(sent(&edited)).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::InvalidInput);
+    assert_eq!(class(&first), ArtifactEligibility::Allowed);
+    assert_eq!(published_objects(root.path()), published);
+    assert_eq!(store.earlier_payload_scans_for_test(), 0);
+
+    Connection::open(root.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute("UPDATE evidence_meta SET detector_version=NULL", [])
+        .unwrap();
+    assert_eq!(store.ingest_artifact(sent(&edited)).unwrap(), first);
+    assert_eq!(
+        class(&first),
+        ArtifactEligibility::Denied(EligibilityDeniedReason::Secret)
+    );
+    assert_eq!(store.earlier_payload_scans_for_test(), 1);
+}
+
+/// A payload with a token in it that comes for the first time, or again to this build, is
+/// scanned by the rules of this build alone.
+#[test]
+fn a_payload_no_build_before_committed_is_not_scanned_as_it_did() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let raw = format!("upload with {}, please", short_token()).into_bytes();
+    let first = store
+        .ingest_artifact(request("first", raw.clone()))
+        .unwrap();
+    assert_eq!(store.ingest_artifact(request("first", raw)).unwrap(), first);
+    assert_eq!(store.earlier_payload_scans_for_test(), 0);
+}
+
+/// The placeholder takes a payload of the full size past the cap. That is no matter to a commit
+/// the build before made of it, and a new request is refused.
+#[test]
+fn a_payload_that_redaction_takes_past_the_cap_is_still_replayed() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let line = format!("upload with {}, please", short_token());
+    let (raw, _) = large_text_payload(MAX_PAYLOAD_BYTES, 40 * MIB, &line);
+    let (neutral, _) = large_text_payload(MAX_PAYLOAD_BYTES, 0, "first");
+    let first = store
+        .ingest_artifact(ArtifactIngestRequest {
+            intent: intent("full", &raw),
+            ..request("full", neutral)
+        })
+        .unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+
+    let again = store.ingest_artifact(request("full", raw.clone())).unwrap();
+    assert_eq!(again.digest, digest);
+    let error = store.ingest_artifact(request("new", raw)).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::PayloadTooLarge);
 }
 
 #[test]
@@ -1584,8 +1941,20 @@ fn a_replayed_stricter_classification_reaches_the_served_surface() {
 
     // An idempotent replay tightens the artifact to secret. The tightening is a
     // change of its own, so it commits one log row; repeating it commits none.
+    // While the store cannot record that row's position, neither answers: the
+    // repeat's own receipt is an earlier commit's, and the answer rests on this one.
     let mut stricter = request("served", payload.clone());
     stricter.asserted_sensitivity = Sensitivity::Secret;
+    store.fail_commit_record_writes_for_test(true);
+    for attempt in ["the tightening", "its repeat"] {
+        let refused = store.ingest_artifact(stricter.clone()).unwrap_err();
+        assert_eq!(
+            refused.kind(),
+            ArtifactErrorKind::ReferenceCommit,
+            "{attempt}"
+        );
+    }
+    store.fail_commit_record_writes_for_test(false);
     let replayed = store.ingest_artifact(stricter.clone()).unwrap();
     assert_eq!(replayed.digest, handle.digest);
     let tightened_tip = store.tip().unwrap();

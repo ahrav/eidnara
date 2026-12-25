@@ -84,6 +84,8 @@ export function isEidnaraInternalAgent(systemSegments: readonly string[] | strin
 
 export function createSystemPromptHashHandler(deps: {
     promptSurface?: PromptSurfaceConfig;
+    /** Whether this instance leaves compaction to OpenCode, so that it registers no `eidnara_reduce`. */
+    compactionOff?: boolean;
     /** `resolveModel` recovers the session's latest model when the transform input omits it. */
     resolveModel?: (sessionId: string) => { providerID: string; modelID: string } | undefined;
     isSubagentSession?: (sessionId: string) => boolean;
@@ -158,7 +160,10 @@ export function createSystemPromptHashHandler(deps: {
             return;
         }
 
-        const availability = resolveEidnaraReduceAvailability(sessionId);
+        const availability = resolveEidnaraReduceAvailability(
+            sessionId,
+            deps.compactionOff !== true,
+        );
         // Same gate as the transform's `tool_present`: a provisional verdict selects the no-reduce guidance so the model is never told to use a surface the transform has turned off.
         const toolPresent = availability.frozen && availability.callable;
         const inputModel = input.model;

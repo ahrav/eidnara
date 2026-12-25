@@ -34,7 +34,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Successor identity | `crates/kernel/src/slice/write.rs:1290` (`validate_successor`) | same domain and source pair, larger revision | unaudited |
 | Barred lineage | `crates/kernel/src/admission.rs:1463` (`refuse_barred_lineage`) | quarantined, rejected, contradicted lineages cannot be superseded | unaudited |
 | Cited-evidence retirement | `crates/kernel/src/slice/write.rs:598` (`retire_evidence`), `Conflict` at `:620` | cited evidence is not retired | unaudited |
-| Artifact deletion | `crates/kernel/src/cas/deletion.rs:239` (`delete_artifact`), evidence update at `:389` | invalidates every live evidence row of a digest; no citation predicate | unaudited |
+| Artifact deletion | `crates/kernel/src/cas/deletion.rs:242` (`delete_artifact`), evidence update at `:409` | invalidates every live evidence row of a digest; no citation predicate | unaudited |
 | Plugin class table | `crates/daemon/src/kernel_routes/commit.rs:370` (`derive_classes`) | closed `source_kind` table; `verifier` is outside it | unaudited |
 | Plugin replacement | `crates/daemon/src/kernel_routes/commit.rs:1002` | a replacement carries the route's `source_kind` | unaudited |
 | Daemon isolated open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | allocation limit after repository configuration; replacement refs ignored | unaudited |

@@ -220,7 +220,7 @@
         {
             "path": "tests/rust-fm-oc-5.test.ts",
             "tier": "rust-only",
-            "rationale": "failure-mode drill 5: a paused host produces a transport timeout served raw, and passes recover after SIGCONT",
+            "rationale": "failure-mode drill 5: a paused host produces a transport timeout served raw, and passes recover after SIGCONT; a boundary look that runs out of its second costs its own pass alone, and the next pass and a memory write begun beside it are served on the same connection",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -228,7 +228,7 @@
         {
             "path": "tests/rust-fold-under-pressure.test.ts",
             "tier": "rust-only",
-            "rationale": "content pressure past the execute threshold lands a fold whose m0 shrinks the provider wire",
+            "rationale": "content pressure past the execute threshold lands a fold whose m0 shrinks the provider wire; a session that the provider refuses under a wrong context limit folds once OpenCode starts with the right one",
             "contract_refs": [
                 "U5-PORT"
             ]

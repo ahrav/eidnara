@@ -1,6 +1,8 @@
-// Draws the shipped result dialog on a terminal of 80 columns by 24 rows, where OpenCode places a
-// dialog of 60 columns a quarter down, reads it to its end by keyboard and copies it by mouse. The
-// preload swaps in the build of `solid-js` that renders, as OpenCode does.
+// Draws the shipped dialogs on a terminal of 80 columns by 24 rows, where OpenCode places a
+// dialog of 60 columns a quarter down. It reads an answer to its end by keyboard and copies it by
+// mouse. It looks for what needs the user at the top of the status, reads that to its end, and reads
+// it once more on 40 columns. The preload swaps in the build of `solid-js` that renders, as OpenCode
+// does.
 
 import "@opentui/solid/preload";
 import { join } from "node:path";
@@ -10,32 +12,43 @@ const WIDTH = 80;
 const HEIGHT = 24;
 const CLOSING_LINE = "enter or esc close";
 
-type Dialog = (props: { api: unknown; title: string; message: string }) => never;
+type Dialog = (props: { api: unknown } & Record<string, unknown>) => never;
 
 installRuntimeRegistryStandIn();
 const solid = await import("@opentui/solid");
-const compiledDialog = join(pluginRoot, "src/tui-compiled/result-dialog.tsx");
-const { ResultDialog } = (await import(compiledDialog)) as { ResultDialog: Dialog };
+const compiled = join(pluginRoot, "src/tui-compiled");
+const { ResultDialog } = (await import(join(compiled, "result-dialog.tsx"))) as {
+    ResultDialog: Dialog;
+};
+const { StatusDialog } = (await import(join(compiled, "index.tsx"))) as { StatusDialog: Dialog };
 
-/** Opens the dialog as OpenCode does and gives what one screen shows of it. */
-async function open(title: string, message: string) {
+/** Opens a dialog as OpenCode does and gives what one screen shows of it. */
+async function draw(dialog: Dialog, title: string, own: Record<string, unknown>, columns = WIDTH) {
     let closed = 0;
     const api = {
-        theme: { current: { text: "#ffffff", textMuted: "#808080" } },
+        theme: {
+            current: {
+                text: "#ffffff",
+                textMuted: "#808080",
+                accent: "#00ffff",
+                warning: "#ffff00",
+                error: "#ff0000",
+            },
+        },
         ui: { dialog: { clear: () => closed++ } },
         renderer: { getSelection: () => screen.renderer.getSelection() },
     };
     const screen = await solid.testRender(
         () => {
             const frame = solid.createElement("box");
-            solid.setProp(frame, "width", 60);
+            solid.setProp(frame, "width", Math.min(60, columns - 2));
             solid.setProp(frame, "marginTop", Math.floor(HEIGHT / 4));
             solid.setProp(frame, "paddingTop", 1);
-            const props = { api, title, message };
-            solid.insert(frame, () => solid.createComponent(ResultDialog, props));
+            const props = { api, ...own };
+            solid.insert(frame, () => solid.createComponent(dialog, props));
             return frame;
         },
-        { width: WIDTH, height: HEIGHT },
+        { width: columns, height: HEIGHT },
     );
     /** Every screen that was read, for a check that fails. */
     const frames: string[] = [];
@@ -107,6 +120,8 @@ async function open(title: string, message: string) {
     return { frames, text, press, copyAll, releaseOnClosingLine, closed: () => closed, close };
 }
 
+const open = (title: string, message: string) => draw(ResultDialog, title, { title, message });
+
 /** All of the text, joined from the screens that each press of the down arrow shows. */
 async function readToTheEnd(dialog: Awaited<ReturnType<typeof open>>): Promise<string> {
     const rows = await dialog.text();
@@ -176,5 +191,102 @@ const click = await open("A click", "Nothing was written.");
 await click.releaseOnClosingLine("line");
 check("a click on the closing line closes the dialog once", click.closed() === 1);
 click.close();
+
+const TRANSFORM_ERROR = "the last pass failed";
+const NO_SUMMARY =
+    "The last try to summarize this session failed. The call to `openai/gpt-6` was refused.";
+const ROOTS =
+    "⚠ configuration root mismatch: the daemon reads /home/a/.config/eidnara/eidnara.jsonc";
+const RESTART = "and this plugin reads /srv/a/eidnara/eidnara.jsonc; run `eidnara daemon restart`.";
+const EXTRACTION =
+    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
+/** A session of usual size with every warning, both sections and all rows of the logger. */
+const status = {
+    usagePercentage: 14.6,
+    inputTokens: 24_600,
+    contextLimit: 168_000,
+    executeThreshold: 65,
+    systemPromptTokens: 6_200,
+    docsTokens: 1_100,
+    factTokens: 0,
+    profileTokens: 0,
+    history_segmentTokens: 2_100,
+    history_segmentCount: 4,
+    historyBlockTokens: 2_100,
+    memoryTokens: 900,
+    memoryCount: 12,
+    memoryState: "available",
+    conversationTokens: 5_200,
+    toolCallTokens: 3_900,
+    toolDefinitionTokens: 5_200,
+    totalTags: 41,
+    protectedTagCount: 20,
+    pendingOpsCount: 0,
+    history_summarizerRunning: true,
+    lastResponseTime: 0,
+    boundaryPresent: true,
+    cacheTtl: "5m",
+    cacheRemainingMs: 0,
+    cacheExpired: false,
+    isSubagent: false,
+    compressionBudget: null,
+    awsCredentials: "environment ready",
+    loggerDiagnostics: {
+        swallowedWriteCount: 3,
+        lastErrorMessage: "disk full",
+        lastErrorTime: "2026-01-02T03:04:05.000Z",
+    },
+    compactionTiming: ["### Compaction Timing", "- Firings 4, published 4"],
+    foldAuthorityLines: ["### Fold Authority", "- On disk: Eidnara folds", `- ${ROOTS} ${RESTART}`],
+    lastTransformError: TRANSFORM_ERROR,
+    summarizerNotice: { short: "not for this window", text: NO_SUMMARY },
+    memoryNotice: EXTRACTION,
+};
+
+/** What each press of the down arrow shows of the status on a terminal of `columns`, past its end. */
+async function scrollStatus(columns: number): Promise<string[][]> {
+    const dialog = await draw(StatusDialog, "Eidnara Status", { s: status }, columns);
+    const screens: string[][] = [];
+    for (let presses = 0; presses < 80; presses++) {
+        screens.push((await dialog.text()).map((row) => row.trim()));
+        await dialog.press("ARROW_DOWN");
+    }
+    dialog.close();
+    return screens;
+}
+const shows = (screens: string[][], row: RegExp) => screens.flat().some((shown) => row.test(shown));
+const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).join("\n=====\n");
+
+const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
+const usual = await scrollStatus(WIDTH);
+const top = squeezed(usual[0]?.join("") ?? "");
+for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, EXTRACTION]) {
+    const name = part.length > 40 ? `${part.slice(0, 40)}…` : part;
+    check(`the status opens with "${name}"`, top.includes(squeezed(part)), top);
+}
+const end = usual.at(-1)?.at(-1) ?? "";
+check("the status scrolls to its last row", /^Last error time .*05\.000Z$/.test(end), end);
+check("the status says who folds", shows(usual, /^On disk: Eidnara folds$/), printed(usual));
+let warnings = 0;
+let before = 0;
+for (const rows of usual) {
+    const now = rows.filter((row) => row.includes("configuration root mismatch")).length;
+    warnings += Math.max(0, now - before);
+    before = now;
+}
+check("a warning stands in the status once", warnings === 1, printed(usual));
+check("a label and its value stand apart", shows(usual, /^Auto-execute +at TTL/), printed(usual));
+const rest = /^Everything else\* .*%\)$/;
+check("the status names the part that nobody measured", shows(usual, rest), printed(usual));
+const summary = /^HistorySummarizer +comparting$/;
+check("the status says that a summary runs", shows(usual, summary), printed(usual));
+
+const narrow = await scrollStatus(40);
+for (const [label, row] of [
+    ["Protected tags", /^Protected tags +20$/],
+    ["HistorySegments", /^HistorySegments +4$/],
+] as const) {
+    check(`40 columns show "${label}" with its value`, shows(narrow, row), printed(narrow));
+}
 
 finish("smoke-result-dialog");

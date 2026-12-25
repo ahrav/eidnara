@@ -74,7 +74,7 @@ portfolio evaluation under its own directory; every per-record evidence file liv
   composed component (ModelExecution, LocalEmbeddings, the reserved route class), on the host's own `Client`, or
   on the daemon's probe and CLI paths are `test-only` here and say which caller reclassifies
   them. Whether the `run`-default records should also move until the daemon lands is bias B1 in
-  [discovered-at-u3/portfolio-evaluation.md](discovered-at-u3/portfolio-evaluation.md). Dated note, 2026-11-25, #1240: at this head the daemon's host binary calls `host_runtime::run` (`crates/daemon/src/bin/eidnara_host/serve.rs:1369`), opens the harness closure store (`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`), captures its startup environment (`crates/daemon/src/bin/eidnara_host/serve.rs:1251`), and composes `ModelExecutionComponent` with a credential verifier when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1275-1284`), so every clause in this catalog, and in this part's evidence, existing-check, fault-map, and portfolio files, that says the daemon is scheduled for U4, that `run` is reached only from examples and a bench, that the closure store, the environment capture, or the credential verifier has no caller outside tests, or that names other `serve.rs` lines for those calls, is invalidated. The labels keep the definition in this bullet until the composed-component and daemon-path records are reclassified together.
+  [discovered-at-u3/portfolio-evaluation.md](discovered-at-u3/portfolio-evaluation.md). Dated note, 2026-11-25, #1240: at this head the daemon's host binary calls `host_runtime::run` (`crates/daemon/src/bin/eidnara_host/serve.rs:1419`), opens the harness closure store (`crates/daemon/src/bin/eidnara_host/serve.rs:266`, `:907`, `:1000`), captures its startup environment (`crates/daemon/src/bin/eidnara_host/serve.rs:1301`), and composes `ModelExecutionComponent` with a credential verifier when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), so every clause in this catalog, and in this part's evidence, existing-check, fault-map, and portfolio files, that says the daemon is scheduled for U4, that `run` is reached only from examples and a bench, that the closure store, the environment capture, or the credential verifier has no caller outside tests, or that names other `serve.rs` lines for those calls, is invalidated. The labels keep the definition in this bullet until the composed-component and daemon-path records are reclassified together.
 - Discovery at U3 for code the source catalogs did not cover (`model_execution/`, `local_embeddings/`, `harness_closure.rs`, `wire.rs`)
   is in the trailing "Discovered at U3" section; those records carry the status observed at discovery.
 
@@ -601,7 +601,7 @@ Status: active
 Exercised: not yet - practically unreachable by exhaustion.
 Guarantee: A correlation is never reused or wrapped; at exhaustion the sender
 retires the generation instead.
-Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:711`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
+Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4028`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
 Fault/timing angle: none. The ping counter uses an unbounded `fetch_add`, so the
 2^64-th ping wraps to correlation 0, and a ping with correlation 0 violates the
 frame-shape rule the host's own client-side matching enforces.
@@ -937,7 +937,7 @@ Reachability: default-production - the shutdown latch is constructed for every
 host incarnation (`crates/host-runtime/src/runtime.rs:919`) and driven by the
 ordinary shutdown path; nothing gates it on configuration.
 Status: active
-Exercised: partial - `an_enabled_change_future_survives_a_pre_poll_notification` (`crates/host-runtime/src/lifecycle.rs:1882`) pins, under a one-second bound, that a notification landing between `try_own` and the first poll is observed, but only for `reopen` (`:1889-1892`); the test that reaches the `commit` notification (`:1874`) awaits the waiter without a bound at `:1876`, so a lost commit wake hangs the job rather than failing this record's one-poll oracle. Note that the bounded test constructs `changed()` before `try_own()`
+Exercised: partial - `an_enabled_change_future_survives_a_pre_poll_notification` (`crates/host-runtime/src/lifecycle.rs:1888`) pins, under a one-second bound, that a notification landing between `try_own` and the first poll is observed, but only for `reopen` (`:1895-1898`); the test that reaches the `commit` notification awaits the waiter without a bound (`:1880-1882`), so a lost commit wake hangs the job rather than failing this record's one-poll oracle. Note that the bounded test constructs `changed()` before `try_own()`
 Guarantee: A shutdown requester that observes the wait state is always woken by
 the next phase change.
 Check: `always` - for every interleaving of ownership attempt, reopen, commit, and a waiter's change-future lifecycle, the waiter returns owner or committed within a bounded window after the phase change: the existing test bounds it at 1 s of wall clock (`lifecycle.rs:1779`), and under `start_paused` the waiter must be ready at the first poll after the notify. The invariant a test must protect is that the `Notified` future is created (`changed()`, `lifecycle.rs:1091`) before the state is re-checked (`try_own()`, `:1065`).
@@ -1164,7 +1164,7 @@ Status: active
 Exercised: not yet - in-crate tests assert the reason field directly; nothing asserts that each distinguished wedge reason reaches an operator-visible surface, and the CLI that would render it is not in this tree.
 Guarantee: When the host distinguishes a wedge cause, that distinction is
 observable outside the process.
-Check: `always` - for every one of the thirteen reasons `classify` (`crates/host-runtime/src/lifecycle.rs:917`) distinguishes, the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing when twelve reasons collapse to the same `wedged` output, which is the predicted violation at HEAD.
+Check: `always` - for every one of the thirteen reasons `classify` (`crates/host-runtime/src/lifecycle.rs:897`) distinguishes, the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing when twelve reasons collapse to the same `wedged` output, which is the predicted violation at HEAD.
 Fault/timing angle: none. The classifier computes thirteen distinct reasons; the
 sole production consumer forwards one and collapses the rest to a bare "wedged".
 Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
@@ -1686,7 +1686,7 @@ Invalidated: the mandatory-ring refactor (host repo at `907746f7b`, `ed487e11`) 
 Exercised: not yet - no test sends a `Pong` before negotiation, and no test
 runs a configured liveness policy against a generation that has not yet
 negotiated.
-Guarantee: contested. `docs/host-wire-protocol.md:562` states that a `Pong`
+Guarantee: contested. The source repository's wire document states that a `Pong`
 retires the setup generation. `connection.rs:500-540` implements no readiness
 gate in the `Pong` arm, and `connection.rs:291-302` starts liveness probing
 before the read loop is awaited at `:304`, so with liveness configured the host
@@ -1766,7 +1766,7 @@ false, so it must be correct when reached rather than reached at all.
 Fault/timing angle: a panicking preflight is the fault of interest. It is
 caught at `:907-912` and mapped to `StaticallyOmitted`, so a broken provider is
 indistinguishable from one that was never installed, and the client is denied
-the re-upgrade probe that `docs/host-wire-protocol.md:621` reserves for
+the re-upgrade probe that the source repository's wire document reserves for
 `unavailable`. Ordering matters too: the loop breaks on the first serveable TCP
 offer (`:892-896`), so offers after the TCP entry are never evaluated and
 cannot contribute a reason.
@@ -4610,15 +4610,14 @@ because it touches record text this synthesis may not edit.
   deadline computation at `setup_socket.rs:246-248` precedes it. `send_grant` is
   the first statement that touches the peer, and the substance of the finding is
   unchanged: it completes at `:260` before the first `read_message` at `:261`.
-- The `fchmod(0o700)` on the runtime directory is at `instance.rs:673-674`. The
-  `:652-675` range cited in lens A and in the task is the enclosing block, whose
-  owner and directory-type checks are at `:654-661`. Both are correct; the
-  narrower citation is the one that does the work.
+- The runtime directory is set to `0700` when needed at `instance.rs:717-718`.
+  The enclosing `instance.rs:690-719` block also checks the owner and directory
+  type at `:692-699`.
 - Lens B's production-guard inventory undercounts. It reports zero assertions,
   three `.expect(`, four constant-time comparisons, and five `let _ =` in the
   production halves. Re-derived per file by cutting each at its last
   `#[cfg(test)]`, the figures are **one** `debug_assert!`
-  (`instance.rs:690-693`), **five** `.expect(`, **five** constant-time
+  (`instance.rs:739-742`), **five** `.expect(`, **five** constant-time
   comparisons, and **nine** `let _ =`. The corrections and their sites are in
   [existing-checks.md](setup-identity/existing-checks.md); none of them changes a record.
 
@@ -4707,20 +4706,16 @@ attempts a replay; no test authenticates against incarnation N+1 with
 incarnation N's snapshot.
 
 **The socket is mode `0600` applied after `bind`.** `bind_owner_only` binds at
-`setup_socket.rs:44` and narrows the mode at `:45`, rolling back with an unlink if
-the chmod fails (`:46-47`). Between those two lines the socket exists at
-`0777 & ~umask`, so a permissive umask opens a real window. It is unexploitable
-only because the containing runtime directory is unconditionally `fchmod`ed to
-`0700` (`instance.rs:673-674`, inside the validated `O_NOFOLLOW`-anchored walk the
-module doc describes at `:4-7`). The socket's own mode is therefore not the gate a
-reader would believe it is. The path is fully predictable, with no random
-component: `${dataDir}/eidnara/run/setup.sock`, from `instance.rs:174-181`,
-`:191-198` and `runtime.rs:814`. And the pre-existing-occupant gate at
-`setup_socket.rs:30-32` is a three-clause conjunction, requiring a socket, owned
-by the effective uid, at exactly mode `0600`, of which only the `is_socket()`
-clause is tested: the sole test plants a regular file (`:494-501`, planted at
-`:497`). A same-uid socket at mode `0666`, which is exactly the residue a previous
-incarnation under a permissive umask leaves, is untested.
+`setup_socket.rs:48` and narrows the mode at `:49`, attempting to unlink the
+socket if chmod fails (`:50-51`). Between those calls the socket exists at
+`0777 & ~umask`, so a permissive umask opens a real window. The containing
+runtime directory protects that interval: it is already `0700` or is set to
+`0700` (`instance.rs:717-718`). The path is fully predictable, with no random
+component: `${dataDir}/eidnara/run/setup.sock`, from `instance.rs:174-178`,
+`:191-198` and `runtime.rs:847`. The occupant check requires an existing socket
+owned by the effective uid (`setup_socket.rs:33-42`); it does not check the old
+mode. The tests keep a refused regular file in place (`:503-511`) and show that a
+loosely permissioned socket owned by the caller is replaced (`:514-535`).
 
 **The native-versus-managed asymmetry Part 1 found still exists and has
 inverted.** The refactor added `packages/shm-native/src/setup.rs`, and the
@@ -4781,7 +4776,7 @@ execution, is the remaining gap.
 `cargo test -p host-runtime --doc`, but this sub-part has zero doctests: a grep for
 `/// ``` ` and `//! ``` ` fences across `setup_socket.rs`, `auth.rs`,
 `instance.rs` and `connection_file.rs` returns zero in each file, verified at
-`HEAD`. The one `debug_assert!` in scope (`instance.rs:690-693`, re-verified) is compiled out
+`HEAD`. The one `debug_assert!` in scope (`instance.rs:739-742`, re-verified) is compiled out
 of release builds; CI's debug-profile test runs compile it, so it fires under test
 and never in a release binary.
 
@@ -5138,16 +5133,16 @@ Open questions:
 
 ## Group S3: the socket as a filesystem object
 
-Two records on `bind_owner_only` (`setup_socket.rs:27-50`), the twenty-four lines
-that decide whether the setup socket is reachable at all. They are the same
+Two records on `bind_owner_only` (`setup_socket.rs:32-54`), the function that
+binds the setup socket and checks its previous occupant. They are the same
 mechanism seen from the two sides of the `bind` call: what the socket looks like
 after it exists, and what the function does about something that was already
 there.
 
 Both records have the same shape and the same weakness. Each rests on a
 conjunction or an ordering that is correct today for a reason stated in a
-*different* file, `instance.rs:673-674`'s unconditional `fchmod(0o700)` on the
-parent directory, and neither file states that dependency. And in both records the
+*different* file: `instance.rs:717-718` sets the parent directory to `0700` when
+needed, and neither file states that dependency. And in both records the
 untested residue is the clause a reader would most expect to be load-bearing: the
 pre-chmod window in one, the mode and owner clauses of the occupant gate in the
 other.
@@ -5156,7 +5151,7 @@ other.
 
 Type: safety
 Reachability: default-production - `bind_owner_only` is called unconditionally at
-`runtime.rs:836` on the publication path.
+`runtime.rs:849` on the publication path.
 Status: active
 Exercised: partial - the final mode is asserted; the interval before the chmod is
 not.
@@ -5167,21 +5162,21 @@ mode from a concurrent observer between `bind` and `set_permissions`, and assert
 either that the mode is already `0600` or that the containing directory denies
 traversal to every other uid. `always` because the exposure is instantaneous and
 a single sample inside the window is a violation.
-Fault/timing angle: the window is exactly `setup_socket.rs:44` to `:45`. `bind`
-creates the socket with `0777 & ~umask`; the tightening is a separate syscall
-afterwards. The mitigation is not in this file: `instance.rs:652-675`
-unconditionally `fchmod`s the containing runtime directory to `0700`, so the
-window is closed by the parent rather than by the socket's own mode.
+Fault/timing angle: the window is between `setup_socket.rs:48` and `:49`. `bind`
+creates the socket with `0777 & ~umask`; tightening the mode is a separate
+syscall. `instance.rs:690-719` leaves the containing runtime directory in
+mode `0700`, so the parent protects this interval before the socket's own mode
+is set.
 Required faults and enabling state: a permissive umask in the host's process, and
 an observer sampling the mode. Demonstrating actual cross-uid connectability
 additionally needs a second uid, which may be unconstructible in CI and should be
 recorded as such rather than skipped silently.
-Confidence: high - [evidence](evidence/setup-a-the-setup-socket-is-never-connectable-outside-the-owning-uid.md). Verified: the bind-then-chmod order at `setup_socket.rs:44-48`, the failure
-rollback that unlinks on a failed chmod at `:45-47`, and the parent's
-unconditional `fchmod(0o700)` at `instance.rs:652-675`.
-Existing check: `setup_socket.rs:480-491` `setup_socket_is_owner_only` asserts the
+Confidence: high - [evidence](evidence/setup-a-the-setup-socket-is-never-connectable-outside-the-owning-uid.md). Verified: the bind-then-chmod order at `setup_socket.rs:48-49`, the attempted
+unlink after a failed chmod at `:50-51`, and the parent mode check and repair at
+`instance.rs:690-719`.
+Existing check: `setup_socket.rs:490-501` `setup_socket_is_owner_only` asserts the
 mode after `bind_owner_only` returns, so it covers the end state and not the
-window. `instance.rs:1137` `permissive_umask_still_yields_owner_only_dir_and_file`
+window. `instance.rs:1186` `permissive_umask_still_yields_owner_only_dir_and_file`
 covers the directory and the connection file under a permissive umask but not the
 socket. Status unaudited.
 Impact: low today, because the parent directory is the real gate. The property is
@@ -5967,8 +5962,8 @@ their line references at that commit. Scope and CI findings come from
 line numbers win wherever the two differ.** All three are in the normative
 document and none changes a finding.
 
-- The client `Recovering` state is at `docs/host-wire-protocol.md:791-793`,
-  and the quoted string "bounded backoff, reread file" is at `:792`. Lens A's
+- The client `Recovering` state is at `docs/host-wire-protocol.md:4153-4155`,
+  and the quoted string "bounded backoff, reread file" is at `:4154`. Lens A's
   earlier section cited `:12`, which is "This document is the direct-only wire
   authority". Lens A's own lead L4 cites section 12 correctly.
 - The shared queued-byte sentence is at `:745`, not `:746`. `:746` is blank.
@@ -6065,8 +6060,8 @@ enqueue are atomic under the correlations guard: `admit` takes it at `:1176` and
 holds it through allocation (`:1177`), frame encoding (`:1186`), and
 `data_tx.try_send` (`:1207`), with the `admission` and `pending` mutexes held too
 (`:1140-1141`). Enqueue order therefore equals allocation order, which is exactly
-what `docs/host-wire-protocol.md:656` obliges of a sender. The rewind path
-cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs:1741-1747`) only rewinds when
+what `docs/host-wire-protocol.md:4030` obliges of a sender. The rewind path
+cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs:2308-2314`) only rewinds when
 `self.next == correlation.checked_add(1)`, or for the `u64::MAX` exhaustion case,
 and both call sites (`:1196`, `:1209`) precede any delivery to the writer.
 
@@ -6167,7 +6162,7 @@ were printed and confirmed.
    deleted `read_active_frame` and `read_exact_until` were what made the sentence
    true. `CLIENT_FRAME_TIMEOUT` (`:45`) survives as a real bound, but it bounds
    the *writer's* per-frame publication (`:1353`, `:1960`).
-2. `docs/host-wire-protocol.md:767` - "frame completion after first header
+2. `docs/host-wire-protocol.md:4123` - "frame completion after first header
    byte | one 30 s absolute deadline; idle first-header wait is unbounded". The
    same mechanism, stated normatively for both managed clients, neither of which
    reads a byte stream any more.
@@ -6586,7 +6581,7 @@ Check: `always` - for every pair of `Request` frames the writer completes in
 order, the second correlation is strictly greater than the first, across control
 (`0/0`) and routed identities alike, since both draw from one `Correlations`
 (`client.rs:368`). `always` because the host evaluates it on every ingress frame
-(`docs/host-wire-protocol.md:713`).
+(`docs/host-wire-protocol.md:4030`).
 Fault/timing angle: Two windows. First, `admit` must not release the
 `correlations` guard between allocation and enqueue; it does not (`:1176-1217`).
 Second, `restore` must never rewind past a frame already handed to the writer;
@@ -6604,7 +6599,7 @@ enforcement this satisfies.
 Existing check: `max_correlation_is_used_once_then_exhausted` (`:2328`); status
 `unaudited`.
 Impact: A violation is a host-side generation close before dispatch
-(`docs/host-wire-protocol.md:911`, vector V44), taking every unrelated route
+(`docs/host-wire-protocol.md:4281`, vector V44), taking every unrelated route
 down. I found no path that produces one.
 Open questions: None.
 
@@ -6748,7 +6743,7 @@ cap.
 Confidence: high - [evidence](evidence/client-a-live-route-handles-are-bounded-only-by-the-host.md).
 Verified only two `CLIENT_MAX_*` constants exist (`:53`, `:55`) and that neither
 is consulted at `:507`. Contract side at
-`docs/host-wire-protocol.md:658`, which names routes in its finite-limits
+`docs/host-wire-protocol.md:4032`, which names routes in its finite-limits
 list.
 Existing check: none.
 Impact: Unbounded caller-driven growth with no local reaper is the recurring
@@ -6758,7 +6753,7 @@ exhausts host resources rather than its own.
 Open questions:
 
 - Does the host cap concurrent routes per generation, and does it answer
-  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:658`
+  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4032`
   implies? If so the transitive bound is real, though undeclared on this side.
   (unresolved, needs the 2e or 2f route-admission figure)
 
@@ -6894,7 +6889,7 @@ installs the bind and emits the `route.open` success response (`:1178-1193`).
 any bind exists or after it is cleaned: `unknown_module` and `target_unavailable`
 are pre-bind classification (`control.rs:15-16`, with capacity exhaustion
 documented "without any handler bind" at `routing.rs:112`), and
-`module_reloading` is a handler bind rejection (`local_embeddings/mod.rs:960-963`) that
+`module_reloading` is a handler bind rejection (`local_embeddings/mod.rs:1619-1622`) that
 takes the `Reject` arm. `module_timeout`, the code the original record's recipe
 was built on, appears nowhere in the tree outside this client's own allowlist
 (`client.rs:518`), verified by grep.
@@ -6934,7 +6929,7 @@ Open questions:
   host's emitted code set? They are independent literals today, and one of the
   four has no producer. (needs human input)
 - Is `module_timeout` reserved for a host version not in this tree, or is it
-  vestigial? `docs/host-wire-protocol.md:658` gives each code "exactly one
+  vestigial? `docs/host-wire-protocol.md:4032` gives each code "exactly one
   recovery rule in Section 10.2" but does not say which codes a host must be able
   to emit. (unresolved, needs the 2e or 2f control-vocabulary pass)
 
@@ -6978,8 +6973,8 @@ Verified `validate_inbound`'s arms are exactly `Response|Error`,
 `StreamData|StreamEnd`, `Push`, `Ping`, `Goodbye`, plus the catch-all, and that
 `Cancel` is therefore in the residue. Contract side at
 `docs/host-wire-protocol.md:269` and `:280`.
-Existing check: `inbound_validation_enforces_the_direct_profile_table` (`crates/host-runtime/src/client.rs:2658`);
-status `unaudited`. Verified: its body (`:2658-2751`) contains no `Cancel` case, so
+Existing check: `inbound_validation_enforces_the_direct_profile_table` (`crates/host-runtime/src/client.rs:5818`);
+status `unaudited`. Verified: its body (`:5818-5904`) contains no `Cancel` case, so
 it does not assert this disposition; the `Cancel` gap is confirmed, not open.
 Impact: If a host ever emits `Cancel`, every route on the generation dies. If a
 host never does, the strictness is free and the finding is a documentation defect
@@ -8767,7 +8762,7 @@ the additional condition that the caller keeps polling `run`.**
 | --- | --- | --- | --- |
 | 1 | Process panic hook | `:647` | **Unconditional, and before config validation.** `Once`-guarded inside `panic_boundary::install` (`panic_boundary.rs:39`), so idempotent across repeated `run` calls |
 | 2 | `HostConfig::validate` | `:648` | Unconditional. First rejection point |
-| 3 | `InstanceGuard::acquire` retry loop | `:656-679` | Unconditional. 4 attempts, 25 ms apart (`instance.rs:779-780`), so a 75 ms budget; not configurable |
+| 3 | `InstanceGuard::acquire` retry loop | `:656-679` | Unconditional. 4 attempts, 25 ms apart (`instance.rs:828-829`), so a 75 ms budget; not configurable |
 | 4 | `Starting` lifecycle record | `:680-682` | Unconditional |
 | 5 | `Arc::new(handler)` | `:684` | Unconditional |
 | 6 | `install_connection_key` | `:685` | Unconditional. Handler learns the auth key before any listener exists |
@@ -9968,8 +9963,8 @@ footprint.
 
 Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests: the launcher's
-`prepare` (`crates/daemon/src/bin/eidnara_host/serve.rs:262`), `clear_selection_at` (`:872`), and
-`harness_backend` (`:965`). In this crate `HarnessClosureStore::open` is called from
+`prepare` (`crates/daemon/src/bin/eidnara_host/serve.rs:262`), `clear_selection_at` (`:876`), and
+`harness_backend` (`:969`). In this crate `HarnessClosureStore::open` is called from
 `crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1134`, which
 opens a store to materialise a fixture closure. The label is retained under this catalog's definition
 of `default-production` (Provenance and scope) until the composed-component and daemon-path
@@ -9981,7 +9976,7 @@ production path
 Guarantee: A failure to open the harness closure store is reported as an `Err`
 whose `HarnessClosureError::detail` names its distinct cause, never as an `Ok`
 that looks like an absent store; the daemon's host binary opens the store at startup
-(`crates/daemon/src/bin/eidnara_host/serve.rs:965`), and its startup classification must carry that cause forward
+(`crates/daemon/src/bin/eidnara_host/serve.rs:969`), and its startup classification must carry that cause forward
 rather than silently selecting a different execution backend.
 Check: `always` - for every failure `open` (`harness_closure.rs:531`) can take,
 an unnormalized path, an anchor that cannot be opened, a directory that cannot be
@@ -9989,7 +9984,7 @@ created or opened, and a traversal failure (`open_or_create_store_path`,
 `:1043-1101`), assert the call returns `Err` and that `detail()` is the distinct
 string for that cause, so no two causes share a detail and none returns `Ok`.
 The host-startup half of the guarantee has callers in the daemon's host binary
-(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`) and no check there; it is deferred to the
+(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:876`, `:969`) and no check there; it is deferred to the
 reclassification of the daemon-path records. `always` because every open failure must be classified; the
 store's absence is a legitimate state, but an indistinguishable one is not.
 Fault/timing angle: none timing-related. The window is startup. `open` fails on a
@@ -10217,7 +10212,7 @@ Open questions: None.
 ### coordination-locks-live-beside-the-managed-subtree
 
 Type: safety
-Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `instance.rs:264` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs:787`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
+Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `instance.rs:264` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs:817`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
 Status: active
 Exercised: partial - the transaction lock path literal and the inode identity across a managed-subtree replacement are asserted, but the `lifetime.lock` half of the literal-path check is derived from the crate's own `COORDINATION_DIR_NAME` and `LIFETIME_LOCK_NAME` constants (`tests/lifecycle.rs:1802-1805`), so a change to either constant moves the oracle with it; the evidence names the missing test that spells the lifetime path independently.
 Guarantee: The lifetime and transaction locks live at `<root>/.eidnara-coordination/{lifetime,transaction}.lock`, outside `<root>/eidnara`, so replacing the managed subtree neither moves nor splits the fence, and independent openers see one inode identity.
@@ -10250,8 +10245,8 @@ Open questions: None.
 
 Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests
-(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`) and computes `manifest_digest` for a
-supplied closure (`crates/daemon/src/bin/eidnara_host/serve.rs:603`); the store computes it when it
+(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:876`, `:969`) and computes `manifest_digest` for a
+supplied closure (`crates/daemon/src/bin/eidnara_host/serve.rs:607`); the store computes it when it
 materializes a candidate (`crates/host-runtime/src/harness_closure.rs:665`), and
 `tests/harness_closure.rs:410-413` calls it directly. The label is retained under this catalog's
 definition of `default-production` (Provenance and scope) until the composed-component and
@@ -10270,7 +10265,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1092-1094`, `:1312-1321`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.
@@ -10285,7 +10280,7 @@ Open questions: `CREDENTIAL_ROW_CAP_BYTES` is defined in `subprocess.rs` but not
 ### local_embeddings-bundle-fingerprint-covers-every-artifact
 
 Type: safety
-Reachability: test-only - every bundle load through a composed `LocalEmbeddingsComponent` recomputes and compares the fingerprint (`load_bundle` is called only from `crates/host-runtime/src/local_embeddings/mod.rs:1025`), but the component is not on `host_runtime::run`'s default path; an embedder composes it, and in this tree the only compositions are tests and `examples/local_embeddings_host.rs:123`. The daemon that will compose it is scheduled for U4 (`docs/properties/README.md:52`); reclassify then.
+Reachability: test-only - every bundle load through a composed `LocalEmbeddingsComponent` recomputes and compares the fingerprint (`load_bundle` is called only from `crates/host-runtime/src/local_embeddings/mod.rs:1810`), but the component is not on `host_runtime::run`'s default path; an embedder composes it, and in this tree the only compositions are tests and `examples/local_embeddings_host.rs:123`. The daemon that will compose it is scheduled for U4 (`docs/properties/README.md:52`); reclassify then.
 Status: active
 Exercised: partial - the committed tiny fixture's fingerprint, for its manifest with a name-selected output and one ASCII-named initializer, is recomputed from its manifest and pinned as a literal; in one synthetic manifest with two initializers, each artifact hash, each of the two external-initializer names, each embedding-space scalar, and the numeric output index value is changed alone and shown to move the fingerprint. No test changes an initializer past the second slot or the initializer count. Single-bit artifact changes are caught by each artifact's own digest at load, which exercises artifact integrity rather than the fingerprint comparison.
 Guarantee: The bundle fingerprint is SHA-256 over a newline-joined `key=value` pre-image beginning with `eidnara-local-embeddings-fingerprint-v1` and covering the model file, every external initializer, the four tokenizer artifacts, pooling, quantization, output selector, max tokens, dims, table epoch, and corpus digest; a bundle whose manifest fingerprint disagrees does not load.
@@ -10381,7 +10376,7 @@ Open questions: None.
 ### model_execution-payload-hook-owns-the-generation-controls
 
 Type: safety
-Reachability: test-only - every Pi run loads the compiled-in hook as the last `--extension` after `--no-extensions` disables discovery, so the hook is the final `before_provider_request` handler on every provider request. The daemon's host binary constructs `PiBackend::new` when the Pi harness closure snapshot opens and its manifest names an interpreter and an entrypoint (`crates/daemon/src/bin/eidnara_host/serve.rs:996-1021`), so Pi runs reach the hook outside tests at this head. The label is retained until the ModelExecution records are reclassified together; the dated note for #1223 in the evidence record states that decision.
+Reachability: test-only - every Pi run loads the compiled-in hook as the last `--extension` after `--no-extensions` disables discovery, so the hook is the final `before_provider_request` handler on every provider request. The daemon's host binary constructs `PiBackend::new` when the Pi harness closure snapshot opens and its manifest names an interpreter and an entrypoint (`crates/daemon/src/bin/eidnara_host/serve.rs:1000-1025`), so Pi runs reach the hook outside tests at this head. The label is retained until the ModelExecution records are reclassified together; the dated note for #1223 in the evidence record states that decision.
 Status: active
 Exercised: partial - a driver that registers a tampering handler ahead of the hook covers the OpenAI-style, Gemini-style, Bedrock-style, and mixed-spelling payloads plus one unrecognized shape with a temperature admitted, and, with the temperature variable removed, an OpenAI-style and a Bedrock-style payload for a request that admits none; a second driver passes extension contexts whose model is marked `compat.supportsTemperature: false`, marked accepting, unmarked, unreadable, and absent, and refusing contexts whose payloads already carry a `temperature`; a third driver covers cache markers on user messages and on the system prompt in the Bedrock Converse, Anthropic Messages, and OpenAI-completions shapes, and user blocks that carry a marker beside other members; nothing runs the hook inside a real Pi process or covers a non-numeric environment value; the fail-closed clause is unexercised: the first driver observes the hook's throw on an unrecognized payload and on a non-object `inferenceConfig`, and no check observes a failed run under a runner that catches the throw, as Pi 0.80.2's does.
 Guarantee: The provider payload Pi sends carries exactly the output-token bound the `session.send` request admitted and, when the request admitted a temperature, exactly that temperature: every recognized output-token spelling present on the payload, `generationConfig.maxOutputTokens`, and `inferenceConfig.maxTokens` are rewritten to the request's `max_output_tokens`; `temperature` follows it when admitted, is left untouched when the request omits it, and is absent from every spelling the hook owns when the request's model carries `compat.supportsTemperature: false` in Pi's registry, so the model's native decoding policy applies; a user message leaves the hook with no provider cache marker, while every marker the provider placed on the system prompt stays, so only the system prompt can carry cache markers in a single-turn run; every unrelated field survives; and a payload with no recognized output-token field or a non-object payload fails the request rather than running uncapped.
@@ -10422,7 +10417,7 @@ Reachability: test-only - every artifact fault in a composed `LocalEmbeddingsCom
 Status: active
 Exercised: partial - missing, corrupt, extra, wrong-identity, and wrong-pooling artifacts disable the lane while the context module stays routable; a fault during inference itself is covered only by the deterministic engine.
 Guarantee: An unconfigured or faulted LocalEmbeddings bundle disables the LocalEmbeddings lane and is never host-fatal; the context module keeps serving requests, and a bind to the disabled lane is refused with `artifact_invalid`.
-Check: `always` - for the unconfigured component (`LocalEmbeddingsComponent::new(None)`, as built at `crates/host-runtime/tests/local_embeddings_bundle.rs:227`) and for every artifact fault, `activate` returns `Ok` with the lane disabled, a bind to the disabled lane is refused with exactly `artifact_invalid` (`crates/host-runtime/tests/local_embeddings_bundle.rs:241`, `tests/local_embeddings_roundtrip.rs:93`), and a context request issued afterwards completes within the campaign's request deadline; the existing test bounds it with the 5 s harness `BUDGET` (`crates/host-runtime/tests/support/local_embeddings.rs:22`, `:265`), and the host itself imposes no dispatch deadline (see [req-a-a-handler-outliving-every-host-deadline-is-reached](#req-a-a-handler-outliving-every-host-deadline-is-reached)), so the bound must come from the campaign. The second clause is asserted inside the same faulted scenario (`corrupt_bundle_degrades_local_embeddings_and_keeps_context_routable`), so it is part of the invariant rather than a separate coverage obligation.
+Check: `always` - for the unconfigured component (`LocalEmbeddingsComponent::new(None)`, as built at `crates/host-runtime/tests/local_embeddings_bundle.rs:260`) and for every artifact fault, `activate` returns `Ok` with the lane disabled, a bind to the disabled lane is refused with exactly `artifact_invalid` (`crates/host-runtime/tests/local_embeddings_bundle.rs:274`, `tests/local_embeddings_roundtrip.rs:93`), and a context request issued afterwards completes within the campaign's request deadline; the existing test bounds it with the 5 s harness `BUDGET` (`crates/host-runtime/tests/support/local_embeddings.rs:22`, `:265`), and the host itself imposes no dispatch deadline (see [req-a-a-handler-outliving-every-host-deadline-is-reached](#req-a-a-handler-outliving-every-host-deadline-is-reached)), so the bound must come from the campaign. The second clause is asserted inside the same faulted scenario (`corrupt_bundle_degrades_local_embeddings_and_keeps_context_routable`), so it is part of the invariant rather than a separate coverage obligation.
 Fault/timing angle: A host-fatal LocalEmbeddings fault would take the product down for an optional lane.
 Required faults and enabling state: Each artifact fault class; an unconfigured component.
 Confidence: medium - [evidence](evidence/local_embeddings-degrades-to-disabled-and-keeps-the-context-routable.md). `unconfigured_component_is_disabled_not_fatal`, `one_bit_changes_to_each_artifact_disable_the_lane`, `missing_artifact_disables_the_lane`, `wrong_ort_identity_disables_the_lane`, `corrupt_bundle_degrades_local_embeddings_and_keeps_context_routable` (`crates/host-runtime/tests/local_embeddings_bundle.rs`, `crates/host-runtime/tests/local_embeddings_roundtrip.rs`).

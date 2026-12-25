@@ -71,16 +71,25 @@ What else OpenCode fetches when it starts is its own.
 project configuration, configuration conflicts, the log file, history_summarizer
 dumps, whether the messages of your sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
-that doctor reads and not by what a running daemon has read, and the
-`readiness.storage` check of the managed daemon for the CLI's data directory.
-That line appears only when the daemon answers its readiness probe. For a
-daemon that runs and gives no report in five seconds a warning stands in its
-place, `readiness.transport` with `host_status_unobserved`; with
-neither line, storage was not checked. A failing check makes
-doctor exit 1, and a harness configured with `host.connection_file` reports the
-check as not run. A configuration that does not load is a failure of its own;
-doctor then sees no `host.connection_file` in it and checks the managed daemon.
-One `doctor` run observes the daemon once for every harness. It writes nothing.
+that doctor reads and not by what a running daemon has read, and one line on
+the managed daemon for the CLI's data directory. For a daemon that answers
+its readiness probe it is the `readiness.storage` check. For one that runs
+and gives no report in five seconds it is a warning, `readiness.transport`
+with `host_status_unobserved`. Where no daemon can start it is a failure
+with the daemon's reason and what helps. A daemon that merely does not run
+is no failure. A damaged daemon package is a failure where the plugin finds
+the same one, as in an install into one directory, and a warning where the
+plugin has another copy, is of another release, or cannot be located, as with
+a relative path in OpenCode's `plugin` list or an `extensions` filter in Pi's
+`packages`. Doctor looks at the plugin's own copy only where the one beside
+this command is at fault, and compares sizes and modes and not the bytes.
+What only a start finds, such as damaged bytes, a full disk or AWS settings
+that the daemon does not take, the notice of that start names. A failing line
+makes doctor exit 1, and a harness configured with `host.connection_file`
+reports the check as not run. A configuration that does not load is a failure
+of its own; doctor then sees no `host.connection_file` in it and checks the
+managed daemon. One `doctor` run observes the daemon once for every harness.
+It writes nothing.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
@@ -100,8 +109,11 @@ One `doctor` run observes the daemon once for every harness. It writes nothing.
   `eidnara.jsonc`, which names no setting.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-current directory with secrets and personal paths redacted, and offers to open a
-GitHub issue through `gh` when it is installed and authenticated.
+current directory with secrets and personal paths redacted, and offers to post it
+as a GitHub issue through `gh` when it is installed and authenticated. The issue
+is public, and you may not be able to delete it yourself, so read the file first.
+Enter means no. For OpenCode without such a `gh`, a yes opens GitHub's form in
+the browser and posts nothing by itself.
 
 ## Daemon lifecycle
 
@@ -128,6 +140,11 @@ A `start` that meets a daemon which is not confirmed as this install's, as
 behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
 the `HOME` and `XDG_DATA_HOME` that the harness has.
 
+Where one of Eidnara's directories keeps the daemon from starting, the text
+output names the directory, how it is right and a command that shows how it is.
+The JSON object holds the reason alone. `doctor` answers with the reason of a
+damaged package, and `status` with the daemon's state.
+
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
@@ -139,7 +156,9 @@ the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
 starts it. A `start` with other API keys or another AWS profile answers
 `harness_unavailable`, and that session runs with the product off until the
-daemon is stopped.
+daemon is stopped. A `start` from a Pi session behind an upgrade of Pi answers
+`already_running` too, and the daemon goes on with the release that it started
+with, also through `restart`, until it is stopped and a Pi session starts it.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

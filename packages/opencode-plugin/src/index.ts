@@ -13,6 +13,7 @@ import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/s
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
@@ -74,6 +75,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
+managedDemandStart.reportRefusedRoot = () => lazyDemandStart.reportRefusedRoot?.();
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -84,24 +86,27 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
 let liveInstances = 0;
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
+/** OpenCode shows a toast for five seconds by default, too short for a text of several sentences that comes once. */
+const LONG_NOTICE_DURATION_MS = 20_000;
 
 /** The remedy leads the message, so a clipped notice still shows it. */
 function startRefusalToast(notice: string): TuiToast {
     const remedy = notice.includes(OTHER_INSTALL_REMEDY)
         ? OTHER_INSTALL_REMEDY
         : START_NOTICE_REMEDY;
-    const detail = notice.replace(` ${remedy}`, "");
+    // The last one is the remedy of the notice. A path ahead of it can hold the same words.
+    const at = notice.lastIndexOf(` ${remedy}`);
+    const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     return {
         title: "⚠️ Eidnara is off",
         message: `${remedy}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
         variant: "warning",
+        duration: LONG_NOTICE_DURATION_MS,
     };
 }
 
 /** The home-directory notice shows at most once per process, as Pi's does. */
 let homeNoticeShown = false;
-/** OpenCode shows a toast for five seconds by default, too short for this one text. */
-const HOME_NOTICE_DURATION_MS = 20_000;
 
 /**
  * An instance whose project root is the home directory gets no Eidnara hook unless the user config
@@ -121,7 +126,7 @@ function homeDirectoryToast(): TuiToast {
             "is a project only when your user config allows it. Without a project Eidnara keeps no " +
             "memory here and manages no context, and its tools refuse to run.",
         variant: "warning",
-        duration: HOME_NOTICE_DURATION_MS,
+        duration: LONG_NOTICE_DURATION_MS,
     };
 }
 
@@ -152,8 +157,8 @@ const server: Plugin = async (ctx) => {
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
     let heldRefusal: { toast: TuiToast; managedStartsOk: number } | undefined;
-    startRefusals.listen((notice) => {
-        log.error(`[eidnara] ${notice}`);
+    startRefusals.listen((notice, logged) => {
+        log.error(`[eidnara] ${logged}`);
         const toast = startRefusalToast(notice);
         heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk };
     });
@@ -214,12 +219,15 @@ const server: Plugin = async (ctx) => {
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
     );
+    // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
+    const lifetime = new AbortController();
 
     const hooks = await createSessionHooksAsync({
         ctx,
         pluginConfig,
         liveSessionState,
         rustModeModuleClient: moduleClient,
+        lifetime: lifetime.signal,
         promptSurfaceRuntime,
         foldAuthority,
         pluginUrl: import.meta.url,
@@ -229,6 +237,7 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
+        lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
@@ -250,6 +259,7 @@ const server: Plugin = async (ctx) => {
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,
+            lifetime: lifetime.signal,
             foldAuthority,
         });
         rpcServer.start().catch((err) => {
@@ -334,14 +344,16 @@ const server: Plugin = async (ctx) => {
             });
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder.
-            moduleClient.disconnect();
+            moduleClient.end();
+            lifetime.abort();
             liveInstances -= 1;
             // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
-                // The memory tools have a transport of their own, which no instance ends. Left
-                // open, its socket, channel poller, route handles, and ring mappings would stay
-                // for the process lifetime.
+                // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
+                // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
+                // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
+                disconnectKernelTransports();
                 const closed = closeProcessHostClients();
                 try {
                     // A reloaded instance prepares fresh private projects on demand.

@@ -84,13 +84,13 @@ read inside the transaction, the dispute either sees the retirement
 - Sources examined: `kernel_slice.rs:2409` ("Evidence retires only once
   nothing live cites it"), `retire_evidence`
   (`crates/kernel/src/slice/write.rs:598-622`), the capture expiry update
-  (`crates/kernel/src/cas/deletion.rs:389`), the route test's retired case.
+  (`crates/kernel/src/cas/deletion.rs:409`), the route test's retired case.
 - Findings: `retire_evidence` answers `Conflict` for a row that
   `EVIDENCE_CITED_SQL` finds cited (`write.rs:605-621`), and the tests
   retire uncited rows. Whether the capture expiry path can retire a row
   that live rows still cite was not traced.
 - Missing evidence: a read of the predicate guarding
-  `cas/deletion.rs:389`.
+  `cas/deletion.rs:409`.
 - Conclusion: unresolved, needs that read. The route refuses a retired
   row before the citer walk either way.
 
