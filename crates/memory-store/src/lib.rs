@@ -9198,7 +9198,8 @@ impl MemoryStore {
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
-    /// a note's text also in rows of `changefeed` and `facade_mutation_ledger`, which stay.
+    /// a note's text also in rows of `changefeed`, `facade_mutation_ledger` and, for a note that an
+    /// authority seed carried, `authority_seed_rows`, which stay.
     pub fn delete_session(
         &self,
         session_id: &str,
