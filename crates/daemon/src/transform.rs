@@ -2006,8 +2006,8 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads; retried like a CAS conflict.
-    #[error("history_segment set moved under the pass: more new rows than the m1 row cap")]
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    #[error("history_segment set moved under the pass")]
     HistorySegmentSetMoved,
     #[error("search: {0}")]
     Search(String),
@@ -2409,9 +2409,6 @@ fn apply_once_with_estimator(
                 Err(error) => return Err(error),
             }
         }
-        if authority.eidnara_folds && drop_moved(store, &attempt_req, coverage_row_version)? {
-            continue;
-        }
         match apply_once(
             store,
             &attempt_req,
@@ -2512,7 +2509,8 @@ fn reset_no_survivor(
 }
 
 /// Drops the segments that no pass has rendered where the newest one's end message stands at
-/// another ordinal in the window than the store holds, and answers whether it did. A host's own
+/// another ordinal in the window than the store holds, and fails with
+/// `HistorySegmentSetMoved`, so the pass resolves again as behind a CAS conflict. A host's own
 /// compaction moves it: ahead of the first render, or behind a rendered boundary, where a second
 /// compaction puts the first one's message. A fold by the stored ordinal would leave out messages
 /// that nothing covers, or serve the end message beside itself.
@@ -2520,7 +2518,7 @@ fn drop_moved(
     store: &MemoryStore,
     req: &TransformRequest,
     row_version: Option<u64>,
-) -> Result<bool, TransformError> {
+) -> Result<(), TransformError> {
     use crate::window_coverage::Resolution::Revert;
     let coverage = req.coverage.as_deref().expect("the request was resolved");
     let rendered = coverage
@@ -2539,9 +2537,12 @@ fn drop_moved(
     });
     let drops = compacted && moved && !matches!(coverage.resolved.resolution, Revert { .. });
     if drops {
+        #[cfg(test)]
+        run_transform_attempt_hook(&req.session_id);
         store.truncate_history_segments_for_revert(&req.session_id, rendered, row_version)?;
+        return Err(TransformError::HistorySegmentSetMoved);
     }
-    Ok(drops)
+    Ok(())
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -3710,6 +3711,7 @@ fn apply_once(
     if !authority.eidnara_folds && !(req.lineage_switched && req.is_subagent) {
         return apply_additive_only(store, req, ctx, authority, estimate_tokens);
     }
+    drop_moved(store, req, coverage_row_version)?;
     let mut authority = *authority;
     let total_started_at = Instant::now();
     let mut froze_composition = false;

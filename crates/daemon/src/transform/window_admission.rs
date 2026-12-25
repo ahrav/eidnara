@@ -1430,7 +1430,11 @@ async fn an_answer_cut_at_the_summary_loses_nothing_behind_a_second_compaction()
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_compaction_ahead_of_the_first_render_of_a_segment_loses_no_message() {
-    for (id, end) in [("moved-earlier", 6), ("moved-later", 3)] {
+    for (id, end, raced) in [
+        ("moved-earlier", 6, false),
+        ("moved-later", 3, false),
+        ("moved-raced", 6, true),
+    ] {
         let (handler, store, _dir) = handler_for(id);
         let typed: Vec<Value> = (1..=8).map(|n| native_user(&format!("m{n}"))).collect();
         let first = call(&handler, native_rows(&typed, Value::Null)).await;
@@ -1444,7 +1448,14 @@ async fn a_compaction_ahead_of_the_first_render_of_a_segment_loses_no_message() 
             .unwrap();
         let mut host = vec![native_compaction("c1"), native_summary("s1")];
         host.extend((5..=9).map(|n| native_user(&format!("m{n}"))));
+        let hook_store = Arc::clone(&store);
+        install_transform_attempt_hook(id, move || {
+            if raced {
+                bump(&hook_store, id);
+            }
+        });
         let behind = call(&handler, native_rows(&host, Value::Null)).await;
+        assert_eq!(behind["status"], "ok", "{id}: {behind}");
         assert_eq!(
             native_served(&behind),
             ["c1", "s1", "m5", "m6", "m7", "m8", "m9"]
