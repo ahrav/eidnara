@@ -6061,7 +6061,7 @@ holds it through allocation (`:1177`), frame encoding (`:1186`), and
 `data_tx.try_send` (`:1207`), with the `admission` and `pending` mutexes held too
 (`:1140-1141`). Enqueue order therefore equals allocation order, which is exactly
 what `docs/host-wire-protocol.md:4030` obliges of a sender. The rewind path
-cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs:2308-2314`) only rewinds when
+cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs#restore`) only rewinds when
 `self.next == correlation.checked_add(1)`, or for the `u64::MAX` exhaustion case,
 and both call sites (`:1196`, `:1209`) precede any delivery to the writer.
 
@@ -6973,8 +6973,8 @@ Verified `validate_inbound`'s arms are exactly `Response|Error`,
 `StreamData|StreamEnd`, `Push`, `Ping`, `Goodbye`, plus the catch-all, and that
 `Cancel` is therefore in the residue. Contract side at
 `docs/host-wire-protocol.md:269` and `:280`.
-Existing check: `inbound_validation_enforces_the_direct_profile_table` (`crates/host-runtime/src/client.rs:5818`);
-status `unaudited`. Verified: its body (`:5818-5904`) contains no `Cancel` case, so
+Existing check: `inbound_validation_enforces_the_direct_profile_table` (`crates/host-runtime/src/client.rs#inbound_validation_enforces_the_direct_profile_table`);
+status `unaudited`. Verified: its body contains no `Cancel` case, so
 it does not assert this disposition; the `Cancel` gap is confirmed, not open.
 Impact: If a host ever emits `Cancel`, every route on the generation dies. If a
 host never does, the strictness is free and the finding is a documentation defect

@@ -263,7 +263,7 @@ closes the socket, so a marker placed after `:1893` cannot distinguish a
 transport break from cancellation. It belongs at each `break` site.
 
 **Do not place any marker after `join_tasks_until` returns.** It discards an
-ended task's `JoinError` (`crates/host-runtime/src/client.rs:2197-2205`): its
+ended task's `JoinError` (`crates/host-runtime/src/client.rs#join_tasks_until`): its
 result says only whether the tasks ended within the deadline. A panicking reader
 task reads there as a clean one, and so does a panicking writer, which has retired
 the generation at its own end (#1535). A marker after the join cannot tell either
