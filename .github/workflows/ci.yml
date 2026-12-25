@@ -746,8 +746,8 @@ jobs:
       # Swatinem/rust-cache v2.9.2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          # The shards share one entry. Shard 1 builds every dependency that
-          # shard 2 builds, and those of the native addon beside them.
+          # The shards share one entry. Shard 1 builds every dependency of
+          # shard 2's test targets, and those of the native addon beside them.
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       # taiki-e/install-action v2.87.8
@@ -781,7 +781,9 @@ jobs:
         # nextest does not run doctests.
         run: cargo +1.98 test --workspace --doc --all-features --locked
 
-  # Reports a failed or timed-out shard under one name. GitHub skips the job
+  # Reports a failed or timed-out shard under one name. A shard that met its
+  # time limit ends as `cancelled`, which a program that reads the checks can
+  # take for no verdict, and this job then fails beside it. GitHub skips the job
   # when both shards pass, and a skipped check counts as passed, so a green head
   # does not wait for one more runner.
   test:

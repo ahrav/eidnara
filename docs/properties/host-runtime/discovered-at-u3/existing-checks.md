@@ -27,15 +27,15 @@ to an adequacy verdict.
 ## The coverage fact that frames this inventory
 
 **Every check in this inventory runs in CI, once on a pull request and twice on
-`main`, except two `#[ignore]` tests and six that return early without an ONNX
-Runtime library.** This is the opposite position from the six earlier
+`main`, except, at `572315a`, two `#[ignore]` tests and six that return early
+without an ONNX Runtime library.** This is the opposite position from the six earlier
 inventories, and it must not be copied from them. In
 `.github/workflows/ci.yml`, `test-shards` runs every target of the workspace
 with all features and the doctests on the pinned toolchain, and `stable` runs
 every target again on the stable one where the event is not a pull request and
 the two toolchains differ. The root
-`Cargo.toml:10` lists `crates/host-runtime` as a workspace member. Its targets
-are the lib test target, every integration binary, and the
+`Cargo.toml:10` lists `crates/host-runtime` as a workspace member. Its test
+targets are the lib test target, every integration binary, and the
 `harness = false` binary declared at `crates/host-runtime/Cargo.toml:36-38`.
 The jobs run on `ubuntu-latest`, so the two `#[cfg(target_os =
 "linux")]` tests in `src/local_embeddings/inference.rs` compile and run.

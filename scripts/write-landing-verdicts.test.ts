@@ -215,10 +215,9 @@ test("a job that was skipped fails the verdict, and the text stays within GitHub
 
 test("the verdict counts each job of a push run", () => {
     const workflow = Bun.YAML.parse(readFileSync(join(import.meta.dir, "../.github/workflows/ci.yml"), "utf8"));
-    const { jobs } = workflow as { jobs: Record<string, { if?: string; needs?: string[] }> };
-    // `test` repeats the result of `test-shards`, and a job that a dispatch starts runs on no push.
-    const counted = Object.entries(jobs)
-        .filter(([name, job]) => !["landing-verdict", "test"].includes(name) && !job.if?.includes("workflow_dispatch"))
-        .map(([name]) => name);
+    const { jobs } = workflow as { jobs: Record<string, { needs?: string[] }> };
+    const onNoPush = ["scale-report", "qualification", "lexical-scale", "unlocked-deps"];
+    // `test` repeats the result of `test-shards`.
+    const counted = Object.keys(jobs).filter((name) => !["landing-verdict", "test", ...onNoPush].includes(name));
     expect(jobs["landing-verdict"]?.needs?.toSorted()).toEqual(counted.toSorted());
 });
