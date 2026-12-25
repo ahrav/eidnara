@@ -184,15 +184,18 @@ repository, on the evaluation host.
   and the numbered memory block and compact capture references on by default.
 - Reason: the owner asked on 2026-12-08 for the campaign's work to reach this repository while the run goes on.
 
-### D16. Pasted-text storage stays off by default until the opt-out fails closed
+### D16. Pasted-text storage stays off by default, and setup asks
 
-- State: in force.
-- Choice: `memory.pasted_text.enabled` defaults to false on `main`. Its default turns on when every doubt in reading
-  the user's configuration reads as off for a consent key: an unreadable or self-linked file, an absence cached
-  before a later read error, a capture switch of the wrong type, and a nested key written as a reference. The
-  campaign measures its candidate with the key on.
-- Reason: a pasted block keeps the user's text word for word, and in each of those four cases an opt-out is read
-  as absent and the default applies (#1266, stated limits).
+- State: in force, with its choice changed on 2026-12-25. Until then the default was to turn on once every doubt in
+  reading the user's configuration reads as off.
+- Choice: `memory.pasted_text.enabled` defaults to false, and no change is planned that turns it on. `eidnara setup`
+  asks about it once, where a summarizer is configured. It says first what is kept, where, for how long and how to
+  stop, and Enter means no. A yes is written as `true` and a no as `false` into the user's own file.
+- Reason: a pasted block keeps the user's text word for word, so it needs a yes. With the default off a literal `true`
+  alone turns it on, and every doubt in reading the file reads as off. With the default on, an opt-out would be read as
+  absent in four cases (#1266, stated limits): an unreadable or self-linked file, an absence cached before a later read
+  error, a capture switch of the wrong type, and a nested key written as a reference. Two attempts at a reader for them
+  are recorded below.
 - Evidence, 2026-12-09: the campaign's grader compared the key on against off on four of its smaller evaluation
   sets, three replicates each, and every difference fell within run-to-run variation. Instructions followed read
   0.670 on against 0.678 off on one set and 0.582 against 0.587 on another; false admissions, delivered
@@ -202,7 +205,7 @@ repository, on the evaluation host.
   replicates each over 185 paired items. The key on answered 0.874 against 0.708 at the default context budget and
   0.877 against 0.694 at a reduced budget, a gain in every replicate; delivered statements and cost differed by no
   more than run-to-run variation. This is the largest held-out gain the campaign measured. The default stays off by
-  this entry's reason: the gain waits on an opt-out that fails closed in the four cases above.
+  this entry's reason.
 - Evidence, 2026-12-12: the grader read the key on against off on a second held-out long-project set, three
   replicates, the third measured with the evaluator's bounded terminal capture retry. The key on answered 0.809
   against 0.665 at the default context budget and 0.785 against 0.631 at a reduced budget, a gain in every replicate;
@@ -213,7 +216,7 @@ repository, on the evaluation host.
 - Attempt, 2026-12-12: a port of the campaign's strict reader to `main`, with the key's default on, took five review
   rounds and found high-severity findings in each, 18 in all; 13 sit in how a daemon shared by several clients
   answers each client's opt-out, and 5 in consent reads, publication waits and an upgrade's handling of older plans.
-  The default stays off; the port is the roadmap's first item.
+  The default stays off.
 - Attempt, 2026-12-14 (#1291): the strict reader again, with the daemon answering each queueing request on its own
   read and on the client's own reading of the key, which can only restrict, and the default on. Three review rounds
   ran on it. The first confirmed one critical and four high-severity findings; the second confirmed two critical and
@@ -782,7 +785,12 @@ repository, on the evaluation host.
   a block or a to-do list that a session holds since the build before and that a pass sends on unchanged; Pi can write
   such a block into its session file. So do the prompts that quote stored text: the summarizer's, which holds earlier
   segments and memories, that of the capture, that of the call that sorts statements, and that of the memory
-  classifier. A message that an older build queued goes to the extractor as it was stored. A message or an artifact
+  classifier. A message that an older build queued goes to the extractor as it was stored. A page of `kernel.read` for a
+  query tests the masked text and ranks by it, so its rows, their order, its length and its end say nothing about a
+  masked secret. It scans each decision ahead of the test, whatever the query, and remembers what it found, so a guess
+  that is right takes the walk no longer than one that is wrong. The first page behind a start pays for these scans.
+  `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen by the stored text, so
+  where that many newer ones match inside a secret alone, an older match is not found. A message or an artifact
   that the build with version 13 stored with such a name in it is not recognized when it is offered again:
   `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
   as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
@@ -809,11 +817,16 @@ repository, on the evaluation host.
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
   gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
   out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
-  There is one exception, which is older than this decision and stays. Where eight runs over the same part have failed
-  for what the part holds, a note takes its place and says which messages it stands for: "Messages 5-9 were not
-  summarized". Such a run brought no usable summary, or its text was too long for the model, or the provider rejected
-  that text; an outage, a key and the name of a model do not count. From the fourth on, each failed run halves the
-  part. Without the note a part that no model can summarize would end all folding of the session.
+  There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
+  have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
+  "Messages 5-9 were not summarized". The runs share their first message and not their end. From the fourth failure on
+  each one halves the budget of tokens that the next part is built under, and the note is built under the smallest. So
+  it stands for the first of the messages that were tried, which can be all of them where the first is a long one, and
+  the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result. A run counts
+  where it brought no usable summary or where its text was too long for the model. An outage, a key and the name of a
+  model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either, since the
+  daemon cannot tell a rejected text from a fault of the account. Without the note a part that no model can summarize
+  would end all folding of the session.
 - Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
   answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
   could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
@@ -829,10 +842,11 @@ repository, on the evaluation host.
   beginning. By arithmetic, with blocks of equal size: not measured.
 - Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
   behind the gap. A session that no model answers for keeps every message and reaches the end of the model's window,
-  where the provider refuses the request; before, the front of its window was left out and nothing said so. While the window
-  ends early there is no search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing
-  of what the harness itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon
-  still leaves the summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+  where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
+  length; before, the front of its window was left out and nothing said so. While the window ends early there is no
+  search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
+  itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon still leaves the
+  summary of OpenCode's own compaction out of each window (#1739 is to keep it).
 - Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
   every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in

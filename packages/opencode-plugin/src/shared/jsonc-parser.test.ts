@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setJsoncValue } from "./jsonc-edit";
-import { isJsoncEmpty, parseConfigJsonc, readJsoncFile, sanitizeParsedJson } from "./jsonc-parser";
+import {
+    blankTrailingCommas,
+    isJsoncEmpty,
+    parseConfigJsonc,
+    readJsoncFile,
+    sanitizeParsedJson,
+} from "./jsonc-parser";
 
 describe("parseConfigJsonc prototype-pollution hardening", () => {
     it("rejects dangerous keys recursively, including inside arrays", () => {
@@ -225,6 +231,42 @@ describe("isJsoncEmpty", () => {
             "// c\n  garbage",
         ]) {
             expect(isJsoncEmpty(text), JSON.stringify(text)).toBe(false);
+        }
+    });
+});
+
+describe("blankTrailingCommas", () => {
+    it("puts a space in place of the comma behind the last value, at any depth, and nothing else", () => {
+        for (const [text, blanked] of [
+            ['{"a":1,}', '{"a":1 }'],
+            ["[1,2,]", "[1,2 ]"],
+            [
+                '{"a":[{"b":null,},[true,],"c",],"d":{"e":-1.5,},}',
+                '{"a":[{"b":null },[true ],"c" ],"d":{"e":-1.5 } }',
+            ],
+            ['{"a":1, // x,}\n\n/* ,] */}', '{"a":1  // x,}\n\n/* ,] */}'],
+            ['{"a":"x,}",\r\n}', '{"a":"x,}" \r\n}'],
+        ]) {
+            expect(blankTrailingCommas(text)).toBe(blanked);
+            expect(blanked).toHaveLength(text.length);
+        }
+    });
+
+    it("leaves a comma that no closing bracket follows", () => {
+        for (const text of ["", "{}", '{"a":1,"b":[2,3]}', '["x,]', "[1, // ,]", "[1,"]) {
+            expect(blankTrailingCommas(text)).toBe(text);
+        }
+    });
+
+    it("leaves a comma behind no value", () => {
+        for (const text of ["{,}", "[,]", "[1,,]", '{"a":,}', '{"a":[,],"b":{}}']) {
+            expect(blankTrailingCommas(text)).toBe(text);
+        }
+    });
+
+    it("leaves a text that holds U+2028 or U+2029", () => {
+        for (const text of ['{"a":1, // x\u2028\n}', '{"a":"\u2029",}']) {
+            expect(blankTrailingCommas(text)).toBe(text);
         }
     });
 });

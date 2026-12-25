@@ -52,7 +52,7 @@ use serde_json::{Map, Value, json};
 
 /// How many sequences the lane runs: the seeds 0 to one less. The count is the smallest at which the lane in memory
 /// sees each planted defect, rounded up to a multiple of 8, and its run on a real build stays within the ticket's
-/// working budget of ten minutes of the shard job. A change to the generator's draws moves every seed, so it
+/// working budget of ten minutes of its CI job. A change to the generator's draws moves every seed, so it
 /// measures the count again, and the counts of `draws.rs` beside it, whose draws build on these sequences.
 pub const SEQUENCES: u64 = 24;
 

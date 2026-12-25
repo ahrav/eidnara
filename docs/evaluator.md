@@ -2366,8 +2366,8 @@ nextest regression policy applied: the daemon's suite runs in about 28
 seconds without the campaign binary and about 79 with it, because an S0
 campaign drives sixteen fixture lives, seven of them over the 130-turn aged
 history and nine over the twelve-turn control, so the
-S0 campaign runs in its own CI job (`eval-campaign`, under
-`EIDNARA_EVAL_S0_BUDGET_MS`) rather than in the default shards, and S1 runs
+S0 campaign runs in the CI job `eval-campaign`, in a step of its own under
+`EIDNARA_EVAL_S0_BUDGET_MS`, rather than in the default shards, and S1 runs
 where a developer grants `EIDNARA_EVAL_S1_BUDGET_MS`. What S1 found: over 400 turns the
 daemon's summarizer fires more often, and one of its prompts draws a
 calibration example from the daemon's own seed corpus

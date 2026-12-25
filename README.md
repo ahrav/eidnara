@@ -83,8 +83,10 @@ sessions, and a long session keeps working inside its context window.
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait.
-  Where eight tries bring no usable summary of the same part of a session, a note takes its place in the history and
-  says which messages were not summarized. A try that fails for an outage, a key or the name of a model is not counted.
+  Where eight tries that begin at the same message bring no usable summary, a note takes the place of the first
+  messages there and says which ones were not summarized. The later tries take in less where they can, and what stands
+  behind the note goes to the summarizer next. A try that fails for an outage, a key or the name of a model is not
+  counted, and neither is one that the provider rejects for another reason than its length.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
   conversation that is not summarized yet counts, its text as well, and other requests that are under way share the
@@ -101,6 +103,8 @@ sessions, and a long session keeps working inside its context window.
   harness's own transcripts and any backup of yours are outside the store.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
+  They can also carry what Eidnara's commands answered in it: after `/eidnara-memory-mark list` that is how each listed
+  memory starts, even where the exported page does not show it.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
@@ -196,8 +200,20 @@ npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
+To update Eidnara, Pi or OpenCode, with either harness: let the running turn end, close every OpenCode and Pi, also an
+OpenCode server that `opencode attach` clients use, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME`
+that the harness has. Then install the new release, do the steps of your harness below, and only then open it, which
+starts the new daemon. For another install directory, first point `PATH` at its `node_modules/.bin` and take the old
+registrations out, or the old release runs.
+`eidnara daemon restart` does not do it: the daemon goes on with the harness release it was started with, and where the
+new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
+build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
+before `npm install`. Two builds can have the same version, and while either of the two is there npm can leave you the
+old packages with no error.
+
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
-names no setting. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
+names no setting. In an update do this after the install and before you open Pi. To upgrade into another directory, run
+`pi remove` with the old path first, or the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -214,12 +230,9 @@ registers the plugin by the `file://` URL of the `@eidnara/opencode` package ins
 configuration, and asks for the summarizer model. Setup keeps an existing local entry that names a live
 `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed from every OpenCode
 config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and
-`OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: stop every harness
-process that uses the daemon, including an OpenCode server that `opencode attach` clients use, install the new
-tarballs and OpenCode, rerun setup, run `eidnara daemon stop` with the harness's `HOME` and `XDG_DATA_HOME`, and let
-the upgraded OpenCode make the first demand. `eidnara daemon restart` reuses the running daemon's harness selection
-and reports `harness_unavailable` when the new release does not qualify it. [The CLI's README](packages/cli/README.md)
-describes every command, what setup writes for each harness, and the daemon lifecycle.
+`OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described above, rerun setup after
+the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes every command, what setup
+writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
@@ -439,16 +452,19 @@ Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
 
-`memory.pasted_text.enabled` is off by default. With it set to true in your user file, a summarizer
-configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
+`memory.pasted_text.enabled` is off by default. `eidnara setup` asks whether to turn it on, once and only with a
+summarizer configured ([the CLI's README](packages/cli/README.md#setup) lists when else it does not ask); Enter means
+no, and your answer is written into your user file. A yes can also keep blocks of
+messages that you sent already and that Eidnara has not finished with. With the key set to true there, a
+summarizer configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message
 with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
 before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
 exceeds 16 KiB. It takes out the secrets that it recognizes;
 one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
 stays when its session is deleted, and no command erases a single one; setting the key to false stops
-new ones. The 11% is for fenced pastes, which is all that these sets hold. In a small sample of real
-messages most pastes had no fence.
+new ones, and a save that is under way then can still finish. The 11% is for fenced pastes, which is all that these
+sets hold. In a small sample of real messages most pastes had no fence.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 

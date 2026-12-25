@@ -205,6 +205,9 @@ describe("FakeKernel read filtering and row cap", () => {
             { max_rows: "2" },
             { decisions_of: false },
             { matching: "oldest", decisions_of: "memory", max_rows: 2 },
+            { top: 10 },
+            { top: 0 },
+            { room: 0 },
         ]) {
             expect(() => kernel.reply(readCall(members))).toThrow(
                 expect.objectContaining({ kind: "terminal", code: "invalid_params" }),
@@ -212,7 +215,7 @@ describe("FakeKernel read filtering and row cap", () => {
         }
         const plain = kernel.reply(readCall({})) as ReadReply;
         expect(plain.rows.map((row) => row.object.object_id)).toEqual(["mem_c", "mem_b", "mem_a"]);
-        const nulls = { matching: null, decisions_of: null, max_rows: null };
+        const nulls = { matching: null, decisions_of: null, max_rows: null, top: null, room: null };
         expect(kernel.reply(readCall(nulls))).toEqual(plain);
         expect(kernel.reply(readCall({ matching: undefined }))).toEqual(plain);
     });

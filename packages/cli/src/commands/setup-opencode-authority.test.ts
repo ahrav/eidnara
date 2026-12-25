@@ -5,12 +5,15 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
     realpathSync,
     rmSync,
+    statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
@@ -31,12 +34,16 @@ const ENV_KEYS = [
     "OPENCODE_DISABLE_AUTOCOMPACT",
     "OPENCODE_DISABLE_PRUNE",
     "OPENCODE_DISABLE_PROJECT_CONFIG",
+    "RESEARCH_LEVEL",
 ] as const;
 
 class ScriptedPrompts implements PromptIO {
     readonly messages: string[] = [];
     readonly optionLabels: string[] = [];
     readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
+    interactive?: boolean;
+    /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
+    keepPasted?: boolean;
     constructor(
         private readonly confirms: boolean[],
         private readonly selections: string[],
@@ -66,6 +73,9 @@ class ScriptedPrompts implements PromptIO {
     confirm = async (message: string, initialValue?: boolean): Promise<boolean> => {
         this.confirmDefaults.push([message, initialValue]);
         this.beforePrompt(message);
+        if (message.startsWith("Keep pasted blocks")) {
+            return this.keepPasted ?? initialValue ?? true;
+        }
         const answer = this.confirms.shift();
         if (answer === undefined) throw new Error(`unexpected confirm: ${message}`);
         return answer;
@@ -90,6 +100,25 @@ class ScriptedPrompts implements PromptIO {
     }
     transcript(): string {
         return this.messages.join("\n");
+    }
+}
+
+/** Presses Enter at each question. */
+class EnterPrompts extends ScriptedPrompts {
+    constructor() {
+        super([], []);
+    }
+    override confirm = async (_message: string, initialValue?: boolean): Promise<boolean> =>
+        initialValue ?? true;
+    override async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+        return options[0].value;
+    }
+    override async selectAutocomplete(
+        _message: string,
+        options: SelectOption[],
+        opts: { initialValue?: string } = {},
+    ): Promise<string> {
+        return opts.initialValue ?? options[0].value;
     }
 }
 
@@ -414,6 +443,252 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true, prune: false });
     });
 
+    it.each([
+        ["on", {}],
+        // The list has the model in both of its spellings.
+        ["on by a provider of Pi alone", { model: "google-antigravity/gemini-3-flash" }],
+        ["on by the provider that both have", { model: "google/gemini-3-flash" }],
+        ["on with a disable of false", { disable: false }],
+        ["on with a level by reference", { thinking_level: "{env:RESEARCH_LEVEL}" }],
+        ["on without a model", { model: undefined }],
+        ["off", { disable: true }],
+        // The loaders refuse such a file and give no chain for it.
+        ["off in the old spelling", { enabled: false }],
+    ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own) => {
+        const saved = {
+            $schema: "https://example.test/eidnara.schema.json",
+            history_summarizer: {
+                model: "openai/gpt-5.6",
+                fallback_models: ["google/gemini-3.5-flash"],
+                module_model: "openai/gpt-5.6-mini",
+            },
+            context_researcher: { model: "openai/gpt-5.4", prompt: "Be brief.", ...own },
+            memory: { pasted_text: { enabled: true } },
+        };
+        // Tabs and a comment: a file that is only written anew would lose the first.
+        const text = `// mine\n${JSON.stringify(saved, null, "\t")}\n`;
+        writeFileSync(eidnaraConfig, text);
+        const { ino } = statSync(eidnaraConfig);
+        process.env.RESEARCH_LEVEL = "high";
+        const models = ["google-antigravity/gemini-3-flash", "google/gemini-3-flash"].join("\\n");
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then printf '${models}\\n'; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
+        );
+        const prompts = new EnterPrompts();
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        const written = readFileSync(eidnaraConfig, "utf-8");
+        if ("enabled" in own) {
+            // Setup takes the old key out, and the no stays.
+            const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
+            const context_researcher = { ...rest, disable: true };
+            const values = JSON.parse(JSON.stringify(parseJsonc(written)));
+            expect(values).toEqual({ ...saved, context_researcher });
+        } else {
+            expect(written).toBe(text);
+            // A write goes to a sibling that is renamed over the file.
+            expect(statSync(eidnaraConfig).ino).toBe(ino);
+            expect(prompts.transcript()).not.toContain(`Config written to ${eidnaraConfig}`);
+        }
+    });
+
+    it("asks for a model of the researcher that has none where the user wants to change that", async () => {
+        const researcher = { prompt: "Be brief." };
+        writeFileSync(
+            eidnaraConfig,
+            JSON.stringify({
+                history_summarizer: { model: MODEL },
+                context_researcher: researcher,
+            }),
+        );
+        // It is to change, and to stay on. There is no Claude subscription.
+        const prompts = new ScriptedPrompts([true, true, false], ["keep", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        const question =
+            "context_researcher names no model in your file, so OpenCode runs it with its own and Pi runs none. Change that?";
+        expect(prompts.confirmDefaults).toContainEqual([question, false]);
+        expect(readJson(eidnaraConfig).context_researcher).toEqual({ ...researcher, model: MODEL });
+    });
+
+    it.each([
+        ["U+2028", "\u2028"],
+        ["U+2029", "\u2029"],
+    ])("asks nothing about a file with JSON behind %s in a comment, and takes nothing from there", async (_name, end) => {
+        const saved = `{ "language": "fr" // later:${end}, "memory": { "pasted_text": { "enabled": true } }\n}\n`;
+        const host = `{ "autoupdate": false // later:${end}, "plugin": ["@eidnara/opencode"]\n}\n`;
+        const said = "behind U+2028 or U+2029, which the daemon takes for comment";
+
+        writeFileSync(eidnaraConfig, saved);
+        const first = new ScriptedPrompts([], []);
+        expect(await runSetup(false, { io: first })).toBe(1);
+        expect(first.confirmDefaults).toEqual([]);
+        expect(first.transcript()).toContain(said);
+        expect(first.transcript()).not.toContain("Pasted blocks:");
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(saved);
+        expect(existsSync(opencodeConfig)).toBe(false);
+
+        rmSync(eidnaraConfig);
+        writeFileSync(opencodeConfig, host);
+        const second = new ScriptedPrompts([], []);
+        expect(await runSetup(false, { io: second })).toBe(1);
+        expect(second.confirmDefaults).toEqual([]);
+        expect(second.transcript()).toContain(said);
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe(host);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+    });
+
+    it.each([
+        ["Enter", undefined, false],
+        ["yes", true, true],
+        ["no", false, false],
+    ])("writes the answer on pasted blocks for %s, and asks once", async (_answer, keep, written) => {
+        const question: [string, boolean] = ["Keep pasted blocks for later search?", false];
+        const first = new ScriptedPrompts([false, false], ["model", MODEL]);
+        first.keepPasted = keep;
+        expect(await runSetup(false, { io: first })).toBe(0);
+        expect(first.confirmDefaults).toContainEqual(question);
+        expect(readJson(eidnaraConfig).memory).toEqual({ pasted_text: { enabled: written } });
+
+        const again = new ScriptedPrompts([false, false], ["keep"]);
+        again.keepPasted = !written;
+        expect(await runSetup(false, { io: again })).toBe(0);
+        expect(again.confirmDefaults).not.toContainEqual(question);
+        expect(again.transcript()).toContain(
+            `memory.pasted_text.enabled is ${written ? "on" : "off"} in ${eidnaraConfig}`,
+        );
+        expect(readJson(eidnaraConfig).memory).toEqual({ pasted_text: { enabled: written } });
+    });
+
+    it("asks about pasted blocks behind a kept chain, and writes no key without a question", async () => {
+        const run = async (selections: string[], confirms: boolean[], interactive?: boolean) => {
+            writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+            const prompts = new ScriptedPrompts(confirms, selections);
+            prompts.keepPasted = true;
+            prompts.interactive = interactive;
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            return readJson(eidnaraConfig).memory;
+        };
+        expect(await run(["keep"], [false, false])).toEqual({ pasted_text: { enabled: true } });
+        expect(await run(["keep"], [false, false], false)).toBeUndefined();
+        expect(await run(["remove"], [false, false, true])).toBeUndefined();
+    });
+
+    it("an edit made behind the question on pasted blocks stops setup before any write", async () => {
+        const edited = {
+            history_summarizer: { model: MODEL },
+            memory: { pasted_text: { enabled: false } },
+        };
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message.startsWith("Enable context_researcher")) {
+                writeFileSync(eidnaraConfig, JSON.stringify(edited));
+            }
+        });
+        prompts.keepPasted = true;
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(readJson(eidnaraConfig)).toEqual(edited);
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(prompts.transcript()).toContain(`${eidnaraConfig} changed while setup was running`);
+    });
+
+    it("a proposal is made from the text that the question went by, not from one between", async () => {
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"], compaction: { auto: false } }),
+        );
+        const written = (enabled: boolean) =>
+            JSON.stringify({
+                history_summarizer: { model: MODEL },
+                memory: { pasted_text: { enabled } },
+            });
+        writeFileSync(eidnaraConfig, written(false));
+        const prompts = new ScriptedPrompts([false, false, true, true], ["keep"], (message) => {
+            if (message.startsWith("Enable context_researcher")) {
+                writeFileSync(eidnaraConfig, written(true));
+            }
+            if (message.startsWith("Remove opencode-dcp")) {
+                writeFileSync(eidnaraConfig, written(false));
+            }
+        });
+        prompts.keepPasted = true;
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        const asked = prompts.confirmDefaults.map(([message]) => message);
+        expect(asked).toContain("Remove opencode-dcp from your config?");
+        expect(asked).not.toContain("Keep pasted blocks for later search?");
+        expect(readJson(eidnaraConfig).memory).toEqual({ pasted_text: { enabled: false } });
+    });
+
+    it("a user file that comes to count behind the question stops setup before any write", async () => {
+        const fallback = eidnaraConfig.replace(/c$/, "");
+        const saved = JSON.stringify({ memory: { pasted_text: { enabled: false } } });
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message.startsWith("Enable context_researcher")) writeFileSync(fallback, saved);
+        });
+        prompts.keepPasted = true;
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(readFileSync(fallback, "utf-8")).toBe(saved);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(prompts.transcript()).toContain(`${fallback} became the user configuration`);
+    });
+
+    // The loaders and the daemon choose an eidnara.json that cannot be looked at and refuse it, so an
+    // eidnara.jsonc beside it would take its place. A link to itself cannot be looked at by anyone.
+    it("a user file that cannot be looked at stops setup, there from the start or saved behind the question", async () => {
+        const fallback = eidnaraConfig.replace(/c$/, "");
+        const link = () => symlinkSync(basename(fallback), fallback);
+        const later = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message.startsWith("Enable context_researcher")) link();
+        });
+        const untouched = async (prompts: ScriptedPrompts, dryRun = false) => {
+            expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+            expect(readlinkSync(fallback)).toBe(basename(fallback));
+            expect(existsSync(eidnaraConfig)).toBe(false);
+            expect(existsSync(opencodeConfig)).toBe(false);
+            return prompts.transcript();
+        };
+        expect(await untouched(later)).toContain(`${fallback} became the user configuration`);
+        for (const dryRun of [false, true]) {
+            const first = new ScriptedPrompts([], []);
+            expect(await untouched(first, dryRun)).toContain(fallback);
+            expect(first.confirmDefaults).toEqual([]);
+        }
+    });
+
+    it.each([
+        false,
+        true,
+    ])("a file that the writer refuses stops setup ahead of the question, dry run %s", async (dryRun) => {
+        const twice = '{ "language": "fr", "language": "de" }';
+        writeFileSync(eidnaraConfig, twice);
+        const prompts = new ScriptedPrompts([], ["model", MODEL]);
+        expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults).toEqual([]);
+        expect(prompts.transcript()).toContain('a duplicate "language" property');
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(twice);
+        expect(existsSync(opencodeConfig)).toBe(false);
+    });
+
+    it("keeps a comment behind a last comma when it writes the user file", async () => {
+        const comments = ["// my own chain", "// and nothing else", "// French", "// for now"];
+        writeFileSync(
+            eidnaraConfig,
+            `{\n  "history_summarizer": {\n    "model": "${MODEL}", ${comments[0]}\n    ${comments[1]}\n  },\n  "language": "fr", ${comments[2]}\n  ${comments[3]}\n}\n`,
+        );
+        const prompts = new ScriptedPrompts([false, false], ["keep"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        const written = readFileSync(eidnaraConfig, "utf-8");
+        for (const comment of comments) expect(written.split(comment)).toHaveLength(2);
+        expect(readJson(eidnaraConfig)).toMatchObject({
+            history_summarizer: { model: MODEL },
+            language: "fr",
+            memory: { pasted_text: { enabled: false } },
+        });
+    });
+
     it("a dry run prints the proposed document itself", async () => {
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         expect(await runSetup(true, { io: prompts })).toBe(0);
@@ -456,15 +731,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain("the project Eidnara config does not load");
     });
 
-    it("enablement follows the proposal when the file changes before it is built", async () => {
+    // The questions go by the text that setup took ahead of the first of them.
+    it("an edit made at the first question stops setup before any write", async () => {
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
         writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
         const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
             if (message === "History summarizer") writeFileSync(eidnaraConfig, "{}");
         });
-        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe("{}");
+        expect(readJson(opencodeConfig)).toEqual({ compaction: { auto: false } });
+        expect(prompts.transcript()).toContain("changed while setup was running");
     });
 
     it("a disabled setup leaves both compaction settings as found and says so", async () => {
@@ -502,13 +780,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
-    it("OMO repair follows the proposal's enablement", async () => {
-        writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+    it("a first setup offers to disable the OMO hooks", async () => {
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
         writeFileSync(omo, JSON.stringify({ disabled_hooks: [] }));
-        const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
-            if (message === "History summarizer") writeFileSync(eidnaraConfig, "{}");
-        });
+        const prompts = new ScriptedPrompts([false, false, true], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(prompts.transcript()).toContain("Found oh-my-opencode config");
@@ -517,6 +792,17 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             "preemptive-compaction",
             "anthropic-context-window-limit-recovery",
         ]);
+    });
+
+    it("a first setup of a disabled Eidnara leaves the OMO hooks alone", async () => {
+        writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+        const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
+        writeFileSync(omo, JSON.stringify({ disabled_hooks: [] }));
+        const prompts = new ScriptedPrompts([false, false, true], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(prompts.transcript()).not.toContain("Found oh-my-opencode config");
+        expect(readJson(omo).disabled_hooks).toEqual([]);
     });
 
     it("an existing user config with an unknown key stops setup and names the file once", async () => {
@@ -628,7 +914,8 @@ const io = {
     intro: noop, outro: noop, note: noop,
     log: { info: noop, success: noop, warn: noop, error: noop, message: noop, step: noop },
     spinner: () => ({ start: noop, stop: noop, message: noop }),
-    confirm: async () => confirms.shift() ?? false,
+    confirm: async (message, initial) =>
+        message.startsWith("Keep pasted blocks") ? initial : (confirms.shift() ?? false),
     text: async () => "",
     selectOne: async () => selections.shift() ?? "",
     selectMany: async () => [],
@@ -682,6 +969,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         );
         const previous = proposeEidnaraConfig(eidnaraConfig, {
             summarizer: { kind: "model", model: MODEL },
+            pastedText: false,
             context_researcherEnabled: false,
             context_researcherModel: null,
             claudeMax: false,
@@ -700,6 +988,66 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(text).toContain("rolled back");
         expect(text).not.toContain("Written, restart required");
         expect(readFileSync(eidnaraConfig, "utf-8")).toBe(previous);
+    });
+
+    it("keeps a user file that is saved behind the write of OpenCode's, and takes that one back", async () => {
+        const host = JSON.stringify({ compaction: { auto: false, prune: false } });
+        writeFileSync(opencodeConfig, host);
+        // OpenCode folds by this file, so its own settings are written first.
+        const saved = { history_summarizer: { model: MODEL }, compaction: { enabled: false } };
+        writeFileSync(eidnaraConfig, JSON.stringify(saved));
+        const newer = `{ "memory": { "pasted_text": { "enabled": false } } } // mine\n`;
+        const prompts = new ScriptedPrompts([false, false, true], ["keep"]);
+        prompts.keepPasted = true;
+        let between = "";
+        const code = await runSetup(false, {
+            io: prompts,
+            betweenWrites: () => {
+                between = readFileSync(opencodeConfig, "utf-8");
+                writeFileSync(eidnaraConfig, newer);
+            },
+        });
+
+        expect(code).toBe(1);
+        expect(between).not.toBe(host);
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(newer);
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe(host);
+        const text = prompts.transcript();
+        expect(text).toContain(
+            `${eidnaraConfig} changed while setup was running, so setup did not write your answers there`,
+        );
+        expect(text).not.toContain("wrote nothing");
+        expect(text).not.toContain(`Config written to ${eidnaraConfig}`);
+        expect(text).toContain("rolled back OpenCode changes");
+    });
+
+    it("takes back no file that somebody has saved since, and says which one setup had written", async () => {
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        writeFileSync(eidnaraConfig, "{}");
+        const newer = `{ "language": "fr" } // mine\n`;
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+        const code = await runSetup(false, {
+            io: prompts,
+            // Eidnara folds, so the user file is written by now and that of OpenCode is not.
+            betweenWrites: () => {
+                expect(readJson(eidnaraConfig).history_summarizer).toEqual({ model: MODEL });
+                for (const path of [eidnaraConfig, opencodeConfig]) writeFileSync(path, newer);
+                throw new Error("simulated failure between the two writes");
+            },
+        });
+
+        expect(code).toBe(1);
+        for (const path of [eidnaraConfig, opencodeConfig])
+            expect(readFileSync(path, "utf-8")).toBe(newer);
+        const text = prompts.transcript();
+        expect(text).toContain(
+            `error:Changed after setup wrote it, so left as it is: ${eidnaraConfig}`,
+        );
+        expect(text).not.toContain(`left as it is: ${opencodeConfig}`);
+        expect(text).toContain("only partly rolled back");
     });
 
     it("a failure between the two writes reports the read-back of both files", async () => {

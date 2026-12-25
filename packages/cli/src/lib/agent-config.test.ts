@@ -31,6 +31,13 @@ describe("pruneInvalidAgentFields", () => {
         expect(block).toEqual({ disable: true, thinking_level: level });
     });
 
+    it("leaves a level by reference to a researcher that is on, and takes a wrong level out", () => {
+        const block = { model: "x", thinking_level: "{env:RESEARCH_THINKING_LEVEL}" };
+        expect(pruneInvalidAgentFields("context-researcher", block)).toEqual([]);
+        const wrong = { model: "x", thinking_level: "loud" };
+        expect(pruneInvalidAgentFields("context-researcher", wrong)).toEqual(["thinking_level"]);
+    });
+
     it("keeps unknown fields, which the schema strips rather than rejects", () => {
         const block: Record<string, unknown> = { model: "x", someday: true };
         expect(pruneInvalidAgentFields("history_summarizer", block)).toEqual([]);

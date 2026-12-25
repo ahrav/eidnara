@@ -63,6 +63,12 @@ threads-required = 'num-test-threads'
 filter = 'binary(portable_build) & (test(=the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input) | test(=the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon))'
 threads-required = 'num-test-threads'
 
+# This test reads the last lines of the log of each of its gateways, which the same 100 ms can lose. The override leaves
+# with #1671.
+[[profile.default.overrides]]
+filter = 'binary_id(daemon::portable_gateway) & test(=process::a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations)'
+threads-required = 'num-test-threads'
+
 # These two tests stop gateways inside a window of about one millisecond, at instants timed from Binds of the same run,
 # and beside other tests the stops can miss it in every sweep, which fails the test.
 [[profile.default.overrides]]

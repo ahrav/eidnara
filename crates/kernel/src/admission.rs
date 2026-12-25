@@ -257,6 +257,9 @@ pub struct MatchingDecisions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchingCandidate {
     pub created_commit_seq: i64,
+    /// The commit its registry row names, by which the served read orders it; `None` where the decision has no
+    /// registry row. A sound store holds the same commit in both.
+    pub registry_commit_seq: Option<i64>,
     pub object_id: String,
     /// The bytes of its stored payload, as a read's cut on payload sizes counts them.
     pub payload_bytes: u64,
@@ -3578,8 +3581,9 @@ impl KernelStore {
     /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
     /// candidates of a read by ids. `keeps` is asked in no promised order.
     ///
-    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts, so a
-    /// decision costs its step and the caller's test of its payload, and no join of the served read.
+    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts and the commit
+    /// its registry row names, where it has one, so a decision costs its step and the caller's test of its payload, and
+    /// no join of the served read. It does not compare that commit with the decision's own.
     /// It tests no visibility and no snapshot bound beyond the creating
     /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
     /// serves, at the snapshot.
@@ -3610,7 +3614,9 @@ impl KernelStore {
     /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot
     /// answers no lists.
     ///
-    /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and calls back into no
+    /// `keeps` is handed each payload with its decision's object id, since a walk that gives way, below, hands them in
+    /// another order than its candidates stand in. It runs while the walk holds a pooled reader and its transaction: it
+    /// does bounded work in memory and calls back into no
     /// store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each decision
     /// it tests: once it sees the budget's end it hands `keeps` no further payload; a payload already past that look can still reach `keeps`.
     ///
@@ -3631,7 +3637,7 @@ impl KernelStore {
         own_scope: Option<&str>,
         lists: &ScopeListSlot,
         bounds: WalkBounds,
-        keeps: &mut dyn FnMut(&[u8]) -> bool,
+        keeps: &mut dyn FnMut(&str, &[u8]) -> bool,
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
@@ -3642,7 +3648,8 @@ impl KernelStore {
                     +octet_length(obj.source_id),0),
                 octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
                 +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
-                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0)
+                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
+                obj.created_commit_seq
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
              WHERE dec.rowid=:rowid";
         let read = |tx: &Transaction<'_>, tip| {
@@ -3699,15 +3706,16 @@ impl KernelStore {
             let mut candidates = Vec::new();
             for row in listed {
                 if row.kept {
-                    let (text_bytes, unserved_bytes): (i64, i64) = tx
+                    let (text_bytes, unserved_bytes, registry_commit_seq): (i64, i64, _) = tx
                         .query_row_cached(
                             TEXT_SQL,
                             rusqlite::named_params! {":rowid": row.rowid},
-                            |stored| Ok((stored.get(0)?, stored.get(1)?)),
+                            |stored| Ok((stored.get(0)?, stored.get(1)?, stored.get(2)?)),
                         )
                         .map_err(map_sqlite)?;
                     candidates.push(MatchingCandidate {
                         created_commit_seq: row.created,
+                        registry_commit_seq,
                         object_id: row.object_id,
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
@@ -3813,7 +3821,7 @@ struct ListedDecision {
 
 /// The test of a matching walk's decisions, with the statement that reads a payload by its row.
 struct CommitTests<'a, 't> {
-    test: &'a mut dyn FnMut(&[u8]) -> bool,
+    test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
     by_row: rusqlite::CachedStatement<'t>,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
@@ -3843,12 +3851,13 @@ impl CommitTests<'_, '_> {
             return Ok(true);
         }
         if let Some(payload) = read {
-            return Ok((self.test)(payload));
+            return Ok((self.test)(&row.object_id, payload));
         }
         let test = &mut *self.test;
         self.by_row
             .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
-                Ok(test(bytes_column(stored, 0)?.unwrap_or_default()))
+                let payload = bytes_column(stored, 0)?.unwrap_or_default();
+                Ok(test(&row.object_id, payload))
             })
             .map_err(map_sqlite)
     }

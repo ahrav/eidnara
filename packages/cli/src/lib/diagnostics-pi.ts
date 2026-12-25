@@ -31,6 +31,7 @@ import {
     hasPiAgentDir,
 } from "./paths";
 import { detectPiBinary, eidnaraPiPackageEntry, getPiVersion } from "./pi-helpers";
+import { readPiSettings } from "./pi-settings";
 import { standaloneVersion } from "./semver";
 
 /** Pi-named aliases of the shared history_summarizer-dump shapes. */
@@ -601,7 +602,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
     // package fields report absence rather than a working-directory-relative guess.
     const agentDir = hasPiAgentDir() ? getPiAgentDir() : null;
     const settingsPath = agentDir === null ? null : getPiUserExtensionsPath();
-    const settingsParsed = settingsPath === null ? { value: {} } : readJsoncLenient(settingsPath);
+    const settingsParsed = settingsPath === null ? { value: {} } : readPiSettings(settingsPath);
     const packages = packageEntries(settingsParsed.value);
     const userConfigPath = getUserConfigPath();
     const projectConfigPath = getProjectConfigPath(cwd);

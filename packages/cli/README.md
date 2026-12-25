@@ -52,11 +52,47 @@ writes:
   with filters gives its place and its filters, and the others are removed. An
   entry that the system refuses to look up stays as it is, and setup names it.
   Setup looks for the package ahead of its first question and stops without it.
+  It stops there too where `settings.json` holds a comment or a comma behind a
+  last value: Pi reads that file as strict JSON and loads nothing from it then.
   When a later step fails, setup puts `settings.json` back as it was, unless
   another program has saved the file since; then it leaves the file and says
-  which entry to take out.
+  which entry to take out. For OpenCode it does the same with each file that it
+  has written, and names those that it leaves.
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
+
+You can run setup again. Where your user file names a summarizer, keeping it is
+the first answer, and the question on the ContextResearcher has as its default
+what the file says, with the model that stands there. So Enter at each question
+leaves both as they are, letter for letter, and a file in which no value changes
+is not written. The old key `enabled` of the ContextResearcher is the exception:
+the plugins refuse a file that has it, so setup takes it out, and a `false` there
+becomes `disable: true`. Where the ContextResearcher is on without a model, Pi
+runs none and OpenCode runs it with its own; setup says so and asks whether to
+change that, and Enter leaves it.
+
+Behind the summarizer model setup asks whether Eidnara may keep the fenced blocks
+of your messages for later search (`memory.pasted_text.enabled`). It says first
+what is kept, how to turn it off, who reads a block, where it lies and for how
+long. Enter means no. A yes writes `true` and a no writes `false` into the user
+configuration. A yes can also keep blocks of messages that you sent already and
+that Eidnara has not finished with. When you set the key to `false` later, a save
+that is under way can still finish. Setup does not ask where the key is in that file
+already, and shows it; where `memory` or `memory.pasted_text` is there and is no
+object, which it names and leaves as it is; where the plugins refuse that file, as
+with a key that they do not know, or where it is above 1 MiB, and it mentions
+neither; where no block would be kept, as with memory or capture turned off; or
+without a terminal, which it says ahead of its first question. It leaves the key as
+it is then.
+
+Setup takes the user configuration once, ahead of its first question, and stops
+there if it could not write the file back as it is, as with a property that stands
+twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. It looks at
+the file again ahead of its first write, and once more right before it writes this
+file, since it registers the plugin in between. If the text of the file has changed,
+or a file of another name is your user configuration now, it stops, keeps your edit,
+and takes back what it had written elsewhere. A save in the moment between that last
+look and the write is lost.
 
 Setup reads local files and makes no network request itself. It asks the harness
 for its models, in a dry run too. Pi is started offline for that, so it installs

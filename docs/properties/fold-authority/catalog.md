@@ -751,7 +751,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every daemon bind resolves configuration
-through `effective_for_project` (`crates/daemon/src/lib.rs:4756`).
+through `effective_for_project` (called at line 4744 of `crates/daemon/src/lib.rs`
+at `0ff62b29a`, and in `crates/daemon/src/lib.rs#config_loader` in the current tree).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the `.jsonc`-only discovery
 (`discover_tier`, `crates/daemon/src/config.rs:401-408` at `0ff62b29a`, now `.jsonc` then
@@ -1029,8 +1030,9 @@ Type: safety
 Reachability: default-production - the default configuration has an empty
 chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:142-144` at `0ff62b29a`),
 so every daemon bind resolves the predicate through
-`ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
-every plugin boot through `loadPluginConfigDetailed`
+`ConfigCache::effective_for_project` (called at line 4744 of
+`crates/daemon/src/lib.rs` at `0ff62b29a`, and in
+`crates/daemon/src/lib.rs#config_loader` in the current tree) and every plugin boot through `loadPluginConfigDetailed`
 (`packages/opencode-plugin/src/index.ts:92`).
 Status: active
 Exercised: yes - one 49-row fixture
@@ -2901,10 +2903,15 @@ fold, is submitted to its end. Since D78 of `docs/DECISIONS.md`: the
 suffix, the pinned head and the lead slots that this record named are gone, and
 the lines and test names in the other fields are those of #1069 and #1070.
 Check: `always-or-unreached` - while the consumer's configuration lets Eidnara
-fold and the host passes the cap, the window ends where `windowEnd` of
-`packages/opencode-plugin/src/hooks/context/transform-session-client.ts` says
-and the request carries `suffix_follows`; unreached while the configuration
-withdraws fold authority. Falsifier: on mode also omits the hook.
+fold, the session is not known for a subagent's, and the host passes the cap,
+the window ends where `windowEnd` of
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts` says,
+and the request carries `suffix_follows` exactly where that is ahead of the
+host's end; unreached while the configuration withdraws fold authority or the
+latest transformed response names native authority, on the second attempt behind
+`boundary_unknown`, and in a session that is known for a subagent's, each of
+which goes to the host's end at any size. Falsifier: on mode also gives no sizes
+in a session that is not known for a subagent's.
 Fault/timing angle: A repeat after the array has grown.
 Required faults and enabling state: The same oversized input under a chain.
 Confidence: high -
