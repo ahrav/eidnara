@@ -345,3 +345,27 @@ Quiet areas after #1060: no end-to-end arm runs a native session above half
 the cap (KD-E03's invalidation rests on the adapter harnesses); no response
 field names the scheduler band, so FA-N05's 96 percent arm infers
 `Emergency95` from the usage.
+
+## Dated note (2026-12-25, D78)
+
+Dated note, 2026-12-25, the change of D78 in `docs/DECISIONS.md`: a window
+starts at the host's first message or at its anchor and ends at the window cap,
+and what stands behind it is published behind the output. The rows above that name
+a cold suffix, a pinned head, or half the cap are renamed or replaced: in
+`packages/pi-plugin/src/transform/pi-delivery.test.ts` "submits the whole array past
+the cap%s while the project withdraws fold authority" (KD-P06, KD-P08, KD-P09,
+KD-E03) and "submits the whole array after the daemon serves a window at the cap
+under native authority" (KD-P06); in
+`packages/pi-plugin/src/transform/pi-transform.test.ts` "submits and publishes the
+whole array once the project withdraws fold authority" (KD-E03, KD-P06); in
+`packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts` "publishes the
+whole array where the daemon serves its window under native authority, and submits
+it whole next" (KD-P06), "ends its window at the cap again once the daemon no longer
+reports native authority" (KD-P06, KD-P08), "submits and publishes the whole array
+past the cap under native authority" (KD-P06, KD-E03), and "sends the array from its
+first message to the cap while Eidnara folds, and publishes the rest behind it"
+(KD-P08); in
+`packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` "sends
+the host whole where it cannot be measured, or where Eidnara does not fold" (KD-E03,
+KD-P06). All unaudited, with no recorded run yet. FA-FM47 of
+[fault-map.md](fault-map.md) needs a host past the whole cap since then.

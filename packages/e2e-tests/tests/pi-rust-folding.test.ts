@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PiTestHarness } from "../src/pi-harness";
@@ -28,18 +28,32 @@ const pi = detectPiPrereqs();
 const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const active = rust.ok && pi.ok;
 
-/** The segments of `served`, and the messages of `m1`..`m<count>` that it holds neither themselves nor under one. */
-function told(served: string[], count: number): { segments: number; untold: number[] } {
+/**
+ * The segments of `served`, and the messages of `m1`..`m<count>` that it holds neither themselves nor under one.
+ * In a session that the daemon counts from the row of an eviction on, `shift` is how far its numbers
+ * in the new history, the first text, are behind those of the messages. The row itself tells the old ones.
+ */
+function told(served: string[], count: number, shift = 0): { segments: number; untold: number[] } {
     const raw = new Set(served.map((text) => /message (\d+) body$/.exec(text)?.[1]));
     // Every text, since a new m0 without a fold stands ahead of the row of an eviction, which holds the folds.
-    const ranges = served
-        .flatMap(segmentRanges)
-        .map((range) => range.split("-").map(Number) as [number, number]);
+    const ranges = served.flatMap((text, index) =>
+        segmentRanges(text).map((range) => {
+            const [start, end] = range.split("-").map(Number) as [number, number];
+            const by = index === 0 ? shift : 0;
+            return [start === 1 ? 1 : start + by, end + by] as const;
+        }),
+    );
     const untold = Array.from({ length: count }, (_, index) => index + 1).filter(
         (n) => !raw.has(String(n)) && !ranges.some(([start, end]) => start <= n && n <= end),
     );
     return { segments: ranges.length, untold };
 }
+
+/** More one-block messages than the daemon's window cap holds: a request ends its window ahead of them. */
+const LONG = 1_000;
+
+/** Whether `served` is the output of a pass: its first text is then the history of Eidnara, empty or not. */
+const isApplied = (served: string[]): boolean => served[0]?.includes("<session-history>") === true;
 
 describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
     let binaries: Binaries;
@@ -319,6 +333,217 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                 expect(await send(prompt)).toEqual(folded);
         } finally {
             await run.close();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    /** One start of OpenCode on `session`: a connection of its own, and the adapter over it. */
+    const startOpenCode = async (
+        connectionFile: string,
+        session: string,
+        project: string,
+        compactionOff = false,
+    ) => {
+        const { adapter, transport, maps } = await pluginModules();
+        mkdirSync(project, { recursive: true });
+        const client = transport.createHostModuleClient(connectionFile);
+        let native: boolean | undefined;
+        const moduleClient = {
+            call: async (args: { method: string }) => {
+                const answer = (await client.call(args)) as {
+                    history_summarizer?: { no_fire?: string };
+                };
+                if (args.method === "transform")
+                    native = answer.history_summarizer?.no_fire === "native_authority";
+                return answer;
+            },
+        };
+        const openCode = adapter.createRustModeTransform(
+            {
+                client: {
+                    app: { agents: async () => ({ data: [] }) },
+                    session: { get: async () => ({ data: { directory: project } }) },
+                },
+                contextUsageMap: new maps.BoundedSessionMap(8),
+                clearReasoningAge: 50,
+                cacheTtl: "5m",
+                compactionOff,
+                directory: project,
+                sessionDirectoryBySession: new Map(),
+                isSubagentSession: () => false,
+                systemPromptHashFor: () => "",
+            },
+            { moduleClient, projectRoot: project },
+        );
+        return {
+            /**
+             * What a request over `m1`..`m<count>` leaves untold, whether it has the history of
+             * Eidnara, without which the array of OpenCode went out as it was, and who folds.
+             */
+            async send(count: number) {
+                const output = { messages: openCodeTranscript(session, count) };
+                await openCode.run(session, output);
+                const served = output.messages.map(textOf);
+                return { untold: told(served, count).untold, applied: isApplied(served), native };
+            },
+            stop: () => client.disconnect(),
+        };
+    };
+
+    for (const { name, edited, settings } of [
+        { name: "its first prompt", edited: "m1", settings: undefined },
+        {
+            name: "its first prompt, with the folded messages evicted",
+            edited: "m1",
+            settings: { compaction: { enabled: true, keepRecentTokens: 1 } },
+        },
+        // The control: m10 is the end of a segment and stays on both branches.
+        { name: "a later prompt", edited: "m11", settings: undefined },
+    ])
+        it(`tells every message of a long session behind a return from an edit of ${name}`, async () => {
+            const session = `pi-return-${edited}-${settings === undefined ? "whole" : "evicted"}`;
+            const f = await startFixture([session]);
+            const run = await openPiSession(
+                f.root,
+                f.stack,
+                session,
+                join(f.root, session),
+                settings,
+                undefined,
+                LONG,
+            );
+            const { sessionManager } = run.harness as unknown as {
+                sessionManager: { getEntries(): { type: string }[]; getLeafId(): string | null };
+            };
+            /** What `prompt` leaves untold, and what it tells itself although the new history covers it. */
+            const send = async (prompt: string, shift = 0) => {
+                await run.harness.session.prompt(prompt);
+                const served = (run.harness.requests.at(-1)?.messages ?? []).map(textOf);
+                expect(isApplied(served)).toBe(true);
+                const newest = segmentRanges(served[0] ?? "").at(-1);
+                const covered = newest ? Number(newest.split("-")[1]) + shift : 0;
+                const twice = served
+                    .map((text) => Number(/message (\d+) body$/.exec(text)?.[1] ?? Number.NaN))
+                    .filter((n) => n <= covered);
+                return { prompt, newest, twice, untold: told(served, LONG, shift).untold };
+            };
+            const all = { twice: [], untold: [] };
+            try {
+                expect(await send("ahead of the edit")).toMatchObject(all);
+                const evicted = () =>
+                    sessionManager.getEntries().some(({ type }) => type === "compaction");
+                for (const end = Date.now() + 10_000; settings && !evicted(); await Bun.sleep(10))
+                    if (Date.now() > end) throw new Error("Pi evicted nothing");
+                expect(await send("one more ahead of the edit")).toMatchObject(all);
+                const tip = sessionManager.getLeafId() as string;
+                await run.harness.session.navigateTree(edited);
+                await run.harness.session.prompt("the prompt in other words");
+                await run.harness.session.prompt("one more on the new branch");
+                await run.harness.session.navigateTree(tip);
+                // The row of the eviction is number 1 now, and the first message that Pi kept is number 2.
+                const shift = settings ? COVERED - 2 : 0;
+                for (const prompt of ["the first behind the return", "the second", "the third"])
+                    expect(await send(prompt, shift)).toMatchObject(all);
+            } finally {
+                await run.close();
+                await f.stack.stop();
+            }
+        }, 300_000);
+
+    it("tells every message of a long session behind a start with compaction off", async () => {
+        const session = "oc-authority";
+        const f = await startFixture([session]);
+        const project = join(f.root, session);
+        const data = readdirSync(f.root).find((name) => name.startsWith("data-")) as string;
+        const file = join(f.root, data, "fixture-config", "eidnara", "eidnara.jsonc");
+        const folding = readFileSync(file, "utf8");
+        const native = JSON.stringify({
+            ...(JSON.parse(folding) as Record<string, unknown>),
+            compaction: { enabled: false },
+        });
+        /** Starts OpenCode anew under `config` until the daemon has taken it over, and asks once. */
+        const startWith = async (config: string, count: number) => {
+            const off = config === native;
+            writeFileSync(file, config);
+            for (const end = Date.now() + 20_000; ; await Bun.sleep(100)) {
+                const started = await startOpenCode(f.stack.connectionFile, session, project, off);
+                try {
+                    const answer = await started.send(count);
+                    // A bind beside the last one, not closed yet, leaves the authority for a later one.
+                    if (answer.native === off) return answer;
+                } finally {
+                    started.stop();
+                }
+                if (Date.now() > end) throw new Error(`the daemon did not take over: off=${off}`);
+            }
+        };
+        try {
+            const told = { untold: [], applied: true, native: false };
+            expect(await startWith(folding, LONG + 1)).toEqual(told);
+            expect((await startWith(native, LONG + 3)).untold).toEqual([]);
+            expect(await startWith(folding, LONG + 5)).toEqual(told);
+        } finally {
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    it("meets a long OpenCode session for the first time and tells every message of it", async () => {
+        const session = "oc-first-meeting";
+        const f = await startFixture([]);
+        const started = await startOpenCode(f.stack.connectionFile, session, join(f.root, session));
+        try {
+            for (const count of [LONG + 1, LONG + 3, LONG + 5])
+                expect(await started.send(count)).toMatchObject({ untold: [], applied: true });
+        } finally {
+            started.stop();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    it("meets a long Pi session for the first time and tells every message of it", async () => {
+        const session = "pi-first-meeting";
+        const f = await startFixture([]);
+        const run = await openPiSession(
+            f.root,
+            f.stack,
+            session,
+            join(f.root, session),
+            undefined,
+            undefined,
+            LONG,
+        );
+        try {
+            for (const prompt of ["the first with Eidnara", "the second", "the third"]) {
+                await run.harness.session.prompt(prompt);
+                const served = (run.harness.requests.at(-1)?.messages ?? []).map(textOf);
+                expect({ untold: told(served, LONG).untold, applied: isApplied(served) }).toEqual({
+                    untold: [],
+                    applied: true,
+                });
+            }
+        } finally {
+            await run.close();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
+    it("meets a session anew behind a restart ahead of its first fold and tells every message", async () => {
+        const session = "oc-restart-unfolded";
+        const f = await startFixture([]);
+        const { connectionFile } = f.stack;
+        const told = { untold: [], applied: true };
+        try {
+            // Each start sends the session from its first message, also where a fold of the one ahead of
+            // it is written and not in use yet.
+            for (const count of [399, 403, 799, 803, LONG]) {
+                const started = await startOpenCode(connectionFile, session, join(f.root, session));
+                try {
+                    expect(await started.send(count)).toMatchObject(told);
+                } finally {
+                    started.stop();
+                }
+            }
+        } finally {
             await f.stack.stop();
         }
     }, 300_000);

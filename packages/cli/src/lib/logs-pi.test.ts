@@ -72,7 +72,7 @@ describe("bundleIssueReport session filtering", () => {
         );
 
         const bundled = await bundleIssueReport(reportWithLog(logPath), "desc", "title", {
-            cwd: root,
+            directory: root,
             now: new Date("2026-07-07T12:00:00Z"),
         });
 
@@ -90,7 +90,7 @@ describe("bundleIssueReport session filtering", () => {
         mkdirSync(logDir);
 
         const bundled = await bundleIssueReport(reportWithLog(logDir), "desc", "title", {
-            cwd: root,
+            directory: root,
             now: new Date("2026-07-07T12:00:00Z"),
         });
 
@@ -106,11 +106,54 @@ describe("bundleIssueReport session filtering", () => {
         const report = { ...reportWithLog(logPath), piInstalled: true, piPath: "/usr/bin/pi" };
 
         const bundled = await bundleIssueReport(report, "desc", "title", {
-            cwd: root,
+            directory: root,
             now: new Date("2026-07-07T12:00:00Z"),
         });
 
         expect(bundled.bodyMarkdown).toContain("- Pi: installed, version unavailable");
+    });
+});
+
+describe("bundleIssueReport names", () => {
+    it("tells neither the directory of a project nor the name of another package", async () => {
+        const root = makeTempRoot();
+        const logPath = join(root, "eidnara.log");
+        writeFileSync(
+            logPath,
+            "[2026-07-07T12:00:00.000Z] [eidnara][global] loaded | harness=pi | project=git:abc | dir=/srv/acme/long-ago\n",
+        );
+        const base = reportWithLog(logPath);
+        const others = ["npm:@acme/pi-tools", "git:git.acme.internal/pi", "/srv/acme/pi-local"];
+        const report: PiDiagnosticReport = {
+            ...base,
+            settings: { ...base.settings, packages: ["npm:@eidnara/pi", ...others] },
+            configPaths: {
+                ...base.configPaths,
+                projectConfig: "/srv/acme/bluebird/.eidnara/eidnara.jsonc",
+            },
+            conflicts: { knownConflicts: [], otherPiExtensions: others },
+            recentSessions: [
+                { sessionId: "s", directory: "/srv/acme/redwing", lastActiveAt: base.timestamp },
+            ],
+        };
+
+        const bundled = await bundleIssueReport(report, "It fails", "In /srv/acme/redwing", {
+            directory: root,
+        });
+
+        expect(bundled.bodyMarkdown).toContain(
+            '"projectConfig": "[project]/.eidnara/eidnara.jsonc"',
+        );
+        expect(bundled.bodyMarkdown).toContain("dir=[project 3]");
+        for (const shown of [
+            "npm:@eidnara/pi",
+            "an npm package",
+            "a git repository",
+            "a local path",
+        ])
+            expect(bundled.bodyMarkdown).toContain(`"${shown}"`);
+        expect(bundled.title).toBe("[pi] In [project 2]");
+        expect(bundled.title + bundled.bodyMarkdown).not.toContain("acme");
     });
 });
 
@@ -122,11 +165,11 @@ describe("bundleIssueReport file naming", () => {
         const now = new Date(2026, 6, 7, 12, 0, 0);
 
         const first = await bundleIssueReport(reportWithLog(logPath), "first", "t", {
-            cwd: root,
+            directory: root,
             now,
         });
         const second = await bundleIssueReport(reportWithLog(logPath), "second", "t", {
-            cwd: root,
+            directory: root,
             now,
         });
 
@@ -155,7 +198,10 @@ async function bundleWithLog(log: string, sessionFilter: string | null): Promise
             { sessionId: SELECTED, directory: "/work/a", lastActiveAt: "2026-05-11T12:00:00.000Z" },
         ],
     };
-    const bundled = await bundleIssueReport(report, "desc", "title", { cwd: root, sessionFilter });
+    const bundled = await bundleIssueReport(report, "desc", "title", {
+        directory: root,
+        sessionFilter,
+    });
     return readFileSync(bundled.path, "utf-8");
 }
 
@@ -234,7 +280,9 @@ describe("bundleIssueReport session filtering by tag class", () => {
         expect(body).toContain("pi-session label line");
         expect(body).toContain("plugin label line");
         expect(body).toContain("plugin startup line without a session tag");
-        expect(body).toContain("dir=/srv/other");
+        // The directory of a start is a project, which the public report numbers.
+        expect(body).toContain("dir=[project 3]");
+        expect(body).not.toContain("/srv/other");
     });
 });
 
@@ -297,7 +345,7 @@ describe("bundleIssueReport session scoping of diagnostics", () => {
         };
 
         const bundled = await bundleIssueReport(report, "desc", "title", {
-            cwd: root,
+            directory: root,
             sessionFilter: "sel",
         });
         const body = readFileSync(bundled.path, "utf-8");

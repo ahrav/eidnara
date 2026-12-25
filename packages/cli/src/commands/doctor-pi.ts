@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { basename, isAbsolute } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
@@ -19,7 +20,7 @@ import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
-import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
+import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
 import {
@@ -89,6 +90,8 @@ interface DoctorDeps {
     getPiNodeVersion: (piPath: string) => string | null;
     selfVersion: () => string;
     now: () => Date;
+    /** Where the issue report is written. */
+    reportDirectory: () => string;
     execFileSync: typeof execFileSync;
     spawnSync: typeof spawnSync;
 }
@@ -110,6 +113,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     getPiNodeVersion,
     selfVersion,
     now: () => new Date(),
+    reportDirectory: tmpdir,
     execFileSync,
     spawnSync,
 };
@@ -664,7 +668,7 @@ async function runIssueFlow(options: {
 
         spinner.start("Bundling Pi issue report");
         const bundled = await bundleIssueReport(reportForBundle, description, title, {
-            cwd: options.cwd,
+            directory: options.deps.reportDirectory(),
             now: options.deps.now(),
             sessionFilter,
         });
@@ -681,7 +685,7 @@ async function runIssueFlow(options: {
                         "-R",
                         PUBLIC_ISSUE_REPOSITORY,
                         "--title",
-                        `[pi] ${sanitizeString(title)}`,
+                        bundled.title,
                         "--body-file",
                         bundled.path,
                     ],

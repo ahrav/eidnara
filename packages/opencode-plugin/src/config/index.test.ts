@@ -1833,10 +1833,13 @@ describe("fold-authority parity fixture", () => {
         expect(result.config.configWarnings?.[0]).toStartWith(
             "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can go on;",
         );
+        expect(result.config.configWarnings?.[0]).toContain(
+            "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. (",
+        );
         expect(result.config.configWarnings?.join("\n")).not.toContain("native compaction");
         // A host shows the first 512 characters, so a long path takes none of these words away.
         expect(unresolvedConfigurationWarning("x".repeat(600)).slice(0, 512)).toContain(
-            "by the defaults. (xxx",
+            "memory is off for new sessions. (xxx",
         );
     });
 

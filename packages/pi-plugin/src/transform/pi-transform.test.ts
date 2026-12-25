@@ -20,7 +20,7 @@ import {
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
-import { createPiTransform, entryRow, PiAlignment } from "./pi-transform";
+import { behindAnswers, createPiTransform, entryRow, PiAlignment } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 
@@ -629,7 +629,8 @@ function rawReply(body: Json) {
     };
 }
 
-async function coldWindow(messages: Json[]): Promise<{ id: string; role: unknown }[]> {
+/** The rows of the first window that a branch over `messages` sends; the rest is published behind it. */
+async function firstWindow(messages: Json[]): Promise<{ id: string; role: unknown }[]> {
     const transport = fakeTransport({
         "transform.boundary": [() => ({ anchors: [] })],
         transform: [rawReply],
@@ -638,12 +639,93 @@ async function coldWindow(messages: Json[]): Promise<{ id: string; role: unknown
     const pass = passOver(reader, messages);
     const result = await transformOver(transport.client, pass.branch).run(pass);
     expect(result.outcome?.kind).toBe("applied");
+    expect(result.messages).toEqual(messages);
     const sent = transport.calls.find((call) => call.method === "transform")?.body ?? {};
     return (sent.native_messages as PiRow[]).map((row) => ({
         id: row.id,
         role: row.message.role,
     }));
 }
+
+describe("a Pi request that would pass the limit of the model", () => {
+    const model = { provider: "faux", id: "faux-model" };
+    const counted = { ...assistant("an answer").usage, cacheRead: 9_000, cacheWrite: 790 };
+    const failed = assistant("", "error");
+    const messages: Json[] = [
+        user("first"),
+        { ...assistant("an answer"), usage: counted },
+        { ...failed, usage: { ...failed.usage, input: 5 } },
+        user("x y ".repeat(875)),
+    ];
+
+    it("is counted by the last complete answer of its own model", async () => {
+        const compacted = SessionManager.inMemory("/project");
+        const kept = compacted.appendMessage(user("early"));
+        compacted.appendCompaction("pi summary", kept, 100);
+        for (const message of messages) compacted.appendMessage(message as never);
+        const plain = branchOver(messages);
+        for (const [name, reader, context, target, asks] of [
+            ["its own model", plain, messages, model, 2],
+            // Behind a compaction by Pi the count can be that of the longer request before it.
+            ["a compaction", compacted, agentMessages(compacted), model, 1],
+            // Another model counts the same text otherwise.
+            ["another model", plain, messages, { ...model, id: "other" }, 1],
+            ["no model", plain, messages, undefined, 1],
+        ] as const) {
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [rawReply, rawReply],
+            });
+            const pass = { ...passOver(reader, context), contextLimit: 10_000, model: target };
+            const { outcome } = await transformOver(transport.client, pass.branch).run(pass);
+            const sent = transport.calls.filter(({ method }) => method === "transform");
+            expect([name, outcome?.kind, sent.length]).toEqual([name, "applied", asks]);
+            if (asks === 1) continue;
+            // 9,800 counted, and the messages since.
+            const usage = sent[1]?.body.usage as Record<string, number>;
+            expect(usage.context_limit_tokens).toBe(10_000);
+            expect(usage.current_total_input_tokens).toBeGreaterThan(10_800);
+            expect(usage.current_total_input_tokens).toBeLessThan(10_900);
+        }
+    });
+
+    it("waits for a running summary until Pi's own signal ends the turn", async () => {
+        const turn = new AbortController();
+        const told: string[] = [];
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body: Json) => ({
+                    ...rawReply(body),
+                    history_summarizer: { fired: false, no_fire: "busy" },
+                }),
+            ],
+            "session.status": [
+                () => {
+                    setTimeout(() => turn.abort(), 0);
+                    return { ok: true, history_summarizer: { run_alive: true } };
+                },
+            ],
+        });
+        const reader = branchOver(messages);
+        const pass = {
+            ...passOver(reader, messages),
+            contextLimit: 10_000,
+            model,
+            turn: turn.signal,
+            waits: (wait: string) => told.push(wait),
+        };
+        const result = await transformOver(transport.client, pass.branch).run(pass);
+        expect(result.outcome?.kind).toBe("declined");
+        expect(result.messages).toBeUndefined();
+        expect(told).toEqual(["begins"]);
+        expect(transport.calls.map(({ method }) => method)).toEqual([
+            "transform.boundary",
+            "transform",
+            "session.status",
+        ]);
+    });
+});
 
 describe("Pi native entry identity", () => {
     it("sends each row with its session entry's type and parentId", async () => {
@@ -1218,7 +1300,7 @@ describe("Pi native entry identity", () => {
         const messages: Json[] = [user("first"), toolCall("call-1"), result()];
         const admission = new TransformCaptureAdmission();
         const transport = fakeTransport({
-            "transform.boundary": [() => ({ anchors: [] })],
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
             transform: [rawReply],
         });
         const branch = new PiBranchIndex();
@@ -1235,9 +1317,11 @@ describe("Pi native entry identity", () => {
             }),
             ...structuredClone(messages.slice(1)),
         ];
-        await expect(transform.run(passOver(branchOver(messages), thrown, branch))).rejects.toThrow(
-            "role",
-        );
+        // The pass is declined, and Pi keeps its own array.
+        const refused = await transform.run(passOver(branchOver(messages), thrown, branch));
+        expect(refused.outcome?.kind).toBe("declined");
+        expect(refused.messages).toBeUndefined();
+        expect(transport.calls.filter(({ method }) => method === "transform")).toEqual([]);
         expect(admission.activePasses).toBe(0);
         const plain = await transform.run(
             passOver(branchOver(messages), structuredClone(messages), branch),
@@ -1276,44 +1360,105 @@ describe("Pi native entry identity", () => {
     });
 });
 
-describe("Pi cold import", () => {
-    it("starts its suffix after a tool result whose call the half cap leaves out", async () => {
-        const newest = Array.from({ length: HALF_CAP_BLOCKS - 1 }, (_, n) => user(`new ${n}`));
-        const result = toolResult("call-split");
-        const call = toolCall("call-split");
-        // The newest rows and the result fill the half cap exactly; the call would pass it.
-        for (const row of [...newest, result, call])
-            expect(piRowSize({ id: "x", message: row })?.blocks).toBe(1);
-        const older = Array.from({ length: 300 }, (_, n) => user(`old ${n}`));
-        const messages: Json[] = [...older, call, result, ...newest];
+describe("Pi branch longer than the window cap", () => {
+    const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
+    const users = (count: number, name: string): Json[] =>
+        Array.from({ length: count }, (_, n) => user(`${name} ${n}`));
 
-        const sent = await coldWindow(messages);
-        expect(sent[0]?.role).not.toBe("toolResult");
-        expect(sent[0]?.id).toBe(`e${older.length + 3}`);
-        expect(sent).toHaveLength(newest.length);
-    });
-
-    it("keeps a newest run of tool results past half the cap with their call", async () => {
-        const calls = Array.from({ length: HALF_CAP_BLOCKS + 1 }, (_, n) => `call-${n}`);
+    it("ends its window behind every answer to a call of the window, also past a row between them", async () => {
         const call = {
             ...assistant(""),
-            content: calls.map((id) => ({ type: "toolCall", id, name: "read", arguments: {} })),
+            content: ["call-a", "call-b"].map((id) => ({
+                type: "toolCall",
+                id,
+                name: "read",
+                arguments: {},
+            })),
             stopReason: "toolUse",
         };
+        expect(piRowSize({ id: "x", message: call })?.blocks).toBe(2);
+        const older = users(CAP_BLOCKS - 2, "old");
         const messages: Json[] = [
-            ...Array.from({ length: 10 }, (_, n) => user(`m${n}`)),
+            ...older,
             call,
-            ...calls.map((id) => toolResult(id)),
+            toolResult("call-a"),
+            user("typed between the answers"),
+            toolResult("call-b"),
+            ...users(5, "new"),
         ];
-        const sent = await coldWindow(messages);
-        expect(sent[0]).toEqual({ id: "e11", role: "assistant" });
-        expect(sent).toHaveLength(calls.length + 1);
+        const sent = await firstWindow(messages);
+        expect(sent).toHaveLength(older.length + 4);
+        expect(sent.at(-1)?.role).toBe("toolResult");
+        expect(sent[0]?.id).toBe("e1");
     });
 
-    it("submits and publishes the whole array once the project withdraws fold authority after a pinned cold pass", async () => {
-        const messages: Json[] = Array.from({ length: HALF_CAP_BLOCKS + 10 }, (_, n) =>
-            user(`row ${n}`),
-        );
+    it("finds the start behind the last answer in one read of the messages", () => {
+        const rows = (roles: readonly string[]) => {
+            const read: number[] = [];
+            const messages = roles.map((role, index) => ({
+                get role() {
+                    read.push(index);
+                    return role;
+                },
+            }));
+            return { messages, read };
+        };
+        const typed = Array.from({ length: 1_000 }, () => "user");
+        for (const [roles, start, reads] of [
+            [
+                ["toolResult", ...typed, "toolResult", "user", "assistant", "toolResult"],
+                1_002,
+                1_004,
+            ],
+            [[...typed, "assistant", "toolResult"], 0, 1_001],
+            [typed, 0, 1_000],
+            [["assistant"], 0, 1],
+        ] as const) {
+            const { messages, read } = rows(roles);
+            expect(behindAnswers(messages, 0)).toBe(start);
+            expect(read).toHaveLength(reads);
+        }
+        expect(
+            behindAnswers(
+                ["user", "toolResult"].map((role) => ({ role })),
+                2,
+            ),
+        ).toBe(2);
+    });
+
+    it("reads the pass inputs through the newest message, each with the time of its own entry", async () => {
+        const messages = users(CAP_BLOCKS + 3, "row");
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const reader = branchOver(messages);
+        const read: { count: number; newest: unknown; times: (number | undefined)[] }[] = [];
+        const pass = {
+            ...passOver(reader, messages),
+            fields: (rows: readonly Json[], writtenAt: (index: number) => number | undefined) => {
+                read.push({
+                    count: rows.length,
+                    newest: rows.at(-1),
+                    times: [writtenAt(CAP_BLOCKS - 1), writtenAt(rows.length - 1)],
+                });
+                return { model_key: "faux/faux-model" };
+            },
+        };
+        await transformOver(transport.client, pass.branch).run(pass);
+        // `branchOver` writes entry `n` at `n` milliseconds.
+        const at = (index: number) => index + 1;
+        expect(read).toEqual([
+            {
+                count: messages.length,
+                newest: messages.at(-1),
+                times: [at(CAP_BLOCKS - 1), at(messages.length - 1)],
+            },
+        ]);
+    });
+
+    it("submits and publishes the whole array once the project withdraws fold authority", async () => {
+        const messages = users(CAP_BLOCKS + 10, "row");
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
             transform: [
@@ -1328,7 +1473,7 @@ describe("Pi cold import", () => {
         const transform = transformOver(transport.client, pass.branch);
         expect((await transform.run(pass)).messages).toBeUndefined();
         const folding = transport.calls.filter((call) => call.method === "transform")[0]?.body;
-        expect(folding?.native_messages).toHaveLength(HALF_CAP_BLOCKS);
+        expect(folding?.native_messages).toHaveLength(CAP_BLOCKS);
 
         const withdrawn = await transform.run({ ...pass, eidnaraFolds: false });
         expect(withdrawn.outcome?.kind).toBe("applied");

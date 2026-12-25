@@ -15,6 +15,7 @@ import { dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
+import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -39,6 +40,8 @@ import {
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { answerOf } from "../../testing/command-answer";
+import { createEidnaraCommandHandler } from "./command-handler";
 import {
     __moduleTransportTest,
     buildManagedStartupEnvelope,
@@ -2784,6 +2787,55 @@ describe("a local close wins over recovery", () => {
         expect(await first).toMatchObject({ kind: "outcome_unknown", code: "connection_changed" });
         expect(await queued).toMatchObject({ code: "session_closed" });
         expect(requests).toBe(1);
+    });
+
+    test("/eidnara-flush gives its status two seconds behind a wrapup and flushes without it", async () => {
+        const instance = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
+        const transport = internals(instance);
+        const sent: unknown[] = [];
+        let finishWrapup: ((value: unknown) => void) | undefined;
+        const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+        const client = {
+            request: (_route: unknown, { method }: { method: string }) => {
+                sent.push(method);
+                if (method !== "session.wrapup") return Promise.resolve({ armed: true });
+                return new Promise<unknown>((resolve) => {
+                    finishWrapup = resolve;
+                });
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureRoute = async (sessionId) => ({
+            client,
+            route,
+            routeKey: `${sessionId}\0/tmp`,
+            generation: 0,
+        });
+        const handler = createEidnaraCommandHandler({
+            moduleClient: instance,
+            isSubagentSession: () => false,
+        });
+
+        const wrapup = transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.wrapup",
+            body: { method: "session.wrapup" },
+        });
+        await Bun.sleep(0);
+        const answer = answerOf(
+            handler["command.execute.before"](
+                { command: "eidnara-flush", sessionID: "s", arguments: "" },
+                { parts: [] },
+                {},
+            ),
+        );
+        await Bun.sleep(FLUSH_STATUS_TIMEOUT_MS + 200);
+        finishWrapup?.({ wrapped: true });
+
+        expect(await wrapup).toEqual({ wrapped: true });
+        expect(await answer).toContain("It could not be counted.");
+        expect(sent).toEqual(["session.wrapup", "session.flush"]);
     });
 
     test("a call started after closeSession can use the lane after active work settles", async () => {

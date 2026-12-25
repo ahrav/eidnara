@@ -1,4 +1,4 @@
-const BYTE_BUDGET_BYTES_PER_TOKEN = 3.5;
+export const BYTE_BUDGET_BYTES_PER_TOKEN = 3.5;
 const BYTE_BUDGET_REVISION = "utf8-bytes-div-3.5-v1";
 
 /** A harness's own estimator validates the invocation locally; it is never the daemon's bound profile and never labeled exact. */
@@ -101,7 +101,8 @@ export const MAX_LATEST_INPUT_BYTES = 20_000 * BYTE_BUDGET_BYTES_PER_TOKEN;
  * after the host array's head, the host messages before it. `servedBeforeWindow(needed)` returns
  * at least `needed` UTF-8 bytes of those messages when they hold that many, their total otherwise,
  * and `undefined` when they were not read to an end. They can hold what the user sent last, so
- * there is no share then.
+ * there is no share then. The host messages behind a window that ends early are served with the
+ * candidate and by a decline, so the caller puts their bytes into both lists of lengths.
  */
 export function validateInvocation(
     candidateLengths: readonly number[],

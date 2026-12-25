@@ -84,26 +84,21 @@ function makeReport(root: string, overrides: Partial<DiagnosticReport> = {}): Di
     };
 }
 
-async function bundleInTempCwd(
+async function bundleBody(
     root: string,
     report: DiagnosticReport,
     sessionFilter: string | null = null,
     summarizerFailure?: string,
 ): Promise<string> {
-    const originalCwd = process.cwd();
-    process.chdir(root);
-    try {
-        const bundled = await bundleIssueReport(
-            report,
-            "description",
-            "title",
-            sessionFilter,
-            summarizerFailure,
-        );
-        return readFileSync(bundled.path, "utf-8");
-    } finally {
-        process.chdir(originalCwd);
-    }
+    const bundled = await bundleIssueReport(
+        report,
+        "description",
+        "title",
+        sessionFilter,
+        summarizerFailure,
+        root,
+    );
+    return readFileSync(bundled.path, "utf-8");
 }
 
 describe("readLogTailLines", () => {
@@ -207,7 +202,7 @@ describe("bundleIssueReport code fences", () => {
                 "",
             ].join("\n"),
         );
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
         );
@@ -223,7 +218,7 @@ describe("bundleIssueReport configuration section", () => {
     it("renders each config tier's flags once, under Diagnostics", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-config-once-"));
         tempDirs.push(root);
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, {
                 eidnaraConfig: {
@@ -246,31 +241,41 @@ describe("bundleIssueReport output path", () => {
     it.if(process.platform !== "win32")("creates the bundle owner-only", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-mode-"));
         tempDirs.push(root);
-        const originalCwd = process.cwd();
-        process.chdir(root);
-        try {
-            const { path } = await bundleIssueReport(makeReport(root), "description", "title");
-            expect(statSync(path).mode & 0o777).toBe(0o600);
-        } finally {
-            process.chdir(originalCwd);
-        }
+        const report = makeReport(root);
+        const { path } = await bundleIssueReport(
+            report,
+            "description",
+            "title",
+            null,
+            undefined,
+            root,
+        );
+        expect(statSync(path).mode & 0o777).toBe(0o600);
     });
 
     it("does not overwrite a bundle written in the same second", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-collide-"));
         tempDirs.push(root);
-        const originalCwd = process.cwd();
-        process.chdir(root);
-        try {
-            const first = await bundleIssueReport(makeReport(root), "first", "title");
-            const second = await bundleIssueReport(makeReport(root), "second", "title");
-            expect(second.path).not.toBe(first.path);
-            expect(readFileSync(first.path, "utf-8")).toContain("first");
-            expect(readFileSync(second.path, "utf-8")).toContain("second");
-            expect(second.path).toMatch(/eidnara-issue-\d{8}-\d{6}(-\d+)?\.md$/);
-        } finally {
-            process.chdir(originalCwd);
-        }
+        const first = await bundleIssueReport(
+            makeReport(root),
+            "first",
+            "title",
+            null,
+            undefined,
+            root,
+        );
+        const second = await bundleIssueReport(
+            makeReport(root),
+            "second",
+            "title",
+            null,
+            undefined,
+            root,
+        );
+        expect(second.path).not.toBe(first.path);
+        expect(readFileSync(first.path, "utf-8")).toContain("first");
+        expect(readFileSync(second.path, "utf-8")).toContain("second");
+        expect(second.path).toMatch(/eidnara-issue-\d{8}-\d{6}(-\d+)?\.md$/);
     });
 });
 
@@ -279,7 +284,7 @@ describe("bundleIssueReport log read failures", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-logread-"));
         tempDirs.push(root);
         const missing = join(root, "home", "alice", "eidnara.log");
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, { logFile: { path: missing, exists: true, sizeKb: 12 } }),
         );
@@ -295,7 +300,7 @@ describe("bundleIssueReport environment line", () => {
     it("reports a Desktop-only install as installed with an unknown version", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-desktop-"));
         tempDirs.push(root);
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, {
                 opencodeInstalled: true,
@@ -310,7 +315,7 @@ describe("bundleIssueReport environment line", () => {
     it("reports a missing install as not installed", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-none-"));
         tempDirs.push(root);
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, {
                 opencodeInstalled: false,
@@ -329,13 +334,13 @@ describe("bundleIssueReport summarizer", () => {
         tempDirs.push(root);
         const said =
             "The last try to summarize a session of OpenCode failed. The call to `openai/gpt-6` was refused.";
-        const failed = await bundleInTempCwd(root, makeReport(root), null, said);
+        const failed = await bundleBody(root, makeReport(root), null, said);
         expect(failed).toContain(`## Summarizer\n${said}\n`);
-        expect(await bundleInTempCwd(root, makeReport(root))).toContain(
+        expect(await bundleBody(root, makeReport(root))).toContain(
             "## Summarizer\n_Nothing to tell: the daemon names no failed model or gave no report, `host.connection_file` names a daemon that the doctor does not ask, or the configuration names no model to summarize with._\n",
         );
         for (const filter of ["ses_0123456789ab", EXCLUDE_SESSION_RECORDS]) {
-            const scoped = await bundleInTempCwd(root, makeReport(root), filter, said);
+            const scoped = await bundleBody(root, makeReport(root), filter, said);
             expect(scoped).toContain("## Summarizer\n_Left out: ");
             expect(scoped).not.toContain("openai/gpt-6");
         }
@@ -359,7 +364,7 @@ describe("bundleIssueReport session filter", () => {
                 "",
             ].join("\n"),
         );
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
             "ses_keepme0001",
@@ -384,7 +389,7 @@ describe("bundleIssueReport session filter", () => {
                 "",
             ].join("\n"),
         );
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
             "ses_keepme0001",
@@ -407,7 +412,7 @@ describe("bundleIssueReport session filter", () => {
                 "",
             ].join("\n"),
         );
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
             "ses_keepme0001",
@@ -426,7 +431,7 @@ describe("bundleIssueReport session filter", () => {
             logPath,
             "    at leadingFrame (/srv/app/x.ts:1:1)\n[2026-05-11T12:00:02.000Z] line\n",
         );
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
         );
@@ -436,7 +441,7 @@ describe("bundleIssueReport session filter", () => {
     it("scopes recent sessions and history_summarizer buckets to the selected session", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-scope-"));
         tempDirs.push(root);
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, {
                 recentSessions: [
@@ -476,7 +481,8 @@ describe("bundleIssueReport session filter", () => {
             "ses_keepme0001",
         );
         expect(body).toContain("<REDACTED 22 chars>");
-        expect(body).toContain("project-a");
+        expect(body).toContain('"directory": "[project 2]"');
+        expect(body).not.toContain("project-a");
         expect(body).not.toContain("Unrelated session title");
         expect(body).not.toContain("Selected session title");
         expect(body).not.toContain("project-b");
@@ -487,7 +493,7 @@ describe("bundleIssueReport session filter", () => {
     it("leaves the report unscoped when no session filter is set", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-unscoped-"));
         tempDirs.push(root);
-        const body = await bundleInTempCwd(
+        const body = await bundleBody(
             root,
             makeReport(root, {
                 recentSessions: [
@@ -501,6 +507,8 @@ describe("bundleIssueReport session filter", () => {
             }),
         );
         expect(body).toContain("<REDACTED 23 chars>");
+        expect(body).toContain('"directory": "[project 2]"');
+        expect(body).not.toContain("project-b");
         expect(body).not.toContain("Unrelated session title");
     });
 });
@@ -525,7 +533,7 @@ describe("bundleIssueReport session filter fail-closed records", () => {
         );
         const report = makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } });
 
-        const body = await bundleInTempCwd(root, report, "ses_selected0");
+        const body = await bundleBody(root, report, "ses_selected0");
 
         expect(body).not.toContain("leading-fragment-frame");
         expect(body).not.toContain("boom");
@@ -553,7 +561,7 @@ describe("bundleIssueReport URL redaction in config values", () => {
             },
         });
 
-        const body = await bundleInTempCwd(root, report);
+        const body = await bundleBody(root, report);
 
         // The account name stays to identify the endpoint; the password and the query go.
         expect(body).toContain(
@@ -751,6 +759,7 @@ describe("sanitizeLogContent — secret token redaction (council finding #9)", (
 
 describe("bundleIssueReport secret redaction", () => {
     it("redacts secret-looking config keys before writing the issue bundle", async () => {
+        const digits = ["4815", "1623"].join("");
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-redaction-"));
         tempDirs.push(root);
         const originalCwd = process.cwd();
@@ -800,6 +809,7 @@ describe("bundleIssueReport secret redaction", () => {
                             },
                         },
                         history_summarizer: { api_key: "history_summarizer-secret-value" },
+                        dashboard: { password: Number(digits), pin: digits, max_tokens: 4096 },
                     },
                 },
                 projectConfig: {
@@ -824,10 +834,23 @@ describe("bundleIssueReport secret redaction", () => {
                 },
             };
 
-            const bundled = await bundleIssueReport(report, "description", "title");
+            const bundled = await bundleIssueReport(
+                report,
+                `It says "login failed: password=${digits}" for password:hunter2`,
+                `unlock --pin ${digits} fails`,
+                null,
+                undefined,
+                root,
+            );
             expect(existsSync(bundled.path)).toBe(true);
             const body = readFileSync(bundled.path, "utf-8");
 
+            expect(body).toContain('"password": "<REDACTED:password>"');
+            expect(body).toContain('"pin": "<REDACTED:number>"');
+            expect(body).toContain('"max_tokens": 4096');
+            expect(body).toContain("login failed: password=<REDACTED:password>");
+            expect(body).toContain("for password:<REDACTED:password>");
+            expect(`${bundled.title}\n${body}`).not.toContain(digits);
             expect(body).toContain('"api_key": "<REDACTED:api_key>"');
             expect(body).toContain('"Authorization": "<REDACTED:authorization>"');
             expect(body).toContain('"X-Api-Key": "<REDACTED:x_api_key>"');
@@ -925,6 +948,9 @@ describe("bundleIssueReport secret redaction", () => {
                 report,
                 "Description with /Users/alice/private and token=abc123",
                 "Title with /Users/alice/private and token=abc123",
+                null,
+                undefined,
+                root,
             );
             const body = readFileSync(bundled.path, "utf-8");
 
@@ -936,11 +962,9 @@ describe("bundleIssueReport secret redaction", () => {
             expect(body).toContain(
                 "User config from `/Users/<USER>/.config/eidnara/eidnara.jsonc`",
             );
+            expect(body).toContain("Project config from `[project 2]/.eidnara/eidnara.json`");
             expect(body).toContain(
-                "Project config from `/Users/<USER>/project/.eidnara/eidnara.json`",
-            );
-            expect(body).toContain(
-                "- Project config parse error: EACCES: permission denied, open '/Users/<USER>/project/.eidnara/eidnara.json'",
+                "- Project config parse error: EACCES: permission denied, open '[project 2]/.eidnara/eidnara.json'",
             );
             // Session titles are user prose; only their length is shared.
             expect(body).toContain('"title": "<REDACTED 44 chars>"');
