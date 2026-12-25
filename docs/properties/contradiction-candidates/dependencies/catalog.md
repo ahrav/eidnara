@@ -270,7 +270,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every `kernel.read` passes
-`project.scope_term()` (`read.rs:402`, `:921`, `:1123`).
+`project.scope_term()` (`read.rs:447`, `:974`, `:1176`).
 Status: active
 Exercised: partial - `crates/kernel/tests/kernel_scope.rs:235-388` covers
 branch-dimension terms: matching, other value, redacted, no term on the
@@ -316,28 +316,28 @@ Open questions:
 ### p5dep-daemon-bounds-rows-after-the-scope-filter
 
 Type: safety
-Reachability: default-production - `kernel.read` (`read.rs:1587-1613`) serves a
-request with `object_ids` through `read_visible_page` (`read.rs:1178`), a
-request with `matching` through `matching_page` (`read.rs:899`), which reads
+Reachability: default-production - `kernel.read` (`read.rs:1681-1707`) serves a
+request with `object_ids` through `read_visible_page` (`read.rs:1231`), a
+request with `matching` through `matching_page` (`read.rs:952`), which reads
 the candidates of the Kernel's walk by id through `read_visible_page` under
 the rows and payload bytes its page has left, or, for a page that ranks its rows ahead of
 its reads (`ranked_rows`), under a cap of the ids it names and the whole byte budget, and a request with neither
-through `newest_page` (`read.rs:387`); `read_visible`
-(`read.rs:1039`) and `read_visible_within` (`read.rs:1091`) put the capture
+through `newest_page` (`read.rs:432`); `read_visible`
+(`read.rs:1092`) and `read_visible_within` (`read.rs:1144`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15779`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15831`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:2175`, `:8203`, and `:8395` construct
 over-cap row counts, and `:2329` and `:8152` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2297`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:2337` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs:2479` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:41791` puts over-budget payloads through
+`crates/daemon/src/lib.rs:41895` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
-`kernel.read`, and the daemon `ScopeFilter` (`read.rs:404`, `:1124`),
+`kernel.read`, and the daemon `ScopeFilter` (`read.rs:449`, `:1177`),
 both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
 `(created_commit_seq desc, object_id)`, set `truncated` when any row was dropped, cut
 the row list where the rows' cumulative size passes `MAX_READ_ROW_BYTES` (`read_visible_page` by payload bytes,
@@ -366,16 +366,16 @@ set of its page or of its call; and the cut's measure (payload sizes, or row tex
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
-runs after SQL (`read.rs:403-404`, `:1154-1164`); a bound applied before the filter would
+runs after SQL (`read.rs:448-449`, `:1207-1217`); a bound applied before the filter would
 under-serve. `newest_page` reads the next chunk until a row passes the
 filter beyond the cap, the byte cut applies, or a chunk reports the
-surface exhausted (`read.rs:444-495`).
+surface exhausted (`read.rs:489-540`).
 Required faults and enabling state: more than 8192 same-project visible rows;
 decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`, and on `newest_page` rows, observations
 among them, whose stored text sums past it; a decision
 row deleted out of band to force `CorruptCanonicalRow`.
 Confidence: high - [evidence](evidence/p5dep-daemon-bounds-rows-after-the-scope-filter.md).
-Read `read.rs:387-521`, `:787-870`, `:899-1037`, `:1104-1169`, and `:1178-1295`.
+Read `read.rs:432-566`, `:835-923`, `:952-1090`, `:1157-1222`, and `:1231-1348`.
 Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`,
 `bounded_selection_matches_a_full_sort_and_truncate`,
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
@@ -390,7 +390,7 @@ cursor under the row cap,
 (`:8251`), and `a_full_page_reads_later_chunks_to_decide_truncation`
 (`:8395`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2337`). The route tests' over-cap
+(`crates/daemon/src/kernel_routes/read.rs:2479`). The route tests' over-cap
 and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
@@ -398,7 +398,7 @@ after the scope filter; the test at
 `crates/daemon/src/candidate_pass_tests.rs:665` cuts the two oldest at a
 reduced cap.
 Impact: a P5 pass that copies the `read_visible_page` pattern (plan U1 "patterns to follow",
-cited there as line 185 and now at `read.rs:1151-1152`) inherits a bound that is applied after full materialization of
+cited there as line 185 and now at `read.rs:1204-1205`) inherits a bound that is applied after full materialization of
 the Kernel rows; see the next record.
 Open questions: None.
 
@@ -406,10 +406,10 @@ Open questions: None.
 
 Type: reachability
 Reachability: default-production - any in-process `DomainDecisions` read
-through `read_visible` (`read.rs:1039-1054`), such as the canonical memory
+through `read_visible` (`read.rs:1092-1107`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2337` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2479` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -422,7 +422,7 @@ applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
 inside the over-cap fixture (`kernel_routes.rs:2175`), calling the Kernel
-API directly rather than probing `read.rs:1151-1152`, so that the daemon-side
+API directly rather than probing `read.rs:1204-1205`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
 "Kernel returned more rows than the daemon will keep"; it is not a code
@@ -434,7 +434,7 @@ Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound
 Read the signature at `admission.rs:3490-3496` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2337`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs:2479`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
 (`kernel_routes.rs:2175`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this

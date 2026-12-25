@@ -53,24 +53,24 @@ one snapshot through `served_rows` (`admission.rs:4361-4377`), which runs
 o.object_kind='decision'` (`admission.rs:4762-4766`). The scope prefilter is the `WHERE`
 tail at `admission.rs:4869-4874`. Rows are then sorted by `object_id` (`admission.rs:3569`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:1178-1295`; a SQL
-prefilter with `project.scope_term()` (`:1123`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:1231-1348`; a SQL
+prefilter with `project.scope_term()` (`:1176`,
 `crates/daemon/src/kernel_routes/project.rs:100-102`), then `ScopeFilter`
 (`project.rs:190-235`) judges each kept row, then `NewestRows` heap of
-`MAX_READ_ROWS = 8192` (`read.rs:30-31`, `:252-286`, `:1198-1203`), then payload
-sizes before payloads (`read.rs:1204-1219`), then `decisions_for_objects_as_of` for the
-retained ids (`read.rs:1266-1287`). `domain_decisions_in_serving_order`
-(`read.rs:1060-1088`) is the second consumer: it applies the same prefilter and
+`MAX_READ_ROWS = 8192` (`read.rs:33-34`, `:255-289`, `:1251-1256`), then payload
+sizes before payloads (`read.rs:1257-1272`), then `decisions_for_objects_as_of` for the
+retained ids (`read.rs:1319-1340`). `domain_decisions_in_serving_order`
+(`read.rs:1113-1141`) is the second consumer: it applies the same prefilter and
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
 for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:777`).
 `kernel.read` does not use this API: a request
 with `object_ids` reads `visible_as_of_in_scope_within_budget` through the same
-`read_visible_page` (`read.rs:1131-1139`); a request with `matching` reads, in
-`matching_page` (`read.rs:899-1037`), the decisions that
+`read_visible_page` (`read.rs:1184-1192`); a request with `matching` reads, in
+`matching_page` (`read.rs:952-1090`), the decisions that
 `matching_decisions_within_budget` (`crates/kernel/src/admission.rs:3631`)
-lists, by id through that same call, and, where it takes the count of a page asked with `top`, asks `selected_rows` (`read.rs:1104-1169`), the filter
+lists, by id through that same call, and, where it takes the count of a page asked with `top`, asks `selected_rows` (`read.rs:1157-1222`), the filter
 under that call, which of them the surface serves; and a request with neither reads, in
-`newest_page` (`read.rs:387-521`), `visible_chunk_as_of_in_scope_within_budget`
+`newest_page` (`read.rs:432-566`), `visible_chunk_as_of_in_scope_within_budget`
 (`crates/kernel/src/admission.rs:3397-3420`), which takes a row count and a
 budget of row text and has no domain selection.
 
@@ -217,8 +217,8 @@ C4 `admission.rs:3472-3474`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
 C5 `admission.rs:3286-3291`: the scope restriction is a superset of the
 algebra's verdict.
-C6 `read.rs:30`, `:403`, `:1198`: the row bound applies after the filter
-on both read paths; `:1204`: `read_visible_page` reads payload sizes before
+C6 `read.rs:33`, `:448`, `:1251`: the row bound applies after the filter
+on both read paths; `:1257`: `read_visible_page` reads payload sizes before
 any payload.
 C7 `slice/read.rs:121`: a single decision larger than the bound is returned
 alone; the wait for a pooled reader stops at the budget.
