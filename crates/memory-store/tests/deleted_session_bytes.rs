@@ -68,7 +68,8 @@ fn summaries(marker: &str, count: i64, lines: usize) -> Vec<StoredHistorySegment
 ///
 /// This is no claim about every session: rows that share a page can leave copies
 /// (`small_rows_leave_the_log_while_page_gaps_can_keep_copies`), and a note's text stays in the
-/// change feed and the command ledger.
+/// change feed, the command ledger and, for a note that an authority seed carried, the seed's
+/// rows (`authority_seed_rows`).
 #[test]
 fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     let dir = tempfile::tempdir().unwrap();
