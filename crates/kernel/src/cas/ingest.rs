@@ -434,7 +434,7 @@ impl KernelStore {
             .lock_writer()
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         self.remove_owed_reservations(&mut writer)
-            .map_err(|refused| ArtifactError::new(self.refused_commit_kind(refused)))?;
+            .map_err(|(_, noted)| ArtifactError::new(self.refused_commit_kind(noted)))?;
         self.check_budget(objects, &prepared.digest, byte_length)?;
         let shard = self
             .shard_directory(&prepared.digest, true)
@@ -799,7 +799,7 @@ impl KernelStore {
             None => self.lock_writer()?,
         };
         self.remove_owed_reservations(&mut writer)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(|(error, _)| error)?;
         let usage = self.counted_artifact_usage().map_err(storage)?;
         let added = distinct_prepared
             .iter()
@@ -1119,12 +1119,13 @@ impl KernelStore {
     }
 
     /// Removes the owed reservations ahead of an artifact write under `writer`: no ingest holds one, and a `Live` one
-    /// refuses a purge of its artifact. A refused removal leaves them owed and answers what the engine said, and the
-    /// caller does not write.
+    /// refuses a purge of its artifact. A refused removal leaves them owed, and the caller does not write; the unlink of
+    /// a committed purge alone goes on, whose artifact has no `Live` one. The answer is the fence check's own error, or
+    /// `Io` with what the engine said.
     pub(super) fn remove_owed_reservations(
         &self,
         writer: &mut Connection,
-    ) -> Result<(), Option<Noted>> {
+    ) -> Result<(), (KernelError, Option<Noted>)> {
         let owed = self.owed_reservations().clone();
         if owed.is_empty() {
             return Ok(());
@@ -1137,12 +1138,12 @@ impl KernelStore {
         &self,
         writer: &mut Connection,
         reservation_ids: &[String],
-    ) -> Result<(), Option<Noted>> {
-        let engine = |error| Noted::of(&error);
+    ) -> Result<(), (KernelError, Option<Noted>)> {
+        let engine = |error| (KernelError::Io, Noted::of(&error));
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(engine)?;
-        check_fence(&tx, self.lease_epoch()).map_err(|_| None)?;
+        check_fence(&tx, self.lease_epoch()).map_err(|error| (error, None))?;
         for reservation_id in reservation_ids {
             tx.execute_cached(
                 "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1 AND state='Live'",

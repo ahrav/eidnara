@@ -1856,26 +1856,53 @@ fn the_reservations_of_a_batch_whose_operation_panics_are_in_no_purges_way() {
 fn a_reservation_left_inside_a_collectors_pass_is_gone_behind_its_next_reclaim() {
     let (root, store) = behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, false);
     let past_grace = last_commit_ms(root.path()) + DAY_MS;
+    let mut left = 0;
     let pass = store
         .run_staging_maintenance_with_hook_for_test(past_grace, || {
-            let steps = [
-                ArtifactStorageStep::PublishSync,
-                ArtifactStorageStep::CleanupCommit,
-            ];
-            for step in steps {
-                refuse(&store, step, Some(Errno::NOSPC));
-            }
-            store
-                .ingest_artifact(ingest_request("inside", b"inside the pass"))
-                .unwrap_err();
-            for step in steps {
-                refuse(&store, step, None);
-            }
-            assert_eq!(SemanticState::read(root.path()).reservations.len(), 1);
+            leave_an_owed_reservation(&store);
+            left = SemanticState::read(root.path()).reservations.len();
         })
         .unwrap();
+    assert_eq!(left, 1);
     assert_eq!(pass.artifact_gc.reclaimed_objects, 1);
     assert_eq!(SemanticState::read(root.path()).reservations, []);
+}
+
+/// An ingest whose directories' sync and whose cleanup's commit a full device refuses: its `Live` reservation stays.
+fn leave_an_owed_reservation(store: &KernelStore) {
+    let steps = [
+        ArtifactStorageStep::PublishSync,
+        ArtifactStorageStep::CleanupCommit,
+    ];
+    for step in steps {
+        refuse(store, step, Some(Errno::NOSPC));
+    }
+    store
+        .ingest_artifact(ingest_request("owed", b"owed"))
+        .unwrap_err();
+    for step in steps {
+        refuse(store, step, None);
+    }
+}
+
+/// A fence that another opener raised reaches the caller as `FenceLost` also where a removal is owed, whose own fence
+/// check meets it first: it ends the collector's pass at the candidate, and a batch ahead of its operation. A removal
+/// that answers `Io` there has the pass count the candidate as failed and go on to the next.
+#[test]
+fn a_lost_fence_met_at_an_owed_removal_ends_a_collectors_pass_and_a_batch() {
+    let (root, store) = behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, false);
+    let past_grace = last_commit_ms(root.path()) + DAY_MS;
+    let pass = store.run_staging_maintenance_with_hook_for_test(past_grace, || {
+        leave_an_owed_reservation(&store);
+        let raise = "UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0";
+        let beside = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        assert_eq!(beside.execute(raise, []), Ok(1));
+    });
+    assert_eq!(pass.unwrap_err(), KernelError::FenceLost);
+    let state = SemanticState::read(root.path());
+    assert_eq!((state.objects.len(), state.reservations.len()), (1, 1));
+    let batch = ingest_batch(&store, "batch", &[b"batched"]);
+    assert_eq!(batch, Err(KernelError::FenceLost));
 }
 
 /// The removal takes the rows the store owes and no other: a `Live` row of the same digest that it does not owe stays,
