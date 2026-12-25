@@ -1157,6 +1157,7 @@ fn a_walk_of_one_scopes_rows_whose_budget_is_cancelled_tests_no_further_decision
         ALPHA,
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         None,
+        &ScopeListSlot::default(),
         UNBOUNDED,
         &mut |_| {
             handed += 1;
