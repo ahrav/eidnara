@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, statSync } from "node:fs";
 import os from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
+import { eidnaraUserConfigBasePath } from "@eidnara/opencode/config/config-paths";
+import { findTierFile } from "@eidnara/opencode/config/fold-authority";
 
 // ============================================================================
 // OpenCode paths
@@ -183,9 +184,14 @@ export function getPiCacheRoot(): string {
     return join(dirname(getPiAgentDir()), "cache");
 }
 
-/** Shared Eidnara user config, independent of any harness agent settings dir; `undefined` when the environment provides no absolute home. */
+/**
+ * Shared Eidnara user config, independent of any harness agent settings dir; `undefined` when the environment provides no
+ * absolute home. It is the file that the loaders and the daemon choose, also where that one cannot be looked at, and
+ * `eidnara.jsonc` for a user who has none.
+ */
 export function getSharedUserConfigPath(): string | undefined {
-    return resolveEidnaraUserConfigPath();
+    const base = eidnaraUserConfigBasePath();
+    return base === undefined ? undefined : (findTierFile(base) ?? `${base}.jsonc`);
 }
 
 /**
