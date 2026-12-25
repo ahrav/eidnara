@@ -1294,6 +1294,36 @@ repository, on the evaluation host.
 - Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
 
+### D81. A rule that the extractor calls a repeat in other words is stored beside the one it names
+
+- State: in force with the pull request for the owner-queue row that names this entry.
+- Choice: a user's whole statement repeats an approved one only word for word. Where the extractor names an approved
+  statement of other words as the copy, the new one is stored and delivered beside it. Two cases write nothing, as
+  before: the new statement ends with its task, or a message of the same batch that still waits replaces or retires the
+  named one. Widening a quotation or joining it with others does not drop the row the extractor matched. The final text
+  can name a word-for-word copy of its own delivery class; without one, the original targets still decide whether a
+  correction keeps it out. Where only a part was matched, or
+  a reading independently names the statement, the final quotation keeps its own lifetime. A link on a part
+  does not change the lifetime rule for a different quotation of the same source.
+- Reason: a wrong repeat was the one link that made the user's words vanish. "Never deploy before a public holiday.",
+  taken for a repeat of "Never deploy on Fridays.", stood nowhere, and no log line said so.
+- Cost: a rule that the user says again in other words can stand in the block twice. In the development capture copy 2
+  of 54 standing statements are such near repeats.
+- Known limits: how often a model names a wrong repeat is not known, since no released record holds it. Which of the two
+  the user said later is not asked. A message that waited in the queue is read behind a newer rule, and where it says an
+  older one in other words and the model calls it a repeat, it is stored beside the newer one. A correction that is
+  still in the queue when its batch is settled keeps such a statement out, also where its own commit
+  fails later.
+  A daemon older than this rule cannot read a frozen plan that holds the list `beside`. It tries such a job again and
+  gives it up at the ninth try, with the message in it.
+- Evidence: `another_sentence_named_as_a_repeat_of_an_approved_statement_is_stored`,
+  `a_repeat_that_names_the_wrong_rule_is_not_stored_again`,
+  `an_old_value_restated_beside_its_correction_is_not_stored`,
+  `a_correction_that_left_the_queue_keeps_no_other_statement_out`,
+  `an_old_value_in_any_form_is_not_stored_beside_a_correction_that_waits` and
+  `a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_again` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`.
+
 ### D82. The project documents give way where the session's first message cannot be scanned with them
 
 - State: in force from 2026-12-25.

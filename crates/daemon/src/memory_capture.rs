@@ -620,6 +620,27 @@ pub struct CapturedMessage {
     /// The further targets the release of unsupported targets dropped for an
     /// earlier source's claim, each after the replacement it was named beside.
     pub given_way: Vec<(String, String)>,
+    /// The validated repeat targets that were matched to only part of the final quotation.
+    repeated_parts: Vec<RepeatPart>,
+}
+
+#[derive(Clone)]
+struct RepeatPart {
+    original: String,
+    expanded: String,
+    target: String,
+}
+
+impl RepeatPart {
+    fn of_expansion(original: &str, expanded: &str, target: &str) -> Option<Self> {
+        let original = quotation_key(original);
+        let expanded = quotation_key(expanded);
+        (original != expanded).then(|| Self {
+            original: original.to_owned(),
+            expanded: expanded.to_owned(),
+            target: target.to_owned(),
+        })
+    }
 }
 
 /// The fixed extraction role has no tools. A primary model's willingness to
@@ -976,11 +997,18 @@ fn parse_capture_batch(
             let evidence = proposed..decision.memories.len();
             // Sentences quoted one by one are joined before any link is
             // judged, so each link is judged for the statement that is stored.
+            let mut before_join = Vec::new();
             let runs = if reads {
-                join_sentence_runs(&message.text, &mut decision.memories, existing)
+                join_sentence_runs(
+                    &message.text,
+                    &mut decision.memories,
+                    existing,
+                    &mut before_join,
+                )
             } else {
                 Vec::new()
             };
+            before_join.truncate(proposed);
             // The statements a reading names stand after the extractor's
             // proposals and join at acceptance.
             for statement in
@@ -1033,11 +1061,21 @@ fn parse_capture_batch(
             let mut staged = replaced.clone();
             validate_capture_memories(&decision.memories, message, existing, &mut staged)?;
             replaced = staged;
+            let repeated_parts = before_join
+                .into_iter()
+                .zip(&decision.memories)
+                .filter(|(_, memory)| memory.duplicate_of.is_some())
+                .filter_map(|(original, memory)| {
+                    let (quote, target) = original?;
+                    RepeatPart::of_expansion(&quote, &memory.quote, &target)
+                })
+                .collect();
             Ok(CapturedMessage {
                 source_id: message.id.clone(),
                 memories: decision.memories,
                 evidence,
                 given_way,
+                repeated_parts,
             })
         })
         .collect())
@@ -1081,19 +1119,22 @@ fn parse_capture_batch(
 /// given them one category. A memory supersedes one predecessor, so a run
 /// whose members name two replacement targets is left as proposed. The joined text is new, so a member that named an approved statement with
 /// another text as the memory already holding its sentence names the
-/// approved statement of the run's delivery class that holds the joined text word for word, or none
-/// (see [`is_another_approved_text`] and [`native::run_copy`]).
+/// approved statement of the run's delivery class that holds the joined text word for word
+/// (see [`is_another_approved_text`] and [`native::run_copy`]). Without one it keeps its target,
+/// and settlement asks whether that row lets the joined text stand beside it.
 ///
 /// The speakers of `memories` are settled by [`settle_speakers`] for the
 /// same `text`, with no quotation or speaker changed since. A run stores
 /// the closing marks of its sentences and the whitespace between them,
 /// which settlement judged and this function reads as the user's.
 ///
-/// Returns the members of each run, by index and in message order.
+/// Returns the members of each run, by index and in message order. `before_join` keeps, at the index
+/// of each joined proposal that named a repeat target, its own words and that target.
 fn join_sentence_runs(
     text: &str,
     memories: &mut [CapturedMemory],
     existing: &[ExistingCaptureMemory],
+    before_join: &mut Vec<Option<(String, String)>>,
 ) -> Vec<Vec<usize>> {
     if memories.len() < 2 {
         return Vec::new();
@@ -1236,15 +1277,20 @@ fn join_sentence_runs(
         let joined = &text[run.from..run.to];
         let content = format!("{USER_STATED}: {joined}");
         for &member in &run.members {
-            memories[member].quote = joined.to_owned();
-            let named = memories[member]
-                .duplicate_of
-                .as_ref()
-                .and_then(|target| existing.iter().find(|previous| previous.id == *target));
-            if named.is_some_and(|previous| is_another_approved_text(previous, &content, None)) {
-                memories[member].duplicate_of =
-                    native::run_copy(existing, memories, &run.members, &content);
+            let original = std::mem::replace(&mut memories[member].quote, joined.to_owned());
+            let Some(target) = memories[member].duplicate_of.clone() else {
+                continue;
+            };
+            let named = existing.iter().find(|previous| previous.id == target);
+            if named.is_some_and(|previous| is_another_approved_text(previous, &content, None))
+                && let Some(copy) = native::run_copy(existing, memories, &run.members, &content)
+            {
+                memories[member].duplicate_of = Some(copy);
             }
+            if before_join.len() <= member {
+                before_join.resize_with(member + 1, || None);
+            }
+            before_join[member] = Some((original, target));
         }
     }
     runs.into_iter().map(|run| run.members).collect()
@@ -2608,6 +2654,12 @@ struct PreparedCapture {
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,
     memories: Vec<CapturedMemory>,
+    /// The rows of `existing` that a statement of the plan was taken to repeat
+    /// and is written beside; no link of it names them. Where one moved since the
+    /// claim read it, the user can have changed what the statement says, so the
+    /// commit is a conflict and the source is extracted and judged again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    beside: Vec<String>,
     /// Absent from plans frozen without a head observation, which read as
     /// `HeadUnavailable`.
     #[serde(default)]
@@ -6617,6 +6669,9 @@ fn write_captured_memories(
     let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
+    for row in &output.beside {
+        checked_capture_target(envelope, project, output, row, false)?;
+    }
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -11070,10 +11125,11 @@ mod tests {
     }
 
     /// The joined statement is new text. A sentence of it that the extractor
-    /// matched to an approved statement with another text is recorded with
-    /// the rest as the user's statement; the link stays when the approved
-    /// statement holds the joined text word for word, and when the named
-    /// memory is a note that is not approved.
+    /// matched to an approved statement with another text names the approved
+    /// statement that holds the joined text word for word. Without one it
+    /// keeps the row that the extractor matched, whose place in the queue and
+    /// whose correction settlement asks for. A note that is not approved stays
+    /// named, too.
     #[test]
     fn a_joined_statement_duplicates_an_approved_statement_only_word_for_word() {
         let paragraph = format!("{OPEN_TASKS} {RETRY_COUNTER} {DRY_RUN}");
@@ -11124,8 +11180,8 @@ mod tests {
         };
         assert_eq!(
             links(std::slice::from_ref(&first_only), "mem_first"),
-            [None, None, None],
-            "an approved statement of the first sentence alone holds another text"
+            vec![Some("mem_first".to_string()); 3],
+            "no row holds the joined text, so the row that the extractor matched stays named"
         );
         assert_eq!(
             links(&[first_only.clone(), whole.clone()], "mem_first"),
@@ -14501,6 +14557,7 @@ mod tests {
         let project = ProjectBinding::new(dir.path());
         let output = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             existing: vec![],
             memories: vec![memory("Use port 4321."), memory("Deploy on Fridays.")],
@@ -14537,6 +14594,7 @@ mod tests {
         source.text = statements.join(" ");
         let output = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             existing: vec![],
             memories: statements
@@ -15075,6 +15133,7 @@ mod tests {
         reporting.text = ttl.into();
         let report_plan = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             existing: vec![],
             memories: vec![memory(ttl)],
@@ -15600,6 +15659,7 @@ mod tests {
             source.text = report.clone();
             let output = PreparedCapture {
                 version: CAPTURE_PLAN_VERSION,
+                beside: vec![],
                 model: "test/model".into(),
                 existing: vec![],
                 memories: vec![memory(&report)],
@@ -15704,6 +15764,7 @@ mod tests {
             source.text = (*report).into();
             let output = PreparedCapture {
                 version: CAPTURE_PLAN_VERSION,
+                beside: vec![],
                 model: "test/model".into(),
                 existing: vec![],
                 memories: vec![memory(report)],
@@ -16797,6 +16858,7 @@ mod tests {
         source.text = "Use port 4321.".into();
         let plan = |memories| PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             existing: vec![],
             memories,
@@ -16859,6 +16921,7 @@ mod tests {
             source.text = text.clone();
             let output = PreparedCapture {
                 version: CAPTURE_PLAN_VERSION,
+                beside: vec![],
                 model: "test/model".into(),
                 existing: vec![],
                 memories: vec![memory("one"), memory("two"), memory("three")],
@@ -16992,6 +17055,7 @@ mod tests {
         }
         let output = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             memories: vec![memory],
             existing,
@@ -17454,6 +17518,7 @@ mod tests {
         proposed.replaces = Some(previous.id.clone());
         let prepared = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             existing: vec![previous],
             memories: vec![proposed],
@@ -17604,7 +17669,8 @@ mod tests {
     /// statement of the first sentence alone. The joined statement names
     /// the approved row that holds the joined text only when that row is of
     /// the delivery class the run freezes under: the class that holds
-    /// longest among its members, or none when a member carries none. A run
+    /// longest among its members, or none when a member carries none. With no
+    /// such row it keeps the row of the first sentence, read as none here. A run
     /// that is work in progress names live work in progress, a run that
     /// outlives its task or carries no class names a row that is no work in
     /// progress, and a run stored labeled names the first approved row of
@@ -17666,7 +17732,8 @@ mod tests {
                 links.iter().all(|link| *link == links[0]),
                 "the members of a run name one row: {links:?}"
             );
-            links[0].clone()
+            assert!(links[0].is_some(), "a member keeps a row that it named");
+            links[0].clone().filter(|link| link != "mem_first")
         };
         let (rule_id, plan_id) = (Some("mem_rule".to_string()), Some("mem_plan".to_string()));
         let only_plan = [&first_only, &plan];
@@ -19959,6 +20026,7 @@ mod tests {
             });
             let output = PreparedCapture {
                 version: CAPTURE_PLAN_VERSION,
+                beside: vec![],
                 model: "test/model".into(),
                 existing: existing.collect(),
                 memories: vec![memory],
@@ -20123,6 +20191,7 @@ mod tests {
         let mut parsed = parse_capture_output(&answer.to_string(), &messages).unwrap();
         let output = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
+            beside: vec![],
             model: "test/model".into(),
             existing: vec![],
             memories: parsed.remove(0).memories,

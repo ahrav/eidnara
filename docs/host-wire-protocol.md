@@ -1616,12 +1616,14 @@ correction the extractor quoted in whole sentences, or a change a change
 reading named (above), meets the statement rule
 and replaces a fact served on `auto_inject`, and a contest shows the
 quotation the extractor judged: a clause of an assistant source, whole
-sentences of a user source. A widened quotation whose `duplicate_of` names
-a fact served on `auto_inject` with another text names the served fact of its own delivery class (below) that
-holds the widened sentence, up to its attribution label, edge whitespace,
-and closing `.` or `!`, or drops that link and is
-stored as the user's own statement: the extractor matched the clause it
-quoted, and the whole sentence can say the opposite. A sentence with a lead-in clause before a
+sentences of a user source. A widened quotation can name the fact of its own
+delivery class (below) that holds the widened text word for word, up to its
+attribution label, edge whitespace, and closing `.` or `!`. If no
+such copy exists, the original `duplicate_of` target still decides whether
+the widened text can be stored beside it under the rule for another text
+(below). The whole sentence can say the opposite of the clause the extractor
+matched, but widening alone does not let older words stand beside a correction.
+A sentence with a lead-in clause before a
 colon, such as `Quick correction: use tabs in every Makefile.`, is one sentence
 of the structure check and is stored whole with that clause when the extractor
 names the user as its speaker. In a sentence of the same shape such as
@@ -1662,14 +1664,13 @@ sentence's replacement is judged as that of a sentence after a colon
 the joined memories take the category of the first of them whose `replaces`
 passed its checks, or else of the run's first sentence; two memories of one
 source that share a category and `content` as proposed refuse the source,
-before the join as after it; a joined memory whose
-`duplicate_of` names a fact served on `auto_inject` with another text names
-the served fact of its own delivery class (below) that holds the joined text word for word, up to its
-attribution label, edge whitespace, and closing `.` or `!`, or drops the
-link.
-The joined memories then freeze under the rule below for memories that share
-a category and quotation, as one memory: a later replacement of it
-supersedes the whole joined statement, every sentence of it. A sentence
+before the join as after it. The joined memories then freeze as one memory
+under the rule for a shared category and quotation (below). A later replacement
+of it supersedes the whole joined statement, every sentence of it. The join
+and collapse keep the original repeat targets for the check against a
+correction, even if some proposals named none or named different targets.
+A validated correction carried by the joined memory stays a correction; it is
+not suppressed by another member's repeat link. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
 for explicit search, unless it names no memory and a statement reading
 judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
@@ -1688,7 +1689,7 @@ alone (next) names one, and a frozen memory that names under `duplicate_of` a re
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
 closing `.` or `!`, is a duplicate of the served one; a named target that is
-served on `auto_inject` is kept, whatever its class. A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
+served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
 target may be replaced once per batch whichever source claims it. User intent
@@ -2274,7 +2275,7 @@ excerpt on a contested statement's line (below).
 Each reference memory offered to the extractor carries `user_statement`, true
 when the Kernel serves it on automatic surfaces, which a user's recorded
 statement is, and `current_work: true` when it is live work in progress. A proposal that names
-`duplicate_of` writes no fact, with two exceptions, may still record a
+`duplicate_of` writes no fact, with three exceptions, may still record a
 contest through the fact it duplicates, and can settle a contest when it is the
 user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (both below): a user's statement that
 duplicates a memory the Kernel does not serve as approved, such as
@@ -2284,7 +2285,7 @@ new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
 is a fact capture wrote under the `User stated` or the `Relayed text` label whose
 rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
-explicit search. A second exception keeps a user's words that an agent's note
+explicit search. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
 question (a quotation ending in `?`), which names no contest, whose plan
@@ -3178,8 +3179,9 @@ served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
 statement from its first commit. A user statement
-of another text that names a contested fact under `duplicate_of` is stored as
-its own fact and the contest stays. A statement classed `current_work`, `request`, or
+of another text can name a word-for-word copy of its own delivery class instead.
+Otherwise, when it names a contested fact under `duplicate_of`, it is stored as
+its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`. This check applies to widened, joined and collapsed quotations as well, and a statement reading cannot store the same suppressed quotation under another category. Which of the two the user said later is not asked: a message that waited is stored beside a newer fact that it names. The frozen plan lists an uncontested fact a new statement is written beside under `beside`; where it moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and

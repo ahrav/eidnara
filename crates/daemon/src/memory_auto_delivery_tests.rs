@@ -10868,44 +10868,60 @@ async fn a_clause_cut_from_a_quoted_literal_is_not_delivered_as_the_users_senten
 
 /// The extractor cuts a clause out of a negated sentence and names the
 /// approved statement of that clause as the memory that already holds it.
-/// The widened sentence is another text, so it is written as the user's own
-/// statement beside the one the extractor named.
+/// The widened sentence is another text and keeps its own lifetime. A
+/// separate, whole-matched request that names the same row still writes nothing.
 #[tokio::test]
 async fn a_widened_quotation_is_no_duplicate_of_the_statement_its_clause_matched() {
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     let positive = "Deploy on Fridays.";
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", positive)],
-        |_, _| vec![fact(positive)],
-    )
-    .await;
-    capture(
-        &handler,
-        SECOND,
-        "s2",
-        &[("m2", "user", NEVER_FRIDAYS)],
-        |_, existing| {
-            vec![Extracted {
-                quote: CUT.to_string(),
-                duplicate_of: ids_containing(existing, &stated(positive)).pop(),
-                ..Extracted::default()
-            }]
-        },
-    )
-    .await;
-    let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
-    rows.sort();
-    assert_eq!(
-        rows,
-        [
-            (stated(positive), "visible".to_string()),
-            (stated(NEVER_FRIDAYS), "visible".to_string()),
-        ],
-        "the negated sentence is stored; it duplicates no statement"
-    );
+    let other = "Deploy before noon for this task.";
+    let both = format!("{NEVER_FRIDAYS}\n\n{other}");
+    for (lifetime, visibility) in [
+        (None, "visible"),
+        (Some("current_work"), "visible"),
+        (Some("request"), "labeled"),
+        (Some("status"), "labeled"),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", positive)],
+            |_, _| vec![fact(positive)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", &both)],
+            |_, existing| {
+                let target = offered_id(existing, &stated(positive), None);
+                vec![
+                    Extracted {
+                        duplicate_of: Some(target.clone()),
+                        lifetime,
+                        ..fact(CUT)
+                    },
+                    Extracted {
+                        duplicate_of: Some(target),
+                        ..classed(other, "request")
+                    },
+                ]
+            },
+        )
+        .await;
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.sort();
+        assert_eq!(
+            rows,
+            [
+                (stated(positive), "visible".to_string()),
+                (stated(NEVER_FRIDAYS), visibility.to_string()),
+            ],
+            "{lifetime:?}: the negated sentence is stored and the whole repeat is not"
+        );
+    }
 }
 
 /// One sentence carries a fact the store holds and a new one, and the
@@ -20393,4 +20409,402 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
     }
+}
+
+/// The extractor names an approved statement as the memory that already
+/// holds a sentence of the user which says something else. A sentence that
+/// outlives its task is stored and delivered as the user's own statement
+/// beside the named one. One that ends with its task writes nothing, and
+/// neither does a repeat of the same words.
+#[tokio::test]
+async fn another_sentence_named_as_a_repeat_of_an_approved_statement_is_stored() {
+    let other = "Never deploy before a public holiday.";
+    for (text, lifetime, stored) in [
+        (other, None, true),
+        (other, Some("lasting"), true),
+        (other, Some("unsettled"), true),
+        (other, Some("current_work"), false),
+        (other, Some("request"), false),
+        (other, Some("status"), false),
+        (NEVER_FRIDAYS, Some("lasting"), false),
+    ] {
+        let case = format!("{text} {lifetime:?}");
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", NEVER_FRIDAYS)],
+            |_, _| vec![fact(NEVER_FRIDAYS)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", text)],
+            |_, existing| {
+                vec![Extracted {
+                    duplicate_of: Some(offered_id(existing, &stated(NEVER_FRIDAYS), None)),
+                    lifetime,
+                    ..fact(text)
+                }]
+            },
+        )
+        .await;
+        let status = store
+            .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+            .unwrap();
+        assert_eq!(
+            (status.completed, status.pending, status.failed),
+            (2, 0, 0),
+            "{case}"
+        );
+        let mut expected = vec![(stated(NEVER_FRIDAYS), "visible".to_string())];
+        if stored {
+            expected.push((stated(other), "visible".to_string()));
+        }
+        expected.sort();
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.sort();
+        assert_eq!(rows, expected, "{case}");
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+            .expect("the first statement is delivered");
+        assert!(block.contains(&stated(NEVER_FRIDAYS)), "{case}: {block}");
+        assert_eq!(block.contains(&stated(other)), stored, "{case}: {block}");
+    }
+}
+
+/// The user repeats a contested rule word for word, and the extractor names
+/// another of their rules as its copy. The repeat reaches the rule that holds these
+/// words: it stands once, and the contest is settled.
+#[tokio::test]
+async fn a_repeat_that_names_the_wrong_rule_is_not_stored_again() {
+    let (handler, store, _dir, project, ..) = contested_limit_store().await;
+    let other = [("m3", "user", NEVER_FRIDAYS)];
+    capture(&handler, FIRST, "s1", &other, |text, _| vec![fact(text)]).await;
+    let again = [("m4", "user", LIMIT_300)];
+    capture(&handler, SECOND, "s2", &again, |text, existing| {
+        vec![Extracted {
+            duplicate_of: Some(offered_id(existing, &stated(NEVER_FRIDAYS), None)),
+            ..fact(text)
+        }]
+    })
+    .await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 4));
+    let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    rows.sort();
+    let mut expected = [
+        (format!("Assistant reported: {LIMIT_OBSERVED}"), "labeled"),
+        (stated(LIMIT_300), "visible"),
+        (stated(NEVER_FRIDAYS), "visible"),
+    ]
+    .map(|(text, shown)| (text, shown.to_string()));
+    expected.sort();
+    assert_eq!(rows, expected);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        block.contains(&stated(LIMIT_300)) && !block.contains("contested"),
+        "their own repeat settles the contest: {block}"
+    );
+}
+
+/// The user corrects a statement and says the old value again in other
+/// words, in the same message or in an earlier one of the same batch, and
+/// the extractor names the corrected statement as the memory that holds
+/// those words. They are not stored beside the correction.
+#[tokio::test]
+async fn an_old_value_restated_beside_its_correction_is_not_stored() {
+    let old = "Until this week the release branches were cut every Thursday.";
+    let both = format!("{old} {TUESDAY}");
+    let clipped = "the release branches were cut every Thursday.";
+    for (messages, quote) in [
+        (vec![("m2", "user", both.as_str())], old),
+        (vec![("m2", "user", both.as_str())], clipped),
+        (vec![("m2", "user", old), ("m3", "user", TUESDAY)], old),
+        (vec![("m2", "user", old), ("m3", "user", TUESDAY)], clipped),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", THURSDAY)],
+            |_, _| vec![fact(THURSDAY)],
+        )
+        .await;
+        capture(&handler, SECOND, "s2", &messages, |text, existing| {
+            let named = offered_id(existing, &stated(THURSDAY), None);
+            let mut proposals = Vec::new();
+            if text.contains(old) {
+                proposals.push(Extracted {
+                    duplicate_of: Some(named.clone()),
+                    ..fact(quote)
+                });
+            }
+            if text.contains(TUESDAY) {
+                proposals.push(Extracted {
+                    replaces: vec![named],
+                    ..fact(TUESDAY)
+                });
+            }
+            proposals
+        })
+        .await;
+        let status = store
+            .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+            .unwrap();
+        assert_eq!(
+            (status.pending, status.failed),
+            (0, 0),
+            "{messages:?} / {quote:?}: every source committed"
+        );
+        assert_eq!(
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+            [(stated(TUESDAY), "visible".to_string())],
+            "{messages:?} / {quote:?}"
+        );
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(block.contains(TUESDAY) && !block.contains(old), "{block}");
+    }
+
+    // When the repeat and the correction form one run, the correction owns
+    // the run. Protecting the old target must not drop the new value with it.
+    let lead = "Old release rule: cut release branches every Thursday.";
+    let joined = format!("{lead} {TUESDAY}");
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", &joined)],
+        |_, existing| {
+            let target = offered_id(existing, &stated(THURSDAY), None);
+            vec![
+                Extracted {
+                    duplicate_of: Some(target.clone()),
+                    ..fact(lead)
+                },
+                replacing(TUESDAY, &target),
+            ]
+        },
+    )
+    .await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 2));
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(&joined), "visible".to_string())]
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(block.contains(&joined), "{block}");
+}
+
+/// One batch holds a new rule that the extractor calls a repeat of a stored one, and another session's correction of
+/// that stored one. Where the correction leaves the queue while the batch is out, it corrects nothing, and the new rule
+/// is stored.
+#[tokio::test]
+async fn a_correction_that_left_the_queue_keeps_no_other_statement_out() {
+    let other = "Never deploy before a public holiday.";
+    for (leaves, kept) in [(false, &[TUESDAY][..]), (true, &[other, THURSDAY][..])] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let stored = [("m1", "user", THURSDAY)];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        enqueue(&handler, SECOND, "s2", &[("m2", "user", TUESDAY)]).await;
+        enqueue(&handler, THIRD, "s3", &[("m3", "user", other)]).await;
+        let (work, prompt) = issue(&handler, THIRD, "s3").await;
+        assert_eq!(prompt_texts(&prompt), [TUESDAY, other]);
+        let existing = prompt["existing_memories"].as_array().unwrap();
+        let rule = offered_id(existing, &stated(THURSDAY), None);
+        if leaves {
+            delete_session(&handler, SECOND, "s2").await;
+        }
+        let messages = prompt["messages"].as_array().unwrap().iter();
+        let decisions: Vec<Value> = messages
+            .map(|message| {
+                let text = message["text"].as_str().unwrap();
+                let mut memory = json!({
+                    "category": "PROJECT_RULES",
+                    "content": format!("A project fact: {text}"),
+                    "quote": text,
+                    "speaker": "user",
+                });
+                let link = if text == other {
+                    "duplicate_of"
+                } else {
+                    "replaces"
+                };
+                memory[link] = json!(rule);
+                json!({"message_id": message["id"], "memories": [memory]})
+            })
+            .collect();
+        let output = json!({"version": 1, "decisions": decisions}).to_string();
+        submit_capture(&handler, THIRD, "s3", &work, output).await;
+        let mut rows = explicit_search(&handler, (FIRST, "s1"), &project).await;
+        rows.sort();
+        let kept: Vec<_> = (kept.iter())
+            .map(|text| (stated(text), "visible".to_string()))
+            .collect();
+        assert_eq!(rows, kept, "the correction leaves: {leaves}");
+    }
+}
+
+/// The user gives the old value once more ahead of the correction, and the extractor calls it a repeat of the rule that
+/// the correction replaces. It is not stored, whether the quotation is the sentence, a clause of it, several sentences
+/// or a part of them, and whether a reading of the message names it as well.
+#[tokio::test]
+async fn an_old_value_in_any_form_is_not_stored_beside_a_correction_that_waits() {
+    const OLD: &str = "Until this week the release branches were cut every Thursday.";
+    const CLIPPED: &str = "the release branches were cut every Thursday.";
+    const LEAD: &str = "Old release rule: cut release branches every Thursday.";
+    const TAIL: &str = "Send the branch to QA at noon.";
+    const JOINED: &str =
+        "Old release rule: cut release branches every Thursday. Send the branch to QA at noon.";
+    for (old, quotes, read) in [
+        (OLD, &[OLD][..], None),
+        (OLD, &[CLIPPED][..], None),
+        (JOINED, &[JOINED][..], None),
+        (JOINED, &[LEAD, TAIL][..], None),
+        (OLD, &[CLIPPED][..], Some(OLD)),
+        (OLD, &[CLIPPED][..], Some(CLIPPED)),
+        (JOINED, &[LEAD, TAIL][..], Some(LEAD)),
+    ] {
+        let config = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled: read.is_some(),
+                ..Default::default()
+            },
+            ..capture_config()
+        };
+        let (handler, store, _dir, project) = delivery_handler(config).await;
+        let stored = [("m1", "user", THURSDAY)];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        let messages = [("m2", "user", old), ("m3", "user", TUESDAY)];
+        enqueue(&handler, SECOND, "s2", &messages).await;
+        drain_read(
+            &handler,
+            SECOND,
+            "s2",
+            &messages,
+            |text| read.into_iter().filter(|_| text == old).collect(),
+            |text, existing| {
+                let held = offered_id(existing, &stated(THURSDAY), None);
+                if text == TUESDAY {
+                    return vec![replacing(TUESDAY, &held)];
+                }
+                quotes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, quote)| Extracted {
+                        duplicate_of: (index == 0).then(|| held.clone()),
+                        category: Some("CONSTRAINTS"),
+                        ..fact(quote)
+                    })
+                    .collect()
+            },
+        )
+        .await;
+        let case = format!("{quotes:?}, reading={read:?}");
+        assert_eq!(queue_counts(&store, &project), (0, 0, 3), "{case}");
+        assert_eq!(
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+            [(stated(TUESDAY), "visible".to_string())],
+            "{case}"
+        );
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            block.contains(TUESDAY) && !block.contains(old),
+            "{case}: {block}"
+        );
+    }
+}
+
+/// The user corrects a rule through the other harness while the answer for an
+/// older message is out, and that answer calls the message a repeat of the rule.
+/// The rule has moved, so the answer stores nothing, and the message is asked about
+/// again. The next answer calls it a repeat of the correction. Which of the two was
+/// said later is not asked, so the sentence is stored beside that one, as any other.
+#[tokio::test]
+async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_again() {
+    const OPENCODE: u16 = 26;
+    let old = "Until this week the release branches were cut every Thursday.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    handler.bind_route(
+        test_route(OPENCODE),
+        SessionBinding {
+            config: capture_config(),
+            ..binding_with_harness(project.to_str().unwrap(), "opencode", "oc")
+        },
+    );
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let late = enqueue(&handler, SECOND, "s2", &[("m2", "user", old)]).await;
+    let (work, prompt) = issue(&handler, SECOND, "s2").await;
+    let rule = offered_id(
+        prompt["existing_memories"].as_array().unwrap(),
+        &stated(THURSDAY),
+        None,
+    );
+    capture(
+        &handler,
+        OPENCODE,
+        "oc",
+        &[("m3", "user", TUESDAY)],
+        |_, existing| {
+            let rule = offered_id(existing, &stated(THURSDAY), None);
+            vec![replacing(TUESDAY, &rule)]
+        },
+    )
+    .await;
+    let output = json!({"version": 1, "decisions": [{"message_id": "source_1", "memories": [{
+        "category": "PROJECT_RULES",
+        "content": format!("A project fact: {old}"),
+        "quote": old,
+        "speaker": "user",
+        "duplicate_of": rule,
+    }]}]});
+    submit_capture(&handler, SECOND, "s2", &work, output.to_string()).await;
+    let only_the_correction = [(stated(TUESDAY), "visible".to_string())];
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        only_the_correction
+    );
+    assert_eq!(
+        queue_counts(&store, &project).0,
+        1,
+        "the source is judged again"
+    );
+    set_retry_at(&store, &[&late[0]], 0);
+    drain(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", old)],
+        |_, existing| {
+            vec![Extracted {
+                duplicate_of: Some(offered_id(existing, &stated(TUESDAY), None)),
+                ..fact(old)
+            }]
+        },
+    )
+    .await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 3));
+    let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    rows.sort();
+    let mut both = [old, TUESDAY].map(|text| (stated(text), "visible".to_string()));
+    both.sort();
+    assert_eq!(rows, both);
 }

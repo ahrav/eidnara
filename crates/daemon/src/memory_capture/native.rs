@@ -911,22 +911,21 @@ pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
 /// `evidence` holds the quotations settled as another source's or as
 /// nobody's that are no memory ([`super::CapturedMessage::evidence`]),
 /// which no sentence a quotation widens to may hold.
-///
-/// Returns the widened quotations.
 fn widen_cut_quotations(
     prose: &super::Prose<'_>,
     proposed: &mut [CapturedMemory],
     evidence: &[CapturedMemory],
-) -> Vec<String> {
+    repeated_parts: &mut Vec<RepeatPart>,
+) {
     let widened = super::widened_with_evidence(prose, proposed, evidence);
-    let mut quotations = Vec::new();
     for (memory, statement) in proposed.iter_mut().zip(widened) {
         if let Some(statement) = statement {
+            if let Some(target) = &memory.duplicate_of {
+                repeated_parts.extend(RepeatPart::of_expansion(&memory.quote, statement, target));
+            }
             memory.quote = statement.to_owned();
-            quotations.push(statement.to_owned());
         }
     }
-    quotations
 }
 
 impl CaptureWork {
@@ -1504,6 +1503,14 @@ impl CaptureWork {
             sources.extend(restored.map(|restored| (index, job, restored, true)));
             gave_way.push(targets);
         }
+        // The rows a source of this batch names as replaced or retired, of those
+        // that are still in the queue. A sentence beside such a change mostly
+        // gives the old value in other words.
+        let corrected: std::collections::HashSet<String> = (sources.iter())
+            .flat_map(|(_, _, decision, _)| &decision.memories)
+            .flat_map(|memory| memory.replaces.iter().chain(&memory.also_replaces))
+            .cloned()
+            .collect();
         let mut own = Vec::new();
         for (index, job, decision, restored) in sources {
             let user_source = super::is_user_source(job);
@@ -1521,6 +1528,7 @@ impl CaptureWork {
             // change a reading named carries a link and is settled among
             // the proposals.
             let evidence = decision.evidence;
+            let mut repeated_parts = decision.repeated_parts;
             // Words of a fence, a tag block or a wrapped file alone have no
             // settled speaker, whatever the model named, and are stored as text
             // the user relays.
@@ -1532,14 +1540,13 @@ impl CaptureWork {
                     }
                 }
             }
-            let (read, mut proposed): (Vec<_>, Vec<_>) = memories.into_iter().partition(|memory| {
-                memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
-            });
-            let widened = if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
-                widen_cut_quotations(prose, &mut proposed, &evidence)
-            } else {
-                Vec::new()
-            };
+            let (mut read, mut proposed): (Vec<_>, Vec<_>) =
+                memories.into_iter().partition(|memory| {
+                    memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
+                });
+            if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
+                widen_cut_quotations(prose, &mut proposed, &evidence, &mut repeated_parts);
+            }
             // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
             // lines, as it does with the readings off; a change that no
@@ -1548,6 +1555,31 @@ impl CaptureWork {
                 .iter()
                 .filter(|memory| !memory.stands_alone)
                 .map(|memory| (memory.category.clone(), memory.quote.clone()))
+                .collect();
+            let approved_target = |target: &str| {
+                plan.existing
+                    .iter()
+                    .find(|row| row.automatic && row.id == target)
+            };
+            // A collapse can clear the delivery link when members disagree.
+            // Keep each approved row they originally named for the chronology check.
+            let repeats: Vec<_> = proposed
+                .iter()
+                .filter_map(|memory| {
+                    let target = approved_target(memory.duplicate_of.as_deref()?)?;
+                    Some((
+                        memory.category.clone(),
+                        super::quotation_key(&memory.quote).to_owned(),
+                        target,
+                    ))
+                })
+                .collect();
+            let repeated_parts: Vec<_> = repeated_parts
+                .into_iter()
+                .filter_map(|part| {
+                    let target = approved_target(&part.target)?;
+                    Some((part, target))
+                })
                 .collect();
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
@@ -1582,55 +1614,87 @@ impl CaptureWork {
                     }
                 }
             }
-            // A statement that repeats an approved memory of its delivery
-            // class ([`copy_of_class`]) word for word duplicates that memory
-            // when the extractor named a copy that is not served
-            // automatically, such as an agent's note. A named copy that is
-            // served automatically is kept, so a repeat of a contested statement reaches it.
-            for memory in &mut memories {
-                let Some(named) = memory
-                    .duplicate_of
-                    .as_ref()
-                    .map(|target| plan.existing.iter().find(|previous| previous.id == *target))
-                else {
-                    continue;
-                };
-                if named.is_none_or(|previous| !previous.automatic)
-                    && let Some(approved) = class_copy(&plan.existing, states_whole, prose, memory)
-                {
-                    memory.duplicate_of = Some(approved);
-                } else if widened.contains(&memory.quote)
-                    && named.is_some_and(|previous| {
-                        super::is_another_approved_text(
-                            previous,
-                            &memory.content,
-                            memory.lead.as_deref(),
-                        )
+            let mut written_beside = Vec::new();
+            let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
+                // A run can itself carry the replacement of the old value.
+                if memory.replaces.is_some() {
+                    return true;
+                }
+                let key = super::quotation_key(&memory.quote);
+                let named = repeats
+                    .iter()
+                    .filter_map(|(category, quote, row)| {
+                        (quote == key && (reading || *category == memory.category)).then_some(*row)
                     })
-                {
-                    // The extractor matched the clause it quoted to an
-                    // approved statement. The widened sentence is another
-                    // text, such as that clause negated, so it is written
-                    // as its own memory, or names the approved statement of
-                    // its delivery class that holds it word for word.
-                    memory.duplicate_of = class_copy(&plan.existing, states_whole, prose, memory);
-                }
-                // A statement that names a contested statement as the memory
-                // that already holds it settles the contest only word for
-                // word. Another text is the user's own new statement, of
-                // any lifetime class, and is written.
-                else if named.is_some_and(|previous| {
-                    previous.contested
+                    .chain(repeated_parts.iter().filter_map(|(part, row)| {
+                        (reading && part.original == key).then_some(*row)
+                    }));
+                // The whole can say the opposite of the linked part. That part is not evidence
+                // about the class of the whole, or of a separate quotation naming the same row.
+                let is_part = |row: &ExistingCaptureMemory| {
+                    repeated_parts
+                        .iter()
+                        .any(|(part, target)| part.expanded == key && target.id == row.id)
+                };
+                let has_named = named.clone().next().is_some();
+                let stated = has_named && super::user_stated(states_whole, prose, memory);
+                let different = named.filter(|row| {
+                    (stated || is_part(row))
                         && super::is_another_approved_text(
-                            previous,
+                            row,
                             &memory.content,
                             memory.lead.as_deref(),
                         )
-                }) && super::user_stated(states_whole, prose, memory)
-                {
+                });
+                if different.clone().next().is_some() {
+                    if let Some(copy) = class_copy(&plan.existing, states_whole, prose, memory) {
+                        memory.duplicate_of = Some(copy);
+                        return true;
+                    }
+                    let stands = reading || super::outlives_its_task(memory);
+                    if let Some(held) = different.clone().find(|row| {
+                        stated
+                            && !row.contested
+                            && ((!stands && !is_part(row)) || corrected.contains(&row.id))
+                    }) {
+                        memory.duplicate_of = Some(held.id.clone());
+                        return false;
+                    }
+                    if stated {
+                        written_beside.extend(
+                            different
+                                .filter(|row| !row.contested)
+                                .map(|row| row.id.clone()),
+                        );
+                    }
                     memory.duplicate_of = None;
+                } else if !reading
+                    && (memory
+                        .duplicate_of
+                        .as_deref()
+                        .is_some_and(|id| approved_target(id).is_none())
+                        || (memory.duplicate_of.is_none() && stated))
+                    && let Some(copy) = class_copy(&plan.existing, states_whole, prose, memory)
+                {
+                    // The named copy can be an unapproved note, or the collapse can lose the link.
+                    memory.duplicate_of = Some(copy);
                 }
+                true
+            };
+            for memory in &mut memories {
+                settle_repeat(memory, false);
             }
+            // A reading of the same words under another category must not write
+            // the old value the extractor just suppressed.
+            if !repeats.is_empty() || !repeated_parts.is_empty() {
+                read.retain_mut(|statement| {
+                    let label = super::quotation_attribution(statement.speaker);
+                    statement.content = format!("{label}: {}", statement.quote);
+                    settle_repeat(statement, true)
+                });
+            }
+            written_beside.sort_unstable();
+            written_beside.dedup();
             if restored {
                 *own.last_mut().expect("the source settled as validated") = memories;
                 continue;
@@ -1639,7 +1703,7 @@ impl CaptureWork {
             let kept_for_contests = settle_links(&mut memories);
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
-            reads.push((read, extracted));
+            reads.push((read, extracted, written_beside));
         }
         for (targets, contests) in gave_way.iter_mut().zip(settle_batch_contests(&mut settled)) {
             targets.extend(contests);
@@ -1734,8 +1798,10 @@ impl CaptureWork {
                 &waiting, &gave_way, &repeats, &claims, &restores, &committed,
             );
             let at = waiting.remove(next);
-            let ((((index, mut job), (batch, flags)), (read, extracted)), (own, gave_way)) =
-                sources[at].take().expect("each source freezes once");
+            let (
+                (((index, mut job), (batch, flags)), (read, extracted, written_beside)),
+                (own, gave_way),
+            ) = sources[at].take().expect("each source freezes once");
             let mut standing = committed.clone();
             for &by in &waiting {
                 let stands =
@@ -1872,12 +1938,13 @@ impl CaptureWork {
                     .iter()
                     .chain(&plan.withheld)
                     .filter(|previous| {
-                        memories.iter().any(|memory| {
-                            memory.replaces.as_deref() == Some(&previous.id)
-                                || memory.also_replaces.contains(&previous.id)
-                                || memory.duplicate_of.as_deref() == Some(&previous.id)
-                                || memory.contests.contains(&previous.id)
-                        })
+                        written_beside.contains(&previous.id)
+                            || memories.iter().any(|memory| {
+                                memory.replaces.as_deref() == Some(&previous.id)
+                                    || memory.also_replaces.contains(&previous.id)
+                                    || memory.duplicate_of.as_deref() == Some(&previous.id)
+                                    || memory.contests.contains(&previous.id)
+                            })
                     })
                     .cloned()
                     .collect()
@@ -1920,6 +1987,7 @@ impl CaptureWork {
                     model: plan.model.clone(),
                     existing,
                     memories,
+                    beside: written_beside.clone(),
                     head: head.clone(),
                 };
                 let prepared = freeze(&output)?;
