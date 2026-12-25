@@ -35,6 +35,7 @@ import {
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
+import { summarizerNotice } from "../../shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -310,6 +311,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
+    const notice = summarizerNotice(history_summarizer, "OpenCode");
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -323,7 +325,9 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         `- HistorySegments: ${history_segments}`,
         `- Pending: ${plural(pendingDrops, "drop")}, ${plural(tags, "tag")}, m1 delta ${pendingM1}`,
         `- Wrapup: ${wrapup}`,
-        `- HistorySummarizer publish health: ${publishHealth}`,
+        notice === undefined
+            ? `- HistorySummarizer publish health: ${publishHealth}`
+            : `- ⚠ HistorySummarizer: ${notice.text}`,
         `- AWS credentials: ${formatAwsCredentialsHealth(awsCredentialsHealth(value.aws_credentials))}`,
     ];
     const searchAdmission = formatSearchAdmission(value.search_admission);

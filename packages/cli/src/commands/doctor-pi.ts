@@ -6,10 +6,15 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
-import { findTierFile, readTierFile } from "@eidnara/opencode/config/fold-authority";
+import {
+    findTierFile,
+    normalizeSummarizerChain,
+    readTierFile,
+} from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
+import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
@@ -500,6 +505,15 @@ async function runHealthChecks(options: {
 
     if (options.storage !== undefined)
         add(results, options.storage.status, options.storage.message);
+    const noSummaries = summarizerDoctorText(
+        options.storage?.summarizerFailures,
+        "Pi",
+        // A configuration that does not load or is refused has a chain that nobody knows.
+        loadedConfig === undefined || loadedConfig.admission.status === "unresolved"
+            ? undefined
+            : normalizeSummarizerChain(loadedConfig.config.history_summarizer),
+    );
+    if (noSummaries !== undefined) add(results, "warn", noSummaries);
 
     if (!options.quiet) {
         for (const result of results) printResult(options.prompts, result);

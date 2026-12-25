@@ -123,7 +123,7 @@ const waiting = () => __waitingAnswersForTests(SESSION).length;
 const acknowledged = () => waitFor(() => waiting() === 0, "the acknowledgement");
 
 /** What a server answers for a session in which nothing has happened. */
-const NOTHING_YET: Read = async () => ({ usagePercentage: 0, inputTokens: 0, activeTags: 0 });
+const NOTHING_YET: Read = async () => ({ usagePercentage: 0, inputTokens: 0 });
 
 describe("answers in OpenCode's terminal", () => {
     test("a result waits for an open dialog and is acknowledged while its own stands open", async () => {

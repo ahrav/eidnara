@@ -1157,6 +1157,9 @@ pub struct HistorySummarizerDurableState {
     /// The newest firing an archive ended in flight, and why. Survives every transition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_abandon: Option<HistorySummarizerAbandon>,
+    /// The models that the last firing without a summary tried, each with why it gave none. A firing of a model that ends without a summary replaces it, and one that publishes or fails to publish the daemon's own placeholder leaves it. A model's answer that passes validation clears it, and so does a pass whose configuration names another chain. It survives every transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_failures: Option<summarizer_timeline::ModelFailures>,
 }
 
 /// A firing an archive ended before it published. The archive commits in the same
@@ -1204,12 +1207,13 @@ impl Default for HistorySummarizerDurableState {
             counters: summarizer_timeline::FiringCounters::default(),
             pending_eligibility: None,
             last_abandon: None,
+            model_failures: None,
         }
     }
 }
 
 impl HistorySummarizerDurableState {
-    /// The default state holding only what every reset, fire, and abandon keeps: the timeline, the counters, the pending eligibility, the nonadmission facts, and the last archive abandon. Each constructor sets its own other fields over it. The destructuring names every field, so a new one must be placed on one side.
+    /// The default state holding only what every reset, fire, and abandon keeps: the timeline, the counters, the pending eligibility, the nonadmission facts, the last archive abandon, and the model failures. Each constructor sets its own other fields over it. The destructuring names every field, so a new one must be placed on one side.
     pub fn carried_forward(&self) -> Self {
         let HistorySummarizerDurableState {
             state: _,
@@ -1237,6 +1241,7 @@ impl HistorySummarizerDurableState {
             counters,
             pending_eligibility,
             last_abandon,
+            model_failures,
         } = self;
         HistorySummarizerDurableState {
             memory_reviewer_nonadmission: *memory_reviewer_nonadmission,
@@ -1244,8 +1249,19 @@ impl HistorySummarizerDurableState {
             counters: *counters,
             pending_eligibility: pending_eligibility.clone(),
             last_abandon: last_abandon.clone(),
+            model_failures: model_failures.clone(),
             ..HistorySummarizerDurableState::default()
         }
+    }
+
+    /// The state as an answer to a client carries it: how a refused answer began stays in the store,
+    /// since it can hold words of the conversation.
+    pub fn without_refused_answers(&self) -> Self {
+        let mut shown = self.clone();
+        for firing in &mut shown.recent_firings {
+            firing.refused_answer = None;
+        }
+        shown
     }
 
     /// The idle state with everything in flight cleared; the sequence and the carried facts survive.
@@ -6473,6 +6489,14 @@ fn shape_stored_meta<'a>(
             .as_mut()
         {
             no_fire.detail = value;
+        }
+        if let Some(value) = shaped_meta_text(
+            write,
+            "refused_answer",
+            firing.refused_answer.as_deref(),
+            summarizer_timeline::REFUSED_ANSWER_MAX_BYTES,
+        )? {
+            shaped.to_mut().history_summarizer.recent_firings[index].refused_answer = Some(value);
         }
     }
     if let Some(value) = shaped_meta_text(
@@ -28046,6 +28070,7 @@ mod tests {
                 counters: Default::default(),
                 pending_eligibility: None,
                 last_abandon: None,
+                model_failures: None,
             },
             ..Default::default()
         }

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DiagnosticReport, renderDiagnosticsMarkdown } from "./diagnostics-opencode";
+import { EXCLUDE_SESSION_RECORDS } from "./log-records";
 import { readLogTailLines, TRUNCATED_RECORD_MARKER } from "./log-tail";
 import { bundleIssueReport, sanitizeLogContent } from "./logs-opencode";
 
@@ -87,11 +88,18 @@ async function bundleInTempCwd(
     root: string,
     report: DiagnosticReport,
     sessionFilter: string | null = null,
+    summarizerFailure?: string,
 ): Promise<string> {
     const originalCwd = process.cwd();
     process.chdir(root);
     try {
-        const bundled = await bundleIssueReport(report, "description", "title", sessionFilter);
+        const bundled = await bundleIssueReport(
+            report,
+            "description",
+            "title",
+            sessionFilter,
+            summarizerFailure,
+        );
         return readFileSync(bundled.path, "utf-8");
     } finally {
         process.chdir(originalCwd);
@@ -312,6 +320,25 @@ describe("bundleIssueReport environment line", () => {
             }),
         );
         expect(body).toContain("- OpenCode: not installed");
+    });
+});
+
+describe("bundleIssueReport summarizer", () => {
+    it("holds what the doctor says of the summarizer in a report on all sessions alone", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-summarizer-"));
+        tempDirs.push(root);
+        const said =
+            "The last try to summarize a session of OpenCode failed. The call to `openai/gpt-6` was refused.";
+        const failed = await bundleInTempCwd(root, makeReport(root), null, said);
+        expect(failed).toContain(`## Summarizer\n${said}\n`);
+        expect(await bundleInTempCwd(root, makeReport(root))).toContain(
+            "## Summarizer\n_Nothing to tell: the daemon names no failed model or gave no report, `host.connection_file` names a daemon that the doctor does not ask, or the configuration names no model to summarize with._\n",
+        );
+        for (const filter of ["ses_0123456789ab", EXCLUDE_SESSION_RECORDS]) {
+            const scoped = await bundleInTempCwd(root, makeReport(root), filter, said);
+            expect(scoped).toContain("## Summarizer\n_Left out: ");
+            expect(scoped).not.toContain("openai/gpt-6");
+        }
     });
 });
 

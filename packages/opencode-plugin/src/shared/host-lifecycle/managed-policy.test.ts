@@ -17,6 +17,7 @@ import {
     managedProbes,
     probeManagedStorage,
     readCompatibilitySnapshot,
+    summarizerFailuresObservation,
 } from "./managed-policy";
 import { STORAGE_HARD_BUDGET_MS } from "./policy";
 
@@ -998,6 +999,25 @@ describe("local_embeddings readiness from host.status metrics", () => {
                 }),
             ),
         ).toEqual({ state: "degraded", reason: "local_embeddings_degraded" });
+    });
+});
+
+describe("managed summarizer observation", () => {
+    test("the daemon's failed runs pass through from the context component, and any other shape is omitted", () => {
+        const metrics = (summarizer_failures: unknown) => ({
+            components: { context: { status: "ok", metrics: { summarizer_failures } } },
+        });
+        const failures = {
+            pi: {
+                model_chain_digest: "0a".repeat(32),
+                models: [{ position: 1, cause: "refused" }],
+            },
+        };
+        expect(summarizerFailuresObservation(metrics(failures))).toEqual(failures);
+        for (const value of [undefined, null, {}, [failures.pi]]) {
+            expect(summarizerFailuresObservation(metrics(value))).toBeUndefined();
+        }
+        expect(summarizerFailuresObservation({})).toBeUndefined();
     });
 });
 

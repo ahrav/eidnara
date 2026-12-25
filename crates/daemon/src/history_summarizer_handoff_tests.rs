@@ -195,6 +195,15 @@ impl Rig {
     }
 
     fn republish(&self, target: Option<&HandoffTarget>, now_ms: i64) -> RepublishOutcome {
+        self.republish_for(target, now_ms, None)
+    }
+
+    fn republish_for(
+        &self,
+        target: Option<&HandoffTarget>,
+        now_ms: i64,
+        summarizer_run: Option<&crate::summarizer_failures::AdmittedRun>,
+    ) -> RepublishOutcome {
         republish_reserved(RepublishRequest {
             store: &self.store,
             session_id: SESSION,
@@ -205,6 +214,7 @@ impl Rig {
             publication_fence: None,
             collect_user_memory_candidates: false,
             memory_enabled: true,
+            summarizer_run,
         })
         .unwrap()
     }
@@ -1045,6 +1055,7 @@ fn publish_accepted_chunk_over(
         session_id: SESSION,
         project_path: PROJECT,
         awaiting: rig.state(),
+        failures_if_refused: None,
         output: ProducerOutput {
             text,
             length_capped: false,
@@ -1278,10 +1289,22 @@ fn a_reservation_held_when_the_gate_closes_still_republishes_and_settles() {
         RestartAction::RepublishReserved { firing_seq: 3 }
     );
     let target = rig.target();
+    // The firing began behind another session's failure in the same daemon.
+    let reported = crate::summarizer_failures::SummarizerFailures::default();
+    let failed = [(
+        1,
+        memory_store::summarizer_timeline::ModelFailureCause::Refused,
+    )];
+    reported
+        .admit("pi", "another session")
+        .failed("chain", failed.into_iter());
+    reported.admit("pi", SESSION).started();
+    let run = reported.resume("pi", SESSION);
     assert_eq!(
-        rig.republish(Some(&target), t0() + 2),
+        rig.republish_for(Some(&target), t0() + 2, Some(&run)),
         RepublishOutcome::Published
     );
+    assert_eq!(reported.to_json(), None, "the session has its summary");
     assert!(matches!(
         rig.job(&reservation.causal_identity).state,
         MemoryReviewerJobState::Ready(_)
@@ -1447,6 +1470,7 @@ fn the_publication_path_hands_accepted_facts_off_and_records_rejected_ones() {
             session_id: SESSION,
             project_path: PROJECT,
             awaiting,
+            failures_if_refused: None,
             output,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
@@ -1691,7 +1715,22 @@ fn restart_republishes_a_reserved_firing_without_a_model_run() {
     );
     assert_eq!(rig.state().state, HistorySummarizerPhase::Publishing);
     // Without the Kernel the staged subject cannot be verified; nothing moves.
-    assert_eq!(rig.republish(None, t0() + 1), RepublishOutcome::Retained);
+    let reported = crate::summarizer_failures::SummarizerFailures::default();
+    let failed = [(
+        1,
+        memory_store::summarizer_timeline::ModelFailureCause::Refused,
+    )];
+    reported
+        .admit("pi", "another session")
+        .failed("chain", failed.into_iter());
+    let warned = reported.to_json();
+    assert!(warned.is_some());
+    let run = reported.resume("pi", SESSION);
+    assert_eq!(
+        rig.republish_for(None, t0() + 1, Some(&run)),
+        RepublishOutcome::Retained
+    );
+    assert_eq!(reported.to_json(), warned, "nothing is published yet");
     assert_eq!(
         rig.state().memory_reviewer_reservation,
         Some(reservation.clone())
@@ -1699,8 +1738,13 @@ fn restart_republishes_a_reserved_firing_without_a_model_run() {
     assert!(rig.store.load_history_segments(SESSION).unwrap().is_empty());
     // With it, the retained publication commits and activates the same job.
     let target = rig.target();
-    let outcome = rig.republish(Some(&target), t0() + 2);
+    let outcome = rig.republish_for(Some(&target), t0() + 2, Some(&run));
     assert_eq!(outcome, RepublishOutcome::Published);
+    assert_eq!(
+        reported.to_json(),
+        warned,
+        "the other session failed in this daemon, and the summary is of a run before it"
+    );
     let job = rig.job(&reservation.causal_identity);
     assert!(
         matches!(job.state, MemoryReviewerJobState::Ready(_)),
@@ -1834,6 +1878,7 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         session_id: SESSION,
         project_path: PROJECT,
         awaiting: rig.state(),
+        failures_if_refused: None,
         output: ProducerOutput {
             text: r#"<output><history_segments><history_segment start="2" end="3" title="arc" episode_type="feature" importance="60"><p1>arc</p1><p2>arc</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-11] [s2:0-22] Run bun install before building.
@@ -2046,6 +2091,7 @@ fn an_unreadable_retained_publication_settles_the_reservation_instead_of_strandi
         publication_fence: None,
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     });
     assert!(
         matches!(outcome, Ok(RepublishOutcome::Settled)),
@@ -2145,6 +2191,7 @@ fn every_retained_republish_arms_the_backoff() {
         publication_fence: Some(&fence),
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     })
     .unwrap();
     assert_eq!(outcome, RepublishOutcome::Retained);
@@ -2195,6 +2242,7 @@ fn a_settle_from_a_stale_snapshot_spares_a_later_firing_and_the_job_the_publicat
         publication_fence: Some(&fence),
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     })
     .unwrap();
     // The activated job, the later firing, and its retained publication are all someone else's now.
@@ -2935,6 +2983,7 @@ fn an_unpublishable_reservation_settled_past_its_deadline_records_expiry_and_fre
         publication_fence: None,
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     });
     assert!(
         matches!(outcome, Ok(RepublishOutcome::Settled)),
@@ -2989,6 +3038,7 @@ fn a_stale_retain_leaves_a_later_firing_untouched() {
         publication_fence: Some(&fence),
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     })
     .unwrap();
     assert_eq!(outcome, RepublishOutcome::Retained);
@@ -3159,6 +3209,7 @@ fn a_republication_with_memory_disabled_settles_instead_of_activating() {
         publication_fence: None,
         collect_user_memory_candidates: false,
         memory_enabled: false,
+        summarizer_run: None,
     })
     .unwrap();
     assert_eq!(outcome, RepublishOutcome::Settled);

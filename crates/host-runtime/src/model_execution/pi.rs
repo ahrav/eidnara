@@ -834,7 +834,8 @@ fn parse_pi_transcript(stdout: &[u8]) -> Result<(Vec<BackendEvent>, BackendTermi
 }
 
 /// `BackendError::message` of a Pi run that sent a temperature and got an error that names it.
-const PI_TEMPERATURE_REJECTED_MESSAGE: &str = "pi provider rejected the requested temperature";
+pub(super) const PI_TEMPERATURE_REJECTED_MESSAGE: &str =
+    "pi provider rejected the requested temperature";
 
 /// Whether provider error text names the `temperature` parameter, in any wording, and is no failure that passes by
 /// itself. Providers have many texts for a model that takes no temperature of the caller's. An error that names it
@@ -946,6 +947,13 @@ fn assistant_message_terminal(
                     message: match reason {
                         "error" if names_temperature(provider_text) => {
                             PI_TEMPERATURE_REJECTED_MESSAGE.to_owned()
+                        }
+                        "error" if subprocess::names_lost_connection(provider_text) => {
+                            subprocess::connection_lost(Harness::Pi)
+                        }
+                        // What Pi's Bedrock client writes for an answer without a body, whatever its status.
+                        "error" if provider_text == "Unknown: UnknownError" => {
+                            "pi reported an error without a reason".to_owned()
                         }
                         "error" => backend::PI_PROVIDER_ERROR_MESSAGE.to_owned(),
                         _ => format!("pi assistant stopped with reason \"{reason}\""),
@@ -1399,13 +1407,13 @@ mod tests {
             let error = terminal(stopped);
             assert_eq!(error.class, ErrorClass::Permanent, "{stopped}");
             assert!(backend::is_provider_stop(&error.message), "{stopped}");
+            assert!(backend::is_provider_answer(&error.message), "{stopped}");
             assert!(!backend::is_provider_reported_failure(&error.message));
         }
         // Pi writes the same prefixes for a failure a second request can pass, and other texts only resemble the fixed ones.
         for other in [
             "model not found: prov/typo",
             "429 rate limit exceeded",
-            "Provider finish_reason: network_error",
             "Provider finish_reason: some_new_reason",
             "Provider stopped with: error (server error)",
             "Provider stopped with: ",
@@ -1417,7 +1425,57 @@ mod tests {
         ] {
             let error = terminal(other);
             assert!(!backend::is_provider_stop(&error.message), "{other}");
+            assert!(backend::is_provider_answer(&error.message), "{other}");
         }
+        assert!(backend::is_provider_answer(PI_TEMPERATURE_REJECTED_MESSAGE));
+        for lost in [
+            "Connection error.",
+            "fetch failed",
+            "terminated",
+            "connect ECONNREFUSED 127.0.0.1:9",
+            "connect ETIMEDOUT 203.0.113.1:443",
+            "read ECONNRESET",
+            "other side closed",
+            "Provider finish_reason: network_error",
+            // What each provider of Pi 1.10.0 writes where its stream ends early.
+            "Anthropic stream ended before message_stop",
+            "Anthropic stream ended without a stop reason",
+            "Azure OpenAI Responses stream ended without a stop reason",
+            "Bedrock stream ended without a stop reason",
+            "Google stream ended without a finish reason after receiving 3 chunks",
+            "Google stream ended before interaction.completed",
+            "Google Vertex stream ended without a finish reason after receiving 1 chunk",
+            "Mistral stream ended without a finish reason",
+            "Codex stream ended without a stop reason",
+            "WebSocket stream closed before response.completed",
+            "WebSocket closed",
+            "Stream ended without finish_reason",
+            "OpenAI Responses stream ended before a terminal response event",
+            "OpenAI Responses stream ended without a stop reason",
+            "openai stream ended without a terminal event",
+        ] {
+            let error = terminal(lost);
+            assert_eq!(error.class, ErrorClass::Permanent, "{lost}");
+            assert_eq!(
+                error.message, "pi connection to the provider failed or broke off",
+                "{lost}"
+            );
+            assert!(!backend::is_provider_answer(&error.message), "{lost}");
+        }
+        for answered in [
+            "Your account was terminated",
+            "Unknown: UnknownError: no",
+            "Interaction ended with status failed",
+        ] {
+            assert!(
+                backend::is_provider_answer(&terminal(answered).message),
+                "{answered}"
+            );
+        }
+        // Pi's Bedrock client drops the status of an answer without a body, so nobody knows whether it was a refusal.
+        let unexplained = terminal("Unknown: UnknownError");
+        assert_eq!(unexplained.class, ErrorClass::Permanent);
+        assert!(!backend::is_provider_answer(&unexplained.message));
         assert!(backend::is_provider_stop(&format!(
             "{}; additionally cleanup failed",
             backend::PI_PROVIDER_STOP_MESSAGE

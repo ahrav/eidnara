@@ -162,6 +162,19 @@ describe("Pi /eidnara-status", () => {
         return { ui, opened: () => opened };
     }
 
+    it("says in the text why there are no summaries", async () => {
+        const { pi, run } = harness();
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, history_summarizer: { model_failures } },
+        }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was refused",
+        );
+    });
+
     it("renders the daemon status fields as text when no TUI is available", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));

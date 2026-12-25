@@ -258,11 +258,18 @@ What a fresh install does:
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
-  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. Until
-  then the daemon's model calls are refused: history is not folded and statements are not sorted, and
-  `/eidnara-status` can show the failure when you ask. With `AWS_PROFILE` set, the daemon renews the credentials by
-  itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
-  `eidnara daemon start` reports `harness_unavailable`.
+  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key.
+  Until then the daemon's model calls are refused: history is not folded and statements are not sorted. A login of the
+  harness does not serve for these calls, so a model for them is written `openai/...` and not `openai-codex/...`. With
+  `AWS_PROFILE` set, the daemon renews the credentials by itself, and the profile must resolve from the same `HOME`.
+  When it does not, the daemon stays off and `eidnara daemon start` reports `harness_unavailable`.
+- When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
+  `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
+  names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
+  model gives a usable summary. After you configure another model it goes at the next message that finds no summary under
+  way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
+  not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
+  run.
 - The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
   `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
   harness itself goes on answering.

@@ -799,6 +799,41 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("the summarizer's failed runs reach the result and change no verdict", async () => {
+        const root = tempDir("eidnara-policy-summarizer-");
+        const { binary } = fakeBinary(root);
+        try {
+            const summarizer_failures = {
+                pi: {
+                    model_chain_digest: "0a".repeat(32),
+                    models: [{ position: 1, cause: "refused" }],
+                },
+            };
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    summarizer_failures,
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state: "ready", reason: "healthy" },
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.summarizer_failures).toEqual(summarizer_failures);
+                expect(parseDaemonResult(JSON.stringify(result)).summarizer_failures).toEqual(
+                    summarizer_failures,
+                );
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("the AWS credential observation is advisory and never changes the readiness verdict", async () => {
         const root = tempDir("eidnara-policy-aws-credentials-");
         const { binary } = fakeBinary(root);

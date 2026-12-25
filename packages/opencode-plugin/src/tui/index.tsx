@@ -2,6 +2,7 @@
 
 import { isAbsolute } from "node:path";
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
+import { useTerminalDimensions } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
 import { loadPluginConfig } from "../config";
@@ -15,11 +16,11 @@ import {
 } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
-import { formatMemoryCount, formatMemoryStatus } from "../shared/rpc-types";
+import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
-import { compactionOffSidebarRows, nativeCompactionContextLabel } from "./compaction-off";
+import { nativeCompactionContextLabel } from "./compaction-off";
 import {
     type SocketNotification,
     startNotificationSocket,
@@ -33,7 +34,8 @@ import {
     loadToastDurationMs,
     type StatusDetail,
 } from "./data/session-rpc";
-import { ResultDialog } from "./result-dialog";
+import { ResultDialog, ScrollingDialog } from "./result-dialog";
+import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, summarizerState } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 
 const DEFAULT_TOAST_DURATION_MS = 5000;
@@ -221,20 +223,6 @@ function fmt(n: number): string {
     return String(n);
 }
 
-function fmtBytes(n: number): string {
-    if (n >= 1_048_576) return `${(n / 1_048_576).toFixed(1)} MB`;
-    if (n >= 1_024) return `${Math.round(n / 1_024)} KB`;
-    return `${n} B`;
-}
-
-function relTime(ms: number): string {
-    const d = Date.now() - ms;
-    if (d < 60_000) return "just now";
-    if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`;
-    if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`;
-    return `${Math.floor(d / 86_400_000)}d ago`;
-}
-
 function getSessionId(api: TuiPluginApi): string | null {
     try {
         const route = api.route.current;
@@ -248,17 +236,27 @@ function getSessionId(api: TuiPluginApi): string | null {
 }
 
 const R = (props: { t: TuiThemeCurrent; l: string; v: string; fg?: string }) => (
-    <box width="100%" flexDirection="row" justifyContent="space-between">
-        <text fg={props.t.textMuted}>{props.l}</text>
+    <box width="100%" flexDirection="row" justifyContent="space-between" gap={1}>
+        <text fg={props.t.textMuted} flexShrink={0}>
+            {props.l}
+        </text>
         <text fg={props.fg ?? props.t.text}>{props.v}</text>
     </box>
 );
 
-const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
+/** From this width on OpenCode gives a dialog its full 60 columns, and two sections fit beside each other. */
+const TWO_SECTIONS_MIN_WIDTH = 62;
+
+/** What needs the user stands first, since a small terminal shows the top of the dialog until it is scrolled. */
+export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
     const theme = createMemo(() => (props.api as any).theme.current);
     const t = () => theme();
     const s = () => props.s;
     const compactionOff = () => s().compaction_enabled === false;
+    const terminal = useTerminalDimensions();
+    const stacked = () => terminal().width < TWO_SECTIONS_MIN_WIDTH;
+    // In a column the basis is a height, and one of 0 would lay the sections over one another.
+    const sectionBasis = () => (stacked() ? "auto" : 0);
 
     const contextLimit = () =>
         s().contextLimit > 0
@@ -308,14 +306,13 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 label: "Memories",
                 tokens: d.memoryTokens,
                 color: COLORS.memories,
-                detail: `(${d.memoryBlockCount})`,
             });
         if (d.profileTokens > 0)
             segs.push({ label: "User Profile", tokens: d.profileTokens, color: COLORS.profile });
 
         if (d.conversationTokens > 0)
             segs.push({
-                label: "Conversation*",
+                label: EVERYTHING_ELSE,
                 tokens: d.conversationTokens,
                 color: COLORS.conversation,
             });
@@ -333,22 +330,28 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
 
     const barSegments = () => breakdownSegments().segs.filter((seg) => seg.tokens > 0);
 
+    const authorityLines = () => s().foldAuthorityLines?.slice(1) ?? [];
+    const isWarning = (line: string) => line.startsWith("- ⚠");
+    const attention = () => [
+        ...(s().lastTransformError ? [{ text: `⚠ ${s().lastTransformError}`, fg: t().error }] : []),
+        ...(s().summarizerNotice
+            ? [{ text: `⚠ ${s().summarizerNotice!.text}`, fg: t().warning }]
+            : []),
+        ...authorityLines()
+            .filter(isWarning)
+            .map((line) => ({ text: line.replace(/^- /, ""), fg: t().warning })),
+        ...(s().memoryNotice ? [{ text: s().memoryNotice, fg: t().warning }] : []),
+    ];
+
     return (
-        <box
-            flexDirection="column"
-            width="100%"
-            paddingLeft={2}
-            paddingRight={2}
-            paddingTop={1}
-            paddingBottom={1}
-        >
-            {/* Title */}
-            <box justifyContent="center" width="100%" marginBottom={1} flexDirection="row" gap={2}>
-                <text fg={t().accent}>
-                    <b>⚡ Eidnara Status</b>
-                </text>
-                <text fg={t().textMuted}>v{packageJson.version}</text>
-            </box>
+        <ScrollingDialog api={props.api} title={`⚡ Eidnara Status v${packageJson.version}`}>
+            {attention().length > 0 && (
+                <box marginBottom={1} width="100%" flexDirection="column">
+                    {attention().map(({ text, fg }) => (
+                        <text fg={fg}>{text}</text>
+                    ))}
+                </box>
+            )}
 
             <box flexDirection="row" justifyContent="space-between" width="100%">
                 {compactionOff() ? (
@@ -418,9 +421,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         </box>
                     );
                 })}
-                <text fg={t().textMuted}>
-                    * Conversation includes Reasoning; hygiene excludes it
-                </text>
+                <text fg={t().textMuted}>{EVERYTHING_ELSE_NOTE}</text>
                 {s().tailHygiene !== undefined && (
                     <R
                         t={t()}
@@ -429,162 +430,35 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         fg={s().tailHygiene!.evaluable ? t().accent : t().warning}
                     />
                 )}
+                {!compactionOff() && (
+                    <R
+                        t={t()}
+                        l="HistorySummarizer"
+                        v={summarizerState(s()).label}
+                        fg={summarizerState(s()).warns ? t().warning : t().textMuted}
+                    />
+                )}
             </box>
 
-            {/* HistorySummarizer progress, full width; the server reports it only while a
-                run is active or has just finished. */}
-            {!compactionOff() &&
-                s().recompProgress &&
-                (() => {
-                    const p = s().recompProgress!;
-                    const verb =
-                        p.kind === "upgrade" ? "Upgrade" : p.kind === "embed" ? "Embed" : "Recomp";
-                    return (
-                        <box marginTop={1} width="100%" flexDirection="column">
-                            <text fg={t().text}>
-                                <b>{verb}</b>
-                            </text>
-                            {(() => {
-                                if (p.phase === "recomp") {
-                                    const frac =
-                                        p.totalMessages > 0
-                                            ? p.processedMessages / p.totalMessages
-                                            : 0;
-                                    const width = 24;
-                                    const filled = Math.round(
-                                        Math.max(0, Math.min(1, frac)) * width,
-                                    );
-                                    const bar =
-                                        p.totalMessages > 0
-                                            ? `[${"█".repeat(filled)}${"░".repeat(width - filled)}]`
-                                            : "(starting…)";
-                                    const activeLabel =
-                                        p.kind === "upgrade"
-                                            ? "upgrading"
-                                            : p.kind === "embed"
-                                              ? "embedding"
-                                              : "comparting";
-                                    return (
-                                        <>
-                                            <R
-                                                t={t()}
-                                                l={activeLabel}
-                                                v={
-                                                    p.totalMessages > 0
-                                                        ? `${bar} ${Math.round(frac * 100)}%`
-                                                        : bar
-                                                }
-                                                fg={t().warning}
-                                            />
-                                            {p.note ? (
-                                                <R
-                                                    t={t()}
-                                                    l="Status"
-                                                    v={p.note}
-                                                    fg={t().textMuted}
-                                                />
-                                            ) : null}
-                                            {p.kind === "embed" ? (
-                                                <R
-                                                    t={t()}
-                                                    l="HistorySegments"
-                                                    v={`${p.processedMessages}/${p.totalMessages} embedded`}
-                                                    fg={t().textMuted}
-                                                />
-                                            ) : (
-                                                <R
-                                                    t={t()}
-                                                    l="HistorySegments"
-                                                    v={`${p.history_segmentsCreated} (${p.passCount} pass${p.passCount === 1 ? "" : "es"})`}
-                                                    fg={t().textMuted}
-                                                />
-                                            )}
-                                        </>
-                                    );
-                                }
-                                if (p.phase === "migration")
-                                    return (
-                                        <R
-                                            t={t()}
-                                            l="Status"
-                                            v={p.note ?? "Migrating memories ⟳"}
-                                            fg={t().warning}
-                                        />
-                                    );
-                                if (p.phase === "done")
-                                    return (
-                                        <R
-                                            t={t()}
-                                            l="Status"
-                                            v={`✓ ${verb} complete`}
-                                            fg={t().accent}
-                                        />
-                                    );
-                                if (p.phase === "skipped")
-                                    return (
-                                        <R
-                                            t={t()}
-                                            l="Status"
-                                            v={p.message ?? `${verb} stopped early`}
-                                            fg={t().textMuted}
-                                        />
-                                    );
-                                return (
-                                    <R
-                                        t={t()}
-                                        l="Status"
-                                        v={`✗ ${verb} failed${p.message ? `: ${p.message}` : ""}`}
-                                        fg={t().error}
-                                    />
-                                );
-                            })()}
-                        </box>
-                    );
-                })()}
-
-            <box flexDirection="row" width="100%" marginTop={1} gap={4}>
+            <box
+                flexDirection={stacked() ? "column" : "row"}
+                width="100%"
+                marginTop={1}
+                gap={stacked() ? 1 : 4}
+            >
                 {compactionOff() ? (
-                    <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                    <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                         <text fg={t().text}>
                             <b>Knowledge</b>
                         </text>
-                        {compactionOffSidebarRows(s()).map((row) => (
-                            <R
-                                t={t()}
-                                l={row.label}
-                                v={row.value}
-                                fg={row.label === "Memories" ? t().accent : t().textMuted}
-                            />
-                        ))}
-                        {s().readyConditionalNoteCount > 0 && (
-                            <R
-                                t={t()}
-                                l="Conditional Notes"
-                                v={`${s().readyConditionalNoteCount} ready`}
-                                fg={t().accent}
-                            />
-                        )}
-                        {s().lastMemoryClassifierRunAt && (
-                            <R
-                                t={t()}
-                                l="MemoryClassifier"
-                                v={`last ${relTime(s().lastMemoryClassifierRunAt!)}`}
-                                fg={t().textMuted}
-                            />
-                        )}
+                        <R t={t()} l="Memories" v={formatMemoryStatus(s())} fg={t().accent} />
                     </box>
                 ) : (
                     <>
-                        <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                        <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
                                 <b>Tags</b>
                             </text>
-                            <R
-                                t={t()}
-                                l="Active"
-                                v={`${s().activeTags} (~${fmtBytes(s().activeBytes)})`}
-                            />
-                            <R t={t()} l="Dropped" v={String(s().droppedTags)} />
                             <R t={t()} l="Total" v={String(s().totalTags)} fg={t().textMuted} />
                             <box marginTop={1}>
                                 <text fg={t().text}>
@@ -644,25 +518,11 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             <R
                                 t={t()}
                                 l="Active"
-                                v={
-                                    s().memoryState && s().memoryState !== "available"
-                                        ? formatMemoryStatus(s())
-                                        : formatMemoryCount(s())
-                                }
-                                fg={
-                                    s().memoryState && s().memoryState !== "available"
-                                        ? t().warning
-                                        : t().accent
-                                }
-                            />
-                            <R
-                                t={t()}
-                                l="Injected"
-                                v={String(s().memoryBlockCount)}
-                                fg={t().textMuted}
+                                v={formatMemoryStatus(s())}
+                                fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
                         </box>
-                        <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                        <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
                                 <b>Reductions</b>
                             </text>
@@ -670,11 +530,6 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                 t={t()}
                                 l="Execute threshold"
                                 v={`${formatThresholdPercent(s().executeThreshold)}%${s().executeThresholdClamped ? "*" : ""}`}
-                            />
-                            <R
-                                t={t()}
-                                l="Last reduce anchor"
-                                v={`${fmt(s().lastNudgeTokens)} tok`}
                             />
                             <box marginTop={1}>
                                 <text fg={t().text}>
@@ -735,14 +590,6 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                     v={`~${fmt(s().compressionBudget!)} tok (${s().compressionUsage} used)`}
                                 />
                             )}
-                            {s().lastMemoryClassifierRunAt && (
-                                <R
-                                    t={t()}
-                                    l="MemoryClassifier"
-                                    v={`last ${relTime(s().lastMemoryClassifierRunAt!)}`}
-                                    fg={t().textMuted}
-                                />
-                            )}
                         </box>
                     </>
                 )}
@@ -762,31 +609,16 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 </box>
             )}
 
-            {(s().foldAuthorityLines?.length ?? 0) > 0 && (
+            {authorityLines().length > 0 && (
                 <box marginTop={1} width="100%" flexDirection="column">
                     <text fg={t().text}>
                         <b>Fold Authority</b>
                     </text>
-                    {s()
-                        .foldAuthorityLines?.slice(1)
+                    {authorityLines()
+                        .filter((line) => !isWarning(line))
                         .map((line) => (
-                            <text fg={line.startsWith("- ⚠") ? t().warning : t().textMuted}>
-                                {line.replace(/^- /, "")}
-                            </text>
+                            <text fg={t().textMuted}>{line.replace(/^- /, "")}</text>
                         ))}
-                </box>
-            )}
-
-            {s().memoryNotice && (
-                <box marginTop={1} width="100%">
-                    <text fg={t().warning}>{s().memoryNotice}</text>
-                </box>
-            )}
-
-            {/* Error (full width, conditional) */}
-            {s().lastTransformError && (
-                <box marginTop={1} width="100%">
-                    <text fg={t().error}>⚠ {s().lastTransformError}</text>
                 </box>
             )}
 
@@ -836,12 +668,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     />
                 )}
             </box>
-
-            {/* Footer */}
-            <box marginTop={1} justifyContent="flex-end" width="100%">
-                <text fg={t().textMuted}>Esc to close</text>
-            </box>
-        </box>
+        </ScrollingDialog>
     );
 };
 

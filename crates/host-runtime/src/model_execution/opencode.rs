@@ -367,15 +367,37 @@ async fn run_opencode(
     };
 
     // `finalize` trusts a transcript only after a clean end and maps every abnormal end to one canonical failure regardless of printed output.
-    let parsed = subprocess::parse_clean_transcript(&result, &events, parse_opencode_transcript);
+    let parsed = subprocess::parse_clean_transcript(&result, &events, |stdout| {
+        parse_opencode_transcript(stdout, false)
+    });
+    let failure = failure_before_exit_1(&result);
     let cleanup = subprocess::bounded_cleanup(dir, limits.termination_grace).await;
-    subprocess::finalize(Harness::OpenCode, &result, parsed, &limits, cleanup)
+    match failure {
+        Some(terminal) => subprocess::settle(Harness::OpenCode, &result, terminal, cleanup),
+        None => subprocess::finalize(Harness::OpenCode, &result, parsed, &limits, cleanup),
+    }
+}
+
+/// The failure that a run which exited with 1 wrote to its output. OpenCode writes the error of a session there, leaves stderr empty and exits with 1, so the exit status alone would hide what the provider said. The whole transcript has to parse and to end in an error; an answer in it is worth nothing behind that status, and no part of one is published.
+fn failure_before_exit_1(result: &subprocess::SubprocessResult) -> Option<BackendTerminal> {
+    if result.end != subprocess::SubprocessEnd::Exited(1) || !result.prompt_delivered {
+        return None;
+    }
+    let (_, BackendTerminal::Failed(mut error)) =
+        parse_opencode_transcript(&result.stdout, true).ok()?
+    else {
+        return None;
+    };
+    error.message.push_str(backend::BEFORE_EXIT_1);
+    Some(BackendTerminal::Failed(error))
 }
 
 /// The parser accepts only `step_start`, `text`, `step_finish`, and `error`; it rejects `tool_use` because a tool invocation violates the zero-tool contract.
 /// The parser reports structural rejection details without quoting the input line.
+/// `before_exit_1` is for the output of a run that exited with 1, where each `error` has to be one of OpenCode's named errors and can stand twice.
 fn parse_opencode_transcript(
     stdout: &[u8],
+    before_exit_1: bool,
 ) -> Result<(Vec<BackendEvent>, BackendTerminal), String> {
     let mut events = Vec::new();
     let mut terminal: Option<BackendTerminal> = None;
@@ -459,7 +481,19 @@ fn parse_opencode_transcript(
                 )?;
             }
             "error" => {
-                commit_terminal(&mut terminal, error_terminal(&value), line_no)?;
+                let failure = error_terminal(&value);
+                if before_exit_1 {
+                    if !is_named_error(&value) {
+                        return Err(format!("error event of an unknown shape at line {line_no}"));
+                    }
+                    // OpenCode can write one failure twice: as the session's error, and again when the prompt call fails with it, then as it was or without what the provider said. A second line that says something else contradicts the first.
+                    if matches!(terminal, Some(BackendTerminal::Failed(_)))
+                        && (terminal.as_ref() == Some(&failure) || is_bare_unknown_error(&value))
+                    {
+                        continue;
+                    }
+                }
+                commit_terminal(&mut terminal, failure, line_no)?;
             }
             _ => return Err(format!("unknown event type at line {line_no}")),
         }
@@ -468,6 +502,42 @@ fn parse_opencode_transcript(
         return Err("output ended without a terminal event".to_owned());
     };
     Ok((events, terminal))
+}
+
+/// Whether a 403 denies one model or inference profile and not the credential, as Bedrock's `AccessDeniedException` does. Bedrock names the exception in a response header; the message has it only where the body does.
+fn denies_model_access(data: Option<&serde_json::Value>, message: &str) -> bool {
+    let error_types = data
+        .and_then(|data| data.get("responseHeaders"))
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("x-amzn-errortype"))
+        .filter_map(|(_, value)| value.as_str());
+    error_types
+        .chain([message])
+        .any(|text| text.to_ascii_lowercase().contains("accessdeniedexception"))
+}
+
+const OPENCODE_OWN_FAULT_MESSAGE: &str = "opencode reported a fault of its own without a reason; it can end so for a model name that it does not know";
+
+/// Whether an `error` event holds an error in the shape that OpenCode gives each: a name and an object of data.
+fn is_named_error(event: &serde_json::Value) -> bool {
+    let name = event
+        .pointer("/error/name")
+        .and_then(serde_json::Value::as_str);
+    name.is_some_and(|name| !name.is_empty())
+        && event
+            .pointer("/error/data")
+            .is_some_and(serde_json::Value::is_object)
+}
+
+/// Whether an `error` event is OpenCode's wrapper for any failure, without a status of the provider's.
+fn is_bare_unknown_error(event: &serde_json::Value) -> bool {
+    event
+        .pointer("/error/name")
+        .and_then(serde_json::Value::as_str)
+        == Some("UnknownError")
+        && event.pointer("/error/data/statusCode").is_none()
 }
 
 /// The provider's error name is the diagnostic code.
@@ -489,9 +559,12 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     let class = match status_code {
+        Some(403) if denies_model_access(data, message) => ErrorClass::Permanent,
         Some(401 | 403) => ErrorClass::AuthRequired,
         Some(429) => ErrorClass::Transient,
         Some(code) if code >= 500 => ErrorClass::Transient,
+        // OpenCode knows more wordings of an overflow than `classify_failure_text`, and gives each this name.
+        _ if name == Some("ContextOverflowError") => ErrorClass::ContextOverflow,
         _ => {
             let class = subprocess::classify_failure_text(message);
             if class == ErrorClass::Permanent && retryable {
@@ -511,6 +584,11 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
         // The provider text affects classification but is excluded from `BackendError::message`.
         message: match status_code {
             Some(code) => format!("{OPENCODE_PROVIDER_ERROR_MESSAGE} (status {code})"),
+            None if subprocess::names_lost_connection(message) => {
+                subprocess::connection_lost(Harness::OpenCode)
+            }
+            // OpenCode's name for a fault of its own, whose text is "Unexpected server error". It gives no reason, so this message, which the daemon logs, tells what is known.
+            None if name == Some("UnknownError") => OPENCODE_OWN_FAULT_MESSAGE.to_owned(),
             None => OPENCODE_PROVIDER_ERROR_MESSAGE.to_owned(),
         },
         retry_after_secs,
@@ -637,6 +715,172 @@ mod tests {
                 reported,
                 "{}",
                 error.message
+            );
+            assert!(backend::is_provider_answer(&error.message));
+        }
+    }
+
+    fn failed(data: serde_json::Value) -> BackendError {
+        let value = serde_json::json!({"error": {"name": "APIError", "data": data}});
+        let BackendTerminal::Failed(error) = error_terminal(&value) else {
+            panic!("expected a failed terminal");
+        };
+        error
+    }
+
+    /// Bedrock denies a model the account has no access to with a 403 as well; the credential is good for its other models.
+    #[test]
+    fn a_403_is_the_credentials_unless_it_denies_the_model() {
+        let denial = "AccessDeniedException:http://internal.amazon.com/coral/com.amazon.bedrock/";
+        for (data, class) in [
+            (
+                serde_json::json!({
+                    "message": "You don't have access to the model with the specified model ID.",
+                    "statusCode": 403,
+                    "responseHeaders": {"X-Amzn-ErrorType": denial},
+                }),
+                ErrorClass::Permanent,
+            ),
+            (
+                serde_json::json!({"message": "AccessDeniedException: no access", "statusCode": 403}),
+                ErrorClass::Permanent,
+            ),
+            (
+                serde_json::json!({
+                    "message": "The security token included in the request is invalid.",
+                    "statusCode": 403,
+                    "responseHeaders": {"x-amzn-errortype": "UnrecognizedClientException"},
+                }),
+                ErrorClass::AuthRequired,
+            ),
+            (
+                serde_json::json!({"message": "Forbidden", "statusCode": 403}),
+                ErrorClass::AuthRequired,
+            ),
+        ] {
+            let error = failed(data.clone());
+            assert_eq!(error.class, class, "{data}");
+            assert_eq!(
+                error.message, "opencode provider reported an error (status 403)",
+                "the provider's words stay out"
+            );
+        }
+    }
+
+    #[test]
+    fn a_connection_that_failed_is_no_answer_of_the_provider() {
+        for (data, class) in [
+            (
+                serde_json::json!({"message": "fetch failed"}),
+                ErrorClass::Permanent,
+            ),
+            // OpenCode's words for ECONNRESET, which it marks as worth a second try.
+            (
+                serde_json::json!({"message": "Connection reset by server", "isRetryable": true}),
+                ErrorClass::Transient,
+            ),
+        ] {
+            let error = failed(data);
+            assert_eq!(error.class, class);
+            assert_eq!(
+                error.message,
+                "opencode connection to the provider failed or broke off"
+            );
+            assert!(!backend::is_provider_answer(&error.message));
+            assert!(!backend::is_provider_unavailable(&error.message));
+        }
+    }
+
+    #[test]
+    fn an_overflow_is_known_by_its_name() {
+        for (name, class) in [
+            ("ContextOverflowError", ErrorClass::ContextOverflow),
+            ("APIError", ErrorClass::Permanent),
+        ] {
+            let value = serde_json::json!({
+                "error": {"name": name, "data": {"message": "request body too large"}}
+            });
+            let BackendTerminal::Failed(error) = error_terminal(&value) else {
+                panic!("expected a failed terminal");
+            };
+            assert_eq!(error.class, class, "{name}");
+        }
+    }
+
+    /// The first is what OpenCode 1.19.6 writes for a fault of its own.
+    #[test]
+    fn a_fault_of_opencode_itself_is_no_answer_of_the_provider() {
+        for (name, message, answer) in [
+            (
+                "UnknownError",
+                "Unexpected server error. Check server logs for details.",
+                false,
+            ),
+            ("APIError", "model does not exist", true),
+        ] {
+            let value = serde_json::json!({"error": {"name": name, "data": {"message": message}}});
+            let BackendTerminal::Failed(error) = error_terminal(&value) else {
+                panic!("expected a failed terminal");
+            };
+            assert_eq!(error.class, ErrorClass::Permanent, "{name}");
+            assert_eq!(
+                backend::is_provider_answer(&error.message),
+                answer,
+                "{name}"
+            );
+        }
+    }
+
+    fn ended(end: subprocess::SubprocessEnd, lines: &[serde_json::Value]) -> Option<BackendError> {
+        let stdout: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        let result = subprocess::SubprocessResult {
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+            end,
+            prompt_delivered: true,
+            record_retained: false,
+        };
+        match failure_before_exit_1(&result)? {
+            BackendTerminal::Failed(error) => Some(error),
+            other => panic!("expected a failed terminal: {other:?}"),
+        }
+    }
+
+    /// The error counts behind exit code 1 alone: every other end keeps its own terminal, whatever the output holds.
+    #[test]
+    fn only_exit_code_1_lets_the_written_error_speak() {
+        use subprocess::SubprocessEnd::*;
+
+        let refusal = serde_json::json!({
+            "type": "error",
+            "error": {"name": "APIError", "data": {"message": "no", "statusCode": 400}},
+        });
+        let told = ended(Exited(1), std::slice::from_ref(&refusal)).expect("the error is told");
+        assert_eq!(
+            told.message,
+            "opencode provider reported an error (status 400) before it exited with status 1"
+        );
+        assert!(backend::is_provider_answer(&told.message));
+        assert!(
+            !backend::is_provider_reported_failure(&told.message),
+            "a 400 can be the account's or the model name's, so it counts against no chunk"
+        );
+        for end in [
+            Exited(0),
+            Exited(3),
+            DrainKilled,
+            Signaled,
+            TimedOut,
+            Cancelled,
+            StdoutOverflow,
+            StderrOverflow,
+            CaptureFailed,
+            ExitUnknown,
+            TeardownUnconfirmed,
+        ] {
+            assert!(
+                ended(end, std::slice::from_ref(&refusal)).is_none(),
+                "{end:?}"
             );
         }
     }

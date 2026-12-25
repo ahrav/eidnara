@@ -913,6 +913,78 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(VERIFIER_KEY.to_owned(), serde_json::Value::Object(verifier));
     }
+    if let Some(failures) = metrics
+        .and_then(|metrics| metrics.get(SUMMARIZER_FAILURES_KEY))
+        .and_then(sanitize_summarizer_failures)
+    {
+        sanitized_metrics.insert(SUMMARIZER_FAILURES_KEY.to_owned(), failures);
+    }
+}
+
+pub(crate) const SUMMARIZER_FAILURES_KEY: &str = "summarizer_failures";
+/// The most models of one run in `summarizer_failures`.
+pub const MAX_FAILED_MODELS: usize = 4;
+/// The largest place in a chain that every consumer reads exactly, 2^53 - 1.
+const MAX_MODEL_POSITION: u64 = 9_007_199_254_740_991;
+/// The causes that the wire contract names (`docs/host-wire-protocol.md`, `metrics.summarizer_failures`).
+const SUMMARIZER_FAILURE_CAUSES: [&str; 11] = [
+    "credential_missing",
+    "credential_refused",
+    "aws_login",
+    "aws_credentials",
+    "provider_unsupported",
+    "unavailable",
+    "refused",
+    "harness_unavailable",
+    "too_long",
+    "unusable_answer",
+    "unknown",
+];
+
+/// The block is all-or-nothing: one value outside the contract drops it, so a consumer never takes a part of the failures for the whole. No name of a model is in the contract.
+fn sanitize_summarizer_failures(raw: &serde_json::Value) -> Option<serde_json::Value> {
+    /// The members `names` of `raw`, which has no other.
+    fn members<'a, const N: usize>(
+        raw: &'a serde_json::Value,
+        names: [&str; N],
+    ) -> Option<[&'a serde_json::Value; N]> {
+        let object = raw.as_object().filter(|object| object.len() == N)?;
+        let mut found = [raw; N];
+        for (slot, name) in found.iter_mut().zip(names) {
+            *slot = object.get(name)?;
+        }
+        Some(found)
+    }
+    let is_failure = |failure: &serde_json::Value| {
+        members(failure, ["position", "cause"]).is_some_and(|[position, cause]| {
+            position
+                .as_u64()
+                .is_some_and(|position| (1..=MAX_MODEL_POSITION).contains(&position))
+                && cause
+                    .as_str()
+                    .is_some_and(|cause| SUMMARIZER_FAILURE_CAUSES.contains(&cause))
+        })
+    };
+    let is_run = |run: &serde_json::Value| {
+        members(run, ["model_chain_digest", "models"]).is_some_and(|[digest, models]| {
+            digest.as_str().is_some_and(|digest| {
+                digest.len() == 64
+                    && digest
+                        .bytes()
+                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            }) && models.as_array().is_some_and(|models| {
+                (1..=MAX_FAILED_MODELS).contains(&models.len())
+                    && models.iter().all(is_failure)
+                    && models
+                        .windows(2)
+                        .all(|pair| pair[0]["position"].as_u64() < pair[1]["position"].as_u64())
+            })
+        })
+    };
+    let runs = raw.as_object().filter(|runs| !runs.is_empty())?;
+    runs.iter()
+        .all(|(harness, run)| matches!(harness.as_str(), "opencode" | "pi") && is_run(run))
+        .then(|| raw.clone())
 }
 
 pub fn host_shutdown_response_json() -> Vec<u8> {
@@ -1532,6 +1604,44 @@ mod tests {
         assert!(metrics.get("aws_credentials").is_none());
         assert!(!metrics.to_string().contains("canary-profile"));
         assert_eq!(metrics["model_execution_state"], "ready");
+    }
+
+    #[test]
+    fn host_status_passes_the_summarizer_failures_whole_or_not_at_all() {
+        let status = |summarizer_failures: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"context": {"status": "ok", "metrics": {
+                        "storage_state": "ready",
+                        "summarizer_failures": summarizer_failures,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["context"]["metrics"]
+                .get("summarizer_failures")
+                .cloned()
+        };
+        // The plugins' decoder is held to both of these files as well.
+        let shapes: serde_json::Value =
+            serde_json::from_str(include_str!("../../daemon/assets/summarizer-failures.json"))
+                .unwrap();
+        for good in shapes["accepted"].as_array().unwrap() {
+            assert_eq!(status(good.clone()).as_ref(), Some(good));
+        }
+        for bad in shapes["refused"].as_array().unwrap() {
+            assert_eq!(status(bad.clone()), None, "{bad}");
+        }
+        let causes: Vec<String> =
+            serde_json::from_str(include_str!("../../daemon/assets/summarizer-causes.json"))
+                .unwrap();
+        assert_eq!(causes, SUMMARIZER_FAILURE_CAUSES);
     }
 
     #[test]

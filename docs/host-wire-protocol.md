@@ -784,6 +784,39 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 | `bytes_read` | unsigned integer | blob content bytes read |
 | `passes`, `last_pass_ms` | unsigned integer | passes whose flag check found a project enabled, and the wall time of the last one |
 
+`session.status` of the `context` component reports the models of a session's
+last failed summarizer run as `history_summarizer.model_failures`: an array of
+one to four objects in the order of the model chain, each with exactly `model`
+and `cause`. It is present from the end of a run that gave no summary until a
+model gives an answer that passes validation, or until a transform pass under
+Eidnara's folds finds no run in flight and a configuration that names another
+model chain. It is absent where the applied fold authority is the harness's own.
+A placeholder that the daemon publishes in a model's place leaves it standing. A
+run that is reattached or published again when the firing that started it is
+gone, as after a restart of the daemon, reports its success and not its failure,
+so a failure of such a run leaves the array as it was. A run can be under way
+while it is present.
+
+| field | type | rule |
+| --- | --- | --- |
+| `model` | string | the model as the configuration names it, `provider/id`, with a part that looks like a secret replaced, and then cut at a character boundary to 512 bytes of serialized JSON without the quotes |
+| `cause` | string | `credential_missing`: the run was refused, and the session had presented no credential for the provider. `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy or which it can have been started with other credentials for; the reason itself is not reported. `too_long`: the request was longer than the model takes. `unusable_answer`: validation refused the answer. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
+
+The `context` component MAY also carry a sanitized `metrics.summarizer_failures`
+object with the member `opencode`, `pi` or both: the last failed summarizer run
+under that harness, for the whole daemon, until a run that was admitted behind
+it gives a session of the harness a model's summary, also where recovery
+publishes it. A failure that such a recovery finds is not in it. It holds no name
+of a model. The daemon keeps it in memory alone,
+so an absent object says that no failure is known since its start and not that
+summaries succeed. The object is dropped whole from the response when a member
+is outside the shape below, and a consumer reads such an object as absent.
+
+| field | type | rule |
+| --- | --- | --- |
+| `model_chain_digest` | string | the SHA-256, in lowercase hexadecimal, of the chain's model references as one JSON array of strings without spaces. A consumer names a model from the chain that it is configured with only where that chain has this digest |
+| `models` | array | one to four objects, each with exactly `position`, an integer from 1 to 2^53 - 1 that is the model's place in the chain and larger than the one before it, and `cause`, one of the causes of `history_summarizer.model_failures` above |
+
 The `model_execution` component MAY also carry a sanitized
 `metrics.aws_credentials` object: the host's cached observation of the
 selected AWS credential source, read from a shared cell with no credential

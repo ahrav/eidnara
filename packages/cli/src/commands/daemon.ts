@@ -142,6 +142,8 @@ export interface DaemonStorageCheck {
     message: string;
     /** The fault is that of the package beside this command, which a plugin need not share. */
     ofPackage?: true;
+    /** What the same report says of the summarizer's models. */
+    summarizerFailures?: DaemonResultV1["summarizer_failures"];
 }
 
 /** What the policy knew of a refusal, escaped for a terminal, because a path in the text can hold a control character. */
@@ -210,6 +212,9 @@ export async function daemonStorageCheck(
     return {
         status: check.status === "skip" ? "info" : check.status,
         message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
+        ...(result.summarizer_failures === undefined
+            ? {}
+            : { summarizerFailures: result.summarizer_failures }),
     };
 }
 
@@ -288,6 +293,12 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
         lines.push(
             `AWS credentials: ${formatAwsCredentialsHealth(result.aws_credentials ?? UNKNOWN_AWS_CREDENTIALS)}`,
         );
+        for (const [harness, { models }] of Object.entries(result.summarizer_failures ?? {})) {
+            const failed = models.map(({ position, cause }) => `model ${position} (${cause})`);
+            lines.push(
+                `Summarizer: last try failed for ${harness}, by the place in the model chain: ${failed.join(", ")}`,
+            );
+        }
         // Unobserved kernel readiness renders as `unknown` so the line is never omitted.
         const kernel = result.readiness.kernel;
         lines.push(

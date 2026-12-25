@@ -1,0 +1,247 @@
+import { describe, expect, it } from "bun:test";
+import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
+import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
+import {
+    parseFailedRuns,
+    type SummarizerHost,
+    summarizerDoctorText,
+    summarizerNotice,
+} from "./summarizer-failure";
+
+const failed = (...failures: [model: string, cause: string][]) => ({
+    consecutive_publish_failures: 0,
+    model_failures: failures.map(([model, cause]) => ({ model, cause })),
+});
+const text = (host: SummarizerHost, ...failures: [model: string, cause: string][]) =>
+    summarizerNotice(failed(...failures), host)?.text;
+
+describe("summarizerNotice", () => {
+    it("says nothing where the daemon reports no failure", () => {
+        for (const status of [
+            undefined,
+            null,
+            "failed",
+            {},
+            { consecutive_publish_failures: 3 },
+            { model_failures: "openai/a" },
+            { model_failures: [] },
+            { model_failures: [null, {}, { model: "openai/a" }, { cause: "refused" }] },
+        ]) {
+            expect(summarizerNotice(status, "OpenCode")).toBeUndefined();
+        }
+    });
+
+    it("names the model, the reason and the step for a key", () => {
+        const refused =
+            "The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized: the provider " +
+            "does not accept the credential, or gives it no access to this model. Give the credential access to the model, " +
+            "or put `OPENAI_API_KEY` right, close every harness, run `eidnara daemon stop`, and start again. " +
+            "Or choose another model with `eidnara setup`.";
+        expect(summarizerNotice(failed(["openai/gpt-6", "credential_refused"]), "Pi")).toEqual({
+            short: "Last summary failed: the call to openai/gpt-6 was not authorized",
+            text: refused,
+            first: refused,
+        });
+        expect(text("OpenCode", ["anthropic/claude-haiku-4-5", "credential_missing"])).toBe(
+            "The last try to summarize this session failed. The daemon could not call `anthropic/claude-haiku-4-5`, and " +
+                "the session gave it no credential for the provider. A login of OpenCode does not serve for summaries. " +
+                "Set `ANTHROPIC_API_KEY` in the environment that OpenCode starts from, close every harness, run " +
+                "`eidnara daemon stop`, and start again. Or choose another model with `eidnara setup`.",
+        );
+    });
+
+    it("sends no user of a ChatGPT login to a key that is right", () => {
+        const refused = text("Pi", ["openai-codex/gpt-6", "credential_refused"]);
+        expect(refused).toBe(
+            "The last try to summarize this session failed. Pi calls `openai-codex/gpt-6` on a ChatGPT login, and the " +
+                "daemon's calls have no login of yours. Write the model as `openai/...` in eidnara.jsonc to have it called " +
+                "with `OPENAI_API_KEY`. Or choose another model with `eidnara setup`.",
+        );
+        const missing = text("Pi", ["openai-codex/gpt-6", "credential_missing"]);
+        expect(missing).toContain(
+            "set `OPENAI_API_KEY` in the environment that Pi starts from, close every harness",
+        );
+        expect(text("Pi", ["openai-codex/gpt-6", "unavailable"])).toContain(
+            "gave no answer in time",
+        );
+    });
+
+    it("names the access to a model beside its name where the call was refused", () => {
+        expect(text("OpenCode", ["amazon-bedrock/a", "refused"])).toContain(
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it.",
+        );
+    });
+
+    it("covers every way an AWS credential can be missing", () => {
+        const model = "amazon-bedrock/global.anthropic.claude-haiku-4-5";
+        expect(text("Pi", [model, "credential_missing"])).toContain(
+            "Set `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`, in the environment that Pi starts from",
+        );
+        expect(text("Pi", [model, "aws_login"])).toContain("Run `aws sso login`");
+        const profile = text("Pi", [model, "aws_credentials"]);
+        expect(profile).not.toContain("sso login");
+        expect(profile).toContain("tries again by itself. If this stays, correct the profile");
+    });
+
+    it("offers no other model where that is no way out", () => {
+        const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
+        expect(harness).toContain("Install the release of Pi that Eidnara's README names");
+        expect(harness).not.toContain("Or choose another model");
+        expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
+            "Choose a model of one of these with `eidnara setup`.",
+        );
+    });
+
+    it("names each model of the chain and says a shared step once", () => {
+        const both = text(
+            "OpenCode",
+            ["openai/gpt-6", "unavailable"],
+            ["anthropic/claude-haiku-4-5", "unusable_answer"],
+        );
+        expect(both).toBe(
+            "The last try to summarize this session failed. The provider of `openai/gpt-6` gave no answer in time, was busy, " +
+                "or is over a limit of your account. `anthropic/claude-haiku-4-5` answered with a summary that Eidnara " +
+                "could not use. Eidnara tries again by itself. Or choose another model with `eidnara setup`.",
+        );
+    });
+
+    it("says each sentence once, whatever the causes and their order", () => {
+        const count = (shown: string | undefined, sentence: string) =>
+            (shown ?? "").split(sentence).length - 1;
+        const models = ["openai/a", "amazon-bedrock/b", "anthropic/c", "openrouter/d"];
+        for (const pair of [
+            ["unavailable", "aws_credentials"],
+            ["aws_credentials", "unusable_answer"],
+            ["credential_missing", "credential_refused"],
+            ["credential_refused", "harness_unavailable", "credential_missing"],
+            ["unavailable", "credential_refused", "aws_credentials"],
+            ["unavailable", "provider_unsupported"],
+            ["too_long", "refused"],
+        ]) {
+            const failures = pair.map((cause, at): [string, string] => [models[at] ?? "", cause]);
+            const shown = text("Pi", ...failures);
+            for (const sentence of [
+                "Eidnara tries again by itself",
+                "close every harness",
+                "`eidnara setup`",
+            ]) {
+                expect(count(shown, sentence), `${pair}: ${sentence}`).toBeLessThanOrEqual(1);
+            }
+            if (pair.includes("aws_credentials"))
+                expect(shown).toContain(
+                    "tries again by itself. If this stays, correct the profile",
+                );
+        }
+        const keys = text(
+            "Pi",
+            ["openai/a", "credential_missing"],
+            ["anthropic/c", "credential_refused"],
+        );
+        expect(keys).toContain("Set `OPENAI_API_KEY` in the environment that Pi starts from. Give");
+        expect(keys).toContain("put `ANTHROPIC_API_KEY` right, close every harness");
+
+        // Without names the first and the third step are one sentence, and the restart stands behind the last one said.
+        const model_chain_digest = "0a".repeat(32);
+        const causes = ["credential_refused", "aws_credentials", "credential_refused"];
+        const placed = causes.map((cause, at) => ({ position: at + 1, cause }));
+        const unnamed = summarizerDoctorText(
+            { pi: { model_chain_digest, models: placed } },
+            "Pi",
+            undefined,
+        );
+        expect(unnamed).toContain("or put the key right. Eidnara tries again");
+        expect(unnamed).toContain("correct the profile, close every harness");
+        expect(count(unnamed, "close every harness")).toBe(1);
+    });
+
+    it("has the first model with its step and a phrase for each other where nothing can scroll", () => {
+        const three = failed(
+            ["openai/a", "credential_missing"],
+            ["anthropic/b", "unavailable"],
+            ["google/c", "refused"],
+        );
+        const first = summarizerNotice(three, "Pi")?.first;
+        expect(first).toStartWith(
+            "The last try to summarize this session failed. The daemon could not call `openai/a`",
+        );
+        expect(first).toEndWith(
+            "with `eidnara setup`. Also: anthropic/b does not answer; the call to google/c was refused.",
+        );
+        const one = summarizerNotice(failed(["openai/a", "credential_missing"]), "Pi");
+        expect(one?.first).toBe(one?.text as string);
+    });
+
+    it("has words of its own for each cause that the daemon names", () => {
+        const unknown = text("OpenCode", ["openai/a", "a cause of a later release"]);
+        expect(unknown).toBe(
+            "The last try to summarize this session failed. The call to `openai/a` failed. The daemon log has the reason.",
+        );
+        // A name that every object has is no cause and no provider.
+        expect(text("OpenCode", ["openai/a", "constructor"])).toBe(unknown as string);
+        expect(text("Pi", ["constructor/a", "credential_refused"])).toContain("put the key right");
+        for (const cause of causes) {
+            const own = text("OpenCode", ["openai/a", cause]);
+            if (cause === "unknown") expect(own).toBe(unknown as string);
+            else expect(own, cause).not.toBe(unknown as string);
+        }
+    });
+
+    it("tells the doctor of a harness why its last run failed", () => {
+        const chain = ["openai/gpt-6", "anthropic/claude-haiku-4-5"];
+        // SHA-256 of ["openai/gpt-6","anthropic/claude-haiku-4-5"], as the daemon's model_chain_digest writes it.
+        const model_chain_digest =
+            "25a3570168bfb1fa43ff1bd8507d37c87d01871044160fc3045fbd039048c7c2";
+        const failed = {
+            opencode: { model_chain_digest, models: [{ position: 1, cause: "unavailable" }] },
+            pi: {
+                model_chain_digest,
+                models: [
+                    { position: 1, cause: "credential_missing" },
+                    { position: 2, cause: "unusable_answer" },
+                ],
+            },
+        };
+        const named = summarizerDoctorText(failed, "Pi", chain);
+        expect(named).toStartWith(
+            "The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`, and the session gave it no credential",
+        );
+        expect(named).toContain("`anthropic/claude-haiku-4-5` answered with a summary");
+        expect(named).toContain("Set `OPENAI_API_KEY` in the environment");
+        expect(summarizerDoctorText(failed, "OpenCode", chain)).toContain("gave no answer in time");
+        expect(summarizerDoctorText({ pi: failed.pi }, "OpenCode", chain)).toBeUndefined();
+        expect(summarizerDoctorText(undefined, "Pi", chain)).toBeUndefined();
+        expect(summarizerDoctorText(failed, "Pi", [])).toBeUndefined();
+
+        // A name from another chain could send the user to the wrong key.
+        const unnamed = summarizerDoctorText(failed, "Pi", ["google/new", ...chain]);
+        expect(unnamed).toStartWith(
+            "The last try to summarize a session of Pi failed. That run had another model chain than your configuration has now, so its models are not named here. The daemon could not call the first model of your summarizer's chain, and",
+        );
+        expect(unnamed).toContain("Model 2 of your summarizer's chain answered with a summary");
+        expect(unnamed).toContain("Set the key in the environment");
+        expect(unnamed).not.toMatch(/google|gpt-6|haiku|_API_KEY/);
+
+        const unread = summarizerDoctorText(failed, "Pi", undefined);
+        expect(unread).toStartWith(
+            "The last try to summarize a session of Pi failed. Your configuration cannot be read, so its models are not named here. The daemon could not call the first model",
+        );
+        expect(unread).not.toContain("another model chain");
+        expect(summarizerDoctorText(undefined, "Pi", undefined)).toBeUndefined();
+    });
+
+    it("reads the daemon's failed runs whole or not at all", () => {
+        // The host's own gate is held to the same file.
+        for (const good of shapes.accepted) {
+            expect<unknown>(parseFailedRuns(good)).toEqual(good);
+        }
+        for (const bad of [undefined, ...shapes.refused]) {
+            expect(parseFailedRuns(bad), JSON.stringify(bad)).toBeUndefined();
+        }
+    });
+
+    it("keeps a model's name on its line and inside its quotes", () => {
+        const notice = summarizerNotice(failed(["openai/a`\n\u001b[31mb", "refused"]), "OpenCode");
+        expect(notice?.short).toBe("Last summary failed: the call to openai/a   [31mb was refused");
+        expect(notice?.text).toContain("The call to `openai/a   [31mb` was refused");
+    });
+});
