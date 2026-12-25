@@ -596,7 +596,7 @@ impl Table {
 }
 
 impl Drop for Table {
-    /// A test that ends without its table's last step fails, so no case passes with its check left out.
+    /// A table that is dropped without its last step fails its test, unless that test is failing already.
     fn drop(&mut self) {
         assert!(
             self.finished || std::thread::panicking(),
@@ -614,7 +614,8 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 }
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
-/// one whose pinned name did not report fails with that fault.
+/// one whose pinned name did not report fails with that fault. The step holds the case's rows: a table of the
+/// registry's first row's case that no probe reported to fails and names that row.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -624,9 +625,15 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
         fault.contains("0.1 is pinned and did not report"),
         "{fault}"
     );
+    if let Some(row) = findings().first() {
+        let unprobed = failure(|| Table::new(row.case, "a case with no probe").finish(&[]));
+        let fault = format!("{} has a row and no probe", row.name);
+        assert!(unprobed.contains(&fault), "{unprobed}");
+    }
 }
 
-/// A case that ends without its last step fails, which the same case with that step does not.
+/// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
+/// probe fails with that probe's message, and its table adds no failure of its own.
 #[test]
 fn a_case_that_leaves_out_its_last_step_fails() {
     let case = || Table::new("0", "a case that holds no row");
@@ -635,6 +642,15 @@ fn a_case_that_leaves_out_its_last_step_fails() {
     assert!(
         left_out.contains("case 0 ended without the check"),
         "{left_out}"
+    );
+    let at_a_probe = failure(|| {
+        let mut table = case();
+        table.same("0.1", "", "", "");
+        table.same("0.1", "", "", "");
+    });
+    assert!(
+        at_a_probe.contains("two probes are named 0.1"),
+        "{at_a_probe}"
     );
 }
 

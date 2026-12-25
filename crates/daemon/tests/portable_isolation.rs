@@ -20,7 +20,8 @@
 //! assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number, and no
 //! probe changes its name.
 //!
-//! Run, with one table a case and the counts line in the output:
+//! Run, with one table a case and the counts line in the output, beside the tables that the two tests of a case's
+//! last step print for a case that has no probe:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
