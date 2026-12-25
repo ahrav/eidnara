@@ -18,8 +18,10 @@ import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
+import * as kernelTransport from "@eidnara/opencode/hooks/context/kernel-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
+import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
@@ -29,6 +31,7 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
+import * as kernelClientPi from "./kernel-client-pi";
 import {
     isolatePiSessionKernelTokens,
     piSessionTokenCacheForTest,
@@ -180,11 +183,13 @@ describe("a memory list under way when Pi leaves its session", () => {
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
         const reads: string[] = [];
+        let signal: AbortSignal | undefined;
         let onRead = async (_sessionId: string): Promise<unknown> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
                 if (request.method !== "kernel.read") return { state: "ready" };
                 reads.push(request.sessionId);
+                signal = request.signal;
                 const reply = kernel.reply(request);
                 await onRead(request.sessionId);
                 return reply;
@@ -205,6 +210,8 @@ describe("a memory list under way when Pi leaves its session", () => {
             await list("list", contextOf("ses-leaves"));
             expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
             expect(answered).toHaveBeenCalledTimes(1);
+            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
+            expect(signal?.aborted).toBe(true);
         } finally {
             call.mockRestore();
         }
@@ -3678,9 +3685,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
-        const disconnect = spyOn(HostModuleTransport.prototype, "disconnect").mockImplementation(
-            () => undefined,
-        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
         try {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
@@ -3695,12 +3700,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             // Pi shuts the session down while its early offer is still in flight.
             const shutdown = handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
             await Bun.sleep(10);
-            expect(disconnect).not.toHaveBeenCalled();
+            expect(end).not.toHaveBeenCalled();
             held.resolve();
             await shutdown;
-            expect(disconnect).toHaveBeenCalledTimes(1);
+            expect(end).toHaveBeenCalledTimes(1);
         } finally {
-            disconnect.mockRestore();
+            end.mockRestore();
             call.mockRestore();
         }
     });
@@ -4449,29 +4454,52 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("disconnects the runtime's transport on session_shutdown, for a reload and for a quit", async () => {
         for (const reason of ["reload", "quit"]) {
-            const disconnect = spyOn(
-                HostModuleTransport.prototype,
-                "disconnect",
-            ).mockImplementation(() => undefined);
+            const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(
+                () => undefined,
+            );
             const closeAsync = mock(async () => {});
             const connect = spyOn(HostClient, "connect").mockResolvedValue({
                 isClosed: false,
                 closeAsync,
             } as unknown as HostClient);
+            const resolvers = spyOn(kernelClientPi, "createPiKernelClientResolver");
+            // Each runs as it is, behind a note of its turn.
+            const { disconnectKernelTransports } = kernelTransport;
+            const { closeProcessHostClients } = owner;
+            const order: string[] = [];
+            const tools = spyOn(kernelTransport, "disconnectKernelTransports").mockImplementation(
+                () => {
+                    order.push("tools");
+                    disconnectKernelTransports();
+                },
+            );
+            const sweep = spyOn(owner, "closeProcessHostClients").mockImplementation(() => {
+                order.push("connections");
+                return closeProcessHostClients();
+            });
             try {
                 const { shutdown } = await registeredHandlers();
+                const lifetime = resolvers.mock.calls.at(-1)?.[1];
+                expect(lifetime?.aborted).toBe(false);
+                lifetime?.addEventListener("abort", () => order.push("lifetime"));
                 // The transport of the memory tools holds the same connection.
                 const { client } = leaseProcessHostClient({
                     connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
                 });
                 await client;
-                expect(disconnect).not.toHaveBeenCalled();
+                expect(end).not.toHaveBeenCalled();
                 expect(closeAsync).not.toHaveBeenCalled();
                 await shutdown({ reason }, contextFor(`ses-${reason}`));
-                expect(disconnect).toHaveBeenCalledTimes(1);
+                expect(end).toHaveBeenCalledTimes(1);
                 expect(closeAsync).toHaveBeenCalledTimes(1);
+                // No kernel client of this runtime begins another call, and those that run end ahead of the connections.
+                expect(lifetime?.aborted).toBe(true);
+                expect(order).toEqual(["lifetime", "tools", "connections"]);
             } finally {
-                disconnect.mockRestore();
+                sweep.mockRestore();
+                tools.mockRestore();
+                resolvers.mockRestore();
+                end.mockRestore();
                 connect.mockRestore();
             }
         }
@@ -4523,11 +4551,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 return { state: "accepted" };
             },
         );
-        const disconnect = spyOn(HostModuleTransport.prototype, "disconnect").mockImplementation(
-            () => {
-                disconnected = true;
-            },
-        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => {
+            disconnected = true;
+        });
         try {
             const { agentEnd, registrations } = await agentEndHandler();
             const shutdown = registrations.handlers.get("session_shutdown") as SessionHandler;
@@ -4538,7 +4564,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // Shutdown waits for the drain to stop, so the daemon's late reply lands while the
             // transport is still connected; the returned lease is released, never executed.
             await new Promise((resolve) => setTimeout(resolve, 0));
-            expect(disconnect).not.toHaveBeenCalled();
+            expect(end).not.toHaveBeenCalled();
             next.resolve({
                 state: "work",
                 lease: "a".repeat(32),
@@ -4550,7 +4576,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 max_duration_ms: 90000,
             });
             await closing;
-            expect(disconnect).toHaveBeenCalledTimes(1);
+            expect(end).toHaveBeenCalledTimes(1);
             await __test.settleMemoryCapture();
             expect(calls.filter((entry) => entry.afterDisconnect)).toEqual([]);
             expect(
@@ -4564,20 +4590,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             );
         } finally {
             call.mockRestore();
-            disconnect.mockRestore();
+            end.mockRestore();
         }
     });
 
     it("keeps the transport connected across a session switch", async () => {
-        const disconnect = spyOn(HostModuleTransport.prototype, "disconnect").mockImplementation(
-            () => undefined,
-        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
         try {
             const { beforeSwitch } = await registeredHandlers();
             await beforeSwitch({ reason: "resume" }, contextFor("ses-switch"));
-            expect(disconnect).not.toHaveBeenCalled();
+            expect(end).not.toHaveBeenCalled();
         } finally {
-            disconnect.mockRestore();
+            end.mockRestore();
         }
     });
 

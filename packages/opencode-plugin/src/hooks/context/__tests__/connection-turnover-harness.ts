@@ -99,17 +99,18 @@ export class ConnectionTurnoverHarness {
     }
 
     /** Reads frames of the newest connection until one is a `Request`. */
-    async nextRequest(): Promise<RoutedRequest> {
+    async nextRequest(timeoutMs = 3_000): Promise<RoutedRequest> {
         const startedAt = Date.now();
         for (;;) {
             const request = this.takeRequest();
             if (request) return request;
-            if (Date.now() - startedAt > 3_000) throw new Error("no request frame arrived");
+            if (Date.now() - startedAt > timeoutMs) throw new Error("no request frame arrived");
             await delay(1);
         }
     }
 
-    private takeRequest(): RoutedRequest | null {
+    /** The next `Request` of the newest connection, or `null` where none has arrived. */
+    takeRequest(): RoutedRequest | null {
         for (;;) {
             const frame = this.daemon.drain();
             if (!frame) return null;
@@ -156,14 +157,13 @@ export class ConnectionTurnoverHarness {
         await warm;
     }
 
-    /** Sends a transform the daemon leaves pending, and resolves once its deadline has expired, to the error that expiry raises. */
-    async expiringTransform(call: ModuleCall, sessionId: string): Promise<unknown> {
-        const expired = call({
+    /** Sends a transform, closes the connection from the daemon's side while it is pending, and resolves to the error that the loss raises. */
+    async lostTransform(call: ModuleCall, sessionId: string): Promise<unknown> {
+        const lost = call({
             method: "transform",
             sessionId,
             projectRoot: this.root,
             body: { method: "transform", session_id: sessionId },
-            timeoutMs: 500,
         }).then(
             () => new Error("the transform was answered"),
             (error: unknown) => error,
@@ -172,7 +172,19 @@ export class ConnectionTurnoverHarness {
         if (pass.json.method !== "transform") {
             throw new Error(`expected the transform, got ${JSON.stringify(pass.json)}`);
         }
-        return expired;
+        this.daemon.send({ ty: FrameType.Goodbye });
+        return lost;
+    }
+
+    /** Reads what the newest connection has sent by now, and answers how many of the frames cancel `request`. */
+    cancelsOf(request: RoutedRequest): number {
+        let cancels = 0;
+        for (let frame = this.daemon.drain(); frame; frame = this.daemon.drain()) {
+            const { header } = frame;
+            if (header.ty === FrameType.Request) throw new Error("a request is among them");
+            if (header.ty === FrameType.Cancel && header.corr === request.header.corr) cancels += 1;
+        }
+        return cancels;
     }
 
     /** Answers one request as the daemon does: a route for `route.open`, the fake kernel's reply for a kernel method. */

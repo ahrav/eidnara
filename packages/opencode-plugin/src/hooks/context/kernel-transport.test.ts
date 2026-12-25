@@ -11,6 +11,7 @@ import {
     type KernelTransportCall,
     TokenCache,
 } from "../../shared/kernel-client";
+import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import {
     closeKernelSession,
     createKernelClient,
@@ -213,6 +214,76 @@ describe("createKernelTransport store lifecycle translation", () => {
     });
 });
 
+describe("the lifetime of a kernel client", () => {
+    test("a route that the daemon refuses is not dropped for an instance that has ended meanwhile", async () => {
+        for (const ends of [true, false]) {
+            const lifetime = new AbortController();
+            let dropped = 0;
+            const client = createKernelClient({
+                sessionId: "ses",
+                projectRoot: "/repo",
+                config: {},
+                lifetime: lifetime.signal,
+                transport: {
+                    connectionFileExists: () => true,
+                    call: async () => {
+                        if (ends) lifetime.abort();
+                        throw new HostCallError("terminal", "no binding", "route_unbound");
+                    },
+                    ensureRoute: async () => {
+                        dropped += 1;
+                    },
+                },
+            });
+            const { state } = await client.read({ surface: "explicit_search" });
+            expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            expect(dropped).toBe(ends ? 0 : 1);
+        }
+    });
+
+    test("leaves a transport that is an instance of a class each of its members, and asks it nothing behind the end", async () => {
+        class Counted extends FakeKernelTransport {
+            asked = 0;
+            override connectionFileExists(): boolean {
+                this.asked += 1;
+                return super.connectionFileExists();
+            }
+        }
+        class Named extends Counted {
+            daemon = "first";
+            connectionIdentity(): string {
+                return this.daemon;
+            }
+        }
+        for (const transport of [new Counted(), new Named()]) {
+            const lifetime = new AbortController();
+            const client = createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config: {},
+                transport,
+                lifetime: lifetime.signal,
+            });
+            const read = () => client.read({ surface: "explicit_search" });
+            expect(isAvailable(await read())).toBe(true);
+            if (transport instanceof Named) transport.daemon = "second";
+            expect(isAvailable(await read())).toBe(true);
+            const named = transport.calls.map((call) => call.connectionIdentity);
+            expect(named).toEqual(
+                transport instanceof Named ? ["first", "second"] : [undefined, undefined],
+            );
+            const { asked } = transport;
+            expect(asked).toBeGreaterThan(0);
+
+            lifetime.abort();
+            const { state } = await read();
+            expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            expect(transport.calls).toHaveLength(2);
+            expect(transport.asked).toBe(asked);
+        }
+    });
+});
+
 describe("shared transport eviction", () => {
     afterEach(() => {
         resetKernelClientsForTest();
@@ -277,6 +348,28 @@ describe("shared transport eviction", () => {
         expect(fresh.tokens.get(PROJECT, "mem_b")).toBeUndefined();
         const result = await stale.read({ surface: "auto_inject" });
         expect(result.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+    });
+
+    test("a client that is resolved behind the end of its instance takes no state, and drops none that another has", async () => {
+        const last = files.at(-1) as string;
+        for (const file of files.slice(0, -1)) {
+            createKernelClient({ sessionId: SESSION, projectRoot: PROJECT, config: config(file) });
+        }
+        const resolve = (lifetime: AbortSignal) =>
+            createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config: config(last),
+                lifetime,
+            });
+        const late = resolve(AbortSignal.abort());
+        const { state } = await late.read({ surface: "explicit_search" });
+        expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
+
+        // One of a live instance takes the place of the oldest.
+        resolve(new AbortController().signal);
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(1).map(keyOf));
     });
 
     test("the managed default and an explicit empty path never share a state", () => {

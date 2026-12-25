@@ -1,4 +1,10 @@
-import { type Context, type SimpleStreamOptions, streamSimple } from "@earendil-works/pi-ai/compat";
+import {
+    type Api,
+    type Context,
+    type Model,
+    type SimpleStreamOptions,
+    streamSimple,
+} from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
@@ -65,22 +71,63 @@ export function withoutConversationCacheMarkers(payload: unknown): unknown {
     return { ...payload, messages };
 }
 
-/** Resolve auth inside the active harness, including its OAuth refresh and
- * registered custom providers. Neither credentials nor reasoning leave it. */
-export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
-    return async (work, signal) => {
-        // The daemon's configured chain names canonical refs (`openai/...`); this host registers
-        // the same provider under its own name (`openai-codex`). The lease keeps the daemon's ref.
-        const native = resolveModelRefForPi(work.model);
-        const separator = native.indexOf("/");
-        const provider = native.slice(0, separator);
-        const id = native.slice(separator + 1);
+/** Whether Pi has a credential for `provider` now. A login that cannot be read or refreshed is one, so it ends the capture. */
+async function hasCredential(
+    ctx: ExtensionContext,
+    provider: string,
+    signal: AbortSignal,
+): Promise<boolean> {
+    const left = Promise.withResolvers<never>();
+    const leave = () => left.reject(signal.reason);
+    signal.addEventListener("abort", leave, { once: true });
+    try {
+        signal.throwIfAborted();
+        const auth = ctx.modelRegistry.getProviderAuth(provider);
+        return (await Promise.race([auth, left.promise])) !== undefined;
+    } catch {
+        throw new NativeCaptureError(signal.aborted ? "cancelled" : "provider_unavailable");
+    } finally {
+        signal.removeEventListener("abort", leave);
+    }
+}
+
+/**
+ * The model of this Pi that a lease goes to. The daemon's configured chain names canonical refs, and Pi lists OpenAI's
+ * models under two providers, `openai-codex` and `openai`, which can be two accounts. An `openai/...` lease goes to the
+ * first of the two, in this order, that lists the model and has a credential at that moment, and to the first that
+ * lists it where neither has one. A request that is refused does not move to the other.
+ */
+async function leasedModel(
+    ctx: ExtensionContext,
+    lease: string,
+    signal: AbortSignal,
+): Promise<Model<Api> | undefined> {
+    const listed = [...new Set([resolveModelRefForPi(lease), lease])].flatMap((ref) => {
+        const separator = ref.indexOf("/");
+        const provider = ref.slice(0, separator);
+        const id = ref.slice(separator + 1);
         const model =
             ctx.model?.provider === provider && ctx.model.id === id
                 ? ctx.model
                 : ctx.modelRegistry.find(provider, id);
-        // A virtual model routes each request to a physical model the lease does not name, and
-        // the answer would name that model; capture refuses it before any request leaves.
+        // A provider that an extension registers can list a model under another provider's name.
+        return model?.provider === provider && model.id === id ? [model] : [];
+    });
+    if (listed.length > 1)
+        for (const model of listed)
+            if (await hasCredential(ctx, model.provider, signal)) return model;
+    return listed[0];
+}
+
+/** Resolve auth inside the active harness, including its OAuth refresh and
+ * registered custom providers. Neither credentials nor reasoning leave it. The
+ * answer names the lease's model as the daemon wrote it. */
+export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
+    return async (work, signal) => {
+        const model = await leasedModel(ctx, work.model, signal);
+        // A capture that has ended by now asks for no credential, which Pi could refresh for it.
+        if (signal.aborted) throw new NativeCaptureError("cancelled");
+        // A virtual model routes each request to a physical model that the lease does not name.
         if (!model || isVirtualModel(model)) throw new NativeCaptureError("provider_unavailable");
         const controller = new AbortController();
         const abort = () => controller.abort();
@@ -148,7 +195,11 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             }
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
             const result = await stream.result();
-            if (result.provider !== provider || result.model !== id || result.stopReason !== "stop")
+            if (
+                result.provider !== model.provider ||
+                result.model !== model.id ||
+                result.stopReason !== "stop"
+            )
                 throw new NativeCaptureError("model_failed");
             return { model: work.model, text };
         } catch (error) {

@@ -124,6 +124,8 @@ export interface EidnaraDeps {
     pluginUrl?: string;
     /** The daemon client the caller owns and disconnects; the hook never dials a transport of its own. */
     rustModeModuleClient: RustModeModuleClient;
+    /** Aborted when the instance ends; the commands begin no kernel call behind that. */
+    lifetime?: AbortSignal;
     /** The process's argument list, read once at load; `process.argv` where absent. */
     processArgv?: readonly string[];
 }
@@ -881,7 +883,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
-        kernelClient: kernelClientResolver(deps.config),
+        kernelClient: kernelClientResolver(deps.config, deps.lifetime),
         compactionOff,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
