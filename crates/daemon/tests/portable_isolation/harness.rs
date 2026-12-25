@@ -536,6 +536,7 @@ pub struct Table {
     title: &'static str,
     reported: Vec<(&'static str, Report)>,
     lines: Vec<String>,
+    finished: bool,
 }
 
 impl Table {
@@ -545,6 +546,7 @@ impl Table {
             title,
             reported: Vec::new(),
             lines: Vec::new(),
+            finished: false,
         }
     }
 
@@ -576,7 +578,8 @@ impl Table {
     }
 
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree.
-    pub fn finish(self, pinned: &[&str]) {
+    pub fn finish(mut self, pinned: &[&str]) {
+        self.finished = true;
         println!(
             "\n### Case {}: {} ({})\n\n\
              | row | probe | answered today | isolation requires | verdict | class | unit |\n\
@@ -590,6 +593,49 @@ impl Table {
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
         assert_eq!(faults(pinned, &self.reported, &rows), Vec::<String>::new());
     }
+}
+
+impl Drop for Table {
+    /// A test that ends without its table's last step fails, so no case passes with its check left out.
+    fn drop(&mut self) {
+        assert!(
+            self.finished || std::thread::panicking(),
+            "case {} ended without the check of its names against its rows",
+            self.case
+        );
+    }
+}
+
+/// The message of a step that failed.
+fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
+    let payload = catch_unwind(step).expect_err("the step passed");
+    let message = payload.downcast_ref::<String>();
+    message.expect("a failure's message").clone()
+}
+
+/// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
+/// one whose pinned name did not report fails with that fault.
+#[test]
+fn the_last_step_of_a_case_fails_on_a_fault() {
+    let case = || Table::new("0", "a case that holds no row");
+    case().finish(&[]);
+    let fault = failure(|| case().finish(&["0.1"]));
+    assert!(
+        fault.contains("0.1 is pinned and did not report"),
+        "{fault}"
+    );
+}
+
+/// A case that ends without its last step fails, which the same case with that step does not.
+#[test]
+fn a_case_that_leaves_out_its_last_step_fails() {
+    let case = || Table::new("0", "a case that holds no row");
+    case().finish(&[]);
+    let left_out = failure(|| drop(case()));
+    assert!(
+        left_out.contains("case 0 ended without the check"),
+        "{left_out}"
+    );
 }
 
 #[test]
