@@ -142,6 +142,38 @@ local disk; a link in its path must belong to you or to root, and lie in a direc
 and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
 neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
 
+### What to look at before the first session
+
+One daemon serves all your OpenCode and Pi sessions. The session that starts it gives it one harness, its release and
+its keys, and it keeps these until `eidnara daemon stop`. In the cases below this release does less than the rest of
+this page says, or nothing. "No summaries" means that history is not folded and new statements are not sorted; stored
+memory and the tools still work. No notice comes then. Once a summary was tried and failed, `/eidnara-status` names
+the failure. Setup turns OpenCode's own compaction off, so a long OpenCode session without summaries can fill the
+model's window.
+
+- **You use OpenCode and Pi.** The harness whose session started the daemon gets summaries, the other gets none. Open
+  the one with your long sessions first. To change over, close both, run `eidnara daemon stop`, and open the other one.
+- **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+  `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. Set the same ones for
+  every terminal, in your shell's profile.
+- **OpenCode came from its install script, an archive or a tap.** No summaries, also with the right release: the daemon
+  takes only the program that npm installs. Run `npm install -g opencode-ai@1.19.6`, put that one first on `PATH`,
+  close every harness, and run `eidnara daemon stop`. This release of Eidnara takes 1.19.6 and no other, so do not
+  update it.
+- **Your harness has another release.** No summaries but with OpenCode 1.19.6, and with Pi 1.10.0 or 1.11.0 on Node.js
+  24.24.0. `eidnara doctor --harness opencode` fails on another release; for Pi it asks for 1.8.0 or later alone. An
+  update can take you past these.
+- **Your umask is 002.** The daemon does not start, and the notice's advice to install again does not help. Run
+  `chmod -R g-w node_modules/@eidnara/host-linux-x64-gnu` in the install directory, or `umask 022` ahead of
+  `npm install`. If the group may write `~/.local` or `~/.local/share`, take that away as well, with `chmod g-w`.
+- **You keep many terminals open.** The daemon has five connections. Each OpenCode or Pi process holds one, and a
+  summary needs one. With five processes open no session gets a new summary, and a sixth process runs without Eidnara,
+  under a notice that names another cause (`authentication_failed`). Keep four open at most; several sessions in one
+  OpenCode count as one.
+- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
+  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
+  `opencode.json`, or open that project in an OpenCode of its own.
+
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
