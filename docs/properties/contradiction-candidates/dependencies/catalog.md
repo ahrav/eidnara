@@ -332,7 +332,7 @@ Exercised: yes - on the `newest_page` path,
 over-cap row counts, and `:2320` and `:8150` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2288`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:2162` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs:2172` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
 `crates/daemon/src/lib.rs:41481` puts over-budget payloads through
 `read_visible`.
@@ -390,7 +390,7 @@ cursor under the row cap,
 (`:8249`), and `a_full_page_reads_later_chunks_to_decide_truncation`
 (`:8393`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2162`). The route tests' over-cap
+(`crates/daemon/src/kernel_routes/read.rs:2172`). The route tests' over-cap
 and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
@@ -409,7 +409,7 @@ Reachability: default-production - any in-process `DomainDecisions` read
 through `read_visible` (`read.rs:1005-1020`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2162` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2172` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -434,7 +434,7 @@ Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound
 Read the signature at `admission.rs:3486-3492` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:2162`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs:2172`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
 (`kernel_routes.rs:2166`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this

@@ -1775,12 +1775,22 @@ mod tests {
         held
     }
 
-    /// The stored bytes are searched for up to 39 terms; from 40 the matcher's automaton reads the decoded text.
+    /// The stored bytes are searched for up to 39 terms; from 40 the matcher's automaton reads the decoded text. A page
+    /// asked with `top` counts each term a text holds either way, 39 and 40 here: a count that ended at a few terms
+    /// would rank a row of two terms beside one of more.
     #[test]
     fn the_stored_bytes_are_searched_for_fewer_terms_than_the_automaton_takes() {
         let terms: Vec<String> = (0..40).map(|n| format!("t{n:02}")).collect();
         let stored = |query: &str| Matching::new(query, "", MAX_READ_ROWS).stored.is_some();
         assert!(stored(&terms[1..].join(" ")) && !stored(&terms.join(" ")));
+        for held in [&terms[1..], &terms[..]] {
+            let query = held.join(" ");
+            let (summary, rationale) = (query.clone(), String::new());
+            let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            let counted = counted_in_the_joined_text(&query, &payload);
+            assert_eq!(counted, Some(held.len()));
+            assert!(walk_holds(&query, &payload));
+        }
     }
 
     /// The term test reads the two texts apart and answers for the joined text: a term the line feed splits is
