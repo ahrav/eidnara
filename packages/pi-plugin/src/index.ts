@@ -30,7 +30,6 @@ import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
-import { setEidnaraReduceRegisteredGlobally } from "@eidnara/opencode/hooks/context/eidnara-reduce-availability";
 import {
     closeKernelSession,
     disconnectKernelTransports,
@@ -529,7 +528,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
-    setEidnaraReduceRegisteredGlobally(!compactionOff);
     // Pi configures child-runner extensions once at boot because the allowlist is user-tier only.
     // The returned merged config strips project-level subagent extension settings.
     configurePiSubagentExtensions(config.pi?.subagent_extensions);

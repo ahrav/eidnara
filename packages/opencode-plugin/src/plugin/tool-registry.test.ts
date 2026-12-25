@@ -1,12 +1,11 @@
 /// <reference types="bun-types" />
 
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import type { EidnaraPluginConfig } from "../config";
-import { resetEidnaraReduceRegisteredGloballyForTest } from "../hooks/context/eidnara-reduce-availability";
 import {
     A1_HASH_BASELINE_HEADING,
     A1_TOOL_SECTION_HEADING,
@@ -21,13 +20,6 @@ import {
 } from "../shared/prompt-surface-runtime";
 import type { RustToolBackends } from "./rust-tool-backends";
 import { createToolRegistry, getCompactionOffRemovedToolIds } from "./tool-registry";
-
-afterEach(() => {
-    // The compaction-off override is process-global and boot-resolved; reset
-    // to the default-true baseline so a compaction-off test cannot leak a
-    // false verdict into a later test in the same bun process.
-    resetEidnaraReduceRegisteredGloballyForTest();
-});
 
 const REGISTERED_TOOL_IDS = [
     "eidnara_reduce",

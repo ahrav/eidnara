@@ -496,7 +496,10 @@ export function createRustModeTransform(
                 }
                 const passUsageSnapshot = loadContextUsage(deps, sessionId);
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
-                const reduceAvailability = resolveEidnaraReduceAvailability(sessionId);
+                const reduceAvailability = resolveEidnaraReduceAvailability(
+                    sessionId,
+                    deps.compactionOff !== true,
+                );
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
                 const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
                 const activeAgent = activeAgentFromMessages(messages);

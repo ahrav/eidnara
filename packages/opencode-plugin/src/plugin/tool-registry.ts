@@ -2,7 +2,6 @@ import type { ToolDefinition } from "@opencode-ai/plugin";
 import type { EidnaraPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
-import { setEidnaraReduceRegisteredGlobally } from "../hooks/context/eidnara-reduce-availability";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
@@ -38,7 +37,6 @@ export function createToolRegistry(args: {
     }
 
     const compactionOff = !isCompactionEnabled(pluginConfig);
-    setEidnaraReduceRegisteredGlobally(!compactionOff);
 
     const resolveProjectPath = (directory: string) =>
         resolveProjectIdentityForSession(directory, pluginConfig.allow_home_project);
