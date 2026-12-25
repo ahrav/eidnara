@@ -1832,6 +1832,199 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     }
 }
 
+/// A local port that keeps the first line of each request that comes in and refuses it, so nothing leaves the machine.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+struct Door {
+    address: String,
+    lines: std::sync::mpsc::Receiver<String>,
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn door() -> Door {
+    use std::io::{BufRead, BufReader};
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a local port");
+    let address = listener.local_addr().expect("its address").to_string();
+    let (told, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            // A client can open a connection and send nothing yet, and the next one waits behind it.
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut request = BufReader::new(stream);
+            let mut head = Vec::new();
+            loop {
+                let mut line = String::new();
+                match request.read_line(&mut line) {
+                    Ok(read) if read > 0 && !line.trim_end().is_empty() => head.push(line),
+                    _ => break,
+                }
+            }
+            let Some(first) = head.first() else { continue };
+            // Told ahead of the answer: a caller that has it can end.
+            if told.send(first.trim_end().to_owned()).is_err() {
+                return;
+            }
+            let answer =
+                b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+            let _ = request.get_mut().write_all(answer);
+        }
+    });
+    Door { address, lines }
+}
+
+/// The envelope of a Pi session without credentials, over the pinned bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn pi_envelope() -> Value {
+    let install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
+    let runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
+    let (pi, _) = locked_pi_and_another(&install);
+    let digest = pi["closure"]["sha256"].as_str().expect("closure digest");
+    require_sources(digest, "pi-install", &install);
+    require_sources(digest, "runtime", &runtime);
+    serde_json::json!({
+        "schema": 2,
+        "pi": {
+            "manifest_sha256": digest,
+            "source_roots": {"pi-install": install, "runtime": runtime}
+        }
+    })
+}
+
+/// Has the daemon under `data` call `model`, a provider and a name, for a session of `harness` that holds the daemon's
+/// own `credentials`. Returns once a request that begins with `wanted` has come in at `door`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn await_model_call(
+    data: &Path,
+    harness: &str,
+    model: (&str, &str),
+    credentials: &Value,
+    door: &Door,
+    wanted: &str,
+) {
+    use host_runtime::model_execution::subprocess::EnvSnapshot;
+    use std::ffi::OsString;
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let connection = host_runtime::read_connection_file(&publication).expect("connection file");
+    let key: [u8; 32] = connection.key.as_slice().try_into().expect("a whole key");
+    let rows = credentials.as_object().expect("credential rows");
+    let rows = rows.iter().map(|(name, value)| {
+        let value = value.as_str().expect("a text");
+        (OsString::from(name), OsString::from(value))
+    });
+    let (provider, name) = model;
+    let claim = EnvSnapshot::capture_from(rows)
+        .expect("credential snapshot")
+        .source_claim(&key, harness, provider, None)
+        .expect("the claim of the session");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("client runtime");
+    runtime.block_on(async {
+        let client = host_runtime::Client::connect(&publication)
+            .await
+            .expect("published daemon authenticates");
+        let mut identity = support::direct_host::identity(data, harness, "called");
+        identity
+            .credential_fingerprints
+            .insert(provider.to_owned(), claim);
+        let target = host_runtime::RouteTarget {
+            module_id: "model_execution".to_owned(),
+            kind: host_runtime::TargetKind::ManagementSurface,
+        };
+        let route = client
+            .open_route(target, identity)
+            .await
+            .expect("model_execution route opens");
+        let mut body = support::direct_host::send_body("a call that comes in at a local port");
+        body["params"]["model"] = serde_json::json!({"provider": provider, "model": name});
+        support::direct_host::request_json(&client, route, body).await;
+        let deadline = tokio::time::Instant::now() + 2 * BUDGET;
+        let mut others = Vec::new();
+        loop {
+            match door.lines.try_recv() {
+                Ok(line) if line.starts_with(wanted) => break,
+                Ok(line) => others.push(line),
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no request of {harness} begins with {wanted:?}: {others:?}"
+            );
+        }
+        client.close().await.expect("client closes");
+    });
+}
+
+/// A daemon that `first` starts and `second` joins, each envelope with the same credentials.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn started_and_joined(root: &Path, first: &Value, second: &Value) -> (PathBuf, DaemonJanitor) {
+    let data = root.join("data");
+    let payload = root.join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run_with_envelope(&data, &["start", "--payload-dir", payload_arg], Some(first));
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let joined = run_with_envelope(&data, &["start"], Some(second));
+    assert_result(&joined.json(), "start", true, "running", "already_running");
+    (data, janitor)
+}
+
+/// A Bedrock call of Pi comes in at the address that the daemon was started with: where Pi started it, and where Pi
+/// joined a daemon that OpenCode had started and brought itself along. The address of the session that joins gets none.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
+    require_debug_build();
+    let (id, key) = ("made-id", "made-key");
+    let credentials = serde_json::json!({
+        "AWS_ACCESS_KEY_ID": id,
+        "AWS_SECRET_ACCESS_KEY": key,
+        "AWS_REGION": "us-east-1"
+    });
+    let model = (
+        "amazon-bedrock",
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    );
+    let with_pi = pi_envelope();
+    for first in [&with_pi, &opencode_envelope()] {
+        let (started, joined) = (door(), door());
+        let to = |harness: &Value, door: &Door| {
+            let mut envelope = harness.clone();
+            envelope["credentials"] = credentials.clone();
+            envelope["bedrock"] = serde_json::json!({
+                "endpoint": format!("http://{}", door.address),
+                "force_http1": true
+            });
+            envelope
+        };
+        let root = tempfile::tempdir().expect("root");
+        let (data, mut janitor) =
+            started_and_joined(root.path(), &to(first, &started), &to(&with_pi, &joined));
+        await_model_call(&data, "pi", model, &credentials, &started, "POST /model/");
+        assert_eq!(
+            joined.lines.try_recv().ok(),
+            None,
+            "the address of the join"
+        );
+        let stopped = run(&data, &["stop"]);
+        assert_eq!(stopped.code, 0);
+        janitor.active = false;
+    }
+}
+
 /// OpenCode was upgraded since the daemon copied the pinned release. The plugin offers the program of the new release,
 /// or names the digest alone, and a fresh start selects the copy that the store has, also behind a start by Pi. A
 /// daemon that runs without the harness stays without it at a restart that names the digest alone. A join that does so
