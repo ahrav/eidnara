@@ -755,6 +755,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
+        compactionOff,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
