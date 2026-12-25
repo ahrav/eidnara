@@ -9,8 +9,8 @@ use std::cell::RefCell;
 use kernel::applicability::EvalBudget;
 use kernel::{
     CommitIntent, DecisionPayload, DecisionSpec, Dimension, DomainSpec, KernelStore,
-    MatchingDecisions, ProjectScope, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity,
-    ServingPosition, WalkBounds,
+    MatchingDecisions, ProjectScope, ScopeListSlot, ScopeSpec, ScopeTermFilter, ScopeTermSpec,
+    Sensitivity, ServingPosition, WalkBounds,
 };
 
 /// Commits of the store, each of [`COMMIT_ROWS`] decisions.
@@ -253,6 +253,7 @@ fn walk_within(
         ALPHA,
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         own_scope,
+        &ScopeListSlot::default(),
         bounds,
         &mut keeps,
         &EvalBudget::unbounded(),
@@ -835,6 +836,7 @@ fn a_walk_whose_budget_is_cancelled_reads_no_further_payload() {
             ALPHA,
             &ProjectScope::new(ALPHA_DIGEST).unwrap(),
             None,
+            &ScopeListSlot::default(),
             UNBOUNDED,
             &mut keeps,
             &budget,

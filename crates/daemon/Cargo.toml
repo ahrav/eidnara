@@ -55,7 +55,8 @@ tokenizer = { workspace = true }
 # Reads explicitly selected commit objects for the git source class with the same isolated gix APIs the kernel uses; no git CLI.
 gix = { workspace = true }
 host-runtime = { workspace = true }
-# The `gateway` subcommand of `eidnara-host` serves the portable contract through the gateway library.
+# The `gateway` subcommand of `eidnara-host` serves the portable contract through the gateway library, and a matching
+# page of `kernel.read` tests what that library answers as the rationale of a capture's record.
 portable-gateway = { workspace = true }
 # A matching page of `kernel.read` counts a query's terms in a decision's text as the portable contract does.
 portable-contract = { workspace = true }
@@ -116,6 +117,7 @@ eval-runner = ["test-support"]
 test-support = ["host-runtime/test-support", "kernel/test-support", "memory-store/test-support"]
 
 [dev-dependencies]
+rustix = { workspace = true, features = ["event"] }
 storage = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
 chrono-tz = "0.10"

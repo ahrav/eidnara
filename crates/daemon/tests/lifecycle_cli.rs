@@ -12,13 +12,6 @@ use std::process::{Command, Stdio};
 // ModelExecution verifies process identity through `/proc` before initializing.
 // ModelExecution cannot initialize outside environments that provide `/proc`, so spawned daemons cannot publish there.
 //
-// Lifecycle path walks open every component with `O_NOFOLLOW`.
-// Each isolated data root lives under the per-user temporary directory.
-// On macOS, the per-user temporary directory resolves through `/var`.
-// Because `/var` is a symlink to `private/var`, `O_NOFOLLOW` rejects the root itself.
-// Every lifecycle command reports the root-symlink refusal as `unavailable`/`data_dir_insecure`.
-// The root-symlink refusal overrides the state described by the root contents.
-//
 // Linux-gated tests require a published daemon or an observed lifecycle state; argument-parsing and version-metadata tests resolve no data root and remain portable.
 // Tests that start or restart a daemon are gated to the release contract's supported target (`linux-x64-gnu`, mirroring `build_target`); on any other Linux host `start` reports `unsupported_platform` before touching the root, which `start_on_an_unsupported_target_reports_unsupported_platform_without_effects` checks.
 #[cfg(target_os = "linux")]
@@ -43,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85";
+    "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3";
+    "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -234,7 +227,21 @@ fn usage_errors_exit_2_with_no_lifecycle_call() {
         &["search", "recover"],
         &["search", "abandon", "--operator", "op"],
     ];
-    for args in cases {
+    // `--help` and `-h` are no value of any flag and no path: an operator who asks what to type commits nothing.
+    let asked = ["--help", "-h"].map(|help| {
+        [
+            vec!["search", "recover", "--authorization", help],
+            vec!["search", "abandon", "--operator", help, "--reason", "r"],
+            vec!["search", "abandon", "--operator", "op", "--reason", help],
+            vec!["install-search-admission", help, "c.json"],
+            vec!["install-search-admission", "m.json", help],
+            vec!["start", "--payload-dir", help],
+            vec!["restart", "--payload-dir", help],
+            vec!["start", "--payload-manifest-digest", help],
+        ]
+    });
+    let asked = asked.iter().flatten().map(Vec::as_slice);
+    for args in cases.iter().copied().chain(asked) {
         let out = run(root.path(), args);
         assert_eq!(out.code, 2, "args {args:?} must be a usage error");
         assert!(
@@ -287,6 +294,10 @@ fn version_and_release_info_are_side_effect_free() {
             "release\n"
         }
     );
+
+    for help in [&["--help"][..], &["gateway", "--help"]] {
+        assert_eq!(run(&data, help).code, 0, "{help:?}");
+    }
 
     assert!(!data.exists(), "metadata commands must not create the root");
 }
@@ -2054,13 +2065,60 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
     assert_eq!(made, 0, "a refused launch wrote in its working directory");
 }
 
+/// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
+/// leads to.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory_behind_it() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload = payload.to_str().expect("payload path");
+    let disk = root.path().join("disk");
+    let home = root.path().join("home");
+    std::fs::create_dir(&disk).expect("a directory");
+    std::os::unix::fs::symlink("disk", &home).expect("a link to it");
+    let mut janitor = DaemonJanitor {
+        root: disk.join(".local/share"),
+        active: true,
+    };
+    let launch = |home: &Path, args: &[&str]| -> Value {
+        let out = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .env("HOME", home)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("eidnara-host runs");
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("no result line: {out:?}"))
+    };
+
+    let start = ["start", "--payload-dir", payload];
+    assert_result(&launch(&home, &start), "start", true, "running", "started");
+    let incumbent = daemon_id(&janitor.root);
+    for spelled in [&home, &disk] {
+        let status = launch(spelled, &["status"]);
+        assert_result(&status, "status", true, "running", "healthy");
+        let again = launch(spelled, &start);
+        assert_result(&again, "start", true, "running", "already_running");
+    }
+    assert_eq!(daemon_id(&janitor.root), incumbent, "a second daemon");
+    let stopped = launch(&home, &["stop"]);
+    assert_result(&stopped, "stop", true, "stopped", "stopped");
+    janitor.active = false;
+    assert!(home.is_symlink(), "the link was replaced");
+}
+
 /// The closed words cannot say which directory a root was refused for, so standard error must.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     let root = tempfile::tempdir().expect("root");
     let link = root.path().join("link");
-    std::os::unix::fs::symlink(root.path(), &link).expect("a link to the root");
+    std::os::unix::fs::symlink(&link, &link).expect("a link that leads nowhere");
 
     let out = run(&link, &["status"]);
     assert_eq!(out.code, 1);
@@ -2532,8 +2590,8 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
 
 /// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
 /// root with a group's write bit, with and without the seeding marker in its managed directory, and a link to a
-/// marked root. A seeding mode that takes no look at the root says of the first that the marker is absent and of the
-/// other two that the publication is foreign. Nothing is written under any of them.
+/// marked root in a directory with that bit. A seeding mode that takes no look at the root says of the first that the
+/// marker is absent and of the other two that the publication is foreign. Nothing is written under any of them.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
@@ -2553,15 +2611,18 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
     widen(&marked);
     let target = root.path().join("target");
     mark(&target);
-    let link = root.path().join("link");
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared).expect("directory");
+    let link = shared.join("link");
     std::os::unix::fs::symlink(&target, &link).expect("link");
+    widen(&shared);
 
     let statement = support::gateway_process::put("ws-insecure", "name", "summary");
-    for data in [&unmarked, &marked, &link] {
+    for (data, insecure) in [(&unmarked, &unmarked), (&marked, &marked), (&link, &shared)] {
         let refused = run(data, &["gateway", "--seed", &statement]);
         assert_eq!(refused.code, 1, "{}", data.display());
         assert_eq!(refused.stdout, "", "{}", data.display());
-        let named = format!(" at {}: ", data.display());
+        let named = format!(" at {}: ", insecure.display());
         assert!(
             refused
                 .stderr
@@ -3528,20 +3589,12 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(file_snapshot(&selection), selection_before);
     observer.close().await.expect("the observer closes");
 
-    let published = host_runtime::read_connection_file(&publication).expect("connection file");
-    let process = format!("/proc/{}/stat", published.pid);
-    let out = run(&data, &["stop"]);
-    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
-    assert_result(&out.json(), "stop", true, "stopped", "stopped");
-    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits until the
-    // published process is gone or is a zombie, the state behind the last `) ` of its stat line.
-    let deadline = Instant::now() + BUDGET;
-    while let Ok(stat) = std::fs::read_to_string(&process)
-        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
-    {
-        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits for its end.
+    end_and_wait(&data, |_| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    });
 
     // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
     let tree_before = tree_snapshot(&data);
@@ -3572,5 +3625,366 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_result(&out.json(), "start", true, "running", "started");
     let out = run(&data, &["stop"]);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    janitor.active = false;
+}
+
+/// The entries of the context store's directory under `data` that are no member of the store's database family, no
+/// lease sidecar and not the kernel store's directory, with the bytes each holds.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn beside_the_context_store(data: &Path) -> Vec<(String, u64)> {
+    let directory = data.join("eidnara").join("context");
+    let mut found = Vec::new();
+    let entries = std::fs::read_dir(&directory).expect("the context store's directory");
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("store.db") || name.ends_with(".lease") || name == "kernel" {
+            continue;
+        }
+        let bytes = std::fs::read_dir(entry.path()).map_or_else(
+            |_| entry.metadata().map_or(0, |metadata| metadata.len()),
+            |inner| {
+                inner
+                    .flatten()
+                    .filter_map(|file| file.metadata().ok())
+                    .map(|metadata| metadata.len())
+                    .sum()
+            },
+        );
+        found.push((name, bytes));
+    }
+    found.sort();
+    found
+}
+
+/// The process id the lifecycle record under `data` names, where the record stands and reads.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn recorded_daemon(data: &Path) -> Option<i32> {
+    let record = data
+        .join("eidnara/run")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    let record: Value = serde_json::from_slice(&std::fs::read(record).ok()?).ok()?;
+    i32::try_from(record["pid"].as_u64()?)
+        .ok()
+        .filter(|pid| *pid > 1)
+}
+
+/// Ends the process `pid` by SIGKILL and waits until it is gone, or a zombie with no thread but its first. The first
+/// thread reads as a zombie while others still exit, and those hold the lifecycle locks that `status` reads.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn kill_and_wait(pid: i32) {
+    // SAFETY: `kill` has no memory effects; `pid` names the daemon the test started under its own data root.
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    let process = format!("/proc/{pid}/stat");
+    let threads =
+        || std::fs::read_dir(format!("/proc/{pid}/task")).map_or(usize::MAX, Iterator::count);
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && (!stat.rsplit(") ").next().unwrap_or("").starts_with('Z') || threads() > 1)
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
+/// gateway bound, the second time while the new daemon inspects its context store.
+///
+/// A daemon that is killed leaves its context store's write-ahead log, and the next daemon inspects the store on a
+/// private copy beside it before it opens it. Every answer of the lifecycle holds behind both kills: `status` reads
+/// `stopped`, the waiting gateway answers `unavailable` and exits, a new `start` is `started`, a new gateway finds
+/// and reads the memory, and `stop` is `stopped`. The store's directory holds no more than it did ahead of the kills:
+/// the start behind them removes the copy that the second daemon made. Where no start did, each such end added one
+/// whole copy of the store.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_store_behind_a_later_start()
+ {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    wait_for_storage(&data, root.path()).await;
+
+    let (workspace, summary) = ("ws-killed", "the lantern rests under the stair");
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seeded = run(
+        &data,
+        &["gateway", "--seed", &put(workspace, "lantern", summary)],
+    );
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+    let written = seeded.json();
+    let key = written["object_id"]
+        .as_str()
+        .expect("an object id")
+        .to_owned();
+    let revision = written["revision"].as_u64().expect("a revision");
+    let found = |request_id: &str| {
+        serde_json::json!({"request_id": request_id, "results": [{"source": "memory", "key": key,
+            "revision": revision, "label": "inferred"}], "sources": [{"source": "memory",
+            "outcome": "complete", "freshness": "current"}]})
+    };
+
+    let mut waiting = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&waiting.exchange(&bind("b-1", workspace)), "b-1");
+    assert_eq!(
+        waiting.exchange(&find("f-1", &handle, "lantern stair")),
+        found("f-1")
+    );
+    assert_eq!(
+        beside_the_context_store(&data),
+        [],
+        "beside the store of a first start"
+    );
+
+    // The first kill: the daemon ends with its stores open, and the bound gateway waits.
+    kill_and_wait(recorded_daemon(&data).expect("the running daemon's record"));
+    let out = run(&data, &["status"]);
+    assert_result(&out.json(), "status", false, "stopped", "not_running");
+    assert_eq!(
+        waiting.exchange(&find("f-2", &handle, "lantern stair")),
+        serde_json::json!({"request_id": "f-2", "results": [],
+            "sources": [{"source": "memory", "outcome": "unavailable"}]})
+    );
+    waiting.wait_for_exit("the gateway of a killed daemon never exited");
+
+    // The second kill: a watcher ends the next daemon once its copy of the store stands beside the store. A daemon
+    // whose inspection ended before the watcher saw it is killed with its stores open, which leaves the log for
+    // the next attempt's inspection.
+    let mut caught = None;
+    for attempt in 0..40 {
+        let seen = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (data, seen) = (data.clone(), Arc::clone(&seen));
+            let deadline = Instant::now() + Duration::from_secs(20);
+            std::thread::spawn(move || {
+                while Instant::now() < deadline && !seen.load(Ordering::Relaxed) {
+                    if !beside_the_context_store(&data).is_empty()
+                        && let Some(pid) = recorded_daemon(&data)
+                    {
+                        kill_and_wait(pid);
+                        return Some(pid);
+                    }
+                    std::thread::sleep(Duration::from_micros(100));
+                }
+                None
+            })
+        };
+        run(&data, &["start"]);
+        // The inspection starts behind the publication; a daemon that outlives two seconds has finished it.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !watcher.is_finished() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        seen.store(true, Ordering::Relaxed);
+        let killed = watcher.join().expect("the watcher ends");
+        let killed = killed.or_else(|| recorded_daemon(&data).inspect(|pid| kill_and_wait(*pid)));
+        if killed.is_some() && !beside_the_context_store(&data).is_empty() {
+            caught = Some(attempt);
+            break;
+        }
+    }
+    let attempt = caught.expect("no daemon was ended inside its store's inspection in 40 starts");
+    let copy = beside_the_context_store(&data);
+    assert_eq!(
+        copy.len(),
+        1,
+        "the killed daemon's copy, at attempt {attempt}: {copy:?}"
+    );
+
+    // Every answer of the lifecycle holds behind the two kills.
+    let out = run(&data, &["status"]);
+    assert_result(&out.json(), "status", false, "stopped", "not_running");
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "started");
+    wait_for_storage(&data, root.path()).await;
+    let mut session = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&session.exchange(&bind("b-2", workspace)), "b-2");
+    assert_eq!(
+        session.exchange(&find("f-3", &handle, "lantern stair")),
+        found("f-3")
+    );
+    let content = session.exchange(&read("r-1", &handle, &key, revision));
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], summary);
+    let (status, left, stderr) = session.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+
+    assert_eq!(
+        beside_the_context_store(&data),
+        [],
+        "behind a clean start and stop the context store's directory still holds the killed daemon's copy of the \
+         store, as (name, bytes)"
+    );
+}
+
+/// Ends the daemon under `data` by `end`, which is given its process id, and waits until that process is gone or is a
+/// zombie, the state behind the last `) ` of its stat line, so that no write of it follows the return.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let published = host_runtime::read_connection_file(&publication).expect("connection file");
+    let process = format!("/proc/{}/stat", published.pid);
+    end(&published.pid.to_string());
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A daemon answers over the commits its kernel store acknowledged, or `unavailable`. Behind `stop` every one stands
+/// in `kernel.sqlite` and no log is left to lose, so the next start answers each record as before. Behind a kill they
+/// stand in the log, and with the log removed a Find and a Read answer `unavailable`, where SQLite reads the older
+/// store with no error; the daemon's log names the store's file and the record that refused it, and no text of a
+/// memory or a workspace. With that record removed the next start serves the store as it stands, which is the way back
+/// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
+/// interface campaign.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before() {
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read, text};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let start = |args: &[&str]| {
+        let out = run(&data, &[&["start"], args].concat());
+        assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "start", true, "running", "started");
+    };
+    let stop = |_: &str| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    };
+    start(&["--payload-dir", payload.to_str().expect("path")]);
+    janitor.active = true;
+    wait_for_storage(&data, root.path()).await;
+
+    let kernel = data.join("eidnara/context/kernel");
+    let (store, log) = (
+        kernel.join("kernel.sqlite"),
+        kernel.join("kernel.sqlite-wal"),
+    );
+    let record = kernel.join("acknowledged-commits");
+    let workspace = "ws-lost-log";
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seed = |write: &str| {
+        let seeded = run(&data, &["gateway", "--seed", write]);
+        assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+        seeded.json()
+    };
+    let correct = |predecessor: &Value, summary: &str| {
+        let write =
+            serde_json::json!({"correct": {"predecessor": predecessor, "memory": text(summary)}});
+        seed(&serde_json::json!({"workspace": workspace, "write": write}).to_string())
+    };
+    let first = seed(&put(
+        workspace,
+        "ledger",
+        "the ledger sits under the north window",
+    ));
+    let key = first["object_id"].as_str().expect("an id").to_owned();
+    let second = correct(&first, "the ledger sits under the south window");
+    // One session's answers to a Find and to a Read of the second revision.
+    let answers = || {
+        let mut session = GatewayProcess::start(&data, &[]);
+        let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
+        let found = session.exchange(&find("f-1", &handle, "ledger window"));
+        let content = session.exchange(&read("r-1", &handle, &key, 2));
+        let (status, left, stderr) = session.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+        (found, content)
+    };
+    let before = answers();
+    assert_eq!(before.0["results"][0]["revision"], 2, "{before:?}");
+    assert_eq!(before.1["outcome"], "content", "{before:?}");
+
+    end_and_wait(&data, stop);
+    assert!(!log.exists(), "stop left a log beside the store");
+    start(&[]);
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(answers(), before, "behind stop");
+
+    correct(&second, "the ledger sits under the west window");
+    end_and_wait(&data, |pid| {
+        let killed = Command::new("kill").args(["-KILL", pid]).status();
+        assert!(killed.expect("kill runs").success());
+    });
+    std::fs::remove_file(&log).expect("the killed daemon's log is removed");
+    start(&[]);
+    let logged = coordination_dir(&data).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    let line = loop {
+        let text = std::fs::read_to_string(&logged).expect("the daemon's log");
+        let mut lines = text.lines();
+        if let Some(line) = lines.find(|line| line.contains("kernel store open failed after ")) {
+            break line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no failed open is logged: {text}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    for path in [&store, &record] {
+        assert!(line.contains(path.to_str().expect("path")), "{line}");
+    }
+    for text in [workspace, key.as_str(), "window"] {
+        assert!(!line.contains(text), "{line}");
+    }
+    let (found, content) = answers();
+    let unavailable = serde_json::json!([{"source": "memory", "outcome": "unavailable"}]);
+    assert_eq!(
+        (&found["results"], &found["sources"]),
+        (&serde_json::json!([]), &unavailable)
+    );
+    assert_eq!(
+        content,
+        serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
+    );
+
+    end_and_wait(&data, stop);
+    std::fs::remove_file(&record).expect("the record is removed");
+    start(&[]);
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(answers(), before, "the store as the stop left it");
+    end_and_wait(&data, stop);
     janitor.active = false;
 }

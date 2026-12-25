@@ -35,9 +35,9 @@ function bullet(readme: string, label: string): string {
 // directory OpenCode reports; on Pi every surface binds the Git worktree root of the working directory. The
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
-// mark takes a rule out of the ranked results as well as the block. The tool's fallback reads the canonical rows,
-// where a stale rule is still a labeled one. Pi's recorder bounds what it records by the
-// constants of `crates/daemon/src/named_files.rs`.
+// mark takes a rule out of the ranked results and the block. Long prose and the unavailable-route
+// fallback read the canonical rows, where a stale rule may match and be labeled. Pi's recorder is
+// bounded by `crates/daemon/src/named_files.rs`.
 describe("README search claim", () => {
     test("the wire contract keeps named-file records out of search", () => {
         expect(joined(read("docs/host-wire-protocol.md"))).toContain(
@@ -62,10 +62,13 @@ describe("README search claim", () => {
         expect(search).toContain("which binds the same project as `eidnara_search`.");
     });
 
-    test("the Search bullet says a stale rule leaves ranked search and can come back without it", () => {
+    test("the Search bullet says when a stale rule can come back and which words of a long question are searched", () => {
         const search = bullet(read("README.md"), "Search");
         expect(search).toContain(
-            "A rule marked stale leaves the block and the tool's ranked results; while ranked search is not available, the tool reads the stored rows and can still return it.",
+            "A rule marked stale leaves the block and the tool's ranked results; for a question of more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it.",
+        );
+        expect(search).toContain(
+            "A question of more than 16 words is searched by its first 16 different words of two letters or more, and the answer says when it left some out.",
         );
         expect(read("crates/retrieval/src/claims.rs")).toContain(
             "CandidateState::Current => UseVerdict::Permitted(judged.visibility),",

@@ -170,20 +170,6 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     }
 }
 
-export function runPiCommand(piPath: string, args: string[], timeout = 20_000): string | null {
-    try {
-        const invocation = getPiCommandInvocation(piPath, args);
-        return execFileSync(invocation.command, invocation.args, {
-            encoding: "utf-8",
-            stdio: ["ignore", "pipe", "ignore"],
-            timeout,
-            ...offlineSpawnOptions(invocation),
-        }).trim();
-    } catch {
-        return null;
-    }
-}
-
 function stripAnsi(text: string): string {
     return text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
 }
@@ -231,17 +217,20 @@ export function parseModelListOutput(output: string): string[] {
     return [...models];
 }
 
-/** The probe order avoids starting a second process when `--list-models` returns models. */
-const MODEL_LIST_PROBES: readonly string[][] = [["--list-models"], ["models", "list"]];
-
 export function getAvailableModels(piPath: string): string[] {
-    for (const args of MODEL_LIST_PROBES) {
-        const output = runPiCommand(piPath, args);
-        if (!output) continue;
-        const models = parseModelListOutput(output);
-        if (models.length > 0) return models;
+    try {
+        // Pi treats positional arguments as prompts, not as a model-list command.
+        const invocation = getPiCommandInvocation(piPath, ["--list-models"]);
+        const output = execFileSync(invocation.command, invocation.args, {
+            encoding: "utf-8",
+            stdio: ["ignore", "pipe", "ignore"],
+            timeout: 20_000,
+            ...offlineSpawnOptions(invocation),
+        });
+        return parseModelListOutput(output);
+    } catch {
+        return [];
     }
-    return [];
 }
 
 /**

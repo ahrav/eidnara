@@ -3,6 +3,7 @@
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
 //! error rolls back the transaction in the process; a COMMIT refused in the `Io` class is settled at its log position on a best-effort basis, and what a reopen can still recover of it is stated at `settle_refusal`.
+//! One error follows a commit that stands: `Io` where the store could not record the commit as acknowledged. A repeat under the same intent replays it.
 //! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
@@ -351,6 +352,9 @@ pub struct Envelope<'tx> {
     /// The latest receipt result this envelope redacted, keyed by its original text.
     receipt_redaction: Option<(String, RedactedField)>,
     poisoned: Option<KernelError>,
+    /// The store of a preview, whose answer from a stored receipt acknowledges that receipt's commit; a commit
+    /// acknowledges by its own receipt.
+    previewed: Option<&'tx KernelStore>,
 }
 
 impl Envelope<'_> {
@@ -399,6 +403,15 @@ impl Preview<'_> {
     /// belongs to this history.
     pub fn incarnation(&self) -> crate::CommitReadIncarnation {
         self.incarnation
+    }
+
+    /// Records the preview's tip as acknowledged, for an answer that rests on rows as proof that an earlier commit of
+    /// the caller stands, as a deletion that finds nothing left does. An answer from a stored receipt does so itself.
+    pub fn record_acknowledged_tip(&self) -> Result<(), KernelError> {
+        let store = self.envelope.previewed;
+        store.map_or(Ok(()), |store| {
+            store.record_acknowledged(self.envelope.commit_seq - 1)
+        })
     }
 }
 
@@ -584,6 +597,13 @@ impl Envelope<'_> {
         load_object_state(self.tx, object_id)
     }
 
+    /// Whether `object_id` names a decision or an observation of the scope `scope_id`, asked of the two tables'
+    /// indexes and of no row. Where the engine numbered the rows, an id another scope holds and an id nobody
+    /// wrote run the same four seeks, but for finding the held id's own index entry.
+    pub fn scope_holds_object(&self, scope_id: &str, object_id: &str) -> Result<bool, KernelError> {
+        sought_under(self.tx, &UNDER_SCOPE_SQL, &scope_id, object_id)
+    }
+
     /// The supersession columns and the scope of `object_id`, as
     /// [`Self::object_state`] reads them, without that read's evidence and
     /// change-event lookups; `None` for an id the registry never held.
@@ -591,6 +611,8 @@ impl Envelope<'_> {
         &self,
         object_id: &str,
     ) -> Result<Option<SupersessionRow>, KernelError> {
+        #[cfg(feature = "test-support")]
+        SUPERSESSION_ROW_READS.set(SUPERSESSION_ROW_READS.get() + 1);
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,
@@ -819,12 +841,26 @@ impl Envelope<'_> {
     /// The receipt `KernelStore::commit` would replay for `intent` instead of
     /// running its operation, or `None` when the identity is unrecorded;
     /// `Conflict` when the key is recorded under another digest.
+    ///
+    /// In a preview, a receipt and `Conflict` each prove a commit, so the
+    /// preview's tip is recorded as acknowledged ahead of either: a write of the
+    /// record of acknowledged commits, behind a wait of a quarter of a second at
+    /// most for its lock. Where the record cannot take that write, also where
+    /// its lock is not released in time, the answer is `KernelError::Io`, and a
+    /// repeat answers once it does. `None` and every other error write nothing,
+    /// and neither does a call inside a commit's operation.
     pub fn stored_receipt(
         &self,
         intent: CommitIntent,
     ) -> Result<Option<CommitReceipt>, KernelError> {
         intent.refuse_reserved_producer()?;
-        stored_receipt(self.tx, &RedactedIntent::new(intent)?)
+        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?);
+        // A key held under another digest, which answers `Conflict`, proves its commit as a receipt does.
+        let proves = matches!(receipt, Ok(Some(_)) | Err(KernelError::Conflict));
+        if let (true, Some(store)) = (proves, self.previewed) {
+            store.record_acknowledged(self.commit_seq - 1)?;
+        }
+        receipt
     }
 
     /// Records `intent`'s receipt at this commit, so a later commit or preview under `intent` replays `result` as if `intent` had committed on its own. A caller that applies several keyed operations in one commit records each operation's receipt.
@@ -974,6 +1010,8 @@ impl Envelope<'_> {
 
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
+    ///
+    /// [`KernelError::Io`] can stand behind a commit that is durable, whose position the store could not record as acknowledged: a repeat under the same intent then replays it.
     pub fn commit(
         &self,
         intent: CommitIntent,
@@ -1058,7 +1096,8 @@ impl KernelStore {
     /// range only grows. The statement reads at most `limit` entries of the
     /// `(producer, operation_key)` index. The wait for a pooled reader and
     /// the statement stop at the budget's deadline or interrupt with
-    /// `KernelError::Deadline`.
+    /// `KernelError::Deadline`. A count above zero proves commits, so the tip
+    /// is recorded as acknowledged first; `KernelError::Io` where that fails.
     pub fn commit_count_in_key_range_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,
@@ -1079,6 +1118,10 @@ impl KernelStore {
                 |row| row.get::<_, i64>(0),
             )
             .map_err(map_sqlite)?;
+        // A caller takes a key's presence as its commit's receipt.
+        if count > 0 {
+            self.record_acknowledged_tip(&reader)?;
+        }
         Ok(usize::try_from(count).unwrap_or(0))
     }
 
@@ -1155,7 +1198,7 @@ impl KernelStore {
         Self::tip_on(&reader)
     }
 
-    fn tip_on(reader: &Connection) -> Result<i64, KernelError> {
+    pub(crate) fn tip_on(reader: &Connection) -> Result<i64, KernelError> {
         reader
             .query_row_cached(
                 "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log",
@@ -1187,6 +1230,7 @@ impl KernelStore {
 
     /// The envelope's `commit_seq` is the sequence the next commit would take, so `check_token` judges a token from the tip the way that commit would.
     /// The reader is polled for until `deadline` and held for the whole of `read`, which is the caller's to bound: a pooled reader is shared with every other read path.
+    /// A preview that answers from a stored receipt, or that calls [`Preview::record_acknowledged_tip`], records its tip as acknowledged first, and fails where that write fails; any other preview writes nothing.
     pub fn preview<T>(
         &self,
         deadline: Instant,
@@ -1195,7 +1239,7 @@ impl KernelStore {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
         let incarnation = self.incarnation();
         read_snapshot_on(&mut reader, 0, |tx, tip| {
-            read(&mut Preview::at_tip(tx, tip, incarnation))
+            read(&mut Preview::at_tip(self, tx, tip, incarnation))
         })
     }
 
@@ -1680,16 +1724,20 @@ fn stored_receipt(
 #[allow(clippy::too_many_arguments)]
 fn commit_prepared_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: RedactedIntent,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
+    let lease_epoch = store.lease_epoch();
     let tx = writer
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(map_sqlite)?;
     check_fence(&tx, lease_epoch)?;
+    // A replay rests on the tip. For a new commit the record stands below the tip only where an earlier write of
+    // it failed, and a commit there would be one more that is durable and answered as failed.
+    store.record_acknowledged_tip(&tx)?;
 
     if let Some(receipt) = stored_receipt(&tx, &intent)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
@@ -1734,6 +1782,7 @@ fn commit_prepared_with_writer(
         accepted_decisions: HashMap::new(),
         receipt_redaction: None,
         poisoned: None,
+        previewed: None,
     };
     let result = operation(&mut envelope)?;
     if let Some(error) = envelope.poisoned {
@@ -1864,6 +1913,7 @@ fn commit_prepared_with_writer(
     }
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
+    store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
         commit_seq,
         result: result.text,
@@ -2181,6 +2231,63 @@ fn token_check(state: &ObjectState, known_as_of: i64) -> TokenCheck {
     TokenCheck::Unchanged
 }
 
+/// The row id an id that names no row is sought as, so that its seeks run too. The engine gives each row a
+/// positive id and no writer of this build names one; a hit for such an id counts for nothing.
+const NO_ROW: i64 = -1;
+
+/// For each of the two tables [`OBJECT_SCOPE_SQL`] reads an object's scope from, the row id an object id names,
+/// from the table's index of object ids.
+pub(crate) const ROW_ID_SQL: [&str; 2] = [
+    "SELECT rowid FROM decisions WHERE object_id=?1",
+    "SELECT rowid FROM observations WHERE object_id=?1",
+];
+
+/// For each table of [`ROW_ID_SQL`], whether the row `?2` is of the scope `?1`, from the table's index of scopes,
+/// whose entries end in the row id.
+pub(crate) const UNDER_SCOPE_SQL: [&str; 2] = [
+    "SELECT 1 FROM decisions INDEXED BY idx_decisions_scope_fk WHERE scope_id=?1 AND rowid=?2",
+    "SELECT 1 FROM observations INDEXED BY idx_observations_scope_fk WHERE scope_id=?1 AND rowid=?2",
+];
+
+/// Whether a scope bound as `scopes` holds `object_id` in a table of [`ROW_ID_SQL`], by the table's statement of
+/// `under_scopes`. An id the scopes do not hold is sought in both tables, as [`NO_ROW`] where it names no row, so
+/// where the engine numbered the rows the seeks do not tell an id the scopes leave out from an unwritten one.
+pub(crate) fn sought_under(
+    tx: &Transaction<'_>,
+    under_scopes: &[&str; 2],
+    scopes: &dyn rusqlite::ToSql,
+    object_id: &str,
+) -> Result<bool, KernelError> {
+    for (row_id, under) in ROW_ID_SQL.iter().zip(under_scopes) {
+        let row: Option<i64> = tx
+            .query_row_cached(row_id, [object_id], |row| row.get(0))
+            .optional()
+            .map_err(map_sqlite)?;
+        let held = tx
+            .query_row_cached(under, params![scopes, row.unwrap_or(NO_ROW)], |_| Ok(()))
+            .optional()
+            .map_err(map_sqlite)?;
+        if row.is_some() && held.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(feature = "test-support")]
+thread_local! {
+    static SUPERSESSION_ROW_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(feature = "test-support")]
+impl KernelStore {
+    /// Returns and resets the number of registry reads by an object id that this thread made through
+    /// [`Envelope::supersession_row`].
+    pub fn take_supersession_row_reads_for_test() -> usize {
+        SUPERSESSION_ROW_READS.take()
+    }
+}
+
 /// The scope of the typed row of registry row `o`, a decision's or else an
 /// observation's: the value [`object_state_sql`] selects as
 /// `COALESCE(dec.scope_id,obs.scope_id)` over its two joins, as subqueries a
@@ -2359,7 +2466,7 @@ impl KernelStore {
     ) -> Result<(i64, T), KernelError> {
         // `read` runs while the limited reader is held, so the incarnation read here is the snapshot's.
         self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
-            read(&mut Preview::at_tip(tx, tip, self.incarnation()))
+            read(&mut Preview::at_tip(self, tx, tip, self.incarnation()))
         })
     }
 }
@@ -2368,6 +2475,7 @@ impl<'tx> Preview<'tx> {
     /// An empty envelope over `tx`, numbered as the commit after `tip`, in the history `incarnation`, which the
     /// caller reads while it holds the reader `tx` runs on.
     fn at_tip(
+        store: &'tx KernelStore,
         tx: &'tx Transaction<'tx>,
         tip: i64,
         incarnation: crate::CommitReadIncarnation,
@@ -2386,6 +2494,7 @@ impl<'tx> Preview<'tx> {
                 accepted_decisions: HashMap::new(),
                 receipt_redaction: None,
                 poisoned: None,
+                previewed: Some(store),
             },
         }
     }
@@ -2815,7 +2924,7 @@ fn commit_watched(
     store.watch_commit(|| {
         commit_prepared_with_writer(
             writer,
-            store.lease_epoch(),
+            store,
             intent,
             transaction_id,
             operation,

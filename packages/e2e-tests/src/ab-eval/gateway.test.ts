@@ -149,7 +149,7 @@ describe("gateway upstream retries", () => {
     });
 });
 
-describe("forwarding a stream", () => {
+describe("forwarding a call", () => {
     it("records a stream with metadata but no messageStop as an incomplete call", async () => {
         const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
         const records: CallRecord[] = [];
@@ -195,6 +195,70 @@ describe("forwarding a stream", () => {
                 Date.now() + 10_000,
             );
             expect(records[0]?.status).toBe(502);
+        } finally {
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+
+    it.each([
+        [true, "enabled", { maxTokens: 64 }, {}],
+        [true, "adaptive", { maxTokens: 64 }, { thinking: { type: "adaptive", kept: 1 } }],
+        [false, "enabled", { maxTokens: 64, temperature: 0.1 }, {}],
+        [
+            false,
+            "adaptive",
+            { maxTokens: 64, temperature: 0.1 },
+            { thinking: { type: "adaptive", kept: 1 } },
+        ],
+    ])("with strip %p removes a temperature by the option and thinking by its type, here %s", async (stripTemperature, type, inference, extra) => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const sent: { input: Record<string, unknown> }[] = [];
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature,
+            onCall: () => {},
+        });
+        (gateway as unknown as { client: { send: unknown } }).client.send = async (
+            command: (typeof sent)[number],
+        ) => {
+            sent.push(structuredClone({ input: command.input }));
+            return { usage: {} };
+        };
+        try {
+            await (
+                gateway as unknown as { forward: (...args: unknown[]) => Promise<void> }
+            ).forward(
+                "model",
+                false,
+                {
+                    messages: [],
+                    inferenceConfig: { maxTokens: 64, temperature: 0.1 },
+                    additionalModelRequestFields: { thinking: { type, kept: 1 } },
+                },
+                {
+                    status: () => {},
+                    write: () => {},
+                    end: () => {},
+                    signal: new AbortController().signal,
+                },
+                {
+                    ts: Date.now(),
+                    arm: "test",
+                    role: "main",
+                    caller: "main",
+                    turn: null,
+                    estimatedInputTokens: 0,
+                    requestBytes: 0,
+                },
+                performance.now(),
+                Date.now() + 10_000,
+            );
+            expect(sent).toHaveLength(1);
+            expect(sent[0]?.input.inferenceConfig).toEqual(inference);
+            expect(sent[0]?.input.additionalModelRequestFields).toEqual(extra);
         } finally {
             rmSync(dumpDir, { recursive: true, force: true });
         }

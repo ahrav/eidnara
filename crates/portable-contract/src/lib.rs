@@ -15,8 +15,8 @@
 //! caller; a release that adds a variant raises the minor version too.
 //!
 //! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions: the
-//! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is outside the contract, since
-//! scoring is each provider's own. The two are the reference a provider is held to by the shared fixture,
+//! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], whose order is outside the contract,
+//! since scoring is each provider's own. The two are the reference a provider is held to by the shared fixture,
 //! `tests/fixtures/plugin-parity.json`, whose vectors the plugins' search runs too. In this tree the crate's own
 //! tests, the conformance crate's scripted provider and a test of the gateway's scan call them. The gateway applies
 //! [`expired`], counts a query's terms with a [`TermMatcher`], which answers the reference count of

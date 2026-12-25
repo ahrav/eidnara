@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -30,7 +30,7 @@ import {
     sameDaemonId,
     sourceClaimVersion,
 } from "../../shared/host-client";
-import { closeProcessHostClients } from "../../shared/host-client/owner";
+import { closeProcessHostClients, type ProcessClientLease } from "../../shared/host-client/owner";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
@@ -41,6 +41,7 @@ import {
     HostModuleTransport,
     harnessForParentPackage,
     isModuleCallBodyValid,
+    type ManagedDemandStart,
     managedCredentialSourceVersion,
 } from "./module-transport";
 
@@ -48,33 +49,49 @@ const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
 type TransportInternals = {
     client: HostClient | null;
-    clientCacheOptions: HostClientOptions | null;
+    lease: ProcessClientLease | null;
+    connectionFile: string;
     connectionPromise: Promise<unknown> | null;
     connectionCertification: { expectedDaemonId?: Uint8Array } | null;
     routes: Map<string, { route: RouteHandle; generation: number }>;
     connectionGeneration: number;
+    generation: number;
     nextProbeMs: number;
     clientOptions(): HostClientOptions;
     canonicalRoot(root: string): string;
-    invalidateConnection(client?: HostClient | null): Promise<void>;
+    letGo(how?: "release" | "disown" | "retire"): Promise<void>;
+    waitWithin(
+        shared: Promise<unknown>,
+        deadline?: Deadline,
+        signal?: AbortSignal,
+    ): Promise<unknown>;
     ensureConnected(
         deadline: Deadline,
         signal?: AbortSignal,
-    ): Promise<{ client: HostClient; expectedDaemonId?: Uint8Array }>;
+        assertSessionOpen?: () => void,
+    ): Promise<{ client: HostClient; generation: number; expectedDaemonId?: Uint8Array }>;
     ensureRoute(
         sessionId: string,
         projectRoot: string,
         deadline: Deadline,
         signal?: AbortSignal,
-        sessionClosed?: () => boolean,
+        assertSessionOpen?: () => void,
     ): Promise<unknown>;
     call: HostModuleTransport["call"];
     closeSession: HostModuleTransport["closeSession"];
+    disconnect: HostModuleTransport["disconnect"];
+    forgetRoute: HostModuleTransport["forgetRoute"];
 };
 
 function internals(transport: HostModuleTransport): TransportInternals {
     return transport as unknown as TransportInternals;
 }
+
+/** What `ensureConnected` answers over `client`, for a test that puts the client in place itself. */
+const over = (transport: TransportInternals, client: HostClient) => ({
+    client,
+    generation: transport.connectionGeneration,
+});
 
 /** A client exposing only `closeRoute`; `forgetRoute` reads nothing else. */
 function closeRouteOnlyClient(closeRoute: (handle: RouteHandle) => Promise<void>): HostClient {
@@ -114,51 +131,1229 @@ describe("HostModuleTransport forgetRoute", () => {
 });
 
 describe("the connection of one process", () => {
-    /** Transports of one process over one connection file, and the dials that they made. */
-    async function overOneFile(
-        run: (args: {
-            transport: () => TransportInternals;
-            dials: () => number;
-            answer: (client: HostClient) => void;
-        }) => Promise<void>,
-    ): Promise<void> {
+    interface OneFile {
+        /** A transport of the process over the one file; with `demandStart` it is a managed one. */
+        transport: (demandStart?: ManagedDemandStart) => TransportInternals;
+        /** The handshake budget of each dial so far. */
+        dials: () => (number | undefined)[];
+        /** What the next dials bring, one after another. Each dial behind them waits for `answer` or `refuse`. */
+        bring: (...clients: HostClient[]) => void;
+        answer: (client: HostClient) => void;
+        refuse: (error: Error) => void;
+    }
+
+    async function overOneFile(run: (args: OneFile) => Promise<void>): Promise<void> {
         const dialed = Promise.withResolvers<HostClient>();
-        const connect = spyOn(HostClient, "connect").mockImplementation(() => dialed.promise);
+        // A dial that is refused ahead of its caller is not an unhandled rejection.
+        dialed.promise.catch(() => undefined);
+        const brought: HostClient[] = [];
+        const connect = spyOn(HostClient, "connect").mockImplementation(async () => {
+            return brought.shift() ?? (await dialed.promise);
+        });
         const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
         try {
             await run({
-                transport: () => internals(new HostModuleTransport(connectionFile)),
-                dials: () => connect.mock.calls.length,
+                transport: (demandStart) => {
+                    if (!demandStart) return internals(new HostModuleTransport(connectionFile));
+                    // A transport that is given a file starts no daemon, so a managed one takes this file afterwards.
+                    const managed = internals(new HostModuleTransport({ demandStart }));
+                    managed.connectionFile = connectionFile;
+                    return managed;
+                },
+                dials: () => connect.mock.calls.map(([options]) => options.handshakeTimeoutMs),
+                bring: (...clients) => brought.push(...clients),
                 answer: dialed.resolve,
+                refuse: dialed.reject,
             });
         } finally {
             connect.mockRestore();
             closeProcessHostClients();
         }
     }
-    const live = { isClosed: false, closeAsync: async () => {} } as unknown as HostClient;
+
+    const daemonId = Uint8Array.from([1, 2, 3, 4]);
+    const renewedId = Uint8Array.from([5, 6, 7, 8]);
+    const soon = (): Deadline => Deadline.start(5_000);
+
+    /** A client of the daemon `id` that counts its closes. */
+    function clientOf(id: Uint8Array, parts: object = {}) {
+        const client = {
+            isClosed: false,
+            authenticated: { daemonId: id } as { daemonId: Uint8Array } | null,
+            closeAsync: mock(async (): Promise<void> => {
+                client.isClosed = true;
+            }),
+            closeRoute: async (_route: RouteHandle): Promise<void> => {},
+            ...parts,
+        };
+        return client;
+    }
+    const asClient = (client: object): HostClient => client as unknown as HostClient;
+
+    /**
+     * A client of `daemonId` over which routes open and requests are answered. Where it has lost its daemon, its next
+     * route finds the renewed one, and a route that is for another daemon is refused.
+     */
+    function servingClient(parts: object = {}) {
+        let channel = 6;
+        let refusals = 0;
+        const client = clientOf(daemonId, {
+            routeOpen: async (_target: unknown, _identity: unknown, options: object) => {
+                client.authenticated ??= { daemonId: renewedId };
+                const { expectedDaemonId } = options as { expectedDaemonId?: Uint8Array };
+                if (
+                    expectedDaemonId &&
+                    !sameDaemonId(client.authenticated.daemonId, expectedDaemonId)
+                ) {
+                    refusals += 1;
+                    const code = "daemon_generation_changed";
+                    throw new HostCallError("not_sent", "another daemon", code);
+                }
+                channel += 1;
+                return new RouteHandle(channel, 1);
+            },
+            request: async () => ({ ok: true }),
+            ...parts,
+        });
+        return { client, refusals: () => refusals };
+    }
+
+    /** A start check that passes with the daemon `id`, and how often it was asked for. */
+    function startCheck(id = daemonId): { demandStart: ManagedDemandStart; asked: () => number } {
+        let asked = 0;
+        return {
+            asked: () => asked,
+            demandStart: async () => {
+                asked += 1;
+                return {
+                    ok: true,
+                    reason: "already_running",
+                    storage: "ready",
+                    authenticatedDaemonId: id,
+                };
+            },
+        };
+    }
+
+    async function waitsForItsDial(transport: TransportInternals): Promise<void> {
+        while (transport.connectionPromise === null) await Bun.sleep(1);
+    }
+
+    const status = (
+        transport: TransportInternals,
+        sessionId = "s",
+        timeoutMs?: number,
+    ): Promise<unknown> =>
+        transport.call({
+            sessionId,
+            projectRoot: tmpdir(),
+            method: "session.status",
+            body: { method: "session.status" },
+            ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        });
+
+    /** A call whose time ends with `end`, by a clock of its own. */
+    function hurriedStatus(transport: TransportInternals, sessionId: string) {
+        let now = 0;
+        const time = Deadline.start(50, () => now);
+        const start = spyOn(Deadline, "start").mockReturnValueOnce(time);
+        // The call takes its deadline before it first waits.
+        const ended = status(transport, sessionId).catch((error: unknown) => error);
+        start.mockRestore();
+        const end = (): void => {
+            now = 50;
+        };
+        return { ended, end };
+    }
 
     test("is one for all its transports, whatever time the call that dials has left", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
-            answer(live);
+            const client = asClient(clientOf(daemonId));
+            answer(client);
             // The transform's first call has a second at most, and a memory tool has ten.
             for (const leftMs of [1_000, 700, 10_000]) {
-                const { client } = await transport().ensureConnected(Deadline.start(leftMs));
-                expect(client).toBe(live);
+                const joined = await transport().ensureConnected(Deadline.start(leftMs));
+                expect(joined.client).toBe(client);
             }
-            expect(dials()).toBe(1);
+            expect(dials()).toEqual([2_000]);
         });
     });
 
     test("is dialed on for the next call where the one that dialed had no time left", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
-            const hurried = transport().ensureConnected(Deadline.start(20));
+            const client = asClient(clientOf(daemonId));
+            const dialing = transport();
+            const hurried = dialing.ensureConnected(Deadline.start(20));
             await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
-            const patient = transport().ensureConnected(Deadline.start(10_000));
-            answer(live);
-            expect((await patient).client).toBe(live);
-            expect(dials()).toBe(1);
+            expect(dialing.nextProbeMs).toBe(0);
+            const joining = transport();
+            const patient = joining.ensureConnected(soon());
+            await waitsForItsDial(joining);
+            expect(dials()).toEqual([2_000]);
+            answer(client);
+            expect((await patient).client).toBe(client);
+            expect((await dialing.ensureConnected(soon())).client).toBe(client);
+            expect(dialing.connectionGeneration).toBe(0);
+            expect(dialing.nextProbeMs).toBe(0);
+            expect(dials()).toEqual([2_000]);
         });
+    });
+
+    test("is not taken by a caller whose time ended in the turn in which the dial settled", async () => {
+        for (const settles of ["with a client", "with an error"]) {
+            await overOneFile(async ({ transport, answer, refuse }) => {
+                let now = 0;
+                const client = asClient(clientOf(daemonId));
+                const shared = transport();
+                const late = shared.ensureConnected(Deadline.start(1_000, () => now));
+                const patient = shared.ensureConnected(soon());
+                late.catch(() => undefined);
+                patient.catch(() => undefined);
+                await waitsForItsDial(shared);
+                now = 1_000;
+                if (settles === "with a client") answer(client);
+                else refuse(new Error("the daemon closed the setup"));
+                await expect(late).rejects.toBeInstanceOf(WaiterDetachedError);
+                if (settles === "with a client") expect((await patient).client).toBe(client);
+                else await expect(patient).rejects.toThrow("the daemon closed the setup");
+            });
+        }
+    });
+
+    test("is neither dialed nor given a route by a caller whose time is over", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const routeOpen = mock(async () => new RouteHandle(7, 1));
+            answer(asClient(clientOf(daemonId, { routeOpen })));
+            const connected = transport();
+            const late = (): Deadline => Deadline.start(0);
+            await expect(connected.ensureConnected(late())).rejects.toBeInstanceOf(
+                WaiterDetachedError,
+            );
+            expect(dials()).toEqual([]);
+            await connected.ensureConnected(soon());
+            const routeless = connected.ensureRoute("s", tmpdir(), late());
+            await expect(routeless).rejects.toBeInstanceOf(WaiterDetachedError);
+            await expect(routeless).rejects.toThrow("before its route was opened");
+            expect(routeOpen).not.toHaveBeenCalled();
+        });
+    });
+
+    test("passes one start check for all its transports, since a full daemon has no place for a second", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const { demandStart, asked } = startCheck();
+            const connected = () => transport(demandStart).ensureConnected(soon());
+            const client = asClient(clientOf(daemonId));
+            const first = connected();
+            while (dials().length === 0) await Bun.sleep(1);
+            const joining = transport(demandStart);
+            const duringItsDial = joining.ensureConnected(soon());
+            await waitsForItsDial(joining);
+            answer(client);
+            for (const joined of [await first, await duringItsDial, await connected()]) {
+                expect(joined.client).toBe(client);
+                expect(joined.expectedDaemonId).toEqual(daemonId);
+            }
+            expect(asked()).toBe(1);
+            expect(dials()).toHaveLength(1);
+        });
+    });
+
+    test("is taken at once by a transport that waits to try again", async () => {
+        await overOneFile(async ({ transport, answer }) => {
+            const { demandStart, asked } = startCheck();
+            const client = asClient(clientOf(daemonId));
+            answer(client);
+            const refused = transport(demandStart);
+            refused.nextProbeMs = performance.now() + 30_000;
+            await expect(refused.ensureConnected(soon())).rejects.toMatchObject({
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            });
+            await transport(demandStart).ensureConnected(soon());
+            expect((await refused.ensureConnected(soon())).client).toBe(client);
+            expect(asked()).toBe(1);
+        });
+    });
+
+    test("stands for no other transport where its start check or its dial failed", async () => {
+        await overOneFile(async ({ transport, dials, refuse }) => {
+            const refused = transport(async () => ({
+                ok: false,
+                reason: "harness_unavailable",
+                storage: null,
+            }));
+            await expect(refused.ensureConnected(soon())).rejects.toMatchObject({
+                code: "harness_unavailable",
+            });
+            const { demandStart, asked } = startCheck();
+            refuse(new Error("the daemon closed the setup"));
+            for (const times of [1, 2]) {
+                const failed = transport(demandStart).ensureConnected(soon());
+                await expect(failed).rejects.toThrow("the daemon closed the setup");
+                expect(asked()).toBe(times);
+                expect(dials()).toHaveLength(times);
+            }
+        });
+    });
+
+    test.each([
+        ["is closed", { isClosed: true }],
+        ["has lost its daemon", { authenticated: null }],
+        ["has another daemon behind it", { authenticated: { daemonId: renewedId } }],
+    ])("stands for no start check once it %s", async (_state, now) => {
+        await overOneFile(async ({ transport, bring }) => {
+            const { demandStart, asked } = startCheck();
+            const client = clientOf(daemonId);
+            bring(asClient(client), asClient(clientOf(daemonId)));
+            await transport(demandStart).ensureConnected(soon());
+            Object.assign(client, now);
+            await transport(demandStart).ensureConnected(soon());
+            expect(asked()).toBe(2);
+        });
+    });
+
+    test("is dialed once more where the process holds a client of another daemon", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const old = clientOf(daemonId);
+            const renewed = clientOf(renewedId);
+            bring(asClient(old), asClient(renewed));
+            const holder = transport(startCheck().demandStart);
+            await holder.ensureConnected(soon());
+            // It has connected again since, to a daemon that was replaced in its turn.
+            old.authenticated = { daemonId: Uint8Array.of(8) };
+            const { demandStart } = startCheck(renewedId);
+            // Both are handed the old client in one turn, and share the one dial that follows.
+            const opened = [transport(demandStart), transport(demandStart)];
+            for (const { client } of await Promise.all(
+                opened.map((one) => one.ensureConnected(soon())),
+            )) {
+                expect(client).toBe(asClient(renewed));
+            }
+            expect(dials()).toHaveLength(2);
+            expect(opened.map((one) => one.nextProbeMs)).toEqual([0, 0]);
+            // No start check has named the daemon behind the old one, so it is closed for its holder as well.
+            expect(old.closeAsync).toHaveBeenCalledTimes(1);
+            expect(renewed.closeAsync).not.toHaveBeenCalled();
+        });
+    });
+
+    test("is refused, and waited for, where the dial once more finds another daemon as well", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const old = clientOf(daemonId);
+            const third = clientOf(Uint8Array.of(9));
+            bring(asClient(old), asClient(third));
+            await transport(startCheck().demandStart).ensureConnected(soon());
+            old.authenticated = { daemonId: Uint8Array.of(8) };
+            const opened = transport(startCheck(renewedId).demandStart);
+            await expect(opened.ensureConnected(soon())).rejects.toMatchObject({
+                code: "ECONNRESET",
+            });
+            expect(dials()).toHaveLength(2);
+            expect(opened.nextProbeMs).toBeGreaterThan(performance.now());
+            expect(third.closeAsync).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("is dialed anew within the first call that finds its daemon gone", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const old = clientOf(daemonId, {
+                routeOpen: async (): Promise<RouteHandle> => {
+                    // The client sees the end of its connection with the call that fails by it.
+                    old.authenticated = null;
+                    throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+                },
+            });
+            const renewed = clientOf(renewedId, {
+                routeOpen: async () => new RouteHandle(7, 1),
+                request: async () => ({ ok: true }),
+            });
+            bring(asClient(old), asClient(renewed));
+            await transport(startCheck().demandStart).ensureConnected(soon());
+            // Nobody has used the old client since, so it still names its daemon.
+            const { demandStart, asked } = startCheck(renewedId);
+            const opened = transport(demandStart);
+            await expect(status(opened)).resolves.toEqual({ ok: true });
+            expect(asked()).toBe(1);
+            expect(dials()).toHaveLength(2);
+            expect(opened.nextProbeMs).toBe(0);
+            expect(old.closeAsync).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("comes back for all its transports behind a restart of the daemon, as the one client", async () => {
+        // The one whose certificate names the daemon that is gone calls first, or the one that has asked since.
+        for (const caller of ["stale", "renewed"]) {
+            await overOneFile(async ({ transport, dials, bring }) => {
+                const { client, refusals } = servingClient();
+                bring(asClient(client));
+                const [before, behind] = [startCheck(), startCheck(renewedId)];
+                const stale = transport(before.demandStart);
+                await stale.ensureConnected(soon());
+                client.authenticated = null;
+                const renewed = transport(behind.demandStart);
+                expect((await renewed.ensureConnected(soon())).client).toBe(asClient(client));
+                // The certificate of the stale one names the daemon that is gone. Where it calls second, the client
+                // names the new daemon already, and no route has to be refused first.
+                for (const holder of caller === "stale" ? [stale, renewed] : [renewed, stale]) {
+                    expect(await status(holder)).toEqual({ ok: true });
+                }
+                expect(refusals()).toBe(caller === "stale" ? 1 : 0);
+                expect(stale.connectionGeneration).toBe(1);
+                expect(dials()).toHaveLength(1);
+                expect([before.asked(), behind.asked()]).toEqual([1, 1]);
+                expect(client.closeAsync).not.toHaveBeenCalled();
+                expect([stale.nextProbeMs, renewed.nextProbeMs]).toEqual([0, 0]);
+            });
+        }
+    });
+
+    test("is given up for all where it finds a daemon that no start check has named, so that a full one has a place", async () => {
+        // The caller hears of it from its route, or sees it on the client, or is handed the client behind its own check.
+        for (const hears of ["the route", "the client", "the dial"]) {
+            await overOneFile(async ({ transport, dials, bring }) => {
+                let holdsPlace = true;
+                let dialsAtItsEnd = 0;
+                const { client } = servingClient({
+                    // The daemon has the place back when the connection has ended, and not when its close begins.
+                    closeAsync: mock(async (): Promise<void> => {
+                        client.isClosed = true;
+                        await Bun.sleep(5);
+                        dialsAtItsEnd = dials().length;
+                        holdsPlace = false;
+                    }),
+                });
+                const renewed = servingClient().client;
+                renewed.authenticated = { daemonId: renewedId };
+                bring(asClient(client), asClient(renewed));
+                let asked = 0;
+                const demandStart: ManagedDemandStart = async () => {
+                    asked += 1;
+                    if (asked > 1 && holdsPlace && hears !== "the dial") {
+                        return { ok: false, reason: "harness_unavailable", storage: null };
+                    }
+                    const authenticatedDaemonId = asked === 1 ? daemonId : renewedId;
+                    return { ok: true, reason: "running", storage: "ready", authenticatedDaemonId };
+                };
+                const [idle, active] = [transport(demandStart), transport(demandStart)];
+                await idle.ensureConnected(soon());
+                if (hears !== "the dial") await active.ensureConnected(soon());
+                client.authenticated = hears === "the route" ? null : { daemonId: renewedId };
+                if (hears === "the dial") client.authenticated = { daemonId: Uint8Array.of(8) };
+
+                expect(await status(active)).toEqual({ ok: true });
+                expect(client.closeAsync).toHaveBeenCalledTimes(1);
+                expect(dialsAtItsEnd).toBe(1);
+                expect(asked).toBe(2);
+                // The idle one had no part in it, and takes the new client with its next call.
+                expect(await status(idle)).toEqual({ ok: true });
+                expect(asked).toBe(2);
+                expect(dials()).toHaveLength(2);
+            });
+        }
+    });
+
+    test("is found by the others whatever an older start check says late, and serves the one that asked it", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const { client } = servingClient();
+            client.authenticated = { daemonId: renewedId };
+            bring(asClient(client));
+            const older = Promise.withResolvers<void>();
+            const late = transport(async (request) => {
+                await older.promise;
+                return startCheck(daemonId).demandStart(request);
+            });
+            const waiting = status(late);
+            waiting.catch(() => undefined);
+            const holder = transport(startCheck(renewedId).demandStart);
+            await holder.ensureConnected(soon());
+            older.resolve();
+            const answer = await waiting;
+            expect(answer).toEqual({ ok: true });
+            expect(late.nextProbeMs).toBe(0);
+
+            const { demandStart, asked } = startCheck(renewedId);
+            const third = await transport(demandStart).ensureConnected(soon());
+            expect(third.client).toBe(asClient(client));
+            expect(asked()).toBe(0);
+            expect(dials()).toHaveLength(1);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+        });
+    });
+
+    test("is taken by two sessions at once before it names its daemon again", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const { client } = servingClient();
+            bring(asClient(client));
+            await transport(startCheck().demandStart).ensureConnected(soon());
+            client.authenticated = null;
+            const { demandStart, asked } = startCheck(renewedId);
+            const opened = transport(demandStart);
+            const both = [opened.ensureConnected(soon()), opened.ensureConnected(soon())];
+            for (const joined of await Promise.all(both)) {
+                expect(joined.client).toBe(asClient(client));
+                expect(joined.expectedDaemonId).toEqual(renewedId);
+            }
+            expect(asked()).toBe(2);
+            expect(opened.connectionGeneration).toBe(0);
+            expect(dials()).toHaveLength(1);
+        });
+    });
+
+    test("stays with a transport that took it again where an older attempt of its own ends late", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const { client, refusals } = servingClient();
+            bring(asClient(client));
+            const first = transport(startCheck().demandStart);
+            await first.ensureConnected(soon());
+            client.authenticated = null;
+            await transport(startCheck(renewedId).demandStart).ensureConnected(soon());
+
+            const resumes = Promise.withResolvers<void>();
+            const ensureConnected = first.ensureConnected.bind(first);
+            let attempts = 0;
+            first.ensureConnected = async (...args) => {
+                attempts += 1;
+                const holds = attempts === 1;
+                const connection = await ensureConnected(...args);
+                if (holds) await resumes.promise;
+                return connection;
+            };
+            // One session has the old certificate in hand while the client names no daemon.
+            const older = status(first, "a");
+            older.catch(() => undefined);
+            await Bun.sleep(1);
+            client.authenticated = { daemonId: renewedId };
+            expect(await status(first, "b")).toEqual({ ok: true });
+            const { lease, connectionGeneration } = first;
+            resumes.resolve();
+            const answer = await older;
+            expect(answer).toEqual({ ok: true });
+            expect(first.lease).toBe(lease);
+            expect(first.connectionGeneration).toBe(connectionGeneration);
+            expect(refusals()).toBe(0);
+        });
+    });
+
+    test("stays with a transport that took it again where a call that joined an older dial of its own hears of another daemon", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const { client } = servingClient();
+            const joins = Promise.withResolvers<void>();
+            const resumes = Promise.withResolvers<void>();
+            let asked = 0;
+            const opened = transport(async (request) => {
+                asked += 1;
+                return startCheck(asked === 2 ? renewedId : daemonId).demandStart(request);
+            });
+            const waitWithin = opened.waitWithin.bind(opened);
+            let waits = 0;
+            opened.waitWithin = async (...args) => {
+                waits += 1;
+                const joined = waits === 2;
+                if (joined) joins.resolve();
+                const settled = await waitWithin(...args);
+                if (joined) await resumes.promise;
+                return settled;
+            };
+            const [first, late] = [opened.ensureConnected(soon()), opened.ensureConnected(soon())];
+            late.catch(() => undefined);
+            await joins.promise;
+            // Another transport keeps the client while this one lets go of it and takes it again.
+            const other = transport(startCheck().demandStart);
+            const kept = other.ensureConnected(soon());
+            await waitsForItsDial(other);
+            answer(asClient(client));
+            await first;
+            await kept;
+            void opened.letGo();
+            await opened.ensureConnected(soon());
+            const { lease, connectionGeneration } = opened;
+            resumes.resolve();
+            const refused = await late.catch((error: unknown) => error);
+            expect(refused).toMatchObject({ code: "ECONNRESET" });
+            expect(opened.lease).toBe(lease);
+            expect(opened.connectionGeneration).toBe(connectionGeneration);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect(dials()).toHaveLength(1);
+        });
+    });
+
+    test("stays open for the others where two sessions of one transport meet the new daemon at once", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const client = clientOf(daemonId);
+            const opening = Promise.withResolvers<void>();
+            const opened = Promise.withResolvers<void>();
+            let refusals = 0;
+            Object.assign(client, {
+                routeOpen: async (_target: unknown, _identity: unknown, options: object) => {
+                    client.authenticated ??= { daemonId: renewedId };
+                    const { expectedDaemonId } = options as { expectedDaemonId?: Uint8Array };
+                    if (!sameDaemonId(client.authenticated.daemonId, expectedDaemonId)) {
+                        refusals += 1;
+                        // The second session hears of the new daemon while the first one's route to it opens.
+                        if (refusals === 2) await opening.promise;
+                        const code = "daemon_generation_changed";
+                        throw new HostCallError("not_sent", "another daemon", code);
+                    }
+                    opening.resolve();
+                    await opened.promise;
+                    return new RouteHandle(7, 1);
+                },
+                request: async () => ({ ok: true }),
+            });
+            bring(asClient(client));
+            const first = transport(startCheck().demandStart);
+            await first.ensureConnected(soon());
+            client.authenticated = null;
+            await transport(startCheck(renewedId).demandStart).ensureConnected(soon());
+            const generation = first.connectionGeneration;
+
+            const calls = Promise.all([status(first, "a"), status(first, "b")]);
+            calls.catch(() => undefined);
+            await opening.promise;
+            await Bun.sleep(5);
+            opened.resolve();
+            await expect(calls).resolves.toEqual([{ ok: true }, { ok: true }]);
+            expect(refusals).toBe(2);
+            // The transport let go of the old certificate once, for both.
+            expect(first.connectionGeneration).toBe(generation + 1);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect(dials()).toHaveLength(1);
+        });
+    });
+
+    test("stays open for the others where a transport disconnects while its route opens, and the call ends", async () => {
+        // The route can open behind the end, or the daemon can take it back.
+        for (const opens of [true, false]) {
+            await overOneFile(async ({ transport, dials, bring }) => {
+                const opening = Promise.withResolvers<void>();
+                const opened = Promise.withResolvers<RouteHandle>();
+                const { client } = servingClient({
+                    routeOpen: () => {
+                        opening.resolve();
+                        return opened.promise;
+                    },
+                });
+                bring(asClient(client));
+                await transport().ensureConnected(soon());
+                const leaving = transport();
+                const call = status(leaving).catch((error: unknown) => error);
+                await opening.promise;
+                leaving.disconnect();
+                if (opens) opened.resolve(new RouteHandle(7, 1));
+                else opened.reject(new HostCallError("terminal", "the route went", "route_gone"));
+                expect(await call).toMatchObject({ code: "session_closed" });
+                expect(client.closeAsync).not.toHaveBeenCalled();
+                expect(leaving.client).toBeNull();
+                expect(dials()).toHaveLength(1);
+            });
+        }
+    });
+
+    test("stays open for the others where a transport closes a route of an earlier connection", async () => {
+        for (const ends of ["the session", "the route"]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const answer = Promise.withResolvers<unknown>();
+                const { client } = servingClient({
+                    closeRoute: async (route: RouteHandle) => {
+                        throw new StaleRouteHandleError(route);
+                    },
+                    request: async (route: RouteHandle) =>
+                        route.channel === 7 ? { ok: true } : await answer.promise,
+                });
+                bring(asClient(client));
+                const [ending, other] = [transport(), transport()];
+                expect(await status(ending)).toEqual({ ok: true });
+                const waiting = status(other);
+                while (other.routes.size === 0) await Bun.sleep(1);
+                if (ends === "the session") ending.closeSession("s");
+                else ending.forgetRoute("s", tmpdir());
+                await Bun.sleep(1);
+                answer.resolve({ ok: true });
+                expect(await waiting).toEqual({ ok: true });
+                expect(client.closeAsync).not.toHaveBeenCalled();
+                // The transport keeps its own part as well: nothing failed but a route that was gone.
+                expect(ending.client).toBe(asClient(client));
+            });
+        }
+    });
+
+    test("stays open for the others where an answer comes after the transport let go of it", async () => {
+        for (const takenAgain of [false, true]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const answer = Promise.withResolvers<unknown>();
+                const request = mock((): Promise<unknown> => answer.promise);
+                const { client } = servingClient({ request });
+                bring(asClient(client));
+                await transport().ensureConnected(soon());
+                const leaving = transport();
+                const call = status(leaving).catch((error: unknown) => error);
+                while (request.mock.calls.length === 0) await Bun.sleep(1);
+                void leaving.letGo();
+                if (takenAgain) await leaving.ensureConnected(soon());
+                const { lease, connectionGeneration } = leaving;
+                answer.resolve({ ok: true });
+                const code = "connection_changed";
+                expect(await call).toMatchObject({ kind: "outcome_unknown", code });
+                expect(request).toHaveBeenCalledTimes(1);
+                expect(leaving.lease).toBe(lease);
+                expect(leaving.connectionGeneration).toBe(connectionGeneration);
+                expect(client.closeAsync).not.toHaveBeenCalled();
+            });
+        }
+    });
+
+    test("stays open for the others where a session closes ahead of its route", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const { client } = servingClient();
+            bring(asClient(client));
+            const [closing, other] = [transport(), transport()];
+            for (const holder of [closing, other]) await holder.ensureConnected(soon());
+            const reached = Promise.withResolvers<void>();
+            const resumes = Promise.withResolvers<void>();
+            closing.ensureRoute = async () => {
+                reached.resolve();
+                await resumes.promise;
+                return {};
+            };
+            const call = status(closing).catch((error: unknown) => error);
+            await reached.promise;
+            closing.closeSession("s");
+            expect(closing.client).toBeNull();
+            resumes.resolve();
+            expect(await call).toMatchObject({ code: "session_closed" });
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect(other.client).toBe(asClient(client));
+        });
+    });
+
+    test("stays open for the others where a late start check of one transport names another daemon", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const { client } = servingClient();
+            bring(asClient(client));
+            const second = Promise.withResolvers<void>();
+            let asked = 0;
+            const opened = transport(async (request) => {
+                asked += 1;
+                if (asked === 1) return startCheck().demandStart(request);
+                await second.promise;
+                return startCheck(renewedId).demandStart(request);
+            });
+            const [first, late] = [opened.ensureConnected(soon()), opened.ensureConnected(soon())];
+            late.catch(() => undefined);
+            await first;
+            await transport(startCheck().demandStart).ensureConnected(soon());
+            second.resolve();
+            const refused = await late.catch((error: unknown) => error);
+            expect(refused).toMatchObject({ code: "ECONNRESET" });
+            expect(opened.client).toBeNull();
+            expect(client.closeAsync).not.toHaveBeenCalled();
+        });
+    });
+
+    test("is not begun by a call whose session, or whose transport, ended during the start check", async () => {
+        for (const ends of ["the session", "the transport"]) {
+            await overOneFile(async ({ transport, dials }) => {
+                const checked = Promise.withResolvers<void>();
+                const asked = Promise.withResolvers<void>();
+                const ending = transport(async (request) => {
+                    asked.resolve();
+                    await checked.promise;
+                    return startCheck().demandStart(request);
+                });
+                const call = status(ending).catch((error: unknown) => error);
+                await asked.promise;
+                if (ends === "the session") ending.closeSession("s");
+                else ending.disconnect();
+                checked.resolve();
+                expect(await call).toMatchObject({ code: "session_closed" });
+                expect(dials()).toEqual([]);
+                expect(ending.client).toBeNull();
+                expect(ending.nextProbeMs).toBe(0);
+            });
+        }
+    });
+
+    test("is not begun by a call that waited in line when its session closed, and is by one behind the close", async () => {
+        await overOneFile(async ({ transport, dials, answer, bring }) => {
+            const { demandStart, asked } = startCheck();
+            const closing = transport(demandStart);
+            const calls = [status(closing), status(closing)].map((call) =>
+                call.catch((error: unknown) => error),
+            );
+            await waitsForItsDial(closing);
+            closing.closeSession("s");
+            const first = clientOf(daemonId);
+            answer(asClient(first));
+            for (const call of calls) expect(await call).toMatchObject({ code: "session_closed" });
+            expect(asked()).toBe(1);
+            expect(dials()).toHaveLength(1);
+            expect(first.closeAsync).toHaveBeenCalledTimes(1);
+            expect(closing.client).toBeNull();
+
+            bring(asClient(servingClient().client));
+            expect(await status(closing)).toEqual({ ok: true });
+            expect(dials()).toHaveLength(2);
+        });
+    });
+
+    test("tells a call why its dial failed, and not of the pause that begins with it", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const { client } = servingClient();
+            client.authenticated = { daemonId: Uint8Array.of(9) };
+            bring(asClient(client));
+            const opened = transport(startCheck().demandStart);
+            const failed = await status(opened).catch((error: unknown) => error);
+            expect(failed).toMatchObject({ code: "ECONNRESET" });
+            expect(String(failed)).toContain("daemon changed");
+            const paused = await status(opened).catch((error: unknown) => error);
+            expect(paused).toMatchObject({ code: "EIDNARA_HOST_CONNECTION_BACKOFF" });
+            expect(dials()).toHaveLength(1);
+        });
+    });
+
+    test("is left with the routes of one transport closed, and is itself closed behind the last", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const closed: number[] = [];
+            const { client } = servingClient({
+                closeRoute: async (route: RouteHandle) => {
+                    closed.push(route.channel);
+                },
+            });
+            bring(asClient(client));
+            const [leaving, last] = [transport(), transport()];
+            for (const session of ["a", "b"]) await status(leaving, session);
+            await status(last);
+            expect([leaving.routes.size, last.routes.size]).toEqual([2, 1]);
+            leaving.disconnect();
+            expect(closed).toEqual([7, 8]);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            // The end of the connection ends its routes.
+            last.disconnect();
+            expect(closed).toEqual([7, 8]);
+            expect(client.closeAsync).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("stays open for the others where a session closes under the call that dials", async () => {
+        for (const others of [1, 0]) {
+            await overOneFile(async ({ transport, dials, answer }) => {
+                const client = clientOf(daemonId);
+                const closing = transport();
+                const call = status(closing);
+                call.catch(() => undefined);
+                await waitsForItsDial(closing);
+                const joining = transport();
+                const patient = others === 1 ? joining.ensureConnected(soon()) : undefined;
+                if (patient) await waitsForItsDial(joining);
+                closing.closeSession("s");
+                answer(asClient(client));
+                await expect(call).rejects.toMatchObject({ code: "session_closed" });
+                if (patient) expect((await patient).client).toBe(asClient(client));
+                expect(client.closeAsync).toHaveBeenCalledTimes(1 - others);
+                expect(closing.nextProbeMs).toBe(0);
+                expect(dials()).toHaveLength(1);
+            });
+        }
+    });
+
+    test("is kept with all its routes by a call whose own time ends while its route opens", async () => {
+        for (const others of [1, 0]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const answer = Promise.withResolvers<unknown>();
+                const bind = Promise.withResolvers<RouteHandle>();
+                const closed: number[] = [];
+                let opens = 0;
+                const { client } = servingClient({
+                    routeOpen: async () => {
+                        opens += 1;
+                        return opens === 1 ? new RouteHandle(7, 1) : await bind.promise;
+                    },
+                    closeRoute: async (route: RouteHandle) => {
+                        closed.push(route.channel);
+                    },
+                    request: () => answer.promise,
+                });
+                bring(asClient(client));
+                if (others === 1) await transport().ensureConnected(soon());
+                const shared = transport();
+                const patient = status(shared, "a");
+                while (shared.routes.size === 0) await Bun.sleep(1);
+                const { connectionGeneration } = shared;
+                const hurried = hurriedStatus(shared, "b");
+                while (opens < 2) await Bun.sleep(1);
+                hurried.end();
+                expect(await hurried.ended).toMatchObject({
+                    code: "ETIMEDOUT",
+                    message: expect.stringContaining("while its route opened"),
+                });
+                expect(shared.connectionGeneration).toBe(connectionGeneration);
+                expect(closed).toEqual([]);
+                // The bind that comes too late is nobody's.
+                bind.resolve(new RouteHandle(8, 1));
+                await Bun.sleep(1);
+                expect(closed).toEqual([8]);
+                answer.resolve({ ok: true });
+                expect(await patient).toEqual({ ok: true });
+                expect(client.closeAsync).not.toHaveBeenCalled();
+            });
+        }
+    });
+
+    test("is kept by a call whose own time ends before it opens a route again that the host took back", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            let opens = 0;
+            const { client } = servingClient({
+                routeOpen: async () => {
+                    opens += 1;
+                    throw new HostCallError("terminal", "the route went", "route_gone");
+                },
+            });
+            bring(asClient(client));
+            const shared = transport();
+            const hurried = hurriedStatus(shared, "s");
+            while (opens === 0) await Bun.sleep(1);
+            // The call waits now to ask again.
+            hurried.end();
+            expect(await hurried.ended).toMatchObject({
+                code: "ETIMEDOUT",
+                message: expect.stringContaining("while its route opened again"),
+            });
+            expect(opens).toBe(1);
+            expect(shared.client).toBe(asClient(client));
+            expect(shared.connectionGeneration).toBe(0);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+        });
+    });
+
+    test("gets a route by a call with time left where the one that opened it ran out of its own", async () => {
+        for (const meets of ["a bind that hangs", "a refusal that can pass"]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const first = Promise.withResolvers<RouteHandle>();
+                const closed: number[] = [];
+                let opens = 0;
+                const { client } = servingClient({
+                    routeOpen: async () => {
+                        opens += 1;
+                        if (opens > 1) return new RouteHandle(8, 1);
+                        if (meets === "a bind that hangs") return await first.promise;
+                        throw new HostCallError("terminal", "no module yet", "target_unavailable");
+                    },
+                    closeRoute: async (route: RouteHandle) => {
+                        closed.push(route.channel);
+                    },
+                });
+                bring(asClient(client));
+                const shared = transport();
+                const leaves = new AbortController();
+                let now = 0;
+                const time = Deadline.start(50, () => now);
+                const opener = shared.ensureRoute("s", tmpdir(), time, leaves.signal);
+                opener.catch(() => undefined);
+                while (opens === 0) await Bun.sleep(1);
+                leaves.abort(new Error("the caller gave up"));
+                await expect(opener).rejects.toThrow("the caller gave up");
+                // Both join the opening, whose time is the first caller's.
+                const joined = [1, 2].map(() => shared.ensureRoute("s", tmpdir(), soon()));
+                now = 50;
+                for (const { route } of (await Promise.all(joined)) as { route: RouteHandle }[]) {
+                    expect(route.channel).toBe(8);
+                }
+                expect(opens).toBe(2);
+                expect(shared.connectionGeneration).toBe(0);
+                first.resolve(new RouteHandle(7, 1));
+                await Bun.sleep(1);
+                expect(closed).toEqual(meets === "a bind that hangs" ? [7] : []);
+            });
+        }
+    });
+
+    test("sends no page over the next connection behind the opening of a route that a page took over", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const request = mock(async () => ({ ok: true }));
+            let opens = 0;
+            const { client } = servingClient({
+                routeOpen: async () => {
+                    opens += 1;
+                    if (opens > 1) return new RouteHandle(8, 1);
+                    throw new HostCallError("terminal", "no module yet", "target_unavailable");
+                },
+                request,
+            });
+            bring(asClient(client));
+            await transport().ensureConnected(soon());
+            const shared = transport();
+            const leaves = new AbortController();
+            let now = 0;
+            const time = Deadline.start(50, () => now);
+            const opener = shared.ensureRoute("s", tmpdir(), time, leaves.signal);
+            opener.catch(() => undefined);
+            while (opens === 0) await Bun.sleep(1);
+            leaves.abort(new Error("the caller gave up"));
+            await expect(opener).rejects.toThrow("the caller gave up");
+            const before = shared.connectionGeneration;
+            const page = shared.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method: "session.status",
+                body: { method: "session.status" },
+                generationSensitive: true,
+            });
+            await Bun.sleep(1);
+            // The page waits for the opening. The next daemon is noticed meanwhile, and then the opener's time ends.
+            expect(opens).toBe(1);
+            client.authenticated = { daemonId: renewedId };
+            expect(shared.generation).toBe(before + 1);
+            now = 50;
+            expect(await page).toEqual({
+                transport_status: "connection_generation_changed",
+                previous_generation: before,
+                current_generation: before + 1,
+            });
+            expect(opens).toBe(2);
+            expect(request).not.toHaveBeenCalled();
+            // A call that belongs to no connection goes out over the next one.
+            expect(await status(shared)).toEqual({ ok: true });
+        });
+    });
+
+    test("sends no page over the next connection where the page waited in line behind another call", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const answer = Promise.withResolvers<unknown>();
+            const request = mock((): Promise<unknown> => answer.promise);
+            const { client } = servingClient({ request });
+            bring(asClient(client));
+            await transport().ensureConnected(soon());
+            const shared = transport();
+            const first = status(shared).catch((error: unknown) => error);
+            while (request.mock.calls.length === 0) await Bun.sleep(1);
+            const before = shared.connectionGeneration;
+            const page = shared.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method: "session.status",
+                body: { method: "session.status" },
+                generationSensitive: true,
+            });
+            client.authenticated = { daemonId: renewedId };
+            expect(shared.generation).toBe(before + 1);
+            answer.resolve({ ok: true });
+            expect(await first).toMatchObject({ kind: "outcome_unknown" });
+            expect(await page).toEqual({
+                transport_status: "connection_generation_changed",
+                previous_generation: before,
+                current_generation: before + 1,
+            });
+            expect(request).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("is let go of where the daemon of a named file was replaced, and a body that belongs to it is not sent", async () => {
+        for (const seen of [
+            "as lost",
+            "behind another holder's route",
+            "behind the call's own route",
+        ]) {
+            for (const body of ["a body with tokens", "a page"]) {
+                await overOneFile(async ({ transport, bring }) => {
+                    const request = mock(async () => ({ ok: true }));
+                    let opens = 0;
+                    const { client } = servingClient({
+                        routeOpen: async (): Promise<RouteHandle> => {
+                            opens += 1;
+                            if (opens > 1) client.authenticated = { daemonId: renewedId };
+                            return new RouteHandle(6 + opens, 1);
+                        },
+                        request,
+                    });
+                    bring(asClient(client));
+                    await transport().ensureConnected(soon());
+                    const holding = transport();
+                    await status(holding, "a");
+                    const before = holding.connectionGeneration;
+                    if (seen === "as lost") client.authenticated = null;
+                    if (seen === "behind another holder's route")
+                        await status(transport(), "other");
+                    const sent = request.mock.calls.length;
+                    // This session has no route that could turn out to be gone.
+                    const answer = await holding.call({
+                        sessionId: "b",
+                        projectRoot: tmpdir(),
+                        method: "session.status",
+                        body: { method: "session.status" },
+                        generationSensitive: true,
+                        ...(body === "a page" ? {} : { expectedGeneration: before }),
+                    });
+                    expect(answer).toEqual({
+                        transport_status: "connection_generation_changed",
+                        previous_generation: before,
+                        current_generation: before + 1,
+                    });
+                    expect(request).toHaveBeenCalledTimes(sent);
+                    expect(client.closeAsync).not.toHaveBeenCalled();
+                });
+            }
+        }
+    });
+
+    test("moves the generation where it is lost and no start check's id fences the next daemon", async () => {
+        for (const fenced of [true, false]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const { client } = servingClient();
+                bring(asClient(client));
+                const holding = transport(fenced ? startCheck().demandStart : undefined);
+                await status(holding);
+                const before = holding.generation;
+                client.authenticated = null;
+                expect(holding.generation).toBe(fenced ? before : before + 1);
+            });
+        }
+    });
+
+    test("is let go of once by two sessions that find it lost, and not again while it connects", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const connects = Promise.withResolvers<void>();
+            let opens = 0;
+            const { client } = servingClient({
+                routeOpen: async (): Promise<RouteHandle> => {
+                    opens += 1;
+                    const channel = 6 + opens;
+                    if (opens > 1) {
+                        await connects.promise;
+                        client.authenticated = { daemonId: renewedId };
+                    }
+                    return new RouteHandle(channel, 1);
+                },
+            });
+            bring(asClient(client));
+            await transport().ensureConnected(soon());
+            const shared = transport();
+            await status(shared, "a");
+            const before = shared.connectionGeneration;
+            client.authenticated = null;
+            const calls = Promise.all([status(shared, "b"), status(shared, "c")]);
+            calls.catch(() => undefined);
+            for (let turn = 0; opens < 3 && turn < 1_000; turn += 1) await Bun.sleep(1);
+            connects.resolve();
+            expect(await calls).toEqual([{ ok: true }, { ok: true }]);
+            expect(opens).toBe(3);
+            expect(shared.connectionGeneration).toBe(before + 1);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect(dials()).toHaveLength(1);
+            // It has met the next daemon by then, and notices the end of that one too.
+            client.authenticated = null;
+            expect(shared.generation).toBe(before + 2);
+        });
+    });
+
+    test("is let go of where a route proves that it is lost, and no body of its time goes to the next daemon", async () => {
+        for (const finds of ["the end of a session", "the end of a route", "a call"]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const answered: number[] = [];
+                const refused: RouteHandle[] = [];
+                let lost = false;
+                const { client } = servingClient({
+                    closeRoute: async (route: RouteHandle) => {
+                        throw new StaleRouteHandleError(route);
+                    },
+                    request: async (route: RouteHandle): Promise<{ ok: boolean }> => {
+                        if (lost) {
+                            // The client sees the end of its connection with the request that fails by it.
+                            client.authenticated = null;
+                            refused.push(route);
+                            throw new StaleRouteHandleError(route);
+                        }
+                        answered.push(route.channel);
+                        return { ok: true };
+                    },
+                });
+                bring(asClient(client));
+                await transport().ensureConnected(soon());
+                const holding = transport();
+                expect(await status(holding)).toEqual({ ok: true });
+                const before = holding.connectionGeneration;
+                const cached = [...holding.routes.values()].map(({ route }) => route);
+                const call = (sessionId: string, more: object) =>
+                    holding.call({
+                        sessionId,
+                        projectRoot: tmpdir(),
+                        method: "session.status",
+                        body: { method: "session.status" },
+                        ...more,
+                    });
+                lost = true;
+                if (finds !== "a call") client.authenticated = null;
+                if (finds === "the end of a session") holding.closeSession("s");
+                else if (finds === "the end of a route") holding.forgetRoute("s", tmpdir());
+                else {
+                    expect(await call("s", { generationSensitive: true })).toMatchObject({
+                        previous_generation: before,
+                        current_generation: before + 1,
+                    });
+                }
+                await Bun.sleep(1);
+                expect(holding.connectionGeneration).toBe(before + 1);
+                // The request went out by the route that the first one had.
+                expect(refused.map((route) => route === cached[0])).toEqual(
+                    finds === "a call" ? [true] : [],
+                );
+                // A session without a route finds the renewed daemon with a body that holds tokens of the old one.
+                expect(await call("another", { expectedGeneration: before })).toMatchObject({
+                    transport_status: "connection_generation_changed",
+                });
+                expect(client.authenticated).toEqual({ daemonId: renewedId });
+                expect(answered).toEqual([7]);
+                expect(client.closeAsync).not.toHaveBeenCalled();
+            });
+        }
+    });
+
+    test("is not let go of by the late end of a route of an earlier part in it", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const closing = Promise.withResolvers<void>();
+            const { client } = servingClient({ closeRoute: () => closing.promise });
+            bring(asClient(client));
+            await transport().ensureConnected(soon());
+            const holding = transport();
+            expect(await status(holding)).toEqual({ ok: true });
+            holding.closeSession("s");
+            void holding.letGo();
+            await holding.ensureConnected(soon());
+            const { lease, connectionGeneration } = holding;
+            client.authenticated = null;
+            closing.reject(new StaleRouteHandleError(new RouteHandle(7, 1)));
+            await Bun.sleep(1);
+            expect(holding.lease).toBe(lease);
+            expect(holding.connectionGeneration).toBe(connectionGeneration);
+        });
+    });
+
+    test("tells a call that was sent that its outcome is unknown where its transport or its session ends", async () => {
+        for (const [ends, others] of [
+            ["the transport", 1],
+            ["the transport", 0],
+            ["the session", 1],
+        ] as const) {
+            await overOneFile(async ({ transport, bring }) => {
+                const answer = Promise.withResolvers<unknown>();
+                const request = mock((): Promise<unknown> => answer.promise);
+                const { client } = servingClient({ request });
+                bring(asClient(client));
+                if (others === 1) await transport().ensureConnected(soon());
+                const ending = transport();
+                const call = status(ending).catch((error: unknown) => error);
+                while (request.mock.calls.length === 0) await Bun.sleep(1);
+                if (ends === "the transport") {
+                    ending.disconnect();
+                    answer.resolve({ ok: true });
+                } else {
+                    ending.closeSession("s");
+                    const code = "connection_dropped";
+                    answer.reject(new HostCallError("outcome_unknown", "no answer", code));
+                }
+                expect(await call).toMatchObject({ kind: "outcome_unknown" });
+                expect(request).toHaveBeenCalledTimes(1);
+                expect(client.closeAsync).toHaveBeenCalledTimes(1 - others);
+            });
+        }
     });
 });
 
@@ -358,7 +1553,7 @@ describe("a body names the root its route was opened with", () => {
                 request: async (_route: RouteHandle, body: unknown) => sent.push(body),
             } as unknown as HostClient;
             transport.client = client;
-            transport.ensureConnected = async () => ({ client });
+            transport.ensureConnected = async () => over(transport, client);
             const calls: Array<[string, unknown]> = [
                 ["/tmp", "/another/project"],
                 ["/tmp", null],
@@ -438,7 +1633,7 @@ describe("a body names the root its route was opened with", () => {
             const host = new HostModuleTransport("/tmp/unused-eidnara-host.json");
             const transport = internals(host);
             transport.client = client;
-            transport.ensureConnected = async () => ({ client });
+            transport.ensureConnected = async () => over(transport, client);
             const scope = { sessionId: "s", projectRoot: link };
 
             await createMemoryCaptureCheckpoint(host)({
@@ -501,7 +1696,7 @@ describe("a body names the root its route was opened with", () => {
             } as unknown as HostClient;
             const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
             transport.client = client;
-            transport.ensureConnected = async () => ({ client });
+            transport.ensureConnected = async () => over(transport, client);
             const body = { method: "memory.capture.status", session_id: "s", project_root: link };
             await transport.call({
                 sessionId: "s",
@@ -531,7 +1726,7 @@ describe("transient route-open rejections retry inside the deadline", () => {
             },
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         const ensured = await transport.ensureRoute("s", "/tmp", Deadline.start(5_000));
         expect(ensured).toMatchObject({ route });
@@ -548,7 +1743,7 @@ describe("transient route-open rejections retry inside the deadline", () => {
             },
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         await expect(
             transport.ensureRoute("s", "/tmp", Deadline.start(5_000)),
@@ -572,7 +1767,7 @@ describe("a local close wins over recovery", () => {
             request: async () => ({ ok: true }),
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         const call = transport.call({
             sessionId: "s",
@@ -606,7 +1801,7 @@ describe("a local close wins over recovery", () => {
             await new Promise<void>((resolve) => {
                 finishConnect = resolve;
             });
-            return { client };
+            return over(transport, client);
         };
 
         const call = transport.call({
@@ -713,8 +1908,8 @@ describe("a local close wins over recovery", () => {
         transport.closeSession("s");
         finishFirst?.({ ok: true });
 
-        // `closeSession` invalidates the connection under the in-flight call, so its late response is discarded too.
-        expect(await first).toMatchObject({ code: "session_closed" });
+        // `closeSession` lets go of the connection under the call that was sent, so its late response is discarded, and its outcome is unknown.
+        expect(await first).toMatchObject({ kind: "outcome_unknown", code: "connection_changed" });
         expect(await queued).toMatchObject({ code: "session_closed" });
         expect(requests).toBe(1);
     });
@@ -793,7 +1988,7 @@ describe("credential rotation during a route bind", () => {
             closeRoute: async () => {},
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
         try {
             const ensured = await transport.ensureRoute("s", "/tmp", Deadline.start(5_000));
             expect(opened).toHaveLength(1);
@@ -827,7 +2022,7 @@ describe("route opening observes the caller's abort", () => {
             },
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         const outcome = await transport
             .ensureRoute("s", "/tmp", Deadline.start(10))
@@ -851,7 +2046,7 @@ describe("route opening observes the caller's abort", () => {
                 }),
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         const controller = new AbortController();
         const reason = new Error("caller gave up");
@@ -877,7 +2072,7 @@ describe("route opening observes the caller's abort", () => {
             routeOpen: () => new Promise<RouteHandle>(() => {}),
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         const controller = new AbortController();
         const first = transport.ensureRoute("s", "/tmp", Deadline.start(30_000), controller.signal);
@@ -905,7 +2100,7 @@ describe("route opening observes the caller's abort", () => {
             closeRoute: async () => {},
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         const opening = transport
             .ensureRoute("s", "/tmp", Deadline.start(5_000))
@@ -914,7 +2109,10 @@ describe("route opening observes the caller's abort", () => {
         expect(attempts).toBe(1);
         transport.closeSession("s");
         const outcome = await opening;
-        expect(outcome).toMatchObject({ code: "ECONNRESET" });
+        expect(outcome).toMatchObject({
+            code: "ECONNRESET",
+            message: "module route was closed while it opened",
+        });
         expect(attempts).toBe(1);
     });
 
@@ -932,7 +2130,7 @@ describe("route opening observes the caller's abort", () => {
             },
         } as unknown as HostClient;
         transport.client = client;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
         const credentialName = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
         const previous = process.env[credentialName];
         try {
@@ -1002,7 +2200,7 @@ describe("possibly sent bodies fence the session lane", () => {
         const teardown = new Promise<void>((resolve) => {
             releaseTeardown = resolve;
         });
-        transport.invalidateConnection = () => teardown;
+        transport.letGo = () => teardown;
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         const client = {
             request: () =>
@@ -1068,7 +2266,15 @@ describe("possibly sent bodies fence the session lane", () => {
         };
         const shared = client as unknown as HostClient;
         transport.client = shared;
-        transport.clientCacheOptions = transport.clientOptions();
+        const letGo = (): Promise<void> => shared.closeAsync();
+        const lease: ProcessClientLease = {
+            client: Promise.resolve(shared),
+            dialed: true,
+            release: letGo,
+            disown: letGo,
+            retire: letGo,
+        };
+        transport.lease = lease;
         const replacement = {
             isClosed: false,
             request: async () => ({ ok: true }),
@@ -1077,7 +2283,7 @@ describe("possibly sent bodies fence the session lane", () => {
         transport.ensureRoute = async () => {
             routeOpenings += 1;
             if (routeOpenings === 1) {
-                return { client: shared, route, routeKey: "s\0/tmp", generation: 0 };
+                return { client: shared, lease, route, routeKey: "s\0/tmp", generation: 0 };
             }
             // The call after the retirement dials a live client under the generation the retirement advanced to.
             transport.client = replacement;
@@ -1285,7 +2491,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         );
         fakeRoute(transport, () => Promise.reject(refusal));
         let invalidations = 0;
-        transport.invalidateConnection = async () => {
+        transport.letGo = async () => {
             invalidations += 1;
         };
         const before = transport.connectionGeneration;
@@ -1392,11 +2598,11 @@ describe("generation-sensitive not-sent outcomes", () => {
         transport.ensureConnected = async () => {
             // The attempt finds the cached client's daemon replaced, retires it, and dials.
             if (transport.client === rotated) {
-                void transport.invalidateConnection(rotated);
+                void transport.letGo();
                 transport.client = dialed;
             }
             if (transport.client !== dialed) throw new Error("no daemon to dial");
-            return { client: dialed };
+            return over(transport, dialed);
         };
 
         await expect(
@@ -1421,7 +2627,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         const retired = {
             routeOpen: async () => {
                 // While the route opens, another holder retires this client and a second call dials its replacement.
-                void transport.invalidateConnection(retired);
+                void transport.letGo();
                 transport.client = replacement;
                 throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
             },
@@ -1429,7 +2635,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         } as unknown as HostClient;
         transport.client = retired;
         const before = transport.connectionGeneration;
-        transport.ensureConnected = async () => ({ client: retired });
+        transport.ensureConnected = async () => over(transport, retired);
 
         await expect(
             transport.call({
@@ -1464,7 +2670,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         } as unknown as HostClient;
         transport.client = client;
         const before = transport.connectionGeneration;
-        transport.ensureConnected = async () => ({ client });
+        transport.ensureConnected = async () => over(transport, client);
 
         await expect(
             transport.call({
@@ -1520,7 +2726,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         fakeRoute(transport, async () => {
             // Another caller retires the connection while the daemon is answering.
-            await transport.invalidateConnection();
+            await transport.letGo();
             return { ok: true };
         });
 

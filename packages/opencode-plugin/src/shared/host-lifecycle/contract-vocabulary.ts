@@ -136,6 +136,7 @@ export const STORAGE_READINESS_STATES = ["ready", "starting", "unavailable"] as 
 /** `cli.readiness_states.local_embeddings` */
 export const LOCAL_EMBEDDINGS_READINESS_STATES = [
     "ready",
+    "idle",
     "starting",
     "degraded",
     "unsupported",

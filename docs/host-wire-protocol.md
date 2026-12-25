@@ -106,7 +106,7 @@ The host MUST acquire a single-instance lock before minting credentials, binding
 
 Stale publication temporaries matching the host's private naming pattern MAY be removed after ten minutes. Cleanup is best effort and MUST NOT delay publication. The host MUST never publish through a symlink.
 
-Host publication, client discovery, and cleanup MUST reject symbolic links and unsafe ancestors. Deployment bind mounts are outside pathname traversal; the mounted file must still pass regular-file, owner, mode, bounded-read, replacement, and descriptor-identity checks.
+Host publication, client discovery, and cleanup MUST reject symbolic links and unsafe ancestors. The way to the data root, `${dataDir}`, is the one exception, since a home directory on another disk is often reached through a link: the host and every client MUST resolve the data root by the following rule before they derive a path from it. A link at the data root or on the way to it is followed where the data root as it is spelled is UTF-8, the running user or root owns the link, its target is UTF-8, and every part passed on the way to it is a directory and a safe ancestor: owned by the running user or root, and either not writable by group or other or sticky. The directory that holds the link is not writable by group or other, sticky or not. The link's target is walked by the same rule, with at most 40 links in all. A parent segment in it leaves only a directory that the rule accepts, with all ahead of it. A part that does not exist yet is taken as it is spelled. A data root without a link is used as it is spelled. So is one with any other link, and the checks of this section then refuse it. `release/data-root-links.json` holds cases with their results. An explicit equivalent path (Section 4.1) is not resolved, so a link on the way to it is refused. Deployment bind mounts are outside pathname traversal; the mounted file must still pass regular-file, owner, mode, bounded-read, replacement, and descriptor-identity checks.
 
 Shutdown removal MUST occur while the instance lock is held. Before unlinking, the host MUST reread metadata without following links and confirm that the file is its own publication, including matching daemon ID. An old process MUST NOT remove a replacement host's credential. The handler is dropped before lock release.
 
@@ -437,7 +437,7 @@ The application error vocabulary is closed:
 | Code | Meaning | Retry disposition |
 | --- | --- | --- |
 | `queue_full` | admission capacity (job count, aggregate queued request bytes, or query-lane slot) exhausted before admission, or the fail-fast resident-byte reservation for request parsing, input ownership, or a result page could not be acquired; in every case no state was created | bounded client-side retry; every `queue_full` carries a retry hint: query-lane admission rejection carries the configured `query_retry_after_ms`, and batch admission, parse-reservation, and result-page reservation rejections carry the configured `retry_after_ms` |
-| `model_loading` | reserved; not emitted by the current host: initialization completes before publication, so loading faults surface as bind-time `artifact_invalid` | bounded retry |
+| `model_loading` | reserved; not emitted by the current host: a bind of a lane that is not loaded is rejected with `module_reloading` (Section 10.2), and a failed load surfaces as bind-time `artifact_invalid` | bounded retry |
 | `timeout` | request-scoped deadline expired host-side | caller policy |
 | `artifact_invalid` | bundle missing/invalid (bind rejection) or response identity guard failed | permanent; no retry |
 | `substitution_rejected` | request named a model/fingerprint/epoch the lane does not serve, or `allow_equivalent`/`accept_declared` was not `false` | permanent |
@@ -552,12 +552,28 @@ Both languages MUST produce identical bytes: UTF-8 pass-through for non-ASCII, t
 The response has `op:"host.status"`, `health:"ok|degraded|failing"`, and a
 sanitized `metrics.components` object. The fixed profile reports Context
 `storage_state` as `ready | starting | unavailable`, LocalEmbeddings
-`local_embeddings_state` as `ready | starting | degraded | unsupported`, and ModelExecution
+`local_embeddings_state` as `ready | idle | starting | degraded | unsupported`, and ModelExecution
 `model_execution_state` as `ready | unavailable`. It reads the latest host-owned health
 snapshot and sends no routed application body. During post-publication
 activation, starting components refresh on a bounded 50 ms cadence; after
 activation settles, polling returns to the configured health interval.
 Handler detail strings are tainted and omitted.
+
+`idle` is a healthy state: the host has a model bundle, nothing has needed it,
+and neither the model nor the ONNX Runtime is loaded. The first need begins the
+one load. A healthy model then stays loaded until the host stops, needed or not;
+a fault that disables the lane lets go of it, and the lane stays off until the
+host is started again. A need is either a lifecycle slice
+of the search projection that finds both admission records under the data home,
+or a bind of `local_embeddings`, which is rejected with `module_reloading` until
+the load settles. A search begins no load and uses the lane where that is ready. While no
+component starts, the snapshot is as old as the health interval allows, so
+`idle` may still be reported for that long behind the begin of a load.
+
+A runtime that does not load and a bundle that fails its certification are
+reported as `degraded` behind the first need. The check of the generation's
+files is another one and comes ahead of every state here: a start uses no staged
+file that differs from its manifest entry, whether the lane is needed or not.
 
 Each `host.status` answer takes one of its connection's terminal credits (at most 63 a connection; Section 11 of `docs/payload-pool-protocol.md` states the rule), as an
 admitted request's terminal does, and holds it until the answer's transport block
@@ -2182,32 +2198,50 @@ A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
 that m0 as composed across an epoch while memory stays injected, the session
-stays in the project m0 was composed for, the pass's pinned read comes from
-the kernel history m0 was read from at a commit no older than m0's, and that
-read still serves everything m0's block rendered. The `HARD` that composes m0
-records that inventory with it: the project, the kernel history, each
-rendered fact with the source revision the read served it at, each contesting
-fact a line quotes, and each `NAMED_FILES` line's record; a synthetic line
-such as `ALSO_IN_MEMORY` or `CHANGED_DOCS` enters none of it. A fact is still
-served while `auto_inject` shows it at that revision, so a correction, which
-replaces the fact with a successor, rebuilds m0. A quoted contesting fact is
-served while it stays quotable, and a file record while `explicit_search`
-shows it unhidden at normal sensitivity. Every pass whose pinned read is newer
-than m0's composition checks the inventory, whether or not the block's
-revision moved. A withheld read is no change for an m0 that holds no
-kernel memory. The first pass that keeps m0 across a changed revision or a
+stays in the project m0 was composed for, and the pass's own read still
+shows every line m0's block rendered for a stored object. The `HARD` that
+composes m0 records that inventory with it: the project and a digest of each
+such line. A line's digest covers its category, its object id and its text as
+the read hands it to the budget's trim, with every lead, contest, quoted
+report, replacement and day in it; a `NAMED_FILES` line's digest covers its
+path alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
+enters none of it. The read shows a line while a line it hands the trim has
+the same digest, whether or not the budget keeps it, so anything a line shows
+rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact
+or of the report it quotes, and a kernel restore that changes the line. A
+statement's recorded minute is outside the proof: a read dates the user's
+statements only while it lists a file, so in a held m0 a statement's minute
+may be missing, or stand as it did, until the next `HARD`, and its value moves
+only with a restore. The proof leaves out each trailing minute of a statement,
+so a restore that changes only a minute that ends the statement's own text
+keeps m0. A file is held by its path while its records are
+eligible, whatever its place among the eight lines a read lists: another
+session's record of it is unhidden at normal sensitivity within the read's
+caps, the path is among the 32 the read checks, and it names a regular file of
+the project. A newer use of a listed file therefore keeps m0, whose line keeps
+the session count, last-use day and last-change clause it was composed with
+until its next `HARD`. Every pass with an available read checks a listed
+inventory against that read, whether or not the block's revision moved. The
+component reads of one read share its pinned commit, and a kernel restore that
+completes between them withholds the read; a daemon restart, whose reopened
+kernel shows m0's lines, keeps m0. A withheld read is no change for an m0 that
+holds no kernel memory. The first pass that keeps m0 across a changed revision or a
 pending state-sync epoch answers `project_memory_epoch: "held"` (Section
-7.10.5). The memory such an epoch brings reaches the session at its next
-`HARD` from another cause, such as a render-configuration change, the idle
-TTL, or the first render after a fold-authority change resets the session.
+7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
+refreshes m1. A hold queues nothing: the next `HARD`, such as one of a
+render-configuration change, the idle TTL, or the first render after a
+fold-authority change resets the session, shows what its own read selects.
+A memory that another session adds while m0 is held reaches this session at
+that next `HARD`.
 Turning memory off, a move to another project, a withheld read of an m0 that
-holds kernel memory, a read of another kernel history or below m0's commit
-(a kernel restore, and the first pass after the daemon reopens its kernel),
-an inventory item the pinned read no longer serves, a failed inventory read,
-and an m0 with no readable inventory, such as one a build before the
-inventory composed, rebuild m0 at the next pass as `HARD`, with
+holds kernel memory, and an inventory line the pass's read does not show,
+such as a fact the read's caps push out or a file line of a read that cannot
+open the project root, rebuild m0 at the next pass as `HARD`, with
 `materialize_reason` `project_memory_epoch` unless a cause of higher priority
-names it. An inventory past 256 KiB, or one that lists an item and whose core
+names it. An m0 with no readable inventory, such as one a build before the
+inventory composed or one an earlier build stored, rebuilds once at the next
+pass on every additive profile, and that `HARD` records a readable inventory.
+An inventory past 256 KiB, or one that lists an item and whose core
 would pass the 512 KiB that a lineage copy scans the whole core under after a
 `HARD` or a `SOFT`, is recorded as oversized: such
 an m0 holds no epoch and rebuilds at the first one, or at the next pass if it had already
@@ -2552,7 +2586,8 @@ user repeats later keeps the time of its first record; a time outside the
 years 0000 to 9999 reads `[at an unknown time]`. A
 statement shown with its contest already carries the day it was first
 recorded, as `stated <day>`, and takes no second mark, a statement whose
-commit the log holds no time for takes no mark and keeps its rendered line,
+commit the log holds no time for, or that names a commit later than the one
+that wrote its row, takes no mark and keeps its rendered line,
 the two-span line when its rationale holds a `lead`, the facts carry the
 mark also when the budget then admits no line of the element, and
 `eidnara_search` shows no such mark. A summarizer
@@ -2902,7 +2937,8 @@ on every pass that shows no contest of the statement, a pass whose Kernel
 serves the contesting fact no longer among them,
 the dates being the UTC days on which the statement's first commit and the
 commit `recorded_seq` names were recorded, `unknown date` when the commit log
-holds none; a record of another shape marks nothing. The stored summary holds
+holds none or the record names a commit later than the row's own; a record of
+another shape marks nothing. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
 record as it shows every rationale field. The `<project-memory>` block renders
 a statement whose rationale holds a `lead` as
@@ -2914,7 +2950,8 @@ a contested statement as
 `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
 the dates being the UTC days on which the statement's first commit and the
 newest contest's commit were recorded, `unknown date` when the commit log
-holds none. The fact id is shown as written when it is 1 to 128 characters of
+holds none or the record names a commit later than the row's own. The fact id
+is shown as written when it is 1 to 128 characters of
 ASCII letters, digits, `_`, `-`, `.`, and `:`, which the ids capture and the
 host memory tool derive are; an object id is text its writer chose, so any
 other id is shown in the excerpt's bounded, quoted form. The excerpt is the contesting text with runs of Unicode
@@ -3757,7 +3794,7 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -3807,10 +3844,26 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. Every other Kernel
-read that fails, on any id, fails the request, a stored value of that
-admission that does not decode among them: the answer is that failure's state
-alone, with no `chains` member.
+entry carries `disputed`, above, and the request goes on. Two other Kernel
+reads can fail and the request go on. The first is a listing of scopes: to
+settle an id that the project's own scope does not hold, the route seeks it
+under the scopes whose project term can name the bound project, from a list
+that the route makes at its first request to need one, keeps, and makes again
+at the next such request once the store has gained a scope or a restore has
+installed another history. Where the listing meets a stored set that is no
+JSON text that SQLite can parse, it fails and the route keeps no list. The
+route keeps none either, though no read has failed, where the listing finds
+more than 512 scopes that can name the project or hold no project term,
+or where their list passes 65,536 bytes. While the route keeps no list,
+each request that needs one lists anew, once, and reads the row of each
+such id without that seek. The second is a test of scopes ahead of a replay:
+before the route replays a walk that the daemon remembers for the project, it
+tests again the scopes that walk tested, and where one of them does not load
+it walks in the replay's place; that scope then fails the request only where
+the walk itself meets it, and the walk can end before it does, as `unresolved`
+at a bound above. Every other failure of a Kernel read, on any id, fails the
+request, a stored value of that admission that does not decode among them: the
+answer is that failure's state alone, with no `chains` member.
 
 ### 7.13 `kernel.read` matching pages
 
@@ -3839,10 +3892,15 @@ without the members is served byte for byte as it was before them.
 Read at one snapshot (`as_of`) from the first page to the one that says
 `truncated: false`, each page sending the `next` of the page before it as
 `before`, the matching pages hold exactly the rows that the plain pages of that
-snapshot hold, that are decision objects of the domain `decisions_of`, and
-whose summary, a line feed and rationale, as the page serves them, hold a term
-of the query: the same JSON values in the same order, with equal `known_as_of`,
-and with equal `tip` where no commit lands between the reads. The equality is
+snapshot hold, that are decision objects of the domain `decisions_of`, and of
+which at least one of two texts holds a term of the query: the summary, a line
+feed and rationale, as the page serves them; or, where that rationale is a JSON
+object whose member `source` is the string `memory_capture`, what was said in
+it, which is its members `lead` and `quote`, each where it decodes as a string,
+joined by ` […] ` where both do, as `said` in
+`crates/portable-gateway/src/find.rs` reads them. The rows are the same JSON
+values in the same order, with equal `known_as_of`, and with equal `tip` where
+no commit lands between the reads. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in
 commit order. A matching page answers `gated: false`.
 
@@ -4173,7 +4231,7 @@ Old host fences connection-file removal by daemon ID, closes generations, and dr
 
 ### 13.7 Source binding
 
-The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent `AWS_PROFILE` selects the nonrefreshable environment mode; an empty one is invalid. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials.
+The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent `AWS_PROFILE` selects the nonrefreshable environment mode; an empty one is invalid. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials. The host reads each file through the links on the way to its directory by the rule of Section 4.2, and refuses a file that is a link itself.
 
 The launcher envelope (schema 2), the serve envelope (schema 3), and the active selection carry the selector as optional `aws_source`. Absence is environment mode, and `null` is invalid. Profile mode removes `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` from the environment credential map, and both native hops reject an envelope that carries both. The launcher captures and admits the selected profile graph before it starts a host; an inadmissible graph fails the start with `harness_unavailable`. A profile-mode host always verifies route claims, including when its environment credential map is empty. A running host keeps its selector: an owner that supplies a different one is refused.
 

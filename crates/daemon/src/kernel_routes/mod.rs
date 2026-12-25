@@ -20,14 +20,14 @@ pub(crate) mod state;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
-use kernel::{KernelError, KernelStore};
+use kernel::{KernelError, KernelStore, ScopeListSlot};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::dispatch::PreparedOutcome;
 use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
@@ -364,11 +364,19 @@ impl KernelOpenCoordinator {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    reportln!(
-                        "daemon: kernel store open failed after {:.2}s: {error:?}",
-                        started.elapsed().as_secs_f64()
-                    );
+                    let elapsed = started.elapsed();
+                    // Ahead of the question below, which reads the whole store once more.
                     self.mark_unavailable(open_failure_kind(error));
+                    // A refusal by the record answers this class alone. Behind another error, as a held lease, another
+                    // process may be running the store, and the question would mean nothing.
+                    let refused = if error == KernelError::Inconclusive {
+                        let root = root.clone();
+                        let refusal = move || kernel::store_refused_by_its_record(&root);
+                        tokio::task::spawn_blocking(refusal).await.ok().flatten()
+                    } else {
+                        None
+                    };
+                    reportln!("{}", open_failure_line(&root, elapsed, error, refused));
                     return;
                 }
             }
@@ -390,6 +398,40 @@ fn open_failure_kind(error: KernelError) -> UnavailableKind {
         | KernelOutcome::Unavailable { .. }
         | KernelOutcome::Conflict { .. }
         | KernelOutcome::Invalid { .. } => UnavailableKind::Store,
+    }
+}
+
+/// The log's line for the kernel store under `root` whose open failed for good `elapsed` after it began: the error, the
+/// store's file with its path escaped, and what the operator can do where this build cannot use the store and an empty
+/// one would open. For a store that its record of acknowledged commits refuses,
+/// `by` holds the paths of the store's file and of the record, and the line names both and both ways on, escaped
+/// alike and in that remedy's place.
+fn open_failure_line(
+    root: &Path,
+    elapsed: Duration,
+    error: KernelError,
+    by: Option<[PathBuf; 2]>,
+) -> String {
+    let seconds = elapsed.as_secs_f64();
+    let store = root.join("kernel.sqlite");
+    let remedy = match error {
+        KernelError::Foreign
+        | KernelError::Inconclusive
+        | KernelError::IdentityMismatch
+        | KernelError::CorruptCanonicalRow => {
+            "; to run without it, close every harness, stop the daemon, move the kernel directory aside, then open a \
+             harness again, or start the daemon where no harness does; the store then starts empty"
+        }
+        _ => "",
+    };
+    let line = format!("daemon: kernel store open failed after {seconds:.2}s: {error}");
+    match by {
+        Some([store, record]) => format!(
+            "{line}: {store:?} does not hold every commit that {record:?} records as acknowledged, or that record is \
+             damaged; restore the kernel directory from a backup, or remove {record:?} to accept the store as it \
+             stands, which gives up the commits behind it"
+        ),
+        None => format!("{line}: {store:?}{remedy}"),
     }
 }
 
@@ -443,6 +485,8 @@ pub(crate) struct RouteScope {
     pub(crate) project: ProjectBinding,
     /// The root as the route bound it, without canonicalization; `project` holds the canonical form.
     pub(crate) project_root: std::path::PathBuf,
+    /// The route's slot for the lists of scopes its requests read by.
+    pub(crate) scope_lists: Arc<ScopeListSlot>,
     pub(crate) harness: String,
     pub(crate) context_capabilities: crate::context_capabilities::LatchedCapabilities,
 }
@@ -454,7 +498,7 @@ impl HandlerCore {
         request: &Value,
         operation: &str,
     ) -> Result<RouteScope, PreparedOutcome> {
-        self.scope_of(self.checked_binding(channel, request, operation)?)
+        self.scope_of(channel, self.checked_binding(channel, request, operation)?)
     }
 
     /// The binding of `channel`, once the request names the route's session and its project root.
@@ -479,10 +523,20 @@ impl HandlerCore {
     }
 
     /// `binding` with the open store, or the store's state where it is not open.
-    fn scope_of(&self, binding: SessionBinding) -> Result<RouteScope, PreparedOutcome> {
+    fn scope_of(
+        &self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+    ) -> Result<RouteScope, PreparedOutcome> {
         let store = self.kernel.kernel_store().map_err(state_only)?;
+        // A route closed since its binding was read has no slot, and the request lists for itself alone.
+        let scope_lists = (self.bindings.lock().expect("bindings mutex").by_route)
+            .get(&channel)
+            .map(|route| Arc::clone(&route.scope_lists))
+            .unwrap_or_default();
         Ok(RouteScope {
             store,
+            scope_lists,
             project: binding.kernel_project,
             project_root: binding.project_root,
             harness: binding.harness,
@@ -517,7 +571,9 @@ impl HandlerCore {
     ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
         let binding = self.checked_binding(channel, &request, operation)?;
         let memory_on = binding.config.memory_enabled;
-        let scope = memory_on.then(|| self.scope_of(binding)).transpose()?;
+        let scope = memory_on
+            .then(|| self.scope_of(channel, binding))
+            .transpose()?;
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
     }
@@ -541,13 +597,28 @@ pub(crate) fn parse_request_body<T: DeserializeOwned>(
         .map_err(|error| crate::invalid_params_error(format!("invalid {operation}: {error}")))
 }
 
+/// Blocking store jobs that a stop can give up its wait for: those of [`blocking`], the kernel facts sample, the
+/// MemoryReviewer's side renewal and the embedding supervisor's slice. Such a job outlives the wait for it, and it
+/// holds the store until it returns. All handlers of one process share the tracker.
+pub(crate) static STORE_JOBS: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
+
+/// The daemon holds its lifetime lock until all jobs tracked by `STORE_JOBS` finish.
+/// Callers first stop every task that can start a job because the tracker accepts new jobs after `TaskTracker::close`.
+pub async fn store_jobs_ended() {
+    STORE_JOBS.close();
+    STORE_JOBS.wait().await;
+}
+
 /// Runs kernel work off the async workers; a panic inside the store closure is
 /// reported as an unavailable store rather than taking the handler down.
+/// An abandoned result releases its token after its value.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
-    tokio::task::spawn_blocking(work)
+    let token = STORE_JOBS.token();
+    tokio::task::spawn_blocking(move || (work(), token))
         .await
+        .map(|(value, _)| value)
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
 
@@ -595,9 +666,33 @@ pub(crate) async fn read_unit(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
+
+    /// The line for a store its record refuses names both files and both ways on; every other failed open keeps the
+    /// line it had.
+    #[test]
+    fn the_line_for_a_store_refused_by_its_record_names_both_files_and_both_ways_on() {
+        let line = |refused| {
+            open_failure_line(
+                Path::new("/k"),
+                Duration::from_millis(1_250),
+                KernelError::Inconclusive,
+                refused,
+            )
+        };
+        let error = "daemon: kernel store open failed after 1.25s: \
+                     kernel store identity could not be established safely";
+        let unrefused = format!("{error}: \"/k/kernel.sqlite\"; to run without it, ");
+        assert!(line(None).starts_with(&unrefused), "{}", line(None));
+        assert_eq!(
+            line(Some(["/k/kernel.sqlite", "/k/record"].map(PathBuf::from))),
+            format!(
+                "{error}: \"/k/kernel.sqlite\" does not hold every commit that \"/k/record\" records as \
+                 acknowledged, or that record is damaged; restore the kernel directory from a backup, or remove \
+                 \"/k/record\" to accept the store as it stands, which gives up the commits behind it"
+            )
+        );
+    }
 
     fn policy(wait_window: Duration) -> StoreOpenPolicy {
         StoreOpenPolicy {
@@ -605,6 +700,40 @@ mod tests {
             initial_backoff: Duration::from_millis(250),
             max_backoff: Duration::from_secs(1),
         }
+    }
+
+    /// The line of a failed open keeps its first words and names the store's file on one line, whatever the data root's
+    /// path holds. It says what the operator can do for the four errors that an empty store would not meet, and for no
+    /// other error.
+    #[test]
+    fn the_line_of_a_failed_open_names_the_store_and_a_remedy_where_one_is_known() {
+        let line = |root: &str, error| {
+            open_failure_line(Path::new(root), Duration::from_millis(1_250), error, None)
+        };
+        let remedy = "; to run without it, close every harness, stop the daemon, move the kernel directory aside, \
+                      then open a harness again, or start the daemon where no harness does; the store then starts \
+                      empty";
+        for error in KernelError::ALL.iter().copied() {
+            let remedied = matches!(
+                error,
+                KernelError::Foreign
+                    | KernelError::Inconclusive
+                    | KernelError::IdentityMismatch
+                    | KernelError::CorruptCanonicalRow
+            );
+            assert_eq!(
+                line("/data/kernel", error),
+                format!(
+                    "daemon: kernel store open failed after 1.25s: {error}: \"/data/kernel/kernel.sqlite\"{}",
+                    if remedied { remedy } else { "" }
+                )
+            );
+        }
+        assert_eq!(
+            line("/data\nroot/kernel", KernelError::Io),
+            "daemon: kernel store open failed after 1.25s: kernel store I/O failed: \
+             \"/data\\nroot/kernel/kernel.sqlite\""
+        );
     }
 
     /// Opens a kernel store in a fresh directory and returns both, so the
@@ -625,6 +754,38 @@ mod tests {
     /// The runtime therefore cannot reach this deadline before the opener is parked.
     async fn wait_for_first_backoff() {
         tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    #[tokio::test]
+    async fn an_abandoned_result_counts_as_a_store_job_until_it_has_dropped() {
+        struct Reservation(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+        impl Drop for Reservation {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+                let _ = self.1.recv();
+            }
+        }
+        let (abandon, abandoned) = std::sync::mpsc::channel::<()>();
+        let (dropping, drops) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let request = blocking(move || {
+            let _ = abandoned.recv();
+            Reservation(dropping, held)
+        });
+        let waited = tokio::time::timeout(Duration::ZERO, request).await;
+        assert!(waited.is_err(), "the request drops its wait");
+        abandon.send(()).unwrap();
+        drops.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), store_jobs_ended())
+                .await
+                .is_err(),
+            "the store jobs ended while the abandoned result still dropped"
+        );
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(20), store_jobs_ended())
+            .await
+            .expect("the store jobs end once the result has dropped");
     }
 
     #[tokio::test(start_paused = true)]
@@ -712,6 +873,80 @@ mod tests {
         assert!(coordinator.kernel_store().is_ok());
         // The store opened on the retry after the first 250ms backoff, not on the initial attempt.
         assert_eq!(started.elapsed(), Duration::from_millis(250));
+    }
+
+    /// Runs `open` on `root` and says whether it asked the record's refusal behind its mark of an unavailable store.
+    /// The runtime has one thread for blocking work, and the test orders that thread's queue: a gate, the store's
+    /// open, a hold, and behind them the question, if the open asks it. The hold stands until the test has looked,
+    /// so an open that asks stands at that await with the store marked, and one that asks nothing ends in the poll
+    /// that marks it.
+    fn asks_the_record_behind_its_mark(root: &Path) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let coordinator = Arc::new(KernelOpenCoordinator::new());
+            let (opener, root) = (Arc::clone(&coordinator), root.to_path_buf());
+            let (window, cancel) = (policy(Duration::ZERO), CancellationToken::new());
+            let (open_gate, gate) = std::sync::mpsc::channel::<()>();
+            let gated = tokio::task::spawn_blocking(move || gate.recv());
+            let (polled, first_poll) = tokio::sync::oneshot::channel();
+            let task = tokio::spawn(async move {
+                // Sent in the poll that puts the store's open on the blocking thread's queue.
+                let _ = polled.send(());
+                opener.open(root, window, cancel).await
+            });
+            first_poll.await.unwrap();
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let hold = tokio::task::spawn_blocking(move || held.recv());
+            drop(open_gate);
+            let unavailable = || coordinator.state() == KernelState::Unavailable;
+            // An open that marked the store behind its question would stand here until the hold ends.
+            let gives_up = Instant::now() + Duration::from_secs(10);
+            while !(task.is_finished() || unavailable() || Instant::now() > gives_up) {
+                tokio::task::yield_now().await;
+            }
+            let (ended, marked) = (task.is_finished(), unavailable());
+            drop(release);
+            task.await.unwrap();
+            let _ = (gated.await, hold.await);
+            assert!(
+                ended || marked,
+                "the open neither ended nor marked the store"
+            );
+            assert!(unavailable());
+            marked && !ended
+        })
+    }
+
+    /// The arm for an open that failed. A store that its record refuses reads unavailable ahead of the question that
+    /// gives the line its two paths, so a route that asks during that read is answered `unavailable` and not
+    /// `store_starting`. An open that failed in another class asks nothing: behind a held lease another process may
+    /// be running the store, and here its record would name it; nor does a store file that is no store's ask. A mark
+    /// behind the question, and a question behind a failure of another class, each fail here.
+    #[test]
+    fn a_refused_store_reads_unavailable_ahead_of_the_question_only_inconclusive_asks() {
+        let damage = |root: &Path| {
+            std::fs::write(root.join("acknowledged-commits"), [7; 32]).unwrap();
+            assert!(kernel::store_refused_by_its_record(root).is_some());
+        };
+        let refused = tempfile::tempdir().unwrap();
+        drop(KernelStore::open(refused.path()).unwrap());
+        damage(refused.path());
+        let opened = KernelStore::open(refused.path()).map(drop);
+        assert_eq!(opened, Err(KernelError::Inconclusive));
+        assert!(asks_the_record_behind_its_mark(refused.path()));
+
+        let (held, _holder) = held_root();
+        damage(held.path());
+        assert!(!asks_the_record_behind_its_mark(held.path()));
+
+        let foreign = tempfile::tempdir().unwrap();
+        std::fs::write(foreign.path().join("kernel.sqlite"), [0x5a; 8192]).unwrap();
+        let opened = KernelStore::open(foreign.path()).map(drop);
+        assert_eq!(opened, Err(KernelError::Foreign));
+        assert!(!asks_the_record_behind_its_mark(foreign.path()));
     }
 
     #[test]

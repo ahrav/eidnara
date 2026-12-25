@@ -435,6 +435,56 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
     daemon.shutdown().await;
 }
 
+/// Without a selected family the pin refuses the request, so its vector would serve nobody. The test above is the control: over a selected family the same request is embedded once. The home holds no record, so neither the request nor a slice begins the load of the idle lane behind the handler.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_prose_request_is_not_embedded_where_no_family_is_selected() {
+    use host_runtime::local_embeddings::LocalEmbeddingsStatus;
+    let data = tempfile::tempdir().unwrap();
+    let lane = support::embedding_fixtures::lane_of_a_manifest_alone(data.path()).await;
+    let daemon = KernelDaemon::start_with(support::kernel_daemon::StartOptions {
+        data: Some(data),
+        lane: Some(lane.clone()),
+        ..Default::default()
+    })
+    .await;
+    let within = Instant::now() + Duration::from_secs(30);
+    while daemon.handler().search_lifecycle().is_none() {
+        assert!(Instant::now() < within, "the owner starts with the store");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let project = daemon.project().to_owned();
+    daemon
+        .handler()
+        .set_query_route_limits(Some(dense_limits()))
+        .unwrap();
+    let embedder = Arc::new(ScriptedEmbedder {
+        outcome: Ok(vec![1.0 / 8f32.sqrt(); 8]),
+        calls: AtomicUsize::new(0),
+        delay: Duration::ZERO,
+    });
+    daemon
+        .handler()
+        .set_query_embedder_for_test(Some(Arc::clone(&embedder) as Arc<dyn QueryEmbedder>));
+
+    for _ in 0..3 {
+        let answer = body(
+            daemon
+                .outcome(request(&project, "id:rule explicit contract"))
+                .await,
+        );
+        assert_eq!(terminal(&answer), "lane_unavailable");
+        assert_eq!(answer["reason"], "no_manifest");
+    }
+    // A slice holds the manager for a moment every five seconds, and a request that meets it is embedded.
+    assert!(
+        embedder.calls.load(Ordering::SeqCst) <= 1,
+        "{} of 3 requests were embedded",
+        embedder.calls.load(Ordering::SeqCst)
+    );
+    assert!(matches!(lane.status(), LocalEmbeddingsStatus::Idle));
+    daemon.shutdown().await;
+}
+
 /// A request that is one selector has no prose to embed; the handler skips the embedding step and the dense lane stays undeclared while the exact lane serves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared() {

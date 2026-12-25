@@ -305,6 +305,8 @@ struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
     first_pass_settled: bool,
+    /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
+    scope_lists: Arc<kernel::ScopeListSlot>,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -379,6 +381,7 @@ impl RouteBindings {
                     seq,
                     binding,
                     first_pass_settled: false,
+                    scope_lists: Arc::default(),
                 },
             )
             .map(|previous| previous.binding)
@@ -2618,6 +2621,9 @@ pub const STORAGE_CONNECTIONS: u64 = 2;
 /// Search projection connections open at once at the peak: the selected family's while a rebuild's staged replacement is built and verified beside it (`crates/daemon/src/search_lifecycle_owner.rs`). Each retains its own page cache and schema snapshot, so the declaration counts both.
 pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 
+/// Slots of the lists of scopes the kernel reads work by, one for each route: the host's limit on routes, which `eidnara-host` leaves at its default.
+const SCOPE_LIST_SLOTS: u64 = 1_024;
+
 /// The component declares every resident byte it retains through [`ResourceDeclaration::retained_resident_bytes`].
 ///
 /// `max_resident_bytes` bounds process retention only when `retained_resident_bytes` is truthful.
@@ -2634,6 +2640,7 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
+/// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
 /// A ready transform snapshot holds the CK input and scalar fields, never native messages or a delta fallback, so the snapshot and lease budgets bound what `TransformRequest::snapshot_retained_bytes` charges.
@@ -2660,6 +2667,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::ingest::PAGE_DECODE_BYTES_MAX
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
     + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
+    + SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED_BYTES_BOUND
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
@@ -10200,12 +10208,6 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
-        let (kernel, project) = (&self.kernel, &binding.kernel_project);
-        let memory_inventory_served =
-            |inventory: &canonical_memory::MemoryInventory,
-             reads: canonical_memory::InventoryReads| {
-                canonical_memory::inventory_served(kernel, project, inventory, reads)
-            };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             project_path,
@@ -10234,7 +10236,6 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
-            memory_inventory_served: &memory_inventory_served,
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -14260,7 +14261,6 @@ impl CompositeComponent for Handler {
         {
             // The gate closes admission and the tracker together, preventing admitted spawns from escaping tracker observation.
             // The gate prevents a spawn that passed admission from landing after tracker observation stops.
-            // `TaskTracker::wait` observes only tasks spawned before `close`.
             let _gate = self.spawn_gate.lock().expect("module spawn gate mutex");
             self.cancel.cancel();
             self.tasks.close();
@@ -14271,7 +14271,9 @@ impl CompositeComponent for Handler {
         if let Some(owner) = &owner {
             owner.admission().close();
         }
+        // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
+        kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
         let mut unresolved = None;
         let owner = self.lifecycle_owner().or(owner);
@@ -21535,6 +21537,54 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "unavailable");
     }
 
+    /// A request that a stop cancels drops its wait for a blocking store job, and the job runs on. The job here starts
+    /// behind the cancel, from a task the shutdown joins. A shutdown that waits for the handler's own tasks alone, or
+    /// for the store jobs ahead of them, returns while that job still holds its store.
+    #[tokio::test]
+    async fn shutdown_returns_only_once_a_blocking_store_job_has_ended() {
+        let handler = Handler::new();
+        let (entered, running) = tokio::sync::oneshot::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let cancel = handler.cancel.clone();
+        handler
+            .spawn_tracked_task(async move {
+                cancel.cancelled().await;
+                let job = kernel_routes::blocking(move || {
+                    let _ = entered.send(());
+                    let _ = held.recv();
+                });
+                let _ = tokio::time::timeout(Duration::ZERO, job).await;
+            })
+            .expect("the task is admitted");
+
+        let mut shutdown = std::pin::pin!(<Handler as CompositeComponent>::shutdown(&handler));
+        let own_tasks_ended = async {
+            running.await.expect("the job runs");
+            handler.tasks.wait().await;
+        };
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => panic!("the shutdown returned while the blocking job still ran"),
+            () = own_tasks_ended => {}
+        }
+        tokio::time::pause();
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_secs(60)).await;
+            let polled =
+                std::future::poll_fn(|cx| std::task::Poll::Ready(shutdown.as_mut().poll(cx)));
+            assert!(
+                polled.await.is_pending(),
+                "the shutdown returned while the blocking job still ran"
+            );
+        }
+        tokio::time::resume();
+        release.send(()).expect("the job still waits");
+        tokio::time::timeout(Duration::from_secs(20), shutdown)
+            .await
+            .expect("the shutdown returns once the job has ended")
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn shutdown_cancels_and_joins_tracked_history_summarizer_worker() {
         let handler = Handler::new();
@@ -21642,8 +21692,9 @@ mod tests {
         handler: &Handler,
         state: &BlockingLifecycleState,
     ) {
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
         tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_secs(20),
             <Handler as CompositeComponent>::shutdown(handler),
         )
         .await
@@ -21771,6 +21822,28 @@ mod tests {
             by_name["eidnara_search"].execution_mode,
             prompt_surface::ExecutionMode::Pure
         );
+    }
+
+    /// The close of a route frees its slot of scope lists, also while a copy of its binding lives on, as the review switch keeps one; and the slots the daemon declares are as many as the routes the host allows.
+    #[test]
+    fn a_closed_routes_slot_is_freed_and_each_route_has_a_declared_one() {
+        let limits = host_runtime::HostLimits::default();
+        assert_eq!(SCOPE_LIST_SLOTS, limits.max_routes as u64);
+        let (_, declared) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .unwrap();
+        let (declared, _) = declared.split_once(';').unwrap();
+        assert!(declared.contains("+ SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED"));
+        let mut bindings = RouteBindings::default();
+        let route = RouteHandle {
+            channel: 7,
+            epoch: 1,
+        };
+        bindings.insert(route, binding("/project", "session"));
+        let slot = Arc::downgrade(&bindings.by_route[&route].scope_lists);
+        assert!(slot.upgrade().is_some());
+        let copy = bindings.remove(&route);
+        assert!(copy.is_some() && slot.upgrade().is_none());
     }
 
     fn binding(root: &str, session: &str) -> SessionBinding {
@@ -46829,7 +46902,6 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
-                memory_inventory_served: &transform::tests::inventory_served,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
@@ -48661,11 +48733,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
+            "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3"
+            "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

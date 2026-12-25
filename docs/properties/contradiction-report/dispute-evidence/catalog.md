@@ -50,11 +50,11 @@ tests of each.
 Every implemented record is `default-production`. The shared evidence is one
 fact: the daemon's method match dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute
-(`crates/daemon/src/lib.rs:14686`), and the route parses the evidence
+(`crates/daemon/src/lib.rs:14679`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
-(`packages/opencode-plugin/src/hooks/context/command-handler.ts:631-645`,
-`packages/pi-plugin/src/index.ts:776`). Each record restates its own
+(`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
+`packages/pi-plugin/src/index.ts:777`). Each record restates its own
 evidence.
 
 ## Index
@@ -585,8 +585,8 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(`command-handler.ts:478`,
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:127`).
+(in the current tree `command-handler.ts:534`,
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:123`).
 Status: active
 Exercised: yes - `memory-mark-command.test.ts:226` files a dispute by id
 and one by file in one session: two identities, two commits, two
