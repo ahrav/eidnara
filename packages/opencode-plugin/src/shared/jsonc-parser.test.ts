@@ -257,4 +257,16 @@ describe("blankTrailingCommas", () => {
             expect(blankTrailingCommas(text)).toBe(text);
         }
     });
+
+    it("leaves a comma behind no value", () => {
+        for (const text of ["{,}", "[,]", "[1,,]", '{"a":,}', '{"a":[,],"b":{}}']) {
+            expect(blankTrailingCommas(text)).toBe(text);
+        }
+    });
+
+    it("leaves a text that holds U+2028 or U+2029", () => {
+        for (const text of ['{"a":1, // x\u2028\n}', '{"a":"\u2029",}']) {
+            expect(blankTrailingCommas(text)).toBe(text);
+        }
+    });
 });

@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { stringify } from "comment-json";
 
 import {
+    parseJsoncObject,
     readJsoncConfig,
     readJsoncConfigForUpdate,
     readJsoncLenient,
@@ -327,6 +328,32 @@ describe("readJsoncConfigForUpdate comment round-trip", () => {
         } finally {
             rmSync(directory, { recursive: true, force: true });
         }
+    });
+
+    it.each([
+        ["behind a bracket", '{\n  "nested": {,}\n}', "line 2, column 14"],
+        ["behind another comma", '{\n  "a": 1,,\n}', "line 2, column 10"],
+    ])("names the place of a comma %s in an object", (_where, text, place) => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-"));
+        const path = join(directory, "config.jsonc");
+        writeFileSync(path, text);
+        try {
+            expect(() => readJsoncConfigForUpdate(path)).toThrow(`at ${place}: `);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    // comment-json ends a line comment at these two characters, and the shared parser at the line feed alone.
+    it.each([
+        ["U+2028", "\u2028"],
+        ["U+2029", "\u2029"],
+    ])("reads a comment that holds %s as it did", (_name, end) => {
+        expect(() =>
+            parseJsoncObject(`{"language":"en", // note${end}, "language":"fr"\n}`),
+        ).toThrow("Unexpected token ','");
+        const { plain } = parseJsoncObject(`{"a":1, // x${end}"b":2\n}`);
+        expect(plain).toEqual({ a: 1, b: 2 });
     });
 });
 

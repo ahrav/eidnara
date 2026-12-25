@@ -118,11 +118,14 @@ function assertScalarsWellFormed(node: Node): void {
 
 /**
  * Isolated modules cannot reference jsonc-parser's const-enum SyntaxKind.
- * These are the `SyntaxKind` values for the closing brackets, the comma, the comment trivia and end of file.
+ * These are the `SyntaxKind` values for the closing brackets, the comma, the first and the last of the
+ * literals (`null`, `true`, `false`, a string, a number), the comment trivia and end of file.
  */
 const TOKEN_CLOSE_BRACE = 2;
 const TOKEN_CLOSE_BRACKET = 4;
 const TOKEN_COMMA = 5;
+const TOKEN_FIRST_LITERAL = 7;
+const TOKEN_LAST_LITERAL = 11;
 const TOKEN_LINE_COMMENT = 12;
 const TOKEN_BLOCK_COMMENT = 13;
 const TOKEN_EOF = 17;
@@ -153,22 +156,30 @@ export function stripJsoncComments(content: string): string {
  * `text` with a space in place of each comma that only comments and white space part from a closing bracket.
  * comment-json keeps one list of comments behind the last value of an object or an array: where a comma
  * follows that value, the comment on the comma's line is lost to the lines below it. The text keeps its
- * length, so each offset and each line stays where it was. Malformed text can come out well formed, as `[,]`
- * does, so a caller has to parse `text` itself as well.
+ * length, so each offset and each line stays where it was. A comma behind no value, as in `{,}`, stays, so
+ * that a syntax error names its place.
+ *
+ * A text that holds U+2028 or U+2029 is returned as it is, and can still lose such a comment: comment-json
+ * ends a line comment at these two and this scanner does not, so a comma that is the last one here can part
+ * two values there.
  */
 export function blankTrailingCommas(text: string): string {
+    if (/[\u2028\u2029]/.test(text)) return text;
     const scanner = createScanner(text, true);
     let result = "";
     let copied = 0;
     let comma: number | undefined;
+    let behindValue = false;
     for (;;) {
         const kind = scanner.scan();
         if (kind === TOKEN_EOF) return result + text.slice(copied);
-        if ((kind === TOKEN_CLOSE_BRACE || kind === TOKEN_CLOSE_BRACKET) && comma !== undefined) {
+        const closes = kind === TOKEN_CLOSE_BRACE || kind === TOKEN_CLOSE_BRACKET;
+        if (closes && comma !== undefined) {
             result += `${text.slice(copied, comma)} `;
             copied = comma + 1;
         }
-        comma = kind === TOKEN_COMMA ? scanner.getTokenOffset() : undefined;
+        comma = kind === TOKEN_COMMA && behindValue ? scanner.getTokenOffset() : undefined;
+        behindValue = closes || (kind >= TOKEN_FIRST_LITERAL && kind <= TOKEN_LAST_LITERAL);
     }
 }
 
