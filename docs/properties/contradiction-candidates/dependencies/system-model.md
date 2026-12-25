@@ -45,33 +45,33 @@ folds case and diacritics. The daemon depends on `retrieval` at
 `crates/daemon/Cargo.toml:45` (plan cited `:41`; drifted).
 
 S2 scope-filtered Kernel read. `KernelStore::visible_domain_decisions_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3486-3500`) calls `visible_selected_as_of`
-(`:3520-3562`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
-one snapshot through `served_rows` (`admission.rs:4338-4354`), which runs
-`served_classes_selected` (`admission.rs:5149-5168`) over the SQL in `served_classes_sql`
-(`admission.rs:4651-4845`). The domain/kind predicate is `o.domain_id=:domain_id AND
-o.object_kind='decision'` (`admission.rs:4733-4737`). The scope prefilter is the `WHERE`
-tail at `admission.rs:4838-4843`. Rows are then sorted by `object_id` (`admission.rs:3553`). No row
+(`crates/kernel/src/admission.rs:3490-3505`) calls `visible_selected_as_of`
+(`:3526-3578`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
+one snapshot through `served_rows` (`admission.rs:4361-4377`), which runs
+`served_classes_selected` (`admission.rs:5182-5201`) over the SQL in `served_classes_sql`
+(`admission.rs:4678-4876`). The domain/kind predicate is `o.domain_id=:domain_id AND
+o.object_kind='decision'` (`admission.rs:4762-4766`). The scope prefilter is the `WHERE`
+tail at `admission.rs:4869-4874`. Rows are then sorted by `object_id` (`admission.rs:3569`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:1168-1284`; a SQL
-prefilter with `project.scope_term()` (`:1115`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:1178-1295`; a SQL
+prefilter with `project.scope_term()` (`:1123`,
 `crates/daemon/src/kernel_routes/project.rs:100-102`), then `ScopeFilter`
 (`project.rs:190-235`) judges each kept row, then `NewestRows` heap of
-`MAX_READ_ROWS = 8192` (`read.rs:30-31`, `:252-286`, `:1187-1192`), then payload
-sizes before payloads (`read.rs:1193-1208`), then `decisions_for_objects_as_of` for the
-retained ids (`read.rs:1255-1276`). `domain_decisions_in_serving_order`
-(`read.rs:1054-1082`) is the second consumer: it applies the same prefilter and
+`MAX_READ_ROWS = 8192` (`read.rs:30-31`, `:252-286`, `:1198-1203`), then payload
+sizes before payloads (`read.rs:1204-1219`), then `decisions_for_objects_as_of` for the
+retained ids (`read.rs:1266-1287`). `domain_decisions_in_serving_order`
+(`read.rs:1060-1088`) is the second consumer: it applies the same prefilter and
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
 for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:777`).
 `kernel.read` does not use this API: a request
 with `object_ids` reads `visible_as_of_in_scope_within_budget` through the same
-`read_visible_page` (`read.rs:1123-1130`); a request with `matching` reads, in
-`matching_page` (`read.rs:897-1031`), the decisions that
-`matching_decisions_within_budget` (`crates/kernel/src/admission.rs:3612`)
-lists, by id through that same call, and, where it takes the count of a page asked with `top`, asks `selected_rows` (`read.rs:1098-1160`), the filter
+`read_visible_page` (`read.rs:1131-1139`); a request with `matching` reads, in
+`matching_page` (`read.rs:899-1037`), the decisions that
+`matching_decisions_within_budget` (`crates/kernel/src/admission.rs:3631`)
+lists, by id through that same call, and, where it takes the count of a page asked with `top`, asks `selected_rows` (`read.rs:1104-1169`), the filter
 under that call, which of them the surface serves; and a request with neither reads, in
 `newest_page` (`read.rs:387-521`), `visible_chunk_as_of_in_scope_within_budget`
-(`crates/kernel/src/admission.rs:3393-3416`), which takes a row count and a
+(`crates/kernel/src/admission.rs:3397-3420`), which takes a row count and a
 budget of row text and has no domain selection.
 
 S3 budgeted Kernel reads. `decision_page_within_budget`
@@ -118,7 +118,7 @@ S5 memory store baseline. `BASELINE = include_str!("../baseline.sql")`
 (`crates/memory-store/src/lib.rs:351`), `baseline_digest()` (`:354-356`) =
 `storage::baseline_digest(BASELINE)` (`crates/storage/src/lib.rs:2701`:
 SHA-256 of the storage baseline, a newline, the consumer's). `MemoryStore::open`
-(`lib.rs:8157-8158`) goes through `open_sqlite` (`storage/src/lib.rs:2049`).
+(`lib.rs:8296-8297`) goes through `open_sqlite` (`storage/src/lib.rs:2049`).
 Activation gate: `identity_terms` (`crates/daemon/src/memory_reviewer/activation.rs:174-200`)
 includes `("memory store baseline", live.memstore_baseline_digest)`;
 `evaluate` (`:218-240`) returns `Closed::IdentityMismatch(field)` on the first
@@ -144,13 +144,13 @@ edges). Descriptor retirement is `retire_capture_observation`
 is installed (`lib.rs:4000-4008`), with `SAMPLE_INTERVAL = 30 s` and
 `SAMPLE_RETRY_INTERVAL = 5 s` (`lifecycle.rs:16-18`).
 
-S7 routed reads. `docs/host-wire-protocol.md:861-865` and `:885-895`
-(`:893` is `review.use_outcome`, added by #1157).
+S7 routed reads. `docs/host-wire-protocol.md:894-898` and `:918-928`
+(`:926` is `review.use_outcome`, added by #1157).
 `crates/daemon/src/memory_reviewer/wire.rs:1-26`; strict request structs
 (`:33-62`, `deny_unknown_fields`); `bind_review` (`:204-222`) calls
-`kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:498-507`) which
-binds scope (`kernel_route_scope` `:468-493`, project check at `:480-484`)
-before `parse_request_body` (`:515-526`, removes `ENVELOPE_KEYS` `:513`:
+`kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:551-560`) which
+binds scope (`kernel_route_scope` `:496-546`, project check at `:518-522`)
+before `parse_request_body` (`:588-599`, removes `ENVELOPE_KEYS` `:586`:
 `method`, `kind`, `session_id`, `project_root`). `authority_project`
 (`wire.rs:133-141`) maps NotModule to `disabled`, store error to
 `store_unavailable`. Observational harness `cli`
@@ -199,9 +199,9 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:792-821`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:841-870`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:2176-2218`).
+  timeout only when the limit has control (`:2250-2292`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 
@@ -213,12 +213,12 @@ C2 `analysis.rs:6`: "Parts keep their original bytes; the engine folds case
 and diacritics."
 C3 `crates/retrieval/AGENTS.md`: a change to any analysis rule needs a new
 epoch and an updated pinned digest; mutations pure; every bound caller-supplied.
-C4 `admission.rs:3468-3470`: domain and kind matched in SQL before any row is
+C4 `admission.rs:3472-3474`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
 C5 `admission.rs:3286-3291`: the scope restriction is a superset of the
 algebra's verdict.
-C6 `read.rs:30`, `:403`, `:1187`: the row bound applies after the filter
-on both read paths; `:1193`: `read_visible_page` reads payload sizes before
+C6 `read.rs:30`, `:403`, `:1198`: the row bound applies after the filter
+on both read paths; `:1204`: `read_visible_page` reads payload sizes before
 any payload.
 C7 `slice/read.rs:121`: a single decision larger than the bound is returned
 alone; the wait for a pooled reader stops at the budget.
@@ -232,7 +232,7 @@ C11 `storage/AGENTS.md`: single baseline; reject mismatches.
 baseline refuses to open; the activation gate binds `memstore_baseline_digest`.
 C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.
-C13 `host-wire-protocol.md:865`, `:885`: strict bodies, project checked before
+C13 `host-wire-protocol.md:898`, `:918`: strict bodies, project checked before
 the body is read, `disabled`/`store_unavailable` terminals.
 C14 `types.ts:6-33`, `tools.ts:122-125`: closed action list; `get` and
 `candidates` are the reads; an omitted allowlist admits the default actions (all but
@@ -303,13 +303,13 @@ this is deliberate. A P5 consumer that pins the epoch string alone pins less
 than the identity does.
 
 D5 The Kernel scope prefilter keeps rows whose `scope_id` is NULL
-(`admission.rs:4781`), and the daemon `ScopeFilter::matches` returns `false`
+(`admission.rs:4812`), and the daemon `ScopeFilter::matches` returns `false`
 for `None` (`project.rs:226-228`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.
 
-D6 `host-wire-protocol.md:863` names the envelope as `method`, `session_id`,
-`project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:513`) also strips
+D6 `host-wire-protocol.md:896` names the envelope as `method`, `session_id`,
+`project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:586`) also strips
 `kind`. A body field named `kind` is therefore not `invalid_params`. The doc
 is silent on `kind`; recorded as a lead, not a defect.
 
