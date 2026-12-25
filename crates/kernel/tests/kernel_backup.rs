@@ -2754,3 +2754,323 @@ fn a_restore_whose_marker_unlink_fails_is_rolled_back_by_the_next_open() {
     assert!(!marker.exists());
     assert_eq!(recovery_directories(root.path()), Vec::<PathBuf>::new());
 }
+
+/// A restore in a process of its own, under `strace`, which records the restore's calls and fails one of them where
+/// a test names it, with no seam of the store: the sync of the root behind the marker's unlink, or the unlink with the
+/// marker left standing as a regular file. The process is then killed with its handle open, and the open behind it
+/// decides by the marker.
+///
+/// The tests need `strace` 4.16 or later on the `PATH`, with leave to trace a child of its own; where it is missing
+/// they fail and say so.
+#[cfg(target_os = "linux")]
+mod in_a_process_that_ends {
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::process::{Command, Output};
+
+    use super::canonical_state::CanonicalDigest;
+    use super::*;
+
+    const ROOT_ENV: &str = "EIDNARA_TEST_KERNEL_RESTORE_ROOT";
+    const BACKUP_ENV: &str = "EIDNARA_TEST_KERNEL_RESTORE_BACKUP";
+    const CHILD_ROLE: &str = "in_a_process_that_ends::a_process_restores_a_backup_and_ends";
+    const MARKER_UNLINK: &str = "\"kernel.sqlite.restore\", 0)";
+    const FAMILY: [&str; 3] = ["kernel.sqlite", "kernel.sqlite-shm", "kernel.sqlite-wal"];
+
+    /// The child role. It kills itself where the restore answered `InvalidRestore` and a commit behind it was
+    /// refused, and ends with status 0 where the restore succeeded. Neither end closes the handle.
+    #[test]
+    #[ignore = "child role; the parent tests launch it"]
+    fn a_process_restores_a_backup_and_ends() {
+        let root = PathBuf::from(std::env::var_os(ROOT_ENV).expect("the store's root"));
+        let backup = PathBuf::from(std::env::var_os(BACKUP_ENV).expect("the backup"));
+        let store = KernelStore::open(&root).expect("the open");
+        if let Err(error) = store.restore(&backup) {
+            assert_eq!(error, KernelError::InvalidRestore);
+            assert_eq!(
+                insert_domain_result(&store, 3).unwrap_err(),
+                KernelError::InvalidRestore
+            );
+            let this = rustix::process::getpid();
+            rustix::process::kill_process(this, rustix::process::Signal::KILL).expect("the kill");
+        }
+        std::process::exit(0);
+    }
+
+    /// A store with a backup between its two commits, closed.
+    struct Closed {
+        root: tempfile::TempDir,
+        _destination: tempfile::TempDir,
+        backup: PathBuf,
+        at_backup: CanonicalDigest,
+        live: CanonicalDigest,
+        main_file: u64,
+    }
+
+    /// What `strace` held of a child: how it ended, the calls of the thread that unlinked the marker, in order, with
+    /// the place of that unlink among them, and how many calls of all threads `strace` failed.
+    struct Restored {
+        output: Output,
+        calls: Vec<String>,
+        marker_unlink: usize,
+        injected: usize,
+    }
+
+    impl Closed {
+        fn new() -> Self {
+            let root = private_dir();
+            let destination = private_dir();
+            let store = KernelStore::open(root.path()).unwrap();
+            insert_domain(&store, 1, Sensitivity::Normal);
+            let backup = store.backup(request(destination.path())).unwrap();
+            let at_backup = digest(root.path(), Profile::SameRoot);
+            insert_domain(&store, 2, Sensitivity::Normal);
+            let live = digest(root.path(), Profile::SameRoot);
+            drop(store);
+            let main_file = family(root.path())["kernel.sqlite"].0;
+            Self {
+                root,
+                _destination: destination,
+                backup: backup.destination_path,
+                at_backup,
+                live,
+                main_file,
+            }
+        }
+
+        /// Runs the child role on this store under `strace`. `inject` is the call to fail, as `inject=` takes it.
+        fn restore_in_a_process(&self, inject: Option<&str>) -> Restored {
+            let traces = private_dir();
+            let mut strace = Command::new("strace");
+            strace
+                .args("-f -ff -y -a 1 -qq -e signal=none -o".split(' '))
+                .arg(traces.path().join("calls"))
+                .args([
+                    "-e",
+                    "trace=fsync,fdatasync,syncfs,unlinkat,renameat,renameat2,mkdirat",
+                ]);
+            if let Some(inject) = inject {
+                strace.args(["-e", &format!("inject={inject}")]);
+            }
+            let output = strace
+                .arg(std::env::current_exe().expect("this binary"))
+                .args(["--ignored", "--exact", CHILD_ROLE])
+                .env(ROOT_ENV, self.root.path())
+                .env(BACKUP_ENV, &self.backup)
+                .output()
+                .expect("the test needs `strace` on the PATH");
+            let threads: Vec<Vec<String>> = destination_entries(traces.path())
+                .iter()
+                .map(|path| fs::read_to_string(path).unwrap())
+                .map(|trace| trace.lines().map(str::to_owned).collect())
+                .collect();
+            let injected = threads
+                .iter()
+                .flatten()
+                .filter(|call| call.ends_with("(INJECTED)"))
+                .count();
+            let is_marker_unlink =
+                |call: &String| call.starts_with("unlinkat(") && call.contains(MARKER_UNLINK);
+            let calls = threads
+                .into_iter()
+                .find(|calls| calls.iter().any(is_marker_unlink))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "the child under `strace`, which needs leave to trace a child of its own, unlinked \
+                         no marker: {output:?}"
+                    )
+                });
+            let marker_unlink = calls.iter().position(is_marker_unlink).unwrap();
+            Restored {
+                output,
+                calls,
+                marker_unlink,
+                injected,
+            }
+        }
+
+        /// Both families as a restore leaves them that removed and moved none behind its marker's removal: the
+        /// installed one in the root, beside the marker where `marker` says so, and the earlier one, by the inode
+        /// of its main file, in one recovery directory.
+        fn assert_both_families_stand(&self, marker: bool) {
+            let installed = family(self.root.path());
+            let displaced: Vec<_> = recovery_directories(self.root.path())
+                .iter()
+                .map(|path| family(path))
+                .collect();
+            let in_the_root = FAMILY
+                .into_iter()
+                .chain(marker.then_some("kernel.sqlite.restore"));
+            assert!(
+                installed.keys().map(String::as_str).eq(in_the_root)
+                    && installed["kernel.sqlite"].0 != self.main_file
+                    && displaced.len() == 1
+                    && displaced[0].keys().map(String::as_str).eq(FAMILY)
+                    && displaced[0]["kernel.sqlite"].0 == self.main_file,
+                "the restore removed or moved a family behind its failed marker removal: {installed:?} in the \
+                 root, {displaced:?} in recovery directories; the earlier main file is {}",
+                self.main_file
+            );
+        }
+
+        /// The open behind the child: its commit tip and the store's digest, with no marker and no recovery
+        /// directory left.
+        fn assert_the_open_serves(&self, tip: i64, records: &CanonicalDigest, context: &str) {
+            let reopened = KernelStore::open(self.root.path()).unwrap();
+            assert_eq!(reopened.facts(1).unwrap().commit_seq, tip);
+            digest(self.root.path(), Profile::SameRoot).assert_same(records, context);
+            assert!(!self.root.path().join("kernel.sqlite.restore").exists());
+            assert_eq!(
+                recovery_directories(self.root.path()),
+                Vec::<PathBuf>::new()
+            );
+        }
+    }
+
+    impl Restored {
+        /// The restoring thread's calls through the entries a restore holds, from the making of its recovery
+        /// directory on, each as the call's name and its entry: the root by the descriptor that unlinks the marker
+        /// or by another one, the recovery directory, or the marker's file ahead of its rename.
+        fn calls_through_the_restores_entries(&self) -> Vec<String> {
+            let path = |held: &str| Some(PathBuf::from(held.split_once('<')?.1));
+            let root = through(&self.calls[self.marker_unlink]).expect("the marker's unlink");
+            let made = self
+                .calls
+                .iter()
+                .rposition(|call| call.starts_with("mkdirat(") && call.contains("\".dir-"))
+                .expect("the making of the recovery directory");
+            let named = |call: &String| {
+                let held = through(call)?;
+                let entry = path(held)?;
+                let entry = entry.file_name()?.to_str()?;
+                let place = if held == root {
+                    "root"
+                } else if path(held) == path(root) {
+                    "root (another descriptor)"
+                } else if entry.starts_with(".dir-") || entry.starts_with("kernel.sqlite.restore-")
+                {
+                    "recovery"
+                } else if entry.starts_with("kernel.sqlite.restore.") {
+                    "marker"
+                } else {
+                    return None;
+                };
+                let name = call.split_once('(')?.0.trim_end_matches('2');
+                Some(format!("{name} {place}"))
+            };
+            self.calls[made..].iter().filter_map(named).collect()
+        }
+
+        /// Whether the marker's unlink landed and the thread's next call is a sync through the same descriptor,
+        /// the restore's of the store's root.
+        fn syncs_the_root_behind_the_unlink(&self) -> bool {
+            let unlink = &self.calls[self.marker_unlink];
+            unlink.ends_with(" = 0")
+                && self.calls.get(self.marker_unlink + 1).is_some_and(|sync| {
+                    sync.starts_with("fsync(")
+                        && through(sync).is_some_and(|held| Some(held) == through(unlink))
+                })
+        }
+    }
+
+    /// The descriptor a traced call goes through, as `strace -y` prints it with its path: `26</the/root` of
+    /// `fsync(26</the/root>) = 0`.
+    fn through(call: &str) -> Option<&str> {
+        Some(call.split_once('(')?.1.split_once('>')?.0)
+    }
+
+    /// Which of the restoring thread's calls of the kind `call` removes the marker, counted from its first: the
+    /// unlink for `unlinkat`, and for `fsync` the sync of the root right behind it. `strace` fails a call by that
+    /// count. Read from a restore with no fault on a store made the same way, which the open behind it shows whole.
+    fn marker_removal_is_the_nth(call: &str) -> usize {
+        assert!(matches!(call, "fsync" | "unlinkat"), "{call}");
+        let store = Closed::new();
+        let restored = store.restore_in_a_process(None);
+        assert!(
+            restored.output.status.success()
+                && restored.injected == 0
+                && restored.syncs_the_root_behind_the_unlink(),
+            "a restore with no fault unlinks its marker and then syncs the root: {:?}\n{}",
+            restored.output,
+            restored.calls.join("\n")
+        );
+        store.assert_the_open_serves(1, &store.at_backup, "the backup's records");
+        let last = restored.marker_unlink + usize::from(call == "fsync");
+        restored.calls[..=last]
+            .iter()
+            .filter(|made| made.starts_with(&format!("{call}(")))
+            .count()
+    }
+
+    /// RM3 of ticket #1722. The lines are the recovery directory made, the marker published, the family displaced,
+    /// the backup installed and opened, the marker removed and the recovery directory removed. The restore makes 21
+    /// of these calls, 8 of them syncs of a directory, as it made them at `3ce3a2238`, ahead of that ticket's
+    /// change; the two by another descriptor are SQLite's, which syncs the root where it makes a journal and a
+    /// write-ahead log for the installed file. Rejects a restore that syncs a directory once more or once less,
+    /// or removes its marker at another place among these calls.
+    #[test]
+    fn a_restore_with_no_fault_makes_the_calls_through_its_directories_that_it_made() {
+        let store = Closed::new();
+        let restored = store.restore_in_a_process(None);
+        assert!(restored.output.status.success(), "{:?}", restored.output);
+        assert_eq!(
+            restored.calls_through_the_restores_entries().join(", "),
+            "mkdirat root, fsync recovery, renameat root, fsync root, \
+             fsync marker, renameat root, fsync root, \
+             renameat root, renameat root, renameat root, fsync recovery, fsync root, \
+             renameat root, fsync root, fsync root (another descriptor), fsync root (another descriptor), \
+             unlinkat root, fsync root, \
+             unlinkat recovery, unlinkat recovery, unlinkat recovery, unlinkat root, fsync root",
+            "{}",
+            restored.calls.join("\n")
+        );
+    }
+
+    /// The ticket's fault with no seam: the marker's unlink lands and the sync of the root behind it answers `EIO`.
+    /// Rejects a removal that drops its sync's error, which the seam's own error hides.
+    #[test]
+    fn a_restore_whose_marker_sync_fails_and_whose_process_is_then_killed_is_served_as_the_backup()
+    {
+        let nth = marker_removal_is_the_nth("fsync");
+        let store = Closed::new();
+        let restored = store.restore_in_a_process(Some(&format!("fsync:error=EIO:when={nth}")));
+        assert!(
+            restored.injected == 1
+                && restored.syncs_the_root_behind_the_unlink()
+                && restored.calls[restored.marker_unlink + 1].ends_with("(INJECTED)"),
+            "the fault fell elsewhere than on the sync of the root behind the marker's unlink:\n{}",
+            restored.calls.join("\n")
+        );
+        assert_eq!(
+            restored.output.status.signal(),
+            Some(9),
+            "the restore answered no `InvalidRestore`, or its handle took a commit: {:?}",
+            restored.output
+        );
+        store.assert_both_families_stand(false);
+        store.assert_the_open_serves(1, &store.at_backup, "the backup's records");
+    }
+
+    /// The marker's unlink answers `EIO` and the marker stands, a regular file as the restore wrote it. Rejects a
+    /// restore that rolls back or leaves its handle usable where it finds that file, which the directory that the
+    /// test above this module puts in the marker's place hides.
+    #[test]
+    fn a_restore_whose_marker_unlink_fails_and_whose_process_is_then_killed_is_rolled_back() {
+        let nth = marker_removal_is_the_nth("unlinkat");
+        let store = Closed::new();
+        let restored = store.restore_in_a_process(Some(&format!("unlinkat:error=EIO:when={nth}")));
+        assert!(
+            restored.injected == 1
+                && restored.calls[restored.marker_unlink].ends_with("(INJECTED)"),
+            "the fault fell elsewhere than on the marker's unlink:\n{}",
+            restored.calls.join("\n")
+        );
+        assert_eq!(
+            restored.output.status.signal(),
+            Some(9),
+            "the restore answered no `InvalidRestore`, or its handle took a commit: {:?}",
+            restored.output
+        );
+        store.assert_both_families_stand(true);
+        store.assert_the_open_serves(2, &store.live, "the earlier records");
+    }
+}
