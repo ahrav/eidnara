@@ -1,4 +1,5 @@
 import { stringify as stringifyJsonc } from "comment-json";
+import { writeFileAtomic } from "./atomic-write";
 import { parseJsoncObject, readJsoncTextForUpdate } from "./jsonc-config";
 
 /** The user's configuration file as setup takes it once: the settings, the questions and the proposal come from it. */
@@ -29,20 +30,46 @@ export function editedText({ text, document }: UserConfig): string {
 }
 
 /**
- * Throws unless `path`, the name of the user configuration that counts now, is that of `taken` and the file
- * holds the same text. A file that cannot be read as the writer reads it has changed. An edit saved behind
- * this check is not seen, and neither is a link that leads to another file with the same text.
+ * What has changed, unless `path`, the name of the user configuration that counts now, is that of `taken` and the
+ * file holds the same text. A file that cannot be read as the writer reads it has changed. A link that leads to
+ * another file with the same text is not seen.
  */
-export function assertUserConfigUnchanged(taken: UserConfig, path: string | undefined): void {
-    const same = path === taken.path;
-    if (same) {
-        try {
-            if (readJsoncTextForUpdate(taken.path).text === taken.text) return;
-        } catch {
-            // The file was read as it was taken.
-        }
+function changeSince(taken: UserConfig, path: string | undefined): string | undefined {
+    if (path !== taken.path) {
+        return `${path ?? "no file"} became the user configuration in place of ${taken.path}`;
     }
-    throw new Error(
-        `${same ? `${taken.path} changed` : `${path ?? "no file"} became the user configuration in place of ${taken.path}`} while setup was running; setup wrote nothing so that edit is kept.`,
-    );
+    try {
+        if (readJsoncTextForUpdate(taken.path).text === taken.text) return undefined;
+    } catch {
+        // The file was read as it was taken.
+    }
+    return `${taken.path} changed`;
+}
+
+/** The look ahead of the first write of a run, which stops it before anything is written. */
+export function assertUserConfigUnchanged(taken: UserConfig, path: string | undefined): void {
+    const change = changeSince(taken, path);
+    if (change === undefined) return;
+    throw new Error(`${change} while setup was running; setup wrote nothing so that edit is kept.`);
+}
+
+/**
+ * Writes `next` in the place of the text that was taken and says whether it did: where the two are equal, there is
+ * nothing to write. The harness is registered between the first look and this write, so the file is looked at once
+ * more. An edit that is saved between this look and the write is lost.
+ */
+export function writeUserConfig(
+    taken: UserConfig,
+    next: string,
+    path: string | undefined,
+): boolean {
+    if (next === taken.text) return false;
+    const change = changeSince(taken, path);
+    if (change !== undefined) {
+        throw new Error(
+            `${change} while setup was running, so setup did not write your answers there and that edit is kept.`,
+        );
+    }
+    writeFileAtomic(taken.path, next);
+    return true;
 }

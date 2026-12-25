@@ -8,6 +8,7 @@ import {
     readlinkSync,
     realpathSync,
     rmSync,
+    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -33,6 +34,7 @@ const ENV_KEYS = [
     "OPENCODE_DISABLE_AUTOCOMPACT",
     "OPENCODE_DISABLE_PRUNE",
     "OPENCODE_DISABLE_PROJECT_CONFIG",
+    "RESEARCH_LEVEL",
 ] as const;
 
 class ScriptedPrompts implements PromptIO {
@@ -443,6 +445,12 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
     it.each([
         ["on", {}],
+        // The list has the model in both of its spellings.
+        ["on by a provider of Pi alone", { model: "google-antigravity/gemini-3-flash" }],
+        ["on by the provider that both have", { model: "google/gemini-3-flash" }],
+        ["on with a disable of false", { disable: false }],
+        ["on with a level by reference", { thinking_level: "{env:RESEARCH_LEVEL}" }],
+        ["on without a model", { model: undefined }],
         ["off", { disable: true }],
         // The loaders refuse such a file and give no chain for it.
         ["off in the old spelling", { enabled: false }],
@@ -460,7 +468,15 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         // Tabs and a comment: a file that is only written anew would lose the first.
         const text = `// mine\n${JSON.stringify(saved, null, "\t")}\n`;
         writeFileSync(eidnaraConfig, text);
-        expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+        const { ino } = statSync(eidnaraConfig);
+        process.env.RESEARCH_LEVEL = "high";
+        const models = ["google-antigravity/gemini-3-flash", "google/gemini-3-flash"].join("\\n");
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\nif [ "$1" = "models" ]; then printf '${models}\\n'; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
+        );
+        const prompts = new EnterPrompts();
+        expect(await runSetup(false, { io: prompts })).toBe(0);
         const written = readFileSync(eidnaraConfig, "utf-8");
         if ("enabled" in own) {
             // Setup takes the old key out, and the no stays.
@@ -470,7 +486,55 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             expect(values).toEqual({ ...saved, context_researcher });
         } else {
             expect(written).toBe(text);
+            // A write goes to a sibling that is renamed over the file.
+            expect(statSync(eidnaraConfig).ino).toBe(ino);
+            expect(prompts.transcript()).not.toContain(`Config written to ${eidnaraConfig}`);
         }
+    });
+
+    it("asks for a model of the researcher that has none where the user wants to change that", async () => {
+        const researcher = { prompt: "Be brief." };
+        writeFileSync(
+            eidnaraConfig,
+            JSON.stringify({
+                history_summarizer: { model: MODEL },
+                context_researcher: researcher,
+            }),
+        );
+        // It is to change, and to stay on. There is no Claude subscription.
+        const prompts = new ScriptedPrompts([true, true, false], ["keep", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        const question =
+            "context_researcher names no model in your file, so OpenCode runs it with its own and Pi runs none. Change that?";
+        expect(prompts.confirmDefaults).toContainEqual([question, false]);
+        expect(readJson(eidnaraConfig).context_researcher).toEqual({ ...researcher, model: MODEL });
+    });
+
+    it.each([
+        ["U+2028", "\u2028"],
+        ["U+2029", "\u2029"],
+    ])("asks nothing about a file with JSON behind %s in a comment, and takes nothing from there", async (_name, end) => {
+        const saved = `{ "language": "fr" // later:${end}, "memory": { "pasted_text": { "enabled": true } }\n}\n`;
+        const host = `{ "autoupdate": false // later:${end}, "plugin": ["@eidnara/opencode"]\n}\n`;
+        const said = "behind U+2028 or U+2029, which the daemon takes for comment";
+
+        writeFileSync(eidnaraConfig, saved);
+        const first = new ScriptedPrompts([], []);
+        expect(await runSetup(false, { io: first })).toBe(1);
+        expect(first.confirmDefaults).toEqual([]);
+        expect(first.transcript()).toContain(said);
+        expect(first.transcript()).not.toContain("Pasted blocks:");
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(saved);
+        expect(existsSync(opencodeConfig)).toBe(false);
+
+        rmSync(eidnaraConfig);
+        writeFileSync(opencodeConfig, host);
+        const second = new ScriptedPrompts([], []);
+        expect(await runSetup(false, { io: second })).toBe(1);
+        expect(second.confirmDefaults).toEqual([]);
+        expect(second.transcript()).toContain(said);
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe(host);
+        expect(existsSync(eidnaraConfig)).toBe(false);
     });
 
     it.each([
@@ -924,6 +988,66 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(text).toContain("rolled back");
         expect(text).not.toContain("Written, restart required");
         expect(readFileSync(eidnaraConfig, "utf-8")).toBe(previous);
+    });
+
+    it("keeps a user file that is saved behind the write of OpenCode's, and takes that one back", async () => {
+        const host = JSON.stringify({ compaction: { auto: false, prune: false } });
+        writeFileSync(opencodeConfig, host);
+        // OpenCode folds by this file, so its own settings are written first.
+        const saved = { history_summarizer: { model: MODEL }, compaction: { enabled: false } };
+        writeFileSync(eidnaraConfig, JSON.stringify(saved));
+        const newer = `{ "memory": { "pasted_text": { "enabled": false } } } // mine\n`;
+        const prompts = new ScriptedPrompts([false, false, true], ["keep"]);
+        prompts.keepPasted = true;
+        let between = "";
+        const code = await runSetup(false, {
+            io: prompts,
+            betweenWrites: () => {
+                between = readFileSync(opencodeConfig, "utf-8");
+                writeFileSync(eidnaraConfig, newer);
+            },
+        });
+
+        expect(code).toBe(1);
+        expect(between).not.toBe(host);
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(newer);
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe(host);
+        const text = prompts.transcript();
+        expect(text).toContain(
+            `${eidnaraConfig} changed while setup was running, so setup did not write your answers there`,
+        );
+        expect(text).not.toContain("wrote nothing");
+        expect(text).not.toContain(`Config written to ${eidnaraConfig}`);
+        expect(text).toContain("rolled back OpenCode changes");
+    });
+
+    it("takes back no file that somebody has saved since, and says which one setup had written", async () => {
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        writeFileSync(eidnaraConfig, "{}");
+        const newer = `{ "language": "fr" } // mine\n`;
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+        const code = await runSetup(false, {
+            io: prompts,
+            // Eidnara folds, so the user file is written by now and that of OpenCode is not.
+            betweenWrites: () => {
+                expect(readJson(eidnaraConfig).history_summarizer).toEqual({ model: MODEL });
+                for (const path of [eidnaraConfig, opencodeConfig]) writeFileSync(path, newer);
+                throw new Error("simulated failure between the two writes");
+            },
+        });
+
+        expect(code).toBe(1);
+        for (const path of [eidnaraConfig, opencodeConfig])
+            expect(readFileSync(path, "utf-8")).toBe(newer);
+        const text = prompts.transcript();
+        expect(text).toContain(
+            `error:Changed after setup wrote it, so left as it is: ${eidnaraConfig}`,
+        );
+        expect(text).not.toContain(`left as it is: ${opencodeConfig}`);
+        expect(text).toContain("only partly rolled back");
     });
 
     it("a failure between the two writes reports the read-back of both files", async () => {

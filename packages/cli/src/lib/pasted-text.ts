@@ -159,7 +159,7 @@ export async function askPastedText(
                     ? ""
                     : " The daemon that host.connection_file names goes by the user file of its own environment: your answer, and a later false, count only if that is this file."
             }`,
-            "Who reads one: no block goes to the agent by itself. It gets one by a search, or by its id. The list of memories shows how each one starts. If you turn on memory review, its model can read one as well.",
+            "Who reads one: no block goes to the agent by itself. It gets one by a search, or by its id. The list of memories shows how each one starts. In Pi the answer with that list can stand in the session's file, and goes along when that session is shared or exported. If you turn on memory review, its model can read one as well.",
             `Where: in ${storesDirectory(config)}. Your answer holds for all projects, in OpenCode and in Pi. A block is found in its own project alone. It stays without an end, also when its session is deleted, and no command erases a single one.`,
             "In our tests on long projects, where every paste had a fence, about 8 of 10 questions about earlier sessions were answered right with it, and about 7 of 10 without.",
         ].join("\n  • "),

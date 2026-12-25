@@ -1756,6 +1756,31 @@ describe("Pi doctor", () => {
         expect(output).not.toContain("Added ");
     });
 
+    it.each([
+        ["a comment", ` // mine\n`],
+        ["a last comma", ",\n"],
+    ])("fails settings with %s, which Pi does not load, and --force leaves them", async (_what, behind) => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const settingsPath = join(agentDir, "settings.json");
+        const before = `{ "packages": [${JSON.stringify(INSTALLED_ENTRY)}]${behind}}`;
+        writeFileSync(settingsPath, before);
+        for (const force of [false, true]) {
+            const prompts = new MockPrompts();
+            const options = { ...baseOptions(root, cwd, prompts), prompts, force };
+
+            const { code, output } = await runCapturing(options);
+
+            expect(code).toBe(1);
+            expect(output).toContain(`FAIL Could not parse Pi settings ${settingsPath}: Pi reads`);
+            expect(output).toContain("as strict JSON and refuses it");
+            expect(output).not.toContain("PASS @eidnara/pi is registered");
+            expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+        }
+    });
+
     it("names a package entry whose directory is gone, and --force registers the installed package in its place", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

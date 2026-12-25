@@ -74,37 +74,41 @@ export function isSameModel(left: string, right: string): boolean {
 
 /**
  * Free-text entry prevents an empty catalog from blocking setup. Enter alone takes `standing`, the model
- * of the user's file, also where the catalog does not list it.
+ * of the user's file, letter for letter: also where the catalog lists another spelling of it, which can be another
+ * provider for Pi, and where it is a reference such as `{env:NAME}` that nobody could type as a model.
  */
 export async function pickModel(
     prompts: PromptIO,
     allModels: string[],
     role: ModelRole,
     standing?: string,
+    /** What the question says of the models behind its own words. */
+    clause = "",
 ): Promise<string> {
     const copy = ROLE_COPY[role];
+    const question = `${copy.pickMessage}${clause}`;
     prompts.note(copy.blurb, copy.title);
 
     const options = modelOptions(allModels);
     if (options.length === 0) {
-        return (
-            await prompts.text(`${copy.pickMessage} (type a provider/model id)`, {
-                placeholder: "e.g. anthropic/claude-haiku-4-5",
-                initialValue: standing,
-                validate: validateModelId,
-            })
-        ).trim();
+        const typed = await prompts.text(`${question} (type a provider/model id)`, {
+            placeholder: "e.g. anthropic/claude-haiku-4-5",
+            initialValue: standing,
+            validate: (value) => (value === standing ? undefined : validateModelId(value)),
+        });
+        return typed === standing ? standing : typed.trim();
     }
     if (standing === undefined) {
-        return prompts.selectAutocomplete(copy.pickMessage, options, {
+        return prompts.selectAutocomplete(question, options, {
             placeholder: copy.placeholder,
         });
     }
-    const listed = options.find((option) => isSameModel(option.value, standing));
-    if (listed === undefined) options.unshift({ label: standing, value: standing });
-    return prompts.selectAutocomplete(copy.pickMessage, options, {
+    if (!options.some((option) => option.value === standing)) {
+        options.unshift({ label: standing, value: standing });
+    }
+    return prompts.selectAutocomplete(question, options, {
         placeholder: copy.placeholder,
-        initialValue: listed?.value ?? standing,
+        initialValue: standing,
     });
 }
 

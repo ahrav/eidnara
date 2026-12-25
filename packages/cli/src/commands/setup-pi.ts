@@ -1,18 +1,16 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
-import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import {
+    piModelRefToCanonical,
+    resolveModelRefForPi,
+} from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
-import { writeFileAtomic } from "../lib/atomic-write";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { assertJsoncConfigsParseable } from "../lib/jsonc-config";
 import {
     isSameModel,
-    pickModel,
     pickSummarizer,
     pickSummarizerModel,
     type SummarizerChoice,
@@ -28,12 +26,13 @@ import {
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
-import { standingResearcher } from "../lib/standing-researcher";
+import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
     editedText,
     takeUserConfig,
     type UserConfig,
+    writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
 
@@ -74,10 +73,6 @@ const versionWarning = (version: string): string =>
     `so older Pi installs may not load this extension.\n` +
     `Run \`pi update --self\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`) before continuing.`;
 
-function ensureDir(path: string): void {
-    if (!existsSync(path)) mkdirSync(path, { recursive: true });
-}
-
 async function getDefaultPrompts(): Promise<PromptIO> {
     const { promptIO } = await import("../lib/prompts");
     return promptIO;
@@ -90,6 +85,16 @@ function compactObject<T extends Record<string, unknown>>(obj: T): T {
     return obj;
 }
 
+/**
+ * The spelling of `ref` that both harnesses read, where Pi reads that as the same provider. A `google-antigravity`
+ * model stays as it was picked: Pi would run `google/<model>` by another provider.
+ */
+function sharedModelRef(ref: string): string {
+    const canonical = piModelRefToCanonical(ref);
+    return resolveModelRefForPi(canonical) === resolveModelRefForPi(ref) ? canonical : ref;
+}
+
+/** Says whether it wrote: where no value differs from the file, nothing is written. */
 export function writeEidnaraConfig(
     configPath: string,
     options: {
@@ -97,17 +102,20 @@ export function writeEidnaraConfig(
         history_summarizerModel?: string;
         /** The answer on pasted blocks; `undefined` leaves the key as found. */
         pastedText?: boolean;
+        /** Leaves the block of the researcher as found; the three fields below then say nothing. */
+        context_researcherKept?: boolean;
         context_researcherEnabled: boolean;
         context_researcherModel?: string;
         context_researcherThinkingLevel?: string;
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
         /** The file as it was taken, to edit in place; without it the file is read. */
         user?: UserConfig;
+        /** The user configuration that counts at the write; without it `configPath`. */
+        currentPath?: () => string | undefined;
     },
-): void {
+): boolean {
     const user = options.user ?? takeUserConfig(configPath);
     const config = user.document;
-    ensureDir(dirname(configPath));
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
         const removed = pruneInvalidAgentFields(kind, block);
         if (removed.length > 0) options.onInvalidAgentFields?.(kind, removed);
@@ -138,18 +146,25 @@ export function writeEidnaraConfig(
     }
     setPastedText(config, options.pastedText);
 
-    const context_researcher = isRecord(config.context_researcher) ? config.context_researcher : {};
-    if (options.context_researcherEnabled) {
-        context_researcher.model = options.context_researcherModel
-            ? piModelRefToCanonical(options.context_researcherModel)
-            : undefined;
-        context_researcher.thinking_level = options.context_researcherThinkingLevel;
+    if (options.context_researcherKept) {
+        keepResearcher(config);
+    } else {
+        const context_researcher = isRecord(config.context_researcher)
+            ? config.context_researcher
+            : {};
+        if (options.context_researcherEnabled) {
+            context_researcher.model = options.context_researcherModel
+                ? sharedModelRef(options.context_researcherModel)
+                : undefined;
+            context_researcher.thinking_level = options.context_researcherThinkingLevel;
+        }
+        context_researcher.disable = options.context_researcherEnabled ? undefined : true;
+        context_researcher.enabled = undefined;
+        reportInvalid("context-researcher", compactObject(context_researcher));
+        config.context_researcher = context_researcher;
     }
-    context_researcher.disable = options.context_researcherEnabled ? undefined : true;
-    context_researcher.enabled = undefined;
-    reportInvalid("context-researcher", compactObject(context_researcher));
-    config.context_researcher = context_researcher;
-    writeFileAtomic(configPath, editedText(user));
+    const currentPath = options.currentPath ?? (() => configPath);
+    return writeUserConfig(user, editedText(user), currentPath());
 }
 
 /**
@@ -218,11 +233,34 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     );
 
     const settingsPath = env.paths.getPiUserExtensionsPath();
-    // Ahead of the first question: without a package to register, every answer would be for nothing.
-    const missing = previewPiPackageEntry(settingsPath);
-    if (missing.packageMissing) {
-        prompts.log.error(missing.message);
-        prompts.outro("Setup stopped: install the missing package, then rerun setup.");
+    // Ahead of the first question: without a package to register, or with settings that Pi does not load, every answer
+    // would be for nothing.
+    const found = previewPiPackageEntry(settingsPath);
+    if (found.packageMissing || found.refusedByPi) {
+        prompts.log.error(found.message);
+        prompts.outro(
+            found.packageMissing
+                ? "Setup stopped: install the missing package, then rerun setup."
+                : `Setup stopped: ${settingsPath} stays as it is. Correct it, then rerun setup.`,
+        );
+        return 1;
+    }
+
+    const configPath = env.paths.getPiUserConfigPath();
+    if (configPath === undefined) {
+        prompts.log.error(
+            "No user configuration directory: set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location.",
+        );
+        prompts.outro("Setup stopped.");
+        return 1;
+    }
+    // Taken once, ahead of the first question: the answers are written over the text that they went by.
+    let user: UserConfig;
+    try {
+        user = takeUserConfig(configPath);
+    } catch (error) {
+        prompts.log.error(error instanceof Error ? error.message : String(error));
+        prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
         return 1;
     }
 
@@ -254,26 +292,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const allModels = env.getAvailableModels(binary.path);
     spinner.stop(`Found ${allModels.length} model choices`);
 
-    const configPath = env.paths.getPiUserConfigPath();
-    if (configPath === undefined) {
-        prompts.log.error(
-            "No user configuration directory: set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location.",
-        );
-        prompts.outro("Setup stopped.");
-        return 1;
-    }
     const configureHost = await prompts.confirm("Configure Pi to load Eidnara?", true);
-    // The read-only check runs in dry-run mode too, so a dry run predicts the refusal a real run would make.
-    try {
-        // Validate every target this run will write before writing any of
-        // them, so a later invalid target cannot leave a partial setup.
-        // The host settings file is a target only when registration is on.
-        assertJsoncConfigsParseable(configureHost ? [settingsPath, configPath] : [configPath]);
-    } catch (error) {
-        prompts.log.error(error instanceof Error ? error.message : String(error));
-        prompts.outro("Setup stopped — fix the malformed config and rerun setup.");
-        return 1;
-    }
+    // The settings are a target only when registration is on. The preview writes nothing and runs in a dry run too, so
+    // that one predicts the refusal a real run would make.
     const preview = configureHost ? previewPiPackageEntry(settingsPath) : undefined;
     if (preview?.ok === false) {
         prompts.log.error(preview.message);
@@ -286,15 +307,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.log.warn("Skipped Pi package registration.");
     }
 
-    // Taken once, ahead of the questions on what it holds: the answers are written over the text that they went by.
-    let user: UserConfig;
-    try {
-        user = takeUserConfig(configPath);
-    } catch (error) {
-        prompts.log.error(error instanceof Error ? error.message : String(error));
-        prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
-        return 1;
-    }
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
     const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
     const summarizer = await pickPiSummarizer(prompts, allModels, existingChain);
@@ -309,13 +321,16 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     );
 
     const standing = standingResearcher(user.document);
-    const context_researcherEnabled = await prompts.confirm(
-        "Enable context_researcher for /eidnara-aug?",
-        standing.enabled,
-    );
-    const context_researcherModel = context_researcherEnabled
-        ? await pickModel(prompts, allModels, "context-researcher", standing.model)
-        : undefined;
+    // The model of the file is offered beside the list, and without a list the user types one.
+    const offered = [...allModels, standing.model ?? ""];
+    const canBeAntigravity =
+        allModels.length === 0 || offered.some((model) => model.startsWith("google-antigravity/"));
+    const researcher = await pickResearcher(prompts, allModels, standing, {
+        enable: "Enable context_researcher for /eidnara-aug?",
+        withoutModel: "Pi runs none and OpenCode runs it with its own",
+        ofModels: canBeAntigravity ? "; OpenCode has no google-antigravity provider" : undefined,
+    });
+    const context_researcherModel = researcher.kind === "model" ? researcher.model : undefined;
     let context_researcherThinkingLevel: string | undefined;
     if (context_researcherModel !== undefined) {
         // A level that stands beside the same model was chosen for it.
@@ -325,6 +340,14 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 : undefined;
         context_researcherThinkingLevel =
             kept ?? (await pickCopilotThinkingLevel(prompts, context_researcherModel));
+    } else if (
+        researcher.kind === "keep" &&
+        standing.model?.startsWith("github-copilot/") &&
+        standing.thinkingLevel === undefined
+    ) {
+        prompts.log.warn(
+            `context_researcher runs ${standing.model} without a thinking level, which GitHub Copilot refuses for a reasoning model. Setup leaves the block as it is; set context_researcher.thinking_level in ${configPath}, such as "medium".`,
+        );
     }
 
     const eidnara = readEidnaraModes(configPath, { summarizerModel: history_summarizerModel });
@@ -352,10 +375,11 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 if (!registration.ok) throw new Error(registration.message);
                 prompts.log.success(registration.message);
             }
-            writeEidnaraConfig(configPath, {
+            const written = writeEidnaraConfig(configPath, {
                 history_summarizerModel,
                 pastedText,
-                context_researcherEnabled,
+                context_researcherKept: researcher.kind === "keep",
+                context_researcherEnabled: researcher.kind === "model",
                 context_researcherModel,
                 context_researcherThinkingLevel,
                 onInvalidAgentFields: (kind, fields) =>
@@ -363,8 +387,10 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                         `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
                     ),
                 user,
+                currentPath: env.paths.getPiUserConfigPath,
             });
-            prompts.log.success(`Config written to ${configPath}`);
+            if (written) prompts.log.success(`Config written to ${configPath}`);
+            else prompts.log.info(`${configPath} holds your answers already and stays as it is.`);
         }
     } catch (error) {
         prompts.log.error(error instanceof Error ? error.message : String(error));
@@ -391,13 +417,16 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     const thinkingSuffix = (level: string | undefined): string =>
         level ? ` (thinking: ${level})` : "";
+    const researcherLine = {
+        keep: `kept as it stands${standing.model ? ` (${standing.model})` : ", without a model"}`,
+        off: "disabled",
+        model: `${context_researcherModel}${thinkingSuffix(context_researcherThinkingLevel)}`,
+    }[researcher.kind];
     const summary = [
         `Pi plugin: ${configureHost ? settingsPath : "skipped"}`,
         `Eidnara config: ${configPath}`,
         `HistorySummarizer: ${history_summarizerModel ?? "existing chain kept"}`,
-        context_researcherEnabled
-            ? `ContextResearcher: ${context_researcherModel}${thinkingSuffix(context_researcherThinkingLevel)}`
-            : "ContextResearcher: disabled",
+        `ContextResearcher: ${researcherLine}`,
     ].join("\n");
 
     prompts.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");

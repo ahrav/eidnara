@@ -4,7 +4,17 @@ import type { PromptIO, SelectOption } from "./prompts";
 
 describe("pickModel", () => {
     it.each([
-        ["openai/gpt-5.5", ["anthropic/claude", "openai-codex/gpt-5.5"], "openai-codex/gpt-5.5"],
+        [
+            "openai-codex/gpt-5.5",
+            ["anthropic/claude", "openai-codex/gpt-5.5"],
+            "openai-codex/gpt-5.5",
+        ],
+        // Another spelling in the list can be another provider for Pi.
+        [
+            "openai/gpt-5.5",
+            ["openai/gpt-5.5", "anthropic/claude", "openai-codex/gpt-5.5"],
+            "openai/gpt-5.5",
+        ],
         ["openai/gone", ["openai/gone", "anthropic/claude", "openai-codex/gpt-5.5"], "openai/gone"],
         [undefined, ["anthropic/claude", "openai-codex/gpt-5.5"], undefined],
     ])("offers %s, the model of the file, as the answer to Enter", async (standing, listed, first) => {
@@ -26,6 +36,28 @@ describe("pickModel", () => {
         const catalog = ["openai-codex/gpt-5.5", "anthropic/claude"];
         await pickModel(prompts, catalog, "context-researcher", standing);
         expect(seen).toEqual([listed, first]);
+    });
+
+    it("takes the model of the file by Enter where no list is there, also one that nobody could type", async () => {
+        for (const [typed, picked] of [
+            ["{env:RESEARCH_MODEL}", "{env:RESEARCH_MODEL}"],
+            ["  openai/gpt-5.5 ", "openai/gpt-5.5"],
+        ]) {
+            const prompts = {
+                note() {},
+                async text(
+                    _message: string,
+                    options: { initialValue?: string; validate: (value: string) => unknown },
+                ) {
+                    expect(options.initialValue).toBe("{env:RESEARCH_MODEL}");
+                    expect(options.validate(typed)).toBeUndefined();
+                    expect(options.validate("{env:OTHER}")).toBeDefined();
+                    return typed;
+                },
+            } as unknown as PromptIO;
+            const standing = "{env:RESEARCH_MODEL}";
+            expect(await pickModel(prompts, [], "context-researcher", standing)).toBe(picked);
+        }
     });
 });
 

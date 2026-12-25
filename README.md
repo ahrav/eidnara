@@ -202,7 +202,9 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 
 To update Eidnara, Pi or OpenCode, with either harness: let the running turn end, close every OpenCode and Pi, also an
 OpenCode server that `opencode attach` clients use, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME`
-that the harness has. Then install the new release and open a harness, which starts the new daemon.
+that the harness has. Then install the new release, do the steps of your harness below, and only then open it, which
+starts the new daemon. For another install directory, first point `PATH` at its `node_modules/.bin` and take the old
+registrations out, or the old release runs.
 `eidnara daemon restart` does not do it: the daemon goes on with the harness release it was started with, and where the
 new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
 build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
@@ -210,7 +212,8 @@ before `npm install`. Two builds can have the same version, and while either of 
 old packages with no error.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
-names no setting. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
+names no setting. In an update do this after the install and before you open Pi. To upgrade into another directory, run
+`pi remove` with the old path first, or the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -448,7 +451,8 @@ Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on
   probes.
 
 `memory.pasted_text.enabled` is off by default. `eidnara setup` asks whether to turn it on, once and only with a
-summarizer configured; Enter means no, and your answer is written into your user file. A yes can also keep blocks of
+summarizer configured ([the CLI's README](packages/cli/README.md#setup) lists when else it does not ask); Enter means
+no, and your answer is written into your user file. A yes can also keep blocks of
 messages that you sent already and that Eidnara has not finished with. With the key set to true there, a
 summarizer configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message

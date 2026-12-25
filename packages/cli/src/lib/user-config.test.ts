@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertUserConfigUnchanged, takeUserConfig } from "./user-config";
+import { assertUserConfigUnchanged, takeUserConfig, writeUserConfig } from "./user-config";
 
 describe("the user's configuration as setup takes it", () => {
     let root: string;
@@ -28,6 +28,7 @@ describe("the user's configuration as setup takes it", () => {
         ["a property that stands twice", '{ "language": "fr", "language": "de" }'],
         ["a number that parsing rounds", '{ "language": 12345678901234567890 }'],
         ["text that is no JSONC", "{"],
+        ["a setting behind U+2028 in a comment", '{ "a": 1 // no\u2028, "language": "de"\n}'],
     ])("refuses what the writer refuses: %s", (_what, text) => {
         writeFileSync(path, text);
         expect(() => takeUserConfig(path)).toThrow("Refusing to overwrite");
@@ -61,5 +62,34 @@ describe("the user's configuration as setup takes it", () => {
             `${other} became the user configuration in place of ${path} while setup was running`,
         );
         expect(() => check()).not.toThrow();
+    });
+
+    it("writes over the text that was taken alone, and not at all where nothing changes", () => {
+        const text = '{ "language": "fr" }\n';
+        writeFileSync(path, text);
+        const taken = takeUserConfig(path);
+        const { ino } = statSync(path);
+        expect(writeUserConfig(taken, text, path)).toBe(false);
+        // A write goes to a sibling that is renamed over the file.
+        expect(statSync(path).ino).toBe(ino);
+        expect(writeUserConfig(taken, "{}\n", path)).toBe(true);
+        expect(readFileSync(path, "utf-8")).toBe("{}\n");
+
+        const refused = `${path} changed while setup was running, so setup did not write your answers there`;
+        expect(() => writeUserConfig(taken, "{}\n", path)).toThrow(refused);
+        const other = join(root, "eidnara.json");
+        expect(() => writeUserConfig(takeUserConfig(path), "[]", other)).toThrow(
+            `${other} became the user configuration in place of ${path}`,
+        );
+        expect(readFileSync(path, "utf-8")).toBe("{}\n");
+
+        rmSync(path);
+        const missing = takeUserConfig(path);
+        writeFileSync(path, text);
+        expect(() => writeUserConfig(missing, "{}\n", path)).toThrow(refused);
+        expect(readFileSync(path, "utf-8")).toBe(text);
+        rmSync(path);
+        expect(writeUserConfig(missing, "{}\n", path)).toBe(true);
+        expect(existsSync(path)).toBe(true);
     });
 });

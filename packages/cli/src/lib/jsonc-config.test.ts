@@ -13,6 +13,7 @@ import fs, {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { stringify } from "comment-json";
 
 import {
@@ -354,6 +355,37 @@ describe("readJsoncConfigForUpdate comment round-trip", () => {
         ).toThrow("Unexpected token ','");
         const { plain } = parseJsoncObject(`{"a":1, // x${end}"b":2\n}`);
         expect(plain).toEqual({ a: 1, b: 2 });
+    });
+
+    it.each([
+        ["U+2028", "\u2028"],
+        ["U+2029", "\u2029"],
+    ])("refuses to rewrite a file whose comment holds JSON behind %s, and no other one", (_name, end) => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-"));
+        const path = join(directory, "config.jsonc");
+        const escaped = JSON.stringify({ a: `x${end}y`, list: [1, { b: 2 }] }).replace(
+            end,
+            end === "\u2028" ? "\\u2028" : "\\u2029",
+        );
+        try {
+            for (const text of [
+                `{"a":1, // x${end}"b":2\n}`,
+                `{"list":[1 // x${end}, 2\n]}`,
+                `{"nested":{"a":true // x${end}, "b":false\n}}`,
+            ]) {
+                writeFileSync(path, text);
+                expect(() => readJsoncConfigForUpdate(path)).toThrow("behind U+2028 or U+2029");
+                expect(readJsoncConfig(path).kind).toBe("parsed");
+            }
+            for (const text of [`{"list":[1, 2] // x${end}\n}`, escaped]) {
+                writeFileSync(path, text);
+                expect(JSON.stringify(readJsoncConfigForUpdate(path))).toBe(
+                    JSON.stringify(parseConfigJsonc(text)),
+                );
+            }
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
     });
 });
 

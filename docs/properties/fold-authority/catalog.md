@@ -751,7 +751,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every daemon bind resolves configuration
-through `effective_for_project` (`crates/daemon/src/lib.rs:4756`).
+through `effective_for_project` (called at line 4744 of `crates/daemon/src/lib.rs`
+at `0ff62b29a`, and in `crates/daemon/src/lib.rs#config_loader` in the current tree).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces the `.jsonc`-only discovery
 (`discover_tier`, `crates/daemon/src/config.rs:401-408` at `0ff62b29a`, now `.jsonc` then
@@ -1029,8 +1030,9 @@ Type: safety
 Reachability: default-production - the default configuration has an empty
 chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:142-144` at `0ff62b29a`),
 so every daemon bind resolves the predicate through
-`ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
-every plugin boot through `loadPluginConfigDetailed`
+`ConfigCache::effective_for_project` (called at line 4744 of
+`crates/daemon/src/lib.rs` at `0ff62b29a`, and in
+`crates/daemon/src/lib.rs#config_loader` in the current tree) and every plugin boot through `loadPluginConfigDetailed`
 (`packages/opencode-plugin/src/index.ts:92`).
 Status: active
 Exercised: yes - one 49-row fixture
