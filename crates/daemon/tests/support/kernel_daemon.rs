@@ -44,6 +44,8 @@ pub struct StartOptions {
     pub before_tier_read: Option<BeforeTierRead>,
     /// How long a route's open waits for its load, in place of the daemon's own bound.
     pub open_load_bound: Option<Duration>,
+    /// The lane the handler embeds with, in place of a ready one over the test engine.
+    pub lane: Option<host_runtime::local_embeddings::LocalEmbeddingsComponent>,
 }
 
 pub type BeforeTierRead = Box<dyn Fn(Option<&Path>) + Send + Sync>;
@@ -59,6 +61,7 @@ impl Default for StartOptions {
             claim_sources: false,
             before_tier_read: None,
             open_load_bound: None,
+            lane: None,
         }
     }
 }
@@ -100,11 +103,13 @@ impl KernelDaemon {
         let project_config = options.project_config;
         let descriptor: StorageDescriptor = dev_descriptor_at(data.path().to_str().unwrap());
         let engine = super::embedding_fixtures::TestEngine::new();
-        let mut handler =
-            Handler::new().with_local_embeddings(super::embedding_fixtures::component(
+        let lane = options.lane.unwrap_or_else(|| {
+            super::embedding_fixtures::component(
                 &engine,
                 host_runtime::local_embeddings::LocalEmbeddingsLimits::default(),
-            ));
+            )
+        });
+        let mut handler = Handler::new().with_local_embeddings(lane);
         if let Some(source) = options.capability_source {
             handler = handler.with_capability_source(source);
         }

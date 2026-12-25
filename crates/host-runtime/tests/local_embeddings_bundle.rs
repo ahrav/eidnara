@@ -88,9 +88,7 @@ async fn initialize(config: LocalEmbeddingsConfig) -> LocalEmbeddingsComponent {
         .initialize()
         .await
         .expect("expected artifact faults never fail initialization");
-    SecondaryComponent::activate(&component)
-        .await
-        .expect("expected artifact faults never fail activation");
+    component.load_for_test().await;
     component
 }
 
@@ -809,8 +807,6 @@ fn single_blocking_thread_runtime() -> tokio::runtime::Runtime {
 
 /// The gate occupies the runtime's only blocking thread until its sender drops.
 /// The component's bundle-load `spawn_blocking` call stays queued behind the gate.
-/// The queued load lets callers drop `initialize` before the load runs.
-/// The blocking work does not run before `initialize` is dropped.
 fn blocking_pool_gate() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     let gate = tokio::task::spawn_blocking(move || {
@@ -820,7 +816,7 @@ fn blocking_pool_gate() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle
 }
 
 #[test]
-fn a_dropped_activate_keeps_shutdown_waiting_for_the_blocking_load() {
+fn a_required_load_keeps_shutdown_waiting_until_it_stops() {
     single_blocking_thread_runtime().block_on(async {
         let dir = tempfile::tempdir().expect("temp bundle dir");
         copy_fixture_to(dir.path());
@@ -829,23 +825,17 @@ fn a_dropped_activate_keeps_shutdown_waiting_for_the_blocking_load() {
         component.initialize().await.expect("initialize");
         let (gate_tx, gate) = blocking_pool_gate();
 
-        // One poll spawns the queued blocking load and the tracked wrapper that owns its completion; dropping `activate` then abandons `activate`.
-        // The drop abandons `activate` while it awaits the tracked wrapper.
-        let mut activate = Box::pin(SecondaryComponent::activate(&component));
-        tokio::select! {
-            biased;
-            _ = activate.as_mut() => {
-                panic!("activate cannot complete while the blocking thread is occupied")
-            }
-            () = tokio::task::yield_now() => {}
-        }
-        drop(activate);
+        component.require();
+        assert!(matches!(
+            component.status(),
+            LocalEmbeddingsStatus::Starting
+        ));
 
         // The load has not run, so the incarnation tracker still owns it; shutdown's drain must wait.
         let waited = tokio::time::timeout(Duration::from_millis(200), component.shutdown()).await;
         assert!(
             waited.is_err(),
-            "shutdown must wait for the abandoned blocking load"
+            "shutdown must wait for the queued blocking load"
         );
 
         drop(gate_tx);
@@ -855,11 +845,62 @@ fn a_dropped_activate_keeps_shutdown_waiting_for_the_blocking_load() {
             .expect("shutdown completes once the blocking load stopped")
             .expect("local_embeddings shutdown returns cleanly");
 
-        // The dropped `activate` never installs a lane because the tracked wrapper discards the load result; shutdown then leaves the lane disabled rather than starting.
+        // Shutdown writes the last state, whatever the load it joined came to, and nothing asks the lane back.
+        component.require();
         assert!(matches!(
             component.status(),
             LocalEmbeddingsStatus::Disabled { reason } if reason.contains("shut down")
         ));
+    });
+}
+
+/// The bundle directory does not exist, so a load that began would leave the lane disabled with its reason. The one blocking thread is held across the first bind, so the load it begins cannot settle ahead of the checks.
+#[test]
+fn a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it() {
+    single_blocking_thread_runtime().block_on(async {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let gone = dir.path().join("never-created");
+        let component = LocalEmbeddingsComponent::new(Some(config_for(&gone, &pre_ort_identity())));
+        component.initialize().await.expect("initialize");
+        SecondaryComponent::activate(&component)
+            .await
+            .expect("activation has nothing to do");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+        let health = component.health().await;
+        assert_eq!(health.status, host_runtime::HealthStatus::Ok);
+        assert_eq!(
+            health.metrics.expect("metrics")["local_embeddings_state"],
+            "idle"
+        );
+
+        let bind = || {
+            component.bind(
+                host_runtime::RouteHandle {
+                    channel: 1,
+                    epoch: 1,
+                },
+                identity(),
+            )
+        };
+        let code = |outcome: host_runtime::BindOutcome| match outcome {
+            host_runtime::BindOutcome::Reject { code, .. } => code,
+            host_runtime::BindOutcome::Accept => panic!("no bind can be served"),
+        };
+        let (gate_tx, gate) = blocking_pool_gate();
+        assert_eq!(code(bind().await), "module_reloading");
+        assert!(
+            matches!(component.status(), LocalEmbeddingsStatus::Starting),
+            "the refused bind has begun the load"
+        );
+        drop(gate_tx);
+        gate.await.expect("gate closure joins");
+        component.load_for_test().await;
+        assert!(disabled_reason(&component).contains("missing"));
+        assert_eq!(code(bind().await), "artifact_invalid");
+        // A lane that has settled is not loaded a second time.
+        component.require();
+        assert!(disabled_reason(&component).contains("missing"));
     });
 }
 
@@ -886,7 +927,7 @@ fn probe_composite()
 }
 
 #[test]
-fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops() {
+fn a_required_load_holds_the_instance_lock_until_it_stops() {
     single_blocking_thread_runtime().block_on(async {
         let bundle_dir = tempfile::tempdir().expect("temp bundle dir");
         copy_fixture_to(bundle_dir.path());
@@ -897,7 +938,7 @@ fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops
             LocalEmbeddingsComponent::new(Some(config_for(bundle_dir.path(), &pre_ort_identity())));
         let composite = StaticComposite::new(
             EchoPrimary,
-            local_embeddings,
+            local_embeddings.clone(),
             support::StubComponent::new("model_execution", "management_surface"),
         )
         .expect("distinct component ids");
@@ -910,18 +951,20 @@ fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops
             .join(host_runtime::CONNECTION_FILE_NAME);
         let host = tokio::spawn(async move { host_runtime::run(composite, config, run_shutdown).await });
 
-        // Transport publishes while the gated blocking load remains queued.
-        // activation never delays publication.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         while std::fs::read(&publication).is_err() {
             assert!(
                 tokio::time::Instant::now() < deadline,
-                "host must publish while activation is still blocked"
+                "the host must publish"
             );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        local_embeddings.require();
+        assert!(matches!(
+            local_embeddings.status(),
+            LocalEmbeddingsStatus::Starting
+        ));
 
-        // Shutdown abandons the activation future.
         // The lock refuses a successor until the queued load stops.
         shutdown.cancel();
         let refused = host_runtime::run(

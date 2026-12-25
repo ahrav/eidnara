@@ -934,7 +934,7 @@ pub fn host_status_response_json(
         (
             "local_embeddings",
             LOCAL_EMBEDDINGS_STATE_KEY,
-            &["ready", STATE_STARTING, "degraded", "unsupported"][..],
+            &["ready", "idle", STATE_STARTING, "degraded", "unsupported"][..],
         ),
         (
             MODEL_EXECUTION_COMPONENT,
@@ -1594,12 +1594,35 @@ mod tests {
             );
         }
         // Includes states admitted by another component's allowlist to verify `storage_state` drops them.
-        for state in ["degraded", "unsupported", "broken"] {
+        for state in ["idle", "degraded", "unsupported", "broken"] {
             assert_eq!(
                 context_of(state),
                 serde_json::json!({"status": "ok", "metrics": {}}),
                 "`{state}` is outside the `storage_state` set and is dropped"
             );
+        }
+    }
+
+    #[test]
+    fn status_reports_each_state_of_the_embedding_lane() {
+        for state in ["ready", "idle", "starting", "degraded", "unsupported"] {
+            let lane = serde_json::json!({
+                "status": "ok",
+                "metrics": {"local_embeddings_state": state},
+            });
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"local_embeddings": lane.clone()}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            assert_eq!(response["metrics"]["components"]["local_embeddings"], lane);
         }
     }
 

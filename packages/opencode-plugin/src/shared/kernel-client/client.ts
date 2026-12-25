@@ -361,7 +361,7 @@ export class KernelClient {
     private readonly transport: KernelTransport;
     private readonly enabled: boolean;
     private readonly sessionId: string;
-    private readonly projectRoot: string;
+    readonly projectRoot: string;
     private readonly producer: string;
     private readonly defaultDeadlineMs: number;
     private readonly clock: MonotonicClock | undefined;
