@@ -82,6 +82,7 @@ struct WindowMessage<'a> {
     size: WindowSize,
     mid: &'a str,
     last_block_id: &'a str,
+    is_host_summary: bool,
 }
 
 fn window_messages(projection: &FlatProjection) -> Vec<WindowMessage<'_>> {
@@ -97,6 +98,7 @@ fn window_messages(projection: &FlatProjection) -> Vec<WindowMessage<'_>> {
                 size: WindowSize::block(block),
                 mid: &block.mid,
                 last_block_id: block.id(),
+                is_host_summary: block.is_host_summary(),
             }),
         }
     }
@@ -130,9 +132,10 @@ pub fn persisted_mids(
 
 /// The archive over the messages after `covered_end`. It ends on the message before the newest
 /// suffix that fits within half the cap, since the HARD that folds it serves only the messages
-/// after its end. An unpersisted message or a tool arc it would split moves the end later, or
-/// earlier when no later edge exists, so a live tool call keeps its arc served whole. A tool
-/// call at or after the half-cap edge with no result yet is live; an older one is abandoned.
+/// after its end. An unpersisted message, a host summary message, or a tool arc it would split
+/// moves the end later, or earlier when no later edge exists, so a live tool call keeps its arc
+/// served whole. A tool call at or after the half-cap edge with no result yet is live; an older
+/// one is abandoned.
 pub fn archive_cut(
     projection: &FlatProjection,
     covered_end: Option<u64>,
@@ -142,7 +145,7 @@ pub fn archive_cut(
 }
 
 /// The cut a cold first pass folds through: the edge before its newest quarter of the cap,
-/// moved by the same identity and tool-arc rules as [`archive_cut`].
+/// moved by the same rules as [`archive_cut`].
 pub fn cold_import_cut(
     projection: &FlatProjection,
     persisted: impl Fn(&str) -> bool,
@@ -180,7 +183,8 @@ fn cut_keeping(
     let live_open_from = messages[kept_from - 1].ordinal;
     let valid = |index: usize| {
         let ordinal = messages[index].ordinal;
-        persisted(messages[index].mid)
+        !messages[index].is_host_summary
+            && persisted(messages[index].mid)
             && !arcs
                 .completed
                 .iter()
@@ -456,6 +460,25 @@ mod tests {
             Some((LAST_ARCHIVED, LAST_ARCHIVED))
         );
         assert_eq!(cut_of(&window, Some(LAST_ARCHIVED)), None);
+    }
+
+    #[test]
+    fn the_cut_ends_on_no_host_summary_message() {
+        let summary = |ordinal: u64| {
+            let mut message = text(ordinal);
+            message.ck.meta.summary = true;
+            message
+        };
+        let one = window_with(LAST, |ordinal| {
+            (ordinal == LAST_ARCHIVED).then(|| summary(ordinal))
+        });
+        assert_eq!(cut_of(&one, None), Some((1, LAST_ARCHIVED + 1)));
+        let all_later = window_with(LAST, |ordinal| {
+            (ordinal >= LAST_ARCHIVED).then(|| summary(ordinal))
+        });
+        assert_eq!(cut_of(&all_later, None), Some((1, LAST_ARCHIVED - 1)));
+        let every = window_with(LAST, |ordinal| Some(summary(ordinal)));
+        assert_eq!(cut_of(&every, None), None);
     }
 
     #[test]

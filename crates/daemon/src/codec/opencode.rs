@@ -72,19 +72,21 @@ enum Decode {
 
 /// Derives the CK window the OpenCode plugin encodes from the native window `messages`.
 ///
-/// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`,
-/// leaves the window, and every kept message keeps its unfiltered window position, which names
-/// its synthetic tool calls as the plugin's encoder names them. The derived messages carry no
-/// ordinal and no block identity, as the plugin sends them, and no sidecar is built. A creation
-/// time the request decode would refuse is refused with the same error, which the caller
-/// answers as `bad_request` like the request decode.
+/// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`, stays
+/// in the window when it is the first or second message. From the third on it is an older
+/// compaction's inside the tail OpenCode kept, and it leaves the window. Every kept message
+/// keeps its unfiltered window position, which names its synthetic tool calls as the plugin's
+/// encoder names them. The derived messages carry no ordinal and no block identity, as the
+/// plugin sends them, and no sidecar is built. A creation time the request decode would refuse
+/// is refused with the same error, which the caller answers as `bad_request` like the request
+/// decode.
 pub(crate) fn derive_opencode_window(
     messages: &[Arc<Value>],
 ) -> Result<Vec<IngressMessage>, serde_json::Error> {
     let rows = messages
         .iter()
         .enumerate()
-        .filter(|(_, message)| !is_compaction_summary(message))
+        .filter(|(index, message)| *index < 2 || !is_compaction_summary(message))
         .map(|(index, message)| (window_position(index), message));
     let decoded = decode_rows(rows, Decode::Window, |time| {
         <i64 as serde::Deserialize>::deserialize(time).map(Some)
@@ -1653,9 +1655,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Compaction summary rows leave the window, the last compaction part is the boundary the
-    /// sidecar decode extracts, and summary and finish rows that are not compaction summaries
-    /// stay with their flags.
+    /// A compaction summary row stays in the window at the first or second position and leaves it
+    /// at a later one, the last compaction part is the boundary the sidecar decode extracts, and
+    /// summary and finish rows that are not compaction summaries stay with their flags.
     #[test]
     fn the_compaction_pin_holds_for_one_and_several_compactions() {
         let fixture: Value = serde_json::from_str(PARITY_FIXTURE).unwrap();
@@ -1689,7 +1691,12 @@ pub(crate) mod tests {
         assert!(one[2].ck.content().is_empty());
 
         let several = case("multiple_compactions");
-        assert_eq!(mids(&several), ["msg_m1", "msg_m3", "msg_m4", "msg_m6"]);
+        assert_eq!(
+            mids(&several),
+            ["msg_m1", "msg_m2", "msg_m3", "msg_m4", "msg_m6"]
+        );
+        let headed = derive_opencode_window(&window("multiple_compactions")[1..]).unwrap();
+        assert_eq!(mids(&headed), ["msg_m2", "msg_m3", "msg_m4", "msg_m6"]);
         let boundary = decode_opencode_shared(&window("multiple_compactions"))
             .boundary
             .unwrap();

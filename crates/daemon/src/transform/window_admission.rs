@@ -21,11 +21,18 @@ fn session() -> &'static str {
 
 /// A handler over a fresh store bound to `session`, with the clock-dependent m0 inputs off.
 fn handler_for(session: &'static str) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    handler_with_producer(session, &Arc::new(ProducerState::default()))
+}
+
+fn handler_with_producer(
+    session: &'static str,
+    producer: &Arc<ProducerState>,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
     SESSION_ID.with(|id| id.set(session));
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("data")).unwrap();
     std::fs::create_dir_all(dir.path().join("project")).unwrap();
-    let (handler, store) = reopened(&dir);
+    let (handler, store) = reopened_with_producer(&dir, producer);
     (handler, store, dir)
 }
 
@@ -1001,16 +1008,9 @@ fn native_body(mids: &[&str], boundary: Value) -> Value {
         .iter()
         .map(|message| json!({ "mid": message.mid, "ck": message.ck }))
         .collect();
-    json!({
-        "kind": "transform",
-        "boundary": boundary,
-        "serializer_profile": "opencode-aisdk",
-        "provider_id": "anthropic",
-        "session_id": session(),
-        "render_config": "cfg0",
-        "messages": messages,
-        "native_messages": native,
-    })
+    let mut body = native_rows(&native, boundary);
+    body["messages"] = json!(messages);
+    body
 }
 
 /// WP-P05 at the handler: after a stale cut the recipe's input keeps address the submitted
@@ -1060,12 +1060,19 @@ async fn stale_slice_input_keeps_address_the_submitted_native_window() {
 
 /// A handler over the store at `dir`, bound as `golden_handler` binds it.
 fn reopened(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
+    reopened_with_producer(dir, &Arc::new(ProducerState::default()))
+}
+
+fn reopened_with_producer(
+    dir: &tempfile::TempDir,
+    producer: &Arc<ProducerState>,
+) -> (Handler, Arc<MemoryStore>) {
     let data_home = dir.path().join("data");
     let store =
         Arc::new(MemoryStore::open(&dev_descriptor_at(data_home.to_str().unwrap())).unwrap());
     let handler = Handler::with_producer_factory_config_resolver(
         Arc::new(TestProducerFactory {
-            state: Arc::new(ProducerState::default()),
+            state: Arc::clone(producer),
         }),
         default_test_config(),
         Arc::new(MissingSessionResolver),
@@ -1081,6 +1088,11 @@ fn reopened(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
 /// One discovery walk and transform as the plugin runs them for `host`: the newest listed
 /// anchor present in the host, else `null` with the whole host.
 async fn plugin_pass(handler: &Handler, host: &[&str]) -> Value {
+    let (at, boundary) = discovered(handler, host).await;
+    call(handler, body(&host[at..], boundary)).await
+}
+
+async fn discovered(handler: &Handler, host: &[&str]) -> (usize, Value) {
     let mut before = None::<i64>;
     loop {
         let mut request = json!({ "method": "transform.boundary", "session_id": session() });
@@ -1094,13 +1106,13 @@ async fn plugin_pass(handler: &Handler, host: &[&str]) -> Value {
         let page: Value = serde_json::from_slice(&bytes).unwrap();
         let anchors = page["anchors"].as_array().unwrap();
         let Some(last) = anchors.last() else {
-            return call(handler, body(host, Value::Null)).await;
+            return (0, Value::Null);
         };
-        if let Some((at, found)) = anchors.iter().find_map(|found| {
+        if let Some(found) = anchors.iter().find_map(|found| {
             let at = host.iter().position(|mid| found["mid"] == *mid)?;
-            Some((at, found))
+            Some((at, found.clone()))
         }) {
-            return call(handler, body(&host[at..], found.clone())).await;
+            return found;
         }
         before = last["sequence"].as_i64();
     }
@@ -1261,4 +1273,154 @@ async fn a_window_at_the_cap_keeps_its_cache_once_a_soft_has_rendered_the_newest
     assert!(capped["timings"]["ledger"]["window_blocks"].as_u64() >= Some(u64::from(cap)));
     assert_ne!(capped["action"], "HARD", "{capped}");
     assert_eq!(capped["boundary"], anchor("m6", 3));
+}
+
+fn native_compaction(mid: &str) -> Value {
+    json!({
+        "info": { "id": mid, "role": "user" },
+        "parts": [{ "type": "compaction", "auto": false }],
+    })
+}
+
+fn native_summary(mid: &str) -> Value {
+    json!({
+        "info": { "id": mid, "role": "assistant", "summary": true, "finish": "stop" },
+        "parts": [{ "type": "text", "text": format!("text of {mid}") }],
+    })
+}
+
+fn native_rows(rows: &[Value], boundary: Value) -> Value {
+    json!({
+        "kind": "transform",
+        "boundary": boundary,
+        "serializer_profile": "opencode-aisdk",
+        "provider_id": "anthropic",
+        "session_id": session(),
+        "render_config": "cfg0",
+        "native_messages": rows,
+    })
+}
+
+fn native_served(response: &Value) -> Vec<&str> {
+    let served = response["native_messages"].as_array();
+    served
+        .unwrap_or_else(|| panic!("no native output: {response}"))
+        .iter()
+        .filter_map(|message| message["info"]["id"].as_str())
+        .filter(|id| !id.starts_with("eidnara"))
+        .collect()
+}
+
+async fn native_plugin_pass(handler: &Handler, host: &[Value]) -> Value {
+    let mids: Vec<&str> = host
+        .iter()
+        .map(|row| row["info"]["id"].as_str().unwrap())
+        .collect();
+    let (at, boundary) = discovered(handler, &mids).await;
+    call(handler, native_rows(&host[at..], boundary)).await
+}
+
+/// Coverage an earlier build numbered with the summary message left out: `c1` 1, `t1` 2, `t2` 3.
+/// A window from its boundary keeps the fold. A `null` window numbers the summary 2 and `t2` 4,
+/// so no anchor is at its ordinal, and the reset serves each message once.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_numbered_without_the_summary_keeps_its_fold_until_a_null_pass_resets_it() {
+    let (handler, store, _dir) = handler_for("numbered-without-summary");
+    let fold = StoredHistorySegment {
+        end_message_id: "t2#0".to_string(),
+        ..segment(1, 1, 3)
+    };
+    store.replace_history_segments(session(), &[fold]).unwrap();
+    let numbered = [
+        native_compaction("c1"),
+        native_user("t1"),
+        native_user("t2"),
+        native_user("t3"),
+    ];
+    let seeded = call(&handler, native_rows(&numbered, Value::Null)).await;
+    assert_eq!(seeded["boundary"], anchor("t2", 1), "{seeded}");
+
+    let host = [
+        native_compaction("c1"),
+        native_summary("s1"),
+        native_user("t1"),
+        native_user("t2"),
+        native_user("t3"),
+        native_user("t4"),
+    ];
+    let declared = native_plugin_pass(&handler, &host).await;
+    assert_eq!(declared["boundary"], anchor("t2", 1), "{declared}");
+    assert_eq!(native_served(&declared), ["t3", "t4"]);
+
+    let reset = call(&handler, native_rows(&host, Value::Null)).await;
+    assert_eq!(reset["boundary"], Value::Null, "{reset}");
+    assert_eq!(native_served(&reset), ["c1", "s1", "t1", "t2", "t3", "t4"]);
+    assert!(store.load_history_segments(session()).unwrap().is_empty());
+}
+
+/// OpenCode's array behind a second compaction puts the new pair and the tail the first one's
+/// tail shares with it ahead of the first pair. A segment that ended on the first summary would
+/// anchor there, and the messages ahead of it would be in no request.
+#[tokio::test(flavor = "current_thread")]
+async fn an_answer_cut_at_the_summary_loses_nothing_behind_a_second_compaction() {
+    let producer = Arc::new(ProducerState::default());
+    let tail = r#"<history_segment start="3" end="10" title="tail arc" episode_type="feature" importance="60"><p1>what the tail did</p1><p2>tail</p2><p3>tail</p3><p4 /></history_segment></history_segments>"#;
+    producer.outputs.lock().unwrap().push_back(
+        history_summarizer_output(1, 2, "what the summary told")
+            .replace("</history_segments>", tail)
+            .replace("<unprocessed_from>3<", "<unprocessed_from>11<"),
+    );
+    let (handler, store, _dir) = handler_with_producer("cut-at-summary", &producer);
+    let cap = crate::history_summarizer_archive::WINDOW_CAP_BLOCKS + 100;
+    let mut host = vec![native_compaction("m1"), native_summary("m2")];
+    host.extend((3..=cap).map(|n| native_user(&format!("m{n}"))));
+    let mut first = native_rows(&host, Value::Null);
+    first["usage"] =
+        json!({ "current_total_input_tokens": 1_000, "context_limit_tokens": 200_000 });
+    let first = call(&handler, first).await;
+    assert_eq!(
+        first["history_summarizer"]["reason"], "window_cap",
+        "{first}"
+    );
+    let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+    let stored = loop {
+        let stored = store.load_history_segments(session()).unwrap();
+        let summarizer = store.load(session()).unwrap().meta.history_summarizer;
+        if !stored.is_empty() && summarizer.state == HistorySummarizerPhase::Idle {
+            break stored;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no segment was published"
+        );
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+    };
+    producer.block_output.store(true, Ordering::SeqCst);
+    let folded = native_plugin_pass(&handler, &host).await;
+    assert_eq!(folded["action"], "HARD", "{folded}");
+
+    let mut behind = vec![native_compaction("c2"), native_summary("s2")];
+    behind.extend((11..=20).map(|n| native_user(&format!("m{n}"))));
+    behind.extend([native_compaction("m1"), native_summary("m2")]);
+    behind.extend((21..=24).map(|n| native_user(&format!("m{n}"))));
+    let served = native_plugin_pass(&handler, &behind).await;
+    let mut expected = vec!["c2".to_string(), "s2".to_string()];
+    expected.extend(mids(11..=20));
+    expected.push("m1".to_string());
+    expected.extend(mids(21..=24));
+    assert_eq!(native_served(&served), expected);
+
+    let stored: Vec<_> = stored
+        .iter()
+        .map(|row| {
+            (
+                row.start_message,
+                row.end_message,
+                row.end_message_id.as_str(),
+                row.p1.as_deref(),
+            )
+        })
+        .collect();
+    let p1 = "what the summary told\n\nwhat the tail did";
+    assert_eq!(stored, [(1, 10, "m10#0", Some(p1))]);
 }

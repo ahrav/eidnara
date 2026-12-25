@@ -34,7 +34,7 @@ pub struct ChunkLine {
     /// message_id is the last flat block's `<mid>#<index>` ID.
     /// message_id is empty only when the raw message has no flat blocks.
     pub message_id: String,
-    /// anchorable is true only when message_id names a real flat block.
+    /// anchorable is true only when message_id names a real flat block of a message that is no host summary message.
     /// A history_segment must end on an anchorable block to avoid impossible coverage boundaries.
     #[serde(default = "chunk_line_anchorable_by_default")]
     pub anchorable: bool,
@@ -597,6 +597,7 @@ pub fn validate_history_summarizer_output(
         &chunk.tool_only_ranges,
         &present_ordinals,
     );
+    join_history_segments_that_end_on_a_host_summary(&mut parsed, &chunk.lines, &present_ordinals);
     heal_terminal_completed_tool_arc(
         &mut parsed.history_segments,
         &mut parsed.unprocessed_from,
@@ -1069,6 +1070,55 @@ fn heal_history_segment_gaps(
     }
 }
 
+/// Joins a history_segment that ends on a host summary message, whose line holds blocks and is not anchorable, to the one that starts right behind it.
+/// The joined history_segment starts at the head's start and keeps the next one's title and episode type; its texts are the head's, then the next one's.
+/// A pair with a gap or an overlap between them, or without tiers in one of them, stays invalid for the checks that follow.
+fn join_history_segments_that_end_on_a_host_summary(
+    parsed: &mut ParsedHistorySegmentOutput,
+    lines: &[ChunkLine],
+    present_ordinals: &[u64],
+) {
+    let joined = |head: &str, next: &str| match (head, next) {
+        ("", text) | (text, "") => text.to_string(),
+        (head, next) => format!("{head}\n\n{next}"),
+    };
+    let tier = |head: &Option<String>, next: &Option<String>| {
+        Some(joined(head.as_deref()?, next.as_deref()?))
+    };
+    let mut index = 0;
+    while let [head, next, ..] = &mut parsed.history_segments[index..] {
+        let ends_on_host_summary = lines.iter().any(|line| {
+            line.ordinal == head.end_message && !line.anchorable && !line.message_id.is_empty()
+        });
+        if !ends_on_host_summary
+            || next_present_after(present_ordinals, head.end_message) != Some(next.start_message)
+        {
+            index += 1;
+            continue;
+        }
+        next.start_message = head.start_message;
+        next.content = joined(&head.content, &next.content);
+        next.p1 = tier(&head.p1, &next.p1);
+        next.p2 = tier(&head.p2, &next.p2);
+        next.p3 = tier(&head.p3, &next.p3);
+        next.p4 = tier(&head.p4, &next.p4);
+        next.importance = head.importance.max(next.importance);
+        parsed.history_segments.remove(index);
+        let events = parsed.events.iter_mut();
+        let observations = parsed.user_observations.iter_mut();
+        let primers = parsed.primer_candidates.iter_mut();
+        for at in events
+            .map(|event| &mut event.at_history_segment)
+            .chain(observations.map(|observation| &mut observation.origin_history_segment_index))
+            .chain(primers.map(|primer| &mut primer.origin_history_segment_index))
+            .flatten()
+            .filter(|at| **at > index as u64 + 1)
+        {
+            *at -= 1;
+        }
+    }
+}
+
 fn map_parsed_history_segments_to_chunk(
     history_segments: &[ParsedHistorySegment],
     chunk: &HistorySummarizerChunk,
@@ -1095,7 +1145,7 @@ fn map_parsed_history_segments_to_chunk(
         };
         if !end_line.anchorable || end_line.message_id.is_empty() {
             return Err(format!(
-                "HistorySegment ending at raw message {} cannot anchor a boundary because that message has no flat blocks",
+                "HistorySegment ending at raw message {} cannot anchor a boundary because that message has no flat blocks or is a host summary message",
                 history_segment.end_message
             ));
         }
@@ -1891,6 +1941,126 @@ full narrative
             validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
                 .expect("a real flat-block endpoint remains publishable");
         assert_eq!(validated.history_segments[0].end_message_id, "m2#0");
+    }
+
+    #[test]
+    fn a_history_segment_that_ends_on_a_host_summary_message_joins_the_next() {
+        let side = r#"<events><causal_incident at_history_segment="1"><summary>one</summary></causal_incident><causal_incident at_history_segment="2"><summary>two</summary></causal_incident></events><user_observations>
+* [at_history_segment=2] Works at night.
+</user_observations><primer_candidates><primer at_history_segment="2">What runs at night?</primer></primer_candidates>"#;
+        let text = xml(&[(1, 2, "first"), (3, 5, "second")], 6, side).replacen(
+            r#"importance="50""#,
+            r#"importance="90""#,
+            1,
+        );
+        let mut chunk = chunk(1, 5);
+        let emergency = ValidateOptions {
+            in_emergency: true,
+            ..ValidateOptions::default()
+        };
+        let apart = validate_history_summarizer_output(&text, &chunk, &[], emergency).unwrap();
+        assert_eq!(ranges(&apart), [(1, 2), (3, 5)]);
+        assert_eq!(side_indexes(&apart), [1, 2, 2, 2]);
+
+        chunk.lines[1].anchorable = false;
+        let joined =
+            validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
+                .unwrap();
+        assert_eq!(ranges(&joined), [(1, 5)]);
+        assert!(!joined.discarded_last);
+        assert_eq!(side_indexes(&joined), [1, 1, 1, 1]);
+        let segment = &joined.history_segments[0];
+        assert_eq!(segment.start_message_id, "msg-1");
+        assert_eq!(segment.end_message_id, "msg-5");
+        assert_eq!(segment.title, "second");
+        assert_eq!(segment.importance, Some(90));
+        assert_eq!(segment.content, "first full\n\nsecond full");
+        assert_eq!(segment.p1.as_deref(), Some("first full\n\nsecond full"));
+        assert_eq!(segment.p2.as_deref(), Some("first short\n\nsecond short"));
+        assert_eq!(segment.p3.as_deref(), Some("first\n\nsecond"));
+        assert_eq!(segment.p4.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_join_lowers_only_the_indexes_above_its_head() {
+        let events = (1..=4)
+            .map(|at| format!(r#"<causal_incident at_history_segment="{at}"><summary>e{at}</summary></causal_incident>"#))
+            .collect::<String>();
+        let text = xml(
+            &[(1, 2, "a"), (3, 4, "b"), (5, 6, "c"), (7, 8, "d")],
+            9,
+            &format!("<events>{events}</events>"),
+        )
+        .replace(
+            r#"title="c" episode_type="feature" importance="50""#,
+            r#"title="c" episode_type="feature" importance="90""#,
+        );
+        let validate = |end: u64, summaries: &[usize]| {
+            let mut chunk = chunk(1, end);
+            for ordinal in summaries {
+                chunk.lines[ordinal - 1].anchorable = false;
+            }
+            validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
+                .unwrap()
+        };
+        let joined = validate(20, &[4]);
+        assert_eq!(ranges(&joined), [(1, 2), (3, 6), (7, 8)]);
+        assert_eq!(side_indexes(&joined), [1, 2, 2, 3]);
+        assert_eq!(joined.history_segments[1].importance, Some(90));
+
+        let twice = validate(20, &[4, 6]);
+        assert_eq!(ranges(&twice), [(1, 2), (3, 8)]);
+        assert_eq!(side_indexes(&twice), [1, 2, 2, 2]);
+
+        let dropped = validate(9, &[4]);
+        assert_eq!(ranges(&dropped), [(1, 2), (3, 6)]);
+        assert!(dropped.discarded_last);
+    }
+
+    #[test]
+    fn an_answer_the_join_does_not_fit_stays_refused() {
+        let mut chunk = chunk(1, 5);
+        chunk.lines[1].anchorable = false;
+        let refusal_over = |chunk: &HistorySummarizerChunk, text: &str| {
+            validate_history_summarizer_output(text, chunk, &[], ValidateOptions::default())
+                .expect_err("the answer is refused")
+                .message
+        };
+        let refusal = |text: &str| refusal_over(&chunk, text);
+        let last = xml(&[(1, 2, "first")], 3, "");
+        assert!(refusal(&last).contains("cannot anchor a boundary"));
+        let gap = xml(&[(1, 2, "first"), (4, 5, "second")], 6, "");
+        assert!(refusal(&gap).contains("cannot anchor a boundary"));
+        let overlap = xml(&[(1, 2, "first"), (2, 5, "second")], 6, "");
+        assert!(refusal(&overlap).contains("cannot anchor a boundary"));
+        let flat = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "").replacen(
+            "<p1>first full</p1><p2>first short</p2><p3>first</p3><p4 />",
+            "first flat",
+            1,
+        );
+        assert!(refusal(&flat).contains("missing the tiered paraphrase"));
+        let two = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "");
+        let mut blockless = chunk.clone();
+        blockless.lines[1].message_id.clear();
+        assert!(refusal_over(&blockless, &two).contains("cannot anchor a boundary"));
+    }
+
+    fn ranges(validated: &ValidatedChunk) -> Vec<(u64, u64)> {
+        let segments = validated.history_segments.iter();
+        segments
+            .map(|segment| (segment.start_message, segment.end_message))
+            .collect()
+    }
+
+    fn side_indexes(validated: &ValidatedChunk) -> Vec<u64> {
+        let events = validated.events.iter();
+        let observations = validated.user_observations.iter();
+        let primers = validated.primer_candidates.iter();
+        events
+            .filter_map(|event| event.at_history_segment)
+            .chain(observations.filter_map(|item| item.origin_history_segment_index))
+            .chain(primers.filter_map(|item| item.origin_history_segment_index))
+            .collect()
     }
 
     #[test]

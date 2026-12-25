@@ -169,6 +169,12 @@ impl FlatBlock {
     pub fn synthetic(&self) -> bool {
         self.synthetic
     }
+
+    /// True for a block of a message its codec marked as a host's own summary, which no history
+    /// segment ends on.
+    pub fn is_host_summary(&self) -> bool {
+        self.wire.message.ck.meta.summary
+    }
 }
 
 /// Tool-arc state the projector carries from one message to the next.

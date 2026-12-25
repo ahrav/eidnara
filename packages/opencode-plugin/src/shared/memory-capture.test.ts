@@ -223,6 +223,22 @@ describe("capture native source adapters", () => {
         expect(messages).toEqual(before);
     });
 
+    it("takes nothing of OpenCode's own compaction summary as OpenCode stores it", () => {
+        const answer = {
+            info: {
+                id: "a",
+                role: "assistant",
+                finish: "stop",
+                time: { created: 1, completed: 2 },
+            },
+            parts: [{ type: "text", text: "A decision" }],
+        };
+        const summary = { ...answer, info: { ...answer.info, id: "s", summary: true } };
+        expect([...openCodeCaptureMessages([summary, answer])]).toEqual([
+            { id: "a", role: "assistant", text: "A decision" },
+        ]);
+    });
+
     it("skips Pi entries older than notBefore and keeps undated ones", () => {
         const entries = [
             {

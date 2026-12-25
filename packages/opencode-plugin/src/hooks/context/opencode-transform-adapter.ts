@@ -325,16 +325,16 @@ function buildTransformBody(
 
 /**
  * The CK window of an OpenCode message array, the oracle the daemon's OpenCode codec derives to
- * (`__fixtures__/opencode-codec-parity.json`); a pass sends the native window alone. Compaction
- * summary rows leave the window, and every kept message carries its unfiltered window position,
- * which names its synthetic tool calls.
+ * (`__fixtures__/opencode-codec-parity.json`); a pass sends the native window alone. A compaction
+ * summary row stays in the window as its first or second message and leaves it at a later position.
+ * Every kept message carries its unfiltered window position, which names its synthetic tool calls.
  */
 export function encodeOpenCodeWindowToCk(
     messages: readonly unknown[],
 ): ReturnType<typeof encodeOpenCodeMessagesToCk> {
     const positions: number[] = [];
     const kept = messages.filter(
-        (message, i) => !isRawCompactionSummaryMessage(message) && positions.push(i + 1),
+        (message, i) => (i < 2 || !isRawCompactionSummaryMessage(message)) && positions.push(i + 1),
     );
     return encodeOpenCodeMessagesToCk(kept, positions);
 }
