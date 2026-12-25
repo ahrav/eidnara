@@ -181,24 +181,25 @@ operations `find` and `read`.
   store holds, and it may tell that memory is turned off. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
-  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding is
-  made, because the file is empty, cut short or malformed, because its reading is refused, or because the project's
-  own file is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
-  follow for the project's own, the last whole version of that file that the daemon holds stands in its place. Where
-  the daemon holds none, as after its start, the binding reaches
-  none of the project's memory until it ends, also where the file never turned memory off, and it answers as a
-  binding made while memory was off. A file whose absence the daemon cannot establish, because its path or its
-  link's target cannot be looked up, counts as one that the daemon cannot read whole. A file of that configuration
-  that is there and gives no JSON object counts as one that sets the key to `false`, unless the daemon holds an
-  object that it read there earlier. Where a file is absent whose
-  last whole version, as the daemon holds it, turned memory off, the daemon looks for it once more after a short
-  wait, so that a save that replaces the file is not taken for its removal; a file that is still absent then counts
-  as removed and sets nothing, unless the daemon cannot yet tell its removal from such a save, in which case that
-  version still withholds the project's memory from this binding. No answer tells a host that a
-  file could not be read whole; the daemon's log names the file, and a host that is to reach the memory again has
-  the file repaired, ends the gateway and binds a new one. No answer tells a host of the change, and a host that is
-  to follow it ends the gateway and binds a new one. A host that maps a session it already started passes the
-  working directory that session reports, not the spelling it started it with: a
+  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
+  is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
+  text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
+  is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
+  follow for the project's own, the last whole version of that file that the daemon holds stands in its place.
+  Where the daemon holds none, as after its start or where the version that it holds was read under the
+  configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
+  project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
+  while memory was off. A file whose absence the daemon cannot establish, because its path or its link's target
+  cannot be looked up, counts as one that the daemon cannot read whole; a `false` that the `eidnara.json` beside
+  it sets still holds. Where a file is absent whose last whole version, as the daemon holds it, turned memory
+  off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
+  for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
+  yet tell its removal from such a save, in which case that version still withholds the project's memory from
+  this binding. No answer tells a host that a file could not be read whole; the daemon's log tells whether it is
+  the user's file or the project's, and a host that is to reach the memory again has the file repaired, ends the
+  gateway and binds a new one. No answer tells a host of the change, and a host that is to follow it ends the
+  gateway and binds a new one. A host that maps a session it already started passes the working directory that
+  session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
   component out of the directory's spelling, so that `link/..` names the directory that holds the link, then
