@@ -1,6 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { getDataDir } from "../../shared/data-path";
+import { getOpenCodeDbPath } from "../../shared/data-path";
 import { log, sessionLog } from "../../shared/logger";
 import {
     Database,
@@ -25,13 +24,6 @@ interface PartDataRow {
 interface UserMessageCursorRow {
     id?: unknown;
     timeCreated?: unknown;
-}
-
-function getOpenCodeDbPath(): string {
-    // OpenCode resolves a relative override inside its own data directory, not the working directory.
-    const override = process.env.OPENCODE_DB;
-    if (override && (override === ":memory:" || isAbsolute(override))) return override;
-    return join(getDataDir(), "opencode", override || "opencode.db");
 }
 
 export function refreshOpenCodeDbPresence(): boolean {
