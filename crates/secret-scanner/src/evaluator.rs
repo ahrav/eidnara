@@ -2624,7 +2624,8 @@ impl CredentialForm {
     /// text stands in for a credential.
     ///
     /// `word` is the reported span of the candidate. The returned text is a slice of
-    /// `word`, so each later gate reads bytes within the reported span.
+    /// `word`, so each later gate reads bytes within the reported span. A rule without a key
+    /// group names passwords alone, so without a `key` a PIN is a value.
     fn admitted_text<'a>(self, key: Option<&[u8]>, word: &'a [u8]) -> Option<&'a [u8]> {
         match self {
             Self::Digits | Self::DigitsQuoted => {
@@ -2656,12 +2657,12 @@ impl CredentialForm {
             }
             Self::OptionValue => {
                 key.is_some_and(is_negated_switch)
-                    || is_count(text, key.is_some_and(ends_in_memorized_secret_word))
+                    || is_count(text, key.is_none_or(ends_in_memorized_secret_word))
                     || is_placeholder_shape(text)
                     || (bare && is_code_reference(text))
             }
             Self::FieldValue => {
-                is_count(text, key.is_some_and(ends_in_memorized_secret_word))
+                is_count(text, key.is_none_or(ends_in_memorized_secret_word))
                     || is_placeholder_shape(text)
                     || (bare
                         && (closed_by_punctuation

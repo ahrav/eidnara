@@ -934,9 +934,9 @@ async fn a_record_written_for_the_prior_memory_store_baseline_closes_the_gate_na
     );
 }
 
-/// The scanner ruleset version of the build before the rules for vendors' tokens: the scanner's
-/// semantic digest version was 11.
-const PRIOR_SCANNER_RULESET_VERSION: &str = "0.1.0:11:3d2869011138cd7812a12f893dc93635a961b0d7";
+/// The scanner ruleset version of the build before the rules for passphrases: the scanner's semantic
+/// digest version was 13.
+const PRIOR_SCANNER_RULESET_VERSION: &str = "0.1.0:13:3d2869011138cd7812a12f893dc93635a961b0d7";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_record_written_for_the_prior_scanner_ruleset_closes_the_gate_naming_the_term() {

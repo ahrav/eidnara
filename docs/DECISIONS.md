@@ -743,6 +743,30 @@ repository, on the evaluation host.
   nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi
   session behind /eidnara-recomp, which is off" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`.
 
+### D77. The store masks a passphrase, a passcode and a database's `pwd`
+
+- State: in force with the pull request for the owner-queue row that names this entry.
+- Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
+  `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
+  `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
+- Reason: the scanner knew no such name, so `GPG_PASSPHRASE=…` in a message was stored as typed and could come back in
+  a later session. A word more in the key gate would have changed the old rules and their preselection. The rules are
+  new instead, so `scan_earlier` leaves them out and still makes the scan of the build before (D44). The version of the
+  scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
+  would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
+  begins as a path does.
+- Known limits: what is stored already stays so in the store, and search still finds it. In the context of a new
+  session it is masked, since a text composed for one is scanned before it is sent. A message or an artifact that the
+  build with version 13 stored with such a name in it is not recognized when it is offered again: `scan_earlier` makes
+  the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays, as a password does
+  there: `passphrase: ask Bob for it` has the same form. So does a value behind `pwd` alone, one in a sentence, and the
+  value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges by its own words.
+  A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
+- Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
+  `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
+  names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
+  tables.
+
 ### D78. A message that the model had before stays in the request, or under a summary
 
 - State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.

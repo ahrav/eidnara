@@ -603,6 +603,47 @@ fn digits_under_a_password_or_secret_key_are_redacted() {
 }
 
 #[test]
+fn a_passphrase_a_passcode_and_a_pwd_are_redacted() {
+    let (chosen, digits) = (chosen(), digits());
+    let words = ["correct horse", " battery"].concat();
+    for (template, value) in [
+        ("GPG_PASSPHRASE={} gpg -d x", &chosen),
+        ("passwd={}", &chosen),
+        ("passphrase: {}", &chosen),
+        ("gpg --passphrase {} -d x", &chosen),
+        ("unlock --passcode {}", &digits),
+        ("passcode={}", &digits),
+        ("passcode: {}, thanks", &digits),
+        ("{\"passcode\": {}}", &digits),
+        ("my passphrase = \"{}\"", &words),
+        ("passphrase: '{}'", &words),
+        ("{\"passphrase\":\"{}\"}", &words),
+        ("{\\\"passphrase\\\":\\\"{}\\\"}", &words),
+        ("DB_PWD={} psql", &chosen),
+        ("  db_pwd: {}", &chosen),
+        ("{\"db_pwd\":\"{}\"}", &chosen),
+        ("Server=a;Uid=sa;Pwd={};Database=x", &chosen),
+    ] {
+        assert_redacts(&template.replace("{}", value), value, PASSWORD);
+    }
+    for input in [
+        "Enter passphrase for key:",
+        "passphrase: required",
+        "passphrase: ask Bob for x9",
+        "GPG_PASSPHRASE=$GPG_PASS",
+        "gpg --passphrase-fd 0",
+        "passcode=123",
+        "passwd: files systemd",
+        "PWD=/srv/x9",
+        "APP_PWD=/srv/app9",
+        "export OLD_PWD=$PWD",
+        "db_pwd=config.db.pwd",
+    ] {
+        assert_exact(input);
+    }
+}
+
+#[test]
 fn a_password_in_url_userinfo_is_redacted() {
     let chosen = chosen();
     for input in [
