@@ -12,15 +12,11 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use daemon::kernel_route_fixtures::read_request;
-use serde_json::json;
-
 use super::memory_off::{
     KEPT, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool, project_tier,
     served, switch_memory, user_tier,
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
-use crate::support::direct_host::request_json;
 
 /// The document every whole version of the tier's file holds.
 const OFF: &str = r#"{"memory":{"enabled":false}}"#;
@@ -38,8 +34,8 @@ enum Fault {
     NoObject,
     /// The file is a symbolic link to the whole document, which the daemon does not follow.
     Linked,
-    /// The file is a symbolic link into a directory that refuses its search, so nothing tells whether the document
-    /// is there, and an `eidnara.json` that sets nothing stands beside it.
+    /// The file is a symbolic link to a path below a regular file, so its target cannot be looked up, for any user, and
+    /// nothing tells whether the document is there. An `eidnara.json` that sets nothing stands beside it.
     LinkedOutOfReach,
 }
 
@@ -60,13 +56,12 @@ impl Fault {
                 std::os::unix::fs::symlink(&whole, file).unwrap();
             }
             Self::LinkedOutOfReach => {
-                let shut = file.with_file_name("shut");
-                std::fs::create_dir(&shut).unwrap();
-                std::fs::write(shut.join("whole.jsonc"), OFF).unwrap();
+                let whole = file.with_file_name("whole.jsonc");
+                std::fs::write(&whole, OFF).unwrap();
                 let _ = std::fs::remove_file(file);
-                std::os::unix::fs::symlink(shut.join("whole.jsonc"), file).unwrap();
+                std::os::unix::fs::symlink(whole.join("below"), file).unwrap();
+                assert!(std::fs::exists(file).is_err());
                 std::fs::write(file.with_extension("json"), "{}").unwrap();
-                std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
             }
         }
     }
@@ -78,11 +73,8 @@ impl Fault {
             Self::Refused => {
                 std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644)).unwrap();
             }
-            Self::Linked => std::fs::rename(file.with_file_name("whole.jsonc"), file).unwrap(),
-            Self::LinkedOutOfReach => {
-                let shut = file.with_file_name("shut");
-                std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
-                std::fs::rename(shut.join("whole.jsonc"), file).unwrap();
+            Self::Linked | Self::LinkedOutOfReach => {
+                std::fs::rename(file.with_file_name("whole.jsonc"), file).unwrap();
             }
         }
     }
@@ -121,8 +113,7 @@ async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf
     }
 
     fault.begin(&file);
-    let refuses = matches!(fault, Fault::Refused | Fault::LinkedOutOfReach);
-    if refuses && std::fs::read(&file).is_ok() {
+    if matches!(fault, Fault::Refused) && std::fs::read(&file).is_ok() {
         // No mode refuses this user, as it refuses root none, so the daemon meets no fault here.
         return;
     }
@@ -233,10 +224,7 @@ async fn a_plugins_route_opened_over_the_users_emptied_file_reads_memory_as_on()
     Fault::Empty.begin(&user_tier(&daemon, &project));
     let tool = memory_tool(&daemon, &project).await;
     assert!(tool.contains(TOOL_ON), "{tool}");
-    let route = daemon.route(&project, "opencode", "read-session").await;
-    let read = read_request(&project, "read-session", "explicit_search", None);
-    let page = request_json(&daemon.client, route, read).await;
-    assert_eq!(page["state"], json!({"kind": "available"}), "{page}");
+    let page = daemon.read(&project, None).await;
     assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
 }
 

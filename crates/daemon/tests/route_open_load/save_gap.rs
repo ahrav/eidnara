@@ -11,7 +11,9 @@ use daemon::REMOVAL_WAIT;
 use daemon::kernel_route_fixtures::read_request;
 use serde_json::{Value, json};
 
-use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, insert_decision};
+use super::support::kernel_daemon::{
+    KernelDaemon, SESSION, StartOptions, commit_request, insert_decision, object_ids,
+};
 use super::{CHILD, in_a_process};
 
 const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
@@ -137,6 +139,21 @@ impl Fixture {
         (rows == 1, self.lookups())
     }
 
+    /// Commits the memory of `index` in the project at `root`, through a route of its own.
+    async fn commit_at(&self, channel: u16, root: &Path, index: i64) {
+        let route = self.daemon.bind_root(channel, root).await;
+        let commit = commit_request(root, "kept", "kept", vec![insert_decision(index)]);
+        let committed = self.daemon.call_on(route, commit).await;
+        assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    }
+
+    /// Opens a route at `root` and gives the memories it reads.
+    async fn read_at(&self, channel: u16, root: &Path) -> Vec<String> {
+        let route = self.daemon.bind_root(channel, root).await;
+        let read = read_request(root, SESSION, "explicit_search", None);
+        object_ids(&self.daemon.call_on(route, read).await)
+    }
+
     /// Opens a route whose first lookup of `tier` finds the file aside, and whose second one finds what `then` left.
     async fn bind_in_a_gap(
         &self,
@@ -161,6 +178,19 @@ async fn a_users_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off
         let fixture = Fixture::holding(Tier::User, OFF).await;
         let made = fixture.bind_in_a_gap(22, GATEWAY, Tier::User, put_back);
         assert_eq!(made.await, (false, [2, 2]));
+
+        let unmapped = portable_gateway::unmapped_root("ws-alpha");
+        fixture.commit_at(23, &unmapped, 2).await;
+        let file = fixture.file.clone();
+        fixture.during(move |at, lookup| match (at, lookup) {
+            (Tier::User, 1) => move_aside(&file),
+            (Tier::User, 2) => put_back(&file),
+            _ => {}
+        });
+        assert_eq!(fixture.read_at(24, &unmapped).await, [""; 0]);
+        assert_eq!(fixture.lookups(), [2, 2]);
+        std::fs::write(&fixture.file, "{}").unwrap();
+        assert_eq!(fixture.read_at(25, &unmapped).await, ["decision-object-2"]);
     }
 }
 
@@ -247,16 +277,22 @@ async fn a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothin
 #[tokio::test]
 async fn a_second_lookup_that_finds_a_broken_file_leaves_the_document_held() {
     if alone("a_second_lookup_that_finds_a_broken_file_leaves_the_document_held") {
-        for stale_json in [false, true] {
-            let fixture = Fixture::holding(Tier::Project, OFF).await;
+        // The user's row comes last, since its files stay for the process.
+        for (tier, stale_json) in [
+            (Tier::Project, false),
+            (Tier::Project, true),
+            (Tier::User, true),
+        ] {
+            let row = format!("{tier:?}, stale json: {stale_json}");
+            let fixture = Fixture::holding(tier, OFF).await;
             if stale_json {
                 std::fs::write(fixture.file.with_extension("json"), "{}").unwrap();
             }
             let empty = |file: &Path| std::fs::write(file, "").unwrap();
-            let made = fixture.bind_in_a_gap(22, PLUGIN, Tier::Project, empty);
-            assert_eq!(made.await, (false, [2, 2]), "stale json: {stale_json}");
+            let made = fixture.bind_in_a_gap(22, PLUGIN, tier, empty);
+            assert_eq!(made.await, (false, [2, 2]), "{row}");
             let next = fixture.bind(23, PLUGIN, |_, _| {}).await;
-            assert_eq!(next, (false, [1, 1]), "stale json: {stale_json}");
+            assert_eq!(next, (false, [1, 1]), "{row}");
         }
     }
 }
@@ -295,15 +331,9 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
     );
     std::fs::create_dir(&other).unwrap();
     std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
-    let open = async |channel| {
-        let route = daemon.bind_root(channel, &link).await;
-        let read = read_request(&link, SESSION, "explicit_search", None);
-        daemon.call_on(route, read).await["rows"]
-            .as_array()
-            .unwrap()
-            .len()
-    };
-    assert_eq!(open(22).await, 0, "the held document turns memory off");
+    fixture.commit_at(24, &other, 2).await;
+    let off = fixture.read_at(22, &link).await;
+    assert_eq!(off, [""; 0], "the held document turns memory off");
     let (file, moved) = (fixture.file.clone(), link.clone());
     fixture.during(move |at, lookup| match (at, lookup) {
         (Tier::Project, 1) => move_aside(&file),
@@ -314,7 +344,12 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
         }
         _ => {}
     });
-    assert_eq!(open(23).await, 0, "the first project's memory is off");
+    let served = fixture.read_at(23, &link).await;
+    assert_eq!(
+        served,
+        ["decision-object-2"],
+        "the other project's memory alone"
+    );
     assert_eq!(fixture.lookups(), [2, 2]);
 }
 
