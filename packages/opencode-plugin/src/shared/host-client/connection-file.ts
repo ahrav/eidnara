@@ -18,6 +18,7 @@
 import { type BigIntStats, constants as fsConstants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { hasParentPathComponent } from "../path-spelling";
 import type { Deadline } from "./deadline";
 
 /** The wire protocol caps snapshots at 65,536 bytes. */
@@ -27,6 +28,7 @@ export const DAEMON_ID_LEN = 16;
 
 export type ConnectionFileErrorCode =
     | "unsupported_platform"
+    | "data_dir_insecure"
     | "deadline_expired"
     | "not_found"
     | "open_failed"
@@ -484,8 +486,14 @@ export async function readConnectionFile(
             "unsupported_platform",
         );
     }
+    if (hasParentPathComponent(filePath)) {
+        throw new ConnectionFileError(
+            "connection file path contains a parent directory component",
+            "data_dir_insecure",
+        );
+    }
     const uid = options.uid ?? currentUid();
-    // The resolved path is what `open` receives, so the ancestor chain checked is the chain opened.
+    // Relative paths are resolved before inspecting the ancestor chain.
     const resolvedPath = resolve(filePath);
     const snapshot = (): Promise<Uint8Array> =>
         snapshotDirect(resolvedPath, options.deadline, uid, options.afterOpen, options.afterRead);

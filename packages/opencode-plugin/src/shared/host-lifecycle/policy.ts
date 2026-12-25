@@ -57,7 +57,12 @@ import {
     runNativeLifecycle,
 } from "./native-launcher";
 import { type ConnectionOrigin, mayDemandStart } from "./ownership";
-import { type AdmissionIo, admitLifecycleFilesystem, resolveLifecycleDataRoot } from "./paths";
+import {
+    type AdmissionIo,
+    admitLifecycleFilesystem,
+    type DataRootResolution,
+    resolveLifecycleDataRoot,
+} from "./paths";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -179,6 +184,8 @@ export class WaiterDetachedError extends Error {
 
 export interface LifecyclePolicyOptions {
     env?: Record<string, string | undefined>;
+    /** The managed factory's selection for this attempt, including a failed initial lookup. */
+    resolvedRoot?: DataRootResolution;
     /**
      * The trusted launch target for native lifecycle commands: a retained
      * verified bootstrap descriptor in production, or the explicit test-only
@@ -409,6 +416,7 @@ function configLocationEnv(env: Record<string, string | undefined>): Record<stri
 
 export class HostLifecyclePolicy {
     private readonly env: Record<string, string | undefined>;
+    private readonly resolvedRoot: DataRootResolution | undefined;
     private readonly launchTarget: NativeLaunchTarget | null;
     private readonly bootstrapFailure: LifecycleFailureReason | undefined;
     private readonly platformReaders: PlatformReaders | undefined;
@@ -442,6 +450,7 @@ export class HostLifecyclePolicy {
 
     constructor(options: LifecyclePolicyOptions = {}) {
         this.env = options.env ?? process.env;
+        this.resolvedRoot = options.resolvedRoot;
         this.launchTarget = options.launchTarget ?? null;
         this.bootstrapFailure = options.bootstrapFailure;
         this.platformReaders = options.platformReaders;
@@ -460,6 +469,11 @@ export class HostLifecyclePolicy {
         this.defaultStartupEnvelope = options.defaultStartupEnvelope;
         this.startupRefusal = options.startupRefusal;
         this.outerAggregateMs = options.outerAggregateMs;
+    }
+
+    /** A retained target owns the descriptor and the coalescing state of later starts. */
+    get hasLaunchTarget(): boolean {
+        return this.launchTarget !== null;
     }
 
     /** Count of live coalesced startups; test observability only. */
@@ -535,12 +549,12 @@ export class HostLifecyclePolicy {
         }
         const callerDeadlineAt =
             request.deadlineMs === undefined ? undefined : startedAt + request.deadlineMs;
-        const rootResolution = resolveLifecycleDataRoot(this.env);
+        const rootResolution = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         // The data root alone identifies the host: `start()` takes no
         // capability and one daemon serves them all, so keying on capability
         // would launch a second native start that only collides with the
         // first on the transaction lock.
-        const rootKey = rootResolution.ok ? rootResolution.root : "\u0000no-root";
+        const rootKey = "root" in rootResolution ? rootResolution.root : "\u0000no-root";
         // One serialized snapshot is both the coalescing key and the native start's input, so a stateful `toJSON` cannot make coalesced demands launch with different envelopes.
         const { envelope: startupEnvelope, serializable } = normalizedEnvelope(
             request.startupEnvelope ?? this.defaultStartupEnvelope,
@@ -837,14 +851,19 @@ export class HostLifecyclePolicy {
     ): { ok: true; root: string; deadlineMs: number } | { ok: false; result: DaemonResultV1 } {
         // Preflight cost counts against the request-to-transport aggregate.
         const startedAt = monotonicNow();
-        const rootResolution = resolveLifecycleDataRoot(this.env);
+        const rootResolution = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (!rootResolution.ok) {
-            return { ok: false, result: localResult(command, false, "unavailable", "no_data_dir") };
+            return {
+                ok: false,
+                result: localResult(command, false, "unavailable", rootResolution.reason),
+            };
         }
         const root = rootResolution.root;
         const admission = admitLifecycleFilesystem(root, this.admissionIo);
         if (!admission.ok) {
-            const state = preNativeState(classifyPreNativeRoots(root));
+            const state =
+                fixedStateForReason(admission.reason) ??
+                preNativeState(classifyPreNativeRoots(root));
             return {
                 ok: false,
                 result: localResult(command, false, state, admission.reason),
@@ -857,6 +876,13 @@ export class HostLifecyclePolicy {
                 ok: false,
                 result: localResult(command, false, state, platform.reason),
             };
+        }
+        const failure = this.bootstrapFailure;
+        if (failure === "wedged") {
+            return { ok: false, result: localResult(command, false, "wedged", failure) };
+        }
+        if (failure === "data_dir_insecure" || failure === "data_dir_too_long") {
+            return { ok: false, result: localResult(command, false, "unavailable", failure) };
         }
         // The gate already resolved which qualified target this host is, so the
         // aggregate comes from that rather than from a Linux-shaped default.

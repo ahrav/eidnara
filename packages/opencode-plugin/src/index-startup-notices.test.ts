@@ -12,6 +12,7 @@ import {
     sendIgnoredMessage,
 } from "./hooks/context/send-session-notification";
 import { getEidnaraStorageDir } from "./shared/data-path";
+import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
 import { STORAGE_UNAVAILABLE_NOTICE } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
@@ -448,6 +449,48 @@ describe("automatic startup notices", () => {
         variant: "warning",
         message: `Run \`eidnara doctor\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
     };
+
+    test("a managed root refused before demand produces one toast without preparing a start", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: (notice) => sent.push(notice),
+        });
+        const prepare = realLazyStartOver(() => {
+            throw new Error("a refused root must not prepare a start");
+        });
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            process.env.XDG_DATA_HOME = `${dataHome}/..`;
+            const transport = new moduleTransport.HostModuleTransport({
+                demandStart: configuredDemandStart(),
+            });
+            process.env.XDG_DATA_HOME = dataHome;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(
+                    transport.call({
+                        sessionId: SESSION_ID,
+                        projectRoot: directory,
+                        method: "kernel.read",
+                        body: { method: "kernel.read" },
+                    }),
+                ).rejects.toMatchObject({ code: "data_dir_insecure" });
+            }
+            const notices = toasts(sent);
+            expect(notices).toHaveLength(1);
+            expect(notices[0]?.message).toContain("data_dir_insecure");
+            expect(notices[0]?.message).toContain("Suggested fix: secure data directory.");
+            expect(prepare).not.toHaveBeenCalled();
+            expect(dial).not.toHaveBeenCalled();
+        } finally {
+            prepare.mockRestore();
+            dial.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
 
     test("a live TUI gets no toast for a healthy start and one storage toast per process", async () => {
         const sent: RpcNotification[] = [];

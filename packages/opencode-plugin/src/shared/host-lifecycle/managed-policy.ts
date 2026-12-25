@@ -22,7 +22,12 @@ import {
 } from "./compatibility";
 import type { NativeStartupEnvelope } from "./native-launcher";
 import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
-import { admitLifecycleFilesystem, connectionFilePath, resolveLifecycleDataRoot } from "./paths";
+import {
+    admitLifecycleFilesystem,
+    connectionFilePath,
+    dataRootFitsSetupSocket,
+    resolveLifecycleDataRoot,
+} from "./paths";
 import {
     type CompatibilitySnapshot,
     HostLifecyclePolicy,
@@ -650,18 +655,22 @@ export function createManagedLifecyclePolicy(
     // Construction admits the data root, stages the bootstrap under it, and pins the probes to it; the policy's per-command root resolution reads the same snapshot so a later mutation of the supplied object cannot send commands to one root and probes to another.
     const env: Record<string, string | undefined> = { ...(options.env ?? process.env) };
     const root = resolveLifecycleDataRoot(env);
-    if (!root.ok) return new HostLifecyclePolicy({ ...options, env });
+    const policyOptions = { ...options, env, resolvedRoot: root };
+    if (!root.ok) return new HostLifecyclePolicy(policyOptions);
 
     const readers: PlatformReaders | undefined = options.platformReaders;
     const platform = checkPlatform(readers);
-    if (!platform.ok) return new HostLifecyclePolicy({ ...options, env });
+    if (!platform.ok) return new HostLifecyclePolicy(policyOptions);
 
     // Admission precedes preparation because preparation writes to the data root.
     // A pre-native rejection must leave no trace.
     //
     // `preflight()` is the sole authority for the admission outcome.
     if (!admitLifecycleFilesystem(root.root, options.admissionIo).ok) {
-        return new HostLifecyclePolicy({ ...options, env });
+        return new HostLifecyclePolicy(policyOptions);
+    }
+    if (!dataRootFitsSetupSocket(root.root)) {
+        return new HostLifecyclePolicy({ ...policyOptions, bootstrapFailure: "data_dir_too_long" });
     }
 
     try {
@@ -688,8 +697,7 @@ export function createManagedLifecyclePolicy(
                 probeManagedStorage(root.root, budgetMs, expectedDaemonId, signal),
         });
         return new HostLifecyclePolicy({
-            ...options,
-            env,
+            ...policyOptions,
             launchTarget: prepared,
             ...managedStartupDefaults(env),
             storageProbe: options.storageProbe ?? probes.storageProbe,
@@ -711,8 +719,7 @@ export function createManagedLifecyclePolicy(
         });
     } catch (error) {
         return new HostLifecyclePolicy({
-            ...options,
-            env,
+            ...policyOptions,
             launchTarget: null,
             bootstrapFailure: error instanceof BootstrapError ? error.reason : "internal_error",
         });

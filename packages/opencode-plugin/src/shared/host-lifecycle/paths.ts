@@ -6,20 +6,28 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
+import { hasParentPathComponent } from "../path-spelling";
 import type { FailingReason, Remediation } from "./contract-vocabulary";
 
 /** Canonical publication filename (version-2 literal). */
 export const CONNECTION_FILE_NAME = hostRelease.layout.connection_file;
 
-// Verdict fields narrow the contract unions instead of restating their literals.
-// `Extract` collapses to `never` when the contract drops a member, so a stale literal fails to compile.
+// The refusal keeps the spelling for diagnostics, not for use as a data directory.
+type RefusedRoot = {
+    readonly ok: false;
+    readonly reason: Extract<FailingReason, "data_dir_insecure">;
+    readonly root: string;
+    readonly retryable?: true;
+};
+type SpelledRootResolution = { readonly ok: true; readonly root: string } | RefusedRoot;
+
 export type DataRootResolution =
-    | { ok: true; root: string }
-    | { ok: false; reason: Extract<FailingReason, "no_data_dir"> };
+    | SpelledRootResolution
+    | { readonly ok: false; readonly reason: Extract<FailingReason, "no_data_dir"> };
 
 function absoluteOrNull(value: string | undefined): string | null {
     if (!value || !path.isAbsolute(value)) return null;
@@ -27,7 +35,7 @@ function absoluteOrNull(value: string | undefined): string | null {
 }
 
 /** What each root that the environment named was when it was first asked for. */
-const settledRoots = new Map<string, string>();
+const settledRoots = new Map<string, SpelledRootResolution>();
 
 /**
  * The data root that the environment names, with the links on the way to it followed. A link that is made or turned
@@ -36,19 +44,38 @@ const settledRoots = new Map<string, string>();
 export function resolveLifecycleDataRoot(
     env: Record<string, string | undefined> = process.env,
 ): DataRootResolution {
-    const spelled = spelledDataRoot(env);
-    if (spelled === null) return { ok: false, reason: "no_data_dir" };
-    const root = settledRoots.get(spelled) ?? followLinks(spelled);
-    settledRoots.set(spelled, root);
-    return { ok: true, root };
+    return settleSpelledRoot(spelledDataRoot(env));
 }
 
-function spelledDataRoot(env: Record<string, string | undefined>): string | null {
+function settleSpelledRoot(spelled: ReturnType<typeof spelledDataRoot>): DataRootResolution {
+    if (spelled === null) return { ok: false, reason: "no_data_dir" };
+    if (typeof spelled !== "string") return spelled;
+    const refusal = rootSpellingRefusal(spelled);
+    if (refusal !== null) return refusal;
+    const settled = settledRoots.get(spelled);
+    if (settled !== undefined) return settled;
+    const resolved = Object.freeze(followLinks(spelled));
+    if (resolved.ok || !resolved.retryable) settledRoots.set(spelled, resolved);
+    return resolved;
+}
+
+function spelledDataRoot(env: Record<string, string | undefined>): string | RefusedRoot | null {
     const named = absoluteOrNull(env.XDG_DATA_HOME) ?? absoluteOrNull(env.EIDNARA_TEST_DATA_DIR);
     if (named !== null) return named;
     if (env.NODE_ENV === "test") return getTestBackstopDataRoot();
     const home = absoluteOrNull(env.HOME);
-    return home === null ? null : path.join(home, ".local", "share");
+    if (home === null) return null;
+    // Check HOME before join changes its spelling.
+    return rootSpellingRefusal(home) ?? path.join(home, ".local", "share");
+}
+
+function refusedRoot(root: string): RefusedRoot {
+    return { ok: false, reason: "data_dir_insecure", root };
+}
+
+function rootSpellingRefusal(root: string): RefusedRoot | null {
+    // JS's environment strings cannot distinguish a decoder replacement from a spelled U+FFFD.
+    return root.includes("\uFFFD") || hasParentPathComponent(root) ? refusedRoot(root) : null;
 }
 
 const S_ISVTX = 0o1000;
@@ -71,24 +98,27 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * `root` with its links followed, where each of them counts: the current user or root owns the link, its target is
  * UTF-8, every part passed on the way to it is a directory and a safe ancestor, and the directory that holds it is
  * writable by its owner alone, with the sticky bit or without it. A parent segment asks that the parts ahead of it,
- * which the path that is found no longer names, are safe ancestors. `root` comes back as it is spelled where it holds
- * no link, one that does not count, or an entry that cannot be looked at; what walks the root then refuses the last
- * two.
+ * which the path that is found no longer names, are safe ancestors. With no link, the root keeps its spelling.
+ * A link that cannot be followed returns a refusal with that spelling for diagnostics.
  *
- * The host has to find the same directory: `crates/host-runtime/src/data_root.rs` keeps the same rule, and
- * `release/data-root-links.json` holds the cases that the tests of both read. A root whose bytes are not UTF-8 has
- * another name here, since the environment is read as text, and the host follows no link of it.
+ * The host uses the same selection rule in `crates/host-runtime/src/data_root.rs`. The shared cases in
+ * `release/data-root-links.json` record the spelling on refusal. Callers check the settled pathname at use.
  */
-export function followLinks(root: string, user: number | undefined = process.geteuid?.()): string {
+export function followLinks(
+    root: string,
+    user: number | undefined = process.geteuid?.(),
+): SpelledRootResolution {
+    const unchanged = { ok: true, root } as const;
+    const refused = refusedRoot(root);
     const rest = namesFromLast(root);
-    if (rest.includes("..")) return root;
+    if (rest.includes("..")) return unchanged;
     let found = "/";
     let links = 0;
     try {
         let safe = isSafeAncestor(lstatSync(found));
         for (let name = rest.pop(); name !== undefined; name = rest.pop()) {
             if (name === "..") {
-                if (!safe) return root;
+                if (!safe) return refused;
                 found = path.dirname(found);
                 continue;
             }
@@ -96,10 +126,14 @@ export function followLinks(root: string, user: number | undefined = process.get
             const entry = lookAt(next);
             if (entry === undefined) {
                 // The host makes what is not there, and a parent segment has nothing to leave.
-                if (links === 0 || rest.includes("..")) return root;
-                return path.join(next, ...rest.reverse());
+                if (links === 0) return unchanged;
+                if (rest.includes("..")) return refused;
+                return { ok: true, root: path.join(next, ...rest.reverse()) };
             }
             if (!entry.isSymbolicLink()) {
+                if (!entry.isDirectory() && rest.length > 0) {
+                    return links === 0 ? unchanged : refused;
+                }
                 safe &&= entry.isDirectory() && isSafeAncestor(entry);
                 found = next;
                 continue;
@@ -107,15 +141,22 @@ export function followLinks(root: string, user: number | undefined = process.get
             links += 1;
             const shared = (lstatSync(found).mode & GROUP_OR_OTHER_WRITABLE) !== 0;
             const foreign = entry.uid !== user && entry.uid !== 0;
-            if (!safe || shared || foreign || links > MAX_LINKS) return root;
-            const target = UTF8.decode(readlinkSync(next, "buffer"));
+            if (!safe || shared || foreign || links > MAX_LINKS) return refused;
+            const bytes = readlinkSync(next, "buffer");
+            let target: string;
+            try {
+                target = UTF8.decode(bytes);
+            } catch {
+                return refused;
+            }
             if (path.isAbsolute(target)) found = "/";
             rest.push(...namesFromLast(target));
         }
     } catch {
-        return root;
+        // A failed metadata read found neither a usable root nor a confirmed violation.
+        return { ...refused, retryable: true };
     }
-    return links === 0 ? root : found;
+    return links === 0 ? unchanged : { ok: true, root: found };
 }
 
 /** The names of `value` with its parent segments, the last one first. */
@@ -153,17 +194,27 @@ export function connectionFilePath(dataRoot: string): string {
 }
 
 /**
- * The connection file a managed daemon publishes to.
- *
- *
- * Use `fallbackRoot` only when resolution returns `no_data_dir`.
+ * The connection file a managed daemon publishes to. A refused root has no connection file.
+ * Application storage is consulted only when no lifecycle root was selected.
  */
 export function defaultConnectionFilePath(
-    fallbackRoot: string,
+    fallbackRoot: () => string,
     env: Record<string, string | undefined> = process.env,
-): string {
-    const resolution = resolveLifecycleDataRoot(env);
-    return connectionFilePath(resolution.ok ? resolution.root : fallbackRoot);
+): string | null {
+    return defaultConnectionFileSelector(fallbackRoot, env)();
+}
+
+/** Retains the spelling, so a retry after I/O failure does not select a different data root. */
+export function defaultConnectionFileSelector(
+    fallbackRoot: () => string,
+    env: Record<string, string | undefined> = process.env,
+): () => string | null {
+    const spelled = spelledDataRoot(env);
+    return () => {
+        const resolution = settleSpelledRoot(spelled);
+        if (resolution.ok) return connectionFilePath(resolution.root);
+        return resolution.reason === "no_data_dir" ? connectionFilePath(fallbackRoot()) : null;
+    };
 }
 
 /** The data root, and what the environment spells: with a link on the way, a path can hold either. */
@@ -220,6 +271,12 @@ export type FilesystemAdmission =
           ok: false;
           reason: Extract<FailingReason, "unsupported_platform">;
           remediation: Extract<Remediation, "use_supported_platform">;
+          detail: string;
+      }
+    | {
+          ok: false;
+          reason: Extract<FailingReason, "data_dir_insecure">;
+          remediation: Extract<Remediation, "secure_data_directory">;
           detail: string;
       };
 
@@ -325,37 +382,46 @@ function longestMountFor(root: string, mounts: MountEntry[]): MountEntry | null 
     return best;
 }
 
-/**
- * The kernel traverses `root` after lexical resolution and after replacing its deepest existing ancestor with that ancestor's realpath.
- * Otherwise, admission would describe a filesystem different from the one the daemon writes to.
- *
- */
-function mountLookupPath(root: string, realpath: (value: string) => string): string {
-    let cursor = path.resolve(root);
-    const missing: string[] = [];
-    for (;;) {
+type DirectoryStat = (name: string) => Pick<Stats, "isDirectory" | "uid" | "mode">;
+
+/** Inspect each existing component of a settled pathname, stopping before any refused component's descendants. */
+function inspectSettledDirectory(
+    directory: string,
+    inspect: DirectoryStat = lstatSync,
+): "directory" | "missing" | "refused" {
+    const absolute = path.resolve(directory);
+    let current = path.parse(absolute).root;
+    const names = path.relative(current, absolute).split(path.sep).filter(Boolean);
+    for (const child of ["", ...names]) {
+        current = path.join(current, child);
         try {
-            return path.join(realpath(cursor), ...missing);
+            const stat = inspect(current);
+            if (!stat.isDirectory() || !isSafeAncestor(stat)) return "refused";
         } catch (error) {
-            const code = (error as NodeJS.ErrnoException).code;
-            if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
-            const parent = path.dirname(cursor);
-            if (parent === cursor) throw error;
-            missing.unshift(path.basename(cursor));
-            cursor = parent;
+            return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "refused";
         }
     }
+    return "directory";
 }
 
-const nativeRealpath = (value: string): string => realpathSync.native(value);
+/** Metadata for a publication whose pathname passes a no-follow walk; connection admission still authenticates it. */
+export function lstatConnectionPublication(connectionFile: string): Stats | null {
+    if (hasParentPathComponent(connectionFile)) return null;
+    const absolute = path.resolve(connectionFile);
+    if (inspectSettledDirectory(path.dirname(absolute)) !== "directory") return null;
+    try {
+        const stat = lstatSync(absolute);
+        return stat.isFile() ? stat : null;
+    } catch {
+        return null;
+    }
+}
 
 export interface AdmissionIo {
     platform: NodeJS.Platform;
     readMounts: () => string;
-    /**
-     * A custom canonicalizer supports fabricated mount-table paths that do not exist on the host.
-     */
-    realpath?: (value: string) => string;
+    /** Inspect a component without following links; tests supply fabricated filesystem observations. */
+    lstat?: DirectoryStat;
 }
 
 // Caching avoids spawning synchronous `/sbin/mount` for every admission.
@@ -388,7 +454,6 @@ const defaultAdmissionIo: AdmissionIo = {
         }
         return cachedDarwinMounts;
     },
-    realpath: nativeRealpath,
 };
 
 function parseDarwinMounts(text: string): MountEntry[] {
@@ -411,9 +476,8 @@ function parseDarwinMounts(text: string): MountEntry[] {
 }
 
 /**
- * Linux rejects known remote or synthetic filesystem types and `noexec` mounts.
- * Linux classifies the canonicalized root, so `..` segments and symlinked ancestors are judged on the mount the kernel uses.
- * mutates anything.
+ * Linux rejects known remote or synthetic filesystem types and `noexec` mounts at the settled root.
+ * A missing suffix uses the mount of its existing parent. The pathname walk neither creates directories nor follows links.
  */
 export function admitLifecycleFilesystem(
     dataRoot: string,
@@ -434,14 +498,15 @@ export function admitLifecycleFilesystem(
             detail: "platform is outside the release's qualified set",
         };
     }
-    // Canonicalization runs before the mount-table read because traversing the root can trigger an automount.
-    // A table read before traversal would still list the trigger instead of the mounted filesystem.
-    // Linux classifies a nonexistent root by the mount containing its would-be path because the kernel will use that mount.
-    let lookupRoot: string;
-    try {
-        lookupRoot = mountLookupPath(dataRoot, io.realpath ?? nativeRealpath);
-    } catch {
-        return rejected("data root cannot be resolved");
+    // Inspect before reading the mount table so it includes any mounts triggered by visiting the path.
+    const lookupRoot = path.resolve(dataRoot);
+    if (inspectSettledDirectory(lookupRoot, io.lstat) === "refused") {
+        return {
+            ok: false,
+            reason: "data_dir_insecure",
+            remediation: "secure_data_directory",
+            detail: "data root or ancestor is not a safe directory",
+        };
     }
     let mounts: MountEntry[];
     try {
@@ -470,4 +535,16 @@ export function admitLifecycleFilesystem(
         return rejected("data root mount is noexec");
     }
     return { ok: true };
+}
+
+const LINUX_SUN_PATH_BYTES = 108;
+const SETUP_SOCKET_SUFFIX_BYTES = Buffer.byteLength(
+    `${hostRelease.layout.managed_subtree}/${hostRelease.layout.runtime_directory}/setup.sock`,
+);
+
+/** Linux's bound in host-runtime/instance.rs, including the closing NUL of the setup socket path. */
+export function dataRootFitsSetupSocket(root: string): boolean {
+    // Rust's Path::join adds a separator only if needed and otherwise preserves the spelling.
+    const separator = root.endsWith("/") ? 0 : 1;
+    return Buffer.byteLength(root) + separator + SETUP_SOCKET_SUFFIX_BYTES < LINUX_SUN_PATH_BYTES;
 }
