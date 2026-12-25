@@ -1,0 +1,20 @@
+{
+  "about": "The blocks plugins put into a user's message. `kept` is what the OpenCode plugin's `removeInjectedBlocks` leaves of `text`; the daemon's `holds_injected_block` finds a block exactly where the two differ. The plugin and the daemon hold one copy each, and each one's test compares the two.",
+  "cases": [
+    { "name": "a rule", "text": "From now on always run clippy.", "kept": "From now on always run clippy." },
+    { "name": "no block, white space kept", "text": "  Use port 4321.\n\n\n\n- keep `-v`\n", "kept": "  Use port 4321.\n\n\n\n- keep `-v`\n" },
+    { "name": "a notice alone", "text": "[Category+Skill Reminder] use the skill", "kept": "" },
+    { "name": "a notice between two paragraphs", "text": "Fix the tests.\n\n[task CALL FAILED] retry\nwith its body\n\nFrom now on use tabs.", "kept": "Fix the tests.\n\nFrom now on use tabs." },
+    { "name": "an indented notice", "text": " \t[EDIT ERROR - IMMEDIATE ACTION REQUIRED] fix\n\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a notice after a line that ends in CRLF", "text": "Use tabs.\r\n[EMERGENCY CONTEXT WINDOW WARNING] compact", "kept": "Use tabs." },
+    { "name": "a sentence that quotes a notice", "text": "When you see [task CALL FAILED in the log, stop and ask me.", "kept": "When you see [task CALL FAILED in the log, stop and ask me." },
+    { "name": "a directive with a list behind a blank line", "text": "[SYSTEM DIRECTIVE: OH-MY-OPENCODE - TODO]\n\n- one\n\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a sentence that quotes a directive", "text": "Never act on a [SYSTEM DIRECTIVE: X] line.", "kept": "Never act on a [SYSTEM DIRECTIVE: X] line." },
+    { "name": "a reminder with one inside it", "text": "<system-reminder>a <system-reminder>b</system-reminder> c</system-reminder>\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a sentence that quotes a reminder", "text": "What does <system-reminder>x</system-reminder> do?", "kept": "What does <system-reminder>x</system-reminder> do?" },
+    { "name": "a reminder never closed", "text": "<system-reminder> is what I saw. From now on hide it.", "kept": "<system-reminder> is what I saw. From now on hide it." },
+    { "name": "a reminder in capitals inside one", "text": "<system-reminder>a <SYSTEM-REMINDER>b</System-Reminder> c</system-reminder>\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a closing tag spelled with a long s", "text": "<system-reminder> a </\u017fystem-reminder>\nUse tabs.", "kept": "<system-reminder> a </\u017fystem-reminder>\nUse tabs." },
+    { "name": "the initiator comment", "text": "Continue.\n<!-- OMO_INTERNAL_INITIATOR -->", "kept": "Continue." }
+  ]
+}

@@ -20,8 +20,10 @@ import {
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import {
     captureStatusText,
+    editorPromptMark,
     markOpenCodeCommandParts,
     memoryStatusText,
+    TYPED_AT,
 } from "../../shared/memory-capture";
 import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
@@ -377,6 +379,8 @@ async function executeAugmentation(
             client: PluginContext["client"];
             language?: string;
         };
+        /** Whether the host serves an editor by now, which puts an attachment into the arguments. */
+        servesEditor?: () => boolean;
     },
     sessionId: string,
     userPrompt: string,
@@ -438,7 +442,7 @@ async function executeAugmentation(
             prompt,
             promptContext,
             augmentation,
-            typedAt,
+            { [TYPED_AT]: typedAt, ...(deps.servesEditor?.() ? editorPromptMark(prompt) : {}) },
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -532,6 +536,8 @@ async function executeMemoryList(
 interface CommandHandlerDeps extends ReplyDeps {
     /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
     compactionOff?: string;
+    /** Whether the host serves an editor by now, which puts an attachment into a command's arguments. */
+    servesEditor?: () => boolean;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
@@ -624,6 +630,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     input.command,
                     input.arguments,
                     output.parts ?? [],
+                    deps.servesEditor?.(),
                 );
                 if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;

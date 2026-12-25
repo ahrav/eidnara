@@ -3,6 +3,8 @@ import { OMO_INTERNAL_INITIATOR_MARKER } from "./internal-initiator-marker";
 // Eidnara, Oh My OpenCode, and Oh My Claude directives share this prefix.
 const SYSTEM_DIRECTIVE_PREFIX = "[SYSTEM DIRECTIVE:";
 
+const SYSTEM_REMINDER_TAG = "<system-reminder>";
+
 // Notices end at the next blank line.
 const SYSTEM_NOTICE_MARKERS = [
     "[Category+Skill Reminder]",
@@ -44,35 +46,98 @@ export function removeSystemReminders(text: string): string {
     return output.trim();
 }
 
-export function removeSystemInjections(text: string): string {
-    let cleaned = removeSystemReminders(text).replaceAll(OMO_INTERNAL_INITIATOR_MARKER, "");
-    cleaned = removeBlocksStartingWith(cleaned, SYSTEM_DIRECTIVE_PREFIX, directiveBlockEnd);
-    for (const marker of SYSTEM_NOTICE_MARKERS) {
-        cleaned = removeBlocksStartingWith(cleaned, marker, (source, start) =>
-            blankLineEnd(source, start + marker.length),
-        );
-    }
-    // Cutting a whole paragraph leaves the blank lines on both sides of it adjacent.
-    return cleaned.replace(/((?:\r?\n){2})(?:\r?\n)+/g, "$1").trim();
+/** Whether a plugin marked the part as its own text, with a `metadata.marker` that has a `kind`. */
+export function hasPluginMarker(part: Record<string, unknown>): boolean {
+    const metadata = part.metadata;
+    if (metadata === null || typeof metadata !== "object") return false;
+    const marker = (metadata as Record<string, unknown>).marker;
+    if (marker === null || typeof marker !== "object") return false;
+    return (marker as Record<string, unknown>).kind != null;
 }
 
-/** Collecting kept segments avoids copying the remaining tail for each marker. `endOf` must return an index past `start`. */
+export function removeSystemInjections(text: string): string {
+    return closeGaps(removeNotices(removeSystemReminders(text)));
+}
+
+/**
+ * `text` without the blocks that plugins put into a user's message, for a reader that takes the rest
+ * as the user's words. A block counts only where its marker opens a line, and a reminder only where
+ * it is closed as well, so a sentence that quotes a marker keeps its words. A text that holds no
+ * block comes back as it stands. The daemon's `holds_injected_block` reads the same blocks.
+ */
+export function removeInjectedBlocks(text: string): string {
+    const kept = removeNotices(
+        removeBlocksStartingWith(text, SYSTEM_REMINDER_TAG, reminderEnd, opensLine),
+        opensLine,
+    );
+    return kept === text ? text : closeGaps(kept);
+}
+
+function removeNotices(text: string, counts?: (text: string, start: number) => boolean): string {
+    let cleaned = text.replaceAll(OMO_INTERNAL_INITIATOR_MARKER, "");
+    cleaned = removeBlocksStartingWith(cleaned, SYSTEM_DIRECTIVE_PREFIX, directiveBlockEnd, counts);
+    for (const marker of SYSTEM_NOTICE_MARKERS) {
+        cleaned = removeBlocksStartingWith(
+            cleaned,
+            marker,
+            (source, start) => blankLineEnd(source, start + marker.length),
+            counts,
+        );
+    }
+    return cleaned;
+}
+
+/** Cutting a whole paragraph leaves the blank lines on both sides of it adjacent. */
+function closeGaps(text: string): string {
+    return text.replace(/((?:\r?\n){2})(?:\r?\n)+/g, "$1").trim();
+}
+
+/**
+ * Collecting kept segments avoids copying the remaining tail for each marker. A marker that `counts`
+ * refuses stays. `endOf` must return an index past `start`, or `null` for a block that never ends,
+ * which ends the search.
+ */
 function removeBlocksStartingWith(
     text: string,
     marker: string,
-    endOf: (text: string, start: number) => number,
+    endOf: (text: string, start: number) => number | null,
+    counts: (text: string, start: number) => boolean = () => true,
 ): string {
-    let start = text.indexOf(marker);
-    if (start === -1) return text;
     const kept: string[] = [];
     let cursor = 0;
+    let start = text.indexOf(marker);
     while (start !== -1) {
-        kept.push(text.slice(cursor, start));
-        cursor = endOf(text, start);
-        start = text.indexOf(marker, cursor);
+        let from = start + 1;
+        if (counts(text, start)) {
+            const end = endOf(text, start);
+            if (end === null) break;
+            kept.push(text.slice(cursor, start));
+            cursor = end;
+            from = end;
+        }
+        start = text.indexOf(marker, from);
     }
     kept.push(text.slice(cursor));
     return kept.join("");
+}
+
+/** Whether nothing but spaces and tabs stands before `start` on its line. */
+function opensLine(text: string, start: number): boolean {
+    let before = start - 1;
+    while (text[before] === " " || text[before] === "\t") before -= 1;
+    return before < 0 || text[before] === "\n";
+}
+
+/** Where the reminder that opens at `start` is closed, the reminders inside it included. */
+function reminderEnd(text: string, start: number): number | null {
+    const tags = createSystemReminderTagPattern();
+    tags.lastIndex = start;
+    let depth = 0;
+    for (let tag = tags.exec(text); tag !== null; tag = tags.exec(text)) {
+        depth += tag[1] === "/" ? -1 : 1;
+        if (depth === 0) return tag.index + tag[0].length;
+    }
+    return null;
 }
 
 /** A directive block includes its header and body; blank lines before list items remain part of the body. */

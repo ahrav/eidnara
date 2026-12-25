@@ -2008,6 +2008,40 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             })),
             vec![USER],
         ),
+        // A part another plugin marked as its own is no unit, whatever its kind holds but null, and its record is read for the message all the same.
+        (
+            opencode(json!({
+                "info": { "id": "msg_marker", "sessionID": SESSION, "role": "user", "time": { "created": 127 } },
+                "parts": [
+                    { "type": "text", "text": "Always deploy from the release branch.", "metadata": { "marker": { "kind": "inbox" } } },
+                    { "type": "text", "text": "typed beside a marked part" },
+                    { "type": "text", "text": "a marker with no kind", "metadata": { "marker": { "kind": null } } },
+                ],
+            })),
+            vec![USER, USER],
+        ),
+        (
+            opencode(json!({
+                "info": { "id": "msg_marker_record", "sessionID": SESSION, "role": "user", "time": { "created": 128 } },
+                "parts": [
+                    { "type": "text", "text": "marked, with a record", "metadata": { "marker": { "kind": "inbox" }, "eidnara-typed": false } },
+                    { "type": "text", "text": "beside a marked part with a record" },
+                ],
+            })),
+            vec![UNTYPED],
+        ),
+        // A part that holds a block a plugin put into it is not the user's, that part alone; a sentence that quotes a marker is.
+        (
+            opencode(opencode_user_marked(
+                "msg_notice",
+                129,
+                &[
+                    ("Fix the tests.\n\n[task CALL FAILED] retry", None),
+                    ("When you see [task CALL FAILED in the log, stop.", None),
+                ],
+            )),
+            vec![UNTYPED, USER],
+        ),
         // A flag that is present and `false` leaves the part the message's own, and its record is read.
         (
             opencode(json!({
@@ -2103,7 +2137,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (28, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (33, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -2178,11 +2212,16 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_flagged".to_string(), "2".to_string()),
             ("msg_inner".to_string(), "0".to_string()),
             ("msg_lead".to_string(), "0".to_string()),
+            ("msg_marker".to_string(), "1".to_string()),
+            ("msg_marker".to_string(), "2".to_string()),
+            ("msg_marker_record".to_string(), "1".to_string()),
             ("msg_mixed".to_string(), "0".to_string()),
             ("msg_mixed".to_string(), "1".to_string()),
             ("msg_mixed_first".to_string(), "0".to_string()),
             ("msg_mixed_first".to_string(), "1".to_string()),
             ("msg_nel".to_string(), "0".to_string()),
+            ("msg_notice".to_string(), "0".to_string()),
+            ("msg_notice".to_string(), "1".to_string()),
             ("msg_number".to_string(), "0".to_string()),
             ("msg_own".to_string(), "0".to_string()),
             ("msg_part_key".to_string(), "0".to_string()),

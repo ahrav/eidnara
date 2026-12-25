@@ -356,9 +356,10 @@ fn space_before_punct_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"\s+([,.;:])").unwrap())
 }
 
+/// ASCII case alone, as the plugin's expression reads it: Unicode case would take `ſ` for `s`.
 fn system_reminder_tag_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)</?system-reminder>").unwrap())
+    RE.get_or_init(|| Regex::new(r"(?i-u)</?system-reminder>").unwrap())
 }
 
 /// Whether `block`, a text block whose native text is `text`, holds text someone typed to the
@@ -372,20 +373,60 @@ pub(crate) fn is_typed_text(block: &crate::wire::WireBlock, text: &str) -> bool 
         && !has_opencode_marker_kind(block)
 }
 
-/// Whether the `opencode` namespace of `block` holds `metadata.marker.kind` with a value other
-/// than null, the marker half of the OpenCode plugin's `isMachineAuthoredPart`. The codec
-/// copies a part's `metadata` into that namespace and leaves the part's `synthetic` flag out,
-/// so a part that is marked `synthetic` alone reads as typed here; the codec's mark
+/// Whether the `opencode` namespace of `block` holds a part's `metadata` with a plugin's marker.
+/// The codec copies a part's `metadata` into that namespace and leaves the part's `synthetic`
+/// flag out, so a part that is marked `synthetic` alone reads as typed here; the codec's mark
 /// ([`crate::wire::WireBlock::not_typed`]) keeps such a part out of the lift evidence.
 fn has_opencode_marker_kind(block: &crate::wire::WireBlock) -> bool {
-    block
-        .provider_extras
-        .get(crate::codec::opencode::HARNESS)
-        .and_then(|namespace| namespace.get("metadata"))
+    has_marker_kind(
+        block
+            .provider_extras
+            .get(crate::codec::opencode::HARNESS)
+            .and_then(|namespace| namespace.get("metadata")),
+    )
+}
+
+/// Whether an OpenCode part's `metadata` says a plugin wrote the part: `marker.kind` with a value
+/// other than null, the plugin's `hasPluginMarker`.
+pub(crate) fn has_marker_kind(metadata: Option<&Value>) -> bool {
+    metadata
         .and_then(|metadata| metadata.get("marker"))
         .and_then(|marker| marker.as_object())
         .and_then(|marker| marker.get("kind"))
         .is_some_and(|kind| !kind.is_null())
+}
+
+/// Whether `text` holds a block that a plugin put into a user's message, by the rule of the
+/// OpenCode plugin's `removeInjectedBlocks`: a marker counts where it opens a line, and a reminder
+/// only where it is closed as well, so a sentence that quotes a marker is no block.
+pub(crate) fn holds_injected_block(text: &str) -> bool {
+    if text.contains(OMO_INTERNAL_INITIATOR_MARKER) {
+        return true;
+    }
+    // An unclosed reminder ends the search for reminders, so the first one decides.
+    let mut first_reminder_closes = None;
+    let mut line_start = 0;
+    text.split('\n').any(|line| {
+        let opening = line.trim_start_matches([' ', '\t']);
+        let start = line_start + line.len() - opening.len();
+        line_start += line.len() + 1;
+        crate::transform::opens_with_injection_marker(opening)
+            || (opening.starts_with("<system-reminder>")
+                && *first_reminder_closes.get_or_insert_with(|| reminder_closes(&text[start..])))
+    })
+}
+
+/// Whether the reminder that opens `text` is closed, the reminders inside it included.
+fn reminder_closes(text: &str) -> bool {
+    let mut depth = 0_i64;
+    system_reminder_tag_regex().find_iter(text).any(|tag| {
+        depth += if tag.as_str().starts_with("</") {
+            -1
+        } else {
+            1
+        };
+        depth == 0
+    })
 }
 
 fn is_user_written(text: &str) -> bool {
@@ -492,10 +533,30 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MAX_COMMITS_PER_BLOCK, clean_user_text, is_user_written, merge_commit_hashes,
-        normalize_text, user_text_ranges,
+        MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, is_user_written,
+        merge_commit_hashes, normalize_text, user_text_ranges,
     };
     use crate::history_summarizer_chunk::escape_markers;
+
+    /// The plugin's test of `removeInjectedBlocks` reads its own copy of the fixture.
+    #[test]
+    fn a_block_is_found_exactly_where_the_plugin_takes_one_out() {
+        let read = |text| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        let fixture = read(include_str!("../tests/fixtures/injected-blocks.json"));
+        // Parsed, as the plugin's test compares them, so both tests refuse the same edits.
+        let plugin = read(include_str!(
+            "../../../packages/opencode-plugin/src/shared/__fixtures__/injected-blocks.json"
+        ));
+        assert_eq!(fixture, plugin);
+        for case in fixture["cases"].as_array().unwrap() {
+            assert_eq!(
+                holds_injected_block(case["text"].as_str().unwrap()),
+                case["kept"] != case["text"],
+                "{}",
+                case["name"]
+            );
+        }
+    }
 
     fn hashes(prefix: &str, count: usize) -> Vec<String> {
         (0..count).map(|i| format!("{prefix}{i}")).collect()

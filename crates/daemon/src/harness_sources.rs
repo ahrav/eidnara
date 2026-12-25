@@ -6,6 +6,7 @@
 //!
 //! [`publish_screened`] refuses units larger than [`MAX_SOURCE_UNIT_BYTES`] whole to preserve exact source text. Each batch admits at most [`MAX_SOURCE_BATCH_UNITS`] units, [`MAX_SOURCE_BATCH_BYTES`] of text, and one unit per lineage; excess units wait for a later pass. Publication checks size, identity, revision lead, and scope per unit before the kernel transaction. When the transaction refuses a descriptor, such as a revision that does not advance its lineage, publication removes that unit and retries the remaining units. Each transaction commits its units atomically.
 
+use crate::chunk_text::{has_marker_kind, holds_injected_block};
 use kernel::source_identity::{
     HARNESSES, Occurrence, OccurrenceClass, encode_preserving_span, identity_digest, lower_hex,
     occurrence_id_preserving_span,
@@ -97,7 +98,7 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
-    /// The harness's record says that its adapter does not offer the message's text as the user's ([`opencode_units`], [`pi_units`]); a Pi row's record says so whether or not the user typed the text. A `user` unit that carries it is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    /// The harness's record says that its adapter does not offer the message's text as the user's ([`opencode_units`], [`pi_units`]); a Pi row's record says so whether or not the user typed the text. Or an OpenCode part holds a block that a plugin put into it. A `user` unit that carries it is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
     pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
@@ -214,7 +215,7 @@ pub(crate) fn message_identity(
 }
 
 impl SessionIdentity {
-    /// A text unit of one message. `not_typed` is the harness's record for the whole message ([`SourceUnit::not_typed`]): each adapter states it, so no unit takes the user's class by leaving it out.
+    /// A text unit of one message. `not_typed` is what the adapter read of who wrote it ([`SourceUnit::not_typed`]): each adapter states it, so no unit takes the user's class by leaving it out.
     fn message_unit(
         &self,
         message_id: &str,
@@ -375,7 +376,7 @@ pub(crate) fn pi_typed_line(row: &Value, not_typed: bool) -> Result<Option<&str>
     }
 }
 
-/// Units of one OpenCode `MessageV2` record: user text at `time.created`, or at the earlier time that the plugin's `metadata.eidnara-typed-at` on an own text part names, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`].
+/// Units of one OpenCode `MessageV2` record: user text at `time.created`, or at the earlier time that the plugin's `metadata.eidnara-typed-at` on an own text part names, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Of a user message, a text part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, contributes nothing either, and the unit of a part that holds a block a plugin put into it (`holds_injected_block`) is [`SourceUnit::not_typed`] with its exact text. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`].
 ///
 /// Assistant text without a completion timestamp is deferred. A valid completion timestamp makes non-ignored, non-synthetic text eligible even when `info.error` is present. Settled tools contribute independently, except a call the turn's abort interrupted (`state.metadata.interrupted`), which waits for the completion timestamp so its outcome reads the abort's final error. The adapter uses no separate edit revision for user text or completed assistant text; changing bytes at the same native identity and timestamp conflicts at publication.
 ///
@@ -432,6 +433,7 @@ pub fn opencode_units_within(
     for (index, part) in parts.iter().enumerate() {
         match part.get("type").and_then(Value::as_str) {
             Some("text") if !own_text(part) => {}
+            Some("text") if role == "user" && has_marker_kind(part.get("metadata")) => {}
             Some("text") if role == "assistant" && completed.is_none() => {}
             Some("text") => {
                 let text = part
@@ -443,7 +445,7 @@ pub fn opencode_units_within(
                     index,
                     &message_revision,
                     role,
-                    not_typed,
+                    not_typed || (role == "user" && holds_injected_block(text)),
                     text,
                 )) {
                     return Ok(None);

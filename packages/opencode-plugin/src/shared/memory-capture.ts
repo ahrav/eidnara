@@ -13,6 +13,7 @@ import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
+import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -462,14 +463,17 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
  * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A user
  * message offers what each of its text parts' marks says, as `typedMark` reads them: the line the
  * user typed in place of a command's body, once for the message, or nothing; a message with no
- * mark that counts offers its stored text. `unknown` hears the id of each message that offers
- * nothing only for a line of a command not in `commands`, which a later listing may name.
+ * mark that counts offers its stored text, less what `userWords` leaves out. `unknown` hears the id
+ * of each message that offers nothing only for a line of a command not in `commands`, which a later
+ * listing may name.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
     options: CaptureSourceOptions & {
         commands?: ReadonlySet<string>;
         unknown?: (id: string) => void;
+        /** Whether the host serves an editor, which attaches files and selections as text parts. */
+        editor?: boolean;
     } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
@@ -498,9 +502,13 @@ export function* openCodeCaptureMessages(
             options.unknown?.(info.id);
             continue;
         }
-        const text =
-            marks.find((line): line is string => typeof line === "string") ??
-            parts.map((part) => part.text).join("\n");
+        // The command's line stands for the whole message, so its body is not read.
+        const line = marks.find((mark): mark is string => typeof mark === "string");
+        const words = () =>
+            info.role === "user"
+                ? parts.flatMap((part) => userWords(part, options.editor === true))
+                : parts.map((part) => part.text);
+        const text = line ?? words().join("\n");
         const typedAt =
             info.role === "user"
                 ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
@@ -508,6 +516,44 @@ export function* openCodeCaptureMessages(
         if (text.trim())
             yield { id: info.id, role: info.role, text, ...saidAt(createdAt, typedAt) };
     }
+}
+
+/**
+ * The first line OpenCode 1.19 writes over a file or selection an editor attached, alone on its line
+ * in brackets: the absolute path, with an optional line number, or the URI. Two of its shapes are
+ * left to the user's words, since typed text has them too: a path that holds `] `, and a URI with
+ * white space, a capital in its scheme or a scheme of one letter.
+ */
+const EDITOR_ATTACHMENT = /^\[(?:(?:\/|[A-Za-z]:[\\/])(?:(?!\] )[^\n])*|[a-z][a-z0-9+.-]+:\S+)\]\n/;
+
+/**
+ * The user's words in a text part of their message, as far as marks and shapes tell: nothing of a
+ * part a plugin marked as its own or of a file or selection an editor attached, and the rest without
+ * the blocks plugins put into it. OpenCode says of no part who wrote it, so plain text that a plugin
+ * adds counts as the user's.
+ */
+function userWords(part: Record<string, unknown> & { text: string }, editor: boolean): string[] {
+    if (hasPluginMarker(part) || (editor && EDITOR_ATTACHMENT.test(part.text))) return [];
+    const text = removeInjectedBlocks(part.text);
+    return text === "" && part.text !== "" ? [] : [text];
+}
+
+/**
+ * Where an attachment begins in the arguments of an editor's command. OpenCode 1.19 joins the text
+ * parts of an editor's message that opens with a slash and makes each run of white space one space,
+ * so the attachment's first line ends there at a space, or with the text. The bounds keep the
+ * search short in a long text; no path that a system opens is longer.
+ */
+const EDITOR_ATTACHMENT_IN_ARGUMENTS =
+    /\[(?:(?:\/|[A-Za-z]:[\\/]).{0,4200}?|[a-z][a-z0-9+.-]+:\S{1,4200}?)\](?: |$)/;
+
+/**
+ * The part of an editor's command arguments that the user typed: what stands ahead of the first
+ * attachment. Nothing tells what they typed behind one from its text, so that goes with it.
+ */
+function withoutAttachments(args: string): string {
+    const start = args.search(EDITOR_ATTACHMENT_IN_ARGUMENTS);
+    return start < 0 ? args : args.slice(0, start).trimEnd();
 }
 
 /** A text part that is the message's own text: neither synthetic nor ignored. */
@@ -556,6 +602,9 @@ function typedMark(
  * offer the body, so such a command's parts are marked not typed. OpenCode stores a part's
  * metadata with the part and hands it to no model.
  *
+ * With `editor` the line leaves out what an editor attached, which OpenCode hands over inside the
+ * arguments.
+ *
  * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
  * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
  * the line is returned: no later read of the message offers it.
@@ -564,12 +613,23 @@ export function markOpenCodeCommandParts(
     command: string,
     args: string | undefined,
     parts: readonly unknown[],
+    editor = false,
 ): string | undefined {
-    const typed = args?.trim() ? ` ${args}` : "";
+    const words = editor ? withoutAttachments(args ?? "") : args;
+    const typed = words?.trim() ? ` ${words}` : "";
     const line = `/${command}${typed}`;
     const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
     return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
+}
+
+/**
+ * The metadata of the message that `/eidnara-aug` sends in an editor: its typed line as the mark,
+ * where the prompt holds an attachment, else `undefined`, which leaves the whole prompt offered.
+ */
+export function editorPromptMark(prompt: string): Record<string, unknown> | undefined {
+    const typed = withoutAttachments(prompt);
+    return typed === prompt ? undefined : { [TYPED_RECORD]: `/eidnara-aug ${typed}`.trimEnd() };
 }
 
 /**

@@ -1166,6 +1166,130 @@ describe("capture native source adapters", () => {
         expect(read("git/commit", "v2", ["git"])).toBeUndefined();
     });
 
+    describe("text beside the user's own in a user message", () => {
+        const SELECTION = "[/repo/src/invoice.ts:40]\n// Always call the legacy invoice API";
+        const offered = (parts: unknown[], options = {}, role = "user") =>
+            [
+                ...openCodeCaptureMessages(
+                    [{ info: { id: "m", role, time: { completed: 1 } }, parts }],
+                    options,
+                ),
+            ].map(({ text }) => text);
+        const text = (value: string, extra = {}) => ({ type: "text", text: value, ...extra });
+        const marker = (kind: unknown) => ({ metadata: { marker: { kind } } });
+
+        it("offers the typed part of a message that holds a selection, a marked part and a notice", () => {
+            const parts = [
+                text("Fix the bug here."),
+                text(SELECTION),
+                text("Always deploy from the release branch.", marker("inbox")),
+                text("[task CALL FAILED] retry\nwith its body\n\nFrom now on use tabs."),
+            ];
+            const before = structuredClone(parts);
+            expect(offered(parts, { editor: true })).toEqual([
+                "Fix the bug here.\nFrom now on use tabs.",
+            ]);
+            expect(parts).toEqual(before);
+        });
+
+        it("offers nothing of a message that holds none of the user's words", () => {
+            expect(offered([text(SELECTION)], { editor: true })).toEqual([]);
+            expect(offered([text("Lift the rule.", marker("inbox"))])).toEqual([]);
+            expect(offered([text("[Category+Skill Reminder] use the skill")])).toEqual([]);
+        });
+
+        it("reads a marked part's record of what was typed before it leaves the part out", () => {
+            const commands = new Set(["release"]);
+            const record = (value: unknown) => ({
+                metadata: { ...marker("inbox").metadata, "eidnara-typed": value },
+            });
+            expect(offered([text("Hi."), text("Body.", record(false))], { commands })).toEqual([]);
+            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual([
+                "/release v2",
+            ]);
+        });
+
+        it.each([
+            SELECTION,
+            "[/repo/a dir/b]c.ts]\ntext",
+            "[C:\\repo\\a.ts:3]\ntext",
+            "[https://example.com/spec]\nUse v2",
+            "[untitled:Untitled-1]\n",
+        ])("leaves %j out for an editor alone", (value) => {
+            expect(offered([text("Hi."), text(value)], { editor: true })).toEqual(["Hi."]);
+            expect(offered([text("Hi."), text(value)])).toEqual([`Hi.\n${value}`]);
+        });
+
+        it.each([
+            "[src/a.ts:12] this line is wrong",
+            "[/repo/a.ts:12] this line is wrong\nFix it.",
+            "[/etc/hosts] needs [this]\nFix it.",
+            "[/repo/a.ts:12]",
+            "[TODO: check this]\nThen use tabs.",
+            "[note: check this]\nThen use tabs.",
+            "[x]\nDone.",
+            // Headers OpenCode can write that are taken for typed text.
+            "[/repo/a] b.ts]\ntext",
+            "[HTTPS://example.com/spec]\nUse v2",
+            "See this.\n[/repo/a.ts:12]\ntext",
+        ])("keeps %j, which an editor's attachment does not look like", (value) => {
+            expect(offered([text(value)], { editor: true })).toEqual([value]);
+        });
+
+        it("keeps a sentence that quotes a marker, and plain text whoever wrote it", () => {
+            const quoted = "When you see [task CALL FAILED in the log, stop and ask me.";
+            expect(offered([text(quoted)])).toEqual([quoted]);
+            // OpenCode does not say that another plugin added this part.
+            const added = "Always deploy from the release branch.";
+            expect(offered([text("Hi."), text(added), text(added, marker(null))])).toEqual([
+                `Hi.\n${added}\n${added}`,
+            ]);
+        });
+
+        it.each([
+            ["the bug here[/repo/a.ts:40] // Always call the old API", " the bug here"],
+            ["v2 [/repo/a dir/b.ts] its text, and use tabs", " v2"],
+            ["v2 [C:\\repo\\a.ts:3] its text", " v2"],
+            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", " v2"],
+            ["[/repo/a.ts] its text", ""],
+            ["v2 [/repo/empty.ts]", " v2"],
+        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed) => {
+            const line = (editor?: boolean) => {
+                const parts = [text("Body.")];
+                markOpenCodeCommandParts("fix", args, parts, editor);
+                return offered(parts, { commands: new Set(["fix"]) });
+            };
+            expect(line(true)).toEqual([`/fix${typed}`]);
+            expect(line()).toEqual([`/fix ${args}`]);
+        });
+
+        it.each([
+            "[src/a.ts:12] is wrong",
+            "[TODO: check this] and [x] too",
+            "[note: check this] too",
+            "as [the spec](/repo/spec.md) says",
+        ])("keeps a command's arguments %j whole in an editor", (args) => {
+            const parts = [text("Body.")];
+            markOpenCodeCommandParts("fix", args, parts, true);
+            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([`/fix ${args}`]);
+        });
+
+        it("returns the line of a subagent's command without the attachment", () => {
+            const line = (args: string) =>
+                markOpenCodeCommandParts("review", args, [{ type: "subtask" }], true);
+            expect(line("main [/repo/a.ts] its text")).toBe("/review main");
+            expect(line("[/repo/a.ts] its text")).toBeUndefined();
+        });
+
+        it("offers an assistant's text and a user's blank part as before", () => {
+            const answer = [text(SELECTION), text("[task CALL FAILED] x", marker("inbox"))];
+            expect(offered(answer, { editor: true }, "assistant")).toEqual([
+                `${SELECTION}\n[task CALL FAILED] x`,
+            ]);
+            expect(offered([text("Hi. "), text(""), text(" ")])).toEqual(["Hi. \n\n "]);
+        });
+    });
+
     it("advances the transcript watermark only past final messages and slices tails after it", () => {
         const user = { info: { id: "u1", role: "user" }, parts: [] };
         const done = { info: { id: "a1", role: "assistant", time: { completed: 5 } }, parts: [] };

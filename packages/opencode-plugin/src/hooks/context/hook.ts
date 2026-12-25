@@ -328,6 +328,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const knownCommands = new Set<string>();
     // The directories whose listing answered; another directory's listing is asked on its own.
     const listedDirectories = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    /** Whether an editor runs this host. `opencode acp` sets the variable once its plugins have loaded, so it is read at
+     * each message and each command, and never when the hook is made. */
+    const servesEditor = (): boolean => process.env.OPENCODE_CLIENT === "acp";
+    /** How capture reads user messages, at their arrival and at the idle checkpoint. */
+    const captureSources = () => ({ commands: knownCommands, editor: servesEditor() });
     const listCommands = async (directory: string): Promise<void> => {
         if (listedDirectories.has(directory)) return;
         const listed = normalizeSDKResponse<unknown>(
@@ -653,7 +658,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                             parts: readOwnDataProperty(output, "parts"),
                         },
                     ],
-                    { commands: knownCommands },
+                    captureSources(),
                 ),
             ];
             if (messages.length === 0) return;
@@ -748,7 +753,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
                     notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
-                    commands: knownCommands,
+                    ...captureSources(),
                     unknown: (id) => {
                         unknownCommand ??= id;
                     },
@@ -1118,6 +1123,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
         compactionOff: compactionOffText(deps.foldAuthority.startup),
+        servesEditor,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
         offersCapture: () => !captureDisabled(),

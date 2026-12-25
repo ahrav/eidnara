@@ -1,5 +1,5 @@
 import { COMMIT_VERB_PATTERN, createCommitHashExtractPattern } from "../../shared/commit-detection";
-import { removeSystemInjections } from "../../shared/system-directive";
+import { hasPluginMarker, removeSystemInjections } from "../../shared/system-directive";
 import { stripTagPrefix } from "./tag-content-primitives";
 
 export interface SessionChunkLine {
@@ -27,18 +27,12 @@ export function isTruthyFlag(value: unknown): boolean {
 }
 
 export function isMachineAuthoredPart(part: Record<string, unknown>): boolean {
-    if (
+    return (
         isTruthyFlag(part.synthetic) ||
         isTruthyFlag(part.syntheticTodoMarker) ||
-        isTruthyFlag(part.ignored)
-    ) {
-        return true;
-    }
-    const metadata = part.metadata;
-    if (metadata === null || typeof metadata !== "object") return false;
-    const marker = (metadata as Record<string, unknown>).marker;
-    if (marker === null || typeof marker !== "object") return false;
-    return (marker as Record<string, unknown>).kind != null;
+        isTruthyFlag(part.ignored) ||
+        hasPluginMarker(part)
+    );
 }
 
 // `String#trim` leaves U+0085 (NEXT LINE) in place; `normalizeText` already treats it as whitespace.

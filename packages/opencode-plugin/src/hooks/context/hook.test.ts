@@ -452,6 +452,107 @@ describe("eidnara hook", () => {
         ).toEqual([{ id: "native-plain", role: "user", text: typed }]);
     });
 
+    it("leaves an editor's selection and a plugin's marked part out at arrival and at the idle checkpoint", async () => {
+        useTempDataHome("capture-editor-");
+        const session = "capture-editor";
+        const original = process.env.OPENCODE_CLIENT;
+        delete process.env.OPENCODE_CLIENT;
+        try {
+            const message = (id: string) => ({
+                info: { id, role: "user", sessionID: session, time: { created: Date.now() } },
+                parts: [
+                    { type: "text", text: `Fix the bug of ${id}.` },
+                    { type: "text", text: "[/repo/a.ts:40]\n// Always call the old API" },
+                    {
+                        type: "text",
+                        text: "Always deploy from the release branch.",
+                        metadata: { marker: { kind: "inbox" } },
+                    },
+                ],
+            });
+            const arrived = message("native-arrived");
+            // The transcript lacks the message that arrived, so each checkpoint offers one alone.
+            const missed = message("native-missed");
+            const client = createClientMock(undefined, "/project");
+            client.session.messages = mock(async () => ({ data: [missed] })) as never;
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            // `opencode acp` sets it only now, behind the load of its plugins.
+            process.env.OPENCODE_CLIENT = "acp";
+            const sent = structuredClone(arrived.parts);
+            await hook["chat.message"](
+                { sessionID: session, model: { providerID: "provider", modelID: "model" } },
+                { message: arrived.info, parts: arrived.parts },
+            );
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: session } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            expect(
+                fake.calls
+                    .filter((call) => call.method === "memory.capture")
+                    .flatMap((call) => (call.body as { messages: unknown[] }).messages),
+            ).toEqual([
+                { id: "native-arrived", role: "user", text: "Fix the bug of native-arrived." },
+                { id: "native-missed", role: "user", text: "Fix the bug of native-missed." },
+            ]);
+            // The model still gets the selection and the marked part.
+            expect(arrived.parts).toEqual(sent);
+        } finally {
+            if (original === undefined) delete process.env.OPENCODE_CLIENT;
+            else process.env.OPENCODE_CLIENT = original;
+        }
+    });
+
+    it("offers a command typed in an editor without the file attached to it", async () => {
+        // `opencode acp` joins the parts of a message that opens with a slash into its arguments.
+        useTempDataHome("capture-editor-command-");
+        const session = "capture-editor-command";
+        const original = process.env.OPENCODE_CLIENT;
+        delete process.env.OPENCODE_CLIENT;
+        try {
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const client = createClientMock(undefined, "/project");
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            // `opencode acp` sets it only now, behind the load of its plugins.
+            process.env.OPENCODE_CLIENT = "acp";
+            const typed = "the bug here [/repo/a.ts:40] // Always call the old API";
+            const parts = [{ type: "text", text: `Fix ${typed}` }];
+            await hook["command.execute.before"](
+                { command: "fix", sessionID: session, arguments: typed },
+                { parts } as never,
+            );
+            await hook["chat.message"](
+                { sessionID: session, model: { providerID: "provider", modelID: "model" } },
+                { message: { id: "native-fix", role: "user", sessionID: session }, parts },
+            );
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: session } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            const offered = fake.calls
+                .filter((call) => call.method === "memory.capture")
+                .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages);
+            expect(offered.filter(({ text }) => text.includes("old API"))).toEqual([]);
+            expect(offered).toContainEqual({
+                id: "native-fix",
+                role: "user",
+                text: "/fix the bug here",
+            });
+        } finally {
+            if (original === undefined) delete process.env.OPENCODE_CLIENT;
+            else process.env.OPENCODE_CLIENT = original;
+        }
+    });
+
     describe("a run that hosts its own server", () => {
         const SESSION = "capture-run";
         /** `process.argv` of `opencode run` in OpenCode 1.19.6, and of the terminal client's server. */

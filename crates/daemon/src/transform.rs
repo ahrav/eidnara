@@ -11866,15 +11866,19 @@ const SYSTEM_INJECTION_MARKERS: &[&str] = &[
     "**THE SUBAGENT JUST CLAIMED THIS TASK IS DONE.",
 ];
 
-pub(crate) fn is_system_injected_text(text: &str) -> bool {
-    let text = tag_stripped_text(text);
-    text == "<!-- OMO_INTERNAL_INITIATOR -->"
-        || (text.starts_with("<system-reminder>") && text.ends_with("</system-reminder>"))
-        || text.starts_with("[SYSTEM DIRECTIVE:")
+/// Whether `text` opens with the marker of a block that a plugin injects, a reminder's tag aside.
+pub(crate) fn opens_with_injection_marker(text: &str) -> bool {
+    text.starts_with("[SYSTEM DIRECTIVE:")
         || text.starts_with("[task CALL FAILED")
         || SYSTEM_INJECTION_MARKERS
             .iter()
             .any(|marker| text.starts_with(marker))
+}
+
+pub(crate) fn is_system_injected_text(text: &str) -> bool {
+    let text = tag_stripped_text(text);
+    (text.starts_with("<system-reminder>") && text.ends_with("</system-reminder>"))
+        || opens_with_injection_marker(text)
 }
 
 fn system_reminder_regex() -> &'static regex::Regex {

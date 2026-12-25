@@ -1187,6 +1187,15 @@ names `enabled` as the cause. The rest of Eidnara goes on in that session until 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
 models that `context_researcher` names.
 
+`memory.auto_capture` takes what you type as your words. In OpenCode it leaves out text that another plugin marks as
+its own, the notices it knows of such plugins, and a file or selection you attach from an editor that runs
+`opencode acp`. It knows an attachment by its first line, a path or a URI alone in brackets. An attachment whose first
+line could be typed text as well, such as a path that holds `] `, counts as yours, and a part you type in an editor
+that opens with a line it knows is left out. An editor's message that opens with a slash becomes one command line, with
+what you attach in it: what you type ahead of the attachment is taken, and what you type behind it is left out with it.
+Text that a plugin adds with no mark counts as yours, since OpenCode does not say who wrote it. With
+`source_capture.enabled` or `memory_reviewer.enabled` on, a memory review can still read an attachment as your words.
+
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; `opencode run` on its own cannot. What you type behind the name of a command that runs in
