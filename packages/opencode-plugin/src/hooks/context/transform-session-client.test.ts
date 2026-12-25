@@ -917,8 +917,16 @@ describe("a request that would pass the model's limit", () => {
             "session.status": looks,
             transform: replies,
         });
+        /** Called when the last of `replies` has settled, ahead of what the client does with it. */
+        const settled = { last: (): void => {} };
         const client = createTransformSessionClient({
-            moduleClient: transport.client,
+            moduleClient: {
+                async call(request) {
+                    const answer = await transport.client.call(request);
+                    if (request.method === "transform" && replies.length === 0) settled.last();
+                    return answer;
+                },
+            },
             summaryWait: wait,
         });
         const told: string[] = [];
@@ -927,6 +935,7 @@ describe("a request that would pass the model's limit", () => {
         return {
             told,
             turn,
+            settled,
             discoveries,
             /** What the client asked: a pass by the count that it gave, or a look. */
             asked: () =>
@@ -1275,6 +1284,49 @@ describe("a request that would pass the model's limit", () => {
         const { signal } = new AbortController();
         expect((await send({ turn: signal })).kind).toBe("applied");
         expect(host.published.map(ids)).toEqual([FOLDED]);
+        expect(asked()).toEqual(["pass", "pass", "look", AHEAD]);
+        expect(told).toEqual(["begins"]);
+    });
+
+    it("says nothing of the end of a wait where the turn was stopped behind the last answer", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const { send, told, turn, asked, settled } = edge(
+            host,
+            [whole(BUSY), whole(FAILED)],
+            [over],
+        );
+        settled.last = () => turn.abort();
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(asked()).toEqual(["pass", "look", AHEAD]);
+        expect(host.published).toEqual([]);
+        expect(told).toEqual(["begins"]);
+    });
+
+    it("says nothing of a wait where another call has taken its place, and waits at the next try", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const admission = new TransformCaptureAdmission();
+        const replies = [whole(BUSY)];
+        const { send, told, asked, settled, discoveries } = edge(
+            host,
+            replies,
+            [over],
+            NOW,
+            "ses",
+            admission,
+        );
+        settled.last = () => {
+            settled.last = () => {};
+            expect(admission.admit("ses")).toEqual({ declined: "session_busy" });
+        };
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(asked()).toEqual(["pass"]);
+        expect(host.published).toEqual([]);
+        expect(told).toEqual([]);
+
+        // The same newest message again.
+        replies.push(whole(BUSY), folded);
+        discoveries.push(() => ({ anchors: [] }));
+        expect((await send()).kind).toBe("applied");
         expect(asked()).toEqual(["pass", "pass", "look", AHEAD]);
         expect(told).toEqual(["begins"]);
     });

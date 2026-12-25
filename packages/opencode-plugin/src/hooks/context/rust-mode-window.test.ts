@@ -86,6 +86,8 @@ function keepAll(body: Body, boundary: Anchor | null, extra: Body = {}): Body {
 function fakeDaemon(args: {
     pages?: (before: number | undefined, index: number) => unknown;
     transform?: (body: Body, index: number) => unknown;
+    /** Answers `session.status`. */
+    status?: () => unknown;
 }): {
     client: RustModeModuleClient;
     bodies: Body[];
@@ -109,6 +111,7 @@ function fakeDaemon(args: {
                 timeouts.push(timeoutMs);
                 return (args.pages ?? (() => ({ anchors: [] })))(before, cursors.length - 1);
             }
+            if (method === "session.status" && args.status) return args.status();
             if (method !== "transform") return { ok: true };
             bodies.push(request);
             return (args.transform ?? ((b) => keepAll(b, null)))(request, bodies.length - 1);
@@ -1529,6 +1532,89 @@ describe("a host longer than the window cap by fold authority", () => {
             expect(bodies).toHaveLength(2);
             expect(bodies[1]?.native_messages).toEqual(host);
             expect(bodies[1]).not.toHaveProperty("suffix_follows");
+        });
+    }
+
+    for (const [when, learned] of [
+        ["behind the first answer", "answer"],
+        ["while it waits for a run", "wait"],
+    ] as const) {
+        it(`says of the whole array that it is a subagent's where the parent is known ${when}, and asks once more by the count`, async () => {
+            const trusted = spyOn(eventResolvers, "resolveTrustedContextLimit");
+            trusted.mockReturnValue(100_000);
+            const geometry = spyOn(eventResolvers, "resolveContextWindowGeometry");
+            geometry.mockReturnValue(undefined);
+            const sessionId = `subagent-retry-${learned}-${Date.now()}`;
+            let isSubagent = false;
+            const reads = mock(() => isSubagent);
+            const { client, bodies } = fakeDaemon({
+                transform: (body, index) => {
+                    if (learned === "answer") isSubagent = true;
+                    const waits = learned === "wait" && index === 0;
+                    return keepAll(
+                        body,
+                        null,
+                        waits ? { history_summarizer: { fired: false, no_fire: "busy" } } : {},
+                    );
+                },
+                status: () => {
+                    isSubagent = true;
+                    return { ok: true, history_summarizer: { run_alive: false } };
+                },
+            });
+            const transform = createRustModeTransform(
+                {
+                    ...deps(false),
+                    isSubagentSession: reads,
+                    terse_text_compressionTextCompression: { enabled: true, minChars: 500 },
+                },
+                { moduleClient: client },
+            );
+            const model = { providerID: "eidnara-test", modelID: "model-a" };
+            const host = beyondCap(sessionId);
+            const answer = {
+                ...model,
+                time: { created: 1, completed: 2 },
+                finish: "stop",
+                tokens: { input: 99_900 },
+            };
+            Object.assign(host.at(-3)?.info ?? {}, { role: "assistant", ...answer });
+            Object.assign(host.at(-1)?.info ?? {}, { model });
+            host.at(-1)?.parts.push({ type: "text", text: "x y ".repeat(875) });
+            const output = { messages: [...host] as unknown[] };
+            try {
+                expect((await transform.run(sessionId, output))?.kind).toBe("applied");
+            } finally {
+                trusted.mockRestore();
+                geometry.mockRestore();
+            }
+
+            expect(bodies).toHaveLength(2);
+            const [first, last] = bodies as [Body, Body];
+            expect(first).toMatchObject({
+                suffix_follows: true,
+                is_subagent: false,
+                terse_text_compression_enabled: true,
+            });
+            expect(first.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
+            expect(last).toMatchObject({
+                is_subagent: true,
+                terse_text_compression_enabled: false,
+            });
+            expect(last).not.toHaveProperty("suffix_follows");
+            expect(last.native_messages).toEqual(host);
+            const count = (last.usage as Record<string, number>).current_total_input_tokens;
+            expect(count).toBeGreaterThan(100_000);
+            // One look for each attempt, and all else that was prepared stays.
+            expect(reads).toHaveBeenCalledTimes(2);
+            const rest = ({ native_messages, base_revision, usage, ...body }: Body) => ({
+                ...body,
+                suffix_follows: undefined,
+                is_subagent: undefined,
+                terse_text_compression_enabled: undefined,
+            });
+            expect(rest(last)).toEqual(rest(first));
+            expect(output.messages).toEqual(host);
         });
     }
 

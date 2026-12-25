@@ -653,6 +653,15 @@ export function createRustModeTransform(
         let preflightError: unknown;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
+        /** Whose session it is, as far as OpenCode has said by now. `preflight` can be what learns of its parent. */
+        const sessionFlags = () => {
+            const isSubagent = deps.isSubagentSession(sessionId);
+            return {
+                is_subagent: isSubagent,
+                terse_text_compression_enabled:
+                    !isSubagent && deps.terse_text_compressionTextCompression?.enabled === true,
+            };
+        };
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
         let promptSent: (() => string | undefined) | undefined;
@@ -690,14 +699,11 @@ export function createRustModeTransform(
                 return directory;
             },
             readWindow: (start, end) => copyWindow(target, start, end),
-            // The window ends at the cap only where a fold moves the next one on: Eidnara folds, and the
-            // session is no subagent's. `preflight` can be what learns of its parent, so it is asked here.
+            sessionFlags,
+            // The window ends at the cap only where Eidnara folds, since a fold moves the next one on.
             // An additive output omits no host message but an older compaction's summary, which the
             // daemon's codec leaves out.
-            measure: () =>
-                deps.compactionOff === true || deps.isSubagentSession(sessionId)
-                    ? undefined
-                    : openCodeSlotSizes(target),
+            measure: () => (deps.compactionOff === true ? undefined : openCodeSlotSizes(target)),
             idOf: messageId,
             // OpenCode gives each of its messages an id, and the daemon gives none to those that it puts ahead of them.
             textAhead(value) {
@@ -815,7 +821,6 @@ export function createRustModeTransform(
                         ? undefined
                         : (sizeByRows(target, model) ?? (summarizes ? { tokens: 0 } : undefined));
                 // Every message read above is synchronous; the awaits below read nothing from the source, so a recheck precedes encoding.
-                const isSubagent = deps.isSubagentSession(sessionId);
                 const systemPromptHash = deps.systemPromptHashFor(sessionId);
                 const transformGeometry = transformGeometryForWire(resolvedWindowGeometry);
                 assertCurrent();
@@ -862,12 +867,10 @@ export function createRustModeTransform(
                     auto_search_min_prompt_chars: deps.autoSearch?.minPromptChars ?? 20,
                     history_budget_tokens: historyBudgetTokens,
                     clear_reasoning_age: deps.clearReasoningAge,
-                    terse_text_compression_enabled:
-                        !isSubagent && deps.terse_text_compressionTextCompression?.enabled === true,
+                    // Whose session it is comes from `sessionFlags`, over these fields.
                     terse_text_compression_min_chars:
                         deps.terse_text_compressionTextCompression?.minChars ?? 500,
                     cache_ttl: resolveCacheTtl(deps.cacheTtl, modelKey ?? undefined),
-                    is_subagent: isSubagent,
                     tool_present: toolPresent,
                     todo_tool_present: todoToolPresent,
                     ...promptSurfaceWireFields(

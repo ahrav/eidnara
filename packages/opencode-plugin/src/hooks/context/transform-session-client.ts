@@ -855,7 +855,7 @@ export interface TransformPassPreparation {
  * One pass's view of its harness. Every method reads the host or the adapter's own state except
  * `publish`, the one host write, which runs after every check the pass makes.
  *
- * Each attempt calls, in order: `preflight`, `measure` and `restStart` for the window's end,
+ * Each attempt calls, in order: `preflight`, `sessionFlags`, `measure` and `restStart` for the window's end,
  * `readWindow` on the newest slots behind the window and on the window, `idOf` on the window,
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
  * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
@@ -938,6 +938,16 @@ export interface TransformPassSource {
     validateOutput?(values: readonly unknown[], boundaryId: string): void;
     /** Why publishing `slots` values would be refused, or `null`. */
     publicationRejection(slots: number): string | null;
+    /**
+     * What is known of the session at this attempt, as the request says it. The parent of a session can become known
+     * between two attempts of one pass, so it is asked anew for each, once: the end of the window and the request go
+     * by the same answer, over what `prepare` gave. No fold moves a subagent's window on, so that one goes to the end
+     * of the host.
+     */
+    sessionFlags?(): {
+        readonly is_subagent: boolean;
+        readonly terse_text_compression_enabled: boolean;
+    };
     /**
      * The returned function gives the CK sizes of host slots for one synchronous walk. A source
      * without `measure`, or one that answers `undefined`, sends its window to the end of the host.
@@ -1898,6 +1908,9 @@ export function createTransformSessionClient(
                 return false;
             }
         };
+        /** Whether Eidnara folds the session. It measures no window of one that it leaves to the harness. */
+        const isFolding = (): boolean =>
+            source.measure?.() !== undefined && !source.sessionFlags?.().is_subagent;
         /** Whether `state.tooLong` holds for this request. Where it does not, it is let go of and the array is judged anew. */
         const isStillTooLong = (): boolean => {
             const { tooLong } = state;
@@ -1916,8 +1929,7 @@ export function createTransformSessionClient(
         const goesWithoutHistory = (window: CapturedWindow): boolean => {
             // The harness keeps what comes of its summary call. It makes room by itself where it has no `isRefused`, and in a
             // session that Eidnara does not fold.
-            if (source.summarizes || !source.isRefused || source.measure?.() === undefined)
-                return false;
+            if (source.summarizes || !source.isRefused || !isFolding()) return false;
             // A wait is over with the answer.
             isLate = true;
             if (isStillTooLong()) return true;
@@ -1938,7 +1950,7 @@ export function createTransformSessionClient(
         const lacksSummary = (hasSummary: boolean): boolean =>
             hasSummary &&
             state.nativeAuthority !== true &&
-            source.measure?.() !== undefined &&
+            isFolding() &&
             // The row of a compaction can hold the history itself.
             !source.isCompacted?.();
         const scan = (stop: (id: string, index: number) => boolean): number => {
@@ -2079,8 +2091,9 @@ export function createTransformSessionClient(
                 hostBytesBetween(source, 0, boundaryIndex, needed, lease);
             // A rerun goes to the end of the host: the daemon takes no message for gone that can stand
             // behind the window, and asks for the whole where it would have to.
+            const flags = source.sessionFlags?.();
             const end =
-                rerun?.toEnd || state.nativeAuthority === true
+                rerun?.toEnd || state.nativeAuthority === true || flags?.is_subagent
                     ? host.length
                     : windowEnd(state, source, boundaryIndex);
             const hostLength = host.length;
@@ -2244,9 +2257,8 @@ export function createTransformSessionClient(
             }
             const baseRevision = nextBaseRevision();
             const limit = hardLimitOf(preparation.fields) ?? reportedContextLimit;
-            const fields = rerun?.ahead
-                ? withUsage(preparation.fields, rerun.ahead.tokens, limit)
-                : preparation.fields;
+            const prepared = flags ? { ...preparation.fields, ...flags } : preparation.fields;
+            const fields = rerun?.ahead ? withUsage(prepared, rerun.ahead.tokens, limit) : prepared;
             const budget = fields.history_budget_tokens;
             historyBudgetTokens = typeof budget === "number" ? budget : undefined;
             const body = buildTransformRequest(
@@ -2516,9 +2528,11 @@ export function createTransformSessionClient(
                     // once more.
                     if (!follows && (!ahead || hasFolded)) return again(false);
                     if (follows && (!ahead?.hasWaited || hasFolded)) {
-                        // The turn can have ended while the daemon answered. Then nothing waits, and a
-                        // later request with the same newest message still can.
+                        // The turn can have ended while the daemon answered, or another call can have the
+                        // place of this pass. Then nothing waits, and a later request with the same newest
+                        // message still can.
                         if (source.turn?.aborted) throw new PassDeclined(sessionId, "stopped");
+                        assertCurrentPass();
                         state.waitedFor = newestId;
                         if (!ahead?.isTold) tellWait("begins");
                         // The time of a wait for the daemon ends with that of this one.
@@ -2539,7 +2553,11 @@ export function createTransformSessionClient(
                         // The next pass begins from the boundary of this answer.
                         if (end === "late") state.waitedAt = { boundary: nextBoundary ?? null };
                         tellWait("without");
-                    } else if (ahead?.isTold) tellWait("without");
+                    } else if (ahead?.isTold) {
+                        // A pass that is over sends nothing, and one whose time is over is told of below.
+                        assertCurrentPass();
+                        tellWait("without");
+                    }
                 }
                 // The previous-output check above ran with no source code since, so values kept
                 // from the previous output reuse its snapshots.
@@ -2729,7 +2747,7 @@ export function createTransformSessionClient(
                 state.nativeAuthority !== true &&
                 !source.summarizes &&
                 !hasBegun &&
-                source.measure?.() !== undefined;
+                isFolding();
             const isTooLongItself = canWait && (isKnownTooLong || looksTooLong());
             // The count that the daemon was given is over the limit, with what it puts ahead at the most.
             const isTooLong =
