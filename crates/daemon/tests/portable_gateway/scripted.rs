@@ -239,10 +239,11 @@ struct Script {
     scanned: HashMap<String, Value>,
     /// The best rows and the room each page of a scan was asked with, `None` for a page asked whole.
     best: Vec<Option<(usize, u64)>>,
-    /// Where a page asked for its best rows was asked behind, once its call failed. The ask for that page whole fails
-    /// too, in no time and with no call recorded, unless the next step is a [`Kind::Whole`] one: so a script states a
-    /// page's fault once.
-    failed: Option<Option<Cursor>>,
+    /// Where a page asked for its best rows was asked behind, and what it asked for, once its call failed inside its time
+    /// limit. The ask for that page whole fails too, in no time and with no call recorded, unless the next step is a
+    /// [`Kind::Whole`] one: so a script states a page's fault once. No other ask for a whole page is taken without its
+    /// step, one behind a ranked call that took its whole limit among them.
+    failed: Option<(Option<Cursor>, Ask)>,
 }
 
 #[derive(Clone)]
@@ -257,6 +258,7 @@ impl Scripted {
     fn answer(&self, call: Call, kind: Kind, limit: Duration) -> Result<Vec<u8>, CallFailed> {
         let mut script = self.script.lock().unwrap();
         script.calls.push(call.clone());
+        script.failed = None;
         let mut step = script
             .steps
             .pop_front()
@@ -302,9 +304,14 @@ impl Scripted {
         if step.took >= limit {
             return Err(CallFailed::Answered);
         }
-        step.body
-            .map(|body| serde_json::to_vec(&body).unwrap())
-            .ok_or(CallFailed::Answered)
+        let Some(body) = step.body else {
+            script.failed = match call {
+                Call::Read(next, ask, _) if kind == Kind::Read => Some((next, ask)),
+                _ => None,
+            };
+            return Err(CallFailed::Answered);
+        };
+        Ok(serde_json::to_vec(&body).unwrap())
     }
 }
 
@@ -335,11 +342,8 @@ impl Daemon for Scripted {
                 .push(asked.best.map(|best| (best.top, best.room)));
             let scripted = (script.steps.front()).is_some_and(|step| step.kind == Kind::Whole);
             if asked.best.is_none() && !scripted {
-                assert_eq!(
-                    script.failed.take(),
-                    Some(next),
-                    "no ranked page failed here"
-                );
+                let failed = script.failed.take();
+                assert_eq!(failed, Some((next, ask)), "no such ranked page failed here");
                 return Err(CallFailed::Answered);
             }
             drop(script);
@@ -348,10 +352,7 @@ impl Daemon for Scripted {
             } else {
                 Kind::Whole
             };
-            let answer = self.answer(Call::Read(next.clone(), ask, limit), kind, limit);
-            let failed = kind == Kind::Read && answer == Err(CallFailed::Answered);
-            self.script.lock().unwrap().failed = failed.then_some(next);
-            answer
+            self.answer(Call::Read(next, ask, limit), kind, limit)
         };
         match rows {
             Rows::Tip(asked) => page(None, asked),
@@ -1071,6 +1072,15 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
         fixture.script(vec![ranked, again]);
         assert_eq!(fixture.find(&request).await, answer(vec![], report));
     }
+
+    // A page asked again whole behind a call that failed has what that call left of the budget.
+    fixture.calls();
+    let ids = &all[1..];
+    fixture.script(vec![read(300, None), good(), lookup(0, ids), heads(0, ids)]);
+    let results = ids.iter().map(|id| result(id)).collect();
+    assert_eq!(fixture.find(&request).await, answer(results, complete()));
+    let asked = |ms| Call::Read(None, asks("alpha", 512), limit_ms(ms));
+    assert_eq!(fixture.calls()[..2], [asked(500), asked(200)]);
 }
 
 /// G1: when a scan that holds an upper bound for its count starts again, and what it keeps. Under a bound of 10 the first
