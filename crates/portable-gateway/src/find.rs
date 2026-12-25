@@ -802,7 +802,8 @@ mod tests {
 
     use super::*;
 
-    /// The words the document's sentence lists in backticks are the constant's, so neither changes alone.
+    /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
+    /// [`scan_query`] holds the kept terms to, so neither changes alone.
     #[test]
     fn the_contract_document_lists_the_stop_words() {
         let document = include_str!("../../../docs/portable-contract.md");
@@ -810,9 +811,13 @@ mod tests {
         let (_, behind) = joined
             .split_once("omits every whole term equal to ")
             .expect("the sentence stands");
+        let bound = format!("{},{:03}", MAX_QUERY_BYTES / 1_000, MAX_QUERY_BYTES % 1_000);
         let (list, _) = behind
-            .split_once(" when at least one unlisted term is present")
-            .expect("the sentence ends its list");
+            .split_once(&format!(
+                " when at least one unlisted term is present and the distinct unlisted terms joined by single \
+                 spaces take at most {bound} bytes."
+            ))
+            .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
     }
