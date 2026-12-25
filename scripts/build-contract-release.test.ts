@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +53,12 @@ function entriesOf(file: string): string[] {
     return list.stdout.trim().split("\n").map((line) => line.replace(/\s+\d+ 1970-01-01 00:00:00 /, " "));
 }
 
+/** Whether cargo reads no configuration from `dir` or a directory above it; one there stops every build of a checkout below. */
+function clearOfCargoConfig(dir: string): boolean {
+    if (["config.toml", "config"].some((name) => existsSync(join(dir, ".cargo", name)))) return false;
+    return dir === dirname(dir) || clearOfCargoConfig(dirname(dir));
+}
+
 describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
     let tmp: string;
     let root: string;
@@ -83,7 +89,9 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
 
     /** A checkout with the release files and stand-ins for the tools that compile; tar, xz and base32 are the host's. */
     beforeAll(() => {
-        tmp = mkdtempSync(join(tmpdir(), "eidnara-contract-"));
+        const base = [tmpdir(), "/var/tmp"].find((dir) => clearOfCargoConfig(realpathSync(dir)));
+        if (base === undefined) throw new Error(`a cargo configuration stands above both ${tmpdir()} and /var/tmp`);
+        tmp = realpathSync(mkdtempSync(join(base, "eidnara-contract-")));
         root = join(tmp, "checkout");
         bin = join(tmp, "bin");
         for (const dir of ["release", PAYLOAD_TARGET.dir, dirname(WORKFLOW)]) mkdirSync(join(root, dir), { recursive: true });
