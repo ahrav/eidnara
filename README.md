@@ -209,7 +209,9 @@ with `harness_unavailable` and runs with the product off until the daemon is sto
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
-calls the daemon.
+calls the daemon. A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole
+version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the
+[contract's section on Bind](docs/portable-contract.md#bind) gives.
 
 What a fresh install does:
 
