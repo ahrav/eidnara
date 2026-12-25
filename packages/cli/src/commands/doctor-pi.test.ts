@@ -784,6 +784,25 @@ describe("Pi doctor", () => {
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
+    it("names the settings without effect in the user's file, and asks for no thinking level of the summarizer", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const run = async (history_summarizer: Record<string, unknown>) => {
+            writeFileSync(user, JSON.stringify({ history_summarizer }));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((message) => /no effect|thinking_level/.test(message));
+        };
+        const model = "github-copilot/gpt-5.4";
+        expect(await run({ model })).toEqual([]);
+        expect(await run({ model, thinking_level: "medium" })).toEqual([
+            expect.stringContaining("have no effect: history_summarizer.thinking_level."),
+        ]);
+    });
+
     it("names history_summarizer.disable as the cause that nothing folds", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

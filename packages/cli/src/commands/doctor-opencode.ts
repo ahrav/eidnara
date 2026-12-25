@@ -21,6 +21,7 @@ import {
     normalizeSummarizerChain,
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
+import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
 import {
@@ -595,8 +596,10 @@ export async function runDoctor(
                 isProjectConfig: tier.isProjectConfig,
             }).text;
             checkNesting(substituted);
-            parseJsoncObject(substituted);
+            const { plain } = parseJsoncObject(substituted);
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
+            const withoutEffect = tier.isProjectConfig ? undefined : keysWithoutEffectText(plain);
+            if (withoutEffect !== undefined) warn(withoutEffect);
         } catch (err) {
             fail(
                 `Eidnara ${tier.label} ${fileName} ${failed}: ${err instanceof Error ? err.message : String(err)}`,

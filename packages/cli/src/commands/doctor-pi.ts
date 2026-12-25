@@ -16,6 +16,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
+import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { anyRelease, installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
@@ -483,8 +484,10 @@ async function runHealthChecks(options: {
             if (rejections.length > 0) throw new Error(rejections.join("; "));
             checkNesting(rawText);
             text = rawText;
-            parseJsoncObject(text);
+            const { plain } = parseJsoncObject(text);
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
+            const withoutEffect = label === "user" ? keysWithoutEffectText(plain) : undefined;
+            if (withoutEffect !== undefined) add(results, "warn", withoutEffect);
         } catch (error) {
             const reason =
                 text === undefined
@@ -528,29 +531,6 @@ async function runHealthChecks(options: {
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
-
-    const history_summarizerModel = loadedConfig?.config.history_summarizer?.model?.trim() ?? "";
-    const history_summarizerThinkingLevel = loadedConfig?.config.history_summarizer?.thinking_level;
-    if (history_summarizerModel.startsWith("github-copilot/") && !history_summarizerThinkingLevel) {
-        add(
-            results,
-            "warn",
-            `history_summarizer.model "${history_summarizerModel}" is a GitHub Copilot reasoning model but ` +
-                `history_summarizer.thinking_level is not set. GitHub Copilot may apply a bad ` +
-                `default reasoning_effort that it then rejects (400 error). ` +
-                `Set history_summarizer.thinking_level to "medium" (or "off" to disable thinking) ` +
-                `in your eidnara.jsonc.`,
-        );
-    } else if (
-        history_summarizerModel.startsWith("github-copilot/") &&
-        history_summarizerThinkingLevel
-    ) {
-        add(
-            results,
-            "pass",
-            `history_summarizer.model "${history_summarizerModel}" has thinking_level "${history_summarizerThinkingLevel}" configured`,
-        );
-    }
 
     // Pi loads the entries in their order, and the first Eidnara of a process is the only one that registers.
     const loading = packages.flatMap((entry) => {

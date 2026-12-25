@@ -467,6 +467,39 @@ describe("doctor OpenCode conflict repair", () => {
         },
     );
 
+    it("names the settings without effect in the user's file, and none in a project's", async () => {
+        const { configDir } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(cwd, ".eidnara"), { recursive: true });
+        const { restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((m: string) => {
+            warns.push(m);
+        });
+        const run = async (user: unknown) => {
+            writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), user);
+            writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), { sqlite: { cache_size_mb: 256 } });
+            warns.length = 0;
+            await runDoctor({ cwd });
+            return warns.filter((m) => m.includes("have no effect"));
+        };
+        try {
+            expect(await run({ history_summarizer: { model: "openai/gpt-6" } })).toEqual([]);
+            const said = await run({
+                history_summarizer: { model: "openai/gpt-6", prompt: "Be brief." },
+                disabled_hooks: ["a-hook"],
+            });
+            expect(said).toEqual([
+                expect.stringContaining(
+                    "have no effect: disabled_hooks, history_summarizer.prompt.",
+                ),
+            ]);
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("names history_summarizer.disable as the cause that nothing folds", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
