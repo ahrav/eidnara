@@ -1938,7 +1938,8 @@ Check: `always-or-unreached` - for every `Fire` outcome,
 `serde_json::to_vec(&selected_range_identities).len()` is at most
 `SELECTED_IDENTITY_BUDGET_BYTES` (262,144); the chunk is the maximal
 contiguous prefix of whole blocks that both the token check and the identity
-check admit, with the token check's first-block exception, and
+check admit, with the token check's exceptions for the first block and for the
+block behind a host summary message, and
 `flush_current_block` evaluates the token limit before identity admission
 (`crates/daemon/src/history_summarizer_chunk.rs:387-395`); when the token
 check admits the full candidate, the identity check selects its longest
