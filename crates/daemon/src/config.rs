@@ -22,7 +22,8 @@
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
 //! that reads `memory.enabled` as off keeps memory off in either case; a value that is no boolean
-//! is off.
+//! is off. A tier that gives no object, with no admitted one to stand in for it, turns memory off
+//! too.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
 //! project's file is refused ([`FinalLink`]).
@@ -1006,9 +1007,9 @@ impl ConfigCache {
 
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
-        for (name, tier, rejections) in [
-            ("user", &self.user, &user_rejections),
-            ("project", &self.project, &project_rejections),
+        for (name, tier, rejections, document) in [
+            ("user", &self.user, &user_rejections, &user),
+            ("project", &self.project, &project_rejections, &project),
         ] {
             // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
             let enabled = tier.value.as_ref().and_then(memory_enabled_at);
@@ -1017,6 +1018,15 @@ impl ConfigCache {
                 warnings.push(format!(
                     "{} in the rejected {name} tier is not a literal true and still holds; memory is off",
                     ConfigKey::MemoryEnabled.pointer()
+                ));
+            }
+            // A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier stands in for it; a load that found no file does not.
+            let read = tier.value.as_ref().is_some_and(Value::is_object);
+            if !rejections.is_empty() && !read && document.is_none() {
+                effective.memory_enabled = false;
+                effective.auto_promote = false;
+                warnings.push(format!(
+                    "the {name} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 ));
             }
         }
@@ -2722,7 +2732,10 @@ mod tests {
         )
         .unwrap();
         let (cfg, warnings) = ConfigCache::default().effective_with_warnings(Some(&user), &project);
-        assert!(cfg.memory_enabled, "the invalid tier contributes nothing");
+        assert!(
+            !cfg.memory_enabled,
+            "the file says so, and nobody can read it"
+        );
         assert_eq!(cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS);
         assert!(
             warnings
@@ -4637,36 +4650,42 @@ mod tests {
         let (effective, warnings) = cache.effective_with_warnings(Some(&user), &project);
 
         assert!(
-            effective.memory_enabled,
-            "a malformed tier contributes nothing and the default stands"
+            !effective.memory_enabled,
+            "a malformed tier may hold an opt-out"
         );
         assert!(matches!(
             effective.admission,
             ConfigAdmission::Unresolved { .. }
         ));
-        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        let off = |tier: &str| {
+            format!(
+                "the {tier} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+            )
+        };
+        assert_eq!(warnings.len(), 5, "{warnings:?}");
+        assert_eq!(warnings[..2], [off("user"), off("project")]);
         assert!(
-            warnings[0].starts_with(&format!(
+            warnings[2].starts_with(&format!(
                 "config file {} is not valid JSONC (",
                 user.display()
             )),
             "the user tier's file is named by its path: {}",
-            warnings[0]
+            warnings[2]
         );
         assert!(
-            warnings[1].starts_with(
+            warnings[3].starts_with(
                 "config file .eidnara/eidnara.jsonc of the bound project could not be read ("
             ),
             "a directory at the project config path is unreadable, not missing: {}",
-            warnings[1]
+            warnings[3]
         );
         assert!(
-            warnings[2].starts_with(&format!(
+            warnings[4].starts_with(&format!(
                 "configuration unresolved ({}; {});",
-                warnings[0], warnings[1]
+                warnings[2], warnings[3]
             )),
             "{}",
-            warnings[2]
+            warnings[4]
         );
 
         // The cached read keeps reporting the failure until the file changes.
@@ -4686,8 +4705,9 @@ mod tests {
             matches!(repaired.admission, ConfigAdmission::Unresolved { .. }),
             "the unreadable project tier keeps the configuration unresolved"
         );
-        assert_eq!(repaired_warnings.len(), 2, "{repaired_warnings:?}");
-        assert!(repaired_warnings[0].contains("could not be read"));
+        assert_eq!(repaired_warnings.len(), 3, "{repaired_warnings:?}");
+        assert_eq!(repaired_warnings[0], off("project"));
+        assert!(repaired_warnings[1].contains("could not be read"));
 
         // A missing tier is an ordinary absent tier and warns about nothing.
         std::fs::remove_dir(&project_file).unwrap();
@@ -4699,7 +4719,7 @@ mod tests {
         assert!(silent.is_empty(), "{silent:?}");
     }
 
-    /// Both warnings identify the refused config file by its project-relative path because the daemon log outlives the project binding.
+    /// The warnings identify the refused config file by its project-relative path, and the one on memory by its tier, because the daemon log outlives the project binding.
     #[test]
     fn a_refused_project_file_is_named_without_the_projects_directory() {
         for name in ["eidnara.jsonc", "eidnara.json"] {
@@ -4707,6 +4727,7 @@ mod tests {
             let file = project.path().join(".eidnara").join(name);
             std::fs::create_dir(file.parent().unwrap()).unwrap();
             let mut cache = ConfigCache::default();
+            let off = "the project tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads";
             let mut refused_with = |fault: &str| {
                 let refusal = format!(
                     "config file .eidnara/{name} of the bound project {fault}; ignoring it"
@@ -4715,7 +4736,7 @@ mod tests {
                     "configuration unresolved ({refusal}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
-                assert_eq!(warnings, [refusal, unresolved]);
+                assert_eq!(warnings, [off.to_owned(), refusal, unresolved]);
             };
             std::fs::write(&file, "{\n  memory: 1 }").unwrap();
             refused_with("is not valid JSONC (key must be a string at line 2 column 3)");
@@ -5029,11 +5050,21 @@ mod fold_authority_parity {
             "execute_threshold_percentage": 80,
             "cache_ttl": "30m"
         }"#;
-        for rejected_text in [
-            r#"{ "history_summarizer": { "model": "model-b" } "#,
-            r#"{ "history_summarizer": { "model": "model-b", "fallback_models": ["c", 3] } }"#,
-            r#"{ "history_summarizer": { "model": "model-b", "modle": "c" } }"#,
-            r#"{ "compaction": { "enabled": "false" }, "history_summarizer": { "model": "model-b" } }"#,
+        // Whether the text gives an object. One that gives none turns both switches of memory off where nothing was admitted.
+        for (rejected_text, gives_object) in [
+            (r#"{ "history_summarizer": { "model": "model-b" } "#, false),
+            (
+                r#"{ "history_summarizer": { "model": "model-b", "fallback_models": ["c", 3] } }"#,
+                true,
+            ),
+            (
+                r#"{ "history_summarizer": { "model": "model-b", "modle": "c" } }"#,
+                true,
+            ),
+            (
+                r#"{ "compaction": { "enabled": "false" }, "history_summarizer": { "model": "model-b" } }"#,
+                true,
+            ),
         ] {
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
@@ -5060,7 +5091,11 @@ mod fold_authority_parity {
                     user_config_path: None,
                     ..never_admitted
                 },
-                DaemonConfig::default(),
+                DaemonConfig {
+                    memory_enabled: gives_object,
+                    auto_promote: gives_object,
+                    ..DaemonConfig::default()
+                },
                 "{rejected_text}"
             );
 
@@ -5232,7 +5267,7 @@ mod fold_authority_parity {
             broken_project.admission,
             ConfigAdmission::Unresolved { .. }
         ));
-        assert!(broken_project.memory_enabled);
+        assert!(!broken_project.memory_enabled);
         assert_eq!(broken_project.model_chain, vec!["model-a"]);
         assert!(!broken_project.eidnara_folds());
 
@@ -5596,6 +5631,97 @@ mod memory_switch {
                 "{warnings:?}"
             );
         }
+    }
+
+    /// The ways in which a file is there and gives no object. Each one but the array holds an opt-out.
+    const GIVES_NO_OBJECT: [&str; 5] = [
+        "cut short",
+        "an array",
+        "Latin-1",
+        "over the limit",
+        "a directory",
+    ];
+
+    fn put_without_object(file: &Path, how: &str) {
+        std::fs::remove_file(file).ok();
+        let text = match how {
+            "cut short" => br#"{ "memory": { "enabled": false }"#.to_vec(),
+            "an array" => b"[]".to_vec(),
+            "Latin-1" => [OFF.as_bytes(), b" // d\xe9sactiv\xe9"].concat(),
+            "over the limit" => {
+                [OFF.as_bytes(), &vec![b' '; MAX_CONFIG_TIER_BYTES as usize]].concat()
+            }
+            "a directory" => return std::fs::create_dir(file).unwrap(),
+            other => panic!("no such file: {other}"),
+        };
+        std::fs::write(file, text).unwrap();
+    }
+
+    /// Such a file may hold an opt-out that nobody can read, so memory is off until it reads, on a first load and behind one that found no file. An object that an earlier load admitted stands in for it, with the switches as that object had them.
+    #[test]
+    fn a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in() {
+        for tier in ["user", "project"] {
+            for how in GIVES_NO_OBJECT {
+                let dir = tempfile::tempdir().unwrap();
+                let user = dir.path().join("user.jsonc");
+                let project = dir.path().join("project");
+                std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+                let file = if tier == "user" {
+                    user.clone()
+                } else {
+                    project.join(".eidnara/eidnara.jsonc")
+                };
+                let off = format!(
+                    "the {tier} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                );
+                let load = |cache: &mut ConfigCache| {
+                    let (config, warnings) = cache.effective_with_warnings(Some(&user), &project);
+                    let told = warnings.iter().filter(|warning| **warning == off).count();
+                    ((config.memory_enabled, config.auto_promote), told)
+                };
+
+                let mut found_none = ConfigCache::default();
+                assert_eq!(load(&mut found_none), ((true, true), 0), "{tier}, no file");
+                put_without_object(&file, how);
+                for cache in [&mut found_none, &mut ConfigCache::default()] {
+                    assert_eq!(load(cache), ((false, false), 1), "{tier}, {how}");
+                }
+                if how == "a directory" {
+                    std::fs::remove_dir(&file).unwrap();
+                }
+                std::fs::write(&file, r#"{ "memory": { "auto_promote": false } }"#).unwrap();
+                assert_eq!(load(&mut found_none), ((true, false), 0), "{tier}, read");
+
+                std::fs::remove_file(&file).unwrap();
+                put_without_object(&file, how);
+                assert_eq!(
+                    load(&mut found_none),
+                    ((true, false), 0),
+                    "{tier}, {how} behind an object"
+                );
+            }
+        }
+    }
+
+    /// A project's file that is a link is not followed, so its opt-out is not read either.
+    #[test]
+    fn a_project_file_that_is_a_link_turns_memory_off() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let target = home.path().join("shared.jsonc");
+        std::fs::write(&target, OFF).unwrap();
+        let tier = project.path().join(".eidnara");
+        std::fs::create_dir(&tier).unwrap();
+        std::os::unix::fs::symlink(&target, tier.join("eidnara.jsonc")).unwrap();
+
+        let (config, _) =
+            ConfigCache::default().effective_for_env(home.path().to_str(), None, project.path());
+
+        assert!(!config.memory_enabled);
+        assert!(matches!(
+            config.admission,
+            ConfigAdmission::Unresolved { .. }
+        ));
     }
 }
 
@@ -6044,6 +6170,12 @@ mod interleaved_loads {
         ));
     }
 
+    /// Memory is off by an admitted `MEMORY_OFF`. A file that gives no object, with no document to stand in for it, turns promotion off as well.
+    #[track_caller]
+    fn assert_opt_out_admitted(config: &DaemonConfig) {
+        assert!(!config.memory_enabled && config.auto_promote);
+    }
+
     impl Fixture {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
@@ -6167,7 +6299,7 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert_eq!(config.model_chain, ["model-b"]);
-        assert!(!config.memory_enabled);
+        assert_opt_out_admitted(&config);
     }
 
     /// The first load reads the user's document, and a second load admits an edit of it before the first admits what it read. When the file parses no more, the edit still stands.
@@ -6300,7 +6432,7 @@ mod interleaved_loads {
         fail_lookups_below(&root.join(".eidnara"));
         let config = fixture.load(&root);
         assert_unresolved(&config);
-        assert!(!config.memory_enabled, "project tier");
+        assert_opt_out_admitted(&config);
 
         // The user's opt-out is admitted, and its load waits for its project tier.
         let mut fixture = Fixture::new();
@@ -6315,7 +6447,7 @@ mod interleaved_loads {
                 fail_lookups_below(&home);
                 let config = fixture.load(&fixture.root);
                 assert_unresolved(&config);
-                assert!(!config.memory_enabled, "user tier");
+                assert_opt_out_admitted(&config);
             },
             |_| {},
         );
@@ -6342,7 +6474,7 @@ mod interleaved_loads {
         write_project(&fixture.root, BROKEN);
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
-        assert!(!config.memory_enabled);
+        assert_opt_out_admitted(&config);
     }
 
     /// A tier read within `RECENT_CHANGE_MARGIN` stays ineligible for memoization even if the merge occurs later: two writes in one clock tick can share a stamp. The test captures ctime before the reads and checks its age after both, and again ahead of the merge. An age below the margin, and then one above it, confirms that the read occurred within it and the merge behind it; otherwise the test retries, up to ten attempts.
@@ -6521,14 +6653,14 @@ mod interleaved_loads {
                 let rejected = fixture.load(&fixture.root);
                 assert_unresolved(&rejected);
                 assert_eq!(rejected.model_chain, ["model-a"]);
-                // A limit and no guarantee: the first load has read the opt-out and not admitted it yet.
-                assert!(rejected.memory_enabled);
+                // The first load has read the opt-out and not admitted it yet, so nothing stands in for the broken file.
+                assert!(!rejected.memory_enabled && !rejected.auto_promote);
             },
         );
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert_eq!(config.model_chain, ["model-a"]);
-        assert!(!config.memory_enabled);
+        assert_opt_out_admitted(&config);
     }
 
     /// How long a test waits for a load on another thread. A load that takes longer waits for another load's read, or its thread is stalled; the test fails.
@@ -6572,7 +6704,7 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert!(
-            !config.memory_enabled,
+            !config.memory_enabled && config.auto_promote,
             "the broken file recovered to the document the edit replaced"
         );
     }
@@ -6598,7 +6730,7 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert!(
-            !config.memory_enabled,
+            !config.memory_enabled && config.auto_promote,
             "the broken file recovered to the document the edit replaced"
         );
     }
@@ -6623,7 +6755,7 @@ mod interleaved_loads {
         let config = fixture.load(&root);
         assert_unresolved(&config);
         assert!(
-            !config.memory_enabled,
+            !config.memory_enabled && config.auto_promote,
             "the broken file recovered to no document, the state the new file replaced"
         );
     }
@@ -6692,7 +6824,7 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert!(
-            !config.memory_enabled,
+            !config.memory_enabled && config.auto_promote,
             "the broken file recovered to the document the edit replaced"
         );
     }
@@ -6754,7 +6886,7 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert!(
-            !config.memory_enabled,
+            !config.memory_enabled && config.auto_promote,
             "eight roots with no document evicted the root's admitted one"
         );
     }
@@ -6785,7 +6917,7 @@ mod interleaved_loads {
         write_project(&fixture.root, BROKEN);
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
-        assert!(!config.memory_enabled);
+        assert_opt_out_admitted(&config);
     }
 
     /// The first load opens the file, and a save then renames the edit that turns memory off over it. The rename and a later attribute change of a backup link move the replaced file's change time past the edit's, ahead of the first load's look at the file it opened. A second load admits the edit, and the first merges last. When the file breaks, the edit still stands. The backup link stands in for the descriptor: it names the replaced file, with the change time a descriptor would show.
@@ -6829,7 +6961,10 @@ mod interleaved_loads {
             std::fs::write(&file, BROKEN).unwrap();
             let config = fixture.load(&fixture.root);
             assert_unresolved(&config);
-            assert!(!config.memory_enabled, "user tier: {user_tier}");
+            assert!(
+                !config.memory_enabled && config.auto_promote,
+                "user tier: {user_tier}"
+            );
         }
     }
 
@@ -6850,7 +6985,7 @@ mod interleaved_loads {
         std::fs::write(&fixture.user, BROKEN).unwrap();
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
-        assert!(!config.memory_enabled);
+        assert_opt_out_admitted(&config);
     }
 
     /// Nine other roots are admitted beside the root's first load, and one of them is evicted, so that load admits nothing. It merges last. A memo of it would serve its document to the root's next load, and no load would admit it.
@@ -6881,7 +7016,7 @@ mod interleaved_loads {
         write_project(&fixture.root, BROKEN);
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
-        assert!(!config.memory_enabled);
+        assert_opt_out_admitted(&config);
     }
 
     /// Eight roots hold a document each when a root with no project file is loaded, alone and beside a ninth root's first load. It takes the place of none of the eight, nor does it keep the ninth root's document from being admitted. A tenth root with a document evicts one of the eight beside that load, and since the evicted one was admitted ahead of the ninth root's load, it keeps nothing from being admitted either.
@@ -6897,7 +7032,7 @@ mod interleaved_loads {
         }
         fixture.load(&unmapped);
         write_project(&first, BROKEN);
-        assert!(!fixture.load(&first).memory_enabled, "one of the eight");
+        assert_opt_out_admitted(&fixture.load(&first));
 
         write_project(&fixture.root, MEMORY_OFF);
         fixture.load_around(
@@ -6911,7 +7046,7 @@ mod interleaved_loads {
             },
         );
         write_project(&fixture.root, BROKEN);
-        assert!(!fixture.load(&fixture.root).memory_enabled, "the ninth");
+        assert_opt_out_admitted(&fixture.load(&fixture.root));
     }
 
     /// The first load reads the user's edit. A second load then finds the user's file rejected, answers with the document admitted before the edit, and leaves a memo of that answer. The first load admits its edit and waits for its project tier. A load of the unchanged rejected file now answers with the edit and not with the memo. The edit carries the stamp of the document before it, as two edits in one clock tick can, so the documents and not the stamps must tell them apart. On a cold cache no document was admitted before the edit, and the memo answers no model.
@@ -7022,7 +7157,7 @@ mod interleaved_loads {
 
         write_project(&fixture.root, BROKEN);
         write_project(&ninth, BROKEN);
-        assert!(!fixture.load(&fixture.root).memory_enabled);
+        assert_opt_out_admitted(&fixture.load(&fixture.root));
         let config = fixture.load(&ninth);
         assert_unresolved(&config);
         assert_eq!(config.execute_threshold_percentage, 80.0);

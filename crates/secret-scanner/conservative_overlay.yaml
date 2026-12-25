@@ -457,3 +457,65 @@ rules:
     prefix_skip: 4
     payload_len: 30
     checksum_len: 6
+# The next six rules read names that the rules above do not know. `passphrase`, `passcode`, and
+# `passwd` are no secret words of the key gate, so these rules have no `key_group`; a keyword, which
+# is the word itself, takes its place. Each reads its value as the rule above it is named after does,
+# and a number of 4 digits or more is a PIN under every one of these names. A passphrase is mostly
+# plain words, and so is a word of prose behind a colon: one is taken in quotes or behind `=`, and
+# stays where it stands bare on its line, as under `password`.
+- name: magic-value-passphrase-assignment
+  regex: '(?-u:\b)(?i-u:[A-Za-z0-9_.-]*(?:passphrase|passcode|passwd))(?P<value>=)(?:[^\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}\\]|\\[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]|\\[^nru\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|\\u(?:[^0\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|0[^0\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|00[^0\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]|000[^aAdD\\\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]))*'
+  anchors: &passphrase_words [passphrase, passcode, passwd]
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_group: value
+  value_suppressors_any: *overlay_value_suppressors
+  credential_form: password_assignment
+# The value in quotes of one kind, behind a name that can stand in quotes itself. The rule reports
+# what stands between them. In serialized text a value that holds a backslash stays.
+- name: magic-value-passphrase-quoted
+  regex: '(?-u:\b)(?i-u:[A-Za-z0-9_.-]*(?:passphrase|passcode|passwd))(?:\\?["''])?[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*[:=][\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?:\\"([^"\\\r\n]+)\\"|"((?:[^"\\\r\n]|\\.)+)"|''((?:[^''\\\r\n]|\\.)+)'')'
+  anchors: *passphrase_words
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_suppressors_any: *overlay_value_suppressors
+- name: magic-value-passphrase-field
+  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\b))(?i-u:[A-Za-z0-9_.-]*?(?:passphrase|passcode|passwd|[A-Za-z0-9]_pwd))[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}])'
+  anchors: &field_words [passphrase, passcode, passwd, pwd]
+  keywords_any: *field_words
+  radius: 256
+  unicode: true
+  value_group: value
+  value_suppressors_any: *overlay_value_suppressors
+  credential_form: field_value
+- name: magic-value-passphrase-option
+  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\B))--?(?i-u:[A-Za-z0-9_.-]*?(?:passphrase|passcode|passwd))[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}])'
+  anchors: *passphrase_words
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_group: value
+  value_suppressors_any: *overlay_value_suppressors
+  credential_form: option_value
+- name: magic-value-passphrase-digits
+  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\b))(?i-u:[A-Za-z0-9_.-]*(?:passphrase|passcode|passwd))(?:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*=[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*|[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]+|\\?["''][\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*)(?P<value>[0-9]{4,})'
+  anchors: *passphrase_words
+  keywords_any: *passphrase_words
+  radius: 256
+  unicode: true
+  value_group: value
+  credential_form: digits
+# `PWD` is the working directory of a shell, so `pwd` names a password in two places alone: as the
+# last word of a longer name (`DB_PWD=VALUE`, `"db_pwd": "VALUE"`; the field rule above reads
+# `db_pwd: VALUE`), and as a property of a connection string (`;Pwd=VALUE`). A value that begins as
+# a path, a reference, or a template does stays: `/`, `~`, `.`, `\`, `$`, `%`, `<`, `{`, `[`. So
+# does a path of the code (`config.db.pwd`).
+- name: magic-value-pwd-assignment
+  regex: '(?:(?-u:\b)(?i-u:[A-Za-z0-9_.-]*[A-Za-z0-9]_pwd)|[;&?](?i-u:pwd))(?:=|\\?["''][\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*)(?:"([^"/~.$%<{\[\\\r\n](?:[^"\\\r\n]|\\.)*)"|''([^''/~.$%<{\[\\\r\n](?:[^''\\\r\n]|\\.)*)''|([^\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}''"`;&|<>()$\\/~.%{\[](?:[^\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}''"`;&|<>()$\\]|\\.)*))'
+  anchors: [pwd]
+  keywords_any: [pwd]
+  radius: 256
+  unicode: true
+  value_suppressors_any: *overlay_value_suppressors

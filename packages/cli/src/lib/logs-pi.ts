@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import {
     type PiDiagnosticReport,
@@ -8,6 +9,7 @@ import {
 import { writeNewFile } from "./fs-utils";
 import { scopeDumpBucketsToSession } from "./history_summarizer-dumps";
 import { capBodyToGithubLimit, extractRecentErrors } from "./issue-body";
+import { hideProjectDirectories } from "./issue-projects";
 import { filterLogRecords } from "./log-records";
 import { readLogTailLines } from "./log-tail";
 
@@ -32,6 +34,8 @@ function formatTimestamp(date: Date): string {
 
 export interface BundledIssueReport {
     path: string;
+    /** The title for the public issue. */
+    title: string;
     bodyMarkdown: string;
 }
 
@@ -94,11 +98,24 @@ function scopeReportToSession(
     };
 }
 
+/** The plugin writes the directory of each start, also of one too long ago for the list of sessions. */
+const STARTED_IN_PATTERN = /\bharness=pi \| project=\S* \| dir=(.+)$/;
+
+function projectDirectories(report: PiDiagnosticReport, logLines: readonly string[]): string[] {
+    const started = logLines.flatMap((line) => STARTED_IN_PATTERN.exec(line)?.[1] ?? []);
+    return [
+        dirname(dirname(report.configPaths.projectConfig)),
+        ...report.recentSessions.map((session) => session.directory),
+        ...report.history_summarizerDumps.byProject.map((bucket) => bucket.directory),
+        ...new Set(started),
+    ];
+}
+
 export async function bundleIssueReport(
     report: PiDiagnosticReport,
     description: string,
     title: string,
-    options: { cwd?: string; now?: Date; sessionFilter?: string | null } = {},
+    options: { directory?: string; now?: Date; sessionFilter?: string | null } = {},
 ): Promise<BundledIssueReport> {
     const LOG_TAIL_LINES = 400;
     let allLogLines: string[] = [];
@@ -110,6 +127,10 @@ export async function bundleIssueReport(
             logReadError = error instanceof Error ? error.message : String(error);
         }
     }
+    const directories = projectDirectories(report, allLogLines);
+    const hideProjects = (text: string) =>
+        hideProjectDirectories(text, directories, sanitizeString);
+    const publicTitle = `[pi] ${sanitizeString(title)}`;
     const logLines = escapeFenceOpeners(
         filterLogLinesBySession(allLogLines, options.sessionFilter ?? null),
     );
@@ -121,7 +142,7 @@ export async function bundleIssueReport(
 
     const rawBodyMarkdown = [
         "## Title",
-        `[pi] ${sanitizeString(title)}`,
+        publicTitle,
         "",
         "## Description",
         sanitizeString(description),
@@ -148,10 +169,11 @@ export async function bundleIssueReport(
         "```",
     ].join("\n");
 
-    const bodyMarkdown = capBodyToGithubLimit(rawBodyMarkdown);
+    const bodyMarkdown = capBodyToGithubLimit(hideProjects(rawBodyMarkdown));
 
-    const cwd = options.cwd ?? process.cwd();
-    const stem = join(cwd, `eidnara-pi-issue-${formatTimestamp(options.now ?? new Date())}`);
+    // Not the project, where the next `git add -A` would take the report along.
+    const directory = options.directory ?? tmpdir();
+    const stem = join(directory, `eidnara-pi-issue-${formatTimestamp(options.now ?? new Date())}`);
     const path = writeNewFile(stem, `${bodyMarkdown}\n`);
-    return { path, bodyMarkdown };
+    return { path, title: hideProjects(publicTitle), bodyMarkdown };
 }

@@ -181,7 +181,8 @@ operations `find` and `read`.
   and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
   also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
   memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
-  binds a new one. A host that maps a session it
+  binds a new one. A file of that configuration that is there and gives no JSON object counts as one that sets the
+  key to `false`, unless the daemon holds an object that it read there earlier. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`

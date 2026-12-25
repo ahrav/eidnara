@@ -554,7 +554,10 @@ function isClosedClientRefusal(error: unknown): boolean {
 
 /** Attach a bounded cleanup ticket when caller abort can race a possible send. */
 /** Rejects with the signal's reason as soon as it aborts; `operation` itself keeps running. */
-function untilAborted<T>(operation: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function untilAborted<T>(
+    operation: Promise<T>,
+    signal: AbortSignal | undefined,
+): Promise<T> {
     if (!signal) return operation;
     const abortError = (): unknown => signal.reason ?? new Error("module transport call aborted");
     if (signal.aborted) return Promise.reject(abortError());

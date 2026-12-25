@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
@@ -8,6 +9,7 @@ import {
 import { writeNewFile } from "./fs-utils";
 import { scopeDumpBucketsToSession } from "./history_summarizer-dumps";
 import { capBodyToGithubLimit, codeFenceFor, extractRecentErrors } from "./issue-body";
+import { hideProjectDirectories } from "./issue-projects";
 import { filterLogRecords } from "./log-records";
 import { readLogTailLines } from "./log-tail";
 
@@ -44,6 +46,8 @@ function formatTimestamp(date: Date): string {
 
 export interface BundledIssueReport {
     path: string;
+    /** The title for the public issue. */
+    title: string;
     bodyMarkdown: string;
 }
 
@@ -93,8 +97,20 @@ export async function bundleIssueReport(
     title: string,
     sessionFilter: string | null = null,
     summarizerFailure?: string,
+    // Not the project, where the next `git add -A` would take the report along.
+    directory: string = tmpdir(),
 ): Promise<BundledIssueReport> {
     const LOG_TAIL_LINES = 400;
+    const hideProjects = (text: string) =>
+        hideProjectDirectories(
+            text,
+            [
+                report.projectDirectory,
+                ...report.recentSessions.map((session) => session.directory),
+                ...report.history_summarizerDumps.byProject.map((bucket) => bucket.directory),
+            ],
+            sanitizeDiagnosticText,
+        );
     const scopedReport = scopeReportToSession(report, sessionFilter);
     // A log statted during diagnostics can become unreadable before bundling.
     let allLogLines: string[] = [];
@@ -160,11 +176,11 @@ export async function bundleIssueReport(
         fence,
     ].join("\n");
 
-    const bodyMarkdown = capBodyToGithubLimit(rawBodyMarkdown);
+    const bodyMarkdown = capBodyToGithubLimit(hideProjects(rawBodyMarkdown));
 
     const path = writeNewFile(
-        join(process.cwd(), `eidnara-issue-${formatTimestamp(new Date())}`),
+        join(directory, `eidnara-issue-${formatTimestamp(new Date())}`),
         `${bodyMarkdown}\n`,
     );
-    return { path, bodyMarkdown };
+    return { path, title: hideProjects(sanitizedTitle), bodyMarkdown };
 }

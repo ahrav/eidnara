@@ -59,7 +59,7 @@ describe("redactSecretText — token counts and scalar diagnostics stay visible"
     });
 
     test("still redacts real secret string values", () => {
-        // Key-based matching exempts numeric and boolean scalar values.
+        // Key-based matching exempts booleans, and numbers under a key that can name a count.
         const syntheticApiKey = "sk-abc123XYZ" + "secretvalue"; // gitleaks:allow redaction-test fixture
         expect(redactSecretText(`api_key=${syntheticApiKey}`)).toContain("<REDACTED:");
         expect(redactSecretText(`api_key=${syntheticApiKey}`)).not.toContain(syntheticApiKey);
@@ -74,6 +74,107 @@ describe("redactSecretText — token counts and scalar diagnostics stay visible"
         );
         const syntheticJwt = ["eyJhbGciOi", "eyJzdWIiOiIx", "SflKxwRJSMeKKF2QT4"].join("."); // gitleaks:allow redaction-test fixture
         expect(redactSecretText(`blob=${syntheticJwt}`)).toContain("<JWT_REDACTED>");
+    });
+});
+
+describe("redactSecretText: a secret of digits alone", () => {
+    const digits = ["4815", "1623"].join("");
+
+    test("digits under a password-like key go in every form that text goes in", () => {
+        for (const [input, expected] of [
+            [`password=${digits}`, "password=<REDACTED:password>"],
+            [`login failed: password=${digits}`, "login failed: password=<REDACTED:password>"],
+            [`db_password: ${digits} # new`, "db_password: <REDACTED:db_password> # new"],
+            [`{"password": "${digits}"}`, '{"password": "<REDACTED:password>"}'],
+            [`CLIENT_SECRET='${digits}'`, "CLIENT_SECRET='<REDACTED:client_secret>'"],
+            [`login --password ${digits} -v`, "login --password <REDACTED:password> -v"],
+            [`password:${digits}`, "password:<REDACTED:password>"],
+            [`PGPASSWORD=${digits} psql`, "PGPASSWORD=<REDACTED:pgpassword> psql"],
+            [`DB_PWD=${digits}`, "DB_PWD=<REDACTED:db_pwd>"],
+            [`{"credentials":[${digits}]}`, '{"credentials":"<REDACTED:credentials>"}'],
+        ]) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("digits go under a PIN, and where the rules for text do not read the key", () => {
+        for (const [input, expected] of [
+            ["pin=1234", "pin=<REDACTED:number>"],
+            ['"pin": 1234', '"pin": <REDACTED:number>'],
+            ['{"pin":"1234","tries":3}', '{"pin":"<REDACTED:number>","tries":3}'],
+            ['{\\"pin\\":1234}', '{\\"pin\\":<REDACTED:number>}'],
+            ["unlock --pin 1234 --tries 3", "unlock --pin <REDACTED:number> --tries 3"],
+            ["cardPin: 1234 was refused", "cardPin: <REDACTED:number> was refused"],
+            ["PIN code: 12 34.", "PIN code: <REDACTED:number>."],
+            [`{"tokens":{"password":${digits}}}`, '{"tokens":{"password":<REDACTED:number>}}'],
+        ]) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("counts, versions, and positions stay", () => {
+        for (const line of [
+            "run --max-tokens 4096",
+            "pin: 1.2.3",
+            "pin=1234abc",
+            "spin=3 pinned: 4",
+            "exit code: 1",
+            "at open (/srv/src/pin.ts:12:5)",
+            "connect secrets.internal:443",
+            "PWD=/srv/1234",
+        ]) {
+            expect(redactSecretText(line), line).toBe(line);
+        }
+    });
+});
+
+describe("redactSecretText: a password in a form that people type", () => {
+    test("goes without a space, in Markdown, under a joined name, and in serialized JSON", () => {
+        for (const [input, expected] of [
+            ["db password:hunter2 failed", "db password:<REDACTED:password> failed"],
+            ["{password:'hunter2'}", "{password:'<REDACTED:password>'}"],
+            ["api_key:hunter2", "api_key:<REDACTED:api_key>"],
+            ["**password:** hunter2", "**password:** <REDACTED:password>"],
+            ["`password`: hunter2", "`password`: <REDACTED:password>"],
+            ["PGPASSWORD=hunter2 psql", "PGPASSWORD=<REDACTED:pgpassword> psql"],
+            ['{"clientsecret":"hunter2"}', '{"clientsecret":"<REDACTED:clientsecret>"}'],
+            ["DB_PWD=hunter2", "DB_PWD=<REDACTED:db_pwd>"],
+            ["Uid=sa;Pwd=hunter2", "Uid=sa;Pwd=<REDACTED:pwd>"],
+            ['{"pwd":"hunter2"}', '{"pwd":"<REDACTED:pwd>"}'],
+            ["psql --db-pwd hunter2", "psql --db-pwd <REDACTED:db_pwd>"],
+            ["passcode: ab12", "passcode: <REDACTED:passcode>"],
+            ["gpg --passphrase hunter2 -d x", "gpg --passphrase <REDACTED:passphrase> -d x"],
+            [
+                'curl -d "{\\"password\\":\\"hun\\\\\\"ter2\\"}" x',
+                'curl -d "{\\"password\\":\\"<REDACTED:password>\\"}" x',
+            ],
+            [
+                '{\\"credentials\\":{\\"value\\":\\"hunter2\\"}}',
+                '{\\"credentials\\":\\"<REDACTED:credentials>\\"}',
+            ],
+        ]) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("names, addresses, and directories in those forms stay", () => {
+        for (const line of [
+            "npm run auth:login",
+            "connect auth:8080",
+            "at open (src/token.ts:12:5)",
+            "use auth::login",
+            "read secret://vault/x",
+            "Enter password:",
+            "sh: pwd: command not found",
+            "docker run -v $PWD:/app",
+            '{"pwd":"/srv"}',
+            "pull registry/token-service:v2",
+            "GET http://secrets:8200/v1",
+            '{\\"max_tokens\\":\\"4096\\"}',
+            '{\\"tokens\\":{\\"input\\":100}}',
+        ]) {
+            expect(redactSecretText(line), line).toBe(line);
+        }
     });
 });
 
@@ -329,7 +430,6 @@ describe("redactSecretText — quoted values", () => {
             "press any key: continue",
             "tokens: 42",
             "at 10:30 token expired",
-            "api_key:hunter2",
             "Authorization: Bearer <REDACTED:bearer>",
             "Proxy-Authorization: Bearer <REDACTED:bearer>",
         ]) {
@@ -538,6 +638,22 @@ describe("redactSecretText — bounded backtracking", () => {
         expect(elapsed(() => redactSecretText(run))).toBeLessThan(budgetMs);
         expect(elapsed(() => redactSecretText("a-".repeat(40_000)))).toBeLessThan(budgetMs);
     });
+
+    test("long runs around a separator stay linear", () => {
+        for (const run of [
+            "pin-".repeat(40_000),
+            `pin${" ".repeat(100_000)}`,
+            `pin=${"1".repeat(100_000)}x`,
+            `pin${"\\".repeat(100_000)}`,
+            "token:".repeat(8000),
+            '\\"token\\":'.repeat(8000),
+        ]) {
+            expect(
+                elapsed(() => redactSecretText(run)),
+                run.slice(0, 8),
+            ).toBeLessThan(budgetMs);
+        }
+    });
 });
 
 describe("isSecretKey", () => {
@@ -565,6 +681,9 @@ describe("isSecretKey", () => {
             "authtoken",
             "db_passwd",
             "passwd",
+            "PGPASSWORD",
+            "clientsecret",
+            "passphrase",
         ]) {
             expect(isSecretKey(key), key).toBe(true);
         }
@@ -615,6 +734,9 @@ describe("sanitizeConfigValue", () => {
                     NPM_TOKEN: "npm_abcdefgh",
                     API_KEY: "plain",
                     db_passwd: "hunter2",
+                    PGPASSWORD: "hunter2",
+                    db_pwd: "hunter2",
+                    PWD: "/srv/app",
                     max_tokens: 4096,
                     target_key: "row-7",
                     public_key: "ssh-ed25519 AAAA",
@@ -626,6 +748,9 @@ describe("sanitizeConfigValue", () => {
                 NPM_TOKEN: "<REDACTED:token>",
                 API_KEY: "<REDACTED:api_key>",
                 db_passwd: "<REDACTED:db_passwd>",
+                PGPASSWORD: "<REDACTED:pgpassword>",
+                db_pwd: "<REDACTED:db_pwd>",
+                PWD: "/srv/app",
                 max_tokens: 4096,
                 target_key: "row-7",
                 public_key: "ssh-ed25519 AAAA",
@@ -633,13 +758,23 @@ describe("sanitizeConfigValue", () => {
         });
     });
 
-    test("a number or boolean under a credential key stays, as the Rust key gate reads it", () => {
-        // `carries_text` in `crates/memory-store` treats numbers and booleans as non-text under a
-        // secret-shaped key; `max_tokens` is a count and `isSecretKey` cannot tell it from a PIN.
-        expect(sanitizeConfigValue({ password: 123456, api_key: 42, tls: true })).toEqual({
-            password: 123456,
+    test("a number under a password or a PIN goes; a count and a boolean stay", () => {
+        expect(
+            sanitizeConfigValue({
+                password: 123456,
+                door: { pin: 1234, spare_pin: "0042" },
+                client_secret: true,
+                api_key: 42,
+                max_tokens: 4096,
+                pinned: 3,
+            }),
+        ).toEqual({
+            password: "<REDACTED:password>",
+            door: { pin: "<REDACTED:number>", spare_pin: "<REDACTED:number>" },
+            client_secret: true,
             api_key: 42,
-            tls: true,
+            max_tokens: 4096,
+            pinned: 3,
         });
     });
 });
@@ -829,6 +964,7 @@ describe("sanitizeConfigValue prompt-bearing fields", () => {
                 prompt: "You are an internal assistant for ACME payroll",
                 system_prompt: "secret instructions",
                 description: "desc",
+                command: { review: { template: "Review Bluebird" } },
                 prompt_surface: { tool_descriptions: { bash: "run it" } },
                 skip_signatures: ["sig one", "sig two"],
                 model: "anthropic/claude",
@@ -837,6 +973,7 @@ describe("sanitizeConfigValue prompt-bearing fields", () => {
             prompt: "<REDACTED 46 chars>",
             system_prompt: "<REDACTED 19 chars>",
             description: "<REDACTED 4 chars>",
+            command: { review: { template: "<REDACTED 15 chars>" } },
             prompt_surface: { tool_descriptions: { bash: "<REDACTED 6 chars>" } },
             skip_signatures: ["<REDACTED 7 chars>", "<REDACTED 7 chars>"],
             model: "anthropic/claude",

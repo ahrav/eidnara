@@ -140,6 +140,7 @@ function baseOptions(root: string, cwd: string, prompts: MockPrompts): RunDoctor
             getPiVersion: () => "1.10.0",
             getPiNodeVersion: () => productionInputs.harness_runtimes.node,
             now: () => new Date("2026-04-28T12:34:56Z"),
+            reportDirectory: () => cwd,
             execFileSync: () => {
                 throw new Error("gh unavailable");
             },

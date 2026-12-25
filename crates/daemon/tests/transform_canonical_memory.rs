@@ -378,6 +378,43 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
     daemon.shutdown().await;
 }
 
+/// A project's file that gives no object may hold an opt-out that nobody can read, so a daemon that starts beside one
+/// serves no stored memory there. The file that reads is the control: the same rule is in its prompt.
+#[tokio::test]
+async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt() {
+    let off = br#"{"memory": {"enabled": false}} "#.as_slice();
+    for (name, text, serves) in [
+        ("reads", b"{}".to_vec(), true),
+        ("Latin-1", [off, b"// d\xe9sactiv\xe9"].concat(), false),
+        ("cut short", off[..off.len() - 2].to_vec(), false),
+    ] {
+        let data = tempfile::tempdir().unwrap();
+        let tier = data.path().join("project/.eidnara");
+        std::fs::create_dir_all(&tier).unwrap();
+        std::fs::write(tier.join("eidnara.jsonc"), text).unwrap();
+        let daemon = KernelDaemon::start_in(data, None).await;
+        let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
+        assert_eq!(state_kind(&asserted), "available", "{name}");
+        commit_verified_memory(
+            &daemon.store(),
+            "rule",
+            "mem-rule",
+            &format!("project:{}", daemon.project_digest()),
+            "PROJECT_RULES",
+            "Keep the public contract.",
+        );
+
+        let response = daemon.call(transform_request()).await;
+        assert_eq!(response["status"], "ok", "{name}: {response}");
+        assert_eq!(
+            served_text(&response).contains("Keep the public contract."),
+            serves,
+            "{name}: {response}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
 /// The reader trims injectable rows to the configured memory budget before
 /// pinning them, so a row the budget cannot admit is neither rendered nor
 /// digested into the revision, and the block's `ALSO_IN_MEMORY` element says

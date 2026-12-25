@@ -30,6 +30,7 @@ export interface MessageUpdatedAssistantInfo {
     /**
      * */
     messageID?: string;
+    createdAt?: number;
     completedAt?: number;
     providerID?: string;
     modelID?: string;
@@ -118,6 +119,7 @@ export function getMessageUpdatedAssistantInfo(
         finish: typeof info.finish === "string" ? info.finish : undefined,
         sessionID: info.sessionID,
         messageID: typeof info.id === "string" ? info.id : undefined,
+        createdAt: typeof time?.created === "number" ? time.created : undefined,
         completedAt: typeof time?.completed === "number" ? time.completed : undefined,
         providerID: typeof info.providerID === "string" ? info.providerID : undefined,
         modelID: typeof info.modelID === "string" ? info.modelID : undefined,
