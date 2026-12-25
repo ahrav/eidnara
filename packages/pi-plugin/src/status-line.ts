@@ -3,6 +3,9 @@ import { resolvePiWindowGeometry } from "./pi-context-limit";
 
 const STATUS_KEY = "eidnara";
 export const MEMORY_STATUS_KEY = "eidnara-memory";
+/** The calls for a wrapup that this process has under way in each session. The daemon refuses a second one at
+ * once, and the first goes on. */
+const wrapupsBySession = new Map<string, number>();
 
 export interface StatusLineDeps {
     projectIdentity: string;
@@ -33,6 +36,33 @@ function reportedTokens(message: unknown): number | undefined {
         count(usage.totalTokens) ||
         count(usage.input) + count(usage.output) + count(usage.cacheRead) + count(usage.cacheWrite);
     return tokens > 0 ? tokens : undefined;
+}
+
+/**
+ * Names the wrapup in the footer while `call` runs. It calls a model round by round and can take an hour.
+ * Pi fires no event at either edge, so both edges repaint the footer.
+ */
+export async function showWrapup<T>(
+    ctx: ExtensionContext,
+    sessionId: string,
+    call: () => Promise<T>,
+): Promise<T> {
+    const count = (by: number): void => {
+        const running = (wrapupsBySession.get(sessionId) ?? 0) + by;
+        if (running > 0) wrapupsBySession.set(sessionId, running);
+        else wrapupsBySession.delete(sessionId);
+        try {
+            paintStatusLine(ctx, sessionId, true);
+        } catch {
+            // The footer informs and stops no command, and Pi throws on a context it has replaced.
+        }
+    };
+    count(1);
+    try {
+        return await call();
+    } finally {
+        count(-1);
+    }
 }
 
 /**
@@ -120,7 +150,8 @@ export function renderStatusText(ctx: ExtensionContext, sessionId: string): stri
         inputTokens !== undefined && usableSoft !== undefined && usableSoft > 0
             ? (inputTokens / usableSoft) * 100
             : undefined;
-    return `eidnara: ${inputTokens === undefined ? "--" : fmt(inputTokens)} (${pct === undefined ? "--" : `${Math.round(pct)}%`}) · idle`;
+    const state = wrapupsBySession.has(sessionId) ? "wrapup" : "idle";
+    return `eidnara: ${inputTokens === undefined ? "--" : fmt(inputTokens)} (${pct === undefined ? "--" : `${Math.round(pct)}%`}) · ${state}`;
 }
 
 function resolveSessionId(ctx: ExtensionContext): string | undefined {

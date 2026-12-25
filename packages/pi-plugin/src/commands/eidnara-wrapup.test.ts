@@ -31,6 +31,7 @@ function wrapupHarness(respond: (call: RecordedCall) => unknown, compactionOff?:
     };
     const fake = createFakePi();
     const entries: CtxStatusEntryData[] = [];
+    const footer: string[] = [];
     const pi = {
         ...fake.pi,
         appendEntry: (_type: string, data: CtxStatusEntryData) => {
@@ -45,11 +46,12 @@ function wrapupHarness(respond: (call: RecordedCall) => unknown, compactionOff?:
         await command.handler(args, {
             ...fakeContext("ses-1", "/tmp/pi"),
             hasUI: false,
+            ui: { setStatus: (_key: string, text: string) => footer.push(text) },
             ...(signal ? { signal } : {}),
         });
         return entries;
     };
-    return { calls, run };
+    return { calls, run, footer };
 }
 
 describe("Pi /eidnara-wrapup", () => {
@@ -117,6 +119,21 @@ describe("Pi /eidnara-wrapup", () => {
             expect(entries[1]?.level).toBe(level);
         });
     }
+
+    it("names the wrapup in the footer from the call to its end, also where it fails", async () => {
+        for (const fails of [false, true]) {
+            let during: string | undefined;
+            const { run, footer } = wrapupHarness(() => {
+                during = footer.at(-1);
+                if (fails) throw new Error("request budget exhausted");
+                return { result: { disposition: "completed" } };
+            });
+            await run();
+            expect(during).toEndWith(" · wrapup");
+            expect(footer).toHaveLength(2);
+            expect(footer[1]).toEndWith(" · idle");
+        }
+    });
 
     it("renders a transport failure as Failed", async () => {
         const { run } = wrapupHarness(() => {

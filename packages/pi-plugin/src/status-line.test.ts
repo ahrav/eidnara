@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
-import { MEMORY_STATUS_KEY, registerStatusLine, renderStatusText } from "./status-line";
+import { MEMORY_STATUS_KEY, registerStatusLine, renderStatusText, showWrapup } from "./status-line";
 
 function reservedWindowContext(sessionId: string, tokens: number) {
     return {
@@ -30,6 +30,38 @@ describe("Pi footer status", () => {
         const sessionId = "ses-footer-no-usage";
         const ctx = { ...fakeContext(sessionId), getContextUsage: undefined };
         expect(renderStatusText(ctx as never, sessionId)).toBe("eidnara: -- (--) · idle");
+    });
+
+    it("names a wrapup of the session while its call runs, and a second one ends no word of the first", async () => {
+        const sessionId = "ses-footer-wrapup";
+        const { ctx, statuses, keys } = statusRecordingContext(sessionId, 50_000);
+        const other = statusRecordingContext("ses-footer-other", 50_000);
+        const answer = await showWrapup(ctx as never, sessionId, async () => {
+            expect(statuses).toEqual(["eidnara: 50K (63%) · wrapup"]);
+            expect(renderStatusText(other.ctx as never, "ses-footer-other")).toEndWith("· idle");
+            // The daemon refuses a second wrapup at once, and the first goes on.
+            const second = showWrapup(ctx as never, sessionId, () =>
+                Promise.reject(new Error("busy")),
+            );
+            await expect(second).rejects.toThrow("busy");
+            expect(statuses.at(-1)).toBe("eidnara: 50K (63%) · wrapup");
+            return "answer";
+        });
+        expect(answer).toBe("answer");
+        expect(statuses.at(-1)).toBe("eidnara: 50K (63%) · idle");
+        expect(new Set(keys)).toEqual(new Set(["eidnara"]));
+    });
+
+    it("gives the answer of a wrapup whose context Pi replaced meanwhile", async () => {
+        const sessionId = "ses-footer-replaced";
+        const { ctx } = statusRecordingContext(sessionId, 50_000);
+        const answer = await showWrapup(ctx as never, sessionId, async () => {
+            ctx.ui.setStatus = () => {
+                throw new Error("This extension ctx is stale");
+            };
+            return "answer";
+        });
+        expect(answer).toBe("answer");
     });
 });
 
