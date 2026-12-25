@@ -1607,6 +1607,7 @@ mod unix {
             search,
         } = parse_args()?;
         prepare_state_root(&root)?;
+        let root = host_runtime::data_dir_path(Some(&root))?;
         daemon::name_sqlite_temporary_directory(&root)?;
         // The payload is validated before the socket is bound; its admission records are written only once this process owns the state root and has built its host.
         let production = match &search {

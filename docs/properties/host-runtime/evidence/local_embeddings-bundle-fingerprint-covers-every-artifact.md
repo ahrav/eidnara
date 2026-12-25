@@ -55,10 +55,9 @@ every fixture artifact, the manifest and its fingerprint included, and compares
 the bytes with the committed files; it does not call the crate. The committed
 manifest selects its output by name and lists one initializer with an ASCII
 name, so this comparison and the bundle load together confirm agreement on that
-one manifest. Both run whenever CI runs the Rust test jobs: every push to
+one manifest. Both run whenever CI runs the Rust test jobs: every push run of
 `main`, merge-group, scheduled, or dispatched run, and a pull request whose
-changed paths match the `test` or `rust` filter, which every path under
-`crates/**` does.
+changed paths match the `test` filter, which every path under `crates/**` does.
 
 Fixture. At `572315a` the tiny fixture's `manifest.json` carried `fingerprint`
 `2bba4ff1399076304377c063fbccac0709daf89d183ab90e712a36c06ae42b5f`, under the
@@ -84,8 +83,8 @@ fingerprint string's shape is validated at `:297`. The production caller is
 generation's committed digest passed as `bundle_manifest_sha256`.
 
 Existing checks, verified, in `tests/local_embeddings_bundle.rs`, a default-harness
-binary CI runs via `cargo test --workspace --all-targets`
-(`.github/workflows/ci.yml:118`):
+binary that a shard of CI's `test-shards` job runs
+(`.github/workflows/ci.yml`):
 
 - `the_committed_fixture_carries_its_canonical_fingerprint` (`:375-389`)
   loads the fixture with `load_bundle` and asserts

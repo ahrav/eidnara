@@ -5,7 +5,7 @@ import {
     COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
     type DaemonSessionDeps,
-    formatRustOperationMessage,
+    formatWrapupMessage,
     operationMessageLevel,
     rustCommandId,
 } from "./daemon-session-routes";
@@ -58,7 +58,7 @@ export function registerCtxWrapupCommand(pi: ExtensionAPI, deps: RegisterCtxWrap
                         },
                         MAX_WRAPUP_REQUEST_BUDGET_MS,
                     );
-                    result = formatRustOperationMessage("wrapup", value);
+                    result = formatWrapupMessage(value);
                 } catch (error) {
                     result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                 }

@@ -62,6 +62,8 @@ sessions, and a long session keeps working inside its context window.
   behind `Error:`, or in the `error` field of one JSON line with `--format json`, and exits with 1. The text says what
   was done, and neither the title nor the exit status does. `/eidnara-aug` alone returns no text when it succeeds: it
   sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure.
+  `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take the early part of
+  a long session away from the model. It says so and changes nothing.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
@@ -119,6 +121,13 @@ name on a new machine, begins without its statements; they stay in the store, no
 old path does not bring them back. To take the memory to another machine, run `eidnara daemon stop` on both, remove
 `$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
 like. A file of the former store that stays beside the copy can damage it.
+
+Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
+sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
+the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new place is a directory of your own on a
+local disk; a link in its path must belong to you or to root, and lie in a directory that nobody else can write. Make it
+and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
+neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
 
 ## Install
 

@@ -17,9 +17,9 @@ use std::sync::LazyLock;
 
 use super::{
     CONSERVATIVE_OVERLAY_SHA256, OVERLAY_BYTES, Rule, RuleSet, UPSTREAM_BYTES,
-    UPSTREAM_CORPUS_SHA256, digest_hex,
+    UPSTREAM_CORPUS_SHA256, digest_hex, hex,
 };
-use crate::evaluator::evaluate;
+use crate::evaluator::{Build, evaluate, evaluate_as};
 use crate::{Finding, RuleSource, ScanLimits, ScanProfile, ScanReport};
 
 /// `conservative_overlay.yaml` of `main` at the merge base, byte for byte.
@@ -29,13 +29,16 @@ const BASE_OVERLAY_SHA256: &str =
     "973181a0af049fb4c0ae06160cd022b1beae3660b87ac9fa4d498864912b3487";
 
 /// The rules the embedded overlay adds to `main`'s document.
-const ADDED_RULES: [&str; 10] = [
+const ADDED_RULES: [&str; 13] = [
     "magic-value-basic-authorization",
     "magic-value-client-attached",
     "magic-value-client-option",
     "magic-value-digits",
     "magic-value-digits-quoted",
     "magic-value-field",
+    "magic-value-gitlab-token",
+    "magic-value-google-oauth-token",
+    "magic-value-npm-token",
     "magic-value-option",
     "magic-value-password-assignment",
     "magic-value-private-key-body",
@@ -150,6 +153,135 @@ fn every_rule_of_main_is_embedded_as_main_compiles_it() {
         .map(|rule| rule.declaration.name.as_str())
         .collect();
     assert_eq!(order[order.len() - ADDED_RULES.len()..], ADDED_RULES);
+}
+
+/// The rule set of the build before this one, made of the rules of this one: without those this
+/// build adds, and each with the corpus's edges alone and the words around its match asked for.
+static EARLIER: LazyLock<RuleSet> = LazyLock::new(|| {
+    let mut rules = RuleSet::from_embedded()
+        .expect("embedded rules are valid")
+        .rules;
+    rules.retain(|rule| !Build::Earlier.lacks(rule));
+    for rule in &mut rules {
+        rule.edged_regex = None;
+        rule.declaration.edged_regex = None;
+        rule.declaration.known_by_shape = false;
+        rule.encoded_declaration = serde_json::to_vec(&rule.declaration).unwrap();
+    }
+    RuleSet::from_rules(rules).expect("a part of the embedded rules is valid")
+});
+
+/// The build before this one recorded the digests of its rules at evaluator version 11 and over
+/// its own overlay document. The rules above have the same digests, so they are its rules, field
+/// by field.
+#[test]
+fn the_earlier_rule_set_is_the_one_the_build_before_recorded() {
+    const OVERLAY: &str = "71a59536e49b358c4498f492c728a0c07444afb57ecbfd8783c96543ad67d0f5";
+    let digest = |profile| {
+        hex(&EARLIER
+            .semantic_digest_of(profile, ScanLimits::default(), 11, OVERLAY)
+            .unwrap())
+    };
+    assert_eq!(
+        PROFILES.map(digest),
+        [
+            "e20154cbae87bcf8623fa6fc893627c724dbadd15b46a1636132ac180f539ce7",
+            "8c7b6a4f52972e0859a35dbab9d3eed6effbf688230649bfde1f53721f220bd5",
+        ]
+    );
+}
+
+/// An earlier scan is the scan of that rule set. It finds the same and stops at the same limit
+/// after the same work, so what the build before made of a text can be told also where its scan
+/// did not finish.
+#[test]
+fn an_earlier_scan_is_the_scan_of_the_build_before() {
+    let whole = ScanLimits::default();
+    let rows = rows().into_iter().map(|row| row.input);
+    for input in rows.chain(tokens_begun_twice(1)) {
+        for profile in PROFILES {
+            let digest = EARLIER.semantic_digest(profile, whole).unwrap();
+            let full = evaluate(&EARLIER, profile, whole, digest, &input).unwrap();
+            for limits in [
+                whole,
+                ScanLimits {
+                    max_work_bytes: (full.work_bytes / 2).max(1),
+                    ..whole
+                },
+                ScanLimits {
+                    max_candidates: (full.candidates_evaluated / 2).max(1),
+                    ..whole
+                },
+            ] {
+                assert_eq!(
+                    evaluate_as(&EMBEDDED, profile, limits, digest, Build::Earlier, &input),
+                    evaluate(&EARLIER, profile, limits, digest, &input),
+                    "{profile:?} {input:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Every finding of the build before is a finding of this one. So a text that this build leaves
+/// as it is was left so before, and no byte of a token that was redacted is stored now.
+#[test]
+fn this_build_finds_all_that_the_build_before_found() {
+    let rows = rows().into_iter().map(|row| row.input);
+    let mut found = 0;
+    for input in rows.chain(tokens_begun_twice(2)) {
+        for profile in PROFILES {
+            let before = scan(&EARLIER, profile, &input);
+            let now = scan(&EMBEDDED, profile, &input);
+            assert_eq!(now.limits_hit, None, "{profile:?} {input:?}");
+            for finding in &before.findings {
+                assert!(
+                    now.findings.contains(finding),
+                    "{profile:?}: this build leaves out {finding:?} on {input:?}"
+                );
+                found += 1;
+            }
+        }
+    }
+    assert!(found > 500, "the inputs hold tokens: {found}");
+}
+
+/// For each upstream rule with wider edges, a token that is broken off and begun
+/// again: `pairs` times, two tokens of the rule, with the first cut at every seventh byte. A
+/// token that holds a full stop can then end, by the wider edge, inside the second one.
+fn tokens_begun_twice(pairs: usize) -> impl Iterator<Item = String> {
+    use proptest::strategy::{Strategy, ValueTree};
+    let mut runner = proptest::test_runner::TestRunner::deterministic();
+    let mut texts = Vec::new();
+    for rule in EMBEDDED.active(ScanProfile::Comprehensive) {
+        if rule.edged_regex.is_none() {
+            continue;
+        }
+        let edges = super::edges(&rule.declaration.regex);
+        let shape = format!("(?-u){}{}", edges.flags, edges.token);
+        let tokens = proptest::string::bytes_regex(&shape).unwrap();
+        let mut token = || {
+            let token = tokens.new_tree(&mut runner).unwrap().current();
+            String::from_utf8(token).expect("a token is ASCII")
+        };
+        for _ in 0..pairs {
+            let (broken, whole) = (token(), token());
+            for cut in (0..=broken.len()).step_by(7) {
+                texts.push(format!("use {}.{whole} now", &broken[..cut]));
+            }
+        }
+    }
+    // The case the review of notice 712 names, twice: the first run fails the entropy floor of
+    // the rule, or passes it, and ends at the full stop inside the token behind it.
+    let sendgrid = |id: &str, secret: &str| ["SG", id, secret].join(".");
+    let token = sendgrid(
+        "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc",
+        "Hd0Jf5Gs6Tk2Pq9Wz3Lx7Mv1Bn4Cr8Dy5Fh0Jt6KuEi",
+    );
+    for run in ["A".repeat(40), "q8Zt3Kp1Lm9Xw2Vb7Ny4".repeat(2)] {
+        texts.push(format!("use SG.{run}.{token} now"));
+    }
+    texts.into_iter()
 }
 
 struct Row {

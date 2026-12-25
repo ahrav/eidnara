@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resetEidnaraReduceRegisteredGloballyForTest } from "@eidnara/opencode/hooks/context/eidnara-reduce-availability";
 import {
     kernelClientResolver,
     resetKernelClientsForTest,
@@ -79,8 +78,6 @@ describe.skipIf(!rustPrereqs.ok)("rust failure-mode drill FM-OC-5: transport han
 /** The plugin's own transports in this process, on the real daemon: one for a session's passes, one for memory. */
 describe.skipIf(!rustPrereqs.ok)("a look at the boundary that runs out of its second", () => {
     it("costs its own pass, and neither the next one nor a memory write its connection", async () => {
-        // The daemon tags a served pass only where the reduce tool is registered, and every plugin start sets that flag for the whole process.
-        resetEidnaraReduceRegisteredGloballyForTest();
         const root = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-look-")));
         const dataDir = join(root, "data");
         mkdirSync(dataDir, { mode: 0o700 });

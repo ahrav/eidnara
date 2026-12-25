@@ -88,7 +88,7 @@ fn unbounded() -> EvalBudget {
 /// The reader accepts only the caller's own owner-only regular records under an owner-only directory, under the size cap and of their schemas, and maps them onto the evaluator the test support builds by hand; the manifest's own refusals pass through, and a harness or capability the contract does not name refuses the campaign record.
 #[test]
 fn records_must_be_the_callers_own_regular_files_of_their_schemas() {
-    let root = tempfile::tempdir().unwrap();
+    let root = settled_scratch_home();
     let home = root.path();
     let identity = identity("k", 8);
     let manifest = manifest_json(&identity, &ProjectionHook::ALL);
@@ -97,6 +97,21 @@ fn records_must_be_the_callers_own_regular_files_of_their_schemas() {
     assert_eq!(
         AdmissionInputs::read(home).unwrap_err(),
         InputRefusal::Missing(MANIFEST_RECORD)
+    );
+    assert_eq!(
+        fs::symlink_metadata(home.join(ADMISSION_DIR))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::NotFound
+    );
+    let missing_home = home.join("missing");
+    assert_eq!(
+        AdmissionInputs::read(&missing_home).unwrap_err(),
+        InputRefusal::Missing(MANIFEST_RECORD)
+    );
+    assert_eq!(
+        fs::symlink_metadata(&missing_home).unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
     );
     write_record(
         home,
@@ -133,22 +148,24 @@ fn records_must_be_the_callers_own_regular_files_of_their_schemas() {
 
     let dir = home.join(ADMISSION_DIR);
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o750)).unwrap();
-    assert!(
-        matches!(
-            AdmissionInputs::read(home).unwrap_err(),
-            InputRefusal::Unreadable { record, .. } if record == MANIFEST_RECORD
-        ),
+    assert_eq!(
+        AdmissionInputs::read(home).unwrap_err(),
+        InputRefusal::Unreadable {
+            record: MANIFEST_RECORD,
+            reason: "destination is not owner-only".to_owned(),
+        },
         "a directory others may search is not trusted"
     );
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
-    let elsewhere = tempfile::tempdir().unwrap();
+    let elsewhere = settled_scratch_home();
     fs::rename(&dir, elsewhere.path().join("moved")).unwrap();
     std::os::unix::fs::symlink(elsewhere.path().join("moved"), &dir).unwrap();
-    assert!(
-        matches!(
-            AdmissionInputs::read(home).unwrap_err(),
-            InputRefusal::Unreadable { record, .. } if record == MANIFEST_RECORD
-        ),
+    assert_eq!(
+        AdmissionInputs::read(home).unwrap_err(),
+        InputRefusal::Unreadable {
+            record: MANIFEST_RECORD,
+            reason: "managed directory component".to_owned(),
+        },
         "a symlinked directory is not followed"
     );
     fs::remove_file(&dir).unwrap();
@@ -329,7 +346,7 @@ fn records_must_be_the_callers_own_regular_files_of_their_schemas() {
 /// AC2, AC3: a refresh without both records, or without a selected projection, leaves the gate closed; valid records with a selected projection admit every hook at every entry point, and each invalid dimension of the campaign record, the manifest's flags, or the live coverage denies every hook without a single grant in the ledger.
 #[test]
 fn refresh_installs_only_for_valid_records_and_a_selected_projection() {
-    let root = tempfile::tempdir().unwrap();
+    let root = settled_scratch_home();
     let home = root.path();
     let current = identity("k", 8);
     let admission = ProjectionAdmission::for_home(home);
@@ -526,7 +543,7 @@ fn refresh_installs_only_for_valid_records_and_a_selected_projection() {
 /// AC2, AC4: fresh coverage that still admits the running work keeps its grant; a manifest that withdraws a hook, or coverage that has gone stale, cancels every grant issued before it.
 #[test]
 fn renewal_keeps_grants_fresh_evidence_admits_and_cancels_withdrawn_ones() {
-    let root = tempfile::tempdir().unwrap();
+    let root = settled_scratch_home();
     let home = root.path();
     let current = identity("k", 8);
     let admission = ProjectionAdmission::for_home(home);
@@ -654,10 +671,51 @@ fn renewal_keeps_grants_fresh_evidence_admits_and_cancels_withdrawn_ones() {
     );
 }
 
+#[test]
+fn refresh_closes_an_existing_grant_if_its_resolved_ancestor_is_now_a_link() {
+    let scratch = settled_scratch_home();
+    let ancestor = scratch.path().join("tree");
+    let home = ancestor.join("data");
+    fs::create_dir_all(&home).unwrap();
+    let current = identity("k", 8);
+    write_records(
+        &home,
+        &manifest_json(&current, &ProjectionHook::ALL),
+        &campaign_json(&current),
+    );
+    let admission = ProjectionAdmission::for_home(&home);
+    assert_eq!(
+        refresh_at(&admission, &current, 10),
+        Refresh::Installed(Renewal::Kept)
+    );
+    let grant = admission
+        .gate()
+        .admit(ProjectionHook::EmbeddingBackfill, EntryPoint::Startup)
+        .unwrap();
+
+    let moved = scratch.path().join("moved");
+    fs::rename(&ancestor, &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, &ancestor).unwrap();
+    assert!(matches!(
+        refresh_at(&admission, &current, 10),
+        Refresh::Closed(Closed::Inputs(InputRefusal::Unreadable {
+            record: MANIFEST_RECORD,
+            ..
+        }))
+    ));
+    assert!(grant.invalidated.is_cancelled());
+    all_denied(admission.gate(), |_| Denial::NoManifest);
+    assert!(
+        AdmissionInputs::read(&moved.join("data"))
+            .unwrap()
+            .applies_to(&current)
+    );
+}
+
 /// AC2, AC4: a disabled gate takes the refreshed evaluator for cleanup and recovery but admits nothing until authorized recovery, and a closed owner refreshes nothing.
 #[test]
 fn a_disabled_gate_and_a_closed_owner_admit_nothing_after_a_refresh() {
-    let root = tempfile::tempdir().unwrap();
+    let root = settled_scratch_home();
     let home = root.path();
     let current = identity("k", 8);
     let admission = ProjectionAdmission::for_home(home);
@@ -700,7 +758,7 @@ fn a_disabled_gate_and_a_closed_owner_admit_nothing_after_a_refresh() {
 /// AC4: the records persist across a restart but the grant does not: a reopened owner denies until it refreshes, and the refreshed evaluator equals the one the records described before. The running daemon binds its owner to the store's data home, starts closed, and stays closed when no family is selected, whatever the records say.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_restart_reopens_the_gate_closed_until_it_refreshes() {
-    let root = tempfile::tempdir().unwrap();
+    let root = settled_scratch_home();
     let home = root.path();
     let current = identity("k", 8);
     write_records(
@@ -738,7 +796,7 @@ async fn a_restart_reopens_the_gate_closed_until_it_refreshes() {
         before
     );
 
-    let daemon = KernelDaemon::start().await;
+    let daemon = KernelDaemon::start_in(settled_scratch_home(), None).await;
     let data_home = daemon.data_home().to_owned();
     // The owner binds after the kernel reports ready, so the accessor may trail the start by a moment.
     let started = std::time::Instant::now();
@@ -780,7 +838,7 @@ async fn a_restart_reopens_the_gate_closed_until_it_refreshes() {
 /// AC1: valid records with coverage observed on a real projection let message cleanup inspect the projection; the same slice under records that enable no hook inspects nothing, so an evaluator that always denied would fail this control.
 #[test]
 fn record_fed_evidence_reaches_message_cleanup_and_all_disabled_records_reach_nothing() {
-    let root = tempfile::tempdir().unwrap();
+    let root = settled_scratch_home();
     let home = root.path();
     let corpus = Corpus::open(home);
     corpus.seed();
@@ -895,7 +953,7 @@ fn compression_json(identity: &ProjectionIdentity, limits: u64) -> Value {
 #[test]
 fn a_recorded_campaign_and_flag_reach_the_evaluator_but_never_authorize_without_the_daemons_binding()
  {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = settled_scratch_home();
     let home = dir.path();
     let current = identity("k", 8);
     let admission = ProjectionAdmission::for_home(home);
@@ -969,7 +1027,7 @@ fn a_recorded_campaign_and_flag_reach_the_evaluator_but_never_authorize_without_
 /// A durable `Disabled` record written under another owner denies compressed activation the way it denies every hook, before any hook admission has latched this owner's gate.
 #[test]
 fn a_durable_disabled_record_denies_compressed_activation_before_any_hook_observes_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = settled_scratch_home();
     let home = dir.path();
     let current = identity("k", 8);
     let mut manifest = manifest_json(&current, &ProjectionHook::ALL);
@@ -1014,7 +1072,7 @@ fn a_durable_disabled_record_denies_compressed_activation_before_any_hook_observ
 /// The ledger's limit names are the manifest parser's: vector limits read from the admission record bound reservations and delta admission through the ledger at the exact values the record carries.
 #[test]
 fn parsed_vector_limits_bound_the_ledger() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = settled_scratch_home();
     let home = dir.path();
     let current = identity("k", 8);
     let admission = ProjectionAdmission::for_home(home);
@@ -1052,12 +1110,16 @@ fn parsed_vector_limits_bound_the_ledger() {
     );
 }
 
+fn settled_scratch_home() -> tempfile::TempDir {
+    tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap()
+}
+
 /// Installation applies the daemon's own parse, refuses a mismatched pair or a malformed record without touching the installed records, and publishes owner-only files that the daemon then reads back.
 #[test]
 fn installation_validates_and_publishes_owner_only_records() {
     use daemon::projection_admission::{InstallRefusal, install};
 
-    let home = tempfile::tempdir().unwrap();
+    let home = settled_scratch_home();
     let identity = support::embedding_fixtures::identity("installed-kernel");
     let manifest = serde_json::to_vec(&manifest_json(&identity, &ProjectionHook::ALL)).unwrap();
     let campaign = serde_json::to_vec(&campaign_json(&identity)).unwrap();
@@ -1118,19 +1180,144 @@ fn installation_validates_and_publishes_owner_only_records() {
         install(home.path(), &manifest, &campaign),
         Err(InstallRefusal::Directory(_))
     ));
-    let linked = tempfile::tempdir().unwrap();
-    let target = tempfile::tempdir().unwrap();
+    let linked = settled_scratch_home();
+    let target = settled_scratch_home();
     fs::set_permissions(target.path(), fs::Permissions::from_mode(0o700)).unwrap();
     std::os::unix::fs::symlink(target.path(), linked.path().join(ADMISSION_DIR)).unwrap();
-    assert!(install(linked.path(), &manifest, &campaign).is_err());
+    assert!(matches!(
+        install(linked.path(), &manifest, &campaign),
+        Err(InstallRefusal::Directory(_))
+    ));
     assert!(fs::read_dir(target.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn installation_creates_missing_roots_only_beneath_admitted_parents() {
+    use daemon::projection_admission::{InstallRefusal, install};
+
+    let sandbox = settled_scratch_home();
+    let identity = support::embedding_fixtures::identity("installed-kernel");
+    let manifest = serde_json::to_vec(&manifest_json(&identity, &ProjectionHook::ALL)).unwrap();
+    let campaign = serde_json::to_vec(&campaign_json(&identity)).unwrap();
+    let original = sandbox.path().join("empty");
+    fs::create_dir(&original).unwrap();
+    let link = sandbox.path().join("unresolved");
+    std::os::unix::fs::symlink(&original, &link).unwrap();
+    for home in [&link, &link.join("data")] {
+        assert!(matches!(
+            install(home, &manifest, &campaign),
+            Err(InstallRefusal::Directory(_))
+        ));
+        assert!(fs::read_dir(&original).unwrap().next().is_none());
+    }
+    let unsafe_ancestor = sandbox.path().join("shared");
+    fs::create_dir(&unsafe_ancestor).unwrap();
+    fs::set_permissions(&unsafe_ancestor, fs::Permissions::from_mode(0o770)).unwrap();
+    let refused = install(&unsafe_ancestor.join("data"), &manifest, &campaign).unwrap_err();
+    let InstallRefusal::Directory(detail) = refused else {
+        panic!("expected a directory refusal, got {refused:?}");
+    };
+    assert!(
+        detail.contains(unsafe_ancestor.to_str().unwrap()),
+        "{detail}"
+    );
+    assert!(
+        !detail.contains(unsafe_ancestor.join("data").to_str().unwrap()),
+        "{detail}"
+    );
+    assert!(fs::read_dir(&unsafe_ancestor).unwrap().next().is_none());
+    assert_eq!(
+        fs::metadata(&unsafe_ancestor).unwrap().permissions().mode() & 0o777,
+        0o770,
+    );
+
+    let home = sandbox.path().join("new").join("data");
+    install(&home, &manifest, &campaign).unwrap();
+    assert!(AdmissionInputs::read(&home).unwrap().applies_to(&identity));
+}
+
+#[test]
+fn installation_does_not_repair_an_existing_inaccessible_ancestor() {
+    use daemon::projection_admission::{InstallRefusal, install};
+
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let scratch = settled_scratch_home();
+    let ancestor = scratch.path().join("no-access");
+    fs::create_dir(&ancestor).unwrap();
+    let current = identity("k", 8);
+    let manifest = serde_json::to_vec(&manifest_json(&current, &ProjectionHook::ALL)).unwrap();
+    let campaign = serde_json::to_vec(&campaign_json(&current)).unwrap();
+    fs::set_permissions(&ancestor, fs::Permissions::from_mode(0o000)).unwrap();
+    let open = fs::File::open(&ancestor);
+    let home = ancestor.join("data");
+    let read = AdmissionInputs::read(&home);
+    let result = install(&home, &manifest, &campaign);
+    let mode = fs::metadata(&ancestor).unwrap().permissions().mode() & 0o777;
+    fs::set_permissions(&ancestor, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        read.unwrap_err(),
+        InputRefusal::Unreadable {
+            record: MANIFEST_RECORD,
+            reason: "open_component: PermissionDenied".to_owned(),
+        },
+    );
+    assert_eq!(
+        open.unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    assert!(
+        matches!(result, Err(InstallRefusal::Write { replaced, reason })
+        if replaced.is_empty() && reason.contains(ancestor.to_str().unwrap()))
+    );
+    assert_eq!(mode, 0o000);
+    assert!(fs::read_dir(&ancestor).unwrap().next().is_none());
+}
+
+#[test]
+fn installation_publishes_and_cleans_up_in_the_admitted_directory() {
+    use daemon::projection_admission::{InstallRefusal, install_with_admitted_directory_for_test};
+
+    for fail_promotion in [false, true] {
+        let home = settled_scratch_home();
+        let current = identity("k", 8);
+        let manifest = serde_json::to_vec(&manifest_json(&current, &ProjectionHook::ALL)).unwrap();
+        let campaign = serde_json::to_vec(&campaign_json(&current)).unwrap();
+        let named = home.path().join(ADMISSION_DIR);
+        let held = home.path().join("held");
+        let result =
+            install_with_admitted_directory_for_test(home.path(), &manifest, &campaign, || {
+                fs::rename(&named, &held).unwrap();
+                fs::DirBuilder::new().mode(0o700).create(&named).unwrap();
+                if fail_promotion {
+                    // A record cannot be renamed over a directory. This fails after its temp was written.
+                    fs::create_dir(held.join(EVIDENCE_RECORD)).unwrap();
+                }
+            });
+        assert_eq!(fs::read(held.join(MANIFEST_RECORD)).unwrap(), manifest);
+        assert!(fs::read_dir(&named).unwrap().next().is_none());
+        assert_eq!(
+            fs::read_dir(&held).unwrap().count(),
+            2,
+            "no staging temp remains"
+        );
+        if fail_promotion {
+            assert!(matches!(result, Err(InstallRefusal::Write { replaced, .. })
+                if replaced == [MANIFEST_RECORD]));
+            assert!(held.join(EVIDENCE_RECORD).is_dir());
+        } else {
+            result.unwrap();
+            assert_eq!(fs::read(held.join(EVIDENCE_RECORD)).unwrap(), campaign);
+        }
+    }
 }
 
 #[test]
 fn concurrent_installations_are_serialized_by_the_directory_lock() {
     use daemon::projection_admission::install;
 
-    let home = tempfile::tempdir().unwrap();
+    let home = settled_scratch_home();
     let identity = support::embedding_fixtures::identity("installed-kernel");
     let manifest = serde_json::to_vec(&manifest_json(&identity, &ProjectionHook::ALL)).unwrap();
     let campaign = serde_json::to_vec(&campaign_json(&identity)).unwrap();
@@ -1180,7 +1367,7 @@ fn umask_installation_child() {
 
 #[test]
 fn installation_repairs_the_modes_a_umask_narrowed() {
-    let home = tempfile::tempdir().unwrap();
+    let home = settled_scratch_home();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "umask_installation_child", "--ignored"])
         .env("UMASK_CHILD_HOME", home.path())

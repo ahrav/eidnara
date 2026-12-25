@@ -5,8 +5,10 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
+import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { STORAGE_UNAVAILABLE_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -116,6 +118,59 @@ describe("Pi start notice delivery order", () => {
         expect(notify.mock.calls[0]?.[1]).toBe("warning");
     });
 
+    it("shows a root refused before demand once without preparing a start", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-root-refusal-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        const prepare = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockImplementation(
+            () => {
+                throw new Error("a refused root must not prepare a start");
+            },
+        );
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        try {
+            const module = (await import("./index.ts?root-refusal-notice")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const demandStart = configureSpy.mock.calls.at(-1)?.[0];
+            if (demandStart === undefined)
+                throw new Error("the extension configured no demand start");
+            process.env.XDG_DATA_HOME = `${root}/..`;
+            const transport = new moduleTransport.HostModuleTransport({ demandStart });
+            process.env.XDG_DATA_HOME = join(root, "data");
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(
+                    transport.call({
+                        sessionId: "pi-root-refusal",
+                        projectRoot: root,
+                        method: "kernel.read",
+                        body: { method: "kernel.read" },
+                    }),
+                ).rejects.toMatchObject({ code: "data_dir_insecure" });
+            }
+            const notify = mock((_text: string, _level: string) => undefined);
+            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            expect(notify).toHaveBeenCalledTimes(1);
+            expect(notify.mock.calls[0]?.[0]).toContain("data_dir_insecure");
+            expect(notify.mock.calls[0]?.[0]).toContain("Suggested fix: secure data directory.");
+            expect(notify.mock.calls[0]?.[1]).toBe("warning");
+            expect(prepare).not.toHaveBeenCalled();
+            expect(dial).not.toHaveBeenCalled();
+        } finally {
+            configureSpy.mockRestore();
+            dial.mockRestore();
+            prepare.mockRestore();
+        }
+    });
+
     it("shows one storage notice per process and none for a healthy or refused start", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-storage-notice-"));
         tempRoots.push(root);
@@ -126,8 +181,10 @@ describe("Pi start notice delivery order", () => {
         let outcome: unknown = { result: started, storage: "ready" };
         const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcome,
+            obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const logSpy = spyOn(loggerModule, "log").mockImplementation(() => {});
         try {
             const module = (await import("./index.ts?storage-notice")) as {
                 default: typeof IndexExtension;
@@ -160,7 +217,7 @@ describe("Pi start notice delivery order", () => {
             module.showPendingStartNotices(ctx);
             expect(notify.mock.calls).toEqual([[STORAGE_UNAVAILABLE_NOTICE, "warning"]]);
 
-            // Three demands that wait on one start hear of its end each, and it counts once.
+            // Three demands that wait for the same start each report its timeout, which counts as one attempt.
             const timedOut = { ok: false, state: "unavailable", reason: "startup_timeout" };
             outcome = {
                 result: { ...timedOut, remediation: "wait_and_retry" },
@@ -175,7 +232,29 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(1)).toEqual([
                 [expect.stringContaining("run `eidnara daemon stop`"), "warning"],
             ]);
+
+            outcome = {
+                result: { ok: false, reason: "data_dir_insecure", remediation: null },
+                storage: null,
+            };
+            await demandStart(demand);
+            // Pi can refuse to show a notice with an error that quotes it. The notice waits, and the log has no path.
+            notify.mockImplementationOnce((text) => {
+                throw new TypeError(`stale context: ${text}`);
+            });
+            module.showPendingStartNotices(ctx);
+            module.showPendingStartNotices(ctx);
+            expect(notify.mock.calls.slice(3)).toEqual([
+                [expect.stringContaining("What it knew of '/srv/data'."), "warning"],
+            ]);
+            const lines = logSpy.mock.calls.map((args) => args.map(String).join(" "));
+            expect(lines.filter((line) => line.includes("(data_dir_insecure)"))).toHaveLength(1);
+            expect(
+                lines.filter((line) => line.includes("notice not shown: TypeError")),
+            ).toHaveLength(1);
+            expect(lines.filter((line) => line.includes("/srv/data"))).toEqual([]);
         } finally {
+            logSpy.mockRestore();
             configureSpy.mockRestore();
             policySpy.mockRestore();
         }

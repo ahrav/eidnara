@@ -12,6 +12,7 @@ import {
     sendIgnoredMessage,
 } from "./hooks/context/send-session-notification";
 import { getEidnaraStorageDir } from "./shared/data-path";
+import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
 import { STORAGE_UNAVAILABLE_NOTICE } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
@@ -158,6 +159,7 @@ describe("automatic startup notices", () => {
         remediation: string | null,
         attempt?: object,
         state?: string,
+        obstacle?: string,
     ) => void;
     const sockets: WebSocket[] = [];
 
@@ -281,18 +283,20 @@ describe("automatic startup notices", () => {
                 "Run `eidnara doctor` for details.\n" +
                 "Eidnara is off in this process: its daemon did not start (internal_error). " +
                 "Suggested fix: report bug.",
+            // Four times what OpenCode gives a toast: the text comes once and is long.
+            duration: 20_000,
         };
         expect(toasts(sent)).toEqual([refusal]);
         refuseStart("internal_error", "report_bug");
         expect(toasts(sent)).toEqual([refusal]);
 
-        // Three demands that wait on one start hear of its end each, and it counts once.
+        // Three demands that wait for the same start each report its timeout, which counts as one attempt.
         const attempt = {};
         for (let demand = 0; demand < 3; demand += 1)
             refuseStart("startup_timeout", "wait_and_retry", attempt);
         expect(toasts(sent)).toEqual([refusal]);
 
-        // An upgrade without the stop: the stop leads, and the advice of the result comes behind it.
+        // The toast begins with how to stop the other daemon and ends with the result's remediation.
         refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
         const stop = {
             ...refusal,
@@ -315,6 +319,32 @@ describe("automatic startup notices", () => {
         expect(fake.list).not.toHaveBeenCalled();
         expect(fake.prompt).not.toHaveBeenCalled();
         expect(fake.promptAsync).not.toHaveBeenCalled();
+        await disposeInstance(hooks, directory);
+    });
+
+    test("the toast names the directory that keeps the daemon from starting, and the log does not", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        const knew = "What it knew of '/srv/data'.";
+        refuseStart("data_dir_insecure", "secure_data_directory", {}, "unavailable", knew);
+        const shown = toasts(sent).map((toast) => toast.message);
+        expect(shown).toHaveLength(1);
+        expect(shown[0]).toContain("What it knew of '/srv/data'. Suggested fix: ");
+        expect(logLines(logErrorSpy, "(data_dir_insecure)")).toHaveLength(1);
+        expect(logLines(logErrorSpy, "/srv/data")).toEqual([]);
+
+        // The remedy leads the toast and is taken out behind the text. A path that holds the same words stays whole.
+        const odd = "What it knew of '/srv/a Run `eidnara doctor` for details.'.";
+        refuseStart("wedged", "inspect_daemon", {}, "wedged", odd);
+        const last = toasts(sent).at(-1)?.message;
+        expect(last).toStartWith("Run `eidnara doctor` for details.\n");
+        expect(last).toEndWith(` ${odd} Suggested fix: inspect daemon.`);
         await disposeInstance(hooks, directory);
     });
 
@@ -369,6 +399,7 @@ describe("automatic startup notices", () => {
                         "The daemon accepts SSO profiles, role profiles, including a role whose source " +
                         "profile holds static keys, or the AWS_* environment credentials when " +
                         "AWS_PROFILE is unset.",
+                    duration: 20_000,
                 },
             ]);
 
@@ -430,6 +461,7 @@ describe("automatic startup notices", () => {
         lazyStartSpy.mockRestore();
         return spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcome(),
+            obstacle: () => undefined,
         } as never);
     }
 
@@ -447,7 +479,50 @@ describe("automatic startup notices", () => {
         title: REFUSAL_TITLE,
         variant: "warning",
         message: `Run \`eidnara doctor\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
+        duration: 20_000,
     };
+
+    test("a managed root refused before demand produces one toast without preparing a start", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: (notice) => sent.push(notice),
+        });
+        const prepare = realLazyStartOver(() => {
+            throw new Error("a refused root must not prepare a start");
+        });
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            process.env.XDG_DATA_HOME = `${dataHome}/..`;
+            const transport = new moduleTransport.HostModuleTransport({
+                demandStart: configuredDemandStart(),
+            });
+            process.env.XDG_DATA_HOME = dataHome;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(
+                    transport.call({
+                        sessionId: SESSION_ID,
+                        projectRoot: directory,
+                        method: "kernel.read",
+                        body: { method: "kernel.read" },
+                    }),
+                ).rejects.toMatchObject({ code: "data_dir_insecure" });
+            }
+            const notices = toasts(sent);
+            expect(notices).toHaveLength(1);
+            expect(notices[0]?.message).toContain("data_dir_insecure");
+            expect(notices[0]?.message).toContain("Suggested fix: secure data directory.");
+            expect(prepare).not.toHaveBeenCalled();
+            expect(dial).not.toHaveBeenCalled();
+        } finally {
+            prepare.mockRestore();
+            dial.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
 
     test("a live TUI gets no toast for a healthy start and one storage toast per process", async () => {
         const sent: RpcNotification[] = [];

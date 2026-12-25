@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import {
     defaultResolveProjectRoot,
@@ -898,6 +902,44 @@ describe("review outcome", () => {
 });
 
 describe("review status", () => {
+    test("an invalid selected root is refused before the review connector", async () => {
+        for (const root of ["/demo/outer/../data", "/demo/data\uFFFD"]) {
+            const { deps, recorded } = harness();
+            deps.env = { XDG_DATA_HOME: root, HOME: "/home/reviewer" };
+            expect(await runReviewCommand(["status"], deps)).toBe(1);
+            expect(recorded.connected).toEqual([]);
+            expect(recorded.stderr).toEqual([
+                "Review status failed: the data directory is insecure.",
+            ]);
+        }
+        const { deps, recorded } = harness();
+        deps.env = { XDG_DATA_HOME: "/demo/data..archive" };
+        expect(await runReviewCommand(["status"], deps)).toBe(0);
+        expect(recorded.connected).toEqual(["/demo/data..archive/eidnara/run/connection.json"]);
+    });
+
+    test("a link in a shared directory is refused before the review connector", async () => {
+        const scratch = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-review-root-"));
+        try {
+            const holder = join(scratch, "holder");
+            const real = join(scratch, "real");
+            const named = join(holder, "data");
+            mkdirSync(holder, { mode: 0o700 });
+            mkdirSync(real, { mode: 0o700 });
+            symlinkSync(real, named);
+            execFileSync("chmod", ["1777", holder]);
+            const { deps, recorded } = harness();
+            deps.env = { XDG_DATA_HOME: named };
+            expect(await runReviewCommand(["status"], deps)).toBe(1);
+            expect(recorded.connected).toEqual([]);
+            expect(recorded.stderr).toEqual([
+                "Review status failed: the data directory is insecure.",
+            ]);
+        } finally {
+            rmSync(scratch, { recursive: true, force: true });
+        }
+    });
+
     test("reads host.status only, keeps overlapping counters, and reports unavailable rather than zero", async () => {
         const { deps, recorded } = harness({
             status: {

@@ -35,7 +35,6 @@ import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
-import { setEidnaraReduceRegisteredGlobally } from "@eidnara/opencode/hooks/context/eidnara-reduce-availability";
 import {
     closeKernelSession,
     disconnectKernelTransports,
@@ -126,8 +125,8 @@ const PREFIX = "[eidnara][pi]";
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 const pendingStartNotices: string[] = [];
-startRefusals.listen((notice) => {
-    log(`[eidnara] ${notice}`);
+startRefusals.listen((notice, logged) => {
+    log(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
 });
 const managedDemandStart = createLazyManagedDemandStart({
@@ -147,7 +146,8 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
         }
     } catch (error) {
         // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
-        warn("notice not shown:", error);
+        // Its message can hold the notice, and the notice a path.
+        warn("notice not shown:", error instanceof Error ? error.name : typeof error);
     }
 }
 
@@ -537,7 +537,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
-    setEidnaraReduceRegisteredGlobally(!compactionOff);
     // Pi configures child-runner extensions once at boot because the allowlist is user-tier only.
     // The returned merged config strips project-level subagent extension settings.
     configurePiSubagentExtensions(config.pi?.subagent_extensions);
@@ -857,7 +856,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
 
-    registerCtxRecompCommand(pi, daemonSessionDeps);
+    registerCtxRecompCommand(pi);
     info("registered /eidnara-recomp");
 
     registerCtxWrapupCommand(pi, daemonSessionDeps);

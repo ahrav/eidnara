@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HostCallError } from "../../shared/host-client";
+import { HostCallError, HostClient } from "../../shared/host-client";
+import { connectionFilePath } from "../../shared/host-lifecycle/paths";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
@@ -22,7 +25,12 @@ import {
     sharedConnectionFilesForTest,
     sharedStateForTest,
 } from "./kernel-transport";
-import { HostModuleTransport, type ManagedDemandStart } from "./module-transport";
+import {
+    __moduleTransportTest,
+    configureManagedDemandStart,
+    HostModuleTransport,
+    type ManagedDemandStart,
+} from "./module-transport";
 
 const PROJECT = "/repo/project";
 const SESSION = "session-a";
@@ -72,16 +80,89 @@ function client(transport: KernelTransport): KernelClient {
 }
 
 describe("createKernelTransport reachability gate", () => {
-    test("a managed transport with demand start is reachable before its connection file exists", () => {
+    test("a managed Kernel gate leaves the publication selection to the connection attempt", () => {
         const transport = managedTransport();
+        let selections = 0;
+        Object.defineProperty(transport, "connectionFilePath", {
+            get: () => {
+                selections++;
+                return null;
+            },
+        });
         expect(transport.canDemandStart()).toBe(true);
         expect(createKernelTransport(transport).connectionFileExists()).toBe(true);
+        expect(selections).toBe(0);
     });
 
     test("an explicit connection file never demand-starts, so a missing file is unreachable", () => {
         const transport = explicitTransport();
         expect(transport.canDemandStart()).toBe(false);
         expect(createKernelTransport(transport).connectionFileExists()).toBe(false);
+    });
+
+    test.each([
+        "confirmed refusal",
+        "metadata I/O failure",
+    ])("a passive default transport does not dial after %s", async (fault) => {
+        const dir = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-root-gate-"));
+        const real = join(dir, "real");
+        const holder = join(dir, "holder");
+        mkdirSync(real, { mode: 0o700 });
+        mkdirSync(holder, { mode: 0o700 });
+        const spelled = fault === "confirmed refusal" ? join(holder, "data") : real;
+        if (fault === "confirmed refusal") {
+            symlinkSync(real, spelled);
+            execFileSync("chmod", ["1777", holder]);
+        }
+        const savedRoot = process.env.XDG_DATA_HOME;
+        const savedDemand = __moduleTransportTest.currentManagedDemandStart();
+        configureManagedDemandStart(undefined);
+        process.env.XDG_DATA_HOME = spelled;
+        let failLookup = fault === "metadata I/O failure";
+        const lstat = fs.lstatSync;
+        const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+            if (failLookup && file === spelled) {
+                throw Object.assign(new Error("failed metadata lookup"), { code: "EIO" });
+            }
+            return lstat(file, options);
+        });
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        try {
+            const module = new HostModuleTransport();
+            const transport = createKernelTransport(module);
+            const call = {
+                sessionId: SESSION,
+                projectRoot: dir,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+            } as const;
+            expect(module.canDemandStart()).toBe(false);
+            expect(module.connectionFilePath).toBeNull();
+            expect(transport.connectionFileExists()).toBe(false);
+            await expect(transport.call(call)).rejects.toMatchObject({ code: "data_dir_insecure" });
+            expect(dial).not.toHaveBeenCalled();
+
+            failLookup = false;
+            execFileSync("chmod", ["0700", holder]);
+            let admitted = module;
+            if (fault === "confirmed refusal") {
+                expect(module.connectionFilePath).toBeNull();
+                process.env.XDG_DATA_HOME = real;
+                admitted = new HostModuleTransport();
+            }
+            expect(admitted.connectionFilePath).toBe(connectionFilePath(real));
+            await expect(createKernelTransport(admitted).call(call)).rejects.toThrow(
+                "dial observed",
+            );
+            expect(dial).toHaveBeenCalledTimes(1);
+        } finally {
+            dial.mockRestore();
+            lookup.mockRestore();
+            configureManagedDemandStart(savedDemand);
+            if (savedRoot === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = savedRoot;
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     test("a kernel call on a managed demand-start transport reaches the transport", async () => {

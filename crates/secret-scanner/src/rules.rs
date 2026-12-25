@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
 /// Expected SHA-256 digest of the embedded conservative overlay document.
 pub const CONSERVATIVE_OVERLAY_SHA256: &str =
-    "71a59536e49b358c4498f492c728a0c07444afb57ecbfd8783c96543ad67d0f5";
+    "df8e5d4640860b4492a67b9ca04fb37490e8b9c96f282740681996c2a5c50e1f";
 
 const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
 const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
@@ -115,6 +115,18 @@ pub(crate) struct RuleDeclaration {
     /// Runs the engine's context and value safelists for overlay rules that mirror corpus rules, producing one verdict when both match a credential.
     #[serde(default)]
     pub upstream_parity: bool,
+    /// The rule knows a token by the token's own shape, so the words around one do not clear it.
+    /// `compile_rule` sets this; it is part of the encoded declaration, and so of the digest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub known_by_shape: bool,
+    /// The pattern of the rule between the edges of a token, for an upstream rule that knows a
+    /// token by its shape. `compile_rule` sets this, so the digest covers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edged_regex: Option<String>,
+    /// The alphabet of the rule's token is that of a slug or a file name, so a value that reads as one
+    /// is left as written.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reject_names: bool,
     /// Compiles this rule with Unicode mode on, so `\s` and negated classes span the
     /// Unicode whitespace set rather than the ASCII subset the byte default matches.
     ///
@@ -228,6 +240,8 @@ pub(crate) struct Rule {
     pub source: RuleSource,
     pub declaration: RuleDeclaration,
     pub regex: Regex,
+    /// The same token between other edges, searched for behind `regex`.
+    pub edged_regex: Option<Regex>,
     pub keyword_matcher: Option<AhoCorasick>,
     pub suppressor_matcher: Option<AhoCorasick>,
     /// Indices of the unnamed capture groups of `regex`, in group order.
@@ -359,6 +373,10 @@ impl RuleSet {
 
         let mut rules = parse_document(upstream, RuleSource::Upstream)?;
         rules.extend(parse_document(overlay, RuleSource::ConservativeOverlay)?);
+        Self::from_rules(rules)
+    }
+
+    fn from_rules(mut rules: Vec<Rule>) -> Result<Self, ConstructionError> {
         let mut identities = BTreeSet::new();
         for rule in &rules {
             if !identities.insert(rule.declaration.name.clone()) {
@@ -439,25 +457,27 @@ impl RuleSet {
         profile: ScanProfile,
         limits: ScanLimits,
     ) -> Result<[u8; 32], ConstructionError> {
-        self.semantic_digest_with_version(
+        self.semantic_digest_of(
             profile,
             limits,
             crate::api::REVISION.semantic_digest_version,
+            CONSERVATIVE_OVERLAY_SHA256,
         )
     }
 
-    fn semantic_digest_with_version(
+    fn semantic_digest_of(
         &self,
         profile: ScanProfile,
         limits: ScanLimits,
         evaluator_version: u8,
+        overlay_sha256: &str,
     ) -> Result<[u8; 32], ConstructionError> {
         let mut hash = Sha256::new();
         hash.update(b"eidnara.secret-scanner.semantics\0");
         hash.update(b"direct-evaluator\0");
         hash.update([evaluator_version]);
         hash.update(UPSTREAM_CORPUS_SHA256.as_bytes());
-        hash.update(CONSERVATIVE_OVERLAY_SHA256.as_bytes());
+        hash.update(overlay_sha256.as_bytes());
         hash.update([profile.tag()]);
         hash.update((limits.max_input_bytes as u64).to_le_bytes());
         hash.update((limits.max_candidates as u64).to_le_bytes());
@@ -618,18 +638,167 @@ fn compile_rules_on(
         .collect()
 }
 
+/// The rules this build adds to those of the build before it.
+pub(crate) const RULES_THIS_BUILD_ADDS: [&str; 3] = [
+    "magic-value-gitlab-token",
+    "magic-value-google-oauth-token",
+    "magic-value-npm-token",
+];
+
+/// What 152 upstream rules want behind a token: white space, a quote, a backtick, a semicolon,
+/// an escaped line break, or the end of the text.
+const UPSTREAM_ENDING: &str = r#"(?:[\x60'"\s;]|\\[nr]|$)"#;
+/// What the upstream rules that know a token by its shape have ahead of one.
+const UPSTREAM_STARTS: [&str; 2] = [r"\b", r#"(?:^|[\\'"\x60\s>=:(,)])"#];
+/// What those rules have behind one. A word boundary can stand ahead of another ending.
+const UPSTREAM_ENDS: [&str; 6] = [
+    UPSTREAM_ENDING,
+    r#"(?:[\x60'"\s;]|\\[nr]|$|\b)"#,
+    r#"(?:$|[\\'"\x60\s<),])"#,
+    r"(?:[^\w-]|\z)",
+    r"(?:[^a-zA-Z0-9+/]|\z)",
+    r"\b",
+];
+
+/// The two hexadecimal digits of a byte that is no letter and no digit.
+const HEX_OF_A_START: &str =
+    r"(?:[0-2][0-9A-Fa-f]|3[A-Fa-f]|40|5[B-Fb-f]|60|7[B-Fb-f]|[89A-Fa-f][0-9A-Fa-f])";
+/// The two hexadecimal digits of a byte that is neither of these, nor `_` or `-`.
+const HEX_OF_AN_END: &str = r"(?:[01][0-9A-Fa-f]|2[0-9A-CE-Fa-ce-f]|3[A-Fa-f]|40|5[B-Eb-e]|60|7[B-Fb-f]|[89A-Fa-f][0-9A-Fa-f])";
+
+/// A token begins at the start of the text, behind any byte that is no letter and no digit, or
+/// behind an escape that stands for such a byte. An escape can end in a letter or a digit itself:
+/// the short ones of JSON, `\u` with four digits, those of a URL, and of a terminal the colors and
+/// `[K`, which `grep` puts between a color and its match. Others, such as `\x0a` and `\u{a}`, are
+/// not known here. A text that is scanned in windows shows a color to the token behind it only
+/// where one window holds both: behind one that is longer than the overlap of two windows, a token
+/// is not seen.
+fn token_start() -> String {
+    let byte = HEX_OF_A_START;
+    let past_ascii = r"(?:[1-9A-Fa-f][0-9A-Fa-f]|0[1-9A-Fa-f])[0-9A-Fa-f]{2}";
+    format!(r"(?:^|[^A-Za-z0-9]|\\[bfnrt]|\\u(?:00{byte}|{past_ascii})|%{byte}|\[[0-9;:]*[mK])")
+}
+
+/// The next byte, raw or escaped, is outside `name`, the raw bytes that go on with one; `hex` are
+/// the two digits of the bytes that do not. `%` and `\u00` with too few digits are no escape.
+/// `name` closes its set, since it can end in a hyphen.
+fn no_name_goes_on(name: &str, hex: &str) -> String {
+    let digits = format!("(?:$|[^0-9A-Fa-f]|[0-9A-Fa-f](?:$|[^0-9A-Fa-f])|{hex})");
+    format!(r"(?:[^%\\{name}]|%{digits}|\\(?:$|[^u]|u(?:$|[^0]|0(?:$|[^0]|0{digits}))))")
+}
+
+/// A token ends ahead of any byte that is no letter, digit, `_` or `-`, or at the end of the
+/// text. An escape is read as the byte it stands for, so one of a letter goes on with a name. An
+/// underscore ends a token too where no letter or digit follows it, as at the end of a word in
+/// italics; with one, `npm_..._NAME` is a name.
+fn token_end() -> String {
+    let edge = no_name_goes_on("A-Za-z0-9_-", HEX_OF_AN_END);
+    let behind_an_underscore = no_name_goes_on("A-Za-z0-9", HEX_OF_A_START);
+    format!(r"(?:{edge}|(?:_|%5[Ff]|\\u005[Ff])(?:{behind_an_underscore}|$)|$)")
+}
+
+/// The group of the token between those edges.
+pub(crate) const TOKEN_GROUP: &str = "token";
+
+/// The operator between a name and a value in the upstream rules that read an assignment.
+const UPSTREAM_OPERATOR: &str = r"(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)";
+/// The upstream rules that read no assignment and yet ask for the words around their match.
+///
+/// Nine read more than a token: a command line, a document, a URL, a file name, or a key block.
+/// The last one's token, `s.` and 24 letters or digits, is also a method call, which an argument
+/// list or a comma follows. The first two match a value that is no secret: the fixed beginning of
+/// each short-lived Bedrock key, and Flutterwave's public key.
+const UPSTREAM_CONTEXT_RULES: [&str; 11] = [
+    "aws-amazon-bedrock-api-key-short-lived",
+    "flutterwave-public-key",
+    "curl-auth-header",
+    "curl-auth-user",
+    "freemius-secret-key",
+    "kubernetes-secret-yaml",
+    "nuget-config-password",
+    "pkcs12-file",
+    "private-key",
+    "sidekiq-sensitive-url",
+    "vault-service-token-legacy",
+];
+
+/// Whether a rule knows a secret token by the token's own shape. A user names such a token in a
+/// sentence, where the words around it say nothing about it: `our test token is ...` holds a
+/// real one as often as not.
+fn known_by_shape(source: RuleSource, declaration: &RuleDeclaration) -> bool {
+    match source {
+        RuleSource::Upstream => {
+            !declaration.regex.contains(UPSTREAM_OPERATOR)
+                && !UPSTREAM_CONTEXT_RULES.contains(&declaration.name.as_str())
+        }
+        // The overlay rules that mirror a corpus rule are those of vendors' tokens.
+        RuleSource::ConservativeOverlay => declaration.upstream_parity,
+    }
+}
+
+/// An upstream pattern taken apart at its edges.
+struct Edges<'a> {
+    flags: &'a str,
+    starts: bool,
+    /// Without a word boundary inside it, which the edges around it stand for.
+    token: String,
+    ends: bool,
+}
+
+fn edges(regex: &str) -> Edges<'_> {
+    let (flags, rest) = regex.split_at(if regex.starts_with("(?i)") { 4 } else { 0 });
+    let body = UPSTREAM_STARTS
+        .iter()
+        .find_map(|start| rest.strip_prefix(start));
+    let whole = body.unwrap_or(rest);
+    let token = UPSTREAM_ENDS
+        .iter()
+        .fold(whole, |token, end| token.strip_suffix(end).unwrap_or(token));
+    Edges {
+        ends: token.len() < whole.len(),
+        token: token.replace(r"\b", ""),
+        flags,
+        starts: body.is_some(),
+    }
+}
+
+/// The pattern of an upstream rule that knows a token by its shape, with [`token_start`] and
+/// [`token_end`] in place of the edges it has. A rule with no edge gets none: it finds the first
+/// characters of a longer run now, and an edge would take that away.
+fn with_token_edges(source: RuleSource, declaration: &RuleDeclaration) -> Option<String> {
+    if source != RuleSource::Upstream || !declaration.known_by_shape {
+        return None;
+    }
+    let edges = edges(&declaration.regex);
+    let start = edges.starts.then(token_start).unwrap_or_default();
+    let end = edges.ends.then(token_end).unwrap_or_default();
+    (edges.starts || edges.ends).then(|| {
+        let Edges { flags, token, .. } = edges;
+        format!("{flags}{start}(?P<{TOKEN_GROUP}>{token}){end}")
+    })
+}
+
+fn build_pattern(pattern: &str, unicode: bool) -> Result<Regex, ConstructionError> {
+    RegexBuilder::new(pattern)
+        .unicode(unicode)
+        .size_limit(128 * 1024 * 1024)
+        .build()
+        .map_err(|_| ConstructionError::InvalidRulePattern)
+}
+
 pub(crate) fn compile_rule(
     source: RuleSource,
-    declaration: RuleDeclaration,
+    mut declaration: RuleDeclaration,
 ) -> Result<Rule, ConstructionError> {
     validate_policy(&declaration)?;
-    let mut builder = RegexBuilder::new(&declaration.regex);
-    builder
-        .unicode(declaration.unicode)
-        .size_limit(128 * 1024 * 1024);
-    let regex = builder
-        .build()
-        .map_err(|_| ConstructionError::InvalidRulePattern)?;
+    declaration.known_by_shape = known_by_shape(source, &declaration);
+    declaration.edged_regex = with_token_edges(source, &declaration);
+    let regex = build_pattern(&declaration.regex, declaration.unicode)?;
+    let edged_regex = declaration
+        .edged_regex
+        .as_deref()
+        .map(|pattern| build_pattern(pattern, declaration.unicode))
+        .transpose()?;
     if declaration
         .secret_group
         .is_some_and(|group| usize::from(group) >= regex.captures_len())
@@ -685,6 +854,7 @@ pub(crate) fn compile_rule(
         source,
         declaration,
         regex,
+        edged_regex,
         keyword_matcher,
         suppressor_matcher,
         unnamed_captures,
@@ -1149,27 +1319,184 @@ mod tests {
         }
     }
 
+    /// A byte is an edge of a token, or it is one that a name goes on with: a letter or a digit on
+    /// either side, and `-` behind. There is no third kind. Each upstream rule that knows a token
+    /// by its shape finds one whole between every two edges, and behind and ahead of each escape.
+    /// The tokens are generated from the rule's own pattern.
+    #[test]
+    fn a_token_is_found_whole_between_any_two_edges() {
+        use proptest::strategy::{Strategy, ValueTree};
+        const ESCAPES: [&[u8]; 20] = [
+            br"\n",
+            br"\r",
+            br"\t",
+            br"\b",
+            br"\f",
+            br"\u000a",
+            br"\u0009",
+            br"\u2019",
+            b"%0A",
+            b"%20",
+            b"%2F",
+            b"\x1b[31m",
+            b"[0;1m",
+            b"\x1b[m",
+            b"\x1b[38;2;16;32;48m",
+            b"\x1b[1;38;2;16;32;48;48;2;200;210;220m",
+            b"\x1b[38:2::16:32:48m",
+            b"\x1b[01;31m\x1b[K",
+            b"_",
+            b"",
+        ];
+        let rules = RuleSet::from_embedded().unwrap();
+        let mut runner = proptest::test_runner::TestRunner::deterministic();
+        let (mut starts, mut ends) = (0, 0);
+        for rule in rules.active(ScanProfile::Comprehensive) {
+            let name = &rule.declaration.name;
+            let Some(regex) = &rule.edged_regex else {
+                continue;
+            };
+            assert_eq!(rule.source, RuleSource::Upstream, "{name}");
+            let edges = edges(&rule.declaration.regex);
+            starts += usize::from(edges.starts);
+            ends += usize::from(edges.ends);
+            let shape = format!("(?-u){}{}", edges.flags, edges.token);
+            let tokens = proptest::string::bytes_regex(&shape).unwrap();
+            for _ in 0..2 {
+                let token = tokens.new_tree(&mut runner).unwrap().current();
+                // A token whose alphabet holds the byte behind it can take that byte along.
+                let whole = |ahead: &[u8], behind: &[u8]| {
+                    let text = [ahead, &token, behind].concat();
+                    let found = regex
+                        .captures(&text)
+                        .and_then(|found| found.name(TOKEN_GROUP));
+                    assert!(
+                        found.is_some_and(|found| found.start() == ahead.len()
+                            && found.end() >= ahead.len() + token.len()),
+                        "{name}: {:?}",
+                        String::from_utf8_lossy(&text)
+                    );
+                };
+                for byte in (0..=u8::MAX).filter(|byte| !byte.is_ascii_alphanumeric()) {
+                    whole(&[byte], b" ");
+                    if edges.ends && byte != b'-' {
+                        whole(b"use ", &[byte, b' ']);
+                    }
+                }
+                for escape in ESCAPES {
+                    whole(escape, b" ");
+                    if edges.ends {
+                        whole(b"use ", escape);
+                    }
+                }
+            }
+        }
+        // A changed count says that an update of the corpus brought or took a rule of this kind.
+        assert_eq!((starts, ends), (65, 64));
+    }
+
+    /// A letter or a digit goes on with a name, also behind an underscore.
+    #[test]
+    fn a_name_around_a_token_is_no_edge() {
+        let rules = RuleSet::from_embedded().unwrap();
+        let npm = rules
+            .active(ScanProfile::Comprehensive)
+            .find(|rule| rule.declaration.name == "npm-access-token")
+            .unwrap();
+        let regex = npm.edged_regex.as_ref().unwrap();
+        let token = format!("npm_{}", "a1".repeat(18));
+        for (ahead, behind, found) in [
+            ("_", "_", true),
+            ("_", "_ ", true),
+            ("_", "_*", true),
+            ("", "_NAME", false),
+            ("", "_7", false),
+            ("", "x", false),
+            ("", "-x", false),
+            ("p", "", false),
+            ("7", "", false),
+            // An escape is the byte it stands for.
+            ("%2D", "", true),
+            ("%5F", "", true),
+            (r"\u2019", r"\u2019", true),
+            ("", "%4", true),
+            ("", r"\u", true),
+            ("%41", "", false),
+            (r"\u0041", "", false),
+            ("", "%41", false),
+            ("", r"\u0041", false),
+            ("", "%2Dx", false),
+            ("", "%5Fx", false),
+            ("", "%5F", true),
+            ("", "_%2D", true),
+            ("", "_%41", false),
+            ("", r"_\u0041", false),
+            ("", "%5F%41", false),
+        ] {
+            let text = format!("{ahead}{token}{behind}");
+            assert_eq!(regex.is_match(text.as_bytes()), found, "{text}");
+        }
+    }
+
+    /// Which rules know a token by its shape, by number, so an update of the corpus shows. The
+    /// others keep the upstream edges and ask for the words around a value.
+    #[test]
+    fn the_rules_that_read_more_than_a_token_are_as_the_corpus_has_them() {
+        let rules = RuleSet::from_embedded().unwrap();
+        let of = |source, by_shape: bool| {
+            rules
+                .active(ScanProfile::Comprehensive)
+                .filter(|rule| rule.source == source)
+                .filter(|rule| rule.declaration.known_by_shape == by_shape)
+                .map(|rule| rule.declaration.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of(RuleSource::Upstream, true).len(), 111);
+        let others = of(RuleSource::Upstream, false);
+        assert_eq!(others.len(), 101 + UPSTREAM_CONTEXT_RULES.len());
+        for name in UPSTREAM_CONTEXT_RULES
+            .iter()
+            .chain(&["generic-api-key", "heroku-api-key"])
+        {
+            assert!(others.contains(name), "{name}");
+        }
+        assert_eq!(of(RuleSource::ConservativeOverlay, true).len(), 8);
+        let rule = |name: &str| {
+            rules
+                .active(ScanProfile::Comprehensive)
+                .find(|rule| rule.declaration.name == name)
+                .unwrap()
+        };
+        // `s.` and 24 letters is a method call as well, so this rule gets no wider edges.
+        let call = b"plugin.s.noDeleteOnFetchRejection, s.noDeleteOnFetchRejection)";
+        let legacy = rule("vault-service-token-legacy");
+        assert!(legacy.edged_regex.is_none());
+        assert!(!legacy.regex.is_match(call));
+        assert!(rule("generic-api-key").edged_regex.is_none());
+    }
+
     /// Detects changes to the domain string, digest version, embedded
     /// documents, safelists, default limits, or encoding. The recorded values
     /// are hex-encoded semantic digests.
     #[test]
     fn default_semantic_digests_match_recorded_values() {
         let rules = RuleSet::from_embedded().unwrap();
-        for (profile, expected) in [
-            (
-                ScanProfile::Conservative,
-                "e20154cbae87bcf8623fa6fc893627c724dbadd15b46a1636132ac180f539ce7",
-            ),
-            (
-                ScanProfile::Comprehensive,
-                "8c7b6a4f52972e0859a35dbab9d3eed6effbf688230649bfde1f53721f220bd5",
-            ),
-        ] {
-            let digest = rules
+        let digest = |profile| {
+            hex(&rules
                 .semantic_digest(profile, ScanLimits::default())
-                .unwrap();
-            assert_eq!(hex(&digest), expected, "{profile:?}");
-        }
+                .unwrap())
+        };
+        // One assertion, so a change of a rule document shows both values to record.
+        assert_eq!(
+            [
+                digest(ScanProfile::Conservative),
+                digest(ScanProfile::Comprehensive),
+            ],
+            [
+                "7d22ec783565ade8bfafeff3d717cdd528b624bddc4f200002cc01cc223a9426",
+                "763f480cc97a1830cec9c3d46350801eb84d1653d74a7ef14a10f0f2aa1cbb1f",
+            ]
+        );
     }
 
     /// The digest depends on rule semantics, scan limits, and evaluator
@@ -1204,10 +1531,11 @@ mod tests {
         }
         assert_ne!(
             rules
-                .semantic_digest_with_version(
+                .semantic_digest_of(
                     ScanProfile::Comprehensive,
                     base,
                     crate::api::REVISION.semantic_digest_version + 1,
+                    CONSERVATIVE_OVERLAY_SHA256,
                 )
                 .unwrap(),
             expected

@@ -3,7 +3,6 @@ import { resolvePiWindowGeometry } from "./pi-context-limit";
 
 const STATUS_KEY = "eidnara";
 export const MEMORY_STATUS_KEY = "eidnara-memory";
-const recompSessions = new Set<string>();
 
 export interface StatusLineDeps {
     projectIdentity: string;
@@ -34,21 +33,6 @@ function reportedTokens(message: unknown): number | undefined {
         count(usage.totalTokens) ||
         count(usage.input) + count(usage.output) + count(usage.cacheRead) + count(usage.cacheWrite);
     return tokens > 0 ? tokens : undefined;
-}
-
-/**
- * The daemon applies the whole recomp inside the `session.recomp` call and exposes no progress
- * afterwards, so the active window is exactly the in-flight call. Pi fires no event at either edge
- * of that window, which is why the repaint is forced here rather than left to the event hooks.
- */
-export function setEidnaraRecompActive(
-    ctx: ExtensionContext,
-    sessionId: string,
-    active: boolean,
-): void {
-    if (active) recompSessions.add(sessionId);
-    else recompSessions.delete(sessionId);
-    paintStatusLine(ctx, sessionId, true);
 }
 
 export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps): void {
@@ -125,8 +109,7 @@ export function renderStatusText(ctx: ExtensionContext, sessionId: string): stri
         inputTokens !== undefined && usableSoft !== undefined && usableSoft > 0
             ? (inputTokens / usableSoft) * 100
             : undefined;
-    const state = recompSessions.has(sessionId) ? "recomp" : "idle";
-    return `eidnara: ${inputTokens === undefined ? "--" : fmt(inputTokens)} (${pct === undefined ? "--" : `${Math.round(pct)}%`}) · ${state}`;
+    return `eidnara: ${inputTokens === undefined ? "--" : fmt(inputTokens)} (${pct === undefined ? "--" : `${Math.round(pct)}%`}) · idle`;
 }
 
 function resolveSessionId(ctx: ExtensionContext): string | undefined {

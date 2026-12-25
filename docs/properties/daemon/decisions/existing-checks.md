@@ -162,14 +162,13 @@ integration test that transitively reaches a decision unit.
 
 ## CI execution
 
-The workspace nextest job selects all targets and features and partitions tests
-across two shards (`.github/workflows/ci.yml:384-417`). Its default filter excludes
-bench targets, not daemon library or integration tests (`.config/nextest.toml:4-7`).
+The workspace nextest job `test-shards` in `.github/workflows/ci.yml` selects all
+features and splits the test binaries across two shards.
 The statement that no config check runs in CI is false.
 
 For pull requests, Rust test execution is path-filtered. The `test` filter includes
 Rust inputs, nextest configuration, release data, and the host wire document
-(`.github/workflows/ci.yml:70-81`). A property-doc-only change need not rerun the
+(the `changes` job of `.github/workflows/ci.yml`). A property-doc-only change need not rerun the
 full integration suite. This is selection behavior, not a waiver of checks for
 Rust changes.
 
@@ -206,7 +205,7 @@ files, `wire.rs`, and `session_resolver.rs` are reached only from their own
 ## TypeScript-side gates
 
 The TypeScript suites run on pull requests that touch `packages/**` through
-`bun run check:repo` (`.github/workflows/ci.yml:281-283`), which root
+`bun run check:repo` (the `gates` job of `.github/workflows/ci.yml`), which root
 `package.json` defines as typecheck, lint, test, and build. The `test` script
 runs `bun test` in each package, including `packages/opencode-plugin` and
 `packages/pi-plugin`. None of those suites reads a 4f fixture or executes 4f Rust

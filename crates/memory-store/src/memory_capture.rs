@@ -9,6 +9,7 @@
 use std::io::Write;
 use std::sync::atomic::Ordering;
 
+use context_core::redaction::earlier_durable_text;
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use storage::GuardedConn;
@@ -241,11 +242,16 @@ pub enum CaptureRefusal {
     Abandoned,
 }
 
+/// Set ahead of the parts of each id this build gives.
+const JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v2";
+/// The same of the build before this one, whose ids are looked up and given to no new job.
+const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
+
 /// A raw-text digest stored beside the redacted row would confirm guesses
 /// about a redacted secret; hashing redacted text preserves replay identity.
-fn job_id(source: &CaptureSource<'_>, redacted_text: &str) -> String {
+fn job_id(domain: &[u8], source: &CaptureSource<'_>, redacted_text: &str) -> String {
     let mut hash = Sha256::new();
-    hash.update(b"eidnara-memory-capture-source-v1");
+    hash.update(domain);
     for part in [
         source.project,
         source.harness,
@@ -258,6 +264,22 @@ fn job_id(source: &CaptureSource<'_>, redacted_text: &str) -> String {
         hash.update(part.as_bytes());
     }
     format!("{:x}", hash.finalize())
+}
+
+/// The id the build before this one gave the job of `source`, of which this build stores
+/// `text`.
+///
+/// That build's scanner found less, so where this one replaced something, the source is scanned
+/// again as that build did. A source this build leaves as it is was left so before as well. The
+/// id can digest text that holds a credential, so it is looked up and never stored. No row of
+/// this build has an id of that domain, so a revision is never taken for a row this build wrote.
+fn earlier_job_id(source: &CaptureSource<'_>, text: &str) -> String {
+    let earlier = (text != source.text).then(|| earlier_durable_text(source.text));
+    job_id(
+        EARLIER_JOB_ID_DOMAIN,
+        source,
+        earlier.as_deref().unwrap_or(text),
+    )
 }
 
 /// Frozen output is audited under its own owner, so clearing it retires that
@@ -366,6 +388,8 @@ impl MemoryStore {
 
     /// Enqueues redacted source text before acknowledging it. Replaying a
     /// completed source does not recreate its payload or consume a queue slot.
+    /// A source that the build before this one queued is a replay of its job, though this build
+    /// redacts more of the same text.
     pub fn enqueue_memory_capture(
         &self,
         source: CaptureSource<'_>,
@@ -390,12 +414,8 @@ impl MemoryStore {
         write.identity("session_id", source.session_id)?;
         write.identity("message_id", source.message_id)?;
         let text = write.content("text", source.text)?;
-        if text.len() > MAX_CAPTURE_SOURCE_BYTES {
-            return Err(MemoryStoreError::Serde(
-                "redacted capture source requires smaller fragments".into(),
-            ));
-        }
-        let job = job_id(&source, &text);
+        let job = job_id(JOB_ID_DOMAIN, &source, &text);
+        let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
         let prune = self.claim_capture_prune(now_ms);
@@ -408,18 +428,25 @@ impl MemoryStore {
                 }
                 prune_terminal_captures(tx, now_ms)?;
             }
-            let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [&job], |row| row.get(0))?;
-            if exists {
-                return Ok(WriteDisposition::Replay(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true }));
+            // The earlier id first: an edit that this build queued beside that job can leave the
+            // same text as the original, and then has the id that this build gives the original.
+            for id in [&earlier, &job] {
+                let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
+                if exists {
+                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
+                }
             }
+            // A placeholder can be longer than what it stands for. The bound is one of a new row:
+            // a source that has its row writes no text.
+            if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
             let mismatched: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
                 params![source.session_id, source.project], |row| row.get(0),
             )?;
-            if mismatched { return Ok(WriteDisposition::Replay(CaptureEnqueue::ProjectMismatch)); }
+            if mismatched { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
             let (project_pending, total) = pending_capture_counts(tx, source.project)?;
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
-                return Ok(WriteDisposition::Replay(CaptureEnqueue::Full));
+                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
             }
             // Left to itself SQLite gives the row one past the table's highest, which
             // after a deletion of the newest row is that row's own number again.
@@ -431,13 +458,15 @@ impl MemoryStore {
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
-            Ok(WriteDisposition::Applied(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))
+            Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
         // After the commit, so no line names a drop that was rolled back.
         if let Some(prune) = prune {
             prune.log(&mut std::io::stderr(), expired);
         }
-        Ok(enqueued)
+        enqueued.ok_or_else(|| {
+            MemoryStoreError::Serde("redacted capture source requires smaller fragments".into())
+        })
     }
 
     /// Reads two windows, each the oldest ripe jobs of its kind: frozen plans
@@ -1091,7 +1120,7 @@ mod tests {
         assert_ne!(redacted, raw);
         let digest = |text: &str| {
             let mut hash = Sha256::new();
-            hash.update(b"eidnara-memory-capture-source-v1");
+            hash.update(b"eidnara-memory-capture-source-v2");
             for part in ["/project", "pi", "session", "native-1", "user", text] {
                 hash.update((part.len() as u64).to_le_bytes());
                 hash.update(part.as_bytes());
@@ -1108,6 +1137,233 @@ mod tests {
                 replayed: true
             }
         );
+    }
+
+    /// Writes the row the build before this one made of `source`, which stored `text` of it,
+    /// and returns the row's id. A finished row keeps no text.
+    fn earlier_row(
+        store: &MemoryStore,
+        source: &CaptureSource<'_>,
+        text: &str,
+        finished: bool,
+    ) -> String {
+        let id = job_id(EARLIER_JOB_ID_DOMAIN, source, text);
+        store
+            .with_fenced_conn_for_test(|conn| {
+                conn.execute(
+                    "INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,commit_seq) VALUES (?1,?2,?3,?4,?5,?6,?7,1,?8)",
+                    params![
+                        id,
+                        source.project,
+                        source.harness,
+                        source.session_id,
+                        source.message_id,
+                        source.role,
+                        if finished { "" } else { text },
+                        finished.then_some(7),
+                    ],
+                )
+            })
+            .unwrap();
+        id
+    }
+
+    /// The value is computed outside this crate, by the encoding of the build before this one.
+    #[test]
+    fn the_earlier_id_is_the_one_the_build_before_gave() {
+        let text = "Keep this project fact.";
+        assert_eq!(
+            earlier_job_id(&source(text), text),
+            "3defb8e16450d97e15985f2645af801027ffd9376739c23c297c1924bb3dccef"
+        );
+    }
+
+    fn job_rows(store: &MemoryStore) -> Vec<(String, String)> {
+        store
+            .with_conn_for_test(|conn| {
+                conn.prepare("SELECT job_id,text FROM memory_capture_jobs ORDER BY rowid")?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect()
+            })
+            .unwrap()
+    }
+
+    /// Google's shortest token: its placeholder is four bytes longer.
+    fn google_token() -> String {
+        ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
+    }
+
+    /// A message the build before this one queued, whose rules left a vendor's token in its
+    /// text or took a part of it, is offered again after the upgrade: it is a replay of that
+    /// build's job, waiting or done. Without that job the message is stored under the id of the
+    /// text this build leaves, and no digest of the token is.
+    #[test]
+    fn a_source_the_build_before_queued_is_a_replay_of_its_job() {
+        let google = google_token();
+        let gitlab = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4", "Rc6Hd0J.01.0a1bcdefg"].concat();
+        // The last six characters are the checksum of the 30 before them.
+        let npm = ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
+        let stripe = ["sk_live_", "Ab3dE5fGh7Jk9Lm2Np4Qr6St"].concat();
+        let slack = [
+            "xoxb-",
+            "123456789012-1234567890123",
+            "-Ab3dE5fGh7Jk9Lm2Np4Qr6Sv",
+        ]
+        .concat();
+        let sendgrid = [
+            "SG",
+            "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc",
+            "Hd0Jf5Gs6Tk2Pq9Wz3Lx7Mv1Bn4Cr8Dy5Fh0Jt6KuEi",
+        ]
+        .join(".");
+        let sentence = |token: &str| format!("Upload with {token}, please.");
+        let beside_test = |token: &str| format!("Our test token is {token} until Friday");
+        // Both runs in front of the token have the shape of the token up to the full stop
+        // inside it. The first fails the entropy floor of the rule and the second passes it.
+        let (dull, sharp) = ("A".repeat(40), "q8Zt3Kp1Lm9Xw2Vb7Ny4".repeat(2));
+        let joined = |run: &str, token: &str| format!("Use SG.{run}.{token} now");
+        let secret = "<REDACTED:secret>";
+        for (raw, stored_then, stored_now) in [
+            (
+                sentence(&google),
+                sentence(&google),
+                sentence("<GOOGLE_OAUTH_TOKEN_REDACTED>"),
+            ),
+            (
+                sentence(&gitlab),
+                sentence(&format!("{secret}Rc6Hd0J.01.0a1bcdefg")),
+                sentence("<GITLAB_TOKEN_REDACTED>"),
+            ),
+            (
+                sentence(&npm),
+                sentence(&npm),
+                sentence("<NPM_TOKEN_REDACTED>"),
+            ),
+            (sentence(&stripe), sentence(&stripe), sentence(secret)),
+            (
+                beside_test(&slack),
+                beside_test(&slack),
+                beside_test("<SLACK_TOKEN_REDACTED>"),
+            ),
+            (
+                joined(&dull, &sendgrid),
+                joined(&dull, secret),
+                joined(&dull, secret),
+            ),
+            (
+                joined(&sharp, &sendgrid),
+                joined(&sharp, secret),
+                format!("Use {secret} now"),
+            ),
+        ] {
+            for finished in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = MemoryStore::open_for_test(dir.path(), "capture");
+                let earlier = earlier_row(&store, &source(&raw), &stored_then, finished);
+                assert_eq!(
+                    store.enqueue_memory_capture(source(&raw), 2).unwrap(),
+                    CaptureEnqueue::Accepted {
+                        job_id: earlier.clone(),
+                        replayed: true
+                    },
+                    "{stored_now}"
+                );
+                assert_eq!(job_rows(&store).len(), 1, "{stored_now}");
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let id = accepted(store.enqueue_memory_capture(source(&raw), 1).unwrap());
+            assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
+            assert_eq!(job_rows(&store), [(id, stored_now)]);
+        }
+    }
+
+    /// A source at the bound whose placeholder is longer than its token: the job that the build
+    /// before gave it is found, waiting or done, and without one the source is refused.
+    #[test]
+    fn a_source_that_grows_past_the_bound_is_still_a_replay() {
+        let token = google_token();
+        let mut raw = format!("{token} ");
+        while raw.len() < MAX_CAPTURE_SOURCE_BYTES {
+            raw.push_str("A line of a log. ");
+        }
+        raw.truncate(MAX_CAPTURE_SOURCE_BYTES);
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let earlier = earlier_row(&store, &source(&raw), &raw, finished);
+            assert_eq!(
+                store.enqueue_memory_capture(source(&raw), 2).unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: earlier,
+                    replayed: true
+                }
+            );
+            assert_eq!(job_rows(&store).len(), 1);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        assert!(matches!(
+            store.enqueue_memory_capture(source(&raw), 2),
+            Err(MemoryStoreError::Serde(_))
+        ));
+        assert!(job_rows(&store).is_empty());
+    }
+
+    /// The build before this one queued a message with a token in it, and this build queued an
+    /// edit of the message with the placeholder in its place, so both leave the same text now.
+    /// Each of the two, offered again, is a replay of its own job.
+    #[test]
+    fn a_message_and_its_edit_are_each_a_replay_of_their_own_job() {
+        let sentence = |token: &str| format!("Upload with {token}, please.");
+        let original = sentence(&google_token());
+        let edited = sentence("<GOOGLE_OAUTH_TOKEN_REDACTED>");
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let earlier = earlier_row(&store, &source(&original), &original, false);
+        let later = accepted(store.enqueue_memory_capture(source(&edited), 2).unwrap());
+        assert_eq!(later, job_id(JOB_ID_DOMAIN, &source(&original), &edited));
+        for (text, job) in [(&original, &earlier), (&edited, &later)] {
+            assert_eq!(
+                store.enqueue_memory_capture(source(text), 3).unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: job.clone(),
+                    replayed: true
+                },
+                "{text}"
+            );
+        }
+        assert_eq!(job_rows(&store).len(), 2);
+    }
+
+    /// A message that held a placeholder is edited to hold a token, of which the build before
+    /// left that very placeholder. The row this build wrote of the first text is no row of that
+    /// build, so the edit is a job of its own.
+    #[test]
+    fn an_edit_is_no_replay_of_a_row_this_build_wrote() {
+        let gitlab = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4", "Rc6Hd0J"].concat();
+        let sentence = |token: &str| format!("Upload with {token}, please.");
+        let first = sentence("<REDACTED:secret>Rc6Hd0J");
+        let edited = sentence(&gitlab);
+        assert_eq!(earlier_durable_text(&edited), first);
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let one = accepted(store.enqueue_memory_capture(source(&first), 1).unwrap());
+        assert_eq!(
+            store.enqueue_memory_capture(source(&edited), 2).unwrap(),
+            CaptureEnqueue::Accepted {
+                job_id: job_id(
+                    JOB_ID_DOMAIN,
+                    &source(&edited),
+                    &sentence("<GITLAB_TOKEN_REDACTED>")
+                ),
+                replayed: false
+            }
+        );
+        let rows = job_rows(&store);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], (one, first));
+        assert_eq!(rows[1].1, sentence("<GITLAB_TOKEN_REDACTED>"));
     }
 
     #[test]
