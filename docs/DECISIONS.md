@@ -755,10 +755,11 @@ repository, on the evaluation host.
   scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
   would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
   begins as a path does.
-- Known limits: what is stored already stays so in the store, and search still finds it. In the context of a new
-  session it is masked, since a text composed for one is scanned before it is sent. A message or an artifact that the
-  build with version 13 stored with such a name in it is not recognized when it is offered again: `scan_earlier` makes
-  the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays, as a password does
+- Known limits: what is stored already stays so in the store. It is masked where it is served: a text composed for a
+  session is scanned before it is sent, and `kernel.read` and the search of the history scan what they give out. A
+  message that an older build queued goes to the extractor as it was stored. A message or an artifact that the build
+  with version 13 stored with such a name in it is not recognized when it is offered again: `scan_earlier` makes the
+  scan of version 11. A passphrase of several plain words with no quotes behind a colon stays, as a password does
   there: `passphrase: ask Bob for it` has the same form. So does a value behind `pwd` alone, one in a sentence, and the
   value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges by its own words.
   A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.

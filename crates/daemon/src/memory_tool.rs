@@ -5,6 +5,7 @@
 
 use std::{cmp::Reverse, ops::Range};
 
+use context_core::redaction::redact_windowed_durable_text;
 use memory_store::{
     MemoryStore, MemoryStoreError, StoredHistorySegmentSearchRow, StoredNoteSearchRow,
 };
@@ -61,6 +62,8 @@ enum SearchCandidate {
 /// Candidates sort before body and note verification to avoid scanning lower-ranked text.
 /// Verification skips non-matches until the limit is filled or candidates run out.
 /// Snippets contain the match and at most 200 Unicode scalar values around it, plus truncation ellipses.
+/// A text is masked by the scanner of this build before it is matched and cut, since a build before it
+/// stored what its own scanner did not know. A match inside such a secret is no hit.
 ///
 /// # Errors
 ///
@@ -114,14 +117,15 @@ impl SearchCandidate {
 
     fn into_result(self, query: &str) -> Option<MemorySearchResult> {
         match self {
-            Self::History { row, title_match } => {
-                let (source_kind, snippet) = if let Some(hit) = title_match {
+            Self::History { row, .. } => {
+                let title = masked(&row.title)?;
+                let (source_kind, snippet) = if let Some(hit) = first_match(&title, query) {
                     (
                         MemorySearchSourceKind::HistorySegmentTitle,
-                        snippet_around_match(&row.title, hit, SEARCH_SNIPPET_CONTEXT),
+                        snippet_around_match(&title, hit, SEARCH_SNIPPET_CONTEXT),
                     )
                 } else {
-                    let body = history_segment_body_text(&row);
+                    let body = masked(&history_segment_body_text(&row))?;
                     let hit = first_match(&body, query)?;
                     (
                         MemorySearchSourceKind::HistorySegmentBody,
@@ -134,16 +138,21 @@ impl SearchCandidate {
                     snippet,
                     category: None,
                     sequence: Some(row.sequence),
-                    title: Some(row.title),
+                    title: Some(title),
                     note_status: None,
                     surface_condition: None,
                 })
             }
             Self::Note(note) => {
-                let (matched_text, hit) = if let Some(hit) = first_match(&note.content, query) {
-                    (note.content.as_str(), hit)
+                let content = masked(&note.content)?;
+                let surface_condition = match note.surface_condition.as_deref() {
+                    Some(condition) => Some(masked(condition)?),
+                    None => None,
+                };
+                let (matched_text, hit) = if let Some(hit) = first_match(&content, query) {
+                    (content.as_str(), hit)
                 } else {
-                    let condition = note.surface_condition.as_deref()?;
+                    let condition = surface_condition.as_deref()?;
                     (condition, first_match(condition, query)?)
                 };
                 Some(MemorySearchResult {
@@ -154,11 +163,16 @@ impl SearchCandidate {
                     sequence: None,
                     title: None,
                     note_status: Some(note.status),
-                    surface_condition: note.surface_condition,
+                    surface_condition,
                 })
             }
         }
     }
+}
+
+/// `None` where the scan cannot say that it found all; such a text is no hit.
+fn masked(text: &str) -> Option<String> {
+    Some(redact_windowed_durable_text(text, usize::MAX).ok()?.text)
 }
 
 fn history_segment_body_text(history_segment: &StoredHistorySegmentSearchRow) -> String {
@@ -310,6 +324,61 @@ mod tests {
             );
             assert!(results.iter().all(|hit| hit.snippet == "ος"));
         }
+    }
+
+    #[test]
+    fn a_secret_that_an_older_scanner_stored_is_masked_and_is_no_hit() {
+        use memory_store::{CoreState, ModuleMeta, NoteInput, StoredHistorySegment};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "memory-tool-masks");
+        store
+            .commit("session", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        store
+            .insert_note(NoteInput {
+                project_path: "project",
+                route_project_root: None,
+                session_id: "session",
+                content: "a note",
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: 1,
+            })
+            .unwrap();
+        let segment = StoredHistorySegment {
+            sequence: 1,
+            end_message: 1,
+            start_message_id: "start".into(),
+            end_message_id: "end".into(),
+            title: "Release".into(),
+            content: "a body".into(),
+            ..Default::default()
+        };
+        store
+            .replace_history_segments("session", &[segment])
+            .unwrap();
+        // The store masks what it takes in, so the older texts are written past it.
+        let secret = ["Zx9", "!kq7"].concat();
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET content='the host, passphrase: {secret}';
+                 UPDATE notes SET content='sign with GPG_PASSPHRASE={secret} set';"
+            ))
+            .unwrap();
+        let find = |query: &str| {
+            search_history_segments_and_notes_for_session(&store, "project", "session", query, 5)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.snippet)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(find("host"), ["the host, passphrase: <REDACTED:password>"]);
+        assert_eq!(
+            find("sign"),
+            ["sign with GPG_PASSPHRASE=<REDACTED:password> set"]
+        );
+        assert_eq!(find(&secret), Vec::<String>::new());
     }
 
     #[test]
