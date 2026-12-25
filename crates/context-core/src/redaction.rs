@@ -207,21 +207,7 @@ impl Redactor {
         input: &str,
         max_detections: usize,
     ) -> Result<Redaction, RedactionError> {
-        let mut scan = WindowScan::new(self);
-        let mut replacements = Vec::new();
-        for (start, end) in scan_windows(input) {
-            let window = window(input, start, end)?;
-            let findings = scan.findings(window, start, end == input.len())?;
-            scanner::merge_into(
-                &mut replacements,
-                scanner::describe_findings(window, &findings, start)?,
-            );
-            if replacements.len() > max_detections {
-                return Err(RedactionError {
-                    kind: RedactionErrorKind::DetectionLimit,
-                });
-            }
-        }
+        let replacements = WindowScan::new(self).replacements(input, max_detections)?;
         scanner::render(input, replacements)
     }
 
@@ -294,6 +280,8 @@ impl Redactor {
 /// [`EDGE_MARGIN_BYTES`] of an artificial edge are left to the neighbouring window.
 struct WindowScan<'a> {
     redactor: &'a Redactor,
+    /// Scans as the build before this one did.
+    earlier: bool,
     /// Absolute end of the range earlier windows have claimed.
     claimed_to: usize,
 }
@@ -302,6 +290,7 @@ impl<'a> WindowScan<'a> {
     const fn new(redactor: &'a Redactor) -> Self {
         Self {
             redactor,
+            earlier: false,
             claimed_to: 0,
         }
     }
@@ -313,7 +302,12 @@ impl<'a> WindowScan<'a> {
         start: usize,
         is_last: bool,
     ) -> Result<Vec<Finding>, RedactionError> {
-        let mut report = self.redactor.scanner.scan(window)?;
+        let scanner = &self.redactor.scanner;
+        let mut report = if self.earlier {
+            scanner.scan_earlier(window)?
+        } else {
+            scanner.scan(window)?
+        };
         if let Some(limit) = report.limits_hit {
             return Err(RedactionError {
                 kind: match limit {
@@ -337,6 +331,30 @@ impl<'a> WindowScan<'a> {
         });
         self.claimed_to = start + keep_to_rel;
         Ok(report.findings)
+    }
+
+    /// What [`Redactor::redact_windowed`] replaces by this scan, which has seen no window yet:
+    /// merged, so in the order of the text and without an overlap.
+    fn replacements(
+        mut self,
+        input: &str,
+        max_detections: usize,
+    ) -> Result<Vec<scanner::Replacement>, RedactionError> {
+        let mut replacements = Vec::new();
+        for (start, end) in scan_windows(input) {
+            let window = window(input, start, end)?;
+            let findings = self.findings(window, start, end == input.len())?;
+            scanner::merge_into(
+                &mut replacements,
+                scanner::describe_findings(window, &findings, start)?,
+            );
+            if replacements.len() > max_detections {
+                return Err(RedactionError {
+                    kind: RedactionErrorKind::DetectionLimit,
+                });
+            }
+        }
+        Ok(replacements)
     }
 
     /// Returns whether the scanned window held a finding.
@@ -484,6 +502,34 @@ fn whole_placeholder(input: &str) -> Redaction {
             offset: 0,
             length: input.len(),
         }],
+    }
+}
+
+/// Hands `write` the `text` as [`redact_windowed_durable_text`] left it in the build before this
+/// one, whose scanner found less, or gives the error that it gave. The pieces can hold a
+/// credential, so they serve to recognize what that build stored and are never stored
+/// themselves. They come one by one, so a payload at the cap is not held a second time. On an
+/// error what was written is no whole text.
+pub fn write_earlier_windowed_durable_text(
+    text: &str,
+    max_detections: usize,
+    write: impl FnMut(&str),
+) -> Result<(), RedactionError> {
+    let scan = WindowScan {
+        earlier: true,
+        ..WindowScan::new(redactor()?)
+    };
+    scanner::write_merged(text, &scan.replacements(text, max_detections)?, write)
+}
+
+/// The same for a `text` that one window holds, in one piece, as [`redact_durable_text`] left it:
+/// where the scan failed, one placeholder.
+pub fn earlier_durable_text(text: &str) -> String {
+    debug_assert!(text.len() <= MAX_REDACTABLE_BYTES);
+    let mut stored = String::with_capacity(text.len());
+    match write_earlier_windowed_durable_text(text, usize::MAX, |piece| stored.push_str(piece)) {
+        Ok(()) => stored,
+        Err(_) => whole_placeholder(text).text,
     }
 }
 

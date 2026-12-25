@@ -31,10 +31,17 @@ Embedded document digests:
 | Document | SHA-256 |
 | --- | --- |
 | `default_rules.yaml` | `5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50` |
-| `conservative_overlay.yaml` | `71a59536e49b358c4498f492c728a0c07444afb57ecbfd8783c96543ad67d0f5` |
+| `conservative_overlay.yaml` | `df8e5d4640860b4492a67b9ca04fb37490e8b9c96f282740681996c2a5c50e1f` |
 
 The conservative overlay, `conservative_overlay.yaml`, is original policy and
 is not copied from Gossip-rs.
+
+`src/rules.rs` searches a text a second time for the tokens of 65 rules of
+`default_rules.yaml`, between wider edges (`token_start`, `token_end`), and 111 of its
+rules do not ask for the corpus's list of words that clear a finding
+(`known_by_shape`), unless the value reads as a name. A keyword that a rule of the
+corpus asks for is still asked for, as `facebook` and `airtable` are for two of
+the 111. The document is embedded unchanged.
 
 MIT License
 

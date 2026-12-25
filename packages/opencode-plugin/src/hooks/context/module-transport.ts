@@ -44,7 +44,8 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
-import { defaultConnectionFilePath } from "../../shared/host-lifecycle/paths";
+import { remediationForReason } from "../../shared/host-lifecycle/contract";
+import { defaultConnectionFileSelector } from "../../shared/host-lifecycle/paths";
 import { log } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
@@ -70,11 +71,6 @@ const ROUTE_OPENING_BUDGET_MS = 30_000;
 /** The client's own timer for a request stands this far behind the call's deadline, so that the deadline decides. */
 const REQUEST_TIMER_MARGIN_MS = 1_000;
 
-function getDefaultConnectionFile(): string {
-    // Dial the lifecycle resolver's path exactly; otherwise a ready demand can target a different daemon. Use application storage only when no lifecycle root resolves.
-    return defaultConnectionFilePath(getDataDir());
-}
-
 export interface ManagedDemandResult {
     ok: boolean;
     reason: string;
@@ -82,13 +78,17 @@ export interface ManagedDemandResult {
     authenticatedDaemonId?: Uint8Array;
 }
 
-export type ManagedDemandStart = (request: {
-    origin: ConnectionOrigin;
-    capability: "context" | "local_embeddings";
-    signal?: AbortSignal;
-    deadlineMs?: number;
-    startupEnvelope?: NativeStartupEnvelope;
-}) => Promise<ManagedDemandResult>;
+export interface ManagedDemandStart {
+    (request: {
+        origin: ConnectionOrigin;
+        capability: "context" | "local_embeddings";
+        signal?: AbortSignal;
+        deadlineMs?: number;
+        startupEnvelope?: NativeStartupEnvelope;
+    }): Promise<ManagedDemandResult>;
+    /** Reports a refused default root through the startup announcer without preparing a launch. */
+    reportRefusedRoot?: () => void;
+}
 
 export interface HostModuleTransportOptions {
     connectionFile?: string;
@@ -100,12 +100,13 @@ export interface HostModuleTransportOptions {
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
     parentPackageName: string;
-    /** Receives the reason, remediation, and shared attempt of every refused start, and the daemon's state behind it. */
+    /** Receives the reason, remediation, and shared attempt of every refused start, the daemon's state behind it, and what the policy's `obstacle` says of it. */
     onRefusal?: (
         reason: string,
         remediation: string | null,
         attempt?: object,
         state?: string,
+        obstacle?: string,
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
@@ -364,14 +365,17 @@ export function createLazyManagedDemandStart(
     options: LazyManagedDemandStartOptions,
 ): ManagedDemandStart {
     let policy: ReturnType<typeof createManagedLifecyclePolicy> | undefined;
-    return async (request): Promise<ManagedDemandResult> => {
+    const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
         // Start the caller deadline before synchronous policy preparation, which can block abort timers; `demandStart` rejects non-positive residuals before native startup.
         const startedAt = performance.now();
-        policy ??= createManagedLifecyclePolicy({
-            mode: "mutating",
-            declaringModuleUrl: options.declaringModuleUrl,
-            parentPackageName: options.parentPackageName,
-        });
+        const attempt =
+            policy ??
+            createManagedLifecyclePolicy({
+                mode: "mutating",
+                declaringModuleUrl: options.declaringModuleUrl,
+                parentPackageName: options.parentPackageName,
+            });
+        if (attempt.hasLaunchTarget) policy = attempt;
         // Envelope construction is synchronous preparation, so it is measured before the residual is taken.
         let startupEnvelope: NativeStartupEnvelope;
         try {
@@ -385,7 +389,7 @@ export function createLazyManagedDemandStart(
         const preparationMs = performance.now() - startedAt;
         const deadlineMs =
             request.deadlineMs === undefined ? undefined : request.deadlineMs - preparationMs;
-        const outcome = await policy.demandStart({
+        const outcome = await attempt.demandStart({
             ...request,
             ...(deadlineMs === undefined ? {} : { deadlineMs }),
             startupEnvelope,
@@ -396,6 +400,7 @@ export function createLazyManagedDemandStart(
                 outcome.result.remediation ?? null,
                 outcome.attempt,
                 outcome.result.state,
+                attempt.obstacle(outcome.result),
             );
         } else if (outcome.storage === "unavailable" && outcome.storageReported === true) {
             options.onStorageUnavailable?.();
@@ -409,6 +414,11 @@ export function createLazyManagedDemandStart(
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
         };
     };
+    start.reportRefusedRoot = () => {
+        const reason = "data_dir_insecure";
+        options.onRefusal?.(reason, remediationForReason(reason), undefined, "unavailable");
+    };
+    return start;
 }
 
 export function configureManagedDemandStart(demandStart: ManagedDemandStart | undefined): void {
@@ -673,7 +683,8 @@ function refusedRoute(last: HostCallError): HostCallError {
 }
 
 export class HostModuleTransport {
-    private readonly connectionFile: string;
+    private connectionFile: string | null;
+    private readonly selectDefaultConnectionFile: (() => string | null) | undefined;
     private readonly connectionOrigin: ConnectionOrigin;
     private readonly demandStart: ManagedDemandStart | undefined;
     private readonly moduleId: string;
@@ -727,7 +738,12 @@ export class HostModuleTransport {
                       requestTimeoutMs,
                   };
         this.connectionOrigin = resolveConnectionOrigin({ connectionFile: options.connectionFile });
-        this.connectionFile = options.connectionFile ?? getDefaultConnectionFile();
+        this.selectDefaultConnectionFile =
+            options.connectionFile === undefined
+                ? defaultConnectionFileSelector(getDataDir)
+                : undefined;
+        this.connectionFile =
+            options.connectionFile ?? this.selectDefaultConnectionFile?.() ?? null;
         this.moduleId = options.moduleId ?? DEFAULT_MODULE_ID;
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
@@ -1390,7 +1406,8 @@ export class HostModuleTransport {
     }
 
     /** The connection file the transport dials; its absence means no daemon can be reached. */
-    get connectionFilePath(): string {
+    get connectionFilePath(): string | null {
+        this.connectionFile ??= this.selectDefaultConnectionFile?.() ?? null;
         return this.connectionFile;
     }
 
@@ -1491,15 +1508,25 @@ export class HostModuleTransport {
         return resolved;
     }
 
+    private requireConnectionFile(): string {
+        const connectionFile = this.connectionFilePath;
+        if (connectionFile === null) {
+            if (this.canDemandStart()) this.demandStart?.reportRefusedRoot?.();
+            throw Object.assign(new Error("managed data directory is insecure"), {
+                code: "data_dir_insecure",
+            });
+        }
+        return connectionFile;
+    }
+
     /**
-     * The process shares one client among the transports whose options are equal, so no option comes
-     * from the time that one call has left: each such value would open a connection of its own, and a
-     * daemon takes few. A call that has less time stops waiting by its own deadline, and the dial goes
-     * on for the next one.
+     * Transports whose options are equal share one process client, so every option is a value that all
+     * calls of the process have in common. Each call applies its own deadline while it waits, and a dial
+     * that outlasts the call completes for the next one.
      */
-    private clientOptions(): HostClientOptions {
+    private clientOptions(connectionFile: string): HostClientOptions {
         return {
-            connectionFile: this.connectionFile,
+            connectionFile,
             handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
             credentialSource: process.env,
             awsSource: managedAwsSource(process.env),
@@ -1511,9 +1538,9 @@ export class HostModuleTransport {
      * full daemon has no place, also where one of its places is held by this very process. So a transport whose
      * neighbour has passed the check takes the neighbour's connection and asks for none.
      */
-    private heldDaemon(): Uint8Array | undefined {
+    private heldDaemon(connectionFile: string): Uint8Array | undefined {
         if (this.connectionOrigin !== "managed-default" || !this.demandStart) return undefined;
-        return checkedProcessDaemon(this.connectionFile, () => this.clientOptions());
+        return checkedProcessDaemon(connectionFile, () => this.clientOptions(connectionFile));
     }
 
     private async demandManagedReadiness(
@@ -1636,10 +1663,11 @@ export class HostModuleTransport {
             return await this.waitWithin(joinable, deadline, signal);
         }
         this.detachExpired(deadline, "before it asked for a daemon connection");
-        const held = checksAnew ? undefined : this.heldDaemon();
+        const connectionFile = this.requireConnectionFile();
+        const held = checksAnew ? undefined : this.heldDaemon(connectionFile);
         // The daemon serves few connections at a time, and a client counts as one of them until its close has ended. The start
         // check and the dial each need a free connection, so they wait for the closes.
-        const closing = held === undefined && this.closes();
+        const closing = held === undefined && this.closes(connectionFile);
         const generation = this.connectionGeneration;
         if (closing) {
             await this.waitWithin(closing, deadline, signal);
@@ -1679,7 +1707,7 @@ export class HostModuleTransport {
             let dial = this.connectionPromise;
             if (!dial) {
                 this.detachExpired(deadline, "before it dialed the daemon");
-                dial = this.dial(generation, expectedDaemonId);
+                dial = this.dial(generation, connectionFile, expectedDaemonId);
             } else if (expectedDaemonId) {
                 const waits = (): boolean => {
                     if (signal?.aborted || deadline?.isExpired()) return false;
@@ -1720,6 +1748,7 @@ export class HostModuleTransport {
      */
     private dial(
         generation: number,
+        connectionFile: string,
         expectedDaemonId: Uint8Array | undefined,
     ): Promise<CertifiedConnection> {
         const joiners: typeof this.waitingChecks = [];
@@ -1739,14 +1768,14 @@ export class HostModuleTransport {
         const connecting = (async (): Promise<CertifiedConnection> => {
             // Another client can have begun to close during the start check. An error during this wait is no failed dial, so it
             // begins no backoff.
-            for (let end = this.closes(); end; end = this.closes()) {
+            for (let end = this.closes(connectionFile); end; end = this.closes(connectionFile)) {
                 await end;
                 this.assertGoesOn(generation);
             }
             let lease: ProcessClientLease | null = null;
             let brought = false;
             try {
-                const options = this.clientOptions();
+                const options = this.clientOptions(connectionFile);
                 lease = leaseProcessHostClient(options, expectedDaemonId);
                 let candidate = await lease.client;
                 brought = true;
@@ -1755,7 +1784,7 @@ export class HostModuleTransport {
                     // The daemon was replaced while the process held a client of the old one. One more dial, or a part in the dial of a transport that has seen the same, finds the new one.
                     // It begins behind the close of a client that nobody may use, whose place it can need.
                     let end: Promise<unknown> | undefined = lease.disown();
-                    for (; end; end = this.closes()) {
+                    for (; end; end = this.closes(connectionFile)) {
                         await end;
                         this.assertGoesOn(generation);
                     }
@@ -1785,7 +1814,8 @@ export class HostModuleTransport {
                 const superseded = generation !== this.connectionGeneration;
                 void lease?.release();
                 // The dial did its part; only this transport's use for it ended. Or the process holds a client of a daemon that another check has named: the replay takes that. Two ids do not say which is newer. Where this one is, the old client sees its connection end at the replay, and the next call finds the new daemon.
-                if (brought && (superseded || this.heldDaemon() !== undefined)) throw error;
+                if (brought && (superseded || this.heldDaemon(connectionFile) !== undefined))
+                    throw error;
                 if (!superseded) void this.letGo();
                 if (!brought && lease) {
                     if (lease.client === this.failedConnect) throw error;
@@ -1814,8 +1844,8 @@ export class HostModuleTransport {
         return connecting;
     }
 
-    private closes(): Promise<unknown> | undefined {
-        return closingProcessClients(this.connectionFile, () => this.clientOptions());
+    private closes(connectionFile: string): Promise<unknown> | undefined {
+        return closingProcessClients(connectionFile, () => this.clientOptions(connectionFile));
     }
 
     private connectionBackoffError(): Error & { code?: string } {
@@ -1919,6 +1949,7 @@ export const __moduleTransportTest = {
     isStaleOrDeadRouteFailure,
     lockedHarnessClosures,
     managedCredentialSourceVersion,
+    currentManagedDemandStart: () => configuredManagedDemandStart,
 };
 
 /**

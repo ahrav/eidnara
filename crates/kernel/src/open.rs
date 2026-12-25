@@ -144,8 +144,8 @@ impl fmt::Debug for KernelError {
 ///
 /// One process owns the writer lease.
 /// Mutations serialize through `writer`, while reads rotate across a fixed query-only pool.
-/// A restore that cannot recover the original family poisons both paths until the store is reopened.
-/// A restore rejected before displacement, or one whose original family is recovered, leaves both paths usable.
+/// A restore that cannot recover the original family, or cannot remove its marker, poisons both paths until the store is reopened.
+/// Any other restore leaves both paths usable.
 pub struct KernelStore {
     // Fields drop in declaration order. The writer closes behind the readers, as the family's last connection: SQLite
     // then moves the log into `kernel.sqlite` and removes it, which a read-only connection that closes last cannot
@@ -168,7 +168,7 @@ pub struct KernelStore {
     reader_replacements: crate::pooled::ReplacementCounters,
     next_reader: AtomicUsize,
     // Distinct from mutex poisoning, which `PoisonError::into_inner` recovers: this
-    // records that an unrecoverable restore left the family unusable.
+    // records that a restore left the choice of the family to the next open.
     poisoned: AtomicBool,
     /// The artifact store's latch, set once for the store's life: `Some(None)` for a latch with no recorded cause,
     /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped
@@ -183,6 +183,9 @@ pub struct KernelStore {
     /// temporary file was ever created for it.
     #[cfg(feature = "test-support")]
     pub(super) staged_artifacts: std::sync::atomic::AtomicUsize,
+    /// Payloads this store scanned as the build before this one did.
+    #[cfg(feature = "test-support")]
+    pub(super) earlier_payload_scans: std::sync::atomic::AtomicUsize,
     pub(super) artifact_cap: u64,
     /// Bytes below `objects`, seeded by the walk before startup recovery and kept
     /// current under the writer lock by every publication and unlink.
@@ -267,7 +270,7 @@ impl KernelStore {
     /// Opening acquires the exclusive writer lease, resumes interrupted restore
     /// work, rolls back the journal of an interrupted first open, validates
     /// SQLite identity, activates WAL, stamps the writer fence, and runs
-    /// artifact recovery. Failures use redacted [`KernelError`] classes. A
+    /// artifact recovery. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
     /// content is left untouched. A family that stands below its
@@ -517,6 +520,8 @@ impl KernelStore {
             owed_reservations: Mutex::default(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(feature = "test-support")]
+            earlier_payload_scans: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,
             artifact_usage: Mutex::new(crate::cas::ArtifactUsage::default()),
             #[cfg(feature = "test-support")]
@@ -557,7 +562,7 @@ impl KernelStore {
     /// Finishes work an earlier process left behind in the database this store
     /// now serves: expired staging leases, abandoned ingestion reservations, and
     /// purges that committed but never unlinked their bytes. Runs when a store
-    /// opens and again after a restore installs a different database, since the
+    /// opens and again after a restore that installed its backup and removed its marker, since the
     /// restored history carries its own interrupted work. Then reconciles the
     /// counted artifact usage with a walk of the object tree. Returns how many
     /// pending purge unlinks could not be completed.
@@ -647,6 +652,11 @@ impl KernelStore {
     /// Marks all later connection acquisition as an invalid restore.
     pub(super) fn poison(&self) {
         self.poisoned.store(true, Ordering::Release);
+    }
+
+    /// Takes no lock, so it sees only a poisoning that ended ahead of the call.
+    pub(super) fn is_poisoned(&self) -> bool {
+        self.poisoned.load(Ordering::Acquire)
     }
 
     /// Reader counterpart of [`Self::lock_writer_within`], over the whole pool:

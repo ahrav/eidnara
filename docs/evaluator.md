@@ -2660,7 +2660,8 @@ mirroring the fault enums and hooks that exist: `search_episode`
 `embedding_dispatch` (`embedding_dispatch::DispatchFault`),
 `artifact_ingest` and `artifact_deletion` (the kernel CAS enums, including
 `after_directory_sync`, the approved directory-fsync hook), `artifact_gc`
-(`cas::gc::ArtifactGcFault`), `kernel_restore` (`backup::RestoreFault`),
+(`cas::gc::ArtifactGcFault`), `kernel_restore` (`backup::RestoreFault` without
+`MarkerRemoval`, which no rollback follows),
 `projection_batch` (`retrieval::batch::BatchFault`), `backup_before_rename`
 (the kernel's `backup_with_fault_before_rename_for_test` hook),
 `kernel_commit_fail_after_events` (the commit hook that fails inside the
@@ -2705,8 +2706,8 @@ enums, `released` for gates and lock holders, `reopen` for kills, corruption,
 and R11 (the reopen's projection rebuild clears it), and `permanent` for R24,
 whose retained receipt charges refuse admission until the retirement sweep
 frees them, ninety days on and so past any run. A restore interrupted `before_displace` or `after_displace` is
-rolled back by the handle before the fault returns and is `consumed`; only
-`recovery_failure` leaves the store for a `reopen`. A projection batch fault
+rolled back by the handle before the fault returns and is `consumed`; of the
+`kernel_restore` faults, only `recovery_failure` leaves the store for a `reopen`. A projection batch fault
 rolls its transaction back and is `consumed`, as are a backup that fails
 before its rename, a commit that fails after its events, the two
 maintenance slices' lost replies, and the reviewer completion's lost reply,

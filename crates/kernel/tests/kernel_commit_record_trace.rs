@@ -321,7 +321,9 @@ fn a_record_of_no_bytes_is_synced_with_its_directory_where_it_is_made_whole() {
 /// A restore gives the family it installs a record of its own, and that record's file and directory are synced ahead
 /// of the removal of the restore's marker: behind the marker's removal nothing rolls the restore back, so a record
 /// that a power cut loses there would leave the installed store unguarded. A restore that leaves out either sync, or
-/// that makes the record behind the marker's removal, fails here.
+/// that makes the record behind the marker's removal, fails here. The earlier family's record closes, and so is synced
+/// where it was displaced, between the two, while the marker can still bring that family back. A restore that leaves
+/// that sync out, or that makes it behind the marker's removal, fails here too.
 #[test]
 fn a_restore_syncs_the_record_of_the_family_it_installs_ahead_of_its_markers_removal() {
     let trace = Trace::of("a restore and one rolled back");
@@ -331,8 +333,16 @@ fn a_restore_syncs_the_record_of_the_family_it_installs_ahead_of_its_markers_rem
     );
     let restore = trace.step("restore", syncs_and(&[written, PUBLISHED, marker]));
     let synced = "sync .acknowledged-commits.tmp";
-    let installed = [written, synced, PUBLISHED, "sync the directory", marker];
-    assert_eq!(span(&restore, written, marker), installed);
+    let mut events = span(&restore, written, marker).to_vec();
+    // The recovery directory's name holds a number of its own.
+    for event in &mut events {
+        if event.starts_with("sync kernel.sqlite.restore-") && event.ends_with(RECORD) {
+            *event = "sync the displaced record";
+        }
+    }
+    let (directory, displaced) = ("sync the directory", "sync the displaced record");
+    let installed = [written, synced, PUBLISHED, directory, displaced, marker];
+    assert_eq!(events, installed);
 }
 
 /// The order of the family's members: a restore moves the record out of the root ahead of the main file, and a

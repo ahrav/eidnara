@@ -37,7 +37,7 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { isDevPathPluginEntry } from "../adapters/opencode";
+import { devPathPluginRoot, isDevPathPluginEntry } from "../adapters/opencode";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
 import { detectOpenCodeInstallations } from "./opencode-detect";
@@ -226,20 +226,37 @@ export function describeProbeText(text: string): string {
         .trim();
 }
 
-/** Without a resolvable user config directory (no home), only the layers that can be located count. */
 /**
- * Whether any config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
- * `OPENCODE_CONFIG_CONTENT`, and the project files) registers the plugin by a local entry.
+ * The local entries that register the plugin in a config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
+ * `OPENCODE_CONFIG_CONTENT`, and the project files), each with its package directory. Without a resolvable user config
+ * directory (no home), only the layers that can be located count.
  */
-export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
+function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
     let entries: unknown[];
     try {
         entries = pluginEntriesOutside(cwd);
     } catch {
-        return false;
+        return [];
     }
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
-    return entries.some((entry) => isDevPathPluginEntry(entry, cwd));
+    return entries.flatMap((entry) => {
+        const root = devPathPluginRoot(entry, cwd);
+        const relative = /^\.\.?[\\/]/.test(String(Array.isArray(entry) ? entry[0] : entry));
+        return root === undefined ? [] : [{ root, relative }];
+    });
+}
+
+/**
+ * The package directory of the plugin that the host loads, or `undefined` where nobody can tell which copy it is. The
+ * host resolves a relative entry beside the file that holds it, and here an entry no longer says which file that is.
+ */
+export function registeredPluginRoot(cwd: string): string | undefined {
+    const plugins = registeredPlugins(cwd);
+    return plugins.some((plugin) => plugin.relative) ? undefined : plugins[0]?.root;
+}
+
+export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
+    return registeredPlugins(cwd).length > 0;
 }
 
 function readUserOpenCodeConfigs(configDir: string): {

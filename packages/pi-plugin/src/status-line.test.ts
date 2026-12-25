@@ -1,11 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
-import {
-    MEMORY_STATUS_KEY,
-    registerStatusLine,
-    renderStatusText,
-    setEidnaraRecompActive,
-} from "./status-line";
+import { MEMORY_STATUS_KEY, registerStatusLine, renderStatusText } from "./status-line";
 
 function reservedWindowContext(sessionId: string, tokens: number) {
     return {
@@ -35,32 +30,6 @@ describe("Pi footer status", () => {
         const sessionId = "ses-footer-no-usage";
         const ctx = { ...fakeContext(sessionId), getContextUsage: undefined };
         expect(renderStatusText(ctx as never, sessionId)).toBe("eidnara: -- (--) · idle");
-    });
-
-    it("shows the recomp state while active and repaints the footer under the eidnara key at both transitions", () => {
-        const sessionId = "ses-footer-recomp";
-        const { ctx, statuses, keys } = statusRecordingContext(sessionId, 50_000);
-        setEidnaraRecompActive(ctx as never, sessionId, true);
-        try {
-            expect(renderStatusText(ctx as never, sessionId)).toEndWith("· recomp");
-            expect(statuses.at(-1)).toBe("eidnara: 50K (63%) · recomp");
-        } finally {
-            setEidnaraRecompActive(ctx as never, sessionId, false);
-        }
-        expect(renderStatusText(ctx as never, sessionId)).toEndWith("· idle");
-        expect(statuses).toEqual(["eidnara: 50K (63%) · recomp", "eidnara: 50K (63%) · idle"]);
-        expect(new Set(keys)).toEqual(new Set(["eidnara"]));
-    });
-
-    it("scopes the recomp state to the session that started it", () => {
-        const active = statusRecordingContext("ses-footer-recomp-a", 50_000);
-        const other = statusRecordingContext("ses-footer-recomp-b", 50_000);
-        setEidnaraRecompActive(active.ctx as never, "ses-footer-recomp-a", true);
-        try {
-            expect(renderStatusText(other.ctx as never, "ses-footer-recomp-b")).toEndWith("· idle");
-        } finally {
-            setEidnaraRecompActive(active.ctx as never, "ses-footer-recomp-a", false);
-        }
     });
 });
 

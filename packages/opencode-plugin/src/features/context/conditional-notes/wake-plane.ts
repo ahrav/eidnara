@@ -1,7 +1,9 @@
-import { statSync } from "node:fs";
 import { getDataDir } from "../../../shared/data-path";
 import { HostClient, processAwsSource } from "../../../shared/host-client";
-import { defaultConnectionFilePath } from "../../../shared/host-lifecycle/paths";
+import {
+    defaultConnectionFilePath,
+    lstatConnectionPublication,
+} from "../../../shared/host-lifecycle/paths";
 
 /** `wake.create` indicates that scheduled wakes own condition evaluation. */
 export const WAKE_PLANE_CAPABILITY = "wake.create";
@@ -38,20 +40,16 @@ let catalogProbe: CatalogProbe = probeWakePlaneCatalog;
 let readPublication: PublicationReader = readDaemonPublication;
 let now = () => Date.now();
 
-function defaultConnectionFile(): string {
-    return defaultConnectionFilePath(getDataDir());
+function defaultConnectionFile(): string | null {
+    return defaultConnectionFilePath(getDataDir);
 }
 
 /**
  * The publication fingerprint identifies the daemon publication against which the answer was proved.
  */
 function readDaemonPublication(connectionFile: string): string | null {
-    try {
-        const stat = statSync(connectionFile);
-        return `${stat.dev}:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
-    } catch {
-        return null;
-    }
+    const stat = lstatConnectionPublication(connectionFile);
+    return stat === null ? null : `${stat.dev}:${stat.ino}:${stat.mtimeMs}:${stat.size}`;
 }
 
 async function probeWakePlaneCatalog(connectionFile: string): Promise<readonly CatalogEntry[]> {
@@ -119,6 +117,7 @@ export async function wakePlaneStatus(
     options: WakePlaneStatusOptions = {},
 ): Promise<WakePlaneStatus> {
     const connectionFile = options.connectionFile ?? defaultConnectionFile();
+    if (connectionFile === null) return "unknown";
     const cached = cachedStatus;
     if (cached && now() < cached.expiresAt && isRetainedAnswerUsable(cached, connectionFile)) {
         return cached.status;

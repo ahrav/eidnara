@@ -21,11 +21,6 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
         classification: "VERDICT",
         reason: "DEFECT: a transient PRAGMA/read failure is cached as incompatible until the writable DB is closed.",
     },
-    "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:eidnaraReduceRegisteredGlobally":
-        {
-            classification: "VERDICT",
-            reason: "Correct by scope: tool registration is resolved once at plugin boot and cannot change while that instance runs.",
-        },
     "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:availabilityBySession":
         {
             classification: "VERDICT",

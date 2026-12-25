@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import {
     collectDiagnostics,
     collectHistorySummarizerDumps,
+    pluginRegisteredInLoadedLayers,
+    registeredPluginRoot,
     renderDiagnosticsMarkdown,
 } from "./diagnostics-opencode";
 
@@ -572,6 +574,26 @@ describe("collectDiagnostics relative plugin entries", () => {
         const report = await collectDiagnostics(cwd);
 
         expect(report.projectOpencodeConfig.hasPlugin).toBe(true);
+    });
+
+    it("counts a relative entry as registered and does not say which copy it loads", () => {
+        const { cwd } = isolatedRoot();
+        const checkout = join(cwd, "vendor", "opencode-plugin");
+        mkdirSync(checkout, { recursive: true });
+        writeFileSync(
+            join(checkout, "package.json"),
+            JSON.stringify({ name: "@eidnara/opencode" }),
+        );
+        const relative = "./vendor/opencode-plugin";
+        for (const [plugin, root] of [
+            [[checkout], checkout],
+            [[relative], undefined],
+            [[checkout, [relative, {}]], undefined],
+        ] as const) {
+            writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin }));
+            expect(registeredPluginRoot(cwd)).toBe(root);
+            expect(pluginRegisteredInLoadedLayers(cwd)).toBe(true);
+        }
     });
 });
 

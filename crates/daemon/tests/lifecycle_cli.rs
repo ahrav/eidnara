@@ -2599,6 +2599,70 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     }
 }
 
+/// Where no daemon runs, the look answers what a start answers on the same tree, and changes no mode. A coordination
+/// directory that others can read is tightened by the start; one that they can write, and `eidnara/lifecycle` that they
+/// can read, are refused by both.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let start = ["start", "--payload-dir", payload.to_str().expect("payload")];
+    let mode_of = |path: &Path| {
+        let metadata = std::fs::metadata(path).expect("metadata");
+        metadata.permissions().mode() & 0o7777
+    };
+    for (name, below, mode, refused) in [
+        ("read", ".eidnara-coordination", 0o755, false),
+        ("written", ".eidnara-coordination", 0o775, true),
+        ("lifecycle", "eidnara/lifecycle", 0o755, true),
+    ] {
+        let data = root.path().join(name);
+        let directory = data.join(below);
+        std::fs::create_dir_all(&directory).expect("directories");
+        for (path, mode) in [
+            (data.as_path(), 0o700),
+            (directory.parent().expect("parent"), 0o700),
+            (directory.as_path(), mode),
+        ] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("mode");
+        }
+        let mut janitor = DaemonJanitor {
+            root: data.clone(),
+            active: false,
+        };
+
+        let looked = run(&data, &["probe"]).json();
+        assert_eq!(mode_of(&directory), mode, "{name}: a look changes no mode");
+        let started = run(&data, &start);
+        janitor.active = !refused;
+        if refused {
+            assert_result(&looked, "status", false, "wedged", "wedged");
+            assert_result(&started.json(), "start", false, "wedged", "wedged");
+            assert_eq!(mode_of(&directory), mode, "{name}: a refused mode stays");
+        } else {
+            assert_result(&looked, "status", false, "stopped", "not_running");
+            assert_result(&started.json(), "start", true, "running", "started");
+            assert_eq!(mode_of(&directory), 0o700, "{name}: a start tightens it");
+            // A daemon that runs is reported as it is, whatever a start would say of the directories.
+            let lifecycle = data.join("eidnara/lifecycle");
+            let set = |mode| {
+                std::fs::set_permissions(&lifecycle, std::fs::Permissions::from_mode(mode))
+                    .expect("lifecycle mode");
+            };
+            set(0o755);
+            let live = run(&data, &["probe"]);
+            set(0o700);
+            assert_result(&live.json(), "status", true, "running", "healthy");
+            let stopped = run(&data, &["stop"]);
+            assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+            janitor.active = false;
+        }
+    }
+}
+
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind

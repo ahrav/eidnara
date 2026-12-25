@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import * as lifecyclePaths from "../../../shared/host-lifecycle/paths";
 import { __wakePlaneTest, wakePlaneStatus } from "./wake-plane";
 
 const WAKE_CATALOG = [{ control_ops: ["wake.create"] }];
@@ -17,6 +18,22 @@ afterEach(() => {
 });
 
 describe("wakePlaneStatus", () => {
+    test("a refused default root has no publication or probe", async () => {
+        const select = spyOn(lifecyclePaths, "defaultConnectionFilePath").mockReturnValue(null);
+        const publication = mock(() => "fixture");
+        const probe = mock(async () => WAKE_CATALOG);
+        __wakePlaneTest.setPublicationReader(publication);
+        __wakePlaneTest.setCatalogProbe(probe);
+        try {
+            expect(await wakePlaneStatus()).toBe("unknown");
+            expect(select).toHaveBeenCalledTimes(1);
+            expect(publication).not.toHaveBeenCalled();
+            expect(probe).not.toHaveBeenCalled();
+        } finally {
+            select.mockRestore();
+        }
+    });
+
     test("coalesces concurrent callers under one publication onto a single probe", async () => {
         let probes = 0;
         const gate = deferred<typeof WAKE_CATALOG>();

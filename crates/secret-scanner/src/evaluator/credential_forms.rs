@@ -361,6 +361,7 @@ fn a_form_charges_its_word_to_the_work_budget() {
         let mut work = 0usize;
         let outcome = evaluate_candidate(
             &rules,
+            Build::Current,
             &rule,
             &captures,
             &input,
@@ -393,6 +394,7 @@ fn a_rule_without_a_form_keeps_its_matched_value() {
         let mut work = 0usize;
         let finding = evaluate_candidate(
             &rules,
+            Build::Current,
             &rule,
             &captures,
             input,

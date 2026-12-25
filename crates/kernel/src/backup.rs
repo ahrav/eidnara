@@ -112,6 +112,9 @@ pub enum RestoreFault {
     AfterDisplace,
     /// Fail after displacement and force rollback recovery to fail.
     RecoveryFailure,
+    /// Unlink the marker of an installed backup, then fail as its directory sync
+    /// would. No rollback follows, so `ALL` leaves it out.
+    MarkerRemoval,
 }
 
 #[cfg(feature = "test-support")]
@@ -420,8 +423,10 @@ impl KernelStore {
     /// The checks run under the writer guard that purges and purge unlinks also hold, so neither can change the answer between the check and the displacement.
     ///
     /// Verification reads and hashes every artifact the backup's live evidence references while the writer and every reader guard are held, so no read or write proceeds until it finishes. The window is proportional to the total bytes of those artifacts, bounded above by the store's artifact capacity; a restore of a store near capacity is a maintenance operation, not one to run behind a request.
-    /// After installing the backup, `restore` runs interrupted-work recovery before returning, so it unlinks the bytes of any purge the backup recorded as committed and pending unlink.
-    /// Recovery errors, including a purge unlink that could not complete, are reported as `Io` after the backup is installed; the pending unlink stays recorded for maintenance to retry.
+    /// After installing the backup and removing its own marker, `restore` runs interrupted-work recovery before returning, so it unlinks the bytes of any purge the backup recorded as committed and pending unlink. Where another restore on this handle overlaps it, those bytes can still stand when it returns.
+    /// A purge unlink that could not complete is reported as `Io` and stays recorded for maintenance to retry; any other error that stops recovery is returned as it is. The backup stays installed behind each.
+    ///
+    /// Where the backup is installed and the removal of the restore's marker then fails, the restore answers `InvalidRestore` and moves neither the installed family nor the displaced one. The handle serves no record and acknowledges no commit from then on, and a later `restore` on it answers `InvalidRestore` ahead of reading its source: drop the handle and open the store again. That open serves the backup's records where it finds no marker, and the records before the restore where the marker still stands or a power cut brought it back. This error skips interrupted-work recovery; the open runs it for the family it serves. A successful open does not say which set it serves: a caller that must know reads the store ahead of any new commit, for example its commit tip against the backup's `captured_commit_seq` where the tip before the restore was another, and else a record known to differ. That open makes the marker's absence durable before it removes a file of the displaced family, and where it cannot it answers `Io` with that family whole, so a power cut during it leaves a whole set to serve. This rests on a filesystem whose sync answers no success for an unlink that an earlier, failed sync lost.
     pub fn restore(&self, backup_path: impl AsRef<Path>) -> Result<i64, KernelError> {
         self.restore_inner(backup_path.as_ref(), None, None)
     }
@@ -517,6 +522,10 @@ impl KernelStore {
             let _ = fault;
             (false, false, false)
         };
+        // Acquiring the writer asks this again, but only behind the copy below the root.
+        if self.is_poisoned() {
+            return Err(KernelError::InvalidRestore);
+        }
         let mut source = open_private_regular_nofollow(backup_path)?;
         let root = self
             .root_directory
@@ -639,8 +648,8 @@ impl KernelStore {
             displace_family(&self.db_path, &recovery)?;
             displaced = true;
             // The family is out of reach of any pathname, so the fenced section
-            // ends here. Closing the connection checkpoints its WAL through the
-            // descriptors it holds; the names it would unlink no longer exist.
+            // ends here. SQLite checkpoints no WAL of a file that has moved, so the
+            // close leaves the displaced `-wal` whole, with any records only it holds.
             if let Some(old_writer) = old_writer.take() {
                 old_writer
                     .execute_batch("COMMIT")
@@ -676,8 +685,6 @@ impl KernelStore {
                 &self.db_path,
                 KernelError::InvalidRestore,
             )?;
-            remove_restore_marker(&self.db_path, &recovery.root)?;
-            cleanup_recovery_dir(&recovery);
             Ok(opened)
         })();
 
@@ -693,6 +700,23 @@ impl KernelStore {
                 // reads from pairing the displaced history's incarnation with the installed database.
                 self.restore_generation
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                // Behind the hand-over, because connections closed at an error let SQLite remove the
+                // installed `-wal`, and behind the generation, because the error must refuse old tokens.
+                let removed = remove_restore_marker(&self.db_path, &recovery.root);
+                #[cfg(feature = "test-support")]
+                let removed = match fault {
+                    Some(RestoreFault::MarkerRemoval) => removed.and(Err(KernelError::Io)),
+                    _ => removed,
+                };
+                if removed.is_err() {
+                    // Whether the marker still stands is unknown here, and with none the
+                    // next open sweeps the displaced family. Both families stay where
+                    // they are for that open, which goes by the marker the disk holds.
+                    // A commit taken until then could be rolled away by that marker.
+                    self.poison();
+                    return Err(KernelError::InvalidRestore);
+                }
+                cleanup_recovery_dir(&recovery);
                 Ok(source_seq)
             }
             Err(error) => {
@@ -747,6 +771,7 @@ impl KernelStore {
                             **guard = connection;
                         }
                         self.connections_installed();
+                        // Behind the hand-over, as in the arm above.
                         if remove_restore_marker(&self.db_path, &recovery.root).is_err() {
                             self.poison();
                             return Err(KernelError::InvalidRestore);
@@ -1478,8 +1503,12 @@ pub fn restore_marker_is_valid_for_test(database_path: &Path) -> bool {
 }
 
 // Rolls back rather than rolling forward. A surviving marker pairs with a
-// `restore` that never returned to its caller, so the displaced family is the
-// authoritative copy and a half-installed replacement is discarded.
+// `restore` that never returned to its caller or answered it an error, so the
+// displaced family is the authoritative copy and an installed replacement, whole
+// or not, is discarded. A marker that comes back behind a power cut finds that family
+// whole, because a sweep that sees no marker syncs the root before it removes a member.
+// That rests on the filesystem: a sync must not answer success for an unlink that an
+// earlier, failed sync lost.
 pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError> {
     let (_marker, recovery) = read_valid_restore_marker(path, root)?;
     remove_restore_scratch(path, &recovery.root)?;
@@ -1501,16 +1530,10 @@ pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError>
 
 // A crash between removing the marker and cleaning up leaves the prior family,
 // which may hold sensitive rows, under `.restore-*` with nothing to reclaim it.
-// `allocate_recovery_dir` appends only decimal digits, so anything else sharing
-// the prefix was created by someone else and is left alone.
-fn generated_recovery_suffix(name: &std::ffi::OsStr, prefix: &str) -> bool {
-    let name = name.to_string_lossy();
-    match name.strip_prefix(prefix) {
-        Some(suffix) => !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()),
-        None => false,
-    }
-}
-
+// An unlocked directory is taken where a restore could have left it: by a number
+// `is_restore_number` takes, with the owner and mode of a recovery directory, and
+// with no entry but regular files that `family_member_names` names. Any other stays
+// whole, one that holds a member a later build added among them.
 pub(super) fn reap_orphan_restore_recovery(
     path: &Path,
     parent_dir: &File,
@@ -1525,35 +1548,45 @@ pub(super) fn reap_orphan_restore_recovery(
     let members = family_member_names(path).ok_or(KernelError::Inconclusive)?;
     let entries = rfs::Dir::read_from(parent_dir).map_err(|_| KernelError::Inconclusive)?;
     let mut reaped = false;
+    let mut synced = false;
     for entry in entries {
         let entry = entry.map_err(|_| KernelError::Inconclusive)?;
-        let name = std::ffi::OsStr::from_bytes(entry.file_name().to_bytes()).to_os_string();
-        if !generated_recovery_suffix(&name, &prefix) {
-            continue;
-        }
-        let Ok(candidate) = rfs::openat(
-            parent_dir,
-            &name,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        ) else {
+        let Ok(name) = entry.file_name().to_str() else {
             continue;
         };
-        let candidate = File::from(candidate);
+        if !name.strip_prefix(&prefix).is_some_and(is_restore_number) {
+            continue;
+        }
+        let Ok(candidate) = open_secure_directory(parent_dir, name) else {
+            continue;
+        };
         // A restore that is still running holds its recovery directory locked and
         // may have displaced the live family into it; only an unlocked directory
         // is an orphan.
         if rfs::flock(&candidate, rfs::FlockOperation::NonBlockingLockExclusive).is_err() {
             continue;
         }
-        for member in &members {
+        // `open_secure_directory` compares the access bits alone, and ahead of the lock.
+        let mode = candidate.metadata().map(|held| held.mode() & 0o7777);
+        // Only what this read finds is removed, so an entry added since keeps the
+        // directory. A file that has taken the place of one it found is removed.
+        let (Ok(0o700), Some(found)) = (mode, family_alone(&candidate, &members)) else {
+            continue;
+        };
+        // No marker stands here, but its removal may never have been synced. Were a member's
+        // removal kept and the marker's lost, `resume_restore` would take what is left for whole.
+        if !synced {
+            durable_fs::sync_directory(parent_dir).map_err(|_| KernelError::Io)?;
+            synced = true;
+        }
+        for member in &found {
             match rfs::unlinkat(&candidate, member.as_os_str(), AtFlags::empty()) {
                 Ok(()) | Err(rustix::io::Errno::NOENT) => {}
                 Err(_) => return Err(KernelError::Inconclusive),
             }
         }
         drop(candidate);
-        if rfs::unlinkat(parent_dir, &name, AtFlags::REMOVEDIR).is_err() {
+        if rfs::unlinkat(parent_dir, name, AtFlags::REMOVEDIR).is_err() {
             continue;
         }
         reaped = true;
@@ -1564,6 +1597,21 @@ pub(super) fn reap_orphan_restore_recovery(
     remove_restore_scratch(path, parent_dir)
 }
 
+/// The entries of `directory`, where each is a regular file named in `names`.
+/// `None` where any other stands or the directory cannot be read.
+fn family_alone(directory: &File, names: &[std::ffi::OsString]) -> Option<Vec<std::ffi::OsString>> {
+    let mut found = Vec::new();
+    for entry in rfs::Dir::read_from(directory).ok()? {
+        let name = std::ffi::OsString::from_vec(entry.ok()?.file_name().to_bytes().to_vec());
+        if names.contains(&name) && regular_file_present(directory, &name) {
+            found.push(name);
+        } else if name != "." && name != ".." {
+            return None;
+        }
+    }
+    Some(found)
+}
+
 // Enumeration, the type check, and the unlink all run relative to the held root
 // descriptor, so a root pathname pointing at another store cannot have its
 // scratch files removed by this store's recovery.
@@ -1571,7 +1619,7 @@ fn remove_restore_scratch(path: &Path, root: &File) -> Result<(), KernelError> {
     let Some(stem) = path.file_name() else {
         return Ok(());
     };
-    let prefix = format!("{}.restore-", stem.to_string_lossy());
+    let prefix = format!("{}{RESTORE_INFIX}", stem.to_string_lossy());
     let entries = rfs::Dir::read_from(root).map_err(|_| KernelError::Inconclusive)?;
     for entry in entries {
         let entry = entry.map_err(|_| KernelError::Inconclusive)?;
@@ -1584,13 +1632,12 @@ fn remove_restore_scratch(path: &Path, root: &File) -> Result<(), KernelError> {
         else {
             continue;
         };
-        // `restore_temp_path` writes only decimal digits here, so anything else in
-        // the store root belongs to someone else.
-        if middle.is_empty() || !middle.chars().all(|c| c.is_ascii_digit()) {
+        if !is_restore_number(middle) {
             continue;
         }
-        // The type check, the lock probe, and the unlink share one descriptor; a
-        // copy a running restore still holds is locked and left alone.
+        // The type check and the lock probe share one descriptor, and a copy a
+        // running restore still holds is locked and left alone. The unlink takes
+        // the name again, under the held root, and goes by no descriptor.
         let Ok(candidate) = rfs::openat(
             root,
             name,
@@ -1658,8 +1705,9 @@ fn remove_restore_marker(path: &Path, root: &File) -> Result<(), KernelError> {
     durable_fs::sync_directory(root).map_err(|_| KernelError::Io)
 }
 
-// Best effort: a member that cannot be removed leaves the directory for
-// `reap_orphan_restore_recovery` on the next open.
+// Best effort: an entry that cannot be removed leaves the directory. A later
+// open with no marker tries it again where `reap_orphan_restore_recovery` takes
+// it; one of another number or with another entry stays until a person removes it.
 fn cleanup_recovery_dir(recovery: &RecoveryDir) {
     for entry in rfs::Dir::read_from(&recovery.dir).into_iter().flatten() {
         let Ok(entry) = entry else { continue };
@@ -1745,7 +1793,7 @@ impl RecoveryDir {
     /// Creates the directory and takes its lock for the life of the restore.
     fn create(path: &Path, root: File) -> Result<Self, KernelError> {
         for _ in 0..10_000 {
-            let candidate = suffix_path(path, &format!("{RESTORE_INFIX}{}", next_unique_id()));
+            let candidate = suffix_path(path, &format!("{RESTORE_INFIX}{}", restore_number()));
             let name = candidate.file_name().ok_or(KernelError::Io)?.to_os_string();
             match create_secure_directory(&root, &name) {
                 Ok(dir) => {
@@ -1803,6 +1851,8 @@ impl RecoveryDir {
 /// `resume_restore` relies on to tell a live member from residue.
 fn family_member_names(path: &Path) -> Option<Vec<std::ffi::OsString>> {
     let mut members = vec![path.file_name()?.to_os_string()];
+    // `reap_orphan_restore_recovery` keeps a directory that holds any other name, so a
+    // build that lacks a name added here keeps what a later build left under it.
     for sidecar in family_sidecars(path) {
         members.push(sidecar.file_name()?.to_os_string());
     }
@@ -1818,7 +1868,8 @@ fn regular_file_present(directory: &File, name: &std::ffi::OsStr) -> bool {
 }
 
 // The commit record and the sidecars move before the main file, so the main file's
-// presence in the recovery directory means the whole family is there.
+// presence in the recovery directory means the whole family is there until its removal
+// starts.
 fn displace_family(path: &Path, recovery: &RecoveryDir) -> Result<(), KernelError> {
     let members = family_member_names(path).ok_or(KernelError::Io)?;
     for name in members.iter().rev() {
@@ -1875,7 +1926,26 @@ impl Drop for StagedRestore<'_> {
 }
 
 fn restore_temp_path(path: &Path) -> PathBuf {
-    suffix_path(path, &format!(".restore-{}.tmp", next_unique_id()))
+    suffix_path(path, &format!("{RESTORE_INFIX}{}.tmp", restore_number()))
+}
+
+/// The number in the names a restore writes, at the width
+/// [`is_restore_number`] takes: an identifier has at most 19 digits, so the first
+/// of the 20 is `0`.
+fn restore_number() -> String {
+    format!("{:020}", next_unique_id())
+}
+
+/// Whether `number` has a form the store writes in a restore's names: 20 digits
+/// that open with `0`, or 18 or 19 digits with no leading zero, which an earlier
+/// build wrote. The shorter numbers that such a build also wrote are not taken,
+/// because a person's date or time has those widths. The form does not show who
+/// made an entry: a person's number of these widths is taken too.
+fn is_restore_number(number: &str) -> bool {
+    matches!(
+        (number.len(), number.starts_with('0')),
+        (20, true) | (18 | 19, false)
+    ) && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// Copies `source` into a fresh owner-only file named `name` inside `root` and
