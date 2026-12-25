@@ -182,9 +182,10 @@ operations `find` and `read`.
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
   ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding is
-  made, because the file is empty, cut short or malformed, because its reading is refused, or because the file is
-  itself a symbolic link to an existing file, which the daemon does not follow, the last whole version of that file
-  that the daemon holds stands in its place. Where the daemon holds none, as after its start, the binding reaches
+  made, because the file is empty, cut short or malformed, because its reading is refused, or because the project's
+  own file is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
+  follow for the project's own, the last whole version of that file that the daemon holds stands in its place. Where
+  the daemon holds none, as after its start, the binding reaches
   none of the project's memory until it ends, also where the file never turned memory off, and it answers as a
   binding made while memory was off. Where a file is absent whose last whole version, as the daemon holds it, turned
   memory off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not
