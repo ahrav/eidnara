@@ -190,8 +190,52 @@ export function memoryAutoCaptureEnabled(config: {
     );
 }
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
+const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
+/** The daemon clears a queued text that no model has read in seven days, at a later turn (`CAPTURE_UNPREPARED_MAX_AGE_MS`). */
+export const WAITING_MESSAGES_EXPIRE =
+    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+
+/** For a footer, which has one line and cuts what is longer. */
+export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure one, run: eidnara setup`;
+
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup`;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Three days are left then, and a weekend alone is no reason to speak. */
+const UNREAD_DAYS_BEFORE_NOTICE = 4;
+/** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
+const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+
+/** Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured. */
+export interface UnreadText {
+    oldestAtMs: number;
+    model?: string;
+}
+
+/**
+ * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * whether the user could see it.
+ */
+export function noticeUnreadText(
+    { oldestAtMs, model }: UnreadText,
+    show: (notice: string) => boolean,
+): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
+    if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
+    const why =
+        model === undefined
+            ? "Eidnara cannot make memories of what you say yet, because no model is set for that."
+            : `Eidnara gets no answer from ${model} about what it should make memories of.`;
+    const ways =
+        model === undefined
+            ? "If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To set a model, run: eidnara setup"
+            : "Check your key or sign-in for that model. To set another one, run: eidnara setup";
+    shown[UNREAD_NOTICE_SHOWN] = show(
+        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
+    );
+}
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
 export function memoryExtractionNotice(config: {
@@ -672,6 +716,7 @@ export async function flushMemoryCapture(
     input: { sessionId: string; projectRoot: string; model?: string },
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
+    onUnread?: (unread: UnreadText) => void,
 ): Promise<MemoryCaptureFlushResult> {
     const call = (
         method: "memory.capture.next" | "memory.capture.submit",
@@ -691,17 +736,23 @@ export async function flushMemoryCapture(
         });
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
+    const tellUnread = (answer: unknown, model?: string) => {
+        const oldest = (answer as { oldest_unread_at_ms?: unknown } | null | undefined)
+            ?.oldest_unread_at_ms;
+        if (typeof oldest === "number") onUnread?.({ oldestAtMs: oldest, model });
+    };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
-    // the state the daemon answered, or `undefined` when the notification was lost.
+    // the daemon's answer, or `undefined` when the notification was lost.
     const release = (lease: string, code: NativeCaptureError["code"]) =>
         withTimeout(
             call("memory.capture.submit", { lease, error: code }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
-        ).then(stateOf, () => undefined);
+        ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
+        tellUnread(response);
         const outcome = flushOutcome(stateOf(response));
         if (outcome === "failed") throw unfinished();
         if (outcome !== "work") return outcome;
@@ -746,7 +797,8 @@ export async function flushMemoryCapture(
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
-            if (settled === "processed" && !signal?.aborted) continue;
+            if (stateOf(settled) === "processed" && !signal?.aborted) continue;
+            tellUnread(settled, work.model);
             throw new NativeCaptureError(code);
         } finally {
             signal?.removeEventListener("abort", cancel);
@@ -776,6 +828,8 @@ export interface MemoryCaptureDrainHooks {
     onSettled(scope: MemoryCaptureScope, result: MemoryCaptureFlushResult): void;
     /** Receives only failures thrown by `flushMemoryCapture`. */
     onFailed(scope: MemoryCaptureScope, error: unknown): void;
+    /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
+    onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -816,7 +870,13 @@ export function createMemoryCaptureDrain(
             for (;;) {
                 let result: MemoryCaptureFlushResult | undefined;
                 try {
-                    result = await flushMemoryCapture(client, scope, execute, closing.signal);
+                    result = await flushMemoryCapture(
+                        client,
+                        scope,
+                        execute,
+                        closing.signal,
+                        (unread) => notify(() => hooks.onUnread?.(scope, unread)),
+                    );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error));
                 }

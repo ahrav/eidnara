@@ -35,6 +35,7 @@ import {
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
@@ -358,6 +359,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
             warnCaptureIncomplete(scope.projectRoot);
         },
+        onUnread: (scope, unread) =>
+            noticeUnreadText(unread, (message) => {
+                log.warn(`[eidnara] ${message}`);
+                // It says more than the warning of a failed drain, which would take its place on the screen.
+                captureWarned.add(scope.projectRoot);
+                void showHostToast(deps.client, {
+                    title: "Eidnara memory",
+                    message,
+                    variant: "warning",
+                    duration: 20_000,
+                });
+                return true;
+            }),
     });
     const liveModelKey = (sessionId: string): string | undefined => {
         const model = resolveLiveModel(sessionId);

@@ -19,6 +19,7 @@ import {
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -705,6 +706,33 @@ describe("doctor OpenCode read-only checks", () => {
                         ? []
                         : [expect.stringContaining("may open 700 files at once and needs 864 ")],
                 );
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const userConfig = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const { restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(message);
+        });
+        try {
+            for (const [config, warned] of [
+                [{}, true],
+                [{ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }, false],
+            ] as const) {
+                warns.length = 0;
+                writeJsonc(userConfig, config);
+                await runDoctor({ cwd });
+                expect(warns.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(warned);
             }
         } finally {
             warnSpy.mockRestore();

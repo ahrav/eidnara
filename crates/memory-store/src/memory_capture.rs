@@ -139,6 +139,11 @@ const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FR
 /// The oldest pending sources that hold no frozen plan and were first queued
 /// before `?1`.
 const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<?1 ORDER BY created_at_ms,rowid LIMIT ?2";
+/// When the oldest source that an expiry can drop was first queued. It asks over
+/// all projects, as the expiry does.
+const OLDEST_UNPREPARED_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
+/// The same for the queue of one project and harness.
+const OLDEST_UNPREPARED_OF_QUEUE_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 
 fn pending_capture_counts(
@@ -1066,6 +1071,29 @@ impl MemoryStore {
             job_id,
             rowid,
         }
+    }
+
+    /// When the oldest pending source that holds no frozen plan was first queued, over
+    /// all projects: after [`CAPTURE_UNPREPARED_MAX_AGE_MS`] a prune drops its text.
+    pub fn oldest_unprepared_memory_capture(&self) -> Result<Option<i64>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| conn.query_row(OLDEST_UNPREPARED_SQL, [], |row| row.get(0)))
+            .map_err(Into::into)
+    }
+
+    /// [`Self::oldest_unprepared_memory_capture`] for the queue of `project` and `harness`.
+    pub fn oldest_unprepared_of_queue(
+        &self,
+        project: &str,
+        harness: &str,
+    ) -> Result<Option<i64>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.query_row(OLDEST_UNPREPARED_OF_QUEUE_SQL, [project, harness], |row| {
+                    row.get(0)
+                })
+            })
+            .map_err(Into::into)
     }
 
     pub fn memory_capture_status(
@@ -2884,6 +2912,16 @@ mod tests {
                 "the pending index must find the rows, and no sorter may hold their text"
             );
         }
+        assert_eq!(
+            plan(OLDEST_UNPREPARED_SQL, &[]),
+            ["SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending"],
+            "the age of what waits must be read from the pending rows alone"
+        );
+        assert!(
+            plan(OLDEST_UNPREPARED_OF_QUEUE_SQL, &["", "pi"])[0]
+                .starts_with("SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?"),
+            "a refused call must read its own queue alone"
+        );
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
         assert_eq!(
             counts,
@@ -3098,6 +3136,33 @@ mod tests {
 
     const HOUR_MS: i64 = 3_600_000;
     const WEEK_MS: i64 = 604_800_000;
+
+    #[test]
+    fn the_oldest_source_without_a_plan_is_asked_for_over_all_projects() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let oldest = || store.oldest_unprepared_memory_capture().unwrap();
+        assert_eq!(oldest(), None);
+        let elsewhere = CaptureSource {
+            project: "/other",
+            session_id: "other",
+            ..source("A fact of another project.")
+        };
+        let id = accepted(store.enqueue_memory_capture(elsewhere, 5).unwrap());
+        accepted(
+            store
+                .enqueue_memory_capture(source("Keep this project fact."), 9)
+                .unwrap(),
+        );
+        assert_eq!(oldest(), Some(5));
+        let queue = |project, harness| store.oldest_unprepared_of_queue(project, harness).unwrap();
+        assert_eq!(queue("/project", "pi"), Some(9));
+        assert_eq!(queue("/project", "opencode"), None);
+        let row = store.capture_row_for_test("/other", &id);
+        store.begin_memory_capture_attempt(row, 0).unwrap();
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_eq!(oldest(), Some(9), "a frozen plan does not expire");
+    }
 
     #[test]
     fn an_unprepared_source_expires_once_it_waits_past_its_bound() {

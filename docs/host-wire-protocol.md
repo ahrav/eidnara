@@ -1426,6 +1426,15 @@ being prepared produces `stale`. Clients treat `pending` and `stale` as work
 left for a later drain, not as failures; a bound in a `work` response above
 the documented ceiling is refused by releasing the lease with `cancelled`.
 
+A `ready` reply, and a `pending` one that read the queue, hold the
+project-level counts `pending`, `failed`, and `completed`. Where the
+history-summarizer model chain is empty, such a reply also holds
+`oldest_unread_at_ms`: when the oldest source that can expire
+(`memory.capture`, above) was first queued. It is the oldest over all projects
+of the store, since the expiry runs over all of them, and it names none. It is
+absent where no such source waits. A plugin tells the user once in a process
+when that was four days ago or longer.
+
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
 `block-order` records, section on the `<project-memory>` block, below) on the
@@ -1591,6 +1600,14 @@ decisions alone; those further decisions count toward the document's byte bound 
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
+
+The `pending` reply to an extraction that ended in `provider_unavailable` holds
+`oldest_unread_at_ms`: when the oldest source without a frozen plan of this
+project and harness was first queued. Such a failure abandons no source, so what
+waits expires by its age alone (`memory.capture`, above). The replies to every
+other error and to a reading hold no such field. A plugin names the model of the
+lease to the user, once in a process with the notice of `next` (above), when
+that was four days ago or longer.
 
 Before freezing, each memory's text begins with its exact supporting quotation,
 prefixed with `User stated:` for a user source whose quotation's speaker, once

@@ -27461,6 +27461,107 @@ mod tests {
         );
     }
 
+    /// Under a chain a source can wait for its next try, which is no reason to tell of its age.
+    #[tokio::test]
+    async fn an_answer_dates_the_oldest_source_only_where_no_model_reads_it() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let bind = |model_chain: Vec<String>| {
+            let mut binding = capture_binding(&project, "pi");
+            binding.config.model_chain = model_chain;
+            handler.bind_route(test_route(7), binding);
+        };
+        let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        bind(vec!["chain/model".to_owned()]);
+        let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
+        assert_eq!(taken["state"], "accepted");
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        let failed = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+        tool_body(
+            handler
+                .handle_native_capture_submit(test_route(7), &failed)
+                .await,
+        );
+        let retried = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(retried["pending"], 1, "{retried}");
+        assert!(retried.get("oldest_unread_at_ms").is_none(), "{retried}");
+
+        bind(Vec::new());
+        let unread = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(unread["state"], "pending", "{unread}");
+        let queued = store.oldest_unprepared_memory_capture().unwrap();
+        assert!(queued.is_some());
+        assert_eq!(unread["oldest_unread_at_ms"].as_i64(), queued, "{unread}");
+    }
+
+    /// A provider that cannot be asked costs a source none of its attempts, so only its age ends it. The answer dates the queue that was asked for, and no other project's.
+    #[tokio::test]
+    async fn a_call_that_reached_no_model_is_answered_with_the_age_of_its_queue() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let elsewhere = memory_store::memory_capture::CaptureSource {
+            project: "/other",
+            harness: "pi",
+            session_id: "other",
+            message_id: "older",
+            role: "user",
+            text: "A fact of another project.",
+        };
+        store.enqueue_memory_capture(elsewhere, 5).unwrap();
+        let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
+        assert_eq!(taken["state"], "accepted");
+        let queued = store
+            .oldest_unprepared_of_queue(&capture_key(&project), "pi")
+            .unwrap();
+        assert!(queued.is_some_and(|at| at > 5), "{queued:?}");
+        let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        for (error, told) in [
+            ("provider_unavailable", queued),
+            ("cancelled", None),
+            ("model_failed", None),
+        ] {
+            store
+                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+                .unwrap();
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(work["state"], "work", "{error}: {work}");
+            let failed = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":error});
+            let answer = tool_body(
+                handler
+                    .handle_native_capture_submit(test_route(7), &failed)
+                    .await,
+            );
+            assert_eq!(answer["state"], "pending", "{error}: {answer}");
+            assert_eq!(
+                answer["oldest_unread_at_ms"].as_i64(),
+                told,
+                "{error}: {answer}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn with_no_summarizer_chain_a_pending_source_is_leased_to_no_model() {
         async fn claim(handler: &HandlerCore) -> Value {

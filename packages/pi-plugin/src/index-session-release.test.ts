@@ -27,7 +27,7 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
-    MEMORY_EXTRACTION_WAITS_NOTICE,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
@@ -352,7 +352,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_NOTICE : undefined],
+                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_STATUS : undefined],
             ]);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
@@ -870,6 +870,39 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "Memory capture: unconfirmed",
             );
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["shows it where Pi has a screen", true, 1],
+        ["keeps it where Pi has none", false, 0],
+    ] as const)("the notice that no model reads what waits: %s", async (_name, hasUI, times) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+        delete shown[UNREAD_NOTICE_SHOWN];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture"
+                    ? { state: "accepted" }
+                    : {
+                          state: "pending",
+                          pending: 1,
+                          oldest_unread_at_ms: Date.now() - 5 * DAY_MS,
+                      },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const ctx = { ...captureContext({}), hasUI };
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            const said = (ctx.ui.notify.mock.calls as unknown[][]).filter(([text]) =>
+                String(text).includes("The oldest message has waited 5 days"),
+            );
+            expect(said).toHaveLength(times);
+            expect(shown[UNREAD_NOTICE_SHOWN] === true).toBe(hasUI);
+        } finally {
+            delete shown[UNREAD_NOTICE_SHOWN];
             call.mockRestore();
         }
     });

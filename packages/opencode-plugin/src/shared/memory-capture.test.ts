@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shownFilePath } from "../config/schema/eidnara";
@@ -8,16 +8,19 @@ import {
     captureFragments,
     createMemoryCaptureCheckpoint,
     MEMORY_EXTRACTION_WAITS_NOTICE,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     piCaptureMessages,
     piUserOffer,
     tellingOfUnreadConfiguration,
+    WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -137,8 +140,14 @@ describe("a configuration file that the daemon cannot read", () => {
 
 describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("summarizer model");
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(" run: eidnara setup");
+        for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, MEMORY_EXTRACTION_WAITS_STATUS]) {
+            expect(text).toStartWith("Memory extraction waits for a summarizer model. ");
+            expect(text).toEndWith(" run: eidnara setup");
+        }
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
+        expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
+        // A footer shows one line of 80 columns or so.
+        expect(MEMORY_EXTRACTION_WAITS_STATUS.length).toBeLessThan(90);
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -156,6 +165,58 @@ describe("memory extraction notice", () => {
         }
         expect(memoryExtractionNotice({ memory: { enabled: false } })).toBeUndefined();
         expect(memoryExtractionNotice({ memory: { auto_capture: false } })).toBeUndefined();
+    });
+});
+
+describe("the notice of text that no model reads", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const SHOWN = Symbol.for("eidnara.unread-notice-shown");
+    const kept = globalThis as Record<symbol, unknown>;
+    beforeEach(() => {
+        delete kept[SHOWN];
+    });
+    afterEach(() => {
+        delete kept[SHOWN];
+    });
+
+    it("comes once in a process, from the fourth day on, and names both ways out", () => {
+        const notices: string[] = [];
+        const show = (notice: string) => notices.push(notice) > 0;
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS + 60_000 }, show);
+        expect(notices).toEqual([]);
+        noticeUnreadText({ oldestAtMs: Date.now() - 5 * DAY_MS }, show);
+        noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain(
+            "The oldest message has waited 5 days; after seven it is not kept.",
+        );
+        expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
+        expect(notices[0]).toEndWith(" run: eidnara setup");
+    });
+
+    it("names the model that gives no answer, and the way to another one", () => {
+        const notices: string[] = [];
+        noticeUnreadText(
+            { oldestAtMs: Date.now() - 5 * DAY_MS, model: "openai/gpt-6" },
+            (notice) => notices.push(notice) > 0,
+        );
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toStartWith(
+            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
+        );
+        expect(notices[0]).not.toContain("no model is set");
+        expect(notices[0]).toEndWith("To set another one, run: eidnara setup");
+    });
+
+    it("comes again where the user could not see it", () => {
+        let asked = 0;
+        const unseen = () => {
+            asked += 1;
+            return false;
+        };
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
+        expect(asked).toBe(2);
     });
 });
 

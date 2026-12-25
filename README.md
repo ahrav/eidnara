@@ -409,7 +409,11 @@ What a fresh install does:
   its tools refuse to run. At the first message the OpenCode TUI shows a warning that names the setting and its
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
-  wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
+  wait in the queue, where a later turn can drop one that waited over seven days. The status, `eidnara doctor` and, in
+  OpenCode, setup say so. A turn waits as long where the configured model gives no answer about it: with a refused key,
+  where the model is too slow, or where the provider refuses that turn and names no reason. In
+  both cases OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. With
+  `memory.auto_capture` set to `false`, no turn is queued and nothing is said.
   A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
   one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
   can be sent with the second one: Eidnara does not keep two accounts apart in one project folder.

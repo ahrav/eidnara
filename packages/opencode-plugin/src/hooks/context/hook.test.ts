@@ -2082,6 +2082,85 @@ describe("eidnara hook", () => {
             }
         });
 
+        it("warns with a toast where no model has read what waits for four days", async () => {
+            useTempDataHome("capture-unread-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            delete shown[UNREAD_NOTICE_SHOWN];
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next"
+                    ? { state: "pending", pending: 1, oldest_unread_at_ms: Date.now() - 5 * DAY_MS }
+                    : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+                expect(client.tui.showToast).toHaveBeenCalledWith({
+                    body: expect.objectContaining({
+                        message: expect.stringContaining("The oldest message has waited 5 days"),
+                        variant: "warning",
+                    }),
+                });
+            } finally {
+                delete shown[UNREAD_NOTICE_SHOWN];
+            }
+        });
+
+        it("shows what a refused call costs in place of the warning of the failed drain", async () => {
+            useTempDataHome("capture-refused-");
+            const shown = globalThis as Record<symbol, unknown>;
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            for (const [days, message] of [
+                [1, "Capture incomplete."],
+                [5, "because it gets no answer from no-such-provider/m. The oldest message"],
+            ] as const) {
+                delete shown[UNREAD_NOTICE_SHOWN];
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (method === "memory.capture") return { state: "accepted" };
+                    if (method === "memory.capture.submit")
+                        return {
+                            state: "pending",
+                            oldest_unread_at_ms: Date.now() - days * DAY_MS - 60_000,
+                        };
+                    // This hook has no plugin file, so its capture ends as `provider_unavailable` ahead of any model.
+                    return {
+                        state: "work",
+                        lease: "a".repeat(32),
+                        model: "no-such-provider/m",
+                        system: "Extract facts.",
+                        prompt: "A fact.",
+                        max_output_tokens: 8192,
+                        max_output_bytes: 131072,
+                        max_duration_ms: 90000,
+                    };
+                });
+                const { hook, client } = createCaptureHook(fake, [
+                    assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+                ]);
+                try {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                    expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+                    expect(client.tui.showToast).toHaveBeenCalledWith({
+                        body: expect.objectContaining({
+                            message: expect.stringContaining(message),
+                            variant: "warning",
+                        }),
+                    });
+                } finally {
+                    delete shown[UNREAD_NOTICE_SHOWN];
+                }
+            }
+        });
+
         it("warns once when the idle checkpoint fails and still drains queued work", async () => {
             useTempDataHome("capture-checkpoint-failure-");
             const fake = createFakeModuleClient(() => ({ state: "store_failed" }));

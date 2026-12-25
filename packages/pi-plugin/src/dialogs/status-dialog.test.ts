@@ -324,18 +324,23 @@ describe("Pi status dialog", () => {
         }
     });
 
-    it("renders the memory notice its project settings carry, and none without one", async () => {
+    it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
-        for (const memoryNotice of [notice, undefined]) {
-            const { ctx, text } = renderingContext("ses-status-memory-notice", 120);
-            await showStatusDialog(
-                fakePi,
-                ctx as never,
-                { ...deps(), memoryNotice },
-                daemonSource(DAEMON_STATUS),
-            );
-            expect(text().includes(notice)).toBe(memoryNotice !== undefined);
-            expect(text()).toContain("AWS credentials:");
+        for (const width of [60, 80, 120]) {
+            for (const memoryNotice of [notice, undefined]) {
+                const { ctx, rows } = renderingContext(`ses-status-memory-notice-${width}`, width);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), memoryNotice },
+                    daemonSource(DAEMON_STATUS),
+                );
+                const text = rows()
+                    .map((row) => row.replace(/^│ | *│$/g, ""))
+                    .join(" ");
+                expect(text.includes(notice)).toBe(memoryNotice !== undefined);
+                expect(text).toContain("AWS credentials:");
+            }
         }
     });
 

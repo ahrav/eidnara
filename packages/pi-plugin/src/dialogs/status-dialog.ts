@@ -387,7 +387,10 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
-    if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
+    if (s.memoryNotice) {
+        for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
+            lines.push(theme.fg("warning", line));
+    }
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));

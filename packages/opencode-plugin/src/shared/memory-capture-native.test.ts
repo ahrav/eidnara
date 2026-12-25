@@ -608,4 +608,51 @@ describe("memory capture drain", () => {
         expect(settled).toEqual([]);
         expect(failed).toEqual([]);
     });
+
+    it("hands on when the oldest text was queued that no model will read, and only a number", async () => {
+        const daemon = controlledDaemon();
+        const unread: number[] = [];
+        const settled: string[] = [];
+        const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onSettled: (_scope, result) => settled.push(result),
+            onFailed: () => undefined,
+            onUnread: (_scope, { oldestAtMs, model }) => {
+                expect(model).toBeUndefined();
+                unread.push(oldestAtMs);
+                throw new Error("a notice that fails costs no drain");
+            },
+        });
+        for (const oldest of [1_798_000_000_000, null, undefined, "1798000000000"]) {
+            drain.schedule(scope);
+            await tick();
+            daemon.waiting.shift()?.resolve({ state: "pending", oldest_unread_at_ms: oldest });
+            await drain.settle();
+        }
+        expect(unread).toEqual([1_798_000_000_000]);
+        expect(settled).toEqual(["pending", "pending", "pending", "pending"]);
+    });
+
+    it("tells of the text that waits ahead of the failure of a call that reached no model", async () => {
+        const told: string[] = [];
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async ({ method }) =>
+                    method === "memory.capture.next"
+                        ? work
+                        : { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 },
+            },
+            async () => {
+                throw new NativeCaptureError("provider_unavailable");
+            },
+            {
+                onSettled: () => told.push("settled"),
+                onUnread: ({ projectRoot }, { oldestAtMs, model }) =>
+                    told.push(`${projectRoot} ${oldestAtMs} ${model}`),
+                onFailed: (_scope, error) => told.push((error as NativeCaptureError).code),
+            },
+        );
+        drain.schedule(scope);
+        await drain.settle();
+        expect(told).toEqual(["/project 1798000000000 custom/model", "provider_unavailable"]);
+    });
 });

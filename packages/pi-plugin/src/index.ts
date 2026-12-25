@@ -72,11 +72,13 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
     piCaptureMessages,
@@ -903,7 +905,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) =>
+            memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
+            MEMORY_EXTRACTION_WAITS_STATUS,
     });
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
@@ -1684,6 +1688,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
                 },
+                onUnread: (_scope, unread) =>
+                    noticeUnreadText(unread, (notice) => {
+                        if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
+                        return latest.ctx.hasUI;
+                    }),
             },
         );
         return { latest, drain };

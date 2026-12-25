@@ -1077,8 +1077,16 @@ impl CaptureWork {
                     if drained {
                         self.judge_drained();
                     }
-                    respond(json!({"state":if drained { "ready" } else { "pending" },
-                        "pending":status.pending,"failed":status.failed,"completed":status.completed}))
+                    let mut answer = json!({"state":if drained { "ready" } else { "pending" },
+                        "pending":status.pending,"failed":status.failed,"completed":status.completed});
+                    // Without a chain nobody reads what waits, and the store drops it by its age. A session whose models
+                    // the user has taken out leaves it to the next one, and is no such case.
+                    if self.binding.config.model_chain.is_empty()
+                        && let Ok(Some(oldest)) = self.store.oldest_unprepared_memory_capture()
+                    {
+                        answer["oldest_unread_at_ms"] = json!(oldest);
+                    }
+                    respond(answer)
                 }
                 Err(_) => respond(json!({"state":"store_failed"})),
             }),
@@ -1146,7 +1154,16 @@ impl CaptureWork {
             {
                 return respond(json!({"state":"store_failed"}));
             }
-            return respond(json!({"state":"pending"}));
+            let mut answer = json!({"state":"pending"});
+            // Such a failure abandons no source, so its text is kept and tried again until it expires.
+            if error == "provider_unavailable"
+                && let Ok(Some(oldest)) = self
+                    .store
+                    .oldest_unprepared_of_queue(&self.project(), &self.binding.harness)
+            {
+                answer["oldest_unread_at_ms"] = json!(oldest);
+            }
+            return respond(answer);
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();
