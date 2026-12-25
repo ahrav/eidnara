@@ -224,6 +224,13 @@ function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[] {
     });
 }
 
+/** The lock begins with the release that CI runs, so a place in the list says nothing of an age. */
+function newestOf(closures: readonly HarnessClosure[]): HarnessClosure | undefined {
+    const newerFirst = (a: HarnessClosure, b: HarnessClosure) =>
+        b.version.localeCompare(a.version, "en", { numeric: true });
+    return [...closures].sort(newerFirst)[0];
+}
+
 /**
  * The harness a parent package declares for its closure. Only a package the
  * release contract names as a parent may carry a closure; the CLI is a parent
@@ -313,7 +320,7 @@ function logWithheldCandidate(harness: ClosureHarness, reason: string): void {
     const key = `${harness}\u0000${reason}`;
     if (reportedWithholds.has(key)) return;
     reportedWithholds.add(key);
-    log(`[managed-start] ${harness} sends the daemon no closure candidate: ${reason}`);
+    log(`[managed-start] ${harness} offers no files of the pinned release: ${reason}`);
 }
 
 export function buildManagedStartupEnvelope(
@@ -352,12 +359,19 @@ export function buildManagedStartupEnvelope(
             closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
         );
         // Where no closure fits, the reason that counts is that of the one whose release is installed.
+        const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
         const result = attempts.find((attempt) => "candidate" in attempt) ??
-            attempts.find((attempt) => !("otherRelease" in attempt)) ?? {
+            attempts[installed] ?? {
                 withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
             };
         if ("candidate" in result) candidate = result.candidate;
-        else reportWithheld(harness, result.withheld);
+        else {
+            reportWithheld(harness, result.withheld);
+            // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
+            // pins for the harness.
+            const named = closures[installed] ?? newestOf(closures);
+            if (named) candidate = { manifest_sha256: named.manifest_sha256, source_roots: {} };
+        }
     }
     const opencode = harness === "opencode" ? candidate : undefined;
     const pi = harness === "pi" ? candidate : undefined;

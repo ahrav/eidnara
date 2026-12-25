@@ -156,9 +156,6 @@ model's window.
 - **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
   `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. Set the same ones for
   every terminal, in your shell's profile.
-- **Your harness has another release.** No summaries but with OpenCode 1.19.6, and with Pi 1.10.0 or 1.11.0 on Node.js
-  24.24.0. `eidnara doctor --harness opencode` fails on another release; for Pi it asks for 1.8.0 or later alone. An
-  update can take you past these.
 - **You keep many terminals open.** The daemon has five connections. Each OpenCode or Pi process holds one, and a
   summary needs one. With five processes open no session gets a new summary, and a sixth process runs without Eidnara,
   under a notice that names another cause (`authentication_failed`). Keep four open at most; several sessions in one
@@ -249,8 +246,9 @@ eidnara doctor --harness pi --force
 ```
 
 The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
-`npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0; a Pi session from another
-install reaches the daemon without that copy, and the plugin log names the reason.
+`npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0. A Pi session from another
+install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
+before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
 For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
 script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
@@ -271,8 +269,8 @@ The plugin starts the daemon when a session first needs it, and `eidnara daemon 
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
 the two admission records of the search index, or when a client asks for the model itself. A standard installation has
 neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The daemon keeps about
-1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the harness it runs
-model calls with.
+1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of each release of a
+harness that it has run model calls with, until a release of Eidnara pins others.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A

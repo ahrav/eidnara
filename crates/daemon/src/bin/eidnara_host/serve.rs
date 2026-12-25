@@ -111,6 +111,9 @@ pub struct LauncherEnvelope {
 #[serde(deny_unknown_fields)]
 pub struct HarnessCandidate {
     pub manifest_sha256: String,
+    /// Empty where the session's install does not hold the pinned files. A start with no daemon running then takes the
+    /// copy of the digest that the store has, or of another release that is pinned for the harness, and without one
+    /// goes on as if the session had named none. A daemon that runs is not changed by it.
     pub source_roots: BTreeMap<String, PathBuf>,
 }
 
@@ -314,7 +317,7 @@ impl LauncherEnvelope {
         }
         let joining = running && !require_previous_credentials && committed;
         let (opencode_source, pi_source, candidate_digests) =
-            join_candidates(self.opencode, self.pi, &previous, joining);
+            join_candidates(self.opencode, self.pi, &previous, running, joining);
         let supplied_opencode = opencode_source.is_some();
         let supplied_pi = pi_source.is_some();
         // Trees the committed selection still cites may back a running backend, so the
@@ -369,6 +372,10 @@ impl LauncherEnvelope {
         protected.extend(previous.pi.iter().cloned());
         protected.extend(selection.opencode.iter().cloned());
         protected.extend(selection.pi.iter().cloned());
+        // The copies that this release pins stay, whichever harness starts: the install that one was made from can
+        // have been upgraded since.
+        let pinned = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES.iter();
+        protected.extend(pinned.map(|(_, digest, _)| (*digest).to_owned()));
         store
             .prune(&protected)
             .map_err(|_| "harness closure prune failed")?;
@@ -387,12 +394,15 @@ impl LauncherEnvelope {
 /// A start that joins a running daemon keeps the harnesses of its committed selection: a candidate whose digest that
 /// selection does not hold is withheld here, before any copy. A harness that the selection lacks has no daemon-side
 /// model calls, which read `descriptor_absent`, until a fresh start; one that it holds with another qualified digest,
-/// as behind an upgrade of Pi, goes on from the copy that the daemon was started with. The returned digests are those
-/// of every supplied candidate, withheld or not, so the prune keeps a retained copy of a withheld digest.
+/// as behind an upgrade of Pi, goes on from the copy that the daemon was started with. A candidate without files is
+/// withheld from every daemon that runs, at a restart too: it brings nothing, and a copy that the store has would
+/// change the selection. The returned digests are those of every supplied candidate, withheld or not, so the prune
+/// keeps a retained copy of a withheld digest.
 fn join_candidates(
     opencode: Option<HarnessCandidate>,
     pi: Option<HarnessCandidate>,
     previous: &HarnessSelection,
+    running: bool,
     joining: bool,
 ) -> (
     Option<HarnessCandidate>,
@@ -405,7 +415,8 @@ fn join_candidates(
         .map(|candidate| candidate.manifest_sha256.clone())
         .collect();
     let kept = |candidate: &HarnessCandidate, selected: &Option<String>| {
-        !joining || selected.as_ref() == Some(&candidate.manifest_sha256)
+        !(running && candidate.source_roots.is_empty())
+            && (!joining || selected.as_ref() == Some(&candidate.manifest_sha256))
     };
     let opencode = opencode.filter(|candidate| kept(candidate, &previous.opencode));
     let pi = pi.filter(|candidate| kept(candidate, &previous.pi));
@@ -588,7 +599,7 @@ fn validate_candidate(candidate: Option<&HarnessCandidate>) -> Result<(), &'stat
     if !host_runtime::is_canonical_payload_digest(&candidate.manifest_sha256) {
         return Err("harness manifest digest is noncanonical");
     }
-    if candidate.source_roots.is_empty() || candidate.source_roots.len() > MAX_DESCRIPTOR_ITEMS {
+    if candidate.source_roots.len() > MAX_DESCRIPTOR_ITEMS {
         return Err("harness source-root map is out of bounds");
     }
     for (name, path) in &candidate.source_roots {
@@ -685,6 +696,31 @@ impl<'a> ClosureValidator<'a> {
     }
 }
 
+/// The digests of the `closures` of `harness`, by the version that each manifest names. The lock begins with the
+/// release that CI runs, so a place in the list says nothing of an age.
+fn newest_first<'a>(closures: &'a [(&str, &str, &str)], harness: &str) -> Vec<&'a str> {
+    #[derive(serde::Deserialize)]
+    struct Release {
+        version: String,
+    }
+    let numbers = |manifest: &str| -> Vec<u64> {
+        serde_json::from_str::<Release>(manifest).map_or_else(
+            |_| Vec::new(),
+            |release| {
+                let parts = release.version.split('.');
+                parts.map(|part| part.parse().unwrap_or(0)).collect()
+            },
+        )
+    };
+    let mut releases: Vec<(Vec<u64>, &str)> = closures
+        .iter()
+        .filter(|(name, _, _)| *name == harness)
+        .map(|(_, digest, manifest)| (numbers(manifest), *digest))
+        .collect();
+    releases.sort_by(|left, right| right.0.cmp(&left.0));
+    releases.into_iter().map(|(_, digest)| digest).collect()
+}
+
 fn materialize_snapshot(
     harness: &str,
     candidate: Option<HarnessCandidate>,
@@ -705,6 +741,16 @@ fn materialize_snapshot(
         return Some(HarnessSnapshot::Ready {
             manifest_sha256: candidate.manifest_sha256,
         });
+    }
+    if candidate.source_roots.is_empty() {
+        // The install is of no pinned release, so any copy of one serves.
+        let pinned = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES;
+        return newest_first(pinned, harness)
+            .into_iter()
+            .find(|digest| validator.is_valid(digest))
+            .map(|digest| HarnessSnapshot::Ready {
+                manifest_sha256: digest.to_owned(),
+            });
     }
     let closure = ClosureCandidate {
         manifest,
@@ -2625,7 +2671,7 @@ mod tests {
         };
         let offer = |digest: &str| HarnessCandidate {
             manifest_sha256: digest.to_owned(),
-            source_roots: BTreeMap::new(),
+            source_roots: BTreeMap::from([("runtime".to_owned(), PathBuf::from("/opt/harness"))]),
         };
         let digest = |candidate: Option<HarnessCandidate>| candidate.map(|c| c.manifest_sha256);
         for (selected, withheld) in [("opencode", "pi"), ("pi", "opencode")] {
@@ -2646,6 +2692,7 @@ mod tests {
                 Some(offer(opencode_offer)),
                 Some(offer(pi_offer)),
                 &previous,
+                true,
                 true,
             );
             let (expect_opencode, expect_pi) = if selected == "opencode" {
@@ -2670,11 +2717,12 @@ mod tests {
                 Some(offer(opencode_offer)),
                 Some(offer(pi_offer)),
                 &previous,
+                true,
                 false,
             );
             assert!(
                 opencode.is_some() && pi.is_some(),
-                "a start that does not join withholds nothing"
+                "a restart withholds nothing that has files"
             );
 
             // A session of another qualified release of the selected harness joins the daemon as it is.
@@ -2684,7 +2732,7 @@ mod tests {
             } else {
                 (None, other)
             };
-            let (opencode, pi, protected) = join_candidates(opencode, pi, &previous, true);
+            let (opencode, pi, protected) = join_candidates(opencode, pi, &previous, true, true);
             assert!(
                 opencode.is_none() && pi.is_none(),
                 "a join withholds another digest of {selected}"
@@ -2693,6 +2741,32 @@ mod tests {
                 protected.contains(&unrelated),
                 "a retained copy of that digest outlives the prune"
             );
+        }
+    }
+
+    /// A session whose install does not hold the pinned files names a digest alone. It counts where no daemon runs. A
+    /// join and a restart go on with what the selection has, whether that is the same copy, another one or none.
+    #[test]
+    fn a_digest_without_files_is_withheld_from_every_daemon_that_runs() {
+        let digest = "a".repeat(64);
+        let alone = || HarnessCandidate {
+            manifest_sha256: digest.clone(),
+            source_roots: BTreeMap::new(),
+        };
+        for held in [None, Some(digest.clone()), Some("b".repeat(64))] {
+            let previous = HarnessSelection {
+                opencode: held.clone(),
+                pi: held.clone(),
+                ..HarnessSelection::default()
+            };
+            for (running, joining) in [(true, true), (true, false), (false, false)] {
+                let (opencode, pi, named) =
+                    join_candidates(Some(alone()), Some(alone()), &previous, running, joining);
+                let case = format!("{held:?}, running {running}, joining {joining}");
+                assert_eq!(opencode.is_some(), !running, "{case}");
+                assert_eq!(pi.is_some(), !running, "{case}");
+                assert!(named.contains(&digest), "the prune keeps its copy: {case}");
+            }
         }
     }
 
@@ -2932,8 +3006,42 @@ mod tests {
         );
     }
 
+    /// A start by one harness names no copy of the other's. Those that this release pins stay all the same, and a
+    /// tree of another release goes.
+    #[test]
+    fn a_start_keeps_the_copies_that_the_release_pins() {
+        let root = tempfile::tempdir().expect("data root");
+        let closures = closure_root(root.path());
+        HarnessClosureStore::open(&closures).expect("closure store");
+        let pinned: Vec<&str> = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+            .iter()
+            .map(|(_, digest, _)| *digest)
+            .collect();
+        let earlier = "0".repeat(64);
+        for tree in pinned.iter().copied().chain([earlier.as_str()]) {
+            std::fs::create_dir(closures.join(tree)).expect("a retained tree");
+            std::fs::set_permissions(closures.join(tree), std::fs::Permissions::from_mode(0o700))
+                .expect("tree mode");
+        }
+        let envelope = LauncherEnvelope {
+            schema: LAUNCHER_ENVELOPE_SCHEMA,
+            opencode: None,
+            pi: None,
+            credentials: BTreeMap::new(),
+            aws_source: None,
+        };
+        envelope
+            .prepare(root.path().to_path_buf(), SelectionMode::Fresh)
+            .expect("a start that names no harness");
+        for tree in pinned {
+            assert!(closures.join(tree).is_dir(), "{tree}");
+        }
+        assert!(!closures.join(earlier).exists());
+    }
+
     /// OpenCode was upgraded since the daemon copied the pinned release, so the plugin offers another program under
-    /// the pinned digest. A start goes on with the copy that it has. Without one it takes no other program.
+    /// the pinned digest. A start goes on with the copy that it has. Without one it takes no other program. An install
+    /// that names the digest alone has that copy too, and nothing to refuse without it.
     #[test]
     fn a_start_goes_on_with_its_copy_whatever_program_is_offered() {
         let root = tempfile::tempdir().expect("data root");
@@ -2944,26 +3052,92 @@ mod tests {
             .iter()
             .find(|(harness, _, _)| *harness == "opencode")
             .expect("a qualified OpenCode closure");
-        let snapshot = |held: bool| {
+        let snapshot = |held: bool, source_roots: &BTreeMap<String, PathBuf>| {
             let mut validator = ClosureValidator::new(Some(&store));
             if held {
                 validator.note_valid(digest);
             }
             let candidate = HarnessCandidate {
                 manifest_sha256: (*digest).to_owned(),
-                source_roots: BTreeMap::from([("runtime".to_owned(), program.clone())]),
+                source_roots: source_roots.clone(),
             };
+            assert!(validate_candidate(Some(&candidate)).is_ok());
             materialize_snapshot(harness, Some(candidate), &mut validator, &BTreeSet::new())
         };
-        assert_eq!(
-            ready_digest(snapshot(true).as_ref()).as_deref(),
-            Some(*digest)
-        );
+        let another = BTreeMap::from([("runtime".to_owned(), program)]);
+        let digest_alone = BTreeMap::new();
+        for source_roots in [&another, &digest_alone] {
+            assert_eq!(
+                ready_digest(snapshot(true, source_roots).as_ref()).as_deref(),
+                Some(*digest)
+            );
+        }
         assert!(matches!(
-            snapshot(false),
+            snapshot(false, &another),
             Some(HarnessSnapshot::Unavailable {
                 reason: HarnessUnavailableReason::ClosureIncomplete
             })
         ));
+        assert!(snapshot(false, &digest_alone).is_none());
+    }
+
+    /// The newest of three stands in the middle of the list, and its second number has two digits.
+    #[test]
+    fn the_newest_release_is_told_by_its_version() {
+        let closures = [
+            ("pi", "nine", r#"{"version":"1.9.0","harness":"pi"}"#),
+            ("opencode", "other", r#"{"version":"2.0.0"}"#),
+            ("pi", "eleven", r#"{"version":"1.11.0"}"#),
+            ("pi", "ten", r#"{"version":"1.10.2"}"#),
+        ];
+        assert_eq!(newest_first(&closures, "pi"), ["eleven", "ten", "nine"]);
+        // Each release that is pinned has a version of numbers alone.
+        for (harness, digest, manifest) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES {
+            let manifest: ClosureManifest = serde_json::from_str(manifest).expect("manifest");
+            let is_number = |part: &str| part.parse::<u64>().is_ok();
+            assert!(
+                manifest.version.split('.').all(is_number),
+                "{harness} {digest}"
+            );
+        }
+    }
+
+    /// Two releases of Pi are pinned. A session of a third names one of them alone, and the store can have the other.
+    /// Files that do not fit their digest are no such question: they get no other copy.
+    #[test]
+    fn a_start_takes_any_pinned_copy_of_the_harness_for_a_digest_alone() {
+        let root = tempfile::tempdir().expect("data root");
+        let store = HarnessClosureStore::open(&closure_root(root.path())).expect("closure store");
+        let pinned = |harness: &str| -> Vec<&str> {
+            daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+                .iter()
+                .filter(|(name, _, _)| *name == harness)
+                .map(|(_, digest, _)| *digest)
+                .collect()
+        };
+        let pi = pinned("pi");
+        let [first, .., other] = pi[..] else {
+            panic!("the lock pins one release of Pi alone");
+        };
+        let taken = |held: &[&str], named: &str, source_roots: BTreeMap<String, PathBuf>| {
+            let mut validator = ClosureValidator::new(Some(&store));
+            for digest in held {
+                validator.note_valid(digest);
+            }
+            let candidate = HarnessCandidate {
+                manifest_sha256: named.to_owned(),
+                source_roots,
+            };
+            let snapshot =
+                materialize_snapshot("pi", Some(candidate), &mut validator, &BTreeSet::new());
+            ready_digest(snapshot.as_ref())
+        };
+        let alone = BTreeMap::new;
+        assert_eq!(taken(&[other], first, alone()).as_deref(), Some(other));
+        assert_eq!(taken(&[first], other, alone()).as_deref(), Some(first));
+        assert_eq!(taken(&pi, first, alone()).as_deref(), Some(first));
+        assert_eq!(taken(&pinned("opencode"), first, alone()), None);
+        let elsewhere = ["pi-install", "runtime"].map(|name| (name.to_owned(), root.path().into()));
+        assert_eq!(taken(&[other], first, BTreeMap::from(elsewhere)), None);
     }
 }

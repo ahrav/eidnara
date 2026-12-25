@@ -1342,7 +1342,8 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
 }
 
 /// OpenCode was upgraded since the daemon copied the pinned release. The plugin offers the program of the new release,
-/// and a fresh start selects the copy that the store has.
+/// or names the digest alone, and a fresh start selects the copy that the store has, also behind a start by Pi. A
+/// daemon that runs without a harness stays without it, at a join and at a restart that name the digest alone.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
@@ -1360,12 +1361,21 @@ fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
         root: data.clone(),
         active: false,
     };
-    for program in [PathBuf::from(pinned), upgraded] {
-        let envelope = serde_json::json!({
+    let opencode =
+        |roots: Value| serde_json::json!({"manifest_sha256": digest, "source_roots": roots});
+    for opencode in [
+        Some(opencode(serde_json::json!({"runtime": pinned}))),
+        Some(opencode(serde_json::json!({"runtime": upgraded}))),
+        None,
+        Some(opencode(serde_json::json!({}))),
+    ] {
+        let mut envelope = serde_json::json!({
             "schema": 2,
-            "opencode": {"manifest_sha256": digest, "source_roots": {"runtime": program}},
             "credentials": {"OPENAI_API_KEY": "owner-secret"}
         });
+        if let Some(opencode) = &opencode {
+            envelope["opencode"] = opencode.clone();
+        }
         let started = run_with_envelope(
             &data,
             &[
@@ -1383,7 +1393,21 @@ fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
         );
         let selection = std::fs::read(selection_path(&data)).expect("active selection");
         let selection: Value = serde_json::from_slice(&selection).expect("selection json");
-        assert_eq!(selection["opencode"], digest.as_str(), "{envelope}");
+        let selected = selection["opencode"].as_str();
+        let expected = opencode.is_some().then_some(digest.as_str());
+        assert_eq!(selected, expected, "{envelope}");
+        if opencode.is_none() {
+            envelope["opencode"] =
+                serde_json::json!({"manifest_sha256": digest, "source_roots": {}});
+            for command in ["start", "restart"] {
+                let args = [command, "--payload-dir", payload.to_str().expect("path")];
+                let went_on = run_with_envelope(&data, &args, Some(&envelope));
+                assert_eq!(went_on.code, 0, "{command}: {}", went_on.stdout);
+                let selection = std::fs::read(selection_path(&data)).expect("active selection");
+                let selection: Value = serde_json::from_slice(&selection).expect("selection json");
+                assert_eq!(selection["opencode"], Value::Null, "{command}");
+            }
+        }
         assert_eq!(run(&data, &["stop"]).code, 0);
         janitor.active = false;
     }
