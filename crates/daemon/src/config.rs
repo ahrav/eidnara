@@ -1082,12 +1082,17 @@ impl ConfigCache {
             let whole = tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
             // A document of the tier's other filename gives the settings and is no version of the unread file.
-            unread |= !whole && document.is_none_or(|held| held.path != tier.path);
+            let unread_here = !whole && document.is_none_or(|held| held.path != tier.path);
+            unread |= unread_here;
             clauses.push(match (whole, &held) {
                 (false, _) if document.is_none() => {
                     format!("no admitted document of the {name} tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends")
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
+                _ if unread_here => {
+                    let file = tier.path.file_name().unwrap_or_default().display();
+                    format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
+                }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
             // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
@@ -5507,6 +5512,41 @@ mod memory_switch {
             );
             assert_eq!(flagged, unread, "row {number}");
             assert!(config.memory_enabled, "row {number}");
+        }
+    }
+
+    /// One of the tier's two files is held, and the other cannot be read when it comes to stand beside it or in its place. The clause names what gives the settings, and the file whose missing version closes a portable binding's memory.
+    #[test]
+    fn the_unresolved_line_names_an_unread_file_beside_a_held_document_of_the_other_name() {
+        for (user_tier, held, unread) in [
+            (true, "eidnara.json", "eidnara.jsonc"),
+            (true, "eidnara.jsonc", "eidnara.json"),
+            (false, "eidnara.json", "eidnara.jsonc"),
+            (false, "eidnara.jsonc", "eidnara.json"),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let (name, dir) = if user_tier {
+                ("user", home.path().join("eidnara"))
+            } else {
+                ("project", project.path().join(".eidnara"))
+            };
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join(held), "{}").unwrap();
+            let mut cache = ConfigCache::default();
+            let mut load = || cache.effective_for_env(home.path().to_str(), None, project.path());
+            assert_eq!(load().1, [""; 0]);
+            // Discovery takes the `eidnara.json` only where no `eidnara.jsonc` stands.
+            if unread == "eidnara.json" {
+                std::fs::remove_file(dir.join(held)).unwrap();
+            }
+            std::fs::write(dir.join(unread), "{").unwrap();
+            let (_, warnings) = load();
+            let clauses = format!(
+                "; the last admitted document of the {name} tier stays in effect, and no whole version of {unread} is held, so a portable binding made under this configuration reaches no memory until it ends; the host's native compaction owns folding"
+            );
+            let line = warnings.last().unwrap();
+            assert!(line.ends_with(&clauses), "{line}");
         }
     }
 
