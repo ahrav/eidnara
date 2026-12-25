@@ -461,7 +461,10 @@ XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$
 
 Where your user configuration sets `memory.enabled` to `false`, the statement still writes the memory, but the client's
 Find answers no result: the client says `reference_client: the Find named no result` and exits 1 until it is run with
-the key set to `true` or left out.
+the key set to `true` or left out. It says the same where the daemon cannot read that configuration file whole and holds
+no whole version of it: the `config warning` lines of the daemon's log,
+`$contract/data/.eidnara-coordination/eidnara.log`, say what is wrong with the file, and the client finds the memory
+when it is run again with the file repaired.
 
 The walk ends its daemon here:
 

@@ -226,8 +226,9 @@ impl Client {
     /// alone, so `command` is the gateway itself or a launcher that executes it in its own place.
     ///
     /// Standard error stays as `command` sets it: inherited, null, a file, or the write end of a pipe the caller
-    /// reads. With [`Stdio::piped`], a command that writes logs faster than the caller drains them can block once the
-    /// pipe is full.
+    /// reads. [`Stdio::piped`] leaves the read end with the client, where nothing reads it: once that pipe is full, the
+    /// release 1 gateway drops its further log lines and goes on answering, and a launcher that writes to standard
+    /// error itself blocks.
     pub fn spawn(command: &mut Command) -> std::io::Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
