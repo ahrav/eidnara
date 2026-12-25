@@ -74,11 +74,7 @@ these hold on `main`:
 ## Next, in order
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
-2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on, which D16's evidence
-   supports on both held-out long-project sets. A port on 2026-12-12 took five review rounds and a second attempt on
-   2026-12-14 (#1291) took three, and each round confirmed high-severity findings (D16). The next attempt reads the
-   user's file with one reader whose form leaves no member of the document unread, by construction.
-3. Take the first item of the list below.
+2. Take the first item of the list below.
 
 ## After the MVP
 

@@ -58,6 +58,24 @@ writes:
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
+Behind the summarizer model setup asks whether Eidnara may keep the fenced blocks
+of your messages for later search (`memory.pasted_text.enabled`). It says first
+what is kept, how to turn it off, who reads a block, where it lies and for how
+long. Enter means no. A yes writes `true` and a no writes `false` into the user
+configuration. A yes can also keep blocks of messages that you sent already and
+that Eidnara has not finished with. When you set the key to `false` later, a save
+that is under way can still finish. Setup does not ask where the key is in that file
+already, and shows it; where `memory` or `memory.pasted_text` is there and is no
+object, which it names and leaves as it is; where no block would be kept, as with
+memory or capture turned off; or without a terminal, which it says ahead of its
+first question. It leaves the key as it is then.
+
+Setup takes the user configuration once, ahead of that question, and stops there
+if it could not write the file back as it is, as with a property that stands
+twice. Right before it writes, it looks again. If the text of the file has
+changed, or a file of another name is your user configuration now, it stops and
+writes nothing, so your edit is kept.
+
 Setup reads local files and makes no network request itself. It asks the harness
 for its models, in a dry run too. Pi is started offline for that, so it installs
 no package that its settings name. OpenCode is started without its plugins where

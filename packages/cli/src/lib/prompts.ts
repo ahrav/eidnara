@@ -38,6 +38,8 @@ export interface PromptSpinner {
 }
 
 export interface PromptIO {
+    /** `false` where standard input is no terminal, so that nobody answers a question of consent. */
+    readonly interactive?: boolean;
     intro(message: string): void;
     outro(message: string): void;
     note(message: string, title?: string): void;
@@ -211,6 +213,9 @@ export async function selectAutocomplete(
 }
 
 export const promptIO: PromptIO = {
+    get interactive() {
+        return process.stdin.isTTY === true;
+    },
     intro,
     outro,
     note,

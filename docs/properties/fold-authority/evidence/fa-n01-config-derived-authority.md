@@ -103,7 +103,7 @@ path and must fail.
 - Sources examined: D1a in #834; `eidnara_folds`; `withdrawUnresolvedFoldAuthority`;
   the fixture contract; `fold_authority::plan`
   (`crates/daemon/src/fold_authority.rs:105-113`); setup
-  (`packages/cli/src/commands/setup-opencode.ts:618-628`); doctor
+  (`packages/cli/src/commands/setup-opencode.ts#runSetup`); doctor
   (`resolveFoldAuthorityForDoctor` in `packages/cli/src/commands/doctor-opencode.ts`).
 - Findings: D1a says a rejected admission is "never `false`". Both loaders
   return `false` and carry `Unresolved` beside it. The consumers found read

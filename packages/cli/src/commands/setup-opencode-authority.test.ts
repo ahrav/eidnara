@@ -5,12 +5,14 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
@@ -37,6 +39,9 @@ class ScriptedPrompts implements PromptIO {
     readonly messages: string[] = [];
     readonly optionLabels: string[] = [];
     readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
+    interactive?: boolean;
+    /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
+    keepPasted?: boolean;
     constructor(
         private readonly confirms: boolean[],
         private readonly selections: string[],
@@ -66,6 +71,9 @@ class ScriptedPrompts implements PromptIO {
     confirm = async (message: string, initialValue?: boolean): Promise<boolean> => {
         this.confirmDefaults.push([message, initialValue]);
         this.beforePrompt(message);
+        if (message.startsWith("Keep pasted blocks")) {
+            return this.keepPasted ?? initialValue ?? true;
+        }
         const answer = this.confirms.shift();
         if (answer === undefined) throw new Error(`unexpected confirm: ${message}`);
         return answer;
@@ -414,6 +422,141 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true, prune: false });
     });
 
+    it.each([
+        ["Enter", undefined, false],
+        ["yes", true, true],
+        ["no", false, false],
+    ])("writes the answer on pasted blocks for %s, and asks once", async (_answer, keep, written) => {
+        const question: [string, boolean] = ["Keep pasted blocks for later search?", false];
+        const first = new ScriptedPrompts([false, false], ["model", MODEL]);
+        first.keepPasted = keep;
+        expect(await runSetup(false, { io: first })).toBe(0);
+        expect(first.confirmDefaults).toContainEqual(question);
+        expect(readJson(eidnaraConfig).memory).toEqual({ pasted_text: { enabled: written } });
+
+        const again = new ScriptedPrompts([false, false], ["keep"]);
+        again.keepPasted = !written;
+        expect(await runSetup(false, { io: again })).toBe(0);
+        expect(again.confirmDefaults).not.toContainEqual(question);
+        expect(again.transcript()).toContain(
+            `memory.pasted_text.enabled is ${written ? "on" : "off"} in ${eidnaraConfig}`,
+        );
+        expect(readJson(eidnaraConfig).memory).toEqual({ pasted_text: { enabled: written } });
+    });
+
+    it("asks about pasted blocks behind a kept chain, and writes no key without a question", async () => {
+        const run = async (selections: string[], confirms: boolean[], interactive?: boolean) => {
+            writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+            const prompts = new ScriptedPrompts(confirms, selections);
+            prompts.keepPasted = true;
+            prompts.interactive = interactive;
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            return readJson(eidnaraConfig).memory;
+        };
+        expect(await run(["keep"], [false, false])).toEqual({ pasted_text: { enabled: true } });
+        expect(await run(["keep"], [false, false], false)).toBeUndefined();
+        expect(await run(["remove"], [false, false, true])).toBeUndefined();
+    });
+
+    it("an edit made behind the question on pasted blocks stops setup before any write", async () => {
+        const edited = {
+            history_summarizer: { model: MODEL },
+            memory: { pasted_text: { enabled: false } },
+        };
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message.startsWith("Enable context_researcher")) {
+                writeFileSync(eidnaraConfig, JSON.stringify(edited));
+            }
+        });
+        prompts.keepPasted = true;
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(readJson(eidnaraConfig)).toEqual(edited);
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(prompts.transcript()).toContain(`${eidnaraConfig} changed while setup was running`);
+    });
+
+    it("a proposal is made from the text that the question went by, not from one between", async () => {
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"], compaction: { auto: false } }),
+        );
+        const written = (enabled: boolean) =>
+            JSON.stringify({
+                history_summarizer: { model: MODEL },
+                memory: { pasted_text: { enabled } },
+            });
+        writeFileSync(eidnaraConfig, written(false));
+        const prompts = new ScriptedPrompts([false, false, true, true], ["keep"], (message) => {
+            if (message.startsWith("Enable context_researcher")) {
+                writeFileSync(eidnaraConfig, written(true));
+            }
+            if (message.startsWith("Remove opencode-dcp")) {
+                writeFileSync(eidnaraConfig, written(false));
+            }
+        });
+        prompts.keepPasted = true;
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        const asked = prompts.confirmDefaults.map(([message]) => message);
+        expect(asked).toContain("Remove opencode-dcp from your config?");
+        expect(asked).not.toContain("Keep pasted blocks for later search?");
+        expect(readJson(eidnaraConfig).memory).toEqual({ pasted_text: { enabled: false } });
+    });
+
+    it("a user file that comes to count behind the question stops setup before any write", async () => {
+        const fallback = eidnaraConfig.replace(/c$/, "");
+        const saved = JSON.stringify({ memory: { pasted_text: { enabled: false } } });
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message.startsWith("Enable context_researcher")) writeFileSync(fallback, saved);
+        });
+        prompts.keepPasted = true;
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(readFileSync(fallback, "utf-8")).toBe(saved);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(prompts.transcript()).toContain(`${fallback} became the user configuration`);
+    });
+
+    // The loaders and the daemon choose an eidnara.json that cannot be looked at and refuse it, so an
+    // eidnara.jsonc beside it would take its place. A link to itself cannot be looked at by anyone.
+    it("a user file that cannot be looked at stops setup, there from the start or saved behind the question", async () => {
+        const fallback = eidnaraConfig.replace(/c$/, "");
+        const link = () => symlinkSync(basename(fallback), fallback);
+        const later = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message.startsWith("Enable context_researcher")) link();
+        });
+        const untouched = async (prompts: ScriptedPrompts, dryRun = false) => {
+            expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+            expect(readlinkSync(fallback)).toBe(basename(fallback));
+            expect(existsSync(eidnaraConfig)).toBe(false);
+            expect(existsSync(opencodeConfig)).toBe(false);
+            return prompts.transcript();
+        };
+        expect(await untouched(later)).toContain(`${fallback} became the user configuration`);
+        for (const dryRun of [false, true]) {
+            const first = new ScriptedPrompts([], []);
+            expect(await untouched(first, dryRun)).toContain(fallback);
+            expect(first.confirmDefaults).toEqual([]);
+        }
+    });
+
+    it.each([
+        false,
+        true,
+    ])("a file that the writer refuses stops setup ahead of the question, dry run %s", async (dryRun) => {
+        const twice = '{ "language": "fr", "language": "de" }';
+        writeFileSync(eidnaraConfig, twice);
+        const prompts = new ScriptedPrompts([], ["model", MODEL]);
+        expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults).toEqual([]);
+        expect(prompts.transcript()).toContain('a duplicate "language" property');
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(twice);
+        expect(existsSync(opencodeConfig)).toBe(false);
+    });
+
     it("a dry run prints the proposed document itself", async () => {
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         expect(await runSetup(true, { io: prompts })).toBe(0);
@@ -628,7 +771,8 @@ const io = {
     intro: noop, outro: noop, note: noop,
     log: { info: noop, success: noop, warn: noop, error: noop, message: noop, step: noop },
     spinner: () => ({ start: noop, stop: noop, message: noop }),
-    confirm: async () => confirms.shift() ?? false,
+    confirm: async (message, initial) =>
+        message.startsWith("Keep pasted blocks") ? initial : (confirms.shift() ?? false),
     text: async () => "",
     selectOne: async () => selections.shift() ?? "",
     selectMany: async () => [],
@@ -682,6 +826,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         );
         const previous = proposeEidnaraConfig(eidnaraConfig, {
             summarizer: { kind: "model", model: MODEL },
+            pastedText: false,
             context_researcherEnabled: false,
             context_researcherModel: null,
             claudeMax: false,

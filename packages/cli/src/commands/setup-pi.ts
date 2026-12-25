@@ -11,6 +11,7 @@ import { writeFileAtomic } from "../lib/atomic-write";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { pickModel, pickSummarizerModel } from "../lib/model-picker";
+import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
     detectPiBinary,
@@ -21,6 +22,7 @@ import {
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
+import { assertUserConfigUnchanged, takeUserConfig, type UserConfig } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
 
 export interface SetupEnvironment {
@@ -80,13 +82,17 @@ export function writeEidnaraConfig(
     configPath: string,
     options: {
         history_summarizerModel: string;
+        /** The answer on pasted blocks; `undefined` leaves the key as found. */
+        pastedText?: boolean;
         context_researcherEnabled: boolean;
         context_researcherModel?: string;
         context_researcherThinkingLevel?: string;
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
+        /** The parsed file to edit in place; without it the file is read. */
+        document?: Record<string, unknown>;
     },
 ): void {
-    const config = readJsoncConfigForUpdate(configPath);
+    const config = options.document ?? readJsoncConfigForUpdate(configPath);
     ensureDir(dirname(configPath));
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
         const removed = pruneInvalidAgentFields(kind, block);
@@ -112,6 +118,7 @@ export function writeEidnaraConfig(
     delete history_summarizer.enabled;
     reportInvalid("history_summarizer", compactObject(history_summarizer));
     config.history_summarizer = history_summarizer;
+    setPastedText(config, options.pastedText);
 
     const context_researcher = isRecord(config.context_researcher) ? config.context_researcher : {};
     if (options.context_researcherEnabled) {
@@ -252,6 +259,20 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     const history_summarizerModel = await pickSummarizerModel(prompts, allModels);
     if (history_summarizerModel === undefined) return 1;
+    // Taken once, ahead of the question: the answers are written over the text that the question went by.
+    let user: UserConfig;
+    try {
+        user = takeUserConfig(configPath);
+    } catch (error) {
+        prompts.log.error(error instanceof Error ? error.message : String(error));
+        prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
+        return 1;
+    }
+    const pastedText = await askPastedText(
+        prompts,
+        user,
+        piModelRefToCanonical(history_summarizerModel),
+    );
 
     const context_researcherEnabled = await prompts.confirm(
         "Enable context_researcher for /eidnara-aug?",
@@ -283,6 +304,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         if (dryRun) {
             prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
         } else {
+            assertUserConfigUnchanged(user, env.paths.getPiUserConfigPath());
             if (configureHost) {
                 registration = ensurePiPackageEntry(settingsPath);
                 if (!registration.ok) throw new Error(registration.message);
@@ -290,6 +312,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             }
             writeEidnaraConfig(configPath, {
                 history_summarizerModel,
+                pastedText,
                 context_researcherEnabled,
                 context_researcherModel,
                 context_researcherThinkingLevel,
@@ -297,6 +320,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                     prompts.log.warn(
                         `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
                     ),
+                document: user.document,
             });
             prompts.log.success(`Config written to ${configPath}`);
         }

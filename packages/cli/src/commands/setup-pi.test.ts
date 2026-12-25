@@ -5,12 +5,14 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { parse as parseJsonc } from "comment-json";
 import { MissingPackageError } from "../lib/installed-package";
@@ -55,6 +57,11 @@ function setConfigEnv(root: string, agentDir: string): void {
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
+    interactive?: boolean;
+    /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
+    keepPasted?: boolean;
+    beforeConfirm?: (message: string) => void;
+    readonly asked: string[] = [];
     private readonly confirms: boolean[];
     private readonly texts: string[];
 
@@ -91,7 +98,12 @@ class MockPrompts implements PromptIO {
         };
     }
 
-    async confirm(): Promise<boolean> {
+    async confirm(message: string, initialValue?: boolean): Promise<boolean> {
+        this.asked.push(message);
+        this.beforeConfirm?.(message);
+        if (message.startsWith("Keep pasted blocks")) {
+            return this.keepPasted ?? initialValue ?? true;
+        }
         const next = this.confirms.shift();
         if (next === undefined) throw new Error("No mock confirm response queued");
         return next;
@@ -513,6 +525,105 @@ describe("runSetup", () => {
         );
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
+    });
+
+    it("asks once whether pasted blocks are kept, and writes the answer over no later edit", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const run = async (answer: { keepPasted?: boolean; interactive?: boolean }) => {
+            const prompts = Object.assign(new MockPrompts({ confirms: [false, false] }), answer);
+            expect(await runSetup({ prompts, env })).toBe(0);
+            const { memory } = parseJsonc(readFileSync(configPath, "utf-8")) as {
+                memory?: unknown;
+            };
+            const asked = prompts.asked.filter((message) => message.startsWith("Keep pasted"));
+            return { memory, asked: asked.length, said: prompts.messages.join("\n") };
+        };
+
+        for (const [keepPasted, enabled] of [
+            [undefined, false],
+            [true, true],
+        ]) {
+            rmSync(configPath, { force: true });
+            const first = await run({ keepPasted });
+            expect(first).toMatchObject({ memory: { pasted_text: { enabled } }, asked: 1 });
+            const again = await run({ keepPasted: !enabled });
+            expect(again).toMatchObject({ memory: { pasted_text: { enabled } }, asked: 0 });
+            expect(again.said).toContain(
+                `memory.pasted_text.enabled is ${enabled ? "on" : "off"} in`,
+            );
+        }
+
+        rmSync(configPath);
+        const unseen = await run({ keepPasted: true, interactive: false });
+        expect(unseen.memory).toBeUndefined();
+        expect(unseen.asked).toBe(0);
+
+        // A save behind the question stops setup before any write, the registration included: of the
+        // same file, and of the one that counts while there is no other.
+        const saved = JSON.stringify({ memory: { pasted_text: { enabled: false } } });
+        const fallback = configPath.replace(/c$/, "");
+        for (const [file, said] of [
+            [configPath, `${configPath} changed while setup was running`],
+            [fallback, `${fallback} became the user configuration in place of ${configPath}`],
+        ]) {
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            prompts.keepPasted = true;
+            prompts.beforeConfirm = (message) => {
+                if (message.startsWith("Enable context_researcher")) writeFileSync(file, saved);
+            };
+            expect(await runSetup({ prompts, env })).toBe(1);
+            expect(readFileSync(file, "utf-8")).toBe(saved);
+            expect(existsSync(configPath)).toBe(file === configPath);
+            expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+            expect(prompts.messages.join("\n")).toContain(said);
+            rmSync(file);
+        }
+
+        // So does an eidnara.json that nobody can look at, as a link to itself: saved behind the
+        // question, and there from the start. No eidnara.jsonc is written beside it.
+        const link = () => symlinkSync(basename(fallback), fallback);
+        const later = new MockPrompts({ confirms: [true, false] });
+        later.beforeConfirm = (message) => {
+            if (message.startsWith("Enable context_researcher")) link();
+        };
+        const first = new MockPrompts({ confirms: [true] });
+        for (const [prompts, said] of [
+            [later, `${fallback} became the user configuration in place of ${configPath}`],
+            [first, fallback],
+        ] as const) {
+            expect(await runSetup({ prompts, env })).toBe(1);
+            expect(readlinkSync(fallback)).toBe(basename(fallback));
+            expect(existsSync(configPath)).toBe(false);
+            expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+            expect(prompts.messages.join("\n")).toContain(said);
+        }
+        rmSync(fallback);
+
+        // A file that the writer refuses stops setup ahead of the question, in a dry run as well.
+        const twice = '{ "language": "fr", "language": "de" }';
+        writeFileSync(configPath, twice);
+        for (const dryRun of [false, true]) {
+            const prompts = new MockPrompts({ confirms: [true] });
+            expect(await runSetup({ prompts, env, dryRun })).toBe(1);
+            expect(prompts.asked.some((message) => message.startsWith("Keep pasted"))).toBe(false);
+            expect(prompts.messages.join("\n")).toContain('a duplicate "language" property');
+            expect(readFileSync(configPath, "utf-8")).toBe(twice);
+            expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+        }
     });
 
     it("reports a project memory opt-out and not a project-level disable", async () => {

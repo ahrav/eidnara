@@ -184,15 +184,18 @@ repository, on the evaluation host.
   and the numbered memory block and compact capture references on by default.
 - Reason: the owner asked on 2026-12-08 for the campaign's work to reach this repository while the run goes on.
 
-### D16. Pasted-text storage stays off by default until the opt-out fails closed
+### D16. Pasted-text storage stays off by default, and setup asks
 
-- State: in force.
-- Choice: `memory.pasted_text.enabled` defaults to false on `main`. Its default turns on when every doubt in reading
-  the user's configuration reads as off for a consent key: an unreadable or self-linked file, an absence cached
-  before a later read error, a capture switch of the wrong type, and a nested key written as a reference. The
-  campaign measures its candidate with the key on.
-- Reason: a pasted block keeps the user's text word for word, and in each of those four cases an opt-out is read
-  as absent and the default applies (#1266, stated limits).
+- State: in force, with its choice changed on 2026-12-25. Until then the default was to turn on once every doubt in
+  reading the user's configuration reads as off.
+- Choice: `memory.pasted_text.enabled` defaults to false, and no change is planned that turns it on. `eidnara setup`
+  asks about it once, where a summarizer is configured. It says first what is kept, where, for how long and how to
+  stop, and Enter means no. A yes is written as `true` and a no as `false` into the user's own file.
+- Reason: a pasted block keeps the user's text word for word, so it needs a yes. With the default off a literal `true`
+  alone turns it on, and every doubt in reading the file reads as off. With the default on, an opt-out would be read as
+  absent in four cases (#1266, stated limits): an unreadable or self-linked file, an absence cached before a later read
+  error, a capture switch of the wrong type, and a nested key written as a reference. Two attempts at a reader for them
+  are recorded below.
 - Evidence, 2026-12-09: the campaign's grader compared the key on against off on four of its smaller evaluation
   sets, three replicates each, and every difference fell within run-to-run variation. Instructions followed read
   0.670 on against 0.678 off on one set and 0.582 against 0.587 on another; false admissions, delivered
@@ -202,7 +205,7 @@ repository, on the evaluation host.
   replicates each over 185 paired items. The key on answered 0.874 against 0.708 at the default context budget and
   0.877 against 0.694 at a reduced budget, a gain in every replicate; delivered statements and cost differed by no
   more than run-to-run variation. This is the largest held-out gain the campaign measured. The default stays off by
-  this entry's reason: the gain waits on an opt-out that fails closed in the four cases above.
+  this entry's reason.
 - Evidence, 2026-12-12: the grader read the key on against off on a second held-out long-project set, three
   replicates, the third measured with the evaluator's bounded terminal capture retry. The key on answered 0.809
   against 0.665 at the default context budget and 0.785 against 0.631 at a reduced budget, a gain in every replicate;
@@ -213,7 +216,7 @@ repository, on the evaluation host.
 - Attempt, 2026-12-12: a port of the campaign's strict reader to `main`, with the key's default on, took five review
   rounds and found high-severity findings in each, 18 in all; 13 sit in how a daemon shared by several clients
   answers each client's opt-out, and 5 in consent reads, publication waits and an upgrade's handling of older plans.
-  The default stays off; the port is the roadmap's first item.
+  The default stays off.
 - Attempt, 2026-12-14 (#1291): the strict reader again, with the daemon answering each queueing request on its own
   read and on the client's own reading of the key, which can only restrict, and the default on. Three review rounds
   ran on it. The first confirmed one critical and four high-severity findings; the second confirmed two critical and

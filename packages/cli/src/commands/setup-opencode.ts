@@ -50,8 +50,10 @@ import {
 import { pickModel, pickSummarizerModel } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
-import { type ConfigPaths, detectConfigPaths } from "../lib/paths";
+import { askPastedText, setPastedText } from "../lib/pasted-text";
+import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
+import { assertUserConfigUnchanged, takeUserConfig, type UserConfig } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
 
 const PLUGIN_NAME = "@eidnara/opencode";
@@ -316,14 +318,18 @@ const SUMMARIZER_CHAIN_KEYS = [
 
 export interface EidnaraConfigOptions {
     summarizer: SummarizerChoice;
+    /** The answer on pasted blocks; `undefined` leaves the key as found. */
+    pastedText?: boolean;
     context_researcherEnabled: boolean;
     context_researcherModel: string | null;
     claudeMax: boolean;
+    /** The parsed file to edit in place; without it the file is read. */
+    document?: Record<string, unknown>;
 }
 
 /** Returns the exact text setup would write to `configPath`. */
 export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigOptions): string {
-    const config = readJsoncConfigForUpdate(configPath);
+    const config = options.document ?? readJsoncConfigForUpdate(configPath);
     const summarizerModel = options.summarizer.kind === "model" ? options.summarizer.model : null;
 
     if (!config.$schema) {
@@ -350,6 +356,7 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
         );
         config.history_summarizer = history_summarizer;
     }
+    setPastedText(config, options.pastedText);
 
     const context_researcher = asPlainRecord(config.context_researcher);
     delete context_researcher.enabled;
@@ -638,6 +645,20 @@ export async function runSetup(
     const summarizer = await pickSummarizer(io, allModels, existingChain);
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
+    // Taken once, ahead of the question: the proposal is made from the text that the question went by.
+    let user: UserConfig;
+    try {
+        user = takeUserConfig(paths.eidnaraConfig);
+    } catch (error) {
+        log.error(error instanceof Error ? error.message : String(error));
+        io.outro("Setup stopped: fix the malformed config and rerun setup.");
+        return 1;
+    }
+    const pastedText = await askPastedText(
+        io,
+        user,
+        summarizer.kind === "keep" ? undefined : summarizerModel,
+    );
 
     const context_researcherEnabled = await confirm("Enable context_researcher?", false);
     let context_researcherModel: string | null = null;
@@ -665,12 +686,13 @@ export async function runSetup(
 
     // The fold authority comes from the exact document setup writes, validated the way the plugin
     // loads it, before any conflict question or host edit.
-    const source = readSourceText(paths.eidnaraConfig);
     const proposal = proposeEidnaraConfig(paths.eidnaraConfig, {
         summarizer,
+        pastedText,
         context_researcherEnabled,
         context_researcherModel,
         claudeMax,
+        document: user.document,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
     const authority = foldAuthorityOf(proposed);
@@ -788,12 +810,14 @@ export async function runSetup(
     }
 
     let repairIncomplete = false;
-    if (!dryRun && readSourceText(paths.eidnaraConfig) !== source) {
-        log.error(
-            `${paths.eidnaraConfig} changed while setup was running; setup wrote nothing so that edit is kept.`,
-        );
-        io.outro("Setup stopped — rerun setup to build a proposal from the current file.");
-        return 1;
+    if (!dryRun) {
+        try {
+            assertUserConfigUnchanged(user, getSharedUserConfigPath());
+        } catch (error) {
+            log.error(error instanceof Error ? error.message : String(error));
+            io.outro("Setup stopped: rerun setup to build a proposal from the current file.");
+            return 1;
+        }
     }
     const finalProjectAdmission = dryRun
         ? projectAdmission

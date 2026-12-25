@@ -437,16 +437,18 @@ Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
 
-`memory.pasted_text.enabled` is off by default. With it set to true in your user file, a summarizer
-configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
+`memory.pasted_text.enabled` is off by default. `eidnara setup` asks whether to turn it on, once and only with a
+summarizer configured; Enter means no, and your answer is written into your user file. A yes can also keep blocks of
+messages that you sent already and that Eidnara has not finished with. With the key set to true there, a
+summarizer configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message
 with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
 before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
 exceeds 16 KiB. It takes out the secrets that it recognizes;
 one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
 stays when its session is deleted, and no command erases a single one; setting the key to false stops
-new ones. The 11% is for fenced pastes, which is all that these sets hold. In a small sample of real
-messages most pastes had no fence.
+new ones, and a save that is under way then can still finish. The 11% is for fenced pastes, which is all that these
+sets hold. In a small sample of real messages most pastes had no fence.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 
