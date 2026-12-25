@@ -40,6 +40,7 @@ import {
     readProjectOpenCodeConfigs,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
+import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
@@ -145,7 +146,7 @@ function getSelfVersion(): string {
 
 function isGhInstalled(): boolean {
     try {
-        execSync("gh --version", { stdio: "pipe" });
+        execSync("gh --version", { env: process.env, stdio: "pipe" });
         return true;
     } catch {
         return false;
@@ -237,7 +238,7 @@ async function runIssueFlow(cwd: string): Promise<number> {
         const publicTitle = sanitizeDiagnosticText(title);
         s.stop(`Report written to ${bundled.path}`);
 
-        const shouldSubmit = await confirm("Submit this issue on GitHub now?", true);
+        const shouldSubmit = await confirmPublicIssue({ confirm }, bundled.path);
         if (shouldSubmit && isGhInstalled()) {
             const result = spawnSync(
                 "gh",
@@ -245,13 +246,13 @@ async function runIssueFlow(cwd: string): Promise<number> {
                     "issue",
                     "create",
                     "-R",
-                    "ahrav/eidnara",
+                    PUBLIC_ISSUE_REPOSITORY,
                     "--title",
                     publicTitle,
                     "--body-file",
                     bundled.path,
                 ],
-                { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
+                { encoding: "utf-8", env: process.env, stdio: ["ignore", "pipe", "pipe"] },
             );
 
             if (result.status === 0) {

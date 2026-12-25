@@ -5,6 +5,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     writeFileSync,
@@ -1132,6 +1133,54 @@ describe("doctor OpenCode without any home directory", () => {
         } finally {
             restore();
             homedirSpy.mockRestore();
+        }
+    });
+});
+
+describe("doctor OpenCode --issue", () => {
+    it("posts the report by a typed yes alone, and says ahead of it that the issue is public", async () => {
+        installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-issue-");
+        const posted = join(cwd, "posted");
+        const gh = join(process.env.PATH ?? "", "gh");
+        writeFileSync(gh, `#!/bin/sh\n[ "$1" = issue ] && echo "$@" >> "${posted}"\nexit 0\n`);
+        chmodSync(gh, 0o755);
+        const asked: string[] = [];
+        let typed: boolean | undefined;
+        const quiet = { start: () => undefined, stop: () => undefined, message: () => undefined };
+        const spies = [
+            spyOn(process, "cwd").mockReturnValue(cwd),
+            spyOn(prompts, "spinner").mockReturnValue(quiet),
+            spyOn(prompts, "text").mockResolvedValue("Crash token=abc123"),
+            // Enter takes the default.
+            spyOn(prompts, "confirm").mockImplementation(async (message, defaultYes = true) => {
+                if (!message.includes("GitHub")) return defaultYes;
+                asked.push(message);
+                return typed ?? defaultYes;
+            }),
+        ];
+        try {
+            expect(await runDoctor({ cwd, issue: true })).toBe(0);
+            expect(existsSync(posted)).toBe(false);
+            expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toHaveLength(1);
+            expect(asked).toHaveLength(1);
+            expect(asked[0]).toContain("as a public issue on GitHub under your name.");
+            expect(asked[0]).toContain("you may not be able to delete it yourself.");
+
+            typed = true;
+            expect(await runDoctor({ cwd, issue: true })).toBe(0);
+            const call = readFileSync(posted, "utf-8").trim();
+            const [title, report = ""] = call.split(" --body-file ");
+            expect(title).toStartWith(
+                "issue create -R github.com/ahrav/eidnara --title Crash token=",
+            );
+            // The file that the question names is the one that is posted, and it is masked.
+            expect(asked[1]).toContain(`the report at ${report} as`);
+            const body = readFileSync(report, "utf-8");
+            expect(body).toContain("Crash token=");
+            expect(call + body).not.toContain("abc123");
+        } finally {
+            for (const spy of spies) spy.mockRestore();
         }
     });
 });
