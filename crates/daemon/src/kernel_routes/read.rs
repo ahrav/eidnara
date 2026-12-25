@@ -1786,9 +1786,16 @@ mod tests {
         let mut matching = Matching::new(query, "", MAX_READ_ROWS);
         let held = matching.count(payload, &mut Vec::new()) != Some(0);
         matching.top = Some(1);
+        let answered = serde_json::from_slice(payload).ok();
+        let answered = answered.map(|mut payload: DecisionPayload| {
+            if let Some(said) = portable_gateway::said(&payload.rationale) {
+                payload.rationale = said;
+            }
+            serde_json::to_vec(&payload).unwrap()
+        });
         assert_eq!(
             matching.count(payload, &mut Vec::new()),
-            counted_in_the_joined_text(query, payload),
+            answered.and_then(|payload| counted_in_the_joined_text(query, &payload)),
             "{query:?} in {}",
             String::from_utf8_lossy(payload)
         );
@@ -1935,6 +1942,64 @@ mod tests {
             let answer = walk_holds(query, &payload(source, lead));
             assert_eq!(answer, held, "{query:?} in the lead {lead} of {source}");
         }
+    }
+
+    /// A page asked with `top` counts the terms a scan of the portable gateway counts: in the summary `s`, or the one
+    /// given, and the rationale the gateway answers. Worked by hand:
+    ///
+    /// - What was said in the record of `a needle` is `a needle […] b`. It holds `needle` and none of `source`,
+    ///   `memory_capture`, `lead` and `quote`, the words of the record itself: one term for each query of the two, and
+    ///   none for the record's words alone. The stored text holds two, and four.
+    /// - What was said in the record that spells `needle` by a letter's code is `needle […] b`: one term, where the
+    ///   stored text holds none. A member's name and the source spelled by codes are the same names: one term.
+    /// - An object of another source is answered as stored: `needle`, `lead` and `quote` are three terms, and the
+    ///   spelled letter is six characters that hold no `needle`.
+    /// - A rationale that is no object is answered as stored, also beside a summary that holds `memory_capture`: that
+    ///   word, `source` and `needle` are three terms.
+    ///
+    /// A count of the stored text alone fails the first two kinds, and one that takes any object, or the word
+    /// `memory_capture` anywhere, for a record fails the last two.
+    #[test]
+    fn a_ranked_page_counts_a_captures_record_by_what_was_said_in_it() {
+        let object = |source: &str, lead: &str| {
+            format!(r#"{{"source":"{source}","lead":"{lead}","quote":"b"}}"#)
+        };
+        let record = object("memory_capture", "a needle");
+        let coded = object("memory_capture", r"n\u0065edle");
+        let spelled = r#"{"sou\u0072ce":"m\u0065mory_capture","lead":"a needle"}"#.to_owned();
+        let (other, other_coded) = (
+            object("handbook", "a needle"),
+            object("handbook", r"n\u0065edle"),
+        );
+        let mut wrong = Vec::new();
+        for (query, summary, rationale, counted) in [
+            ("needle source", "s", &record, 1),
+            ("needle memory_capture", "s", &record, 1),
+            ("needle lead", "s", &record, 1),
+            ("needle quote", "s", &record, 1),
+            ("source memory_capture lead quote", "s", &record, 0),
+            ("needle", "s", &coded, 1),
+            ("needle lead", "s", &spelled, 1),
+            ("needle lead quote", "s", &other, 3),
+            ("needle", "s", &other_coded, 0),
+            (
+                "memory_capture source needle",
+                "memory_capture is a source",
+                &"a needle".to_owned(),
+                3,
+            ),
+        ] {
+            let mut matching = Matching::new(query, "", MAX_READ_ROWS);
+            matching.top = Some(1);
+            let (summary, rationale) = (summary.to_owned(), rationale.clone());
+            let case = format!("{query:?} in {summary:?} and {rationale}");
+            let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            let answered = matching.count(&payload, &mut Vec::new());
+            if answered != Some(counted) {
+                wrong.push(format!("{case}: {answered:?} for {counted}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// The decode borrows a text that holds no escape and copies one that holds one, in either member. A decode
