@@ -21,6 +21,7 @@ pub mod ring_transport;
 
 mod connection;
 mod control;
+mod data_root;
 mod dispatch;
 mod file_mode;
 #[doc(hidden)]

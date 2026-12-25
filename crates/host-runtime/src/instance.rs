@@ -128,9 +128,8 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
     }
 }
 
-/// Resolves the data root: an absolute override, else the default root the environment
-/// implies. A relative override is refused because the setup socket path derives from it,
-/// and so is a root under which that path does not fit a socket address.
+/// The data root: an absolute override, else the root the environment implies, with the links on the way to it followed.
+/// The setup socket path derives from it, so a relative override and a root too long for that path are refused.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
     let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
@@ -138,11 +137,12 @@ pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, Instan
             what: "data directory override is not absolute",
             path: dir.to_path_buf(),
         }),
-        Some(dir) => Ok(dir.to_path_buf()),
+        Some(dir) => Ok(crate::data_root::follow_links(dir.to_path_buf())),
         None => default_data_root(DataRootEnv {
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
             home: std::env::var_os("HOME"),
-        }),
+        })
+        .map(crate::data_root::follow_links_once),
     }?;
     // Joining the empty path ends the root in one separator, as the setup socket's path does.
     if root.join("").as_os_str().len() > MAX_DATA_DIR_LEN + 1 {
@@ -1045,8 +1045,10 @@ mod tests {
 
     const TEST_DIGEST: &str = "3d7f9a1c5b2e8f0a6d4c7b9e1f3a5c8d2b4e6f0a1c3d5e7f9b0d2f4a6c8e0b1d";
 
+    /// An empty data root by its real path: the temporary directory can lie behind a link, which the resolver follows.
     fn temp_root() -> tempfile::TempDir {
-        tempfile::tempdir().expect("temp data root")
+        let real = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+        tempfile::tempdir_in(real).expect("temp data root")
     }
 
     fn mode_of(path: &Path) -> u32 {

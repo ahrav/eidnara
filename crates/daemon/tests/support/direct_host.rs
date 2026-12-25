@@ -28,12 +28,12 @@ pub fn workspace_root() -> PathBuf {
 }
 
 /// `EIDNARA_DIRECT_HOST_FIXTURE_BIN` names a prebuilt fixture, such as a release build for a
-/// measurement campaign; otherwise the debug example is built.
+/// measurement campaign; otherwise the debug example is built, once a process.
 pub fn fixture_binary() -> PathBuf {
-    match std::env::var_os("EIDNARA_DIRECT_HOST_FIXTURE_BIN") {
-        Some(path) => PathBuf::from(path),
-        None => example_binary("direct_host_fixture", "direct-host-fixture"),
-    }
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    let build = || example_binary("direct_host_fixture", "direct-host-fixture");
+    let named = std::env::var_os("EIDNARA_DIRECT_HOST_FIXTURE_BIN").map(PathBuf::from);
+    named.unwrap_or_else(|| BUILT.get_or_init(build).clone())
 }
 
 /// Builds one of the daemon's examples under `features` and returns its

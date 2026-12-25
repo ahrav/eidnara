@@ -15,8 +15,10 @@ where the `w2/` reports are.
 | GitHub release `host-inputs-1` | 0 USD | an 8 MB mirror of one locked build input (D8) |
 | Bedrock model access (profile `bw-bedrock`, `us-west-2`) | pay per call | every evaluator and review-panel call goes through it |
 | Evaluation host (shared development machine) | not billed to the project | no dedicated infrastructure is provisioned |
+| 23 m7i.8xlarge machines of the confirmation rerun, from 2026-12-24T19:38Z | about 37 USD an hour until each is ended | started for one run alone; the steward of the evaluators ends them by id when it is through |
 
-No dedicated infrastructure, credential, or subscription has been provisioned for the project.
+Beyond the machines named above, no dedicated infrastructure, credential, or subscription has been provisioned for the
+project.
 
 ## Runs
 
@@ -39,6 +41,7 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | 2026-12-04 | Live Pi sessions for the install check (four short sessions on a small model) | under 1 |
 | 2026-12-04 | Four feeds of public projects for the judging halves (two plain, two with injected refusals) | 32.15 |
 | 2026-12-04 | One feed of one public project for each evaluation pin's build (cached model answers) | 0.03 |
+| 2026-12-24 | Confirmation rerun of the agent evaluators: 138 chains in six arms (Pi, Pi with Eidnara, Claude Code, Codex) on `a17fa66db`, running | about 147 by 19:59Z, machines included; about 1,700 estimated for the whole |
 
 Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
 
