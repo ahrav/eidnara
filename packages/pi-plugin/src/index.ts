@@ -90,6 +90,7 @@ import {
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryExtractionStatus,
+    NativeCaptureError,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -1755,7 +1756,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     ),
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
-                    setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
+                    const obstacle =
+                        error instanceof NativeCaptureError ? error.obstacle : undefined;
+                    setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? "unconfirmed"}`);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);

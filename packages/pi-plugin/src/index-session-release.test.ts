@@ -1032,6 +1032,50 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it.each([
+        ["a model that Pi does not list", undefined, "Pi has no model openai/gpt-6"],
+        [
+            "a model without a credential",
+            { ok: false, error: 'No API key found for "openai"' },
+            "Pi reports no credential for openai/gpt-6",
+        ],
+        ["any other failure", { ok: false, error: "vault locked" }, "unconfirmed"],
+    ] as const)("the footer names what keeps capture from its model: %s", async (_name, auth, said) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture"
+                    ? { state: "accepted" }
+                    : {
+                          state: "work",
+                          lease: "a".repeat(32),
+                          model: "openai/gpt-6",
+                          system: "Extract facts.",
+                          prompt: "A fact.",
+                          max_output_tokens: 8192,
+                          max_output_bytes: 131072,
+                          max_duration_ms: 90000,
+                      },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+            const modelRegistry = {
+                find: (provider: string) =>
+                    auth !== undefined && provider === "openai" ? model : undefined,
+                getApiKeyAndHeaders: async () => auth,
+            };
+            await agentEnd({}, { ...captureContext({ setStatus }), modelRegistry });
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith(
+                "eidnara-capture",
+                `Memory capture: ${said}`,
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
         ["shows it where Pi has a screen", true, 1],
         ["keeps it where Pi has none", false, 0],
     ] as const)("the notice that no model reads what waits: %s", async (_name, hasUI, times) => {

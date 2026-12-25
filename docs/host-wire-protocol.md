@@ -3599,7 +3599,8 @@ model work continues after them until the harness shuts down. Shutdown closes
 the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
-claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
+claimed. Pi's status line shows pending or unconfirmed capture, or names the
+model that Pi does not have or reports no credential for; OpenCode warns
 only when a checkpoint or drain fails, and of a failed extraction, whose
 sources the daemon gives out again, at the third since a drain of the project
 last ended with no work left. Both tell of sources given up (`given_up`,

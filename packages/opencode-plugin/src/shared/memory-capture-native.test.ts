@@ -450,6 +450,26 @@ describe("native capture exchange", () => {
         expect(calls[1]).toMatchObject({ error: "output_limit" });
         expect(JSON.stringify(calls).length).toBeLessThan(1000);
     });
+
+    it("hands what the user can change to its caller, and the code alone to the daemon", async () => {
+        const calls: unknown[] = [];
+        const obstacle = "Pi has no model custom/model";
+        const flushed = flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    calls.push(body);
+                    return work;
+                },
+            },
+            scope,
+            async () => {
+                throw new NativeCaptureError("provider_unavailable", obstacle);
+            },
+        );
+        await expect(flushed).rejects.toMatchObject({ code: "provider_unavailable", obstacle });
+        expect(calls[1]).toMatchObject({ error: "provider_unavailable" });
+        expect(JSON.stringify(calls)).not.toContain("no model");
+    });
 });
 
 interface Deferred {

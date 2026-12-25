@@ -872,6 +872,8 @@ export type NativeCaptureExecutor = (
 export class NativeCaptureError extends Error {
     constructor(
         readonly code: "provider_unavailable" | "model_failed" | "output_limit" | "cancelled",
+        /** What stands in the way and the user can change, for their screen alone: our words and the model of the lease. */
+        readonly obstacle?: string,
     ) {
         super(`Native memory capture: ${code}`);
     }
@@ -1148,18 +1150,18 @@ export async function flushMemoryCapture(
         } catch (error) {
             controller.abort();
             // A close outranks whatever the interrupted executor reported.
-            const code = signal?.aborted
-                ? "cancelled"
+            const failure = signal?.aborted
+                ? new NativeCaptureError("cancelled")
                 : error instanceof NativeCaptureError
-                  ? error.code
-                  : "provider_unavailable";
-            const settled = await release(lease, code);
+                  ? error
+                  : new NativeCaptureError("provider_unavailable");
+            const settled = await release(lease, failure.code);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
             if (stateOf(settled) === "processed" && !signal?.aborted) continue;
             tellUnread(settled, work.model);
-            throw new NativeCaptureError(code);
+            throw failure;
         } finally {
             signal?.removeEventListener("abort", cancel);
         }
