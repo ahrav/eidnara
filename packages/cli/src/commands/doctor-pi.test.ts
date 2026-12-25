@@ -41,6 +41,7 @@ function makeTempRoot(prefix = "eidnara-pi-doctor-"): string {
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
+    readonly asked: Array<{ message: string; defaultYes: boolean | undefined }> = [];
     private readonly texts: string[];
     private readonly confirms: boolean[];
 
@@ -75,7 +76,8 @@ class MockPrompts implements PromptIO {
         };
     }
 
-    async confirm(): Promise<boolean> {
+    async confirm(message: string, defaultYes?: boolean): Promise<boolean> {
+        this.asked.push({ message, defaultYes });
         return this.confirms.shift() ?? false;
     }
 
@@ -1182,12 +1184,13 @@ describe("Pi doctor", () => {
         expect(hostile).toContain("forged");
     });
 
-    it("sanitizes the issue title before passing it to gh issue create", async () => {
+    it("sanitizes the issue title before passing it to gh issue create, and asks for a public issue with no as the default", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeHealthyFiles(agentDir, cwd);
         const ghCalls: Array<{ command: string; args: readonly string[] }> = [];
+        const probes: string[][] = [];
         const originalConsoleLog = console.log;
         console.log = () => {};
         const prompts = new MockPrompts({
@@ -1244,7 +1247,10 @@ describe("Pi doctor", () => {
                 deps: {
                     ...options.deps,
                     collectDiagnostics: async () => diagnosticReport,
-                    execFileSync: (() => "") as never,
+                    execFileSync: ((_command: string, args: readonly string[]) => {
+                        probes.push([...args]);
+                        return "";
+                    }) as never,
                     spawnSync: ((command: string, args: readonly string[]) => {
                         ghCalls.push({ command, args });
                         return { status: 0, stdout: "https://github.com/x/1", stderr: "" };
@@ -1257,10 +1263,28 @@ describe("Pi doctor", () => {
         }
 
         expect(ghCalls).toHaveLength(1);
+        // Both calls name the host: `GH_HOST`, or a login at one other host alone, would choose another.
+        expect(probes).toContainEqual(["auth", "status", "--hostname", "github.com"]);
+        expect(ghCalls[0]?.args.slice(0, 4)).toEqual([
+            "issue",
+            "create",
+            "-R",
+            "github.com/ahrav/eidnara",
+        ]);
         const titleArg = ghCalls[0]?.args[ghCalls[0].args.indexOf("--title") + 1] ?? "";
         expect(titleArg).toStartWith("[pi] Crash in ");
         expect(titleArg).not.toContain(root);
         expect(titleArg).not.toContain("abc123");
+        const question = prompts.asked.at(-1);
+        expect(question?.defaultYes).toBe(false);
+        expect(question?.message).toContain("as a public issue on GitHub under your name.");
+        expect(question?.message).toContain("you may not be able to delete it yourself.");
+        // The file that the question names is the one that is posted, and it is masked.
+        const report = String(ghCalls[0]?.args.at(-1));
+        expect(question?.message).toContain(`the report at ${report} as`);
+        const body = readFileSync(report, "utf-8");
+        expect(body).toContain("[pi] Crash in ");
+        expect(body).not.toContain("abc123");
     });
 
     it("reports user-level Pi paths as unavailable without a home and still checks the project", async () => {

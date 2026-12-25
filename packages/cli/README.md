@@ -100,8 +100,11 @@ One `doctor` run observes the daemon once for every harness. It writes nothing.
   `eidnara.jsonc`, which names no setting.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-current directory with secrets and personal paths redacted, and offers to open a
-GitHub issue through `gh` when it is installed and authenticated.
+current directory with secrets and personal paths redacted, and offers to post it
+as a GitHub issue through `gh` when it is installed and authenticated. The issue
+is public, and you may not be able to delete it yourself, so read the file first.
+Enter means no. For OpenCode without such a `gh`, a yes opens GitHub's form in
+the browser and posts nothing by itself.
 
 ## Daemon lifecycle
 

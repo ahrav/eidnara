@@ -16,6 +16,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
+import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
 import {
     ConfigParseError,
     parseJsoncObject,
@@ -545,7 +546,7 @@ function ghAvailableAndAuthed(deps: DoctorDeps): boolean {
         deps.execFileSync("gh", ["--version"], {
             stdio: ["ignore", "pipe", "ignore"],
         });
-        deps.execFileSync("gh", ["auth", "status"], {
+        deps.execFileSync("gh", ["auth", "status", "--hostname", "github.com"], {
             stdio: ["ignore", "pipe", "ignore"],
         });
         return true;
@@ -644,10 +645,7 @@ async function runIssueFlow(options: {
         spinner.stop(`Report written to ${bundled.path}`);
 
         if (ghAvailableAndAuthed(options.deps)) {
-            const shouldSubmit = await options.prompts.confirm(
-                "Submit this issue on GitHub now?",
-                false,
-            );
+            const shouldSubmit = await confirmPublicIssue(options.prompts, bundled.path);
             if (shouldSubmit) {
                 const result = options.deps.spawnSync(
                     "gh",
@@ -655,7 +653,7 @@ async function runIssueFlow(options: {
                         "issue",
                         "create",
                         "-R",
-                        "ahrav/eidnara",
+                        PUBLIC_ISSUE_REPOSITORY,
                         "--title",
                         `[pi] ${sanitizeString(title)}`,
                         "--body-file",
