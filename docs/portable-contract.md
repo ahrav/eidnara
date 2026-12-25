@@ -187,9 +187,12 @@ operations `find` and `read`.
   follow for the project's own, the last whole version of that file that the daemon holds stands in its place. Where
   the daemon holds none, as after its start, the binding reaches
   none of the project's memory until it ends, also where the file never turned memory off, and it answers as a
-  binding made while memory was off. Where a file is absent whose last whole version, as the daemon holds it, turned
-  memory off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not
-  taken for its removal; a file that is still absent then is removed and sets nothing. No answer tells a host that a
+  binding made while memory was off. A file whose absence the daemon cannot establish, because its path or its
+  link's target cannot be looked up, counts as one that the daemon cannot read whole. Where a file is absent whose
+  last whole version, as the daemon holds it, turned memory off, the daemon looks for it once more after a short
+  wait, so that a save that replaces the file is not taken for its removal; a file that is still absent then counts
+  as removed and sets nothing, unless the daemon cannot yet tell its removal from such a save, in which case that
+  version still withholds the project's memory from this binding. No answer tells a host that a
   file could not be read whole; the daemon's log names the file, and a host that is to reach the memory again has
   the file repaired, ends the gateway and binds a new one. No answer tells a host of the change, and a host that is
   to follow it ends the gateway and binds a new one. A host that maps a session it already started passes the
