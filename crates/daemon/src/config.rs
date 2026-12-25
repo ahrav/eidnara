@@ -2301,6 +2301,21 @@ mod cache_ttl_tests {
     }
 }
 
+#[cfg(feature = "test-support")]
+impl crate::Handler {
+    /// A route's configuration loads no user tier, so a test holds whatever the invoking user's own file sets; the
+    /// project tier is read as the daemon reads it, and the daemon's other config caches still read the user's file.
+    /// Panics where another reference to the handler's core exists.
+    pub fn without_user_tier_for_test(mut self) -> Self {
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .tier_reader = Arc::new(|project_root, held| {
+            project_root.and_then(|root| read_tier(Some(root), held))
+        });
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
 

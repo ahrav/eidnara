@@ -882,7 +882,7 @@ A **context** is `{"context_revision": string, "representation": string, "spans"
 
 `retrieval.confirm` carries `preparation_id`, `forwarded_identity`, `applied_identity` (string or null; omitting the field is `invalid_params`), and `outcome`. `outcome` is exactly one of `keep`, `append`, `applied_replacement`, `preparation_failure`; `unknown` is a receipt state and is never accepted as an outcome. A confirm whose `applied_identity` equals the recorded forwarded identity completes the receipt; a confirm without an applied identity leaves it `unknown` with the forwarded identity still recorded; a `forwarded_identity` other than the recorded one, an applied identity other than the recorded one, a confirm of a preparation that was never forwarded, or a second acknowledgment with another outcome is `conflict`. A `preparation_id` of this incarnation that this project holds no receipt for is `receipt_unavailable`. For a key of another daemon incarnation the daemon holds no record: a confirm whose `preparation_id` has the minted shape and whose `forwarded_identity` and `applied_identity` are equal 64-character lowercase hex identities completes and is recorded under the bound project; a read-back the project cannot record because every receipt is in flight or unknown is `receipt_unavailable` and records nothing; anything else leaves `unknown`. A later confirm of a recorded read-back is judged like any recorded receipt: the same forwarded identity, applied identity, and outcome answer `complete`, anything else `conflict`. An empty replacement is `applied_replacement`. A daemon receipt alone never yields a complete state: only a confirm carrying the applied identity does.
 
-**Review operations.** `review.list` and `review.read` are local reads of the bound project's completed MemoryReviewer review outcomes and the proposals they select. Neither contacts a model, mutates a receipt, or accepts anything; `review.accept` below is the only review operation that writes. They do not depend on the receipt limit set: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state and an unready Kernel its kernel state, as every kernel route does; an uninstalled Memory Store, or a root whose memories authority is not MODULE, answers `{"kind":"terminal","terminal":"disabled"}`; a Memory Store that cannot be read, during the authority lookup or the read itself, answers `{"kind":"terminal","terminal":"store_unavailable"}`. A closed activation gate does not disable them, because an outcome already recorded is readable whether or not new disclosure is admitted. Bodies are parsed strictly after the envelope keys are removed; any other unknown field is `invalid_params`.
+**Review operations.** `review.list` and `review.read` are local reads of the bound project's completed MemoryReviewer review outcomes and the proposals they select. Neither contacts a model, mutates a receipt, or accepts anything; `review.accept` below is the only review operation that writes. They do not depend on the receipt limit set: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state and an unready Kernel its kernel state, as the kernel routes do, but for the exception of Section 7.12; an uninstalled Memory Store, or a root whose memories authority is not MODULE, answers `{"kind":"terminal","terminal":"disabled"}`; a Memory Store that cannot be read, during the authority lookup or the read itself, answers `{"kind":"terminal","terminal":"store_unavailable"}`. A closed activation gate does not disable them, because an outcome already recorded is readable whether or not new disclosure is admitted. Bodies are parsed strictly after the envelope keys are removed; any other unknown field is `invalid_params`.
 
 `review.list` carries an optional `after` (a causal identity, hex64, the page starts after it; absent or `null` starts at the first identity, as a response's `next: null` spells the end of a walk; any other spelling is `invalid_params`) and an optional `limit` (1–64; absent, `null`, zero, or larger is clamped into that range). It answers `{"kind":"page","items":[...],"next": string | null}`, the completed receipts in causal-identity order, `next` the last identity when the page is full and `null` otherwise; a page exactly filling the limit yields a `next` whose follow-up may be empty. The walk is live, not a snapshot: a receipt that completes while a walk is under way is listed on that walk only if its identity orders after the cursor, and otherwise on the next walk from the start. A receipt still in progress is not an outcome and is not listed. Each item is `{"causal_identity": hex64, "generation": u64, "outcome": "complete" | "abstained" | "failed" | "cancelled" | "unknown" | "expired", "selected": bool}` with `"reason"` present only under `abstained`, one of `owner_sensitive`, `wrong_scope`, `secret`, `expectation_changed`, `undisclosed_citation`, `partial_disclosure`, `model_declined`, `budget_exhausted`, `invalid_proposal`. An item lists from the receipt row alone; no Kernel row is read and no payload, evidence, or project text appears.
 
@@ -896,7 +896,7 @@ A **context** is `{"context_revision": string, "representation": string, "spans"
 
 Receipt state is in memory and cleared by a daemon restart or by uninstalling the limit set; either retires the incarnation, so the earlier keys are `unknown`. It is bounded per project by a key count enforced when a key is minted or a read-back is recorded, and store-wide by a retention measured from creation that MUST be at least twice the 30 s request deadline of Section 11 so one request plus one full-length retry never meets an expired key. The key count has a fixed ceiling; a limit set above it or below the retention floor is refused at installation. A limits change keeps the receipts and applies the new bounds to them at the next access: a narrower count evicts the excess settled receipts at the next mint, and a shorter retention expires the receipts already past it.
 
-**Search lifecycle operations.** `search.lifecycle.status`, `search.lifecycle.rebuild`, `search.lifecycle.disable`, `search.lifecycle.recover`, and `search.lifecycle.abandon` are the operator surface for the search projection's lifecycle record. `eidnara-host search` sends them over a route bound with harness `cli`. The connection key is the operator's authority, as for `host.shutdown` (Section 2), so any route holding it may call them; the harness grants nothing. Bodies are parsed strictly after the envelope keys are removed; any unknown field is `invalid_params`. A route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel its kernel state, as every kernel route does. A daemon with no search lifecycle owner, and a `search.lifecycle.status` whose progress read ended abnormally, answer `{"kind":"terminal","terminal":"unavailable"}`. A request the owner refuses answers `{"kind":"terminal","terminal":"refused","reason": string}`, the reason bounded to 512 characters.
+**Search lifecycle operations.** `search.lifecycle.status`, `search.lifecycle.rebuild`, `search.lifecycle.disable`, `search.lifecycle.recover`, and `search.lifecycle.abandon` are the operator surface for the search projection's lifecycle record. `eidnara-host search` sends them over a route bound with harness `cli`. The connection key is the operator's authority, as for `host.shutdown` (Section 2), so any route holding it may call them; the harness grants nothing. Bodies are parsed strictly after the envelope keys are removed; any unknown field is `invalid_params`. A route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel its kernel state, as the kernel routes do, but for the exception of Section 7.12. A daemon with no search lifecycle owner, and a `search.lifecycle.status` whose progress read ended abnormally, answer `{"kind":"terminal","terminal":"unavailable"}`. A request the owner refuses answers `{"kind":"terminal","terminal":"refused","reason": string}`, the reason bounded to 512 characters.
 
 | Method | Body | Answer |
 | --- | --- | --- |
@@ -3775,7 +3775,13 @@ strings, each an object id. A body without `ids`, with an `ids` that is not an
 array of strings, with no id or more than 64, or with any other member is
 refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
-`invalid`/`project_mismatch` state, and an unready Kernel `unavailable`.
+`invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
+route whose memory is off, one opened under a configuration that sets
+`memory.enabled` to `false`, neither the Kernel's state nor its store is read:
+once the `project_root`, the body and its members have passed the checks that
+ask nothing of the store, `kernel.chain` answers `available` with `absent` at
+each position of `ids`, and `kernel.read` answers `available` with an
+untruncated page of no row and no `next`, its `known_as_of` and `tip` 0.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -3788,7 +3794,7 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -3838,13 +3844,24 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. One other Kernel
-read can fail and the request go on: to settle an id that the project's own
-scope does not hold, the route lists, once a request, the scopes whose project
-term can name the bound project, and seeks the id under them; where a stored
-set that the listing tests is no JSON text that SQLite can parse, or the
-listing passes SQLite's length limit, the route reads each such id's row
-without that seek. Every other failure of a Kernel read, on any id, fails the
+entry carries `disputed`, above, and the request goes on. Two other Kernel
+reads can fail and the request go on. The first is a listing of scopes: to
+settle an id that the project's own scope does not hold, the route seeks it
+under the scopes whose project term can name the bound project, from a list
+that the route makes at its first request to need one, keeps, and makes again
+at the next such request once the store has gained a scope or a restore has
+installed another history. Where the listing meets a stored set that is no
+JSON text that SQLite can parse, it fails and the route keeps no list. The
+route keeps none either, though no read has failed, where the listing finds
+more than 512 scopes that can name the project or hold no project term,
+or where their list passes 65,536 bytes. While the route keeps no list,
+each request that needs one lists anew, once, and reads the row of each
+such id without that seek. The second is a test of scopes ahead of a replay:
+before the route replays a walk that the daemon remembers for the project, it
+tests again the scopes that walk tested, and where one of them does not load
+it walks in the replay's place; that scope then fails the request only where
+the walk itself meets it, and the walk can end before it does, as `unresolved`
+at a bound above. Every other failure of a Kernel read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 
@@ -3864,14 +3881,13 @@ The request members stand together:
 | `decisions_of` | A string: the domain whose decisions the page serves. |
 | `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
 
-Behind the route's state, which is answered first as for every kernel route
-(Section 7.12), a body is refused with `invalid_params`, before any row is
-read, where it holds `matching` without `decisions_of`; `decisions_of` or
-`max_rows` without `matching`; any of the three beside `object_ids` or
-`gated: true`; a member out of its bound or of another type; or a query with
-no term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members is served byte for byte as it was
-before them.
+Behind the route's state, which is answered first as Section 7.12 gives, a
+body is refused with `invalid_params`, before any row is read, where it holds
+`matching` without `decisions_of`; `decisions_of` or `max_rows` without
+`matching`; any of the three beside `object_ids` or `gated: true`; a member out
+of its bound or of another type; or a query with no term. A member that is
+`null` reads as absent, as `as_of`, `object_ids` and `before` do. A body
+without the members is served byte for byte as it was before them.
 
 Read at one snapshot (`as_of`) from the first page to the one that says
 `truncated: false`, each page sending the `next` of the page before it as

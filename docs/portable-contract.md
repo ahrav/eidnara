@@ -153,7 +153,8 @@ operations `find` and `read`.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
   reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
   they hold in common, under the condition that the paragraph below on a workspace that no statement maps gives;
-  Binds whose statements map one existing project reach that project's memory, whatever their workspace ids.
+  Binds whose statements map one existing project reach that project's memory, whatever their workspace ids. A
+  binding made while memory is turned off reaches no memory, as this section gives below.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
@@ -170,7 +171,17 @@ operations `find` and `read`.
   that the product's explicit memory tools use for a session started there under that same spelling of the
   directory, where the gateway and the daemon see one file system, as the paragraph on the host's duty gives.
   Memory that an integration captured under another root, as one integration's capture does for a
-  session in a subdirectory of a checkout, is not reached by it. A host that maps a session it
+  session in a subdirectory of a checkout, is not reached by it. Where the configuration that the daemon reads for
+  that project, the user's or the project's own, sets `memory.enabled` to `false` when the binding is made, the
+  binding reaches none of the project's memory: Bind binds the project as any other, a Find of `memory` reports
+  `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
+  check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
+  provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
+  store holds, and it may tell that memory is turned off. The configuration is read once, when the binding is made,
+  and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
+  also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
+  memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
+  binds a new one. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
@@ -212,7 +223,10 @@ system at `/proc`, or nothing at `/proc/eidnara-workspace`, its memory is apart 
 every project. While anything stands at `/proc/eidnara-workspace` in the gateway's view of the file
 system, which is all the check covers, a directory, a file or a link, such a Bind is refused with
 `reserved_path_present`, because a directory there could take the identity of a workspace; where `/proc` is the
-kernel's process file system nothing can stand at that path, and the refusal does not occur.
+kernel's process file system nothing can stand at that path, and the refusal does not occur. The user's
+configuration that the daemon reads covers such a workspace as it covers a project: where it sets `memory.enabled`
+to `false` when the binding is made, the binding reaches none of the workspace's memory until it ends, and it
+answers as the bullet on `existing_project` states of a project whose memory is turned off.
 
 ### Bind's answer
 
@@ -772,7 +786,15 @@ workspace beside a very large store can answer `unavailable` at a short deadline
 store hides from the binding before dropping them, so a Find's time can depend on whether a hidden record of the
 binding's workspace holds a term of the query. A host that needs a bound sets its deadline and sizes its stores for
 it. Naming or reading a record costs time that grows with the record's own
-corrections, and the cause is the caller's own records.
+corrections, and the cause is the caller's own records. Other workspaces can show in that time too. At a binding's
+first reads of the store, and again once the store has gained a scope (the unit under which a store keeps the
+memory that one binding reaches), a provider may do work that grows with the number of scopes the store holds, so
+a caller may tell from a slower request roughly how many scopes the store holds and that one was added. A provider
+may also give up what it kept of a record's corrections to make room for what it learns of other workspaces'
+records, and then follows those corrections anew, so a caller may tell from a slower request for a corrected
+record that corrected records of other workspaces were named or read in between. The section on what a build of
+release 1 serves names the cases in which a key of another workspace may take longer than a key never written, or
+in which every request does the work that grows with the scopes.
 
 ## What no answer reveals
 
@@ -812,7 +834,8 @@ far a store lags. `unavailable` carries no cause.
 Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a workspace that no statement maps
 gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
-workspace reads that workspace's whole memory: one principal finds and reads what another's session wrote. A host
+workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, as the
+section on Bind gives: one principal finds and reads what another's session wrote. A host
 that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
 project. A later version that keeps principals apart does so under a new version number, with a scope word of its
 own.
@@ -912,6 +935,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that may read past the rows other workspaces keep in the same store, so a Find's time can grow with the
   size of the whole store, as the section on timing states;
+- a lookup of a key that, in a store this build's own writer wrote, runs the same index seeks for a key of another
+  workspace as for one never written, but for finding the key's own index entry, and reads no record of another
+  workspace. In a store with scopes written otherwise, a key of another workspace may be read and take longer; and
+  where the build keeps no list of the scopes that may name the binding's project or hold no project term (over
+  512, a term it cannot evaluate, or a list longer than it keeps), every Find and Read can do work that grows with
+  the number of scopes the store holds. In any store such a key can take longer where a page of an index is not in
+  memory;
 - a bound on corrections: the build follows at most 65,000 corrections from a record's first version to the head
   it leads to, merges on the way included. The count is of that way, and not of one record's own corrections,
   since a record merged into another is reached through both. Past the bound Find leaves the record out and Read
@@ -977,6 +1007,12 @@ Release 1 pins one build of this product. That build's gateway serves:
   file system, and a host that cannot ensure that maps no directory. An unmapped workspace is apart from every
   project and from every other workspace only where the daemon sees the kernel's process file system at `/proc`,
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
+  A binding to a project or to an unmapped workspace for which the configuration sets `memory.enabled` to `false`
+  reaches none of its memory, as the section on Bind states, with when the configuration is read and what a host
+  does to follow a change of it. A seeding run stands outside that switch: it is no operation of this contract, it
+  writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a
+  project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads
+  what it wrote.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

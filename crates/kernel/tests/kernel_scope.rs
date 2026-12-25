@@ -2042,3 +2042,97 @@ fn the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadli
         );
     });
 }
+
+/// A route's lists of scopes hold for as long as the store's newest scope is the same one, since a scope's row and
+/// its terms are written once, each by one insert of `scope.rs`, in the commit that creates the scope. So beside
+/// those two no statement of the kernel's source outside test code inserts, updates, deletes or replaces a row of
+/// the two tables, and neither name is handed to a function that writes a table it is given: a scope retired as a
+/// decision is would leave the lists as they were. The planted lines are each found, and are not found in a test
+/// module.
+#[test]
+fn no_kernel_source_changes_a_stored_scope() {
+    const TABLES: [&str; 2] = ["scopes", "scope_term"];
+    let changes = |file: &str, source: &str| {
+        let mut production = String::new();
+        let mut rest = source;
+        while let Some((before, module)) = rest.split_once("\n#[cfg(test)]\nmod ") {
+            production += before;
+            // A declaration of a module in another file ends at its line, a body at its closing brace.
+            let has_body = module
+                .lines()
+                .next()
+                .is_some_and(|line| line.ends_with('{'));
+            let end = if has_body { "\n}\n" } else { "\n" };
+            rest = module.split_once(end).map_or("", |(_, after)| after);
+        }
+        production += rest;
+        let mut found = Vec::new();
+        for table in TABLES {
+            // The name as a string of its own is an argument, and else a word of a statement.
+            let text = production.replace(&format!("\"{table}\""), " ARGUMENT ");
+            let words: Vec<&str> = text
+                .split(|letter: char| !letter.is_alphanumeric() && letter != '_')
+                .filter(|word| !word.is_empty())
+                .collect();
+            for (at, word) in words.iter().enumerate() {
+                let before = &words[at.saturating_sub(3)..at];
+                let changes = match *word {
+                    "ARGUMENT" => {
+                        file != "schema.rs"
+                            && !before.ends_with(&["record", "self", "tx"])
+                            && !before.ends_with(&["require_optional_live", "tx"])
+                    }
+                    word if word == table => {
+                        [
+                            "UPDATE", "REPLACE", "IGNORE", "ABORT", "FAIL", "ROLLBACK", "INTO",
+                        ]
+                        .contains(before.last().unwrap_or(&""))
+                            || before.ends_with(&["DELETE", "FROM"])
+                    }
+                    "CONFLICT" => file == "scope.rs",
+                    _ => false,
+                };
+                if changes {
+                    found.push(format!("{file}: {} {table}", before.join(" ")));
+                }
+            }
+        }
+        found
+    };
+    let mut files = 0;
+    let mut found = Vec::new();
+    let mut pending = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if path.is_dir() {
+                pending.push(path);
+            } else if name.ends_with(".rs") && !name.ends_with("_tests.rs") {
+                files += 1;
+                found.extend(changes(name, &std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    assert!(files > 20, "{files} files read");
+    let inserts = TABLES.map(|table| format!("scope.rs: execute INSERT INTO {table}"));
+    assert_eq!(found, inserts);
+    // The function that inserts the terms, and its one call, in the insert of the scope.
+    let source = include_str!("../src/scope.rs");
+    assert_eq!(source.matches("insert_scope_terms(").count(), 2);
+    for planted in [
+        "tx.execute(\"UPDATE scopes\n SET superseded_by=?1\", [id])",
+        "tx.execute(\"DELETE FROM scope_term WHERE scope_id=?1\", [id])",
+        "tx.execute(\"INSERT INTO scope_term(scope_id) VALUES(?1)\", [id])",
+        "invalidate(self.tx, self.commit_seq, \"scopes\", &object_id.text)?;",
+        "self.retire_slice_object(object_id, \"scope\", \"scopes\")",
+    ] {
+        assert_eq!(changes("write.rs", planted).len(), 1, "{planted}");
+        let module = format!("\n#[cfg(test)]\nmod tests {{\n    {planted}\n}}\n");
+        assert_eq!(changes("write.rs", &module), Vec::<String>::new());
+        let behind = format!("\n#[cfg(test)]\nmod tests;\n{planted}");
+        assert_eq!(changes("write.rs", &behind).len(), 1, "{planted}");
+    }
+    // Once for each table.
+    assert_eq!(changes("scope.rs", "ON CONFLICT DO UPDATE").len(), 2);
+}
