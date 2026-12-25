@@ -16,12 +16,12 @@
 //! leaves the matter to the host, or as registered. A registered probe has a row in
 //! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
-//! rows, and a test that ends without that step fails. A pull request that fixes an answer changes the probe's
-//! assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number, and no
-//! probe changes its name.
+//! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
+//! probe's assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number,
+//! and no probe changes its name.
 //!
-//! Run, with one table a case and the counts line in the output, beside the tables that the two tests of a case's
-//! last step print for a case that has no probe:
+//! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
+//! two tests of a case's last step print for a case that has no probe:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`

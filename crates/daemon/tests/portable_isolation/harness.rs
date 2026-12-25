@@ -614,8 +614,8 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 }
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
-/// one whose pinned name did not report fails with that fault. The step holds the case's rows: a table of the
-/// registry's first row's case that no probe reported to fails and names that row.
+/// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
+/// table of the first row's case that no probe reported to fails and names that row.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
