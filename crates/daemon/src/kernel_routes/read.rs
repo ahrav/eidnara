@@ -5,10 +5,11 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
+use context_core::redaction::{Findings, find_windowed_durable_text};
 use kernel::applicability::EvalBudget;
 use kernel::{
     ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, MatchingCandidate,
@@ -16,15 +17,16 @@ use kernel::{
 };
 use serde::Deserialize;
 use serde_json::Value;
+use serde_json::value::RawValue;
 
-use super::payload_terms::{PayloadTerms, canonical_tokens};
+use super::payload_terms::{PayloadTerms, RATIONALE, SUMMARY, canonical_tokens};
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
 use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::edit_recipe::MAX_SAFE_INTEGER;
-use crate::json_string::{json_string_len, push_json_string};
+use crate::json_string::{escape, json_string_len, push_json_string};
 use crate::served_text::{is_known_clean, masked_text, note_clean, served};
 use crate::transform_unit::PassEntry;
 
@@ -304,7 +306,7 @@ enum Scan {
     Masked(Arc<[Box<str>; 2]>),
 }
 
-/// The payloads in which this process has found something, each by its hash. [`note_clean`] is told of the others.
+/// The payloads in which this process has found something, each by its hash alone. [`note_clean`] is told of the others.
 #[derive(Default)]
 struct ScannedTexts {
     masked: HashMap<u64, Arc<[Box<str>; 2]>>,
@@ -318,8 +320,9 @@ fn scanned_texts() -> MutexGuard<'static, ScannedTexts> {
 }
 
 /// What the scanner of this build finds in the payload `stored`, whose summary and rationale `texts` gives; `None`
-/// where it gives none. A payload that this process remembers is not scanned again. A page that encodes a decision anew
-/// asks by the bytes of its own encoding, which can bring one scan more.
+/// where it gives none. A payload that this process remembers is not scanned again: it is scanned the first time, behind
+/// the end of what is remembered, where its masked texts are longer than all that [`SCANNED`] may hold, and where two ask
+/// at once. A stored payload that is not the text the kernel writes is another one than that of the page that serves it.
 fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) -> Option<Scan> {
     if is_known_clean(stored) {
         return Some(Scan::Clean);
@@ -355,7 +358,8 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PageDecision {
     decision_kind: String,
-    /// The bytes that hold both tokens.
+    /// The payload as the kernel writes one, which holds both tokens. [`SCANNED`] knows the decision by it, so a row that
+    /// was read by id is the one that the walk of a matching page has scanned, unless its stored payload is another text.
     text: Vec<u8>,
     summary: std::ops::Range<usize>,
     rationale: std::ops::Range<usize>,
@@ -383,15 +387,21 @@ impl PageDecision {
     }
 
     fn new(decision_kind: String, summary: &str, rationale: &str) -> Self {
-        let mut text = Vec::with_capacity(json_string_len(summary) + json_string_len(rationale));
-        push_json_string(&mut text, summary);
-        let summary = 0..text.len();
-        push_json_string(&mut text, rationale);
+        let values = json_string_len(summary) + json_string_len(rationale);
+        let mut text = Vec::with_capacity(SUMMARY.len() + RATIONALE.len() + values + 1);
+        let mut push = |name: &[u8], value: &str| {
+            text.extend_from_slice(name);
+            let start = text.len();
+            push_json_string(&mut text, value);
+            start..text.len()
+        };
+        let (summary, rationale) = (push(SUMMARY, summary), push(RATIONALE, rationale));
+        text.push(b'}');
         Self {
             decision_kind,
-            rationale: summary.end..text.len(),
-            summary,
             text,
+            summary,
+            rationale,
         }
     }
 
@@ -1415,35 +1425,129 @@ pub(crate) fn read_visible_page(
 }
 
 /// Where a rationale is a JSON object, as a capture writes it, each string in it is a text of its own: a mask over
-/// the whole can take the quote that ends a string along. A string that the mask changes is written anew, the name of a
-/// member as well, and all else stays as it is spelled.
+/// the whole can take the quote that ends a string along. A string or a number that is the value of a member is scanned
+/// once more behind its name, by which alone some secrets are known (`{"passcode": 4321}`). So each byte is scanned twice
+/// at most. An element of an array has no name ahead of it, for the scan that a commit makes either. What the mask changes
+/// is written anew as a string, the name of a member as well, and all else stays as it is spelled. An object is one where
+/// the portable gateway reads a capture's record from it, however deep it goes and whatever its numbers are.
 fn masked_rationale(rationale: &str) -> String {
-    if !matches!(
-        serde_json::from_str::<Value>(rationale),
-        Ok(Value::Object(_))
-    ) {
+    if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_err() {
         return masked_text(rationale);
     }
     let bytes = rationale.as_bytes();
-    let mut shown = Vec::with_capacity(bytes.len());
-    // Where the text begins that is not copied yet, and where the next string is looked for.
+    let mut shown = String::with_capacity(rationale.len());
+    // Where the text begins that is not copied yet, and where the next token is looked for.
     let (mut kept, mut at) = (0, 0);
-    while let Some(found) = memchr::memchr(b'"', &bytes[at..]) {
-        let start = at + found;
-        at = string_end(bytes, start);
-        let Ok(text) = serde_json::from_str::<String>(&rationale[start..at]) else {
-            continue;
-        };
-        let scanned = masked_text(&text);
-        if scanned == text {
+    // The name whose value comes next, as a JSON string.
+    let mut name: Option<String> = None;
+    while let Some(byte) = bytes.get(at) {
+        let start = at;
+        at += 1;
+        // Between a name and its value stand a colon and blanks alone.
+        if matches!(byte, b'{' | b'[' | b',' | b'}' | b']') {
+            name = None;
+        }
+        if *byte == b'"' {
+            at = string_end(bytes, start);
+        } else if matches!(byte, b'-' | b'0'..=b'9') {
+            let rest = bytes[at..].iter();
+            at += rest
+                .take_while(|byte| matches!(**byte, b'0'..=b'9' | b'+' | b'-' | b'.' | b'e' | b'E'))
+                .count();
+        } else {
             continue;
         }
-        shown.extend_from_slice(&bytes[kept..start]);
-        push_json_string(&mut shown, &scanned);
-        kept = at;
+        let token = &rationale[start..at];
+        let is_name = *byte == b'"' && rationale[at..].trim_ascii_start().starts_with(':');
+        let masked = masked_token(token, name.take().as_deref());
+        if let Some(masked) = &masked {
+            shown.push_str(&rationale[kept..start]);
+            shown.push_str(masked);
+            kept = at;
+        }
+        if is_name {
+            // A name can spell a letter by its code. It is held as it is stored, since a mark in it can hide what it says.
+            name = (serde_json::from_str::<String>(token).ok()).map(|name| json_string(&name));
+        }
     }
-    shown.extend_from_slice(&bytes[kept..]);
-    String::from_utf8(shown).unwrap_or_else(|_| masked_text(rationale))
+    shown.push_str(&rationale[kept..]);
+    shown
+}
+
+/// What stands for a token that no scan can judge, as for a text whose scan fails ([`masked_text`]).
+const UNJUDGED: &str = "<REDACTED:secret>";
+
+/// The JSON string to put in the place of `token`, a string or a number of a JSON text and the value of the member `name`
+/// where it has one; `None` where it stays as it is. A token that cannot be judged gives way to a placeholder, and no other with it.
+fn masked_token(token: &str, name: Option<&str>) -> Option<String> {
+    let unjudged = || Some(json_string(UNJUDGED));
+    let is_string = token.starts_with('"');
+    // The token as this build spells it, and what it tells by itself.
+    let (value, alone) = if is_string {
+        // One with half of a pair of surrogates does not decode.
+        let Ok(text) = serde_json::from_str::<String>(token) else {
+            return unjudged();
+        };
+        let Ok(found) = find_windowed_durable_text(&text) else {
+            return unjudged();
+        };
+        (json_string(&text), in_its_spelling(&text, found))
+    } else {
+        (token.to_owned(), Findings::default())
+    };
+    // Both scans see the value as it is stored: a mark of the first could hide a larger secret from the second.
+    let named = if let Some(name) = name {
+        let head = format!("{{{name}: ");
+        let Ok(found) = find_windowed_durable_text(&format!("{head}{value}}}")) else {
+            return unjudged();
+        };
+        // One that runs on over the closing quote ends ahead of it. One that begins with the opening quote is the whole value.
+        let (start, end) = (head.len(), head.len() + value.len());
+        let is_whole = !found.within(start..start + 1).is_empty();
+        found.within(start..end - usize::from(is_string && !is_whole))
+    } else {
+        Findings::default()
+    };
+    let found = named.join(alone);
+    if found.is_empty() {
+        return None;
+    }
+    let Ok(marked) = found.mark(&value) else {
+        return unjudged();
+    };
+    // The mask of a mask is the same.
+    if marked.text == value {
+        return None;
+    }
+    // A mark inside the quotes leaves a string. One that took a quote along, or a number, stands for the whole value.
+    if is_string && serde_json::from_str::<String>(&marked.text).is_ok() {
+        return Some(marked.text);
+    }
+    let kind = &marked.detections.first()?.secret_type;
+    Some(json_string(&format!("<REDACTED:{kind}>")))
+}
+
+/// What was `found` in `text`, at the places that they have in its JSON string. One pass over the text finds what its
+/// spelling adds ahead of each place, however many there are.
+fn in_its_spelling(text: &str, found: Findings) -> Findings {
+    if found.is_empty() {
+        return found;
+    }
+    // From which byte of the text on how many bytes have been added: the quote, and what each escape takes beyond its byte.
+    let mut added = vec![(0, 1)];
+    let mut so_far = 1;
+    for (at, byte) in text.bytes().enumerate() {
+        let (_, spelled) = escape(byte);
+        if spelled > 1 {
+            so_far += spelled - 1;
+            added.push((at + 1, so_far));
+        }
+    }
+    found.moved(|at| at + added[added.partition_point(|(from, _)| *from <= at) - 1].1)
+}
+
+fn json_string(text: &str) -> String {
+    Value::from(text).to_string()
 }
 
 /// Behind the string whose quote stands at `open` in a valid JSON text.
@@ -1817,6 +1921,7 @@ impl HandlerCore {
 
 #[cfg(test)]
 mod tests {
+    use context_core::redaction::redact_windowed_durable_text;
     use kernel::{DecisionPayload, ObjectRow, Sensitivity, SurfaceVisibility};
     use serde_json::json;
 
@@ -2154,6 +2259,138 @@ mod tests {
             assert_eq!(terms.matches(&shown), held, "{query}, on the page");
             let matching = Matching::new(query, "", MAX_READ_ROWS);
             assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+        }
+    }
+
+    /// The words of a passphrase and the digits of a passcode are secrets by the name ahead of them alone. A number that
+    /// is masked is a string then, and what stands under another name stays.
+    #[test]
+    fn a_value_in_an_object_is_masked_by_the_name_that_it_stands_under() {
+        let words = ["correct horse", " battery"].concat();
+        let marker = r#""<REDACTED:password>""#;
+        for (template, value, asked) in [
+            (
+                r#"{"passphrase":{},"why":"the deploy"}"#,
+                format!("\"{words}\""),
+                "horse",
+            ),
+            (
+                r#"{ "passcode" : {}, "deploy": 51120 }"#,
+                "43217".to_owned(),
+                "43217",
+            ),
+            (
+                r#"{"deploy":[{"passcode":{}}, 51120, {"passphrase":null}, "a word"], "passcode":false, "b word":1}"#,
+                "43217".to_owned(),
+                "43217",
+            ),
+            (
+                r#"{"pass\u0070hrase": {}, "deploy": -1.5e3}"#,
+                format!("\"{words}\""),
+                "horse",
+            ),
+        ] {
+            let rationale = template.replace("{}", &value);
+            let shown = template.replace("{}", marker);
+            assert_eq!(masked_rationale(&rationale), shown);
+            assert_eq!(masked_rationale(&shown), shown);
+
+            let summary = "a rule".to_owned();
+            let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            for (query, held) in [(asked, false), ("deploy", true), ("redacted", true)] {
+                let matching = Matching::new(query, "", MAX_READ_ROWS);
+                assert_eq!(
+                    matching.holds(&payload, &mut Vec::new()),
+                    held,
+                    "{query}, {shown}"
+                );
+            }
+        }
+    }
+
+    /// A value can hold a secret of its own inside the larger one that its name tells, and the mark of the small one hides
+    /// the large one from the scanner. What stands ahead of a secret at the end of a string stays.
+    #[test]
+    fn a_value_is_judged_behind_its_name_as_it_is_stored() {
+        let secret = ["lantern", "!kq7-9"].concat();
+        for (stored, shown) in [
+            (
+                format!(
+                    r#"{{"passphrase":"correct GPG_PASSPHRASE={secret} horse","why":"the deploy"}}"#
+                ),
+                r#"{"passphrase":"<REDACTED:password>","why":"the deploy"}"#,
+            ),
+            (
+                format!(
+                    r#"{{"why":"say \"hi\" and\n GPG\u005fPASSPHRASE={secret} is set","n":1}}"#
+                ),
+                r#"{"why":"say \"hi\" and\n GPG_PASSPHRASE=<REDACTED:password> is set","n":1}"#,
+            ),
+            (
+                format!(r#"{{"why":"sign with GPG_PASSPHRASE={secret}"}}"#),
+                r#"{"why":"sign with GPG_PASSPHRASE=<REDACTED:password>"}"#,
+            ),
+        ] {
+            assert_eq!(masked_rationale(&stored), shown);
+            assert_eq!(masked_rationale(shown), shown);
+        }
+    }
+
+    /// A capture's record whose other members nest deeper than a value tree goes, and hold a number that is none for it,
+    /// half a pair of surrogates, a secret spelled with a code, and a text that the scan gives up. Each of these is judged by
+    /// itself, and what was said stays.
+    #[test]
+    fn a_record_that_no_value_tree_holds_is_masked_member_by_member() {
+        let deep = format!("{}1{}", "[".repeat(200), "]".repeat(200));
+        let long = format!(
+            r#"deploy --password \"Zx9kq7 {}\" --verbose"#,
+            "two ".repeat(10 * 1024)
+        );
+        assert!(redact_windowed_durable_text(&long.replace('\\', ""), usize::MAX).is_err());
+        let record = |half: &str, note: &str, long: &str| {
+            format!(
+                r#"{{"deep":{deep},"big":1e400,"half":"{half}","note":"{note}","long":"{long}","quote":"never push to main","source":"memory_capture"}}"#
+            )
+        };
+        let secret = ["lantern", "!kq7-9"].concat();
+        let note = format!(r"with GPG\u005fPASSPHRASE={secret} set");
+        let rationale = record(r"\ud800", &note, &long);
+        assert!(serde_json::from_str::<Value>(&rationale).is_err());
+        let note = "with GPG_PASSPHRASE=<REDACTED:password> set";
+        let shown = record(UNJUDGED, note, UNJUDGED);
+        assert!(masked_rationale(&rationale) == shown);
+        assert_eq!(
+            portable_gateway::said(&shown).as_deref(),
+            Some("never push to main")
+        );
+
+        let summary = "a rule".to_owned();
+        let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+        for (query, held) in [("push", true), ("lantern", false), ("verbose", false)] {
+            let matching = Matching::new(query, "", MAX_READ_ROWS);
+            assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+        }
+    }
+
+    /// The walk of a matching page scans a decision by its stored payload, and the page that serves it reads it by id.
+    #[test]
+    fn the_page_scans_no_decision_again_that_the_walk_has_scanned() {
+        for (name, summary) in [
+            ("clean", "a rule of this test alone".to_owned()),
+            (
+                "masked",
+                ["GPG_PASSPHRASE=", "lantern", "!kq7-8 of the page"].concat(),
+            ),
+        ] {
+            let mut row = decision(name);
+            row.payload.summary = summary;
+            let payload = serde_json::to_vec(&row.payload).unwrap();
+            Matching::new("rule", "", MAX_READ_ROWS).holds(&payload, &mut Vec::new());
+            let page = content(&row);
+            assert_eq!(page.text, payload);
+            assert_eq!(page, stored(&row));
+            let again = scan(&page.text, || panic!("{name} is scanned again"));
+            assert_eq!(matches!(again, Some(Scan::Masked(_))), name == "masked");
         }
     }
 

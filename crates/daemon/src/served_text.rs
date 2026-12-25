@@ -32,6 +32,9 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = {
 };
 
 /// The hash of each text that a scan of this process found nothing in. It lives as long as the scanner that said so.
+/// Two texts of one hash would be taken for one. The hash has 64 bits and random keys that never leave the process, so
+/// nobody can look for such a pair, and a new text meets one of the most that are held here once in 2^46. To compare the
+/// texts would need a copy of each.
 static CLEAN_TEXTS: LazyLock<(RandomState, Mutex<HashSet<u64>>)> = LazyLock::new(Default::default);
 
 fn clean_texts() -> MutexGuard<'static, HashSet<u64>> {

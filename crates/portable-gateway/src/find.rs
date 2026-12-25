@@ -1,5 +1,5 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks each page
-//! for the best of the memory rows whose stored or answered text holds a term it takes from the query ([`scan_query`])
+//! for the best of the memory rows whose served or answered text holds a term it takes from the query ([`scan_query`])
 //! and stops once the rows it holds are settled,
 //! the expiry rule, the reference ranking over those terms, the cut at the limit, a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
@@ -23,7 +23,7 @@ use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
-/// memory whose stored or answered text holds a term it takes from its query, and stops at the next one, with
+/// memory whose served or answered text holds a term it takes from its query, and stops at the next one, with
 /// `scan_bound` unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
@@ -159,8 +159,8 @@ pub(crate) struct Decision {
     pub(crate) payload: Payload,
 }
 
-/// The texts of a decision as stored, which no code outside this module reads: [`Payload::answered`] gives the texts
-/// a caller gets.
+/// The texts of a decision as the daemon serves them, which no code outside this module reads: [`Payload::answered`]
+/// gives the texts a caller gets.
 #[derive(Deserialize)]
 pub(crate) struct Payload {
     summary: String,
@@ -169,7 +169,7 @@ pub(crate) struct Payload {
 
 impl Payload {
     /// The summary, and the rationale that Read answers and Find matches: what was said ([`said`]) for a rationale
-    /// that is a capture's record, and every other one as stored, a record that is no whole JSON object any more
+    /// that is a capture's record, and every other one as served, a record that is no whole JSON object any more
     /// among them.
     pub(crate) fn answered(self) -> (String, String) {
         let rationale = said(&self.rationale).unwrap_or(self.rationale);
@@ -177,19 +177,19 @@ impl Payload {
     }
 }
 
-/// What was said, for a `stored` rationale that is the record the product's capture keeps of a memory: a JSON object
+/// What was said, for a `rationale` that is the record the product's capture keeps of a memory: a JSON object
 /// whose member `source` is the string `memory_capture`. It is the record's `lead` and `quote`, each where it decodes
 /// as a string, joined by ` […] `, the mark the daemon delivers the two with (its `SPAN_BREAK`), and the empty string
 /// where neither does. `None` for every other rationale.
 ///
 /// The record alone decides, not the row's lineage or source kind: the daemon's matching page is handed a decision's
-/// payload alone and tests this text beside the stored one (`Matching::count` in the daemon's
+/// payload alone and tests this text beside the served one (`Matching::count` in the daemon's
 /// `kernel_routes/read.rs`), so one rule that reads nothing else serves the page and Read. Section 7.13 of
 /// `docs/host-wire-protocol.md` states the rule for that page and changes with it. Each of the
 /// three members is decoded from its own JSON text and the others are not, so no other member's value decides
 /// whether the record is one.
-pub fn said(stored: &str) -> Option<String> {
-    let record: BTreeMap<String, &RawValue> = serde_json::from_str(stored).ok()?;
+pub fn said(rationale: &str) -> Option<String> {
+    let record: BTreeMap<String, &RawValue> = serde_json::from_str(rationale).ok()?;
     let text = |member: &str| serde_json::from_str::<String>(record.get(member)?.get()).ok();
     if text("source")? != "memory_capture" {
         return None;
@@ -521,7 +521,7 @@ impl<'a> Budget<'a> {
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
 /// coverage. The query's terms are those of [`scan_query`].
-/// The scan asks each page for the best `limit` of the memory rows whose stored or answered text holds a term of the
+/// The scan asks each page for the best `limit` of the memory rows whose served or answered text holds a term of the
 /// query and for their count, since no other row of the page can be among the best `limit` of the scan while it keeps
 /// each of those, and reads on
 /// from the position

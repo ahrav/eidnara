@@ -896,7 +896,10 @@ repository, on the evaluation host.
   of `kernel.read` for a query tests the masked text and ranks by it, so its rows, their order, its length and its end
   say nothing about a masked secret. It scans each decision ahead of the test, whatever the query, and remembers what
   it found, so a guess that is right takes the walk no longer than one that is wrong. The first page behind a start
-  pays for these scans. `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen
+  pays for these scans. In a rationale that is a JSON object each string is scanned by itself, and the value of a member
+  once more behind its name, since `{"passcode": 4321}` tells its secret by the name alone; a mask there is a string. An
+  element of an array has no name ahead of it, there or in the scan of a commit, so `{"passcode": [4321]}` stays.
+  `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen
   by the stored text, so where that many newer ones match inside a secret alone, an older match is not found. A
   message or an artifact that the build with version 13 stored with such a name in it is not recognized when it is
   offered again:
