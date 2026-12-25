@@ -357,6 +357,10 @@ fn main() {
             the_sweep_keeps_a_directory_that_is_no_run_directory,
         ),
         (
+            "the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied",
+            the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied,
+        ),
+        (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
             pi_auto_retry_supersedes_the_failed_attempts_terminal,
         ),
@@ -514,6 +518,7 @@ mod fixture {
             "harness" => harness(),
             "grandchild" => grandchild(),
             "record_group" => record_group(),
+            "sweep_run_dirs" => sweep_run_dirs(),
             "thread_shortage" => {
                 // The child's own bound, past its three runs' time limits: its parent waits for its end.
                 std::thread::spawn(|| {
@@ -552,6 +557,15 @@ mod fixture {
             .expect("record leader group");
         drop(record);
         std::process::exit(0);
+    }
+
+    /// The startup sweep of run directories in a process of its own, so that a test can run it under `strace`. It prints the sweep's answer.
+    fn sweep_run_dirs() {
+        use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+        match sweep_orphaned_run_dirs(&state_root()) {
+            Ok(removed) => println!("removed {removed}"),
+            Err(err) => println!("{:?}", err.kind()),
+        }
     }
 
     fn out_dir() -> Option<PathBuf> {
@@ -4774,6 +4788,28 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
         fs::create_dir(orphan).expect("create orphan dir");
         fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
     }
+    // Another host of this boot: a child of this test, named by its own process id and the start time its stat line gives.
+    let mut other = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("another owner");
+    let other_pid = other.id();
+    let other_stat = || {
+        let stat = fs::read_to_string(format!("/proc/{other_pid}/stat")).expect("its stat");
+        let fields = stat.rsplit_once(')').expect("behind the command").1;
+        let mut fields = fields.split_ascii_whitespace().map(str::to_owned);
+        // The state is the stat line's third field and the start time its twenty-second.
+        let state = fields.next().expect("state");
+        (state, fields.nth(18).expect("start time"))
+    };
+    let (_, other_start) = other_stat();
+    let theirs = format!("{prefix}-{boot}-{other_pid}-{other_start}-{nonce}");
+    let theirs = mine_path.with_file_name(theirs);
+    fs::create_dir(&theirs).expect("create another owner's dir");
+    fs::write(theirs.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed it");
 
     assert!(
         sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= orphans.len(),
@@ -4786,6 +4822,25 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
         mine_path.exists(),
         "a live host's run directory must survive the sweep"
     );
+    assert!(
+        theirs.join("prompt.txt").exists(),
+        "another live host's run directory must survive the sweep"
+    );
+
+    // A crashed host can stay a zombie until it is reaped, and it can no longer use its files.
+    other.kill().expect("end the other owner");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while other_stat() != ("Z".to_owned(), other_start.clone()) {
+        assert!(Instant::now() < deadline, "the owner never became a zombie");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 1,
+        "a zombie owner's run directory must be removed"
+    );
+    assert!(!theirs.exists(), "{} must be gone", theirs.display());
+    other.wait().expect("reap the other owner");
+    assert!(mine_path.exists(), "mine must survive the second sweep");
     mine.cleanup().expect("cleanup");
 }
 
@@ -4847,6 +4902,60 @@ fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
         deleted.join(" and ")
     );
     assert_eq!(removed, 0, "the sweep counts no directory it kept");
+}
+
+/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something or is no directory, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
+///
+/// The C library removes a directory with `rmdir` on x86-64 and with `unlinkat` on aarch64, where the recursive removal calls `unlinkat` too, so the answer is given to the first such call alone. No run of this case stands on aarch64. The test needs `strace` on the `PATH`.
+fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
+    let call = if cfg!(target_arch = "aarch64") {
+        "unlinkat"
+    } else {
+        "rmdir"
+    };
+    let sweep_behind = |answer: Option<&str>| {
+        let data = tempfile::tempdir().expect("data root");
+        let state = StateRoot::resolve(Some(data.path())).expect("state root");
+        let root = state.run_root().expect("run root");
+        let orphan = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+        fs::create_dir(&orphan).expect("create orphan dir");
+        fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+        let this = std::env::current_exe().expect("current exe");
+        let mut sweep = match answer {
+            None => std::process::Command::new(this),
+            Some(errno) => {
+                let mut traced = std::process::Command::new("strace");
+                traced
+                    .args(["-f", "-qq", "-o", "/dev/null", "-e"])
+                    .arg(format!("trace={call}"))
+                    .arg("-e")
+                    .arg(format!("inject={call}:error={errno}:when=1"))
+                    .arg(this);
+                traced
+            }
+        };
+        let output = sweep
+            .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
+            .env(STATE_ROOT_ENV, data.path())
+            .output()
+            .expect("the sweep's process starts; under an answer it needs `strace` on the PATH");
+        assert!(output.status.success(), "the sweep's process: {output:?}");
+        let answered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (answered, fs::read(orphan.join("prompt.txt")).ok())
+    };
+
+    assert_eq!(sweep_behind(None), ("removed 1".to_owned(), None));
+    for (errno, answered) in [
+        ("EBUSY", "ResourceBusy"),
+        ("ENOENT", "removed 0"),
+        ("EACCES", "PermissionDenied"),
+    ] {
+        assert_eq!(
+            sweep_behind(Some(errno)),
+            (answered.to_owned(), Some(b"KEPT".to_vec())),
+            "the first call answered {errno}"
+        );
+    }
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.

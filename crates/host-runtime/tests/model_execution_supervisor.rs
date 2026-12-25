@@ -2038,6 +2038,24 @@ fn entries_another_host_owns_are_no_residue_of_this_one() {
     );
 }
 
+/// The writer's nonce is random, so one directory shows one nonce. A writer that left the nonce unpadded would write a name with no owner once in 16 directories, which the residue count and the startup sweep would then pass over; 256 directories miss that with a chance of (15/16)^256, under one in ten million.
+#[test]
+fn every_run_directory_this_process_made_is_its_residue() {
+    let (_dir, root) = own_state_root();
+    let dirs: Vec<_> = (0..256)
+        .map(|_| PrivateDir::create(&root, "model_execution-pi").expect("private run dir"))
+        .collect();
+    let residue = group_registry::own_residue(&root).expect("registry reads");
+    assert_eq!(residue.run_dirs, dirs.len());
+    for dir in dirs {
+        dir.cleanup().expect("own run dir removed");
+    }
+    assert_eq!(
+        group_registry::own_residue(&root).expect("registry reads"),
+        OwnResidue::default()
+    );
+}
+
 /// Terminal runs with unproven teardown remain indexed so later control operations observe the teardown verdict.
 #[tokio::test]
 async fn terminal_cap_never_evicts_a_run_awaiting_teardown() {

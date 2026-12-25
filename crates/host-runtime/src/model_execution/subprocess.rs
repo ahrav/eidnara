@@ -3148,7 +3148,16 @@ pub mod group_registry {
 
     #[cfg(test)]
     mod tests {
-        use super::{Entry, remove_run_dir, run_dir_owner, sha256_hex};
+        use super::{
+            Entry, OwnResidue, StateRoot, boot_id, own_residue, remove_run_dir, run_dir_owner,
+            sha256_hex, sweep_orphaned_groups,
+        };
+
+        /// A whole v4 record of the boot `boot`, with its checksum.
+        fn record(boot: &str, leader: i32, owner: i32, sid: i32) -> String {
+            let body = format!("v4\n{boot}\n{leader} 7\n{owner} 5\n{sid}\n{:032x}\n", 1);
+            format!("{body}{}\n", sha256_hex(body.as_bytes()))
+        }
 
         /// A holder that refuses the removal stands in for every first refusal, a mount at the name among them: nothing under the name is deleted. File modes do not bind root, so root skips that part.
         #[test]
@@ -3191,10 +3200,7 @@ pub mod group_registry {
         /// A group signal to a leader of 1 or below reaches processes no run started. The floors are read at the parse alone: this test calls no sweep and sends no signal.
         #[test]
         fn a_record_whose_process_ids_name_no_group_parses_to_no_entry() {
-            let record = |leader: i32, owner: i32, sid: i32| {
-                let body = format!("v4\nboot\n{leader} 7\n{owner} 5\n{sid}\n{:032x}\n", 1);
-                format!("{body}{}\n", sha256_hex(body.as_bytes()))
-            };
+            let record = |leader, owner, sid| record("boot", leader, owner, sid);
             let refused = [
                 (1, 9),
                 (0, 9),
@@ -3221,7 +3227,41 @@ pub mod group_registry {
             }
         }
 
-        /// Each refused name breaks one field of a whole name.
+        /// What the parse's two callers do with a record whose owner is 0, below its floor. The startup sweep keeps a record of this boot, byte for byte, and answers its error for a record it cannot interpret, the residue count answers its own, and the sweep retires a record of another boot ahead of the parse. The sibling differs in its owner alone, a process id above the kernel's limit, and is retired.
+        ///
+        /// The leader of every record here is a process id above the kernel's limit too, so no head of this code finds a group to signal. A record with a leader of 1 or below is put under no sweep. No part of the test watches for a signal: a record that parses to no entry names no target.
+        #[test]
+        fn a_record_below_the_owners_floor_is_kept_at_its_boot_and_retired_at_another() {
+            use std::fs;
+
+            const NO_PROCESS: i32 = 999_999_999;
+            let data = tempfile::tempdir().expect("a data root");
+            let root = StateRoot::resolve(Some(data.path())).expect("a root");
+            root.run_root().expect("a run root");
+            let path = root.path().join(format!("{NO_PROCESS}-0000000000000001"));
+            let boot = boot_id().expect("a boot id");
+            let swept = || sweep_orphaned_groups(&root).map_err(|err| err.to_string());
+            let residue = || own_residue(&root).map_err(|err| err.to_string());
+
+            let kept = record(&boot, NO_PROCESS, 0, 3);
+            fs::write(&path, &kept).expect("a record");
+            let retained = "a same-boot registry record could not be interpreted; it is retained";
+            assert_eq!(swept(), Err(retained.to_owned()));
+            assert_eq!(fs::read_to_string(&path).ok(), Some(kept));
+            let unknown = "a published registry record cannot be interpreted";
+            assert_eq!(residue(), Err(unknown.to_owned()));
+
+            fs::write(&path, record("another boot", NO_PROCESS, 0, 3)).expect("a record");
+            assert_eq!(swept(), Ok(0), "a record of another boot");
+            assert!(!path.exists(), "a record of another boot stands");
+
+            fs::write(&path, record(&boot, NO_PROCESS, NO_PROCESS - 1, 3)).expect("a record");
+            assert_eq!(residue(), Ok(OwnResidue::default()));
+            assert_eq!(swept(), Ok(0));
+            assert!(!path.exists(), "a record of gone processes stands");
+        }
+
+        /// Each refused name breaks one field of a whole name. A boot tag with a letter outside ASCII is refused at 16 characters and at 16 bytes.
         #[test]
         fn a_run_directory_has_an_owner_only_under_its_whole_name() {
             let owner = |name: &str| {
@@ -3242,6 +3282,8 @@ pub mod group_registry {
                 "pi-0123456789abcde-42-7-00000000deadbeef",
                 "pi-0123456789abcdef0-42-7-00000000deadbeef",
                 "pi-0123456789abcde_-42-7-00000000deadbeef",
+                "pi-0123456789abcde\u{e9}-42-7-00000000deadbeef",
+                "pi-0123456789abcd\u{e9}-42-7-00000000deadbeef",
                 "pi-0123456789abcdef-0-7-00000000deadbeef",
                 "pi-0123456789abcdef-+42-7-00000000deadbeef",
                 "pi-0123456789abcdef-042-7-00000000deadbeef",
