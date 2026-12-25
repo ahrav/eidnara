@@ -36,7 +36,7 @@ type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 /// served, and behind its first page the pages it asked for whole and the times it started again. It counts a scan that
 /// sends an ask, for the best rows or for whole pages, and stays zero with
 /// [`Asked::EveryRow`].
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Read {
     pub(super) pages: (usize, usize),
     pub(super) rows: usize,
@@ -166,7 +166,7 @@ impl<'a> Asker<'a> {
     }
 
     /// A gateway whose scan sends its ask as it stands.
-    async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
+    pub(super) async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
         Self::asking(daemon, Asked::Ranked, scan_bound).await
     }
 
@@ -200,7 +200,7 @@ impl<'a> Asker<'a> {
         (decoded(&answer), read)
     }
 
-    async fn find_bytes(&self, query: &str, limit: u32) -> (Vec<u8>, Read) {
+    pub(super) async fn find_bytes(&self, query: &str, limit: u32) -> (Vec<u8>, Read) {
         *self.read.lock().unwrap() = Read::default();
         let request = find_request(&self.handle, query, limit);
         let answer = find(&self.gateway, &request).await;
