@@ -27,6 +27,7 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
+import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
@@ -779,6 +780,7 @@ export async function runDoctor(
     else if (storage !== undefined) log.info(storage.message);
     const noSummaries = summarizerFailureText(storage, loaded);
     if (noSummaries !== undefined) warn(noSummaries);
+    if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

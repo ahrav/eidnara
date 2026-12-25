@@ -273,6 +273,19 @@ describe("daemon command contract", () => {
         expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("Summarizer:");
     });
 
+    test("human output tells a limit on open files that is too low, with both numbers and the way out", () => {
+        const readiness = { transport: { state: "ready" as const, reason: "healthy" as const } };
+        const rendered = renderDaemonHuman(
+            result("doctor", { readiness, open_files: { limit: 700, needed: 864 } }),
+        );
+        expect(rendered.split("\n")).toContainEqual(
+            expect.stringMatching(
+                /^The daemon may open 700 files at once and needs 864 .*`ulimit -Hn`.*`eidnara daemon restart`\.$/,
+            ),
+        );
+        expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("files at once");
+    });
+
     test("human output always renders a kernel readiness line", () => {
         const withoutKernel = renderDaemonHuman(
             result("status", {

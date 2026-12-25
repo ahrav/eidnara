@@ -600,7 +600,13 @@ wrote other than the declared length, each of which closes its connection;
 `accounting` reports active and quarantined
 commitment; and `aggregate` reports the transport, host-resident, and terminal
 encoding ceilings with their checked total. The aggregate is a commitment
-figure, not a resident-set claim. No field carries a socket path, descriptor,
+figure, not a resident-set claim. `open_files` is there only where the host may
+open fewer files at once than it needs to serve every connection that it admits,
+with the present `limit` and the `needed` number, two unsigned integers. A daemon
+raises its own soft limit to the needed number at its start, as far as the hard
+limit lets it; with the default limits it needs 864: 20 for each of 16
+connections, 32 for sockets that have not proved themselves yet, and 512 for
+everything else. No field carries a socket path, descriptor,
 address, token, or key.
 
 The `context` component additionally carries a sanitized

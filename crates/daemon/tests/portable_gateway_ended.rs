@@ -206,3 +206,37 @@ async fn a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_en
     client.close().await.expect("the client closes");
     fixture.shutdown();
 }
+
+/// The files that the daemon has open, counted with eight more connections than before, grow by no more than it counts
+/// for each when it asks what its limit has to be, and the rest of it stays inside the room that it leaves for that.
+#[tokio::test]
+async fn a_connection_takes_no_more_files_than_the_daemon_counts_for_it() {
+    const CONNECTIONS: u64 = 8;
+    let (fixture, client) = ready_daemon().await;
+    let descriptors = format!("/proc/{}/fd", fixture.pid());
+    let open = || {
+        let entries = std::fs::read_dir(&descriptors).expect("the daemon's descriptors");
+        u64::try_from(entries.count()).expect("a count")
+    };
+    let before = open();
+    let mut clients = Vec::new();
+    for _ in 0..CONNECTIONS {
+        let client = Client::connect(&fixture.connection_file()).await;
+        clients.push(client.expect("a connection"));
+    }
+    let taken = open().saturating_sub(before);
+    let counted = CONNECTIONS * host_runtime::OpenFiles::PER_CONNECTION;
+    assert!(
+        (CONNECTIONS * 6..=counted).contains(&taken),
+        "{CONNECTIONS} connections take {taken} files, and the daemon counts {counted}"
+    );
+    assert!(
+        before <= host_runtime::OpenFiles::BESIDE_CONNECTIONS,
+        "the daemon with one connection has {before} files open"
+    );
+    clients.push(client);
+    for client in clients {
+        client.close().await.expect("the client closes");
+    }
+    fixture.shutdown();
+}

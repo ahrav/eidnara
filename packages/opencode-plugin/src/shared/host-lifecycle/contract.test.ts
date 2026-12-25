@@ -111,6 +111,23 @@ describe("parseDaemonResult", () => {
         }
     });
 
+    test("accepts a limit on open files that is too low and refuses any other shape", () => {
+        const files = { limit: 700, needed: 864 };
+        const parsed = (open_files: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ open_files }))).open_files;
+        expect(parsed(files)).toEqual(files);
+        expect(parseDaemonResult(JSON.stringify(validResult())).open_files).toBeUndefined();
+        for (const bad of [
+            null,
+            {},
+            { limit: 864, needed: 864 },
+            { limit: -1, needed: 864 },
+            { limit: "700", needed: 864 },
+            { ...files, pid: 1 },
+        ])
+            expect(() => parsed(bad)).toThrow(ContractViolation);
+    });
+
     test("normalizes the native shared-memory readiness name", () => {
         const parsed = parseDaemonResult(
             JSON.stringify(

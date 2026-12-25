@@ -1441,6 +1441,11 @@ pub fn run() -> Result<(), &'static str> {
         ..HostConfig::default()
     };
 
+    let open_files = host_runtime::OpenFiles::raise(&config.limits);
+    if open_files.falls_short() {
+        log_cause(&open_files);
+    }
+
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()

@@ -4234,3 +4234,75 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
         .mode();
     assert_eq!(mode & 0o7777, 0o777);
 }
+
+/// A daemon started from a shell with a low soft limit on open files raises it to what sixteen connections need. Where
+/// the hard limit is lower than that it takes all of it, says the present and the needed number once in its log, and
+/// says them in `host.status`, where doctor reads them.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
+    require_debug_build();
+    let needed = host_runtime::OpenFiles::read(&host_runtime::HostLimits::default()).needed;
+    for (hard, stands) in [(needed + 100, needed), (needed - 100, needed - 100)] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let payload = root.path().join("payload");
+        write_payload(&payload);
+        let mut janitor = DaemonJanitor {
+            root: data.clone(),
+            active: false,
+        };
+        let shell = format!("ulimit -n {hard} && ulimit -Sn 256 && exec \"$0\" \"$@\"");
+        let out = Command::new("/bin/sh")
+            .args(["-c", &shell, BIN, "start", "--payload-dir"])
+            .arg(&payload)
+            .env_clear()
+            .env("XDG_DATA_HOME", &data)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the shell starts the daemon");
+        janitor.active = true;
+        assert!(out.status.success(), "{out:?}");
+
+        let publication = host_runtime::runtime_dir_path(Some(&data))
+            .expect("runtime dir")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let pid = host_runtime::read_connection_file(&publication)
+            .expect("the publication")
+            .pid;
+        let limits = std::fs::read_to_string(format!("/proc/{pid}/limits")).expect("its limits");
+        let files = limits
+            .lines()
+            .find_map(|line| line.strip_prefix("Max open files"))
+            .expect("the limit on open files");
+        let numbers: Vec<u64> = files
+            .split_whitespace()
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        assert_eq!(numbers, [stands, hard], "the soft and the hard limit");
+
+        let client = host_runtime::Client::connect(&publication)
+            .await
+            .expect("the daemon authenticates");
+        let status = client.host_status().await.expect("host status");
+        client.close().await.expect("client closes");
+        let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log"))
+            .expect("daemon log");
+        let line = format!("may open {stands} files at once and needs {needed} ");
+        if stands < needed {
+            assert_eq!(
+                status.shared_memory["open_files"],
+                serde_json::json!({"limit": stands, "needed": needed})
+            );
+            assert_eq!(log.matches(&line).count(), 1, "{log}");
+        } else {
+            assert_eq!(status.shared_memory["open_files"], Value::Null);
+            assert!(!log.contains("files at once"), "{log}");
+        }
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        janitor.active = false;
+    }
+}

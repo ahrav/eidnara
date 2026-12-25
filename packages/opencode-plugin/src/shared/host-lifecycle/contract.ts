@@ -7,6 +7,7 @@
 import { lstatSync } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { isHeldStrictly } from "../safe-ancestor";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
@@ -194,6 +195,8 @@ export interface DaemonResultV1 {
     aws_credentials?: AwsCredentialsHealth;
     /** The models that gave the summarizer nothing, as `host.status` names them; absent where the daemon knows of none. */
     summarizer_failures?: FailedRuns;
+    /** Where the daemon may open fewer files than it needs, as `host.status` says it. */
+    open_files?: OpenFilesShortage;
     checks: DaemonCheck[];
     versions: DaemonVersions;
 }
@@ -360,6 +363,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if ("shared_memory" in record) resultKeys.push("shared_memory");
     if ("aws_credentials" in record) resultKeys.push("aws_credentials");
     if ("summarizer_failures" in record) resultKeys.push("summarizer_failures");
+    if ("open_files" in record) resultKeys.push("open_files");
     requireExactKeys(record, resultKeys, "result");
     const awsCredentials =
         record.aws_credentials === undefined
@@ -371,6 +375,10 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
             ? undefined
             : (parseFailedRuns(record.summarizer_failures) ??
               fail("summarizer_failures is outside its closed shape"));
+    const openFiles =
+        record.open_files === undefined
+            ? undefined
+            : (parseOpenFiles(record.open_files) ?? fail("open_files is outside its closed shape"));
     if (record.schema !== DAEMON_RESULT_SCHEMA) fail("schema is not eidnara.daemon/v1");
     if (record.shared_memory !== undefined && record.shared_memory !== null) {
         fail("shared_memory diagnostics are not supported by this release");
@@ -567,6 +575,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         readiness,
         ...(awsCredentials === undefined ? {} : { aws_credentials: awsCredentials }),
         ...(summarizerFailures === undefined ? {} : { summarizer_failures: summarizerFailures }),
+        ...(openFiles === undefined ? {} : { open_files: openFiles }),
         checks,
         versions,
     };

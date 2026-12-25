@@ -754,10 +754,17 @@ repository, on the evaluation host.
   fifteen stalled terminals a healthy one could reach the 30 seconds and lose its connection. One shared budget does
   grow with the number of connections, the one in which errors and other short final answers are encoded: from 8,136,320
   to 26,036,224 bytes. It is a limit, and no memory is taken for it at the start.
+- Open files: a connection holds fourteen descriptors in the daemon and twenty while it is set up, so sixteen take up to
+  320. At its start the daemon raises its own soft limit to the 864 that it needs with everything else, as far as the
+  hard limit lets it. Where that is too low it still admits sixteen, and its log and `eidnara doctor` give both numbers.
 - Evidence: `sixteen_connections_serve_side_by_side_and_one_more_is_refused` in
-  `crates/host-runtime/tests/shm_failure_modes.rs`, and
+  `crates/host-runtime/tests/shm_failure_modes.rs`,
   `production_profile_affords_sixteen_connections_under_the_byte_ceiling` in
-  `crates/host-runtime/src/ring_transport.rs`.
+  `crates/host-runtime/src/ring_transport.rs`,
+  `a_client_behind_a_row_of_still_ones_waits_past_the_frame_deadline_and_is_served` in
+  `crates/host-runtime/tests/dispatch.rs`, `a_connection_takes_no_more_files_than_the_daemon_counts_for_it` in
+  `crates/daemon/tests/portable_gateway_ended.rs`, and
+  `a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not` in `crates/daemon/tests/lifecycle_cli.rs`.
 
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 

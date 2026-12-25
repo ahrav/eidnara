@@ -695,6 +695,18 @@ pub(crate) async fn handle_control<H: HostHandler>(
                             }),
                         );
                     }
+                    let open_files = crate::OpenFiles::read(&shared_task.limits);
+                    if open_files.falls_short()
+                        && let serde_json::Value::Object(fields) = &mut diagnostics
+                    {
+                        fields.insert(
+                            "open_files".to_owned(),
+                            serde_json::json!({
+                                "limit": open_files.limit,
+                                "needed": open_files.needed,
+                            }),
+                        );
+                    }
                     crate::control::host_status_response_json(&report, diagnostics)
                 };
                 // An answer that fits one terminal slice is charged to the terminal reserve, so a client that stops

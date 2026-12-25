@@ -15,6 +15,7 @@ import {
     local_embeddingsReadiness,
     type ManagedCompatibilityClient,
     managedProbes,
+    openFilesObservation,
     probeManagedStorage,
     readCompatibilitySnapshot,
     summarizerFailuresObservation,
@@ -1018,6 +1019,21 @@ describe("managed summarizer observation", () => {
             expect(summarizerFailuresObservation(metrics(value))).toBeUndefined();
         }
         expect(summarizerFailuresObservation({})).toBeUndefined();
+    });
+});
+
+describe("managed open files observation", () => {
+    test("a limit that is too low passes through from the shared-memory block, and any other shape is omitted", () => {
+        const open_files = { limit: 700, needed: 864 };
+        expect(openFilesObservation({ state: "healthy", open_files })).toEqual(open_files);
+        for (const block of [
+            undefined,
+            {},
+            { open_files: null },
+            { open_files: { limit: 864, needed: 864 } },
+            { limit: 700, needed: 864 },
+        ])
+            expect(openFilesObservation(block)).toBeUndefined();
     });
 });
 

@@ -320,6 +320,33 @@ describe("Pi doctor", () => {
         );
     });
 
+    it("warns that the daemon may open too few files", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const run = (open_files?: hostLifecycle.DaemonResultV1["open_files"]) => {
+            const prompts = new MockPrompts();
+            return runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                daemonStorage: observeDaemonStorage(async () => ({
+                    ...(storageResult(
+                        "pass",
+                        "healthy",
+                        null,
+                    ) as object as hostLifecycle.DaemonResultV1),
+                    ...(open_files === undefined ? {} : { open_files }),
+                })),
+            });
+        };
+        const short = await run({ limit: 700, needed: 864 });
+        expect(short.output).toContain(
+            "WARN The daemon may open 700 files at once and needs 864 to serve every session",
+        );
+        expect(short.code).toBe(0);
+        expect((await run()).output).not.toContain("files at once");
+    });
+
     it("keeps one storage observation through a --force repair and its recheck", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

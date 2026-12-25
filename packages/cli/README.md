@@ -237,6 +237,12 @@ clients hold all sixteen of its connections. Run the command again, and check
 whether your sessions still get answers from Eidnara. If they do, close one
 harness and try once more.
 
+At its start the daemon raises its own limit on open files to what sixteen
+connections need. Where the hard limit of the shell that started it is lower,
+its log, `status` and `doctor` give the present and the needed number. Raise the
+hard limit (`ulimit -Hn`) there and run `eidnara daemon restart`; until then a
+session can be refused before the sixteenth.
+
 If no session gets an answer, quit the harnesses and run `eidnara daemon stop`.
 It asks the daemon itself, so with one that hangs it can fail with
 `shutdown_timeout`, and Eidnara has no other command that ends it. To end the
