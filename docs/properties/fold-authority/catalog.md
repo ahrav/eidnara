@@ -1939,7 +1939,9 @@ Check: `always-or-unreached` - for every `Fire` outcome,
 `SELECTED_IDENTITY_BUDGET_BYTES` (262,144); the chunk is the maximal
 contiguous prefix of whole blocks that both the token check and the identity
 check admit, with the token check's exceptions for the first block and for the
-block behind a host summary message, and
+block behind a host summary message, from #1739 on; where that prefix ends on a
+host summary message, assembly builds once more to the nearest message a
+segment can end on, and
 `flush_current_block` evaluates the token limit before identity admission
 (`crates/daemon/src/history_summarizer_chunk.rs:387-395`); when the token
 check admits the full candidate, the identity check selects its longest
