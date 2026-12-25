@@ -104,8 +104,8 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9863-9909`). The request owner runs the
-`AfterResponse` after `settle_prepared` (`lib.rs:14276-14280`;
+(`crates/daemon/src/lib.rs:9865-9911`). The request owner runs the
+`AfterResponse` after `settle_prepared` (`lib.rs:14278-14282`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
