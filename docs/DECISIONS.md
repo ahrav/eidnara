@@ -440,6 +440,26 @@ repository, on the evaluation host.
   `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
 
+### D30. A line that OpenCode wrote in the user's place stays in the request
+
+- State: in force from the pull request that lands owner-queue row 193.
+- Choice: the daemon still leaves a user message whose parts are all synthetic out of its own messages, and puts it back
+  into the answer when that is encoded for OpenCode: once, as the request holds it, before the message that follows it,
+  and only while the answer holds that message.
+- Reason: where Eidnara folds, "The following tool was executed by the user" was missing, and the model read a command
+  that the user had run as its own. With OpenCode's background subagents, an experiment of 1.19, the missing message is
+  the subagent's result.
+- Rejected: to take such messages into the daemon's own. The mark `synthetic` is also how the daemon knows the messages
+  that it wrote itself, and the numbering of every window that holds one would move. And to count the lines where a fold
+  is planned, which an earlier form of this change did: it took a kind of block, a member of the kept request and a second
+  index for some words in most sessions. Context pressure counts them, since it is the harness's count of the request.
+- Known limits: the summarizer does not see the lines, so behind a fold the history can say that a command ran and not
+  that the user ran it. A line ahead of the part of the session that the plugin sends does not come back.
+- Evidence: `the_line_that_says_the_user_ran_a_command_stays_in_the_answer` in `crates/daemon/src/lib.rs`, and
+  `a_line_goes_back_before_the_message_that_follows_it`, `a_line_at_the_end_keeps_its_place_once_a_message_follows_it`,
+  `a_line_finds_a_message_by_the_id_the_decoder_gives_it` and `a_message_that_is_no_line_of_the_host_stays_out` in
+  `crates/daemon/src/codec/opencode.rs`.
+
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 
 - State: in force from the pull request that lands owner-queue row 180, part (3).

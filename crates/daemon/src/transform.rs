@@ -86,7 +86,7 @@ pub(crate) const MAX_CAS_RETRIES: u32 = 8;
 #[cfg(test)]
 const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
-const RESERVED_ID_PREFIX: &str = "eidnara_";
+pub(crate) const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
 /// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.

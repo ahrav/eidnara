@@ -15646,6 +15646,9 @@ fn attach_native_messages_with_tags(
                     tag_numbers,
                 );
             }
+            // Behind the step that pairs the encoded messages with the served ones, and before the
+            // answer is stored, measured and turned into a recipe.
+            codec::opencode::restore_host_lines(native_input, &mut native_messages);
             native_messages
         }
     };
@@ -31149,6 +31152,58 @@ mod tests {
                 }
                 _ => panic!("transform must have a unary outcome"),
             }
+        }
+    }
+
+    /// The line that says the user ran a command reaches the model whoever folds: with Eidnara's
+    /// folds, with its compaction off, and with the host's folds. It comes once, at its place and as
+    /// OpenCode sent it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_line_that_says_the_user_ran_a_command_stays_in_the_answer() {
+        let user = |id: &str, text: &str, synthetic: bool| {
+            json!({"info": {"id": id, "sessionID": "ses", "role": "user"},
+                "parts": [{"type": "text", "text": text, "synthetic": synthetic}]})
+        };
+        let window = [
+            user("u1", "look at the branch", false),
+            user("h1", "The following tool was executed by the user", true),
+            json!({
+                "info": {"id": "a1", "sessionID": "ses", "role": "assistant", "finish": "tool-calls"},
+                "parts": [{"type": "tool", "callID": "call-a1", "tool": "bash", "state": {
+                    "status": "completed", "input": {"command": "git fetch"}, "output": "done"}}]
+            }),
+            user("u2", "next", false),
+        ];
+        for (mode, compaction, host_folds) in [
+            ("eidnara folds", true, false),
+            ("compaction off", false, false),
+            ("the host folds", true, true),
+        ] {
+            let mut config = DaemonConfig {
+                compaction_enabled: compaction,
+                ..default_test_config()
+            };
+            if host_folds {
+                config.model_chain.clear();
+            }
+            let route_config = config.clone();
+            let (handler, _store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), config);
+            let mut route = binding(project.to_str().unwrap(), "ses");
+            route.config = route_config;
+            handler.bind_route(test_route(7), route);
+            let mut body = request(Vec::new());
+            body["serializer_profile"] = json!("opencode-aisdk");
+            body["native_messages"] = json!(window);
+            let response = call_transform_request(&handler, body).await;
+            assert_eq!(response["status"], "ok", "{mode}: {response}");
+            let output = response["native_messages"].as_array().unwrap();
+            let ids: Vec<&str> = output
+                .iter()
+                .filter_map(|message| message["info"]["id"].as_str())
+                .collect();
+            assert_eq!(ids, ["u1", "h1", "a1", "u2"], "{mode}");
+            assert!(output.contains(&window[1]), "{mode}: {response}");
         }
     }
 
