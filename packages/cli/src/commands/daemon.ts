@@ -85,7 +85,7 @@ function redactResult(
     env: Record<string, string | undefined>,
 ): DaemonResultV1 {
     const root = resolveLifecycleDataRoot(env);
-    const sensitiveRoots = root.ok ? sensitiveRootsFor(root.root, env) : [];
+    const sensitiveRoots = "root" in root ? sensitiveRootsFor(root.root, env) : [];
     const redact = (value: string | null): string | null => {
         if (value === null) return null;
         try {

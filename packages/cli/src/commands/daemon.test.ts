@@ -487,6 +487,35 @@ describe("daemon command contract", () => {
         expect(output).toContain("payload <data-root>/eidnara/bin");
     });
 
+    test("the spelling of a refused data root remains sensitive", async () => {
+        const root = "/private/refused-root";
+        const resolve = spyOn(hostLifecycle, "resolveLifecycleDataRoot").mockReturnValue({
+            ok: false,
+            reason: "data_dir_insecure",
+            root,
+        });
+        const h = harness((command) =>
+            result(command, {
+                ok: false,
+                state: "unavailable",
+                reason: "data_dir_insecure",
+                remediation: "secure_data_directory",
+                versions: {
+                    ...result(command).versions,
+                    daemon: `${root}/daemon`,
+                },
+            }),
+        );
+        try {
+            expect(await runDaemonCommand(["status", "--json"], h.dependencies)).toBe(1);
+            const output = h.stdout.join("\n");
+            expect(output).not.toContain(root);
+            expect(output).toContain("<data-root>/daemon");
+        } finally {
+            resolve.mockRestore();
+        }
+    });
+
     test("neutralizes control characters and bounds peer version text", async () => {
         const h = harness((command) =>
             result(command, {

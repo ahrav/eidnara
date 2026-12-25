@@ -129,6 +129,26 @@ async fn readiness_permissions_catalog_and_real_unary_transform() {
     fixture.shutdown();
 }
 
+#[tokio::test]
+async fn the_fixture_opens_its_store_below_a_permitted_root_link() {
+    let root = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    let real = root.path().join("real");
+    let state = real.join("state");
+    fs::create_dir_all(state.join("project")).unwrap();
+    let name = root.path().join("linked");
+    std::os::unix::fs::symlink(&real, &name).unwrap();
+
+    let fixture = FixtureProcess::start_at(name.join("state"));
+    let client = fixture.client().await;
+    let session = "resolved-fixture-root";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    client.close().await.expect("managed client closes");
+    fixture.shutdown();
+}
+
 /// The plugin sends a transform body unpaged up to the daemon's 32 MiB transform limit. One
 /// 3 MB body, above the 1 MiB facade frame limit and with no `transform_page_id`, is one
 /// request frame through the real admission and commits.
@@ -177,7 +197,7 @@ async fn one_unpaged_three_mb_transform_body_commits() {
 
 #[tokio::test]
 async fn direct_primary_replays_transform_state_across_fixture_restart() {
-    let root = tempfile::tempdir().expect("persistent fixture root");
+    let root = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     fs::create_dir_all(root.path().join("project")).expect("project root");
     // The fixture opens its store through the production launcher's descriptor.
     let seed_history_segment = |summary: &str| {

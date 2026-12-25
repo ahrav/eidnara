@@ -27,8 +27,10 @@ import {
     CONNECTION_FILE_NAME,
     connectionFilePath,
     coordinationDirPath,
+    dataRootFitsSetupSocket,
     defaultConnectionFilePath,
     followLinks,
+    lstatConnectionPublication,
     managedSubtreePath,
     parseMounts,
     redactLifecyclePath,
@@ -79,7 +81,7 @@ describe("data-root resolution (U3 scenario 1)", () => {
             // The lifecycle and storage resolvers use the same backstop root when neither resolver is isolated.
             // `getEidnaraStorageDir()` cannot verify the shared backstop because it honors ambient isolation.
             // The temporary directory can lie behind a link, which the lifecycle resolver follows.
-            expect(backstopped.root).toBe(followLinks(getTestBackstopDataRoot()));
+            expect(backstopped.root).toBe(followLinks(getTestBackstopDataRoot()).root);
         }
         expect(resolveLifecycleDataRoot({ NODE_ENV: "test", XDG_DATA_HOME: "/xdg-root" })).toEqual({
             ok: true,
@@ -92,6 +94,38 @@ describe("data-root resolution (U3 scenario 1)", () => {
             ok: true,
             root: path.join("/home-root", ".local", "share"),
         });
+    });
+
+    test("a selected ambiguous or parent-containing spelling is refused before fallback", () => {
+        const fallback = () => {
+            throw new Error("a refused root must not use fallback storage");
+        };
+        for (const root of ["/demo/parent/../data", "/demo/data\uFFFD"]) {
+            const envs = [
+                { XDG_DATA_HOME: root, EIDNARA_TEST_DATA_DIR: "/isolated", HOME: "/home/demo" },
+                { EIDNARA_TEST_DATA_DIR: root, HOME: "/home/demo" },
+                { HOME: root, NODE_ENV: "production" },
+            ];
+            for (const env of envs) {
+                expect(resolveLifecycleDataRoot(env)).toEqual({
+                    ok: false,
+                    reason: "data_dir_insecure",
+                    root,
+                });
+                expect(defaultConnectionFilePath(fallback, env)).toBeNull();
+            }
+        }
+    });
+
+    test("only the selected spelling is checked and dot pairs inside names are allowed", () => {
+        const root = "/ordinary/name..part";
+        expect(
+            resolveLifecycleDataRoot({
+                XDG_DATA_HOME: root,
+                EIDNARA_TEST_DATA_DIR: "/unused/../test",
+                HOME: "/unused\uFFFD",
+            }),
+        ).toEqual({ ok: true, root });
     });
 
     test("test-isolation data dir wins over HOME but not over absolute XDG", () => {
@@ -108,6 +142,15 @@ describe("data-root resolution (U3 scenario 1)", () => {
             }),
         ).toEqual({ ok: true, root: "/xdg-root" });
     });
+});
+
+test("the Linux setup socket bound counts UTF-8 bytes and keeps a spelled separator", () => {
+    const longest = `/${"x".repeat(83)}`;
+    expect(dataRootFitsSetupSocket(longest)).toBe(true);
+    expect(dataRootFitsSetupSocket(`${longest}/`)).toBe(true);
+    expect(dataRootFitsSetupSocket(`${longest}//`)).toBe(false);
+    expect(dataRootFitsSetupSocket(`/${"x".repeat(81)}é`)).toBe(true);
+    expect(dataRootFitsSetupSocket(`/${"x".repeat(82)}é`)).toBe(false);
 });
 
 describe("a data root with a link on the way to it", () => {
@@ -143,10 +186,19 @@ describe("a data root with a link on the way to it", () => {
                         symlinkSync(what.replace("@", at), path.join(at, entry));
                     }
                 }
-                expect(resolveLifecycleDataRoot({ XDG_DATA_HOME: `${at}/${root}` })).toEqual({
-                    ok: true,
-                    root: `${at}/${found}`,
-                });
+                const spelled = `${at}/${root}`;
+                const resolution = resolveLifecycleDataRoot({ XDG_DATA_HOME: spelled });
+                expect("root" in resolution && resolution.root).toBe(`${at}/${found}`);
+                if (name === "a parent segment in the root as it is spelled") {
+                    expect(followLinks(spelled)).toEqual({ ok: true, root: spelled });
+                    expect(resolution).toEqual({
+                        ok: false,
+                        reason: "data_dir_insecure",
+                        root: spelled,
+                    });
+                } else if (found !== root) {
+                    expect(resolution.ok).toBe(true);
+                }
             });
         });
     }
@@ -158,7 +210,9 @@ describe("a data root with a link on the way to it", () => {
             const env = { HOME: path.join(at, "home") };
             const root = path.join(at, "disk", ".local", "share");
             expect(resolveLifecycleDataRoot(env)).toEqual({ ok: true, root });
-            expect(defaultConnectionFilePath("/fallback", env)).toBe(connectionFilePath(root));
+            expect(defaultConnectionFilePath(() => "/fallback", env)).toBe(
+                connectionFilePath(root),
+            );
             expect(classifyPreNativeRoots(root)).toEqual({ kind: "absent" });
         });
     });
@@ -173,7 +227,7 @@ describe("a data root with a link on the way to it", () => {
             rmSync(home);
             symlinkSync("two", home);
             expect(resolveLifecycleDataRoot(env)).toEqual(first);
-            expect(followLinks(home)).toBe(path.join(at, "two"));
+            expect(followLinks(home)).toEqual({ ok: true, root: path.join(at, "two") });
         });
     });
 
@@ -186,7 +240,14 @@ describe("a data root with a link on the way to it", () => {
             rmdirSync(home);
             symlinkSync("disk", home);
             expect(resolveLifecycleDataRoot(env)).toEqual({ ok: true, root: home });
-            expect(followLinks(home)).toBe(path.join(at, "disk"));
+            expect(followLinks(home)).toEqual({ ok: true, root: path.join(at, "disk") });
+            const verdict = admitLifecycleFilesystem(home, {
+                platform: "linux",
+                readMounts: () => {
+                    throw new Error("mount lookup must stop at the replaced directory");
+                },
+            });
+            expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
         });
     });
 
@@ -196,8 +257,12 @@ describe("a data root with a link on the way to it", () => {
             for (let link = 1; link <= 41; link++) {
                 symlinkSync(`${link - 1}`, path.join(at, `${link}`));
             }
-            expect(followLinks(path.join(at, "40"))).toBe(path.join(at, "0"));
-            expect(followLinks(path.join(at, "41"))).toBe(path.join(at, "41"));
+            expect(followLinks(path.join(at, "40"))).toEqual({
+                ok: true,
+                root: path.join(at, "0"),
+            });
+            const root = path.join(at, "41");
+            expect(followLinks(root)).toEqual({ ok: false, reason: "data_dir_insecure", root });
         });
     });
 
@@ -206,21 +271,80 @@ describe("a data root with a link on the way to it", () => {
             symlinkSync("disk", path.join(at, "home"));
             const root = path.join(at, "home", "share");
             const user = lstatSync(at).uid;
-            expect(followLinks(root, user)).toBe(path.join(at, "disk", "share"));
-            if (user !== 0) expect(followLinks(root, user + 1)).toBe(root);
+            expect(followLinks(root, user)).toEqual({
+                ok: true,
+                root: path.join(at, "disk", "share"),
+            });
+            if (user !== 0) {
+                expect(followLinks(root, user + 1)).toEqual({
+                    ok: false,
+                    reason: "data_dir_insecure",
+                    root,
+                });
+            }
             // Where the system's programs have one directory, `/bin` is a link that root made.
             const bin = lstatSync("/bin");
             if (bin.isSymbolicLink() && bin.uid === 0) {
-                expect(followLinks("/bin/none", user + 1)).toBe("/usr/bin/none");
+                expect(followLinks("/bin/none", user + 1)).toEqual({
+                    ok: true,
+                    root: "/usr/bin/none",
+                });
             }
         });
     });
 
-    test("keeps its spelling where the link leads to a name that is not UTF-8", () => {
+    test("refuses a link with a non-UTF-8 target and retains its spelling", () => {
         inEmptyDirectory((at) => {
             const home = path.join(at, "home");
             execFileSync("sh", ["-c", `ln -s "$(printf 'disk\\377')" "$1"`, "sh", home]);
-            expect(followLinks(path.join(home, "share"))).toBe(path.join(home, "share"));
+            const root = path.join(home, "share");
+            expect(followLinks(root)).toEqual({ ok: false, reason: "data_dir_insecure", root });
+        });
+    });
+
+    test("publication metadata requires directory ancestors and a regular leaf", () => {
+        inEmptyDirectory((at) => {
+            const store = path.join(at, "store");
+            const file = connectionFilePath(store);
+            mkdirSync(path.dirname(file), { recursive: true });
+            writeFileSync(file, "fixture");
+            expect(lstatConnectionPublication(file)?.size).toBe(7);
+            const parent = path.dirname(file);
+            mkdirSync(path.join(parent, "inside"));
+            expect(
+                lstatConnectionPublication(`${parent}/inside/../${path.basename(file)}`),
+            ).toBeNull();
+
+            const alias = path.join(at, "alias");
+            symlinkSync(store, alias);
+            expect(lstatConnectionPublication(connectionFilePath(alias))).toBeNull();
+            const linkedFile = path.join(path.dirname(file), "alias.json");
+            symlinkSync(file, linkedFile);
+            expect(lstatConnectionPublication(linkedFile)).toBeNull();
+        });
+    });
+
+    test("a refused root supplies no default connection file or fallback", () => {
+        inEmptyDirectory((at) => {
+            const holder = path.join(at, "shared");
+            mkdirSync(holder);
+            execFileSync("chmod", ["1777", holder]);
+            const root = path.join(holder, "home");
+            symlinkSync(path.join(at, "disk"), root);
+            const env = { XDG_DATA_HOME: root, HOME: at };
+            expect(resolveLifecycleDataRoot(env)).toEqual({
+                ok: false,
+                reason: "data_dir_insecure",
+                root,
+            });
+            let fallbacks = 0;
+            expect(
+                defaultConnectionFilePath(() => {
+                    fallbacks++;
+                    return at;
+                }, env),
+            ).toBeNull();
+            expect(fallbacks).toBe(0);
         });
     });
 });
@@ -254,9 +378,14 @@ describe("verdict vocabulary", () => {
             admitLifecycleFilesystem("/data", {
                 platform: "linux",
                 readMounts: () => "remote:/x / nfs4 rw 0 0\n",
-                realpath: (value) => value,
+                lstat: () => ({ uid: 0, mode: 0o755, isDirectory: () => true }),
             }),
             admitLifecycleFilesystem("/data", { platform: "win32", readMounts: () => "" }),
+            admitLifecycleFilesystem("/data", {
+                platform: "linux",
+                readMounts: () => "",
+                lstat: () => ({ uid: 0, mode: 0o755, isDirectory: () => false }),
+            }),
         ];
         for (const verdict of verdicts) {
             expect(verdict.ok).toBe(false);
@@ -271,25 +400,18 @@ describe("verdict vocabulary", () => {
 });
 
 describe("filesystem admission (KTD11)", () => {
-    // These fixtures use nonexistent host paths, so `realpath` defaults to identity.
-    // Identity canonicalization leaves mount selection to the fabricated mount table.
-    const mounts = (text: string, realpath: (value: string) => string = (value) => value) => ({
-        platform: "linux" as const,
-        readMounts: () => text,
-        realpath,
-    });
+    const ordinaryDirectory = () => ({ uid: 0, mode: 0o755, isDirectory: () => true });
+    const mounts = (
+        text: string,
+        lstat: (value: string) => ReturnType<typeof ordinaryDirectory> = ordinaryDirectory,
+    ) => ({ platform: "linux" as const, readMounts: () => text, lstat });
 
-    /**
-     * The canonicalizer returns `ENOENT` for paths below `existing`, modeling a root that does not yet exist.
-     */
-    const resolvesOnly =
-        (existing: string, canonical: string) =>
-        (value: string): string => {
-            if (value === existing) return canonical;
-            const error = new Error(`ENOENT: ${value}`) as NodeJS.ErrnoException;
-            error.code = "ENOENT";
-            throw error;
-        };
+    const missingBelow = (existing: string) => (value: string) => {
+        if (value === "/" || value === existing || existing.startsWith(`${value}/`)) {
+            return ordinaryDirectory();
+        }
+        throw Object.assign(new Error("missing directory"), { code: "ENOENT" });
+    };
 
     test("a local mount without noexec is admitted", () => {
         const verdict = admitLifecycleFilesystem(
@@ -477,45 +599,49 @@ describe("filesystem admission (KTD11)", () => {
         if (!verdict.ok) expect(verdict.detail).toBe("unsupported filesystem type nfs4");
     });
 
-    test("a symlinked ancestor is canonicalized before mount lookup", () => {
-        const table =
-            "/dev/root / ext4 rw 0 0\n/dev/sdb1 /local ext4 rw 0 0\nremote:/x /remote-data nfs4 rw 0 0\n";
+    test("mount lookup refuses a non-directory component without inspecting its descendants", () => {
+        const visited: string[] = [];
+        const verdict = admitLifecycleFilesystem("/local/nondirectory/share", {
+            platform: "linux",
+            lstat: (value) => {
+                visited.push(value);
+                return {
+                    ...ordinaryDirectory(),
+                    isDirectory: () => value !== "/local/nondirectory",
+                };
+            },
+            readMounts: () => {
+                throw new Error("the mount table must not be read");
+            },
+        });
+        expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+        expect(visited).toEqual(["/", "/local", "/local/nondirectory"]);
+    });
+
+    test("an absent suffix uses the mount of its existing ancestor", () => {
+        const table = "/dev/root / ext4 rw 0 0\nremote:/x /remote-data/eidnara nfs4 rw 0 0\n";
         const verdict = admitLifecycleFilesystem(
-            "/local/link/share",
-            mounts(table, (value) =>
-                value === "/local/link" || value.startsWith("/local/link/")
-                    ? `/remote-data${value.slice("/local/link".length)}`
-                    : value,
-            ),
+            "/remote-data/eidnara/run/deep",
+            mounts(table, missingBelow("/remote-data/eidnara")),
         );
         expect(verdict.ok).toBe(false);
         if (!verdict.ok) expect(verdict.detail).toBe("unsupported filesystem type nfs4");
     });
 
-    test("a missing multi-level tail rejoins deepest-last onto its resolved ancestor", () => {
-        // `/remote-data/eidnara` is remote while `/remote-data/deep` is local,
-        // so a tail rejoined in the wrong order would be admitted.
-        const table =
-            "/dev/root / ext4 rw 0 0\nremote:/x /remote-data/eidnara nfs4 rw 0 0\n/dev/sdc1 /remote-data/deep ext4 rw 0 0\n";
-        const verdict = admitLifecycleFilesystem(
-            "/local/store/eidnara/run/deep",
-            mounts(table, resolvesOnly("/local/store", "/remote-data")),
-        );
-        expect(verdict.ok).toBe(false);
-        if (!verdict.ok) expect(verdict.detail).toBe("unsupported filesystem type nfs4");
-    });
-
-    test("the default canonicalizer resolves a symlinked ancestor of an absent root", () => {
-        const base = mkdtempSync(path.join(os.tmpdir(), "eidnara-host-paths-"));
+    test("an admitted link selects the mount of the resolved destination", () => {
+        const base = mkdtempSync(path.join(realpathSync(os.tmpdir()), "eidnara-host-paths-"));
         try {
             const store = path.join(base, "store");
             mkdirSync(store);
             const link = path.join(base, "via-link");
             symlinkSync(store, link);
-            // Only the canonical directory carries the remote mount.
-            // symlinked spelling matches nothing but `/`.
-            const table = `/dev/root / ext4 rw 0 0\nremote:/x ${realpathSync.native(store)} nfs4 rw 0 0\n`;
-            const verdict = admitLifecycleFilesystem(path.join(link, "eidnara", "run"), {
+            const selected = resolveLifecycleDataRoot({
+                XDG_DATA_HOME: path.join(link, "eidnara", "run"),
+            });
+            if (!selected.ok) throw new Error("the link must be admitted");
+            expect(selected.root).toBe(path.join(store, "eidnara", "run"));
+            const table = `/dev/root / ext4 rw 0 0\nremote:/x ${store} nfs4 rw 0 0\n`;
+            const verdict = admitLifecycleFilesystem(selected.root, {
                 platform: "linux",
                 readMounts: () => table,
             });
@@ -536,7 +662,7 @@ describe("filesystem admission (KTD11)", () => {
             }),
         );
         expect(verdict.ok).toBe(false);
-        if (!verdict.ok) expect(verdict.detail).toBe("data root cannot be resolved");
+        expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
     });
 
     test("the latest mount at a shared point governs, shadowing earlier entries", () => {
@@ -568,9 +694,9 @@ describe("filesystem admission (KTD11)", () => {
             readMounts: () =>
                 "/dev/root / ext4 rw 0 0\nsystemd-1 /net autofs rw 0 0\n" +
                 (triggered ? "host:/share /net/host nfs4 rw 0 0\n" : ""),
-            realpath: (value) => {
-                triggered = true;
-                return value;
+            lstat: (value) => {
+                if (value === "/net/host") triggered = true;
+                return ordinaryDirectory();
             },
         });
         expect(verdict.ok).toBe(false);
@@ -580,10 +706,7 @@ describe("filesystem admission (KTD11)", () => {
     test("a root beneath an untriggered automount point is not admitted", () => {
         const verdict = admitLifecycleFilesystem(
             "/net/missing/share",
-            mounts(
-                "/dev/root / ext4 rw 0 0\nsystemd-1 /net autofs rw 0 0\n",
-                resolvesOnly("/net", "/net"),
-            ),
+            mounts("/dev/root / ext4 rw 0 0\nsystemd-1 /net autofs rw 0 0\n", missingBelow("/net")),
         );
         expect(verdict.ok).toBe(false);
         if (!verdict.ok) expect(verdict.detail).toBe("unsupported filesystem type autofs");
@@ -635,15 +758,15 @@ describe("managed connection-file derivation", () => {
     test("the lifecycle root, not the fallback, names the published file", () => {
         // The daemon receives `XDG_DATA_HOME` set to the lifecycle root.
         // Readers must resolve the lifecycle root from `XDG_DATA_HOME`.
-        expect(defaultConnectionFilePath("/legacy-root", { XDG_DATA_HOME: "/xdg-root" })).toBe(
-            path.join("/xdg-root", "eidnara", "run", CONNECTION_FILE_NAME),
-        );
+        expect(
+            defaultConnectionFilePath(() => "/legacy-root", { XDG_DATA_HOME: "/xdg-root" }),
+        ).toBe(path.join("/xdg-root", "eidnara", "run", CONNECTION_FILE_NAME));
     });
 
     test("a relative XDG_DATA_HOME falls back to HOME, matching the lifecycle root", () => {
         // The launcher hands the daemon the lifecycle root, so the mount reader must resolve the same root.
         expect(
-            defaultConnectionFilePath("/legacy-root", {
+            defaultConnectionFilePath(() => "/legacy-root", {
                 XDG_DATA_HOME: "./relative",
                 HOME: "/home-root",
             }),
@@ -651,7 +774,7 @@ describe("managed connection-file derivation", () => {
     });
 
     test("the fallback root applies only when no lifecycle root resolves", () => {
-        expect(defaultConnectionFilePath("/legacy-root", { HOME: "relative-home" })).toBe(
+        expect(defaultConnectionFilePath(() => "/legacy-root", { HOME: "relative-home" })).toBe(
             path.join("/legacy-root", "eidnara", "run", CONNECTION_FILE_NAME),
         );
     });

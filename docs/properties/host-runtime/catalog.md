@@ -937,7 +937,7 @@ Reachability: default-production - the shutdown latch is constructed for every
 host incarnation (`crates/host-runtime/src/runtime.rs:919`) and driven by the
 ordinary shutdown path; nothing gates it on configuration.
 Status: active
-Exercised: partial - `an_enabled_change_future_survives_a_pre_poll_notification` (`crates/host-runtime/src/lifecycle.rs:1882`) pins, under a one-second bound, that a notification landing between `try_own` and the first poll is observed, but only for `reopen` (`:1889-1892`); the test that reaches the `commit` notification (`:1874`) awaits the waiter without a bound at `:1876`, so a lost commit wake hangs the job rather than failing this record's one-poll oracle. Note that the bounded test constructs `changed()` before `try_own()`
+Exercised: partial - `an_enabled_change_future_survives_a_pre_poll_notification` (`crates/host-runtime/src/lifecycle.rs:1888`) pins, under a one-second bound, that a notification landing between `try_own` and the first poll is observed, but only for `reopen` (`:1895-1898`); the test that reaches the `commit` notification awaits the waiter without a bound (`:1880-1882`), so a lost commit wake hangs the job rather than failing this record's one-poll oracle. Note that the bounded test constructs `changed()` before `try_own()`
 Guarantee: A shutdown requester that observes the wait state is always woken by
 the next phase change.
 Check: `always` - for every interleaving of ownership attempt, reopen, commit, and a waiter's change-future lifecycle, the waiter returns owner or committed within a bounded window after the phase change: the existing test bounds it at 1 s of wall clock (`lifecycle.rs:1779`), and under `start_paused` the waiter must be ready at the first poll after the notify. The invariant a test must protect is that the `Notified` future is created (`changed()`, `lifecycle.rs:1091`) before the state is re-checked (`try_own()`, `:1065`).
@@ -1164,7 +1164,7 @@ Status: active
 Exercised: not yet - in-crate tests assert the reason field directly; nothing asserts that each distinguished wedge reason reaches an operator-visible surface, and the CLI that would render it is not in this tree.
 Guarantee: When the host distinguishes a wedge cause, that distinction is
 observable outside the process.
-Check: `always` - for every one of the thirteen reasons `classify` (`crates/host-runtime/src/lifecycle.rs:917`) distinguishes, the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing when twelve reasons collapse to the same `wedged` output, which is the predicted violation at HEAD.
+Check: `always` - for every one of the thirteen reasons `classify` (`crates/host-runtime/src/lifecycle.rs:897`) distinguishes, the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing when twelve reasons collapse to the same `wedged` output, which is the predicted violation at HEAD.
 Fault/timing angle: none. The classifier computes thirteen distinct reasons; the
 sole production consumer forwards one and collapses the rest to a bare "wedged".
 Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
@@ -4610,15 +4610,14 @@ because it touches record text this synthesis may not edit.
   deadline computation at `setup_socket.rs:246-248` precedes it. `send_grant` is
   the first statement that touches the peer, and the substance of the finding is
   unchanged: it completes at `:260` before the first `read_message` at `:261`.
-- The `fchmod(0o700)` on the runtime directory is at `instance.rs:673-674`. The
-  `:652-675` range cited in lens A and in the task is the enclosing block, whose
-  owner and directory-type checks are at `:654-661`. Both are correct; the
-  narrower citation is the one that does the work.
+- The runtime directory is set to `0700` when needed at `instance.rs:717-718`.
+  The enclosing `instance.rs:690-719` block also checks the owner and directory
+  type at `:692-699`.
 - Lens B's production-guard inventory undercounts. It reports zero assertions,
   three `.expect(`, four constant-time comparisons, and five `let _ =` in the
   production halves. Re-derived per file by cutting each at its last
   `#[cfg(test)]`, the figures are **one** `debug_assert!`
-  (`instance.rs:690-693`), **five** `.expect(`, **five** constant-time
+  (`instance.rs:739-742`), **five** `.expect(`, **five** constant-time
   comparisons, and **nine** `let _ =`. The corrections and their sites are in
   [existing-checks.md](setup-identity/existing-checks.md); none of them changes a record.
 
@@ -4707,20 +4706,16 @@ attempts a replay; no test authenticates against incarnation N+1 with
 incarnation N's snapshot.
 
 **The socket is mode `0600` applied after `bind`.** `bind_owner_only` binds at
-`setup_socket.rs:44` and narrows the mode at `:45`, rolling back with an unlink if
-the chmod fails (`:46-47`). Between those two lines the socket exists at
-`0777 & ~umask`, so a permissive umask opens a real window. It is unexploitable
-only because the containing runtime directory is unconditionally `fchmod`ed to
-`0700` (`instance.rs:673-674`, inside the validated `O_NOFOLLOW`-anchored walk the
-module doc describes at `:4-7`). The socket's own mode is therefore not the gate a
-reader would believe it is. The path is fully predictable, with no random
-component: `${dataDir}/eidnara/run/setup.sock`, from `instance.rs:174-181`,
-`:191-198` and `runtime.rs:814`. And the pre-existing-occupant gate at
-`setup_socket.rs:30-32` is a three-clause conjunction, requiring a socket, owned
-by the effective uid, at exactly mode `0600`, of which only the `is_socket()`
-clause is tested: the sole test plants a regular file (`:494-501`, planted at
-`:497`). A same-uid socket at mode `0666`, which is exactly the residue a previous
-incarnation under a permissive umask leaves, is untested.
+`setup_socket.rs:48` and narrows the mode at `:49`, attempting to unlink the
+socket if chmod fails (`:50-51`). Between those calls the socket exists at
+`0777 & ~umask`, so a permissive umask opens a real window. The containing
+runtime directory protects that interval: it is already `0700` or is set to
+`0700` (`instance.rs:717-718`). The path is fully predictable, with no random
+component: `${dataDir}/eidnara/run/setup.sock`, from `instance.rs:174-178`,
+`:191-198` and `runtime.rs:847`. The occupant check requires an existing socket
+owned by the effective uid (`setup_socket.rs:33-42`); it does not check the old
+mode. The tests keep a refused regular file in place (`:503-511`) and show that a
+loosely permissioned socket owned by the caller is replaced (`:514-535`).
 
 **The native-versus-managed asymmetry Part 1 found still exists and has
 inverted.** The refactor added `packages/shm-native/src/setup.rs`, and the
@@ -4781,7 +4776,7 @@ execution, is the remaining gap.
 `cargo test -p host-runtime --doc`, but this sub-part has zero doctests: a grep for
 `/// ``` ` and `//! ``` ` fences across `setup_socket.rs`, `auth.rs`,
 `instance.rs` and `connection_file.rs` returns zero in each file, verified at
-`HEAD`. The one `debug_assert!` in scope (`instance.rs:690-693`, re-verified) is compiled out
+`HEAD`. The one `debug_assert!` in scope (`instance.rs:739-742`, re-verified) is compiled out
 of release builds; CI's debug-profile test runs compile it, so it fires under test
 and never in a release binary.
 
@@ -5138,16 +5133,16 @@ Open questions:
 
 ## Group S3: the socket as a filesystem object
 
-Two records on `bind_owner_only` (`setup_socket.rs:27-50`), the twenty-four lines
-that decide whether the setup socket is reachable at all. They are the same
+Two records on `bind_owner_only` (`setup_socket.rs:32-54`), the function that
+binds the setup socket and checks its previous occupant. They are the same
 mechanism seen from the two sides of the `bind` call: what the socket looks like
 after it exists, and what the function does about something that was already
 there.
 
 Both records have the same shape and the same weakness. Each rests on a
 conjunction or an ordering that is correct today for a reason stated in a
-*different* file, `instance.rs:673-674`'s unconditional `fchmod(0o700)` on the
-parent directory, and neither file states that dependency. And in both records the
+*different* file: `instance.rs:717-718` sets the parent directory to `0700` when
+needed, and neither file states that dependency. And in both records the
 untested residue is the clause a reader would most expect to be load-bearing: the
 pre-chmod window in one, the mode and owner clauses of the occupant gate in the
 other.
@@ -5156,7 +5151,7 @@ other.
 
 Type: safety
 Reachability: default-production - `bind_owner_only` is called unconditionally at
-`runtime.rs:836` on the publication path.
+`runtime.rs:849` on the publication path.
 Status: active
 Exercised: partial - the final mode is asserted; the interval before the chmod is
 not.
@@ -5167,21 +5162,21 @@ mode from a concurrent observer between `bind` and `set_permissions`, and assert
 either that the mode is already `0600` or that the containing directory denies
 traversal to every other uid. `always` because the exposure is instantaneous and
 a single sample inside the window is a violation.
-Fault/timing angle: the window is exactly `setup_socket.rs:44` to `:45`. `bind`
-creates the socket with `0777 & ~umask`; the tightening is a separate syscall
-afterwards. The mitigation is not in this file: `instance.rs:652-675`
-unconditionally `fchmod`s the containing runtime directory to `0700`, so the
-window is closed by the parent rather than by the socket's own mode.
+Fault/timing angle: the window is between `setup_socket.rs:48` and `:49`. `bind`
+creates the socket with `0777 & ~umask`; tightening the mode is a separate
+syscall. `instance.rs:690-719` leaves the containing runtime directory in
+mode `0700`, so the parent protects this interval before the socket's own mode
+is set.
 Required faults and enabling state: a permissive umask in the host's process, and
 an observer sampling the mode. Demonstrating actual cross-uid connectability
 additionally needs a second uid, which may be unconstructible in CI and should be
 recorded as such rather than skipped silently.
-Confidence: high - [evidence](evidence/setup-a-the-setup-socket-is-never-connectable-outside-the-owning-uid.md). Verified: the bind-then-chmod order at `setup_socket.rs:44-48`, the failure
-rollback that unlinks on a failed chmod at `:45-47`, and the parent's
-unconditional `fchmod(0o700)` at `instance.rs:652-675`.
-Existing check: `setup_socket.rs:480-491` `setup_socket_is_owner_only` asserts the
+Confidence: high - [evidence](evidence/setup-a-the-setup-socket-is-never-connectable-outside-the-owning-uid.md). Verified: the bind-then-chmod order at `setup_socket.rs:48-49`, the attempted
+unlink after a failed chmod at `:50-51`, and the parent mode check and repair at
+`instance.rs:690-719`.
+Existing check: `setup_socket.rs:490-501` `setup_socket_is_owner_only` asserts the
 mode after `bind_owner_only` returns, so it covers the end state and not the
-window. `instance.rs:1137` `permissive_umask_still_yields_owner_only_dir_and_file`
+window. `instance.rs:1186` `permissive_umask_still_yields_owner_only_dir_and_file`
 covers the directory and the connection file under a permissive umask but not the
 socket. Status unaudited.
 Impact: low today, because the parent directory is the real gate. The property is
@@ -8767,7 +8762,7 @@ the additional condition that the caller keeps polling `run`.**
 | --- | --- | --- | --- |
 | 1 | Process panic hook | `:647` | **Unconditional, and before config validation.** `Once`-guarded inside `panic_boundary::install` (`panic_boundary.rs:39`), so idempotent across repeated `run` calls |
 | 2 | `HostConfig::validate` | `:648` | Unconditional. First rejection point |
-| 3 | `InstanceGuard::acquire` retry loop | `:656-679` | Unconditional. 4 attempts, 25 ms apart (`instance.rs:779-780`), so a 75 ms budget; not configurable |
+| 3 | `InstanceGuard::acquire` retry loop | `:656-679` | Unconditional. 4 attempts, 25 ms apart (`instance.rs:828-829`), so a 75 ms budget; not configurable |
 | 4 | `Starting` lifecycle record | `:680-682` | Unconditional |
 | 5 | `Arc::new(handler)` | `:684` | Unconditional |
 | 6 | `install_connection_key` | `:685` | Unconditional. Handler learns the auth key before any listener exists |
@@ -10217,7 +10212,7 @@ Open questions: None.
 ### coordination-locks-live-beside-the-managed-subtree
 
 Type: safety
-Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `instance.rs:264` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs:787`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
+Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `instance.rs:264` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs:817`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
 Status: active
 Exercised: partial - the transaction lock path literal and the inode identity across a managed-subtree replacement are asserted, but the `lifetime.lock` half of the literal-path check is derived from the crate's own `COORDINATION_DIR_NAME` and `LIFETIME_LOCK_NAME` constants (`tests/lifecycle.rs:1802-1805`), so a change to either constant moves the oracle with it; the evidence names the missing test that spells the lifetime path independently.
 Guarantee: The lifetime and transaction locks live at `<root>/.eidnara-coordination/{lifetime,transaction}.lock`, outside `<root>/eidnara`, so replacing the managed subtree neither moves nor splits the fence, and independent openers see one inode identity.

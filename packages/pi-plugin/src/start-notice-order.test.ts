@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
+import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { STORAGE_UNAVAILABLE_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
@@ -114,6 +115,59 @@ describe("Pi start notice delivery order", () => {
         expect(notify).toHaveBeenCalledTimes(1);
         expect(notify.mock.calls[0]?.[0]).toContain("unsupported_install_layout");
         expect(notify.mock.calls[0]?.[1]).toBe("warning");
+    });
+
+    it("shows a root refused before demand once without preparing a start", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-root-refusal-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        const prepare = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockImplementation(
+            () => {
+                throw new Error("a refused root must not prepare a start");
+            },
+        );
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        try {
+            const module = (await import("./index.ts?root-refusal-notice")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const demandStart = configureSpy.mock.calls.at(-1)?.[0];
+            if (demandStart === undefined)
+                throw new Error("the extension configured no demand start");
+            process.env.XDG_DATA_HOME = `${root}/..`;
+            const transport = new moduleTransport.HostModuleTransport({ demandStart });
+            process.env.XDG_DATA_HOME = join(root, "data");
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(
+                    transport.call({
+                        sessionId: "pi-root-refusal",
+                        projectRoot: root,
+                        method: "kernel.read",
+                        body: { method: "kernel.read" },
+                    }),
+                ).rejects.toMatchObject({ code: "data_dir_insecure" });
+            }
+            const notify = mock((_text: string, _level: string) => undefined);
+            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            expect(notify).toHaveBeenCalledTimes(1);
+            expect(notify.mock.calls[0]?.[0]).toContain("data_dir_insecure");
+            expect(notify.mock.calls[0]?.[0]).toContain("Suggested fix: secure data directory.");
+            expect(notify.mock.calls[0]?.[1]).toBe("warning");
+            expect(prepare).not.toHaveBeenCalled();
+            expect(dial).not.toHaveBeenCalled();
+        } finally {
+            configureSpy.mockRestore();
+            dial.mockRestore();
+            prepare.mockRestore();
+        }
     });
 
     it("shows one storage notice per process and none for a healthy or refused start", async () => {

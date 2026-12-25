@@ -1,24 +1,33 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import {
     chmodSync,
+    closeSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, sep } from "node:path";
-import { BootstrapError } from "./bootstrap";
+import { dirname, isAbsolute, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { BootstrapError, checkPlatform } from "./bootstrap";
+import { createManagedLifecyclePolicy } from "./managed-policy";
+import * as nativeLauncher from "./native-launcher";
 import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
+import { type AdmissionIo, resolveLifecycleDataRoot } from "./paths";
 
 const roots: string[] = [];
 
 function tempRoot(): string {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-host-owner-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eo-")));
     roots.push(root);
     return root;
 }
@@ -127,6 +136,29 @@ function prepare(f: Fixture, allowStaging: boolean, parentRoot = f.parentRoot) {
     });
 }
 
+function managedPolicy(
+    f: Fixture,
+    dataRoot: string,
+    mode: "mutating" | "observational" = "mutating",
+    admissionIo: AdmissionIo = { platform: "linux", readMounts: () => "/dev/root / ext4 rw 0 0\n" },
+) {
+    return createManagedLifecyclePolicy({
+        mode,
+        declaringModuleUrl: import.meta.url,
+        parentPackageName: "@eidnara/cli",
+        explicitExternalRoot: f.parentRoot,
+        env: { XDG_DATA_HOME: dataRoot },
+        platformReaders: {
+            platform: "linux",
+            arch: "x64",
+            kernelRelease: () => "6.8.0",
+            glibcVersion: () => "2.39",
+            procSelfFdUsable: () => true,
+        },
+        admissionIo,
+    });
+}
+
 function addPayloadFile(
     f: Pick<Fixture, "packageDir">,
     relPath: string,
@@ -138,6 +170,194 @@ function addPayloadFile(
 }
 
 describe("managed lifecycle owner", () => {
+    for (const fault of [
+        "unsafe ancestor",
+        "metadata I/O failure",
+        "a non-directory ancestor",
+    ] as const) {
+        test.skipIf(!checkPlatform().ok)(
+            `the same lazy starter recovers from ${fault}`,
+            async () => {
+                const f = fixture();
+                const blocker = join(f.root, "holder");
+                const alias = join(f.root, "linked");
+                if (fault === "a non-directory ancestor") {
+                    writeFileSync(blocker, "original file");
+                    symlinkSync(blocker, alias);
+                    f.dataRoot = join(blocker, "data");
+                    expect(resolveLifecycleDataRoot({ XDG_DATA_HOME: f.dataRoot })).toEqual({
+                        ok: true,
+                        root: f.dataRoot,
+                    });
+                    expect(
+                        resolveLifecycleDataRoot({ XDG_DATA_HOME: join(alias, "data") }).ok,
+                    ).toBe(false);
+                } else {
+                    mkdirSync(f.dataRoot, { mode: 0o700 });
+                }
+                writeFileSync(
+                    join(f.parentRoot, "package.json"),
+                    JSON.stringify({ name: "@eidnara/opencode" }),
+                );
+                const saved = process.env.XDG_DATA_HOME;
+                process.env.XDG_DATA_HOME = f.dataRoot;
+                if (fault === "unsafe ancestor") chmodSync(f.root, 0o775);
+                let failedReads = 0;
+                const lstat = fs.lstatSync;
+                const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+                    if (
+                        fault === "metadata I/O failure" &&
+                        file === f.dataRoot &&
+                        failedReads === 0
+                    ) {
+                        failedReads += 1;
+                        throw Object.assign(new Error("one failed metadata lookup"), {
+                            code: "EIO",
+                        });
+                    }
+                    return lstat(file, options);
+                });
+                const launched = spyOn(nativeLauncher, "runNativeLifecycle").mockRejectedValue(
+                    new Error("launch observed"),
+                );
+                try {
+                    const start = createLazyManagedDemandStart({
+                        declaringModuleUrl: pathToFileURL(join(f.parentRoot, "main.js")).href,
+                        parentPackageName: "@eidnara/opencode",
+                    });
+                    const demand = {
+                        origin: "managed-default",
+                        capability: "context",
+                        startupEnvelope: { schema: 2 },
+                    } as const;
+                    expect(await start(demand)).toMatchObject({
+                        ok: false,
+                        reason: "data_dir_insecure",
+                    });
+                    expect(failedReads).toBe(fault === "metadata I/O failure" ? 1 : 0);
+                    expect(launched).not.toHaveBeenCalled();
+                    if (fault === "a non-directory ancestor") {
+                        expect(fs.readFileSync(blocker, "utf8")).toBe("original file");
+                        fs.unlinkSync(blocker);
+                        mkdirSync(blocker, { mode: 0o700 });
+                        expect(
+                            resolveLifecycleDataRoot({ XDG_DATA_HOME: join(alias, "data") }).ok,
+                        ).toBe(false);
+                    } else {
+                        expect(readdirSync(f.dataRoot)).toEqual([]);
+                    }
+                    chmodSync(f.root, 0o700);
+                    await start(demand);
+                    expect(launched).toHaveBeenCalledTimes(1);
+                    const [target, args] = launched.mock.calls[0] ?? [];
+                    expect(target).toMatchObject({ kind: "retained-fd", payloadDir: f.packageDir });
+                    expect(args).toMatchObject({ command: "start", dataRoot: f.dataRoot });
+                    expect(readdirSync(f.dataRoot)).toEqual(["eidnara"]);
+                    await start(demand);
+                    expect(launched.mock.calls[1]?.[0]).toBe(target);
+                } finally {
+                    const fds = new Set(
+                        launched.mock.calls.flatMap(([target]) =>
+                            target.kind === "retained-fd" ? [target.fd] : [],
+                        ),
+                    );
+                    launched.mockRestore();
+                    lookup.mockRestore();
+                    for (const fd of fds) closeSync(fd);
+                    if (saved === undefined) delete process.env.XDG_DATA_HOME;
+                    else process.env.XDG_DATA_HOME = saved;
+                }
+            },
+        );
+    }
+
+    const wedged = { state: "wedged", reason: "wedged", remediation: "inspect_daemon_process" };
+    const insecure = {
+        state: "unavailable",
+        reason: "data_dir_insecure",
+        remediation: "secure_data_directory",
+    };
+    const stopped = { state: "stopped", reason: "not_running", remediation: "run_daemon_start" };
+    const invalid = {
+        state: "stopped",
+        reason: "native_payload_invalid",
+        remediation: "reinstall_eidnara",
+    };
+
+    test.each([
+        ["eidnara", wedged, wedged],
+        ["eidnara/host-bootstrap", insecure, insecure],
+        ["eidnara/host-bootstrap/0.1.0", stopped, invalid],
+    ] as const)("classifies a refused %s directory without writing", async (subtree, observe, start) => {
+        const f = fixture();
+        const unsafeDirectory = join(f.dataRoot, subtree);
+        mkdirSync(unsafeDirectory, { recursive: true, mode: 0o700 });
+        chmodSync(unsafeDirectory, 0o775);
+        const policy = managedPolicy(f, f.dataRoot, "observational");
+        expect(await policy.status()).toMatchObject({ ok: false, ...observe });
+        expect(await policy.doctor()).toMatchObject({ ok: false, ...observe });
+        expect(await managedPolicy(f, f.dataRoot).start()).toMatchObject({ ok: false, ...start });
+        expect(fs.lstatSync(unsafeDirectory).mode & 0o777).toBe(0o775);
+        expect(readdirSync(unsafeDirectory)).toEqual([]);
+        if (subtree === "eidnara/host-bootstrap/0.1.0") {
+            mkdirSync(join(f.dataRoot, "eidnara", "run"), { mode: 0o700 });
+            expect(await policy.status()).toMatchObject({
+                ok: false,
+                state: "wedged",
+                reason: "native_probe_unavailable",
+                remediation: "run_daemon_restart",
+            });
+        }
+    });
+
+    for (const [caseName, rootMode, childMode, wanted] of [
+        ["search by the root", 0o600, 0o700, insecure],
+        ["creation by the root", 0o500, null, insecure],
+        ["opening an existing child", 0o700, 0o000, wedged],
+    ] as const) {
+        test.skipIf(process.geteuid?.() === 0)(`classifies denied ${caseName}`, async () => {
+            const f = fixture();
+            const child = join(f.dataRoot, "eidnara");
+            mkdirSync(f.dataRoot, { mode: 0o700 });
+            if (childMode !== null) {
+                mkdirSync(child, { mode: 0o700 });
+                chmodSync(child, childMode);
+            }
+            chmodSync(f.dataRoot, rootMode);
+            try {
+                expect(await managedPolicy(f, f.dataRoot).start()).toMatchObject({
+                    ok: false,
+                    ...wanted,
+                });
+                expect(fs.lstatSync(f.dataRoot).mode & 0o777).toBe(rootMode);
+            } finally {
+                chmodSync(f.dataRoot, 0o700);
+                if (childMode !== null) chmodSync(child, 0o700);
+            }
+            expect(readdirSync(f.dataRoot)).toEqual(childMode === null ? [] : ["eidnara"]);
+            if (childMode !== null) expect(readdirSync(child)).toEqual([]);
+        });
+    }
+
+    test("reuses a launcher under a searchable version directory but refuses to stage there", async () => {
+        const f = fixture();
+        const staged = prepare(f, true);
+        if (staged === null) throw new Error("bootstrap was not staged");
+        closeSync(staged.fd);
+        const versionDir = dirname(staged.retained.path);
+        chmodSync(dirname(versionDir), 0o750);
+        chmodSync(versionDir, 0o750);
+        const reused = prepare(f, true);
+        if (reused === null) throw new Error("retained launcher was not found");
+        closeSync(reused.fd);
+        expect(reused.retained.path).toBe(staged.retained.path);
+
+        fs.unlinkSync(staged.retained.path);
+        expect(await managedPolicy(f, f.dataRoot).start()).toMatchObject({ ok: false, ...invalid });
+        expect(fs.lstatSync(versionDir).mode & 0o777).toBe(0o750);
+        expect(readdirSync(versionDir)).toEqual([]);
+    });
+
     test("a verified package stages one retained descriptor keyed by its launcher digest", () => {
         const f = fixture();
         const target = prepare(f, true);
@@ -180,6 +400,7 @@ describe("managed lifecycle owner", () => {
     test("observation reuses the retained bootstrap and never stages", () => {
         const f = fixture();
         expect(prepare(f, false)).toBeNull();
+        expect(existsSync(f.dataRoot)).toBe(false);
 
         const staged = prepare(f, true);
         expect(staged).not.toBeNull();
@@ -187,6 +408,126 @@ describe("managed lifecycle owner", () => {
         const observed = prepare(f, false);
         expect(observed?.kind).toBe("retained-fd");
         expect(observed?.retained.path).toBe(staged?.retained.path);
+    });
+
+    test("a permitted data-root link can lead to a new bootstrap directory", () => {
+        const f = fixture();
+        const link = join(f.root, "data-link");
+        symlinkSync(f.dataRoot, link);
+        const root = resolveLifecycleDataRoot({ XDG_DATA_HOME: link });
+        expect(root).toEqual({ ok: true, root: f.dataRoot });
+        if (!root.ok) throw new Error("data root was not resolved");
+        const staged = prepare({ ...f, dataRoot: root.root }, true);
+        if (staged === null) throw new Error("bootstrap was not staged");
+        try {
+            expect(staged.retained.path).toContain(`${f.dataRoot}${sep}`);
+            expect(existsSync(staged.retained.path)).toBe(true);
+        } finally {
+            closeSync(staged.fd);
+        }
+    });
+
+    test.each([
+        "a link at the root",
+        "a link in an ancestor",
+        "an unsafe real ancestor",
+    ] as const)("refuses %s before managed bootstrap writes", async (shape) => {
+        const f = fixture();
+        const target = join(f.root, "empty");
+        const holder = join(f.root, "h");
+        mkdirSync(target, { mode: 0o700 });
+        mkdirSync(holder, { mode: 0o700 });
+        const link = join(holder, "data");
+        if (shape !== "an unsafe real ancestor") symlinkSync(target, link);
+        // Sticky allows traversal, not link following; Bun's chmodSync masks the sticky bit.
+        const mode = shape === "an unsafe real ancestor" ? 0o770 : 0o1777;
+        execFileSync("chmod", [mode.toString(8), holder]);
+        expect(fs.lstatSync(holder).mode & 0o7777).toBe(mode);
+        const dataRoot = shape === "a link at the root" ? link : join(link, "new");
+        const policy = managedPolicy(f, dataRoot);
+        for (const result of [await policy.status(), await policy.restart()]) {
+            expect(result).toMatchObject({
+                ok: false,
+                state: "unavailable",
+                reason: "data_dir_insecure",
+                remediation: "secure_data_directory",
+            });
+        }
+        expect(readdirSync(target)).toEqual([]);
+        expect(readdirSync(holder)).toEqual(shape === "an unsafe real ancestor" ? [] : ["data"]);
+    });
+
+    test("a refused link stops before mount lookup, while a permitted link admits mount lookup", async () => {
+        const f = fixture();
+        const target = join(f.root, "t");
+        const holder = join(f.root, "h");
+        mkdirSync(target, { mode: 0o700 });
+        mkdirSync(holder, { mode: 0o700 });
+        const refused = join(holder, "link");
+        symlinkSync(target, refused);
+        execFileSync("chmod", ["1777", holder]);
+        expect(fs.lstatSync(holder).mode & 0o7777).toBe(0o1777);
+        const admitted = join(f.root, "link");
+        symlinkSync(target, admitted);
+        const inspected: string[] = [];
+        let mountReads = 0;
+        const admissionIo: AdmissionIo = {
+            platform: "linux",
+            lstat: (name) => {
+                inspected.push(name);
+                return fs.lstatSync(name);
+            },
+            readMounts: () => {
+                mountReads++;
+                return `/dev/root / ext4 rw 0 0\n/dev/local ${target} ext4 rw,noexec 0 0\n`;
+            },
+        };
+        const canonicalize = spyOn(fs.realpathSync, "native");
+        try {
+            const result = await managedPolicy(f, refused, "mutating", admissionIo).start();
+            expect(result).toMatchObject({
+                ok: false,
+                state: "unavailable",
+                reason: "data_dir_insecure",
+                remediation: "secure_data_directory",
+            });
+            expect(inspected).toEqual([]);
+            expect(mountReads).toBe(0);
+            expect(canonicalize).not.toHaveBeenCalled();
+            expect(readdirSync(target)).toEqual([]);
+
+            const allowed = await managedPolicy(f, admitted, "mutating", admissionIo).start();
+            expect(allowed.reason).toBe("unsupported_filesystem");
+            expect(inspected).toContain(target);
+            expect(mountReads).toBeGreaterThan(0);
+            expect(readdirSync(target)).toEqual([]);
+        } finally {
+            canonicalize.mockRestore();
+        }
+    });
+
+    test("refuses an over-bound data root before managed bootstrap writes", async () => {
+        const f = fixture();
+        const tooLong = join(f.root, "é".repeat(43));
+        const alias = join(f.root, "alias");
+        symlinkSync(tooLong, alias);
+        for (const dataRoot of [tooLong, alias]) {
+            const policy = managedPolicy(f, dataRoot);
+            const results = [await policy.status(), await policy.start(), await policy.restart()];
+            for (const result of results) {
+                expect(result).toMatchObject({
+                    ok: false,
+                    state: "unavailable",
+                    reason: "data_dir_too_long",
+                    remediation: "set_data_directory",
+                });
+            }
+            expect(existsSync(tooLong)).toBe(false);
+        }
+        expect((await managedPolicy(f, f.dataRoot, "observational").status()).reason).toBe(
+            "not_running",
+        );
+        expect(existsSync(f.dataRoot)).toBe(false);
     });
 
     test("an absent package is missing, not invalid", () => {

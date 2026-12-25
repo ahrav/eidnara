@@ -3,8 +3,8 @@
  * clients that share a transport and token cache per connection file.
  */
 
-import { existsSync } from "node:fs";
 import { HostCallError, isHostCallError } from "../../shared/host-client";
+import { lstatConnectionPublication } from "../../shared/host-lifecycle/paths";
 import {
     ConnectionIdentityChangedError,
     KernelClient,
@@ -54,8 +54,11 @@ function storeLifecycleReason(error: unknown): StoreLifecycleReason | undefined 
 export function createKernelTransport(transport: HostModuleTransport): KernelTransport {
     const connectionIdentity = (): string => String(transport.generation);
     return {
-        connectionFileExists: () =>
-            transport.canDemandStart() || existsSync(transport.connectionFilePath),
+        connectionFileExists: () => {
+            if (transport.canDemandStart()) return true;
+            const file = transport.connectionFilePath;
+            return file !== null && lstatConnectionPublication(file) !== null;
+        },
         connectionIdentity,
         async call(args: KernelTransportCall): Promise<unknown> {
             if (!isKernelMethod(args.method)) {

@@ -617,6 +617,12 @@ pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceE
     }
 }
 
+/// Opens an existing owner-only directory without following links or changing any entry.
+/// Returns `None` for a missing component, or an error for an unreadable or unsafe path.
+pub fn open_owner_only_dir(path: &Path) -> Result<Option<OwnedFd>, InstanceError> {
+    open_validated_dir(path, "destination is not owner-only", LeafPolicy::OwnerOnly)
+}
+
 /// `LifecycleState::Wedged` records an observation; this crate neither kills processes nor breaks locks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LifecycleState {

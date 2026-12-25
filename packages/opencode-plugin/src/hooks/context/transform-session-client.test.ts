@@ -1017,6 +1017,7 @@ const CLIENT_MODULES = [
     "shared/host-lifecycle/policy.ts",
     "shared/host-release-layout.ts",
     "shared/logger.ts",
+    "shared/path-spelling.ts",
     "shared/record-type-guard.ts",
     "shared/regular-file.ts",
     "shared/source-health.ts",

@@ -1046,11 +1046,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   way to it is followed where the running user or root owns the link, every directory passed on the way to it is
   accepted by the same rule, and the directory that holds the link is writable by its owner alone, sticky or not; the
   data root is then the directory behind its links, for the bound above too. Any other link there is refused, and so is
-  each one that the product finds below the data root. A gateway settles which links it follows once, at its start, so
-  it is started anew where that changes, also by a repair of a directory's owner or mode. A data root under a
-  directory of another owner is refused.
-  This refusal also meets a data root inside a container whose user mapping leaves a parent of the home directory
-  unmapped, since that parent then shows another owner.
+  each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
+  after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
+  also after an owner or mode repair. A data root under a directory of another owner is refused.
+  An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
+  value for that parent; the mode and link checks still apply.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer
   the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and name the
   refused directory on standard error, or the first link on the way where a link is refused, whether or not a daemon
