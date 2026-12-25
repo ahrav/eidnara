@@ -536,7 +536,7 @@ impl CompositeComponent for ModelExecutionComponent {
             // A run or refresh that this shutdown stopped has just reported a removal. The shutdown is non-graceful whatever the registry holds a moment later, so the verdicts stand as counted and the wait for the registry is left out.
             counted
         };
-        // A removal that returned an error or was never attempted may have left its directory in place, under the directory's name or another. The count is read after the registry wait, whose last sample found every job returned, and one run can appear in both numbers, so the larger one is reported.
+        // A removal that returned an error or was never attempted may have left its directory in place, under the directory's name or another. The count is read after the registry check, which can be left out or can end beside a job still running. One run can appear in both numbers, so the larger one is reported.
         let residue = residue.max(self.state_root.removal_errors());
         // Cleanup residue outranks a clean report: caller-private prompt material may remain on disk.
         if residue > 0 {

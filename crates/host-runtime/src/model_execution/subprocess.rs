@@ -1096,13 +1096,13 @@ static DEFERRED_REMOVALS: std::sync::atomic::AtomicUsize = std::sync::atomic::At
 
 /// The removals of private directories that returned an error or were never attempted, counted under the directory that held each one, for the life of the process.
 ///
-/// A removal that returns an error leaves the directory's files wherever they are, and no later job removes them. A directory that left its path before the removal ran is no longer under its own name, so the registry cannot answer for it. The removal's own result is the evidence, and it is counted where the removal returns, whether or not its run is still waiting. A removal that is never attempted is counted where that is known: its directory could not be queued, or `create` could not read the directory it had just made, which is then empty. The count is kept by path, so every handle to one state root reads the same count.
+/// The count says that a removal is unproven and not what stands on the disk. Behind an error the directory may stand whole or in part, under its own name or another, or be gone, and no later job of this process removes what is left. A directory that left its path before the removal ran is no longer under its own name, so the registry cannot answer for it. The removal's own result is the evidence, and it is counted where the removal returns, whether or not its run is still waiting. A removal that is never attempted is counted where that is known: its directory could not be queued, or `create` found no directory it could read the identity of behind its `mkdir`, ahead of any run file. The count is kept by path, so every handle to one state root reads the same count.
 fn removal_errors() -> &'static Mutex<std::collections::HashMap<PathBuf, usize>> {
     static ERRORS: OnceLock<Mutex<std::collections::HashMap<PathBuf, usize>>> = OnceLock::new();
     ERRORS.get_or_init(Mutex::default)
 }
 
-/// A directory that [`PrivateDir::create`] made, with the device and inode it had then.
+/// A directory of [`PrivateDir::create`], with the device and inode that the first read behind its `mkdir` found under the path. An entry that took the path ahead of that read is not told apart.
 struct MadeDir {
     path: PathBuf,
     device: u64,
@@ -1131,7 +1131,7 @@ impl MadeDir {
         Ok(())
     }
 
-    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in after the read, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep.
+    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in between `check` and the recursive removal, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep. A Pi or OpenCode run that completed then ends as a transient failure. For an AWS helper's directory the refusal is `TransactionFailure::CleanupUnproven`: its profile source starts no further refresh until the daemon restarts, and serves a request that a cached row still covers.
     fn remove(self) -> io::Result<()> {
         let removed = self.check().and_then(|()| fs::remove_dir_all(&self.path));
         if removed.is_err() {
@@ -1407,6 +1407,9 @@ pub struct PrivateDir {
 }
 
 impl PrivateDir {
+    /// Makes a fresh `0700` directory in the run root of `root`.
+    ///
+    /// `prefix` is a nonempty part of one file name, with no `/`. The startup sweep and `own_residue` pass over a directory made under any other prefix, so a crash would leave its files.
     pub fn create(root: &group_registry::StateRoot, prefix: &str) -> io::Result<Self> {
         use std::os::unix::fs::DirBuilderExt;
         // The crash sweeper removes directories in the run root whose names identify their creator.
@@ -1427,10 +1430,10 @@ impl PrivateDir {
                 "{prefix}-{owner_boot}-{owner_pid}-{owner_start}-{:016x}",
                 u64::from_le_bytes(nonce)
             ));
-            // `create` rejects existing entries, including symlinks, so success uses a previously absent pathname.
+            // `DirBuilder::create` rejects existing entries, including symlinks, so success uses a previously absent pathname.
             match builder.create(&candidate) {
                 Ok(()) => {
-                    // `create` counts a `MadeDir::read` failure as a removal error before the guard exists. On success, the guard tracks the directory that occupied `candidate` at the read, including a replacement.
+                    // Without an identity, a removal by path could take another entry. A failed read is therefore counted, and what stands there is left for a startup sweep. A read that succeeds can have found a replacement directory, which the guard then tracks.
                     let made = MadeDir::read(&candidate)
                         .inspect_err(|_| count_removal_error(&candidate))?;
                     return Self::finish(made);
@@ -1514,7 +1517,7 @@ impl PrivateDir {
 
     /// `merge_cleanup` propagates cleanup failures to the run terminal.
     ///
-    /// `cleanup` returns `ErrorKind::Other` for a type, device, or inode mismatch. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails.
+    /// `cleanup` reads the entry under its path before it deletes anything. If that is no directory, or its device or inode is not the recorded one, `cleanup` deletes nothing and returns `ErrorKind::Other`; if nothing stands there, it returns `ErrorKind::NotFound`. An error of the removal itself can leave the directory in part. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails, so the kind alone does not prove a replacement.
     pub fn cleanup(mut self) -> Result<(), CleanupFailure> {
         let made = self.made.take().expect("cleanup runs once");
         made.remove()
@@ -2994,13 +2997,11 @@ pub mod group_registry {
         proc_start_time(owner_pid)?.ok_or_else(|| io::Error::other("this process has no stat"))
     }
 
-    /// `sweep_orphaned_run_dirs` removes a directory only after proving that its recorded owner is gone.
-    /// (R17/R19).
+    /// `sweep_orphaned_run_dirs` removes a directory only after proving that its recorded owner is gone (R17/R19).
     ///
     /// The sweep considers entries for removal only when their names match the format `PrivateDir::create` writes.
     /// The sweep uses the recorded PID and start time to avoid deleting a live owner's directory.
     /// The sweep leaves unverifiable directories in place because deleting a live run's private files would break that run.
-    /// disk cost.
     pub fn sweep_orphaned_run_dirs(state: &StateRoot) -> io::Result<usize> {
         let root = state.run_root()?;
         let current_boot = owner_boot_tag()?;
