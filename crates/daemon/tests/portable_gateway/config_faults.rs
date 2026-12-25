@@ -19,7 +19,7 @@ use super::memory_off::{
     KEPT, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool, project_tier,
     served, switch_memory, user_tier,
 };
-use super::{Daemon, handle_of, mapped, start};
+use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
 
 /// The document every whole version of the tier's file holds.
@@ -208,6 +208,19 @@ async fn a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
     assert_none(&answers(&inside, &handle, KEPT).await);
     end(&daemon, inside).await;
+}
+
+/// A workspace that no statement maps has no file of its own, and the user's covers it as it covers a project. The
+/// first Bind is the control that the memory is there to find.
+#[tokio::test]
+async fn an_unmapped_binding_made_at_the_first_reading_of_the_users_emptied_file_serves_nothing() {
+    let daemon = Daemon::start().await;
+    let root = Path::new(ALPHA_ROOT);
+    daemon.plugin_put(root, KEPT).await;
+    let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    Fault::Empty.begin(&user_tier(&daemon, root));
+    assert_none(&served(&daemon, &request, KEPT).await);
 }
 
 /// The load's flag closes a gateway's route alone: over the file that leaves a gateway's binding with no memory, a
