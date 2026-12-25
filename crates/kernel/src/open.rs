@@ -163,7 +163,7 @@ pub struct KernelStore {
     next_reader: AtomicUsize,
     // Distinct from mutex poisoning, which `PoisonError::into_inner` recovers: this
     // records that a restore left the choice of the family to the next open.
-    poisoned: AtomicBool,
+    pub(super) poisoned: AtomicBool,
     /// The artifact store's latch, set once for the store's life: `Some(None)` for a latch with no recorded cause,
     /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped
     /// the failure and the system's words for it, which hold no path.
@@ -518,7 +518,7 @@ impl KernelStore {
     /// Finishes work an earlier process left behind in the database this store
     /// now serves: expired staging leases, abandoned ingestion reservations, and
     /// purges that committed but never unlinked their bytes. Runs when a store
-    /// opens and again after a restore installs a different database, since the
+    /// opens and again after a restore that installed its backup and removed its marker, since the
     /// restored history carries its own interrupted work. Then reconciles the
     /// counted artifact usage with a walk of the object tree. Returns how many
     /// pending purge unlinks could not be completed.

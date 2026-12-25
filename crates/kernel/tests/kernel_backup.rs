@@ -2592,20 +2592,22 @@ fn a_restore_whose_marker_removal_fails_moves_no_family_and_the_next_open_serves
         live.keys()
             .eq(["kernel.sqlite", "kernel.sqlite-shm", "kernel.sqlite-wal"])
     );
+    let history = store.capture_commit_read_target().unwrap().incarnation;
+    store.require_incarnation(history).unwrap();
 
     let error = store
         .restore_with_fault_for_test(&backup.destination_path, RestoreFault::MarkerRemoval)
         .unwrap_err();
 
-    // Closing its connections folds the installed family into its main file. The records of the
-    // displaced one stand in its `-wal`. A standing marker would be listed in the root.
+    // The records of the displaced family stand in its `-wal`. A standing marker would be listed
+    // in the root.
     let installed = family(root.path());
     let displaced: Vec<_> = recovery_directories()
         .iter()
         .map(|path| family(path))
         .collect();
     assert!(
-        installed.keys().eq(["kernel.sqlite"]) && displaced == [live],
+        installed.keys().eq(live.keys()) && displaced == [live],
         "the restore removed or moved a family behind its failed marker removal: \
          {installed:?} in the root, {displaced:?} in recovery directories"
     );
@@ -2614,10 +2616,67 @@ fn a_restore_whose_marker_removal_fails_moves_no_family_and_the_next_open_serves
         insert_domain_result(&store, 3).unwrap_err(),
         KernelError::InvalidRestore
     );
+    assert_eq!(
+        store.require_incarnation(history).unwrap_err(),
+        KernelError::InvalidInput,
+        "what was read ahead of the restore still passes for current"
+    );
+    // A scratch copy made and removed again changes the root's modification time alone.
+    let held_root = fs::File::open(root.path()).unwrap();
+    held_root.set_modified(std::time::UNIX_EPOCH).unwrap();
+    assert_eq!(
+        store.restore(&backup.destination_path).unwrap_err(),
+        KernelError::InvalidRestore
+    );
+    assert_eq!(
+        held_root.metadata().unwrap().modified().unwrap(),
+        std::time::UNIX_EPOCH,
+        "a second restore on the poisoned handle wrote below the root"
+    );
     drop(store);
 
     let reopened = KernelStore::open(root.path()).unwrap();
     assert_eq!(reopened.facts(1).unwrap().commit_seq, 1);
     digest(root.path(), Profile::SameRoot).assert_same(&backup_oracle, "the backup's records");
     assert_eq!(recovery_directories(), Vec::<PathBuf>::new());
+}
+
+/// The marker's unlink itself fails, so it stands beside both families whole, and the open rolls the restore back.
+/// Rejects a resume that finds both main files, keeps the installed one, and removes the marker and the displaced family.
+#[test]
+fn a_restore_whose_marker_unlink_fails_is_rolled_back_by_the_next_open() {
+    let root = private_dir();
+    let destination = private_dir();
+    let store = KernelStore::open(root.path()).unwrap();
+    insert_domain(&store, 1, Sensitivity::Normal);
+    let backup = store.backup(request(destination.path())).unwrap();
+    insert_domain(&store, 2, Sensitivity::Normal);
+    let live_oracle = digest(root.path(), Profile::SameRoot);
+    let marker = root.path().join("kernel.sqlite.restore");
+    let aside = destination.path().join("marker");
+
+    // A directory in the marker's place refuses the unlink.
+    let error = store
+        .restore_with_hook_for_test(&backup.destination_path, || {
+            fs::rename(&marker, &aside).unwrap();
+            fs::create_dir(&marker).unwrap();
+        })
+        .unwrap_err();
+    assert_eq!(error, KernelError::InvalidRestore);
+    drop(store);
+    fs::remove_dir(&marker).unwrap();
+    fs::rename(&aside, &marker).unwrap();
+    let displaced = destination_entries(root.path())
+        .into_iter()
+        .filter(|path| path.is_dir() && path.join("kernel.sqlite").is_file())
+        .count();
+    assert!(
+        root.path().join("kernel.sqlite").is_file() && displaced == 1,
+        "the restore left no two main files beside its marker"
+    );
+
+    let reopened = KernelStore::open(root.path()).unwrap();
+    assert_eq!(reopened.facts(1).unwrap().commit_seq, 2);
+    digest(root.path(), Profile::SameRoot).assert_same(&live_oracle, "the earlier records");
+    assert!(!marker.exists());
 }

@@ -303,7 +303,7 @@ impl KernelStore {
     }
 
     /// Pairing this value with database reads or writes requires a reader or writer guard, because a restore holds every guard while advancing
-    /// `restore_generation` and swapping the database; an unguarded comparison with an earlier incarnation detects only a restore that already completed.
+    /// `restore_generation` and swapping the database; an unguarded comparison with an earlier incarnation detects only a restore that already installed its database.
     pub(crate) fn incarnation(&self) -> CommitReadIncarnation {
         CommitReadIncarnation {
             open_nonce: self.open_nonce,
