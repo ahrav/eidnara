@@ -2100,6 +2100,32 @@ mod tests {
         assert_eq!(store.owed_reservations().len(), 2);
     }
 
+    /// The log's length is known for a regular file at its name alone: with a file-size limit of nothing, a failed
+    /// write beside no entry, a link to the log or a directory is a failed commit. A lookup that follows the link,
+    /// takes any entry, or reads a missing one as empty counts it as exhausted storage.
+    #[test]
+    fn a_log_that_is_no_regular_file_has_no_known_length() {
+        let (root, store) = store_of_one_reference();
+        let kind = || {
+            store.refused_commit_kind(Some(Noted {
+                error: ffi::Error::new(ffi::SQLITE_IOERR_WRITE),
+                file_size_limit: Some(0),
+            }))
+        };
+        let log = root.path().join("kernel.sqlite-wal");
+        let kept = root.path().join("kept");
+        assert_eq!(kind(), ArtifactErrorKind::StorageExhausted);
+        std::fs::rename(&log, &kept).unwrap();
+        assert_eq!(kind(), ArtifactErrorKind::ReferenceCommit, "no entry");
+        std::os::unix::fs::symlink(&kept, &log).unwrap();
+        assert_eq!(kind(), ArtifactErrorKind::ReferenceCommit, "a link");
+        std::fs::remove_file(&log).unwrap();
+        std::fs::create_dir(&log).unwrap();
+        assert_eq!(kind(), ArtifactErrorKind::ReferenceCommit, "a directory");
+        std::fs::remove_dir(&log).unwrap();
+        std::fs::rename(&kept, &log).unwrap();
+    }
+
     #[test]
     fn exact_retention_is_the_metadata_written_for_no_detections() {
         assert!(is_exact_retention(&detection_metadata(&[]).unwrap()));

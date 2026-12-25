@@ -468,8 +468,9 @@ fn references_and_reservations(files: &Files) -> (i64, i64) {
 /// An artifact ingest whose reservation's commit, or behind it the reference's, fails at the log's sync answers
 /// `ReferenceCommit`, which no caller sends again, and one that meets a full device at either, under no file-size
 /// limit, answers the retriable `StorageExhausted`. A cure that counts either refused commit as exhausted storage
-/// whatever the engine's error fails the first, and one that knows the limit alone fails the second. Behind the fault
-/// the same request is stored, and the reservation that a refused cleanup left is gone.
+/// whatever the engine's error fails the first, and one that knows the limit alone fails the second. Behind the
+/// reservation the cleanup runs up to its commit, which the fault refuses too. Behind the fault the same request is
+/// stored, and the reservation that the refused cleanup left is gone.
 #[test]
 fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync() {
     install_faults();
@@ -489,6 +490,12 @@ fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync(
             let directory = tempfile::tempdir().unwrap();
             let store = KernelStore::open(directory.path()).unwrap();
             insert_domain(&store, "a", 1).unwrap();
+            let cleanups = Arc::new(Mutex::new(0));
+            let count = Arc::clone(&cleanups);
+            store.on_storage_step_for_test(ArtifactStorageStep::CleanupCommit, move || {
+                *count.lock().unwrap() += 1;
+                None
+            });
             let arm = || Some(fail(directory.path(), usize::MAX));
             let mut fault = if behind_the_reservation { None } else { arm() };
             let refused = store
@@ -502,11 +509,16 @@ fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync(
             let reference = store.refused_commits().map(|run| run.cause);
             let met = behind_the_reservation.then_some(cause);
             assert_eq!(reference, met, "the commit that met the fault");
-            assert!(fault.is_some_and(|fault| fault.failed() > 0));
+            let fault = fault.expect("an armed fault");
+            assert!(fault.failed() > 0);
+            drop(fault);
             assert_eq!(refused.kind(), kind);
+            let sent_again = kind == ArtifactErrorKind::StorageExhausted;
+            assert_eq!(refused.is_retriable(), sent_again);
             assert!(!store.artifact_ingestion_fail_closed());
             let files = Files::of(&store);
             let left = i64::from(behind_the_reservation);
+            assert_eq!(*cleanups.lock().unwrap(), left, "cleanups at their commit");
             assert_eq!(references_and_reservations(&files), (0, left));
             store.ingest_artifact(artifact("sent")).unwrap();
             assert_eq!(references_and_reservations(&files), (1, 0));

@@ -1825,6 +1825,33 @@ fn the_reservations_a_refused_batch_leaves_are_gone_behind_the_next_batch() {
     }
 }
 
+/// A release that commits behind a refused cleanup of the same batch settles its own reservation alone: the other stays
+/// owed and is gone behind the next batch. A batch is cleaned last to first, so the new payload's cleanup is refused
+/// ahead of the stored one's release. A release that forgets every debt keeps the row here.
+#[test]
+fn a_release_that_commits_leaves_a_refused_cleanups_reservation_owed() {
+    let (root, store) = seeded_store();
+    store
+        .ingest_artifact(ingest_request("stored", CLEANED))
+        .unwrap();
+    let steps = [
+        ArtifactStorageStep::PublishSync,
+        ArtifactStorageStep::CleanupCommit,
+    ];
+    for step in steps {
+        refuse(&store, step, Some(Errno::NOSPC));
+    }
+    assert!(ingest_batch(&store, "refused", &[CLEANED, b"new"]).is_err());
+    for step in steps {
+        refuse(&store, step, None);
+    }
+    let new = format!("{:x}", Sha256::digest(b"new"));
+    let left = SemanticState::read(root.path()).reservations;
+    assert_eq!(left, [(new, "Live".to_string())]);
+    ingest_batch(&store, "next", &[b"third"]).unwrap();
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+}
+
 /// A panic of a batch's own operation leaves its reservations `Live` with no cleanup behind them, and the store still
 /// removes them ahead of its next artifact write, here a purge.
 #[test]
@@ -1982,6 +2009,9 @@ fn a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root() {
                 }
             },
         );
+        let limit = rustix::process::getrlimit(rustix::process::Resource::Fsize);
+        let lifted = limit.current == limit.maximum;
+        assert_eq!(lifted, !moved, "the observer alone lifts the limit");
         limit_file_size(None);
         let cause = store.refused_commits().map(|run| run.cause);
         assert_eq!(cause, Some(StorageRefusal::IoError), "moved {moved}");
