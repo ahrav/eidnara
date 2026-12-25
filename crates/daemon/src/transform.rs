@@ -2524,8 +2524,9 @@ fn drop_moved(
 ) -> Result<(), TransformError> {
     use crate::window_coverage::Resolution::Revert;
     let coverage = req.coverage.as_deref().expect("the request was resolved");
-    let summary = req.messages.iter().any(|message| message.ck.meta.summary);
-    let exempt = !summary && coverage.resolved.anchor.is_none();
+    let profile = SerializerProfile::parse(&req.serializer_profile);
+    let claude = profile == Some(SerializerProfile::ClaudeCodeAnthropic);
+    let exempt = claude && coverage.resolved.anchor.is_none();
     if req.lineage_switched || matches!(coverage.resolved.resolution, Revert { .. }) || exempt {
         return Ok(());
     }

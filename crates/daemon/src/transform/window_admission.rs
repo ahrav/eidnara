@@ -1629,3 +1629,20 @@ fn a_wrapup_counts_no_summary_and_no_blockless_message_as_left() {
     assert!(wrapup_has_remaining_messages(&messages, None, 4));
     assert!(!wrapup_has_remaining_messages(&messages, Some(3), 4));
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_moved_end_in_a_first_window_without_the_summary_loses_no_message() {
+    let (handler, store, _dir) = handler_for("moved-no-summary");
+    let mut host = vec![native_compaction("c1"), native_summary("s1")];
+    host.extend((1..=8).map(|n| native_user(&format!("m{n}"))));
+    call(&handler, native_rows(&host, Value::Null)).await;
+    let published = StoredHistorySegment {
+        end_message_id: "m4#0".to_string(),
+        ..segment(1, 1, 6)
+    };
+    store
+        .append_history_segments(session(), &[published])
+        .unwrap();
+    let behind = call(&handler, native_rows(&host[4..], Value::Null)).await;
+    assert_eq!(native_served(&behind), ["m3", "m4", "m5", "m6", "m7", "m8"]);
+}
