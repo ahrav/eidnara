@@ -644,8 +644,8 @@ impl KernelStore {
             displace_family(&self.db_path, &recovery)?;
             displaced = true;
             // The family is out of reach of any pathname, so the fenced section
-            // ends here. Closing the connection checkpoints its WAL through the
-            // descriptors it holds; the names it would unlink no longer exist.
+            // ends here. SQLite checkpoints no WAL of a file that has moved, so the
+            // close leaves the displaced `-wal` whole, with any records only it holds.
             if let Some(old_writer) = old_writer.take() {
                 old_writer
                     .execute_batch("COMMIT")
