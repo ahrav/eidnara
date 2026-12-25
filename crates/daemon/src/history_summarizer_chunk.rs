@@ -363,7 +363,7 @@ impl<'a> Builder<'a> {
         let has_commits = !block.commit_hashes(count).is_empty();
         let is_tool_only = !block.parts[..count].iter().any(|part| part.has_narrative);
         block.truncate(count);
-        let first_block = self.lines.is_empty();
+        let first_block = self.lines.is_empty() || self.opens_an_arc();
         if self
             .identities
             .as_mut()
@@ -426,7 +426,7 @@ impl<'a> Builder<'a> {
                 .is_none_or(|identities| identities.has_room_for(block.meta_through(count)))
     }
 
-    /// How many of the first parts of a run that does not fit go into the chunk: as many as fit, with every tool call beside its result, and never up to a host summary message. A chunk that cannot end where it stands, for it holds nothing yet or its last message is a host summary, takes the first part it can end on, or the first call through its result, however long that is. `0` leaves the run to the next chunk.
+    /// How many of the first parts of a run that does not fit go into the chunk: as many as fit, with every tool call beside its result, and never up to a host summary message. A chunk that cannot end where it stands, for it holds nothing yet, its last message is a host summary, or it opened on a call whose result is still to come, takes the first part it can end on, or the first call through its result, however long that is. `0` leaves the run to the next chunk; one that stands between a call and its result then goes back to its last end ahead of the call, in [`build_chunk`].
     fn leading_parts(&self, block: &ChunkBlock, markers: &[Option<String>]) -> usize {
         let all = block.parts.len();
         let (mut fitting, mut over) = (0, all);
@@ -441,21 +441,34 @@ impl<'a> Builder<'a> {
         }
         let can_end = |count: &usize| {
             let last = block.meta_through(*count).last();
-            last.is_some_and(|meta| {
-                meta.anchorable
-                    && !boundary_splits_completed_tool_arc(
-                        meta.ordinal.saturating_add(1),
-                        &self.completed_tool_arcs,
-                    )
-            })
+            last.is_some_and(|meta| meta.anchorable && !self.splits_an_arc(meta.ordinal))
         };
         if let Some(count) = (1..=fitting).rev().find(can_end) {
             return count;
         }
-        if self.line_meta.last().is_some_and(|line| line.anchorable) {
+        if self.line_meta.last().is_some_and(|line| line.anchorable) && !self.opens_an_arc() {
             return 0;
         }
         (1..=all).find(can_end).unwrap_or(all)
+    }
+
+    /// Whether a chunk that ends on the message `last` would end between a tool call and its result.
+    fn splits_an_arc(&self, last: u64) -> bool {
+        boundary_splits_completed_tool_arc(last.saturating_add(1), &self.completed_tool_arcs)
+    }
+
+    /// Whether the chunk stands between a tool call and its result and has no message ahead of the call to end on.
+    fn opens_an_arc(&self) -> bool {
+        self.splits_an_arc(self.last_ordinal)
+            && !self.line_meta.iter().any(|line| {
+                line.anchorable
+                    && !self.splits_an_arc(line.ordinal)
+                    && self
+                        .aliases
+                        .aliases
+                        .iter()
+                        .any(|part| part.ordinal == line.ordinal)
+            })
     }
 }
 
@@ -605,6 +618,7 @@ fn build_chunk<'a>(
                 .unwrap_or_default(),
         })
         .collect::<Vec<_>>();
+    let mut is_cut = false;
     crate::parallel_map::map_until(
         eligible,
         |(), message| {
@@ -615,6 +629,7 @@ fn build_chunk<'a>(
         },
         |(meta, part)| {
             if !builder.push_message(meta, part) {
+                is_cut = true;
                 return false;
             }
             if builder.current_block.is_none() {
@@ -629,7 +644,7 @@ fn build_chunk<'a>(
             true
         },
     );
-    let _ = builder.flush_current_block();
+    is_cut |= !builder.flush_current_block();
     let identities = builder.identities.take();
     let tool_only_ranges = merge_tool_only_ranges(&builder.tool_only_ranges);
     let end = builder.last_ordinal;
@@ -670,6 +685,32 @@ fn build_chunk<'a>(
             < eligible_end_ordinal.saturating_sub(1).min(total_count),
         commit_cluster_count: builder.commit_cluster_count,
     };
+    // A run that fits can end on a call whose result opens the next one, which did not fit.
+    let splits = |line: &&ChunkLine| {
+        boundary_splits_completed_tool_arc(
+            line.ordinal.saturating_add(1),
+            &built.chunk.completed_tool_arcs,
+        )
+    };
+    if is_cut
+        && built.chunk.lines.last().as_ref().is_some_and(splits)
+        && let Some(end) =
+            rendered_lines(&built.chunk).rfind(|line| line.anchorable && !splits(line))
+    {
+        let end = end.ordinal.saturating_add(1);
+        let anew = identities.map(|selection| IdentitySelection::new(selection.by_mid));
+        let (mut ahead, identities) = build_chunk(
+            messages,
+            blocks,
+            start_ordinal,
+            token_budget,
+            end,
+            anew,
+            outcome,
+        );
+        ahead.has_more = true;
+        return (ahead, identities);
+    }
     (built, identities)
 }
 
@@ -805,30 +846,7 @@ pub fn firing_token_budget(
     )
 }
 
-/// The ordinal a placeholder chunk must reach when a tool arc that opens the chunk has its result past the chunk end, so its placeholder cannot stop before the arc; `None` when the chunk already ends outside such an arc or the result lies at or past `eligible_end`.
-fn placeholder_reach(chunk: &HistorySummarizerChunk, eligible_end: u64) -> Option<u64> {
-    let mut end = chunk.end_index;
-    for _ in 0..=chunk.completed_tool_arcs.len() {
-        let Some(arc) = chunk
-            .completed_tool_arcs
-            .iter()
-            .find(|arc| arc.start <= end && end < arc.end)
-        else {
-            break;
-        };
-        // `placeholder_output` stops before an arc that opens after the chunk start.
-        if arc.start > chunk.start_index {
-            break;
-        }
-        if arc.end >= eligible_end {
-            return None;
-        }
-        end = arc.end;
-    }
-    (end != chunk.end_index).then_some(end)
-}
-
-/// One segment covering the chunk, so coverage stays contiguous past messages no model would summarize. A shrunken chunk can end between a tool invocation and its result, a boundary validation refuses; the segment then stops before that arc and leaves it unprocessed.
+/// One segment covering the chunk, so coverage stays contiguous past messages no model would summarize. A segment that ends between a tool invocation and its result is refused, so it stops before an arc that the end of the chunk would split and leaves that unprocessed.
 fn placeholder_output(chunk: &HistorySummarizerChunk, failures: u32) -> String {
     let start = chunk.start_index;
     let mut end = chunk.end_index;
@@ -1087,24 +1105,6 @@ pub fn assemble_history_summarizer_firing(
             let cut_short = chunk.has_more && end <= eligible_end;
             (chunk, identities) = build_to(end);
             chunk.has_more |= cut_short;
-        }
-    }
-    // A placeholder firing calls no model, so its chunk can spend the configured budget the retry shrink withheld on reaching the result of a tool arc that opens the chunk; a result even that budget cannot hold leaves the chunk as built.
-    if chunk_failures >= PLACEHOLDER_AFTER_FAILURES
-        && let Some(reach) = placeholder_reach(&chunk.chunk, eligible_end)
-    {
-        let (reaching, reaching_identities) = build_chunk(
-            messages,
-            live,
-            chunk_start,
-            config.token_budget,
-            reach + 1,
-            Some(IdentitySelection::new(block_identities_by_mid)),
-            crate::tool_outcome::output_outcome,
-        );
-        if reaching.chunk.end_index >= reach {
-            chunk = reaching;
-            identities = reaching_identities;
         }
     }
     let identities = identities.expect("firing assembly charges selected identities");
@@ -1921,6 +1921,107 @@ mod tests {
             assert_eq!(lines.len() as u64, end, "{case}");
             assert!(built.has_more, "{case}");
         }
+    }
+
+    /// A message of the user that brings a result and text is a run of its own behind the call.
+    #[test]
+    fn a_chunk_ends_ahead_of_a_call_whose_result_does_not_fit_or_behind_the_result() {
+        let long = "tail ".repeat(400);
+        let call = |ordinal, said: &str, ids: &[&str]| {
+            let mut blocks = vec![text(said)];
+            blocks.extend(ids.iter().map(|id| read_call(id)));
+            msg(&format!("m{ordinal}"), ordinal, "assistant", blocks)
+        };
+        let result = |ordinal, id: &str, said: &str| {
+            let mut blocks = vec![read_result(id)];
+            blocks.extend((!said.is_empty()).then(|| text(said)));
+            // A message of the user closes the calls that are open; one of a tool leaves the others open.
+            let role = if said.is_empty() { "tool" } else { "user" };
+            msg(&format!("m{ordinal}"), ordinal, role, blocks)
+        };
+        let typed = |ordinal| msg(&format!("m{ordinal}"), ordinal, "user", vec![text("typed")]);
+        for (case, messages, end) in [
+            (
+                "a message ahead of the call",
+                vec![typed(1), call(2, "reads", &["a"]), result(3, "a", &long)],
+                1,
+            ),
+            (
+                "an answer ahead of it in the run of the call",
+                vec![
+                    call(1, "looks", &[]),
+                    call(2, "reads", &["a"]),
+                    result(3, "a", &long),
+                ],
+                1,
+            ),
+            (
+                "the call opens the chunk",
+                vec![call(1, "reads", &["a"]), result(2, "a", &long), typed(3)],
+                2,
+            ),
+            (
+                "a call that is too long itself opens it",
+                vec![call(1, &long, &["a"]), result(2, "a", &long), typed(3)],
+                2,
+            ),
+            (
+                "the second result of two is the one that does not fit",
+                vec![
+                    call(1, "reads", &["a", "b"]),
+                    result(2, "a", ""),
+                    result(3, "b", &long),
+                    typed(4),
+                ],
+                3,
+            ),
+        ] {
+            let built = project_and_build(&messages, 1, 100, messages.len() as u64 + 1);
+            assert_eq!(built.chunk.end_index, end, "{case}");
+            assert_eq!(built.chunk.lines.last().unwrap().ordinal, end, "{case}");
+            let shown = built.chunk.aliases.aliases.iter().map(|part| part.ordinal);
+            assert_eq!(shown.max(), Some(end), "{case}");
+            assert!(built.has_more, "{case}");
+            assert!(
+                !boundary_splits_completed_tool_arc(end + 1, &built.chunk.completed_tool_arcs),
+                "{case}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_result_over_the_identity_budget_ends_the_chunk_ahead_of_its_call_or_fires_nothing() {
+        let case = |mids: &[&str]| {
+            let roles: Vec<_> = mids.iter().map(|mid| ("user", *mid)).collect();
+            let mut case = BudgetCase::new(&roles);
+            let calls = mids.len() as u64 - 1;
+            case.messages[mids.len() - 2] = msg(
+                "a",
+                calls,
+                "assistant",
+                vec![text("reads"), read_call("call")],
+            );
+            case.messages[mids.len() - 1] = msg(
+                "r",
+                calls + 1,
+                "user",
+                vec![read_result("call"), text("typed")],
+            );
+            case.identities.get_mut("r").unwrap()[1].byte_fingerprint = "f".repeat(250_000);
+            case.assemble()
+        };
+        let AssembleHistorySummarizerFiringOutcome::Fire(firing) = case(&["u", "a", "r"]) else {
+            panic!("the message ahead of the call fires");
+        };
+        assert_eq!((firing.from_ordinal, firing.to_ordinal), (1, 1));
+        assert_eq!(firing.selected_range_identities.len(), 1);
+        assert!(firing.chunk.has_more);
+        assert!(matches!(
+            case(&["a", "r"]),
+            AssembleHistorySummarizerFiringOutcome::NoFire(
+                HistorySummarizerNoFireReason::IdentityBudget { .. }
+            )
+        ));
     }
 
     #[test]
@@ -3273,9 +3374,9 @@ mod tests {
         assert_eq!(fire_request_transcript(&firing), firing.chunk.text);
     }
 
-    /// Reaching the result stays within the configured budget: a result the full budget cannot hold leaves the shrunken chunk as built rather than rendering an oversized prompt nobody reads.
+    /// No placeholder that stops between a call and its result is taken, so the chunk goes on to a result that even the full budget cannot hold. Its text is cut to the budget.
     #[test]
-    fn placeholder_reach_stays_within_the_configured_budget() {
+    fn placeholder_reaches_a_result_past_the_configured_budget() {
         let mut messages = vec![
             msg(
                 "m0",
@@ -3327,10 +3428,15 @@ mod tests {
             placeholder.chunk.chunk.completed_tool_arcs,
             vec![crate::history_summarizer_validate::MessageRange { start: 0, end: 1 }]
         );
-        assert_eq!(
-            placeholder.to_ordinal, 0,
-            "the result does not fit the configured budget, so the chunk is not rebuilt to it"
-        );
+        assert_eq!(placeholder.to_ordinal, 1);
+        let validated = crate::history_summarizer_validate::validate_history_summarizer_output(
+            placeholder.placeholder_output.as_deref().unwrap(),
+            &placeholder.chunk.chunk,
+            &placeholder.prior_history_segments,
+            placeholder.validate_options,
+        )
+        .expect("the placeholder document validates");
+        assert_eq!(validated.history_segments[0].end_message, 1);
     }
 
     /// A shrunken chunk that opens with a tool invocation whose result the budget cut cannot stop before the arc; the placeholder firing has no model to spare tokens for, so its chunk reaches the result instead.
