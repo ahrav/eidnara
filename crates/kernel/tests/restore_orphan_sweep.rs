@@ -445,6 +445,61 @@ fn open_stopped_behind(directory: &Path, call: &str, nth: usize, act: impl FnOnc
     assert!(opener.wait().unwrap().success());
 }
 
+/// A marker whose removal no sync covered can come back behind a power cut, and its restore is then rolled back from
+/// what the recovery directory holds. So the sweep syncs the root once ahead of its first removal, and where that
+/// sync fails the open answers `Io` and every file stands. Rejects a sweep that removes ahead of any sync, and one
+/// that drops the sync's error.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_sweep_syncs_the_root_ahead_of_its_first_removal_and_removes_nothing_where_that_fails() {
+    let entries = [COPY, LOG];
+    // Fails the open's sync of that number, or none where the open makes fewer.
+    let sweep = |failed: usize| {
+        let root = closed_store();
+        let directories = ["312058032653179290", "312058032653179291"]
+            .map(|number| plant_directory(root.path(), number, &entries));
+        let trace = root.path().join("trace");
+        let output = std::process::Command::new("strace")
+            .args("-f -y -qq -a 1 -e signal=none -e trace=fsync,unlinkat -e".split(' '))
+            .arg(format!("inject=fsync:error=EIO:when={failed}"))
+            .arg("-o")
+            .arg(&trace)
+            .arg(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "a_process_opens_a_root_and_ends"])
+            .env(ROOT_ENV, root.path())
+            .output()
+            .expect("the test needs `strace` on the PATH");
+        let trace = fs::read_to_string(&trace).unwrap();
+        (root, directories, output, trace)
+    };
+
+    let (root, _, output, trace) = sweep(9999);
+    assert!(output.status.success(), "{output:?}");
+    let calls: Vec<_> = trace.lines().collect();
+    let removal = |call: &&str| call.contains(" unlinkat(") && call.contains(".restore-3120");
+    let first = calls.iter().position(removal).expect("a removal");
+    let root = format!("{}>) = 0", root.path().canonicalize().unwrap().display());
+    let syncs_root = |call: &&str| call.contains(" fsync(") && call.contains(&root);
+    let swept: Vec<_> = calls[first.saturating_sub(1)..]
+        .iter()
+        .map(syncs_root)
+        .take(8)
+        .collect();
+    let around_six_removals = [true, false, false, false, false, false, false, true];
+    assert_eq!(swept, around_six_removals, "{trace}");
+
+    let syncs = calls[..first]
+        .iter()
+        .filter(|call| call.contains(" fsync("));
+    let (_root, directories, output, trace) = sweep(syncs.count());
+    assert_eq!(trace.matches("(INJECTED)").count(), 1, "{trace}");
+    let refused = String::from_utf8_lossy(&output.stdout).contains("kernel store I/O failed");
+    assert!(refused, "the open went past the failed sync: {output:?}");
+    for directory in directories {
+        assert_eq!(contents(&directory), Some(planted(&entries)), "{trace}");
+    }
+}
+
 /// The sweep stands behind the listing that ends its read of the directory, ahead of its first removal.
 #[cfg(target_os = "linux")]
 #[test]

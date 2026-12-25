@@ -426,7 +426,7 @@ impl KernelStore {
     /// After installing the backup and removing its own marker, `restore` runs interrupted-work recovery before returning, so it unlinks the bytes of any purge the backup recorded as committed and pending unlink. Where another restore on this handle overlaps it, those bytes can still stand when it returns.
     /// A purge unlink that could not complete is reported as `Io` and stays recorded for maintenance to retry; any other error that stops recovery is returned as it is. The backup stays installed behind each.
     ///
-    /// Where the backup is installed and the removal of the restore's marker then fails, the restore answers `InvalidRestore` and moves neither the installed family nor the displaced one. The handle serves no record and acknowledges no commit from then on, and a later `restore` on it answers `InvalidRestore` ahead of reading its source: drop the handle and open the store again. That open serves the backup's records where it finds no marker, and the records before the restore where the marker still stands or a power cut brought it back. This error skips interrupted-work recovery; the open runs it for the family it serves. A successful open does not say which set it serves: a caller that must know reads the store ahead of any new commit, for example its commit tip against the backup's `captured_commit_seq` where the tip before the restore was another, and else a record known to differ. A power cut while that open removes the displaced family can leave neither set whole, and no such reading shows that.
+    /// Where the backup is installed and the removal of the restore's marker then fails, the restore answers `InvalidRestore` and moves neither the installed family nor the displaced one. The handle serves no record and acknowledges no commit from then on, and a later `restore` on it answers `InvalidRestore` ahead of reading its source: drop the handle and open the store again. That open serves the backup's records where it finds no marker, and the records before the restore where the marker still stands or a power cut brought it back. This error skips interrupted-work recovery; the open runs it for the family it serves. A successful open does not say which set it serves: a caller that must know reads the store ahead of any new commit, for example its commit tip against the backup's `captured_commit_seq` where the tip before the restore was another, and else a record known to differ. That open makes the marker's absence durable before it removes a file of the displaced family, and where it cannot it answers `Io` with that family whole, so a power cut during it leaves a whole set to serve. This rests on a filesystem whose sync answers no success for an unlink that an earlier, failed sync lost.
     pub fn restore(&self, backup_path: impl AsRef<Path>) -> Result<i64, KernelError> {
         self.restore_inner(backup_path.as_ref(), None, None)
     }
@@ -1505,8 +1505,10 @@ pub fn restore_marker_is_valid_for_test(database_path: &Path) -> bool {
 // Rolls back rather than rolling forward. A surviving marker pairs with a
 // `restore` that never returned to its caller or answered it an error, so the
 // displaced family is the authoritative copy and an installed replacement, whole
-// or not, is discarded. A power cut inside the sweep of a markerless open can bring
-// the marker back over a displaced family that has lost members; nothing here detects it.
+// or not, is discarded. A marker that comes back behind a power cut finds that family
+// whole, because a sweep that sees no marker syncs the root before it removes a member.
+// That rests on the filesystem: a sync must not answer success for an unlink that an
+// earlier, failed sync lost.
 pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError> {
     let (_marker, recovery) = read_valid_restore_marker(path, root)?;
     remove_restore_scratch(path, &recovery.root)?;
@@ -1546,6 +1548,7 @@ pub(super) fn reap_orphan_restore_recovery(
     let members = family_member_names(path).ok_or(KernelError::Inconclusive)?;
     let entries = rfs::Dir::read_from(parent_dir).map_err(|_| KernelError::Inconclusive)?;
     let mut reaped = false;
+    let mut synced = false;
     for entry in entries {
         let entry = entry.map_err(|_| KernelError::Inconclusive)?;
         let Ok(name) = entry.file_name().to_str() else {
@@ -1570,6 +1573,12 @@ pub(super) fn reap_orphan_restore_recovery(
         let (Ok(0o700), Some(found)) = (mode, family_alone(&candidate, &members)) else {
             continue;
         };
+        // No marker stands here, but its removal may never have been synced. Were a member's
+        // removal kept and the marker's lost, `resume_restore` would take what is left for whole.
+        if !synced {
+            durable_fs::sync_directory(parent_dir).map_err(|_| KernelError::Io)?;
+            synced = true;
+        }
         for member in &found {
             match rfs::unlinkat(&candidate, member.as_os_str(), AtFlags::empty()) {
                 Ok(()) | Err(rustix::io::Errno::NOENT) => {}
