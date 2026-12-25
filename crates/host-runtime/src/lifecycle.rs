@@ -16,8 +16,8 @@ use crate::connection_file::{ConnectionInfo, KEY_LEN};
 use crate::instance::{
     CONNECTION_FILE_NAME, InstanceError, InstanceGuard, S_IFMT, S_IFREG, data_dir_path,
     flock_bounded, flock_exclusive_bounded, flock_exclusive_until, hex, io_err, is_owner_only_dir,
-    is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, read_all_fd,
-    repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
+    is_safe_ancestor, is_secure_regular, is_tightened_dir, mode_bits, open_secure_dir_existing,
+    read_all_fd, repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
 };
 
 /// `LIFECYCLE_RECORD_NAME` identifies the lifecycle record in the runtime directory.
@@ -138,7 +138,7 @@ fn open_coordination_lock_probe(
     name: &'static str,
 ) -> Result<Option<(OwnedFd, PathBuf)>, InstanceError> {
     let dir_path = coordination_dir_path(data_dir_override)?;
-    let Some(dir) = open_validated_dir(&dir_path, "coordination directory", LeafPolicy::OwnerOnly)?
+    let Some(dir) = open_validated_dir(&dir_path, "coordination directory", LeafPolicy::Tightened)?
     else {
         return Ok(None);
     };
@@ -562,8 +562,11 @@ impl NamespaceAnchor {
 /// A leaf check stricter than the mutator's would refuse a tree the mutator accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LeafPolicy {
-    /// For directories a mutator creates and tightens through `secure_runtime_dir`.
+    /// For directories that hold a mutator's evidence and that it takes with no wider mode.
     OwnerOnly,
+    /// For the coordination directory: a mutator takes its own through `secure_runtime_dir`, which refuses one that
+    /// others can write and tightens one that they can read.
+    Tightened,
     /// For directories a mutator only traverses as an ancestor.
     SafeAncestor,
 }
@@ -582,6 +585,7 @@ fn open_validated_dir(
     let stat = rustix::fs::fstat(&fd).map_err(|e| io_err("fstat_component", dir_path, e))?;
     let accepted = match leaf {
         LeafPolicy::OwnerOnly => is_owner_only_dir(&stat),
+        LeafPolicy::Tightened => is_tightened_dir(&stat),
         LeafPolicy::SafeAncestor => is_safe_ancestor(&stat),
     };
     if !accepted {

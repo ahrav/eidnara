@@ -5,6 +5,7 @@ import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
+import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
@@ -1076,13 +1077,6 @@ function unknownConfigKeyMessage(
     );
 }
 
-/**
- * Control, format, surrogate, line and paragraph separator, and default-ignorable code points, and
- * space separators other than U+0020. The classes cover C1 and bidi controls, variation selectors,
- * fillers, and non-ASCII spaces; other look-alike characters render as written.
- */
-const DISPLAY_UNSAFE =
-    /^(?:[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs})$/u;
 const SHORT_ESCAPES: Readonly<Record<string, string>> = {
     '"': '\\"',
     "\\": "\\\\",

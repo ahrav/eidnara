@@ -9,6 +9,7 @@
 
 import { createHash, type Hash } from "node:crypto";
 import {
+    accessSync,
     closeSync,
     fchmodSync,
     constants as fsConstants,
@@ -46,10 +47,18 @@ export type LifecycleFailureReason =
     | "insufficient_storage"
     | "internal_error";
 
+/** What keeps the launcher from its place. It names a path, so it stays inside the process. */
+export interface StagingFault {
+    /** The directory that the failing step worked on, or the entry in it. */
+    directory: string;
+    fault: string;
+}
+
 export class BootstrapError extends Error {
     constructor(
         readonly reason: LifecycleFailureReason,
         message: string,
+        readonly staging?: StagingFault,
     ) {
         super(message);
         this.name = "BootstrapError";
@@ -492,8 +501,25 @@ export interface RetainedBootstrap {
     sha256: string;
 }
 
-function invalid(detail: string): BootstrapError {
-    return new BootstrapError("native_payload_invalid", detail);
+function invalid(detail: string, staging?: StagingFault): BootstrapError {
+    return new BootstrapError("native_payload_invalid", detail, staging);
+}
+
+/** The words of a failed system call, such as `EACCES: permission denied`, without its path. */
+function faultOf(error: unknown): string {
+    return String((error as Error | null)?.message).split(",", 1)[0] as string;
+}
+
+/** Errors of the process and of no file. */
+const PROCESS_LIMITS: ReadonlySet<string> = new Set(["EMFILE", "ENFILE", "ENOMEM"]);
+
+/** A failed read is the fault of the file that is read, so it names no directory of Eidnara's. */
+function reading<T>(step: () => T): T {
+    try {
+        return step();
+    } catch (error) {
+        throw invalid(`read failed: ${(error as NodeJS.ErrnoException).code ?? "unknown error"}`);
+    }
 }
 
 /**
@@ -520,13 +546,13 @@ function readExactBytes(
     let position = 0;
     while (position < expectedBytes) {
         const want = Math.min(buffer.length, expectedBytes - position);
-        const read = readSync(fd, buffer, 0, want, position);
+        const read = reading(() => readSync(fd, buffer, 0, want, position));
         if (read === 0) throw invalid(mismatch.shrank);
         sink(buffer.subarray(0, read));
         position += read;
     }
     // One readable byte past the expected size means the object exceeds its certified size.
-    if (readSync(fd, buffer, 0, 1, position) !== 0) throw invalid(mismatch.grew);
+    if (reading(() => readSync(fd, buffer, 0, 1, position)) !== 0) throw invalid(mismatch.grew);
 }
 
 function sha256OfFd(fd: number, expectedBytes: number): string {
@@ -729,13 +755,15 @@ function descriptorPath(fd: number): string {
     return `${PROC_SELF_FD}/${fd}`;
 }
 
-function openBootstrapChild(entry: string, create: boolean): number | null {
+function openBootstrapChild(entry: string, purpose: DirectoryPurpose): number | null {
     try {
         return openSync(entry, DIRECTORY_FLAGS);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    if (!create) return null;
+    // What `mkdir` would ask of the directory that holds the name.
+    if (purpose === "preview") accessSync(path.dirname(entry), WRITE_AND_SEARCH);
+    if (purpose !== "stage") return null;
     try {
         mkdirSync(entry, { mode: 0o700 });
     } catch (error) {
@@ -748,15 +776,20 @@ function directoryParts(directory: string): string[] {
     return directory.split(path.sep).filter((name) => name !== "" && name !== ".");
 }
 
+type DirectoryPurpose = "lookup" | "preview" | "stage" | "verify";
+
+const WRITE_AND_SEARCH = fsConstants.W_OK | fsConstants.X_OK;
+
 /**
  * Open each component without following links. The caller owns the returned descriptor.
  * Lookup admits a caller-owned destination with no group or other write bits. Staging
  * creates only beneath validated parents and requires an owner-only destination, as does
- * the check after promotion. The managed caller supplies the root it used for the path.
+ * the check after promotion. A preview refuses what staging would, and creates nothing.
+ * The managed caller supplies the root it used for the path.
  */
 export function openBootstrapDirectory(
     destDir: string,
-    purpose: "lookup" | "stage" | "verify" = "verify",
+    purpose: DirectoryPurpose = "verify",
     dataRoot?: string,
 ): number | null {
     const uid = currentUid();
@@ -765,8 +798,12 @@ export function openBootstrapDirectory(
     }
     const parts = directoryParts(destDir);
     const rootDepth = dataRoot === undefined ? parts.length : directoryParts(dataRoot).length;
-    const insecure = () =>
-        new BootstrapError("data_dir_insecure", "a bootstrap ancestor is not a safe directory");
+    const insecure = (staging?: StagingFault) =>
+        new BootstrapError(
+            "data_dir_insecure",
+            "a bootstrap ancestor is not a safe directory",
+            staging,
+        );
     if (!path.isAbsolute(destDir) || parts.length === 0 || parts.includes("..")) throw insecure();
     let fd: number | null = openSync("/", DIRECTORY_FLAGS);
     try {
@@ -774,27 +811,33 @@ export function openBootstrapDirectory(
         for (const [index, name] of parts.entries()) {
             const leaf = index === parts.length - 1;
             const managed = index === rootDepth && name === hostRelease.layout.managed_subtree;
-            const refused = (rootDenied = false) => {
-                if (rootDenied) return insecure();
-                if (managed) return new BootstrapError("wedged", "the eidnara directory is unsafe");
-                return leaf ? invalid("bootstrap destination is not a safe directory") : insecure();
+            /** `parentDenies`: the directory that holds this one is at fault, and is the one to name. */
+            const refused = (fault: string, parentDenies = false): BootstrapError => {
+                const directory = `/${parts.slice(0, parentDenies ? index : index + 1).join("/")}`;
+                const staging = { directory, fault };
+                if (managed && !parentDenies)
+                    return new BootstrapError("wedged", "the eidnara directory is unsafe", staging);
+                return leaf
+                    ? invalid("bootstrap destination is not a safe directory", staging)
+                    : insecure(staging);
             };
             const entry = path.join(descriptorPath(fd), name);
             let child: number | null;
             try {
-                child = openBootstrapChild(entry, purpose === "stage");
+                child = openBootstrapChild(entry, purpose);
             } catch (error) {
                 const code = (error as NodeJS.ErrnoException).code;
-                const denied = code === "EACCES" || code === "EPERM";
-                if (managed && denied) {
-                    // Looking at the name through the held root distinguishes an existing child from a denied lookup or creation.
+                if (code === "EACCES" || code === "EPERM") {
+                    // Looking at the name through the held parent distinguishes an existing child from a denied lookup or creation.
                     try {
                         lstatSync(entry);
                     } catch {
-                        throw refused(true);
+                        const fault = `${faultOf(error)}, and it has to be open and writable for you`;
+                        throw refused(fault, true);
                     }
+                    throw refused(faultOf(error));
                 }
-                if (denied || code === "ELOOP" || code === "ENOTDIR") throw refused();
+                if (code === "ELOOP" || code === "ENOTDIR") throw refused(faultOf(error));
                 throw error;
             }
             if (child === null) return null;
@@ -804,12 +847,33 @@ export function openBootstrapDirectory(
             const stat = fstatSync(fd);
             const forbidden = purpose === "lookup" ? 0o022 : 0o077;
             if (leaf ? stat.uid !== uid || (stat.mode & forbidden) !== 0 : !isSafeAncestor(stat)) {
-                throw refused();
+                const owned = stat.uid === uid || (!leaf && stat.uid === 0);
+                if (!owned) throw refused(`it belongs to user id ${stat.uid}`);
+                throw refused(leaf ? "it is open to other users" : "other users can write it");
             }
         }
         const destination = fd;
         fd = null;
         return destination;
+    } finally {
+        if (fd !== null) closeSync(fd);
+    }
+}
+
+/**
+ * Asks where nothing is staged what staging would meet in its directory, or in the nearest one that is there: one that
+ * others can read, which a lookup takes, or one that the user cannot write. A pass is no promise: a full disk or a
+ * change behind it can still refuse the launcher.
+ */
+export function checkStagingAccess(destDir: string, dataRoot: string): void {
+    let fd: number | null = null;
+    try {
+        fd = openBootstrapDirectory(destDir, "preview", dataRoot);
+        if (fd !== null) accessSync(descriptorPath(fd), WRITE_AND_SEARCH);
+    } catch (error) {
+        if (error instanceof BootstrapError) throw error;
+        const fault = { directory: destDir, fault: faultOf(error) };
+        throw invalid("staging destination is not writable", fault);
     } finally {
         if (fd !== null) closeSync(fd);
     }
@@ -864,8 +928,9 @@ export function stageBootstrap(options: {
     }
     let tempPath: string | null = null;
     let destFd: number | null = null;
+    let at = destDir;
     try {
-        const before = fstatSync(sourceFd);
+        const before = reading(() => fstatSync(sourceFd));
         if (!before.isFile()) throw invalid("launcher source is not a regular file");
         assertLauncherSize(before.size, "launcher source");
         destFd = openBootstrapDirectory(destDir, "stage", dataRoot);
@@ -897,7 +962,7 @@ export function stageBootstrap(options: {
             copyExactBytes(sourceFd, outFd, before.size, hash);
             const digest = hash.digest("hex");
             if (digest !== expectedSha256) throw invalid("launcher source digest mismatch");
-            const after = fstatSync(sourceFd);
+            const after = reading(() => fstatSync(sourceFd));
             if (
                 after.ino !== before.ino ||
                 after.dev !== before.dev ||
@@ -911,7 +976,10 @@ export function stageBootstrap(options: {
         } finally {
             closeSync(outFd);
         }
+        // Something else at the launcher's name keeps it out as well, and `namei` of that name shows the directory too.
+        at = path.join(destDir, expectedSha256);
         renameSync(tmp, path.join(destination, expectedSha256));
+        at = destDir;
         tempPath = null;
         // Do not report success if the name no longer refers to the directory that was written.
         const named = openBootstrapDirectory(destDir, "verify", dataRoot);
@@ -951,7 +1019,12 @@ export function stageBootstrap(options: {
         if (code === "ENOSPC" || code === "EDQUOT") {
             throw new BootstrapError("insufficient_storage", `staging failed: ${code}`);
         }
-        throw invalid(`staging failed: ${code ?? "unknown filesystem error"}`);
+        // `reading` has the errors of the source, so what is left is the destination's or the process's.
+        const placed = code !== undefined && !PROCESS_LIMITS.has(code);
+        throw invalid(
+            `staging failed: ${code ?? "unknown filesystem error"}`,
+            placed ? { directory: at, fault: faultOf(error) } : undefined,
+        );
     } finally {
         // A close error escaping here would replace a successful return with a
         // raw error and skip the remaining cleanup.

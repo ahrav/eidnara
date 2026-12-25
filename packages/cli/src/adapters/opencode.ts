@@ -167,18 +167,18 @@ function expandHomePrefix(path: string): string {
 }
 
 /**
- * Match a local plugin entry only when its nearest package.json identifies the
+ * The package directory of a local plugin entry, only when its nearest package.json identifies the
  * OpenCode Eidnara package. A basename substring is not sufficient: paths
  * such as `eidnara-theme` must not suppress the real plugin registration.
  */
-export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
+export function devPathPluginRoot(entry: unknown, baseDir: string): string | undefined {
     const candidate =
         typeof entry === "string"
             ? entry
             : Array.isArray(entry) && typeof entry[0] === "string"
               ? entry[0]
               : null;
-    if (!candidate || !isLocalPathPluginEntry(entry)) return false;
+    if (!candidate || !isLocalPathPluginEntry(entry)) return undefined;
 
     let localPath: string;
     try {
@@ -196,14 +196,18 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.c
             const packagePath = resolve(localPath, "package.json");
             if (existsSync(packagePath)) {
                 const pkg = JSON.parse(readRegularFileSync(packagePath)) as { name?: unknown };
-                return pkg.name === PLUGIN_NAME;
+                return pkg.name === PLUGIN_NAME ? localPath : undefined;
             }
             localPath = dirname(localPath);
         }
     } catch {
         // An unreadable or unresolved path cannot prove that our plugin is installed.
     }
-    return false;
+    return undefined;
+}
+
+export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
+    return devPathPluginRoot(entry, baseDir) !== undefined;
 }
 
 /**

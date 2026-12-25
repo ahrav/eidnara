@@ -13,6 +13,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import { hasParentPathComponent } from "../path-spelling";
 import {
     BootstrapError,
+    checkStagingAccess,
     openBootstrapDirectory,
     type RetainedBootstrap,
     resolvePayloadPackageDir,
@@ -425,7 +426,10 @@ export function prepareManagedLaunchTarget(
     } finally {
         if (existing !== null) closeSync(existing);
     }
-    if (!options.allowStaging) return null;
+    if (!options.allowStaging) {
+        checkStagingAccess(destDir, options.dataRoot);
+        return null;
+    }
     return retainedTarget(
         stageBootstrap({
             sourcePath: payload.launcherPath,

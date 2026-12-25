@@ -203,6 +203,18 @@ function asEidnaraEntry(entry: unknown): PiPackageEntry | null {
     return eidnaraPiPackageEntry(entry, getPiAgentDir());
 }
 
+/**
+ * The `@eidnara/pi` package directory that Pi loads by the user's settings, or `undefined` where nobody can tell: a
+ * filter on the extensions of an entry can leave its extension off.
+ */
+function registeredPiPackage(): string | undefined {
+    if (!hasPiAgentDir()) return undefined;
+    const settings = readJsoncLenient(getPiUserExtensionsPath()).value;
+    const ours = packagesFrom(settings).filter((entry) => asEidnaraEntry(entry)?.state === "loads");
+    const filtered = ours.some((entry) => Object.hasOwn(Object(entry), "extensions"));
+    return filtered ? undefined : asEidnaraEntry(ours[0])?.where;
+}
+
 /** Why Pi runs without the package that `entry` names, or `null` where it loads it or nobody can look. */
 function deadPackageEntryReason(entry: PiPackageEntry): string | null {
     if (entry.state === "loads" || entry.state === "inaccessible") return null;
@@ -698,11 +710,17 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     prompts.intro("Eidnara for Pi Doctor");
     // Pi's extension reads a project's configuration from the root of its checkout, wherever Pi was started.
     const projectRoot = resolveProjectRootDirectory(cwd);
-    const storage = await harnessStorageCheck(
-        options.daemonStorage ?? observeDaemonStorage(),
-        configuredConnectionFile(projectRoot),
-    );
-    const first = await runHealthChecks({ cwd: projectRoot, prompts, deps, storage });
+    const observe = options.daemonStorage ?? observeDaemonStorage();
+    // A repair can register the package beside this command, so the second pass asks for the plugin anew. The daemon is
+    // looked at once.
+    const storage = () =>
+        harnessStorageCheck(observe, configuredConnectionFile(projectRoot), registeredPiPackage);
+    const first = await runHealthChecks({
+        cwd: projectRoot,
+        prompts,
+        deps,
+        storage: await storage(),
+    });
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
 
@@ -714,7 +732,12 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
                 ? `Repair attempted; ${repaired.fixed} item(s) changed, ${repaired.failed} item(s) failed. Re-running health checks.`
                 : `Repair attempted; ${repaired.fixed} item(s) changed. Re-running health checks.`,
         );
-        const second = await runHealthChecks({ cwd: projectRoot, prompts, deps, storage });
+        const second = await runHealthChecks({
+            cwd: projectRoot,
+            prompts,
+            deps,
+            storage: await storage(),
+        });
         console.log("");
         prompts.log.message(
             `Summary: PASS ${second.pass} / WARN ${second.warn} / FAIL ${second.fail}`,

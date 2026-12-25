@@ -118,8 +118,8 @@ const PREFIX = "[eidnara][pi]";
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 const pendingStartNotices: string[] = [];
-startRefusals.listen((notice) => {
-    log(`[eidnara] ${notice}`);
+startRefusals.listen((notice, logged) => {
+    log(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
 });
 const managedDemandStart = createLazyManagedDemandStart({
@@ -139,7 +139,8 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
         }
     } catch (error) {
         // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
-        warn("notice not shown:", error);
+        // Its message can hold the notice, and the notice a path.
+        warn("notice not shown:", error instanceof Error ? error.name : typeof error);
     }
 }
 

@@ -16,12 +16,17 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
-import { runDoctor } from "./doctor-opencode";
+import { runDoctor as runDoctorHere } from "./doctor-opencode";
+
+/** Reads no daemon, so no test depends on the install of this machine. A test of the daemon's line passes its own `daemonStorage`. */
+const runDoctor: typeof runDoctorHere = (options) =>
+    runDoctorHere({ daemonStorage: async () => undefined, ...options });
 
 const ENV_KEYS = [
     "HOME",
@@ -618,10 +623,66 @@ describe("doctor OpenCode read-only checks", () => {
         try {
             const stoppedCode = await runDoctor({
                 cwd,
-                daemonStorage: daemonStorage({ state: "stopped", checks: [] }),
+                daemonStorage: daemonStorage({
+                    state: "stopped",
+                    reason: "not_running",
+                    remediation: "run_daemon_start",
+                    checks: [],
+                }),
             });
             expect(stoppedCode).toBe(0);
-            expect(daemonLines()).toEqual([]);
+            expect(errors).toEqual([]);
+            expect(daemonLines()).toHaveLength(1);
+
+            const refusedCode = await runDoctor({
+                cwd,
+                daemonStorage: daemonStorage({
+                    state: "unavailable",
+                    reason: "data_dir_insecure",
+                    remediation: "secure_data_directory",
+                    obstacle: "What its step knew.",
+                    checks: [],
+                }),
+            });
+            expect(refusedCode).toBe(1);
+            expect(errors.splice(0)).toEqual([
+                "No daemon can start (data_dir_insecure). What its step knew. Remediation: secure_data_directory.",
+            ]);
+
+            // The package beside this command is the plugin's too, unless the plugin finds another that is whole.
+            const refusal = spyOn(hostLifecycle, "payloadRefusal");
+            const warnings: string[] = [];
+            const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+                warnings.push(message);
+            });
+            try {
+                for (const [plugins, code, line] of [
+                    [
+                        "native_payload_missing",
+                        1,
+                        "The daemon package that the plugin needs is missing or damaged",
+                    ],
+                    [undefined, 0, "The package beside this command cannot be used"],
+                ] as const) {
+                    refusal.mockReturnValue(plugins);
+                    const damaged = await runDoctor({
+                        cwd,
+                        daemonStorage: daemonStorage({
+                            state: "stopped",
+                            reason: "native_payload_invalid",
+                            remediation: "reinstall_eidnara",
+                            checks: [],
+                        }),
+                    });
+                    expect(damaged).toBe(code);
+                    expect([...errors.splice(0), ...warnings.splice(0)].join("\n")).toContain(line);
+                }
+                const plugin = join(import.meta.dir, "..", "..", "..", "opencode-plugin");
+                expect(refusal.mock.calls).toEqual([[plugin], [plugin]]);
+            } finally {
+                refusal.mockRestore();
+                warnSpy.mockRestore();
+            }
 
             const healthyCode = await runDoctor({
                 cwd,

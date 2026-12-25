@@ -159,6 +159,7 @@ describe("automatic startup notices", () => {
         remediation: string | null,
         attempt?: object,
         state?: string,
+        obstacle?: string,
     ) => void;
     const sockets: WebSocket[] = [];
 
@@ -282,18 +283,20 @@ describe("automatic startup notices", () => {
                 "Run `eidnara doctor` for details.\n" +
                 "Eidnara is off in this process: its daemon did not start (internal_error). " +
                 "Suggested fix: report bug.",
+            // Four times what OpenCode gives a toast: the text comes once and is long.
+            duration: 20_000,
         };
         expect(toasts(sent)).toEqual([refusal]);
         refuseStart("internal_error", "report_bug");
         expect(toasts(sent)).toEqual([refusal]);
 
-        // Three demands that wait on one start hear of its end each, and it counts once.
+        // Three demands that wait for the same start each report its timeout, which counts as one attempt.
         const attempt = {};
         for (let demand = 0; demand < 3; demand += 1)
             refuseStart("startup_timeout", "wait_and_retry", attempt);
         expect(toasts(sent)).toEqual([refusal]);
 
-        // An upgrade without the stop: the stop leads, and the advice of the result comes behind it.
+        // The toast begins with how to stop the other daemon and ends with the result's remediation.
         refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
         const stop = {
             ...refusal,
@@ -316,6 +319,32 @@ describe("automatic startup notices", () => {
         expect(fake.list).not.toHaveBeenCalled();
         expect(fake.prompt).not.toHaveBeenCalled();
         expect(fake.promptAsync).not.toHaveBeenCalled();
+        await disposeInstance(hooks, directory);
+    });
+
+    test("the toast names the directory that keeps the daemon from starting, and the log does not", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        const knew = "What it knew of '/srv/data'.";
+        refuseStart("data_dir_insecure", "secure_data_directory", {}, "unavailable", knew);
+        const shown = toasts(sent).map((toast) => toast.message);
+        expect(shown).toHaveLength(1);
+        expect(shown[0]).toContain("What it knew of '/srv/data'. Suggested fix: ");
+        expect(logLines(logErrorSpy, "(data_dir_insecure)")).toHaveLength(1);
+        expect(logLines(logErrorSpy, "/srv/data")).toEqual([]);
+
+        // The remedy leads the toast and is taken out behind the text. A path that holds the same words stays whole.
+        const odd = "What it knew of '/srv/a Run `eidnara doctor` for details.'.";
+        refuseStart("wedged", "inspect_daemon", {}, "wedged", odd);
+        const last = toasts(sent).at(-1)?.message;
+        expect(last).toStartWith("Run `eidnara doctor` for details.\n");
+        expect(last).toEndWith(` ${odd} Suggested fix: inspect daemon.`);
         await disposeInstance(hooks, directory);
     });
 
@@ -370,6 +399,7 @@ describe("automatic startup notices", () => {
                         "The daemon accepts SSO profiles, role profiles, including a role whose source " +
                         "profile holds static keys, or the AWS_* environment credentials when " +
                         "AWS_PROFILE is unset.",
+                    duration: 20_000,
                 },
             ]);
 
@@ -431,6 +461,7 @@ describe("automatic startup notices", () => {
         lazyStartSpy.mockRestore();
         return spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcome(),
+            obstacle: () => undefined,
         } as never);
     }
 
@@ -448,6 +479,7 @@ describe("automatic startup notices", () => {
         title: REFUSAL_TITLE,
         variant: "warning",
         message: `Run \`eidnara doctor\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
+        duration: 20_000,
     };
 
     test("a managed root refused before demand produces one toast without preparing a start", async () => {

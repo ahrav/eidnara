@@ -37,6 +37,7 @@ import {
     collectDiagnostics,
     pluginRegisteredInLoadedLayers,
     readProjectOpenCodeConfigs,
+    registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
 import { parseJsoncObject } from "../lib/jsonc-config";
@@ -316,6 +317,7 @@ export async function runDoctor(
     const storage = await harnessStorageCheck(
         options.daemonStorage ?? observeDaemonStorage(),
         configuredConnectionFile(cwd),
+        () => registeredPluginRoot(cwd),
     );
 
     let fixed = 0;

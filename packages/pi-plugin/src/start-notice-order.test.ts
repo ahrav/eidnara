@@ -8,6 +8,7 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { STORAGE_UNAVAILABLE_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -180,8 +181,10 @@ describe("Pi start notice delivery order", () => {
         let outcome: unknown = { result: started, storage: "ready" };
         const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcome,
+            obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const logSpy = spyOn(loggerModule, "log").mockImplementation(() => {});
         try {
             const module = (await import("./index.ts?storage-notice")) as {
                 default: typeof IndexExtension;
@@ -214,7 +217,7 @@ describe("Pi start notice delivery order", () => {
             module.showPendingStartNotices(ctx);
             expect(notify.mock.calls).toEqual([[STORAGE_UNAVAILABLE_NOTICE, "warning"]]);
 
-            // Three demands that wait on one start hear of its end each, and it counts once.
+            // Three demands that wait for the same start each report its timeout, which counts as one attempt.
             const timedOut = { ok: false, state: "unavailable", reason: "startup_timeout" };
             outcome = {
                 result: { ...timedOut, remediation: "wait_and_retry" },
@@ -229,7 +232,29 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(1)).toEqual([
                 [expect.stringContaining("run `eidnara daemon stop`"), "warning"],
             ]);
+
+            outcome = {
+                result: { ok: false, reason: "data_dir_insecure", remediation: null },
+                storage: null,
+            };
+            await demandStart(demand);
+            // Pi can refuse to show a notice with an error that quotes it. The notice waits, and the log has no path.
+            notify.mockImplementationOnce((text) => {
+                throw new TypeError(`stale context: ${text}`);
+            });
+            module.showPendingStartNotices(ctx);
+            module.showPendingStartNotices(ctx);
+            expect(notify.mock.calls.slice(3)).toEqual([
+                [expect.stringContaining("What it knew of '/srv/data'."), "warning"],
+            ]);
+            const lines = logSpy.mock.calls.map((args) => args.map(String).join(" "));
+            expect(lines.filter((line) => line.includes("(data_dir_insecure)"))).toHaveLength(1);
+            expect(
+                lines.filter((line) => line.includes("notice not shown: TypeError")),
+            ).toHaveLength(1);
+            expect(lines.filter((line) => line.includes("/srv/data"))).toEqual([]);
         } finally {
+            logSpy.mockRestore();
             configureSpy.mockRestore();
             policySpy.mockRestore();
         }
