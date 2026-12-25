@@ -5798,11 +5798,6 @@ impl HandlerCore {
                     drop(guard);
                     return Some("recovering");
                 };
-                let selected_range_identities = loaded
-                    .meta
-                    .history_summarizer
-                    .selected_range_identities
-                    .clone();
                 // `usize::MAX` builds the full frozen ordinal range before `presented_input` truncates it to `token_budget` and withdraws the aliases the cut removes.
                 let mut chunk = history_summarizer_chunk::build_history_summarizer_chunk(
                     parsed.messages.as_slice(),
@@ -5944,17 +5939,6 @@ impl HandlerCore {
                     .await;
                     if let Err(e) = result {
                         reportln!("daemon: history_summarizer reattach failed for {session_id}: {e}");
-                        if history_summarizer::is_chunk_failure(&e) {
-                            record_history_summarizer_chunk_failure(
-                                &store,
-                                &session_id,
-                                range.from_ordinal,
-                                range.to_ordinal,
-                                &config.model_chain,
-                                configured_budget,
-                                &selected_range_identities,
-                            );
-                        }
                     }
                 });
                 // ever perform.
@@ -6823,24 +6807,10 @@ impl HandlerCore {
                 request.producer_started = Some(&producer_started);
                 request.credentials = Some(&credential_fingerprints);
                 request.summarizer_run = Some(&summarizer_run);
-                let outcome = tokio::select! { biased;
+                tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
                     outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
-                };
-                if let Err(error) = &outcome
-                    && history_summarizer::is_chunk_failure(error)
-                {
-                    record_history_summarizer_chunk_failure(
-                        &store,
-                        &session_id,
-                        firing.from_ordinal,
-                        firing.to_ordinal,
-                        &firing.model_chain,
-                        firing.configured_token_budget,
-                        &firing.selected_range_identities,
-                    );
                 }
-                outcome
             }
             Err(err) => {
                 let failure_backoff_at_ms = history_summarizer::completion_failure_backoff_at_ms(
@@ -19319,62 +19289,6 @@ fn project_slug(path: &Path) -> String {
         .filter(|name| !name.is_empty())
         .unwrap_or("project")
         .to_string()
-}
-
-/// Counts a chunk failure on the idle state the failed firing left behind; a firing that kept a Publishing state or lost a race records nothing, and neither does one whose selected messages a pass re-adopted meanwhile, since the failure belongs to bytes no longer in the chunk.
-fn record_history_summarizer_chunk_failure(
-    store: &MemoryStore,
-    session_id: &str,
-    chunk_start: u64,
-    chunk_end: u64,
-    model_chain: &[String],
-    token_budget: usize,
-    selected: &[memory_store::HistorySummarizerSelectedMessageIdentity],
-) {
-    let selected_mids = selected
-        .iter()
-        .map(|message| message.mid.as_str())
-        .collect::<Vec<_>>();
-    for attempt in 0..2 {
-        let loaded = store.load(session_id).and_then(|loaded| {
-            let stored = store.load_block_identities(session_id, &selected_mids)?;
-            Ok((loaded, stored))
-        });
-        let (loaded, stored) = match loaded {
-            Ok(loaded) => loaded,
-            Err(error) => {
-                reportln!(
-                    "daemon: history_summarizer chunk failure count not recorded for {session_id}: {error}"
-                );
-                return;
-            }
-        };
-        if loaded.meta.history_summarizer.state != HistorySummarizerPhase::Idle
-            || selected
-                .iter()
-                .any(|message| stored.get(&message.mid) != Some(&message.block_identities))
-        {
-            return;
-        }
-        let mut meta = loaded.meta.clone();
-        meta.history_summarizer = history_summarizer::record_chunk_failure(
-            &meta.history_summarizer,
-            chunk_start,
-            chunk_end,
-            model_chain,
-            token_budget,
-        );
-        match store.commit(session_id, loaded.row_version, &loaded.core, &meta) {
-            Ok(_) => return,
-            Err(MemoryStoreError::CasConflict { .. }) if attempt == 0 => continue,
-            Err(error) => {
-                reportln!(
-                    "daemon: history_summarizer chunk failure count not recorded for {session_id}: {error}"
-                );
-                return;
-            }
-        }
-    }
 }
 
 /// The pressure the scheduler reads for this pass: the request's usage, or the persisted fallback when the request carries none, through `usage_numbers`' limit ladder.
@@ -44787,37 +44701,6 @@ mod tests {
         assert_eq!(session_rows(&store), []);
     }
 
-    /// A failed firing counts its chunk in a write of its own, behind the producer's close. What stops that write for a deleted session is its comparison with the stored block identities, which the delete removes with the row.
-    #[test]
-    fn a_chunk_failure_counted_behind_a_session_delete_writes_no_state_back() {
-        let producer = Arc::new(ProducerState::default());
-        let (_handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-        let fired = vec![memory_store::HistorySummarizerSelectedMessageIdentity {
-            mid: "m1".to_string(),
-            block_identities: vec![memory_store::BlockIdentity {
-                kind_tag: "text".to_string(),
-                byte_fingerprint: "fired".to_string(),
-            }],
-        }];
-        store.upsert_block_identities_for_test(
-            "ses",
-            [("m1".to_string(), fired[0].block_identities.clone())],
-        );
-        let chain = default_test_config().model_chain;
-        let count = || {
-            record_history_summarizer_chunk_failure(&store, "ses", 1, 1, &chain, 8_000, &fired);
-        };
-        count();
-        let counted = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(counted.chunk_retry.map(|retry| retry.failures), Some(1));
-        store
-            .delete_session("ses", project.to_str().unwrap())
-            .unwrap();
-        assert_eq!(session_rows(&store), []);
-        count();
-        assert_eq!(session_rows(&store), []);
-    }
-
     #[test]
     fn agent_drops_append_rejects_malformed_command_ids_and_raw_drops() {
         let producer = Arc::new(ProducerState::default());
@@ -48225,6 +48108,7 @@ mod tests {
             selected_range_identities,
             withdrawn_selected_mid: None,
             presented_token_budget: None,
+            retry_key: None,
             producer_session_id: Some("producer-session".to_string()),
             producer_run_id: Some("run-reattach".to_string()),
             producer_harness: producer_harness.map(str::to_owned),
@@ -48236,6 +48120,7 @@ mod tests {
             last_failure: None,
             last_no_fire: None,
             consecutive_publish_failures: 0,
+            consecutive_refusals: 0,
             chunk_retry: None,
             memory_reviewer_nonadmission: Default::default(),
             memory_reviewer_reservation: None,
@@ -48271,6 +48156,7 @@ mod tests {
             selected_range_identities,
             withdrawn_selected_mid: None,
             presented_token_budget: None,
+            retry_key: None,
             producer_session_id: Some("producer-session".to_string()),
             producer_run_id: Some("run-stale".to_string()),
             producer_harness: None,
@@ -48282,6 +48168,7 @@ mod tests {
             last_failure: None,
             last_no_fire: None,
             consecutive_publish_failures: 0,
+            consecutive_refusals: 0,
             chunk_retry: None,
             memory_reviewer_nonadmission: Default::default(),
             memory_reviewer_reservation: None,
@@ -48821,6 +48708,7 @@ mod tests {
                 chunk_start: 1,
                 chunk_end: 1,
                 failures,
+                overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(
                     &default_test_config().model_chain,
                 ),
@@ -48939,6 +48827,7 @@ mod tests {
                 chunk_start: 1,
                 chunk_end: 1,
                 failures,
+                overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                     "retired/model".to_string(),
                 ]),
@@ -48971,73 +48860,60 @@ mod tests {
         );
     }
 
-    /// A failure counts only against the bytes the firing sent: a pass that re-adopted one of the chunk's messages after the firing abandoned, but before its cleanup finished, has already started the revised bytes at zero, and the old firing's failure is not theirs.
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_late_chunk_failure_count_is_fenced_to_the_fired_identities() {
-        let producer = Arc::new(ProducerState::default());
-        let (_handler, store, _dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
-        let fired = vec![memory_store::BlockIdentity {
-            kind_tag: "text".to_string(),
-            byte_fingerprint: "fired".to_string(),
-        }];
-        let revised = vec![memory_store::BlockIdentity {
-            kind_tag: "text".to_string(),
-            byte_fingerprint: "revised".to_string(),
-        }];
-        store.upsert_block_identities_for_test("ses", [("m1".to_string(), revised.clone())]);
-        let chain = default_test_config().model_chain;
-        let selected = |identities: Vec<memory_store::BlockIdentity>| {
-            vec![memory_store::HistorySummarizerSelectedMessageIdentity {
-                mid: "m1".to_string(),
-                block_identities: identities,
-            }]
-        };
-
-        record_history_summarizer_chunk_failure(
-            &store,
-            "ses",
-            1,
-            1,
-            &chain,
-            8_000,
-            &selected(fired),
-        );
-        assert_eq!(
-            store
-                .load("ses")
-                .unwrap()
-                .meta
-                .history_summarizer
-                .chunk_retry,
-            None,
-            "the fired bytes are gone; their failure does not count against the revised ones"
-        );
-
-        record_history_summarizer_chunk_failure(
-            &store,
-            "ses",
-            1,
-            1,
-            &chain,
-            8_000,
-            &selected(revised),
-        );
-        assert_eq!(
-            store
-                .load("ses")
-                .unwrap()
-                .meta
-                .history_summarizer
-                .chunk_retry
-                .map(|retry| retry.failures),
-            Some(1)
-        );
-    }
-
-    /// A reattached run that ends in a chunk failure counts toward the same ladder as a live one; otherwise a restart during every firing would retry the identical chunk forever.
+    /// A reattached run that ends in a chunk failure counts toward the same ladder as a live one; otherwise a restart during every firing would retry the identical chunk forever. It counts under the configuration that it was started with, so a chain or a budget that is configured meanwhile begins at the full chunk, and a run of a build that did not store that counts under none.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_reattach_counts_a_chunk_failure_toward_the_retry_ladder() {
+        let config = default_test_config();
+        let chain = config.model_chain.clone();
+        let budget =
+            derive_history_summarizer_chunk_tokens(config.history_summarizer_context_limit_tokens);
+        let other_chain = ["retired/model".to_string()];
+        let before = |failures| memory_store::HistorySummarizerChunkRetry {
+            chunk_start: 1,
+            chunk_end: 1,
+            failures,
+            overruns: 0,
+            model_chain_digest: history_summarizer::model_chain_digest(&chain),
+            token_budget: budget,
+        };
+        for (started_under, counted) in [
+            (
+                Some(history_summarizer::retry_key(&chain, budget)),
+                before(3),
+            ),
+            (
+                Some(history_summarizer::retry_key(&other_chain, budget)),
+                memory_store::HistorySummarizerChunkRetry {
+                    model_chain_digest: history_summarizer::model_chain_digest(&other_chain),
+                    ..before(1)
+                },
+            ),
+            (
+                Some(history_summarizer::retry_key(&chain, 2 * budget)),
+                memory_store::HistorySummarizerChunkRetry {
+                    token_budget: 2 * budget,
+                    ..before(1)
+                },
+            ),
+            (None, before(2)),
+        ] {
+            let state = settled_reattach_of_a_refused_answer(started_under, before(2)).await;
+            assert!(
+                state
+                    .last_failure
+                    .as_deref()
+                    .is_some_and(|failure| failure.starts_with("validate rejected")),
+                "{state:?}"
+            );
+            assert_eq!(state.chunk_retry, Some(counted), "{state:?}");
+        }
+    }
+
+    /// The idle state behind a run that is taken up again and whose answer validation refuses. It was started on the first of three messages under `retry_key`, with `chunk_retry` counted ahead of it.
+    async fn settled_reattach_of_a_refused_answer(
+        retry_key: Option<memory_store::HistorySummarizerRetryKey>,
+        chunk_retry: memory_store::HistorySummarizerChunkRetry,
+    ) -> HistorySummarizerDurableState {
         let messages: Vec<IngressMessage> = (1..=3)
             .map(|ordinal| {
                 wire_with_role(
@@ -49090,17 +48966,8 @@ mod tests {
             producer_session_id: Some("producer-session".to_string()),
             producer_run_id: Some("run-reattach".to_string()),
             fired_at_ms: Some(1),
-            chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
-                chunk_start: 1,
-                chunk_end: 1,
-                failures: 2,
-                model_chain_digest: crate::history_summarizer::model_chain_digest(
-                    &default_test_config().model_chain,
-                ),
-                token_budget: derive_history_summarizer_chunk_tokens(
-                    default_test_config().history_summarizer_context_limit_tokens,
-                ),
-            }),
+            retry_key,
+            chunk_retry: Some(chunk_retry),
             ..HistorySummarizerDurableState::default()
         };
         store
@@ -49111,29 +48978,7 @@ mod tests {
         assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
         wait_for_idle(&store).await;
 
-        let state = store.load("ses").unwrap().meta.history_summarizer;
-        assert!(
-            state
-                .last_failure
-                .as_deref()
-                .is_some_and(|failure| failure.starts_with("validate rejected")),
-            "{state:?}"
-        );
-        assert_eq!(
-            state.chunk_retry,
-            Some(memory_store::HistorySummarizerChunkRetry {
-                chunk_start: 1,
-                chunk_end: 1,
-                failures: 3,
-                model_chain_digest: crate::history_summarizer::model_chain_digest(
-                    &default_test_config().model_chain
-                ),
-                token_budget: derive_history_summarizer_chunk_tokens(
-                    default_test_config().history_summarizer_context_limit_tokens
-                ),
-            }),
-            "{state:?}"
-        );
+        store.load("ses").unwrap().meta.history_summarizer
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -49323,6 +49168,26 @@ mod tests {
         assert_eq!(state.last_failure, None);
         assert_eq!(state.failure_backoff_at_ms, None);
         assert_eq!(state.last_no_fire, None);
+    }
+
+    /// The rest behind refusals in a row holds back a session in the force band too, where no other summary makes room.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_nearly_full_session_fires_again_when_the_rest_behind_refusals_ends() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let longest = history_summarizer::refusal_rest_ms(u32::MAX).expect("refusals rest");
+        assert_eq!(longest, 8 * 60_000);
+        seed_abandoned_idle(&store, now_ms() + longest, "publish rejected: m2 changed");
+
+        let resting = call_transform_with_usage(&handler, big_messages(), 176_000, 200_000).await;
+        assert_eq!(resting["history_summarizer"]["no_fire"], json!("backoff"));
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+        expire_history_summarizer_backoff(&store);
+        let fresh = call_transform_with_usage(&handler, big_messages(), 176_000, 200_000).await;
+        assert_eq!(fresh["history_summarizer"]["fired"], json!(true));
+        wait_for_count(&producer.starts, 1).await;
     }
 
     #[tokio::test(flavor = "current_thread")]

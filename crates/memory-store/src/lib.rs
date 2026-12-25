@@ -632,10 +632,20 @@ pub struct HistorySummarizerChunkRetry {
     #[serde(default)]
     pub chunk_end: u64,
     pub failures: u32,
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
+    #[serde(default)]
+    pub overruns: u32,
     #[serde(default)]
     pub model_chain_digest: String,
     /// The configured chunk token budget the failures were counted under; a lowered budget presents a smaller chunk, so the count starts over.
     #[serde(default)]
+    pub token_budget: usize,
+}
+
+/// What the faults of a chunk are counted under: the model chain and the configured chunk token budget. A firing under other ones asks another question of the same chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistorySummarizerRetryKey {
+    pub model_chain_digest: String,
     pub token_budget: usize,
 }
 
@@ -1088,6 +1098,9 @@ pub struct HistorySummarizerDurableState {
     /// The token budget the fired prompt was presented under, after any retry shrink, or twice the configured one for a chunk that holds a host summary message; a reattachment presents the frozen range under it rather than under the current configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presented_token_budget: Option<usize>,
+    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started; no fault of it is counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_key: Option<HistorySummarizerRetryKey>,
     #[serde(default)]
     pub producer_session_id: Option<String>,
     #[serde(default)]
@@ -1136,7 +1149,10 @@ pub struct HistorySummarizerDurableState {
     /// state: it makes repeated fence/outbox failures visible without affecting bytes.
     #[serde(default)]
     pub consecutive_publish_failures: u32,
-    /// Consecutive producer or validation failures on one chunk. Abandonment carries it; a publish clears it.
+    /// The refused ones among them since the last stored summary ([`PublishEnd::Refused`]), which set how long the next firing waits.
+    #[serde(default)]
+    pub consecutive_refusals: u32,
+    /// Consecutive producer or validation failures on one chunk, written by the commit that ends the firing. Abandonment carries it; a publish clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_retry: Option<HistorySummarizerChunkRetry>,
     /// Q31 nonadmission count and latest reason. Unlike the fields above, these are not cleared by any transition: every constructor carries them from the prior state.
@@ -1189,6 +1205,7 @@ impl Default for HistorySummarizerDurableState {
             selected_range_identities: Vec::new(),
             withdrawn_selected_mid: None,
             presented_token_budget: None,
+            retry_key: None,
             producer_session_id: None,
             producer_run_id: None,
             producer_harness: None,
@@ -1200,6 +1217,7 @@ impl Default for HistorySummarizerDurableState {
             last_failure: None,
             last_no_fire: None,
             consecutive_publish_failures: 0,
+            consecutive_refusals: 0,
             chunk_retry: None,
             memory_reviewer_nonadmission: MemoryReviewerNonadmission::default(),
             memory_reviewer_reservation: None,
@@ -1223,6 +1241,7 @@ impl HistorySummarizerDurableState {
             selected_range_identities: _,
             withdrawn_selected_mid: _,
             presented_token_budget: _,
+            retry_key: _,
             producer_session_id: _,
             producer_run_id: _,
             producer_harness: _,
@@ -1234,6 +1253,7 @@ impl HistorySummarizerDurableState {
             last_failure: _,
             last_no_fire: _,
             consecutive_publish_failures: _,
+            consecutive_refusals: _,
             chunk_retry: _,
             memory_reviewer_nonadmission,
             memory_reviewer_reservation: _,
@@ -1722,6 +1742,17 @@ pub enum MemoryReviewerActivationOutcome {
     Expired,
 }
 
+/// How the publication of an abandoned run ended, for the counts in a row that the durable state keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishEnd {
+    /// The run ended before it.
+    NotTried,
+    /// Another writer, a newer pass of the caller or an error of the store was in the way.
+    Failed,
+    /// The summary itself was refused, since what it was made of has changed.
+    Refused,
+}
+
 /// Typed publish failures. CAS and state mismatches are deliberately separate so a
 /// caller can tell "another writer already committed" from "this producer is stale."
 #[derive(Debug, thiserror::Error)]
@@ -1734,7 +1765,7 @@ pub enum HistorySummarizerPublishError {
         found: u64,
         reason: Option<String>,
     },
-    /// The store's own fence refused the publish before any write: the selected input or the segment set no longer matches the firing's snapshot, or the appended rows would carry the session's `legacy = 1` rows past [`MAX_LEGACY_HISTORY_SEGMENTS`]. Distinct from CasConflict so callers can abandon the run WITHOUT arming a model-failure cooldown.
+    /// The store's own fence refused the publish before any write: the selected input or the segment set no longer matches the firing's snapshot, or the appended rows would carry the session's `legacy = 1` rows past [`MAX_LEGACY_HISTORY_SEGMENTS`]. Distinct from CasConflict so callers can abandon the run without the cooldown of a failed model; only refusals in a row leave a rest.
     #[error("publication fence rejected: {reason}")]
     FenceRejected { reason: String },
     /// A caller-supplied publication fence refused before the store was reached: a fast local race, not a property of the stored history, so a retry with a fresh snapshot is valid.
@@ -1742,7 +1773,7 @@ pub enum HistorySummarizerPublishError {
     CallerFenceRejected { reason: String },
     /// An appended history_summarizer history_segment intersects an already durable range. This
     /// is a publish rejection rather than a SQLite failure so callers can abandon the
-    /// stale firing and leave the session immediately reusable.
+    /// stale firing and leave the session reusable, at once behind a first refusal.
     #[error(
         "history_summarizer history_segment {incoming_start_message}..={incoming_end_message} overlaps existing sequence {existing_sequence}"
     )]
@@ -14779,7 +14810,7 @@ impl MemoryStore {
             predicate,
             failure_backoff_at_ms,
             detail,
-            false,
+            PublishEnd::NotTried,
             class,
         )
     }
@@ -14793,7 +14824,7 @@ impl MemoryStore {
         predicate: &HistorySummarizerPublishPredicate,
         failure_backoff_at_ms: Option<i64>,
         detail: Option<&str>,
-        count_publish_failure: bool,
+        publish_end: PublishEnd,
         class: summarizer_timeline::AbandonClass,
     ) -> Result<Option<u64>, MemoryStoreError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::HistorySummarizerSideChannels);
@@ -14862,13 +14893,12 @@ impl MemoryStore {
                 firing_seq: history_summarizer.firing_seq,
                 failure_backoff_at_ms,
                 last_failure,
-                consecutive_publish_failures: if count_publish_failure {
-                    history_summarizer
-                        .consecutive_publish_failures
-                        .saturating_add(1)
-                } else {
-                    history_summarizer.consecutive_publish_failures
-                },
+                consecutive_publish_failures: history_summarizer
+                    .consecutive_publish_failures
+                    .saturating_add(u32::from(publish_end != PublishEnd::NotTried)),
+                consecutive_refusals: history_summarizer
+                    .consecutive_refusals
+                    .saturating_add(u32::from(publish_end == PublishEnd::Refused)),
                 chunk_retry: history_summarizer.chunk_retry.clone(),
                 memory_reviewer_reservation: history_summarizer.memory_reviewer_reservation.clone(),
                 ..history_summarizer.carried_forward()
@@ -27291,7 +27321,7 @@ mod tests {
                 &publish_predicate(),
                 None,
                 Some(&detail),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -28082,6 +28112,7 @@ mod tests {
                 selected_range_identities,
                 withdrawn_selected_mid: None,
                 presented_token_budget: None,
+                retry_key: None,
                 producer_session_id: Some("producer-session".into()),
                 producer_run_id: Some("run-1".into()),
                 producer_harness: None,
@@ -28093,10 +28124,12 @@ mod tests {
                 last_failure: None,
                 last_no_fire: None,
                 consecutive_publish_failures: 0,
+                consecutive_refusals: 0,
                 chunk_retry: Some(HistorySummarizerChunkRetry {
                     chunk_start: 10,
                     chunk_end: 12,
                     failures: 3,
+                    overruns: 0,
                     model_chain_digest: "chain".to_string(),
                     token_budget: 8_000,
                 }),
@@ -28132,7 +28165,7 @@ mod tests {
                 &publish_predicate(),
                 None,
                 Some(&detail),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -28169,7 +28202,7 @@ mod tests {
                 &publish_predicate(),
                 None,
                 Some(&detail),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -28202,6 +28235,9 @@ mod tests {
             meta = publishing_meta();
             meta.history_summarizer.consecutive_publish_failures =
                 loaded.meta.history_summarizer.consecutive_publish_failures;
+            meta.history_summarizer.consecutive_refusals =
+                loaded.meta.history_summarizer.consecutive_refusals;
+            let refused = expected_failures == 2;
             store
                 .commit("publish-health", loaded.row_version, &loaded.core, &meta)
                 .unwrap();
@@ -28211,7 +28247,11 @@ mod tests {
                     &predicate,
                     None,
                     Some("publication failed"),
-                    true,
+                    if refused {
+                        PublishEnd::Refused
+                    } else {
+                        PublishEnd::Failed
+                    },
                     summarizer_timeline::AbandonClass::Invalidated,
                 )
                 .unwrap();
@@ -28236,6 +28276,7 @@ mod tests {
                 chunk_start: 10,
                 chunk_end: 12,
                 failures: 3,
+                overruns: 0,
                 model_chain_digest: "chain".to_string(),
                 token_budget: 8_000,
             }),
@@ -28249,6 +28290,8 @@ mod tests {
             .history_summarizer
             .cleared_of_in_flight_firing();
         assert_eq!(successful.consecutive_publish_failures, 0);
+        assert_eq!(abandoned.consecutive_refusals, 1);
+        assert_eq!(successful.consecutive_refusals, 0);
         assert_eq!(successful.firing_seq, predicate.firing_seq);
         assert_eq!(successful.chunk_retry, None);
     }
@@ -29532,7 +29575,7 @@ mod tests {
                 &predicate,
                 Some(5),
                 Some("fence"),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()

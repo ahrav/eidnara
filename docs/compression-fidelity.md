@@ -204,7 +204,8 @@ and `digest` render the rest:
   holds at least one byte, so one whole output costs at most 2,000 tokens
   under any tokenization, a quarter of the smallest configured chunk and a
   sixteenth of the 32,000-token chunk a 128,000-token summarizer window
-  derives. A firing retried past `SHRINK_CHUNK_AFTER_FAILURES` halves its
+  derives. A firing retried past `SHRINK_CHUNK_AFTER_FAILURES`, or behind a
+  run that ran into its time limit, halves its
   budget, down to a sixteenth (500 tokens for the smallest chunk), and one
   message may hold several results; when a message's parts outgrow the
   firing budget, `presented_input` cuts the text and withdraws every alias

@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use chrono::{Local, TimeZone};
 use memory_store::{
     BlockIdentity, HistorySegmentSetGeneration, HistorySummarizerChunkRetry,
-    HistorySummarizerSelectedMessageIdentity, MemoryStore, ProjectMemoryComposition,
-    StoredHistorySegment,
+    HistorySummarizerRetryKey, HistorySummarizerSelectedMessageIdentity, MemoryStore,
+    ProjectMemoryComposition, StoredHistorySegment,
 };
 use serde_json::Value;
 use tokenizer::estimate_tokens;
@@ -19,7 +19,7 @@ use crate::boundary::BoundaryResolution;
 use crate::canonical_memory::CanonicalMemoryRead;
 use crate::history_summarizer::{
     ChunkSnapshotItem, HistorySummarizerFireRequest, HistorySummarizerProducerDriver,
-    compute_chunk_fingerprint,
+    compute_chunk_fingerprint, retry_key,
 };
 use crate::history_summarizer_citations::{FrozenAlias, FrozenAliasTable};
 use crate::history_summarizer_producer::{
@@ -806,30 +806,51 @@ fn seed_session_key(session_id: &str, failures: u32) -> String {
     }
 }
 
-/// The chunk token budget after `failures` failed firings: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and no smaller than at the placeholder stage.
-fn retry_token_budget(token_budget: usize, failures: u32) -> usize {
-    if failures < SHRINK_CHUNK_AFTER_FAILURES {
+/// The chunk token budget after `failures` failed firings and `overruns` that ran into their time limit: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per overrun, since the same length would run as long again. Overruns alone take it no lower than a model is asked with behind failures.
+fn retry_token_budget(token_budget: usize, failures: u32, overruns: u32) -> usize {
+    const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
+    let by_failures =
+        (failures.min(PLACEHOLDER_AFTER_FAILURES) + 1).saturating_sub(SHRINK_CHUNK_AFTER_FAILURES);
+    let halvings = by_failures.max(by_failures.saturating_add(overruns).min(MODEL_HALVINGS));
+    if halvings == 0 {
         return token_budget;
     }
-    let halvings = failures.min(PLACEHOLDER_AFTER_FAILURES) - SHRINK_CHUNK_AFTER_FAILURES + 1;
     (token_budget >> halvings).max(1)
 }
 
-/// The failures counted for the chunk at `chunk_start` under the current `model_chain` and configured `token_budget`; a count kept under another configuration does not apply.
+/// The count kept for the chunk at `chunk_start` under `key`; one kept under another configuration does not apply.
+pub(crate) fn counted_retry<'a>(
+    chunk_retry: Option<&'a HistorySummarizerChunkRetry>,
+    chunk_start: u64,
+    key: &HistorySummarizerRetryKey,
+) -> Option<&'a HistorySummarizerChunkRetry> {
+    chunk_retry.filter(|retry| {
+        retry.chunk_start == chunk_start
+            && retry.model_chain_digest == key.model_chain_digest
+            && retry.token_budget == key.token_budget
+    })
+}
+
+/// The failures that `counted_retry` holds for the chunk.
 pub fn chunk_failures(
     chunk_retry: Option<&HistorySummarizerChunkRetry>,
     chunk_start: u64,
     model_chain: &[String],
     token_budget: usize,
 ) -> u32 {
-    let chain_digest = crate::history_summarizer::model_chain_digest(model_chain);
-    chunk_retry
-        .filter(|retry| {
-            retry.chunk_start == chunk_start
-                && retry.model_chain_digest == chain_digest
-                && retry.token_budget == token_budget
-        })
-        .map_or(0, |retry| retry.failures)
+    let key = retry_key(model_chain, token_budget);
+    counted_retry(chunk_retry, chunk_start, &key).map_or(0, |retry| retry.failures)
+}
+
+/// The firings that `counted_retry` holds for the chunk as ended by their time limit.
+pub fn chunk_overruns(
+    chunk_retry: Option<&HistorySummarizerChunkRetry>,
+    chunk_start: u64,
+    model_chain: &[String],
+    token_budget: usize,
+) -> u32 {
+    let key = retry_key(model_chain, token_budget);
+    counted_retry(chunk_retry, chunk_start, &key).map_or(0, |retry| retry.overruns)
 }
 
 /// The budget a firing on the chunk starting at `chunk_start` builds its input under and presents it under, but for a chunk that holds a host summary message, which is presented under twice the configured budget.
@@ -843,6 +864,7 @@ pub fn firing_token_budget(
     retry_token_budget(
         configured_budget,
         chunk_failures(chunk_retry, chunk_start, model_chain, configured_budget),
+        chunk_overruns(chunk_retry, chunk_start, model_chain, configured_budget),
     )
 }
 
@@ -975,6 +997,7 @@ impl AssembledHistorySummarizerFiring {
             credentials: None,
             summarizer_run: None,
             presented_token_budget: self.token_budget,
+            configured_token_budget: self.configured_token_budget,
             trigger,
         }
     }
@@ -1059,7 +1082,13 @@ pub fn assemble_history_summarizer_firing(
         &config.model_chain,
         config.token_budget,
     );
-    let token_budget = retry_token_budget(config.token_budget, chunk_failures);
+    let chunk_overruns = chunk_overruns(
+        snapshot.chunk_retry.as_ref(),
+        chunk_start,
+        &config.model_chain,
+        config.token_budget,
+    );
+    let token_budget = retry_token_budget(config.token_budget, chunk_failures, chunk_overruns);
     let (mut chunk, mut identities) = build_chunk(
         messages,
         live,
@@ -1130,6 +1159,7 @@ pub fn assemble_history_summarizer_firing(
     let input_source = presented_input(&mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES
+        && chunk_overruns == 0
         && !config.in_emergency
         && !config.fold_is_only_reclaim
     {
@@ -3061,7 +3091,11 @@ mod tests {
 
     /// Assembles the first chunk of a 40-message session after `failures` failed firings on it.
     fn assemble_after_failures(failures: u32) -> AssembledHistorySummarizerFiring {
-        let messages: Vec<_> = (0..40)
+        assemble_after(retried_messages(), failures, 0)
+    }
+
+    fn retried_messages() -> Vec<Arc<IngressMessage>> {
+        (0..40)
             .map(|ordinal| {
                 let role = if ordinal % 2 == 0 {
                     "user"
@@ -3075,14 +3109,22 @@ mod tests {
                     vec![text(&format!("message {ordinal} {}", "word ".repeat(200)))],
                 )
             })
-            .collect();
-        assemble_messages_after_failures(messages, failures)
+            .collect()
     }
 
     /// Assembles the chunk at ordinal 0 of `messages` after `failures` failed firings on it.
     fn assemble_messages_after_failures(
         messages: Vec<Arc<IngressMessage>>,
         failures: u32,
+    ) -> AssembledHistorySummarizerFiring {
+        assemble_after(messages, failures, 0)
+    }
+
+    /// As [`assemble_messages_after_failures`], with `overruns` firings on it that ran into their time limit.
+    fn assemble_after(
+        messages: Vec<Arc<IngressMessage>>,
+        failures: u32,
+        overruns: u32,
     ) -> AssembledHistorySummarizerFiring {
         let (_dir, store) = store_for_tests();
         let loaded = store.load("ses-retry").unwrap();
@@ -3091,6 +3133,7 @@ mod tests {
             chunk_start: 0,
             chunk_end: 3,
             failures,
+            overruns,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "prov/model".to_string()
             ]),
@@ -3140,6 +3183,33 @@ mod tests {
             panic!("expected the chunk to fire after {failures} failures, got {outcome:?}");
         };
         *firing
+    }
+
+    /// The same length would run into the same time limit, so one overrun halves the chunk. However many follow, a model is asked, with no less than behind failures.
+    #[test]
+    fn a_run_that_ran_out_of_time_halves_the_chunk_and_never_replaces_the_model() {
+        let end_after = |failures, overruns| {
+            let firing = assemble_after(retried_messages(), failures, overruns);
+            assert_eq!(
+                firing.placeholder_output.is_some(),
+                failures >= PLACEHOLDER_AFTER_FAILURES,
+                "{failures} failures, {overruns} overruns"
+            );
+            firing.to_ordinal
+        };
+        let whole = end_after(0, 0);
+        let half = end_after(SHRINK_CHUNK_AFTER_FAILURES, 0);
+        let shortest = end_after(PLACEHOLDER_AFTER_FAILURES - 1, 0);
+        assert!(shortest < half && half < whole);
+        assert_eq!(end_after(0, 1), half);
+        assert_eq!(end_after(SHRINK_CHUNK_AFTER_FAILURES - 1, 1), half);
+        assert_eq!(end_after(0, 4), shortest);
+        assert_eq!(end_after(0, 40), shortest);
+        assert_eq!(end_after(PLACEHOLDER_AFTER_FAILURES - 1, 40), shortest);
+        assert_eq!(
+            end_after(PLACEHOLDER_AFTER_FAILURES, 40),
+            end_after(PLACEHOLDER_AFTER_FAILURES, 0)
+        );
     }
 
     /// Retry bytes are a function of the failure count: identical below the seed threshold and for a repeated count, different once the count crosses it, smaller once shrinking starts.

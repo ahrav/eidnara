@@ -1368,11 +1368,3 @@ async fn a_parked_reattach_ends_on_its_cancel_alone() {
         assert_eq!(store.load("ses").unwrap().row_version, None);
     }
 }
-
-/// After a cancel the reattach task's one remaining step counts a chunk failure; a cancel is none.
-#[test]
-fn a_cancelled_reattach_is_no_chunk_failure() {
-    assert!(!history_summarizer::is_chunk_failure(
-        &history_summarizer::HistorySummarizerDriveError::Cancelled
-    ));
-}
