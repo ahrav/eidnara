@@ -11,6 +11,7 @@ import {
     realpath,
     rename,
     rm,
+    stat,
     symlink,
     writeFile,
 } from "node:fs/promises";
@@ -184,7 +185,7 @@ describe("direct-file snapshot", () => {
 
     test("rejects a group- or other-writable ancestor above the parent", async () => {
         // An ancestor writable by another user lets that user rename a whole subtree into place.
-        for (const mode of [0o777, 0o775, 0o757, 0o722, 0o702]) {
+        for (const mode of [0o777, 0o757, 0o722, 0o702]) {
             const grandparent = freshPath(`loose-ancestor-${mode.toString(8)}`);
             const dirPath = path.join(grandparent, "run");
             await mkdir(dirPath, { recursive: true, mode: 0o700 });
@@ -193,6 +194,33 @@ describe("direct-file snapshot", () => {
             await chmod(grandparent, mode);
             await expectFailure(filePath, "insecure_permissions");
         }
+    });
+
+    test("accepts a group-writable directory above the file in the user's private group alone, and none that the product makes", async () => {
+        const dataRoot = freshPath("group-writable-root");
+        const made = path.join(dataRoot, "eidnara");
+        await mkdir(path.join(made, "run"), { recursive: true, mode: 0o700 });
+        const filePath = path.join(made, "run", "connection.json");
+        await writePrivateFile(filePath, JSON.stringify(validJson()));
+        const elsewhere = path.join(dataRoot, "elsewhere");
+        await mkdir(elsewhere, { mode: 0o700 });
+        const otherFile = path.join(elsewhere, "connection.json");
+        await writePrivateFile(otherFile, JSON.stringify(validJson()));
+        await chmod(dataRoot, 0o775);
+        // The ids of the account that runs the test decide which answer is right.
+        const uid = process.geteuid?.();
+        const { gid } = await stat(dataRoot);
+        const privateGroup =
+            uid !== 0 && uid !== 65_534 && uid === gid && uid === process.getegid?.();
+        for (const file of [filePath, otherFile]) {
+            if (privateGroup) expect((await readConnectionFile(file, options())).pid).toBe(4_242);
+            else await expectFailure(file, "insecure_permissions");
+        }
+        await chmod(dataRoot, 0o700);
+        await chmod(made, 0o775);
+        await expectFailure(filePath, "insecure_permissions");
+        await chmod(elsewhere, 0o770);
+        await expectFailure(otherFile, "insecure_permissions");
     });
 
     test("accepts a world-writable sticky ancestor and a group-readable ancestor", async () => {

@@ -1097,6 +1097,27 @@ describe("pre-native root classifier", () => {
         }
     });
 
+    test("a group-writable data root is a hazard but for a user with a private group", () => {
+        const root = tempRoot();
+        try {
+            const dataRoot = path.join(root, "data-root");
+            mkdirSync(dataRoot);
+            chmodSync(dataRoot, 0o775);
+            // The ids of the account that runs the test decide which answer is right.
+            const uid = process.geteuid?.();
+            const privateGroup =
+                uid !== 0 &&
+                uid !== 65_534 &&
+                uid === process.getegid?.() &&
+                uid === lstatSync(dataRoot).gid;
+            expect(classifyPreNativeRoots(dataRoot)).toEqual(
+                privateGroup ? { kind: "absent" } : { kind: "hazard", hazard: "unsafe_ancestor" },
+            );
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("a parent component in the data root is a hazard before any path is probed", () => {
         const root = tempRoot();
         try {

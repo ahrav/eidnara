@@ -3,7 +3,7 @@
  *
  * Section 4 of `docs/host-wire-protocol.md` defines the connection-file snapshot contract.
  *
- * Every ancestor directory is subject to the Section 4.2 client-discovery policy: reached without a symlink, owned by the current user or root, and not group- or other-writable unless the sticky bit is set.
+ * Every ancestor directory is subject to the Section 4.2 client-discovery policy: reached without a symlink, owned by the current user or root, and with entries that nobody else can rename (`othersCanRename`).
  * A writable ancestor lets another user rename a whole subtree into place, so the policy covers the full chain, not only the immediate parent.
  * The immediate parent must additionally be owner-only.
  * After the read, ownership and mode are validated on the descriptor again: a file that becomes group- or world-readable during the read has exposed its key and fails closed without a restart.
@@ -19,6 +19,7 @@ import { type BigIntStats, constants as fsConstants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { hasParentPathComponent } from "../path-spelling";
+import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import type { Deadline } from "./deadline";
 
 /** The wire protocol caps snapshots at 65,536 bytes. */
@@ -213,8 +214,6 @@ interface OwnerModeStat {
     mode: bigint;
 }
 
-/** Sticky bit on a directory: only the entry owner, directory owner, or root may rename or unlink an entry. */
-const S_ISVTX = 0o1000;
 const ROOT_UID = 0;
 
 /** Owner-only means the current uid owns the entry and no group or other permission bit is set. */
@@ -231,10 +230,15 @@ function requireOwnerOnly(stat: OwnerModeStat, uid: number, what: string): void 
 }
 
 /**
- * A safe ancestor is owned by the current user or root and is not group- or other-writable unless sticky.
+ * A safe ancestor is owned by the current user or root, and nobody else can rename its entries.
  * Root ownership permits standard root-owned ancestors such as `/`, `/home`, and `/tmp`.
  */
-function requireSafeAncestor(stat: OwnerModeStat, uid: number, what: string): void {
+function requireSafeAncestor(
+    stat: OwnerModeStat & { gid: bigint },
+    uid: number,
+    strict: boolean,
+    what: string,
+): void {
     const owner = Number(stat.uid);
     if (owner !== uid && owner !== ROOT_UID) {
         throw new ConnectionFileError(
@@ -242,8 +246,8 @@ function requireSafeAncestor(stat: OwnerModeStat, uid: number, what: string): vo
             "foreign_owner",
         );
     }
-    const mode = Number(stat.mode);
-    if ((mode & 0o022) !== 0 && (mode & S_ISVTX) === 0) {
+    const directory = { mode: Number(stat.mode), gid: Number(stat.gid) };
+    if (othersCanRename(directory, { uid, gid: process.getegid?.() }, strict)) {
         throw new ConnectionFileError(
             `${what} is writable by other users and not sticky; another user could rename over the connection-file tree`,
             "insecure_permissions",
@@ -321,7 +325,8 @@ async function validateAncestors(filePath: string, uid: number, deadline: Deadli
                 "not_directory",
             );
         }
-        requireSafeAncestor(stat, uid, `connection file ancestor ${dirPath}`);
+        const strict = isHeldStrictly(dirPath);
+        requireSafeAncestor(stat, uid, strict, `connection file ancestor ${dirPath}`);
         if (dirPath === parent) {
             requireOwnerOnly(stat, uid, `connection file directory ${dirPath}`);
         }

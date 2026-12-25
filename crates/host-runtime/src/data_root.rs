@@ -20,7 +20,8 @@ const MAX_LINKS: usize = 40;
 /// `root` with its links followed, where each of them counts: the running user or root owns the link, its target is
 /// UTF-8, every part passed on the way to it is a directory that the walks accept, and the directory that holds it is
 /// writable by its owner alone, with the sticky bit or without it. A parent segment asks that the walks accept the
-/// parts ahead of it, which the path that is found no longer names. `root` comes back as it is spelled where it is not
+/// parts ahead of it, which the path that is found no longer names. The walks' exception for the user's private group does
+/// not count for a link. `root` comes back as it is spelled where it is not
 /// UTF-8, and where it holds no link, one that does not count, or an entry that cannot be looked at. The walk that
 /// follows refuses the first link that is left on the way, which need not be the one that does not count.
 pub(crate) fn follow_links(root: PathBuf) -> PathBuf {

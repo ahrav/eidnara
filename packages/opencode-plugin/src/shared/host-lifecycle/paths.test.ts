@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     lstatSync,
@@ -378,13 +378,13 @@ describe("verdict vocabulary", () => {
             admitLifecycleFilesystem("/data", {
                 platform: "linux",
                 readMounts: () => "remote:/x / nfs4 rw 0 0\n",
-                lstat: () => ({ uid: 0, mode: 0o755, isDirectory: () => true }),
+                lstat: () => ({ uid: 0, gid: 0, mode: 0o755, isDirectory: () => true }),
             }),
             admitLifecycleFilesystem("/data", { platform: "win32", readMounts: () => "" }),
             admitLifecycleFilesystem("/data", {
                 platform: "linux",
                 readMounts: () => "",
-                lstat: () => ({ uid: 0, mode: 0o755, isDirectory: () => false }),
+                lstat: () => ({ uid: 0, gid: 0, mode: 0o755, isDirectory: () => false }),
             }),
         ];
         for (const verdict of verdicts) {
@@ -400,7 +400,7 @@ describe("verdict vocabulary", () => {
 });
 
 describe("filesystem admission (KTD11)", () => {
-    const ordinaryDirectory = () => ({ uid: 0, mode: 0o755, isDirectory: () => true });
+    const ordinaryDirectory = () => ({ uid: 0, gid: 0, mode: 0o755, isDirectory: () => true });
     const mounts = (
         text: string,
         lstat: (value: string) => ReturnType<typeof ordinaryDirectory> = ordinaryDirectory,
@@ -597,6 +597,32 @@ describe("filesystem admission (KTD11)", () => {
         const verdict = admitLifecycleFilesystem("/local/../remote-data/eidnara", mounts(table));
         expect(verdict.ok).toBe(false);
         if (!verdict.ok) expect(verdict.detail).toBe("unsupported filesystem type nfs4");
+    });
+
+    test("the group's write bit passes in the user's private group alone, not on the file system's root, and below no directory of Eidnara's name", () => {
+        const spies = [
+            spyOn(process, "geteuid").mockReturnValue(1000),
+            spyOn(process, "getegid").mockReturnValue(1000),
+        ];
+        try {
+            const admitted = (root: string, gid: number, has = (at: string) => at !== "/") => {
+                const shared = (at: string) => ({
+                    ...ordinaryDirectory(),
+                    gid,
+                    mode: has(at) ? 0o775 : 0o755,
+                });
+                return admitLifecycleFilesystem(root, mounts("/dev/root / ext4 rw 0 0\n", shared));
+            };
+            expect(admitted("/home/user/.local/share", 1000)).toEqual({ ok: true });
+            for (const refused of [
+                admitted("/home/user/.local/share", 100),
+                admitted("/home/user/.local/share", 1000, (at) => at === "/"),
+                admitted("/home/eidnara/.local/share", 1000),
+            ])
+                expect(refused).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
     });
 
     test("mount lookup refuses a non-directory component without inspecting its descendants", () => {

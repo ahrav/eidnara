@@ -11,6 +11,7 @@ import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
+import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import type { FailingReason, Remediation } from "./contract-vocabulary";
 
 /** Canonical publication filename (version-2 literal). */
@@ -78,14 +79,19 @@ function rootSpellingRefusal(root: string): RefusedRoot | null {
     return root.includes("\uFFFD") || hasParentPathComponent(root) ? refusedRoot(root) : null;
 }
 
-const S_ISVTX = 0o1000;
 const GROUP_OR_OTHER_WRITABLE = 0o022;
 
-/** A safe ancestor is owned by the caller or root and is not group- or other-writable unless sticky. */
-export function isSafeAncestor(stat: { uid: number; mode: number }): boolean {
-    const ours = process.geteuid?.();
-    if (ours !== undefined && stat.uid !== ours && stat.uid !== 0) return false;
-    return (stat.mode & GROUP_OR_OTHER_WRITABLE) === 0 || (stat.mode & S_ISVTX) !== 0;
+/**
+ * A safe ancestor is owned by the caller or root, and nobody else can rename its entries. `strict` takes the exception
+ * for the user's private group away, as in {@link othersCanRename}.
+ */
+export function isSafeAncestor(
+    stat: { uid: number; gid: number; mode: number },
+    strict: boolean,
+): boolean {
+    const uid = process.geteuid?.();
+    if (uid !== undefined && stat.uid !== uid && stat.uid !== 0) return false;
+    return !othersCanRename(stat, { uid, gid: process.getegid?.() }, strict);
 }
 
 /** A path with more links than this is taken for a loop, as Linux takes it. */
@@ -98,7 +104,8 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * `root` with its links followed, where each of them counts: the current user or root owns the link, its target is
  * UTF-8, every part passed on the way to it is a directory and a safe ancestor, and the directory that holds it is
  * writable by its owner alone, with the sticky bit or without it. A parent segment asks that the parts ahead of it,
- * which the path that is found no longer names, are safe ancestors. With no link, the root keeps its spelling.
+ * which the path that is found no longer names, are safe ancestors. The exception for the user's private group does not
+ * count for a link. With no link, the root keeps its spelling.
  * A link that cannot be followed returns a refusal with that spelling for diagnostics.
  *
  * The host uses the same selection rule in `crates/host-runtime/src/data_root.rs`. The shared cases in
@@ -115,7 +122,7 @@ export function followLinks(
     let found = "/";
     let links = 0;
     try {
-        let safe = isSafeAncestor(lstatSync(found));
+        let safe = isSafeAncestor(lstatSync(found), true);
         for (let name = rest.pop(); name !== undefined; name = rest.pop()) {
             if (name === "..") {
                 if (!safe) return refused;
@@ -134,7 +141,7 @@ export function followLinks(
                 if (!entry.isDirectory() && rest.length > 0) {
                     return links === 0 ? unchanged : refused;
                 }
-                safe &&= entry.isDirectory() && isSafeAncestor(entry);
+                safe &&= entry.isDirectory() && isSafeAncestor(entry, true);
                 found = next;
                 continue;
             }
@@ -387,7 +394,7 @@ function longestMountFor(root: string, mounts: MountEntry[]): MountEntry | null 
     return best;
 }
 
-type DirectoryStat = (name: string) => Pick<Stats, "isDirectory" | "uid" | "mode">;
+type DirectoryStat = (name: string) => Pick<Stats, "isDirectory" | "uid" | "gid" | "mode">;
 
 /** Inspect each existing component of a settled pathname, stopping before any refused component's descendants. */
 function inspectSettledDirectory(
@@ -401,7 +408,8 @@ function inspectSettledDirectory(
         current = path.join(current, child);
         try {
             const stat = inspect(current);
-            if (!stat.isDirectory() || !isSafeAncestor(stat)) return "refused";
+            if (!stat.isDirectory() || !isSafeAncestor(stat, isHeldStrictly(current)))
+                return "refused";
         } catch (error) {
             return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "refused";
         }

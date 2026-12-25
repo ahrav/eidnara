@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use shm_transport::setup_auth::DAEMON_VER_PREFIX;
 
 use crate::instance::{
-    S_IFDIR, S_IFMT, is_safe_ancestor, is_secure_regular, mode_bits, read_all_fd,
+    S_IFDIR, S_IFMT, is_safe_component, is_secure_regular, mode_bits, read_all_fd,
 };
 use crate::store_fs::same_snapshot;
 
@@ -228,7 +228,8 @@ fn open_parent(path: &Path) -> Result<(OwnedFd, OsString), ConnectionFileError> 
         .ok_or_else(|| ConnectionFileError::Insecure {
             path: path.to_path_buf(),
         })?;
-    validate_directory(&current, path, false)?;
+    let mut walked = PathBuf::from(if path.is_absolute() { "/" } else { "" });
+    validate_directory(&current, path, &walked, false)?;
 
     let components = crate::instance::normal_components(parent).ok_or_else(|| {
         ConnectionFileError::InvalidPath {
@@ -236,6 +237,7 @@ fn open_parent(path: &Path) -> Result<(OwnedFd, OsString), ConnectionFileError> 
         }
     })?;
     for component in components {
+        walked.push(component);
         current = openat(
             &current,
             component,
@@ -243,15 +245,16 @@ fn open_parent(path: &Path) -> Result<(OwnedFd, OsString), ConnectionFileError> 
             Mode::empty(),
         )
         .map_err(|source| io_error("open_parent", path, source.into()))?;
-        validate_directory(&current, path, false)?;
+        validate_directory(&current, path, &walked, false)?;
     }
-    validate_directory(&current, path, true)?;
+    validate_directory(&current, path, &walked, true)?;
     Ok((current, name))
 }
 
 fn validate_directory(
     fd: &OwnedFd,
     path: &Path,
+    walked: &Path,
     require_private: bool,
 ) -> Result<(), ConnectionFileError> {
     let stat =
@@ -259,7 +262,7 @@ fn validate_directory(
     let mode = mode_bits(&stat);
     let directory = (mode & S_IFMT) == S_IFDIR;
     let private = stat.st_uid == rustix::process::geteuid().as_raw() && mode & 0o077 == 0;
-    if !directory || !is_safe_ancestor(&stat) || (require_private && !private) {
+    if !directory || !is_safe_component(fd, &stat, walked) || (require_private && !private) {
         return Err(ConnectionFileError::Insecure {
             path: path.to_path_buf(),
         });
@@ -351,6 +354,67 @@ mod tests {
         let decoded: ConnectionInfo = serde_json::from_value(value).unwrap();
         assert!(decoded == info());
         assert!(decoded.validate().is_ok());
+    }
+
+    /// The ids of the account that runs the test decide which answer is right for a directory above a connection file, wherever the file lies. A directory with the name of one that the product makes is refused under every account.
+    #[test]
+    fn a_group_writable_directory_above_is_walked_through_in_a_private_group_alone() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let outer = tempfile::tempdir().expect("outer");
+        let root = outer.path().join("share");
+        let set_mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        let write = |directory: &Path| {
+            std::fs::create_dir_all(directory).expect("directories");
+            set_mode(directory, 0o700);
+            let file = directory.join(crate::CONNECTION_FILE_NAME);
+            std::fs::write(&file, serde_json::to_vec(&info()).expect("serialize")).expect("write");
+            set_mode(&file, 0o600);
+            file
+        };
+        let made = root.join(crate::MANAGED_DIR_NAME);
+        let published = write(&made.join(crate::RUNTIME_DIR_NAME));
+        let elsewhere = write(&root.join("elsewhere"));
+        // A second such name further down makes the first one no milder.
+        let nested = made.join("other").join(crate::MANAGED_DIR_NAME);
+        let below = write(&nested.join(crate::RUNTIME_DIR_NAME));
+        for directory in [made.join("other"), nested] {
+            set_mode(&directory, 0o700);
+        }
+        set_mode(&made, 0o700);
+
+        set_mode(&root, 0o775);
+        let uid = rustix::process::geteuid().as_raw();
+        let gid = rustix::process::getegid().as_raw();
+        let group = std::fs::metadata(&root).expect("stat").gid();
+        let private_group = ![0, 65_534].contains(&uid) && uid == gid && uid == group;
+        for file in [&published, &elsewhere] {
+            assert_eq!(
+                read_for_client(file).is_ok(),
+                private_group,
+                "{file:?}: uid {uid}, gid {gid}, group {group}"
+            );
+        }
+        set_mode(&root, 0o777);
+        assert!(read_for_client(&elsewhere).is_err());
+
+        set_mode(&root, 0o700);
+        assert!(read_for_client(&elsewhere).is_ok());
+        for file in [&published, &below] {
+            assert!(read_for_client(file).is_ok(), "{file:?}");
+        }
+        set_mode(&made, 0o775);
+        for file in [&published, &below] {
+            assert!(read_for_client(file).is_err(), "{file:?}");
+        }
+        set_mode(&made, 0o700);
+        set_mode(&root.join("elsewhere"), 0o770);
+        assert!(
+            read_for_client(&elsewhere).is_err(),
+            "the file's own directory"
+        );
     }
 
     #[test]

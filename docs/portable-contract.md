@@ -1215,6 +1215,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
   after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
   also after an owner or mode repair. A data root under a directory of another owner is refused.
+  The group's write bit alone is no reason to refuse one of these directories where its group is the user's private one:
+  the group's id is the primary group of the process and equals the user's id, and the user is neither root nor the
+  overflow id 65534. A umask of 002 leaves that bit on each directory that a program makes. The rule reads numbers and
+  asks no user database, so it does not see a member that somebody added to such a group. The file system's root, a
+  directory that carries a POSIX access list, one named `eidnara` or `.eidnara-coordination`, which the product makes,
+  and those below one of these two names are held to the stricter rule, and so is each directory that holds a link on
+  the way to the data root, is passed on the way to that link, or is left by a parent segment of its target.
   An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
   value for that parent; the mode and link checks still apply.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer

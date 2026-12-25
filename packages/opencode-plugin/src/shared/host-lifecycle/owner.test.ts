@@ -201,7 +201,7 @@ describe("managed lifecycle owner", () => {
                 );
                 const saved = process.env.XDG_DATA_HOME;
                 process.env.XDG_DATA_HOME = f.dataRoot;
-                if (fault === "unsafe ancestor") chmodSync(f.root, 0o775);
+                if (fault === "unsafe ancestor") chmodSync(f.root, 0o777);
                 let failedReads = 0;
                 const lstat = fs.lstatSync;
                 const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
@@ -441,7 +441,7 @@ describe("managed lifecycle owner", () => {
         const link = join(holder, "data");
         if (shape !== "an unsafe real ancestor") symlinkSync(target, link);
         // Sticky allows traversal, not link following; Bun's chmodSync masks the sticky bit.
-        const mode = shape === "an unsafe real ancestor" ? 0o770 : 0o1777;
+        const mode = shape === "an unsafe real ancestor" ? 0o777 : 0o1777;
         execFileSync("chmod", [mode.toString(8), holder]);
         expect(fs.lstatSync(holder).mode & 0o7777).toBe(mode);
         const dataRoot = shape === "a link at the root" ? link : join(link, "new");
@@ -761,7 +761,7 @@ describe("managed lifecycle owner", () => {
         }
         const open = join(f.root, "open");
         mkdirSync(open);
-        chmodSync(open, 0o775);
+        chmodSync(open, 0o777);
         expect(await doctor(open)).toBe("data_dir_insecure");
         expect(await doctor(join(open, "below"))).toBe("data_dir_insecure");
         // The setup socket below the root bounds its length, and the bound counts bytes.
@@ -771,6 +771,21 @@ describe("managed lifecycle owner", () => {
         expect(await doctor(`${longest}a`)).toBe("data_dir_too_long");
         expect(readdirSync(open)).toEqual([]);
         expect(existsSync(longest)).toBe(false);
+    });
+
+    test("a data root that its group may write serves a user with a private group alone", async () => {
+        const f = fixture();
+        mkdirSync(f.dataRoot);
+        chmodSync(f.dataRoot, 0o775);
+        // The ids of the account that runs the test decide which answer is right.
+        const uid = process.geteuid?.();
+        const { gid } = fs.statSync(f.dataRoot);
+        const privateGroup =
+            uid !== 0 && uid !== 65_534 && uid === gid && uid === process.getegid?.();
+        const looked = await managedPolicy(f, f.dataRoot, "observational").doctor();
+        expect(looked.reason).toBe(privateGroup ? "not_running" : "data_dir_insecure");
+        if (privateGroup) expect(prepare(f, true)?.kind).toBe("retained-fd");
+        else expect(() => prepare(f, true)).toThrow(/ancestor is not a safe directory/);
     });
 
     test("a plugin is asked for the payload that it finds itself", () => {
@@ -1001,7 +1016,7 @@ describe("managed lifecycle owner", () => {
         expect(() => prepare(f, true)).toThrow(/nests deeper/);
     });
 
-    test("umask-stripped source modes are accepted; extra permission bits are not", () => {
+    test("source modes under any umask are accepted; every other added permission bit is not", () => {
         const f = fixture();
         const launcherPath = join(f.packageDir, "payload", "bin", "eidnara-host");
         const modelPath = join(f.packageDir, "payload", "model", "model.onnx");
@@ -1010,8 +1025,14 @@ describe("managed lifecycle owner", () => {
         chmodSync(modelPath, 0o600);
         expect(prepare(f, true)?.kind).toBe("retained-fd");
 
+        chmodSync(launcherPath, 0o775);
         chmodSync(modelPath, 0o664);
-        expect(() => prepare(f, true)).toThrow(/metadata does not match/);
+        expect(prepare(f, true)?.kind).toBe("retained-fd");
+
+        for (const mode of [0o666, 0o646, 0o645, 0o654, 0o744]) {
+            chmodSync(modelPath, mode);
+            expect(() => prepare(f, true), mode.toString(8)).toThrow(/metadata does not match/);
+        }
     });
 
     test("a payload path deeper than the daemon's staging limit is invalid", () => {

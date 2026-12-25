@@ -375,14 +375,25 @@ describe("managed start notice", () => {
         expect(above).toStartWith(
             `Eidnara cannot use ${at}: EACCES: permission denied. ${shows(at)} It and each directory above it `,
         );
+        expect(above).toEndWith(
+            "writable for nobody else but your private group, unless it is sticky as /tmp is.",
+        );
+        // One of ours keeps the bit from the private group too, wherever its name stands in the path.
+        const strict =
+            "writable for nobody else, unless it is sticky as /tmp is. " +
+            "Above the first one named eidnara or .eidnara-coordination your private group may write too.";
+        const ours = { directory: "/srv/data/eidnara/host-bootstrap", fault: "it is open" };
+        expect(startObstacle("data_dir_insecure", "/srv/data", ours)).toEndWith(strict);
+        expect(startObstacle("data_dir_insecure", "/home/eidnara/data")).toContain(strict);
 
         const root = startObstacle("data_dir_insecure", "/srv/data");
         // The command stands ahead of the rule, so a notice that is cut still holds it.
         expect(root).toStartWith(
             `Eidnara refuses its data root '/srv/data' or a directory above it. ${shows("'/srv/data'")} ` +
-                "Each must belong to you or to root",
+                "Each must belong to you or to root, and be writable for nobody else but your private group, unless",
         );
         expect(root).toContain("A symbolic link among them is followed only where it belongs");
+        expect(root).toEndWith("on the way to it your private group is no exception.");
         // The three directories below the root whose refusal the host answers with `wedged`.
         const three = [
             "'/srv/data/.eidnara-coordination'",

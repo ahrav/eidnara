@@ -7,6 +7,7 @@
 import { lstatSync } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { isHeldStrictly } from "../safe-ancestor";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
 import type {
@@ -615,7 +616,8 @@ function probeEntry(entryPath: string): ProbeOutcome {
             const stat = lstatSync(current);
             if (stat.isSymbolicLink()) return "symlink";
             if (!stat.isDirectory()) return "special";
-            if (index < components.length - 1 && !isSafeAncestor(stat)) return "unsafe_ancestor";
+            if (index < components.length - 1 && !isSafeAncestor(stat, isHeldStrictly(current)))
+                return "unsafe_ancestor";
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             if (code === "ENOENT") return "absent";

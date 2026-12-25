@@ -31,6 +31,7 @@ import {
 import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { isHeldStrictly } from "../safe-ancestor";
 import type { InstallLayout } from "./contract-vocabulary";
 import { isSafeAncestor } from "./paths";
 
@@ -807,13 +808,14 @@ export function openBootstrapDirectory(
     if (!path.isAbsolute(destDir) || parts.length === 0 || parts.includes("..")) throw insecure();
     let fd: number | null = openSync("/", DIRECTORY_FLAGS);
     try {
-        if (!isSafeAncestor(fstatSync(fd))) throw insecure();
+        if (!isSafeAncestor(fstatSync(fd), true)) throw insecure();
         for (const [index, name] of parts.entries()) {
             const leaf = index === parts.length - 1;
             const managed = index === rootDepth && name === hostRelease.layout.managed_subtree;
+            const opened = `/${parts.slice(0, index + 1).join("/")}`;
             /** `parentDenies`: the directory that holds this one is at fault, and is the one to name. */
             const refused = (fault: string, parentDenies = false): BootstrapError => {
-                const directory = `/${parts.slice(0, parentDenies ? index : index + 1).join("/")}`;
+                const directory = parentDenies ? path.dirname(opened) : opened;
                 const staging = { directory, fault };
                 if (managed && !parentDenies)
                     return new BootstrapError("wedged", "the eidnara directory is unsafe", staging);
@@ -846,7 +848,10 @@ export function openBootstrapDirectory(
             closeSync(parent);
             const stat = fstatSync(fd);
             const forbidden = purpose === "lookup" ? 0o022 : 0o077;
-            if (leaf ? stat.uid !== uid || (stat.mode & forbidden) !== 0 : !isSafeAncestor(stat)) {
+            const safe = leaf
+                ? stat.uid === uid && (stat.mode & forbidden) === 0
+                : isSafeAncestor(stat, isHeldStrictly(opened));
+            if (!safe) {
                 const owned = stat.uid === uid || (!leaf && stat.uid === 0);
                 if (!owned) throw refused(`it belongs to user id ${stat.uid}`);
                 throw refused(leaf ? "it is open to other users" : "other users can write it");

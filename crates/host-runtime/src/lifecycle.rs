@@ -16,7 +16,7 @@ use crate::connection_file::{ConnectionInfo, KEY_LEN};
 use crate::instance::{
     CONNECTION_FILE_NAME, InstanceError, InstanceGuard, S_IFMT, S_IFREG, data_dir_path,
     flock_bounded, flock_exclusive_bounded, flock_exclusive_until, hex, io_err, is_owner_only_dir,
-    is_safe_ancestor, is_secure_regular, is_tightened_dir, mode_bits, open_secure_dir_existing,
+    is_safe_component, is_secure_regular, is_tightened_dir, mode_bits, open_secure_dir_existing,
     read_all_fd, repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
 };
 
@@ -24,7 +24,7 @@ use crate::instance::{
 pub const LIFECYCLE_RECORD_NAME: &str = "host-lifecycle.json";
 
 /// `COORDINATION_DIR_NAME` names the version-neutral coordination directory under the data root.
-pub const COORDINATION_DIR_NAME: &str = ".eidnara-coordination";
+pub const COORDINATION_DIR_NAME: &str = lease::MANAGED_DIR_NAMES[1];
 
 /// `TRANSACTION_LOCK_NAME` names the coordination file used for the cross-process transaction flock.
 pub const TRANSACTION_LOCK_NAME: &str = "transaction.lock";
@@ -586,7 +586,7 @@ fn open_validated_dir(
     let accepted = match leaf {
         LeafPolicy::OwnerOnly => is_owner_only_dir(&stat),
         LeafPolicy::Tightened => is_tightened_dir(&stat),
-        LeafPolicy::SafeAncestor => is_safe_ancestor(&stat),
+        LeafPolicy::SafeAncestor => is_safe_component(&fd, &stat, dir_path),
     };
     if !accepted {
         return Err(InstanceError::Insecure {
@@ -1521,16 +1521,16 @@ mod tests {
         }
     }
 
-    /// `check_data_root` refuses a directory that a group can write, as the root and on the way to it, and passes a
+    /// `check_data_root` refuses a directory that others can write, as the root and on the way to it, and passes a
     /// root whose managed directory is not safe, since it reads nothing below the root. It judges the directory behind a
-    /// link that only its owner can have placed, and refuses a link that leads to a directory a group can write, a link
+    /// link that only its owner can have placed, and refuses a link that leads to a directory others can write, a link
     /// that others can have placed, and a regular file. It also passes the two roots it leaves to the walk of a managed
     /// directory: a check that walks to every root refuses the file system's root, under which a daemon starts.
     #[test]
     fn the_check_of_a_data_root_judges_the_root_it_can_walk_to() {
         let root = temp_root();
         for (name, mode) in [
-            ("shared", 0o775),
+            ("shared", 0o777),
             ("shared/own", 0o700),
             ("sticky", 0o1777),
             ("eidnara", 0o777),

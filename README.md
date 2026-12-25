@@ -138,8 +138,8 @@ like. A file of the former store that stays beside the copy can damage it.
 Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
 sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
 the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new place is a directory of your own on a
-local disk; a link in its path must belong to you or to root, and lie in a directory that nobody else can write. Make it
-and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
+local disk; a link in its path must belong to you or to root, and lie in a directory that only its owner can write. Make
+it and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
 neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
 
 ### What to look at before the first session
@@ -163,9 +163,6 @@ model's window.
 - **Your harness has another release.** No summaries but with OpenCode 1.19.6, and with Pi 1.10.0 or 1.11.0 on Node.js
   24.24.0. `eidnara doctor --harness opencode` fails on another release; for Pi it asks for 1.8.0 or later alone. An
   update can take you past these.
-- **Your umask is 002.** The daemon does not start, and the notice's advice to install again does not help. Run
-  `chmod -R g-w node_modules/@eidnara/host-linux-x64-gnu` in the install directory, or `umask 022` ahead of
-  `npm install`. If the group may write `~/.local` or `~/.local/share`, take that away as well, with `chmod g-w`.
 - **You keep many terminals open.** The daemon has five connections. Each OpenCode or Pi process holds one, and a
   summary needs one. With five processes open no session gets a new summary, and a sixth process runs without Eidnara,
   under a notice that names another cause (`authentication_failed`). Keep four open at most; several sessions in one

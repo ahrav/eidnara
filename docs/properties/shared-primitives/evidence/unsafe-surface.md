@@ -4,7 +4,7 @@ Companion to `docs/plans/2026-09-04-0652-refactor-unsafe-surface-confinement-pla
 
 ## Remaining unsafe, by file
 
-Counts are `unsafe { }` blocks plus `unsafe fn` declarations at the commit that added this record.
+Counts are `unsafe { }` blocks plus `unsafe fn` declarations at the commit that added this record; the two rows of `crates/lease` are counted with its module `access_list`.
 
 | File | Blocks + fns | Category | Guard |
 |---|---|---|---|
@@ -14,7 +14,8 @@ Counts are `unsafe { }` blocks plus `unsafe fn` declarations at the commit that 
 | `crates/shm-transport/src/lease.rs` | 11 + 3 | `LeaseSpan::new`, `copy_out`, `copy_in` (`unsafe fn`); `AtomicU8`/`AtomicU64::from_ptr` on the mapping side only, at the width `AccessShape` fixes per byte; test fixtures | same lints, Miri (`lease::`) |
 | `crates/shm-transport/tests/ring.rs` | 8 + 0 | `ftruncate`/`fchmod`/`memfd_create` probes and inherited-fd adoption in the child role | `undocumented_unsafe_blocks` at the test crate root, valgrind |
 | `crates/shm-transport/benches/hardware_envelope.rs` | 11 + 0 | `fork`, `mmap`, `getrusage`, `sched_yield`, `waitpid`, `kill` for the bench harness | `undocumented_unsafe_blocks` at the bench crate root; not shipped |
-| `crates/lease/src/lib.rs` | 8 + 0 | two `geteuid` reads, two Windows `GetFileInformationByHandle` + `assume_init` blocks (`FileIdentity::of_file`, `link_count`), test `umask`/`mkfifo` | existing safety comments; `deny(unsafe_code)` with enumerated allows lands through wave U2 |
+| `crates/lease/src/access_list.rs` | 3 + 0 | one `fgetxattr` that asks for a length and writes through no pointer (`may_carry_access_list`), test `geteuid`/`setxattr` | existing safety comments |
+| `crates/lease/src/lib.rs` | 11 + 0 | two `geteuid` reads and one `getegid` read, two Windows `GetFileInformationByHandle` + `assume_init` blocks (`FileIdentity::of_file`, `link_count`), test `geteuid`/`getegid`, `umask`, `mkfifo` and `flock` | existing safety comments; `deny(unsafe_code)` with enumerated allows lands through wave U2 |
 | `crates/storage/src/lib.rs` | 8 + 0 | test-only `umask`/`mkfifo` | existing safety comments; `deny(unsafe_code)` with enumerated allows lands through wave U2 |
 | `crates/tokenizer` | 0 | | `forbid(unsafe_code)` |
 | `crates/storage-types`, `crates/cache-stability` | 0 | | `forbid(unsafe_code)` lands through wave U2 |
@@ -27,7 +28,7 @@ The four crates U2 carries (`cache-stability`, `lease`, `storage-types`, `storag
 
 `crates/storage-types`, `crates/cache-stability`: `#![forbid(unsafe_code)]`.
 
-`crates/lease/src/lib.rs`: `#![deny(unsafe_code)]` with `#[allow(unsafe_code)]` on `protect_open_file`, `require_private_directory`, `FileIdentity::of_file`, `link_count`, `a_fresh_lease_root_is_owner_only_under_a_permissive_umask`, `acquisition_refuses_fifo_without_blocking`.
+`crates/lease/src/lib.rs`: `#![deny(unsafe_code)]` with `#[allow(unsafe_code)]` on `protect_open_file`, `require_private_directory`, `require_ancestor_private`, `FileIdentity::of_file`, `link_count`, `may_carry_access_list` and `give_access_list` of its module `access_list`, `a_group_writable_ancestor_serves_a_user_with_a_private_group_alone`, `shared_lease_across_processes_blocks_exclusive`, `a_fresh_lease_root_is_owner_only_under_a_permissive_umask`, `acquisition_refuses_fifo_without_blocking`.
 
 `crates/storage/src/lib.rs`: `#![deny(unsafe_code)]` with `#[allow(unsafe_code)]` on `a_fifo_at_the_database_path_is_refused_before_sqlite_opens_it`, `a_fifo_at_the_journal_path_is_refused_before_inspection`, `the_inspection_copy_is_owner_only_under_a_permissive_umask`, `new_database_file_is_owner_only_at_creation`, `fresh_open_creates_owner_only_sidecars_under_a_permissive_umask`.
 

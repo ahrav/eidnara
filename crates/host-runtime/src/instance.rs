@@ -171,7 +171,7 @@ fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
 }
 
 /// The managed-subtree constant defines the only managed segment; every managed path derives from it so a rename cannot leave part of the tree behind.
-pub const MANAGED_DIR_NAME: &str = "eidnara";
+pub const MANAGED_DIR_NAME: &str = lease::MANAGED_DIR_NAMES[0];
 
 /// The runtime-directory segment under the managed subtree, holding the
 /// publication and lock files.
@@ -536,7 +536,7 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
         if index != last {
             let stat =
                 rustix::fs::fstat(&next).map_err(|e| io_err("fstat_component", &walked, e))?;
-            if !is_safe_ancestor(&stat) {
+            if !is_safe_component(&next, &stat, &walked) {
                 return Err(InstanceError::Insecure {
                     what: "managed directory ancestor",
                     path: walked.clone(),
@@ -669,7 +669,7 @@ fn open_or_create_managed_dir(
         if index != last {
             let next_stat =
                 rustix::fs::fstat(&next).map_err(|e| io_err("fstat_component", &walked, e))?;
-            if !is_safe_ancestor(&next_stat) {
+            if !is_safe_component(&next, &next_stat, &walked) {
                 return Err(InstanceError::Insecure {
                     what: "runtime directory ancestor",
                     path: walked.clone(),
@@ -880,7 +880,6 @@ pub(crate) fn flock_exclusive_until(
 }
 
 pub(crate) const S_IFMT: u32 = 0o170000;
-const S_ISVTX: u32 = 0o1000;
 pub(crate) const S_IFDIR: u32 = 0o040000;
 pub(crate) const S_IFREG: u32 = 0o100000;
 pub(crate) const S_IFLNK: u32 = 0o120000;
@@ -949,15 +948,32 @@ pub(crate) fn open_safe_anchor(path: &Path) -> Result<Option<OwnedFd>, rustix::i
 /// A sticky directory restricts who may rename or remove its entries.
 /// A sticky directory allows only the entry owner, directory owner, or root to rename an entry.
 pub(crate) fn is_safe_ancestor(stat: &rustix::fs::Stat) -> bool {
+    keeps_its_entries(stat, true)
+}
+
+/// [`is_safe_ancestor`] for the open directory that a walk names `walked`, with the exception for the user's private group:
+/// its write bit passes where [`lease::is_held_strictly`] does not take the exception away and the directory carries no
+/// access list. `stat` is the descriptor's own.
+pub(crate) fn is_safe_component(
+    directory: &OwnedFd,
+    stat: &rustix::fs::Stat,
+    walked: &Path,
+) -> bool {
+    keeps_its_entries(stat, true)
+        || (keeps_its_entries(stat, false)
+            && !lease::is_held_strictly(walked)
+            && !lease::may_carry_access_list(directory))
+}
+
+/// Whether `stat` is a directory that passes [`lease::others_cannot_rename`] for the user and the group of the process.
+fn keeps_its_entries(stat: &rustix::fs::Stat, strict: bool) -> bool {
+    let user = (
+        rustix::process::geteuid().as_raw(),
+        rustix::process::getegid().as_raw(),
+    );
     let mode = mode_bits(stat);
-    if (mode & S_IFMT) != S_IFDIR {
-        return false;
-    }
-    let ours = rustix::process::geteuid().as_raw();
-    if stat.st_uid != ours && stat.st_uid != 0 {
-        return false;
-    }
-    mode & 0o022 == 0 || mode & S_ISVTX != 0
+    (mode & S_IFMT) == S_IFDIR
+        && lease::others_cannot_rename(mode, (stat.st_uid, stat.st_gid), user, strict)
 }
 
 pub(crate) fn is_secure_regular(stat: &rustix::fs::Stat) -> bool {
@@ -1269,6 +1285,178 @@ mod tests {
                 .all(|entry| !entry.file_name().to_string_lossy().ends_with(".tmp")),
             "a refused publication must leave no temp file"
         );
+    }
+
+    /// The plugin runs the same rows in `packages/opencode-plugin/src/shared/safe-ancestor.test.ts`.
+    #[test]
+    fn every_shared_ancestor_vector_gets_its_verdict() {
+        let vectors: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/ancestor-vectors.json"))
+                .expect("the vectors");
+        for row in vectors["rows"].as_array().expect("rows") {
+            let id = |field: &str| {
+                u32::try_from(row[field].as_u64().expect("an id")).expect("an id of 32 bits")
+            };
+            let mode = u32::from_str_radix(row["mode"].as_str().expect("a mode"), 8)
+                .expect("an octal mode");
+            let safe = lease::others_cannot_rename(
+                mode,
+                (id("owner"), id("group")),
+                (id("uid"), id("gid")),
+                row["strict"].as_bool().expect("a bool"),
+            );
+            assert_eq!(Some(safe), row["safe"].as_bool(), "{}", row["name"]);
+        }
+    }
+
+    /// The ids of the account that runs the test decide which answer is right for the data root, and the daemon's own walk, the look ahead of a command and a writer below the root give the same one. A directory that the product makes is refused under every account.
+    #[test]
+    fn a_group_writable_data_root_serves_a_user_with_a_private_group_alone() {
+        let root = temp_root();
+        let data = root.path().join("share");
+        let made = data.join(MANAGED_DIR_NAME);
+        std::fs::create_dir_all(&made).expect("directories");
+        let set_mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        set_mode(&made, 0o700);
+        set_mode(&data, 0o775);
+        let uid = rustix::process::geteuid().as_raw();
+        let gid = rustix::process::getegid().as_raw();
+        let group = std::fs::metadata(&data).expect("stat").gid();
+        let private_group = ![0, 65_534].contains(&uid) && uid == gid && uid == group;
+        let served = InstanceGuard::acquire(Some(&data), TEST_DIGEST).is_ok();
+        assert_eq!(served, private_group, "uid {uid}, gid {gid}, group {group}");
+        let looked = crate::lifecycle::check_data_root(Some(&data));
+        assert_eq!(looked.is_ok(), private_group, "{looked:?}");
+        let written = open_or_create_owner_only_dir(&data.join("elsewhere"));
+        assert_eq!(written.is_ok(), private_group, "{written:?}");
+
+        set_mode(&data, 0o700);
+        set_mode(&made, 0o775);
+        let refused = InstanceGuard::acquire(Some(&data), TEST_DIGEST);
+        assert!(
+            matches!(&refused, Err(InstanceError::Insecure { path, .. }) if *path == made),
+            "unexpected answer: {refused:?}"
+        );
+    }
+
+    /// What the discovery of a client, the look at a directory that stands, and the walk of a writer answer for the data
+    /// root `root`, which holds a publication.
+    fn walks(root: &Path) -> [bool; 3] {
+        let run = root.join(MANAGED_DIR_NAME).join(RUNTIME_DIR_NAME);
+        [
+            crate::read_connection_file(run.join(CONNECTION_FILE_NAME)).is_ok(),
+            matches!(open_secure_dir_existing(&run), Ok(Some(_))),
+            open_or_create_owner_only_dir(&root.join("written")).is_ok(),
+        ]
+    }
+
+    /// A data root with a publication and with the mode 0755.
+    fn published_root(root: &Path) -> InstanceGuard {
+        std::fs::create_dir(root).expect("a directory");
+        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+        let mut guard = InstanceGuard::acquire(Some(root), TEST_DIGEST).expect("acquire");
+        guard
+            .publish(&guard.dir_path().join("setup.sock"), "eidnara-host/test")
+            .expect("publish");
+        guard
+    }
+
+    /// Whether the group of `directory` is the private one of the account that runs the test.
+    fn has_private_group(directory: &Path) -> bool {
+        let user = rustix::process::geteuid().as_raw();
+        let group = std::fs::metadata(directory).expect("stat").gid();
+        ![0, 65_534].contains(&user) && user == rustix::process::getegid().as_raw() && user == group
+    }
+
+    /// A relative path does not name what lies above it, so each walk refuses there what it takes by the whole path from
+    /// a user with a private group. A process has one working directory, so a child of this test walks.
+    #[test]
+    fn a_relative_walk_gets_no_exception_for_a_private_group() {
+        const CHILD: &str = "EIDNARA_HOST_RELATIVE_WALK_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let root = temp_root();
+            let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+                .args([
+                    "--exact",
+                    "instance::tests::a_relative_walk_gets_no_exception_for_a_private_group",
+                    "--nocapture",
+                ])
+                .current_dir(root.path())
+                .env(CHILD, "1")
+                .output()
+                .expect("run the walks in a child process");
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            // A filter that matches no test succeeds as well.
+            assert!(
+                output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        let whole = std::env::current_dir()
+            .expect("the working directory")
+            .join("share");
+        let _guard = published_root(&whole);
+        assert_eq!(
+            walks(Path::new("share")),
+            [true; 3],
+            "no write bit for the group"
+        );
+
+        std::fs::set_permissions(&whole, std::fs::Permissions::from_mode(0o775)).expect("a mode");
+        assert_eq!(walks(&whole), [has_private_group(&whole); 3]);
+        assert_eq!(
+            walks(Path::new("share")),
+            [false; 3],
+            "the same by a relative path"
+        );
+    }
+
+    /// The group bits of the mode are the mask of an access list, which can name another account. So each walk refuses a
+    /// directory with one under every account, and takes it again once the group has no write bit.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_directory_with_an_access_list_gets_no_exception_for_a_private_group() {
+        let root = temp_root();
+        let data = root.path().join("share");
+        let _guard = published_root(&data);
+        // Version 2, then a tag, the rights and an id for each entry: the owner, the running user, whom every user
+        // namespace of the process maps, the group, the mask and all others.
+        let (user, none) = (rustix::process::geteuid().as_raw(), u32::MAX);
+        let mut list = 2_u32.to_le_bytes().to_vec();
+        for (tag, rights, id) in [
+            (1, 7, none),
+            (2, 7, user),
+            (4, 5, none),
+            (16, 7, none),
+            (32, 5, none),
+        ] {
+            list.extend(u16::to_le_bytes(tag));
+            list.extend(u16::to_le_bytes(rights));
+            list.extend(u32::to_le_bytes(id));
+        }
+        let looked = || crate::lifecycle::check_data_root(Some(&data)).is_ok();
+
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o775)).expect("a mode");
+        assert_eq!(
+            (walks(&data), looked()),
+            ([has_private_group(&data); 3], has_private_group(&data))
+        );
+        rustix::fs::setxattr(
+            &data,
+            "system.posix_acl_access",
+            &list,
+            rustix::fs::XattrFlags::empty(),
+        )
+        .expect("a temporary directory on a file system that keeps access lists");
+        assert_eq!(mode_of(&data), 0o775);
+        assert_eq!((walks(&data), looked()), ([false; 3], false));
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+        assert_eq!((walks(&data), looked()), ([true; 3], true));
     }
 
     #[test]

@@ -175,8 +175,8 @@ Guarantee: Distinct `LeaseKey` values produce distinct identity strings, and a f
 Check: `always` - `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for generated and adversarial pairs, where a key that carries the separator is rejected before it reaches a path. The file stores no identity, so collision detection by stored-key verification is a design follow-up, not an available check.
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
-Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:654-669`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2378-2398`) covers the separator in each field; status **unaudited**.
+Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`crates/lease/src/lib.rs#identity` of `LeaseKey`); high that collision handling is absent; low on practical targeted-FNV cost.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `crates/lease/src/lib.rs#separator_in_a_key_field_fails_closed_instead_of_aliasing` covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 
@@ -263,7 +263,7 @@ Existing check: acquisition and public-helper symlink tests cover static links o
 Impact: Permission changes can land on a file the caller never named; acquisition may also create a symlink target before refusal.
 Open questions:
 
-- Which deployment actors can replace lease or SQLite/WAL/SHM paths during hardening? Lease acquisition retains its descriptor, refuses a lease directory that is group- or world-writable or owned by another user, refuses an ancestor that another principal could rename in unless it is sticky, refuses a symlink on the path that another user owns or that sits in a directory others can write to, and checks after locking (on Unix by inode, on Windows by volume and file index) that the path still names the locked inode; a principal with rename rights in the directory or a non-sticky ancestor is outside the contract. Public `protect_file` intentionally avoids opening caller-owned files.
+- Which deployment actors can replace lease or SQLite/WAL/SHM paths during hardening? Lease acquisition retains its descriptor, refuses a lease directory that is group- or world-writable or owned by another user, refuses an ancestor that another principal could rename in unless it is sticky or only a group could that is the running user's private one by its number (`crates/lease/src/ancestry.rs#others_cannot_rename`, with the bounds of `crates/lease/src/ancestry.rs#is_held_strictly` and `crates/lease/src/access_list.rs#may_carry_access_list`), refuses a symlink on the path that another user owns or that sits in a directory others can write to, and checks after locking (on Unix by inode, on Windows by volume and file index) that the path still names the locked inode; a principal with rename rights in the directory or a non-sticky ancestor, a member that somebody added to such a group among them, is outside the contract. Public `protect_file` intentionally avoids opening caller-owned files.
 
 ### contention-is-classified-as-held
 

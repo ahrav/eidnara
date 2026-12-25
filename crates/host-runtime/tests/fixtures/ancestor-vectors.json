@@ -1,0 +1,20 @@
+{
+  "about": "Which directories on the way to the store are safe to walk through: a directory's mode, owner and group against the user and primary group of the process. strict is true for the directories that the product makes and for the file system's root. The Rust host and the TypeScript plugin run every row.",
+  "rows": [
+    { "name": "a directory that its owner alone writes", "mode": "755", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": true },
+    { "name": "the group's write bit of the user's private group", "mode": "775", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": true },
+    { "name": "the same with the setgid bit", "mode": "2775", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": true },
+    { "name": "the same on a directory of root", "mode": "775", "owner": 0, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": true },
+    { "name": "the same on a directory that the product makes", "mode": "775", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": true, "safe": false },
+    { "name": "the write bit of others beside it", "mode": "777", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": false },
+    { "name": "the write bit of others alone", "mode": "757", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": false },
+    { "name": "a group that the user shares", "mode": "775", "owner": 1000, "group": 100, "uid": 1000, "gid": 100, "strict": false, "safe": false },
+    { "name": "a supplementary group with the user's number", "mode": "775", "owner": 1000, "group": 1000, "uid": 1000, "gid": 100, "strict": false, "safe": false },
+    { "name": "another group than the user's private one", "mode": "775", "owner": 1000, "group": 27, "uid": 1000, "gid": 1000, "strict": false, "safe": false },
+    { "name": "root's group, which can have members", "mode": "775", "owner": 0, "group": 0, "uid": 0, "gid": 0, "strict": false, "safe": false },
+    { "name": "the overflow id, which stands for every id that a user namespace does not map", "mode": "775", "owner": 65534, "group": 65534, "uid": 65534, "gid": 65534, "strict": false, "safe": false },
+    { "name": "another owner", "mode": "755", "owner": 1001, "group": 1000, "uid": 1000, "gid": 1000, "strict": false, "safe": false },
+    { "name": "a sticky directory of root that everybody writes", "mode": "1777", "owner": 0, "group": 0, "uid": 1000, "gid": 1000, "strict": false, "safe": true },
+    { "name": "a sticky directory among those that the product makes", "mode": "1777", "owner": 1000, "group": 1000, "uid": 1000, "gid": 1000, "strict": true, "safe": true }
+  ]
+}

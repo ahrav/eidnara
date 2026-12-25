@@ -2441,29 +2441,29 @@ fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
     );
 }
 
-/// A directory that its group may write, until the value is dropped: ahead of a janitor declared before it, whose `stop`
+/// A directory that everybody may write, until the value is dropped: ahead of a janitor declared before it, whose `stop`
 /// would be refused under that directory.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-struct GroupWrites<'a>(&'a Path);
+struct OthersWrite<'a>(&'a Path);
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-impl<'a> GroupWrites<'a> {
+impl<'a> OthersWrite<'a> {
     fn start(directory: &'a Path) -> Self {
-        let mode = std::fs::Permissions::from_mode(0o775);
+        let mode = std::fs::Permissions::from_mode(0o777);
         std::fs::set_permissions(directory, mode).expect("the directory's mode");
         Self(directory)
     }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-impl Drop for GroupWrites<'_> {
+impl Drop for OthersWrite<'_> {
     fn drop(&mut self) {
         let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
     }
 }
 
 /// A daemon under the longest data root there is. A second `serve` loses the instance lock to it and leaves the
-/// runtime's own error in the log. While the root's parent is writable by its group, every command answers the refused
+/// runtime's own error in the log. While everybody may write the root's parent, every command answers the refused
 /// root, not the daemon; with the mode put back, the daemon is reached again, also by a gateway that started meanwhile.
 /// Behind its stop a `serve` that finds the socket's name taken ends the runtime by another error, and leaves that one too.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -2501,7 +2501,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
          eidnara-host serve: host runtime exited with an error\n"
     );
 
-    let group_writes = GroupWrites::start(root.path());
+    let others_write = OthersWrite::start(root.path());
     for command in ["status", "stop", "start", "restart"] {
         assert_insecure_root(&run(&data, &[command]), command, root.path());
     }
@@ -2510,7 +2510,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
         gateway.exchange(&bind("b-1", "ws-refused")),
         serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
     );
-    drop(group_writes);
+    drop(others_write);
     handle_of(&gateway.exchange(&bind("b-2", "ws-refused")), "b-2");
     let (status, _, log) = gateway.finish();
     assert_eq!(status, 0, "{log}");
@@ -2539,7 +2539,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     );
 }
 
-/// A data root its group may write is refused with words of its own, and nothing is written there. Insecure evidence
+/// A data root that everybody may write is refused with words of its own, and nothing is written there. Insecure evidence
 /// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
 /// path that each was refused for.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -2558,7 +2558,7 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     };
 
     let shared = root.path().join("shared");
-    make(&shared, 0o775);
+    make(&shared, 0o777);
     assert_insecure_root(&run(&shared, &start), "start", &shared);
     assert_insecure_root(&run(&shared, &["status"]), "status", &shared);
     let left = std::fs::read_dir(&shared).expect("data root").count();
@@ -2674,7 +2674,7 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     let root = tempfile::tempdir().expect("root");
     let shared = root.path().join("shared");
     std::fs::create_dir(&shared).expect("directory");
-    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o775)).expect("its mode");
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
 
     for command in ["start", "restart"] {
         let asked = Instant::now();
@@ -2709,9 +2709,9 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
 }
 
 /// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
-/// root with a group's write bit, with and without the seeding marker in its managed directory, and a link to a
-/// marked root in a directory with that bit. A seeding mode that takes no look at the root says of the first that the
-/// marker is absent and of the other two that the publication is foreign. Nothing is written under any of them.
+/// root that everybody may write, with and without the seeding marker in its managed directory, and a link to a
+/// marked root in such a directory. A seeding mode that takes no look at the root says of the first that the marker is
+/// absent and of the other two that the publication is foreign. Nothing is written under any of them.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
@@ -2721,7 +2721,7 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
         std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
     };
     let widen = |data: &Path| {
-        std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o775)).expect("its mode");
+        std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o777)).expect("its mode");
     };
     let unmarked = root.path().join("unmarked");
     std::fs::create_dir(&unmarked).expect("directory");

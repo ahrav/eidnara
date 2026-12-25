@@ -20,6 +20,13 @@ use std::{
     path::PathBuf,
 };
 
+#[cfg(unix)]
+mod access_list;
+mod ancestry;
+#[cfg(unix)]
+pub use access_list::may_carry_access_list;
+pub use ancestry::{MANAGED_DIR_NAMES, is_held_strictly, others_cannot_rename};
+
 const EPOCH_WIDTH: usize = 20;
 /// The random characters at the end of a temporary lease file's name.
 const CREATION_SUFFIX: usize = 6;
@@ -123,10 +130,12 @@ fn non_regular_file(path: &std::path::Path) -> std::io::Error {
 /// lease for one key. On Unix the directory must be owned by the running user with no group
 /// or other write bit, and each ancestor must be owned by the running user or root and be
 /// either not writable by group or other or sticky, since a sticky directory lets only an
-/// entry's owner rename it. Windows has no equivalent mode semantics; there every component
+/// entry's owner rename it. [`others_cannot_rename`] has the one exception, for the group of a
+/// user whose private one it is by its number, and a directory that carries an access list gets
+/// none ([`may_carry_access_list`]). Windows has no equivalent mode semantics; there every component
 /// of the path must be a plain directory rather than a reparse point, since a symbolic link
 /// or junction on the way is an entry its owner can retarget while a holder's file handle
-/// pins only the final file. Directory ACLs are not evaluated. On other targets the check
+/// pins only the final file, and directory ACLs are not evaluated. On other targets the check
 /// is a no-op.
 fn require_private_directory(dir: &std::path::Path) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -255,7 +264,8 @@ fn require_private_directory_for(dir: &std::path::Path, euid: u32) -> std::io::R
 
 /// A directory that holds an entry on the way to the lease directory must be owned by the
 /// running user or root and be either not writable by group or other or sticky, since a
-/// sticky directory lets only an entry's owner rename it.
+/// sticky directory lets only an entry's owner rename it, or pass by the exception for a private
+/// group ([`passes_by_a_private_group`]).
 #[cfg(unix)]
 fn require_ancestor_private(
     ancestor: &std::path::Path,
@@ -275,9 +285,12 @@ fn require_ancestor_private(
         ));
     }
     let mode = meta.permissions().mode();
-    let writable_by_others = mode & 0o022 != 0;
-    let sticky = mode & 0o1000 != 0;
-    if writable_by_others && !sticky {
+    // SAFETY: `getegid` reads the effective group id and has no preconditions.
+    let egid = unsafe { libc::getegid() };
+    let user = (euid, egid);
+    if !others_cannot_rename(mode, (meta.uid(), meta.gid()), user, true)
+        && !passes_by_a_private_group(ancestor, user)
+    {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             format!(
@@ -289,6 +302,27 @@ fn require_ancestor_private(
         ));
     }
     Ok(())
+}
+
+/// Whether a directory that is not private by its mode passes by the exception of [`others_cannot_rename`]. The mode and
+/// the access list are read on one descriptor. A directory that the user cannot open does not tell, so it does not pass.
+#[cfg(unix)]
+fn passes_by_a_private_group(directory: &std::path::Path, user: (u32, u32)) -> bool {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    if is_held_strictly(directory) {
+        return false;
+    }
+    let opened = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(directory);
+    let Ok(opened) = opened else {
+        return false;
+    };
+    opened
+        .metadata()
+        .is_ok_and(|meta| others_cannot_rename(meta.mode(), (meta.uid(), meta.gid()), user, false))
+        && !may_carry_access_list(&opened)
 }
 
 /// Every symlink among the components of `path`, and of each symlink's target in turn, must
@@ -1591,6 +1625,68 @@ mod tests {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))
             .expect("restore directory mode");
         assert_eq!(store.acquire(&k).expect("acquire once private").epoch(), 1);
+    }
+
+    /// The ids of the account that runs the test decide which answer is right for a directory above the lease directory.
+    /// One with the name of a directory that Eidnara makes is refused under every account, and so is the lease
+    /// directory itself.
+    #[cfg(unix)]
+    #[test]
+    fn a_group_writable_ancestor_serves_a_user_with_a_private_group_alone() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let outer = tempfile::tempdir().expect("outer");
+        let set_mode = |path: &std::path::Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        let root = outer.path().join("share");
+        let made = root.join("eidnara");
+        let base = made.join("memory");
+        std::fs::create_dir_all(&base).expect("dirs");
+        for directory in [&made, &base] {
+            set_mode(directory, 0o700);
+        }
+        let acquired = |base: &std::path::Path| {
+            FileLeaseStore::new(base)
+                .expect("absolute root")
+                .acquire(&key("private-group"))
+                .is_ok()
+        };
+
+        set_mode(&root, 0o775);
+        // SAFETY: both calls read an id of the process and have no preconditions.
+        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+        let group = std::fs::metadata(&root).expect("root meta").gid();
+        let private_group = ![0, 65_534].contains(&uid) && uid == gid && uid == group;
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir(&elsewhere).expect("a directory of another name");
+        set_mode(&elsewhere, 0o700);
+        for directory in [&base, &elsewhere] {
+            assert_eq!(
+                acquired(directory),
+                private_group,
+                "{directory:?}: uid {uid}, gid {gid}, group {group}"
+            );
+        }
+
+        // The group bits of the mode are the mask of the list, and stand as they stood.
+        #[cfg(target_os = "linux")]
+        {
+            access_list::give_access_list(&root);
+            let mode = std::fs::metadata(&root)
+                .expect("root meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o775);
+            assert!(!acquired(&base), "a directory with an access list");
+        }
+
+        set_mode(&root, 0o700);
+        assert!(acquired(&base));
+        set_mode(&elsewhere, 0o770);
+        assert!(!acquired(&elsewhere), "the lease directory itself");
+        set_mode(&made, 0o775);
+        assert!(!acquired(&base), "a directory that Eidnara makes");
     }
 
     /// An ancestor another principal can rename in is refused unless it is sticky, since a

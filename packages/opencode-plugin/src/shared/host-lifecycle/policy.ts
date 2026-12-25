@@ -18,6 +18,7 @@
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { isHeldStrictly } from "../safe-ancestor";
 import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
@@ -438,14 +439,19 @@ export function startObstacle(
         paths.some((at) => DISPLAY_UNSAFE.test(at))
             ? "A path in question holds characters that cannot be shown, so no command stands here."
             : `\`namei -l ${paths.map(shellQuote).join(" ")}\` shows owners, modes and links.`;
+    // What the walk of a start asks of `directory` and of each one above it.
+    const owned = (directory: string): string =>
+        isHeldStrictly(directory)
+            ? "belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. Above the first one named eidnara or .eidnara-coordination your private group may write too."
+            : "belong to you or to root, and be writable for nobody else but your private group, unless it is sticky as /tmp is.";
     if (staging !== undefined && (reason === "native_payload_invalid" || reason === "wedged")) {
         const cannot = reason === "wedged" ? "use" : "put its launcher into";
         return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
     }
     if (reason === "data_dir_insecure" && staging !== undefined)
-        return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is.`;
+        return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} It and each directory above it must be a directory and no link, ${owned(staging.directory)}`;
     if (reason === "data_dir_insecure")
-        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Each must belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that nobody else can write, so not in /tmp itself.`;
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Each must ${owned(dataRoot)} A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it your private group is no exception.`;
     if (reason === "wedged") {
         const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
         const three = own.map((at) => at(dataRoot));
