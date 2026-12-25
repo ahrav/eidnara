@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex};
 
 use kernel::commit_refusal::{CommitTransition, RefusedCommits, StorageRefusal};
 use kernel::{
-    ArtifactErrorKind, ArtifactHandle, ArtifactIngestHook, ArtifactIngestRequest, CommitIntent,
-    CommitReceipt, DomainSpec, Envelope, KernelError, KernelStore, ProviderEgress, Sensitivity,
+    ArtifactErrorKind, ArtifactHandle, ArtifactIngestHook, ArtifactIngestRequest,
+    ArtifactStorageStep, CommitIntent, CommitReceipt, DomainSpec, Envelope, KernelError,
+    KernelStore, ProviderEgress, Sensitivity,
 };
 use rusqlite::{Connection, OpenFlags};
 use storage::log_sync_fault::{
@@ -433,48 +434,113 @@ fn a_panic_of_the_observer_changes_no_commits_answer() {
     assert_eq!(*told.lock().unwrap(), 2, "told at each end of the run");
 }
 
-/// An artifact ingest whose reservation's commit, or behind it the reference's, fails at the log's sync answers
-/// `ReferenceCommit`, which no caller sends again. A cure that counts either refused commit as exhausted storage
-/// whatever the engine's error answers a retriable kind and fails here.
-#[test]
-fn an_ingest_whose_commit_fails_at_the_logs_sync_is_not_retriable() {
-    install_faults();
-    for behind_the_reservation in [false, true] {
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        insert_domain(&store, "a", 1).unwrap();
-        let arm = || Some(fail_log_syncs(directory.path(), usize::MAX));
-        let mut fault = if behind_the_reservation { None } else { arm() };
-        let request = ArtifactIngestRequest {
-            intent: intent("ingest"),
-            payload: b"synced nowhere".to_vec(),
-            evidence_id: "evidence".to_string(),
-            object_id: "evidence-object".to_string(),
-            object_kind: "evidence".to_string(),
-            domain_id: "domain-1".to_string(),
-            source_kind: "fixture".to_string(),
-            source_id: "source".to_string(),
-            source_revision: 1,
-            media_type: "text/plain".to_string(),
-            retention_class: "canonical".to_string(),
-            retain_until: None,
-            asserted_sensitivity: Sensitivity::Normal,
-            provider_egress: ProviderEgress::RemoteAllowed,
-            provenance: None,
-        };
-        let refused = store
-            .ingest_artifact_with_protocol_hook_for_test(request, None, |at| {
-                if at == ArtifactIngestHook::AfterReservation {
-                    fault = arm();
-                }
-            })
-            .unwrap_err();
-        // The reference is an intent commit, and the reservation is none.
-        let reference = store.refused_commits().map(|run| run.cause);
-        let met = behind_the_reservation.then_some(StorageRefusal::IoError);
-        assert_eq!(reference, met, "the commit that met the fault");
-        assert!(fault.is_some_and(|fault| fault.failed() > 0));
-        assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
-        assert!(!refused.is_retriable());
+fn artifact(key: &str) -> ArtifactIngestRequest {
+    ArtifactIngestRequest {
+        intent: intent(key),
+        payload: format!("the bytes of {key}").into_bytes(),
+        evidence_id: format!("evidence-{key}"),
+        object_id: format!("evidence-object-{key}"),
+        object_kind: "evidence".to_string(),
+        domain_id: "domain-1".to_string(),
+        source_kind: "fixture".to_string(),
+        source_id: key.to_string(),
+        source_revision: 1,
+        media_type: "text/plain".to_string(),
+        retention_class: "canonical".to_string(),
+        retain_until: None,
+        asserted_sensitivity: Sensitivity::Normal,
+        provider_egress: ProviderEgress::RemoteAllowed,
+        provenance: None,
     }
+}
+
+/// The evidence rows and the reservations of the store.
+fn references_and_reservations(files: &Files) -> (i64, i64) {
+    let connection =
+        Connection::open_with_flags(&files.database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let sql = "SELECT (SELECT count(*) FROM evidence_meta),
+                      (SELECT count(*) FROM artifact_ingestion_reservations)";
+    let counts = connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)));
+    counts.unwrap()
+}
+
+/// An artifact ingest whose reservation's commit, or behind it the reference's, fails at the log's sync answers
+/// `ReferenceCommit`, which no caller sends again, and one that meets a full device at either, under no file-size
+/// limit, answers the retriable `StorageExhausted`. A cure that counts either refused commit as exhausted storage
+/// whatever the engine's error fails the first, and one that knows the limit alone fails the second. Behind the fault
+/// the same request is stored, and the reservation that a refused cleanup left is gone.
+#[test]
+fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync() {
+    install_faults();
+    type Fail = fn(&Path, usize) -> LogSyncFault;
+    let sync: (Fail, _, _) = (
+        fail_log_syncs,
+        ArtifactErrorKind::ReferenceCommit,
+        StorageRefusal::IoError,
+    );
+    let write: (Fail, _, _) = (
+        fail_log_writes,
+        ArtifactErrorKind::StorageExhausted,
+        StorageRefusal::NoSpace,
+    );
+    for (fail, kind, cause) in [sync, write] {
+        for behind_the_reservation in [false, true] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            insert_domain(&store, "a", 1).unwrap();
+            let arm = || Some(fail(directory.path(), usize::MAX));
+            let mut fault = if behind_the_reservation { None } else { arm() };
+            let refused = store
+                .ingest_artifact_with_protocol_hook_for_test(artifact("sent"), None, |at| {
+                    if at == ArtifactIngestHook::AfterReservation {
+                        fault = arm();
+                    }
+                })
+                .unwrap_err();
+            // The reference is an intent commit, and the reservation is none.
+            let reference = store.refused_commits().map(|run| run.cause);
+            let met = behind_the_reservation.then_some(cause);
+            assert_eq!(reference, met, "the commit that met the fault");
+            assert!(fault.is_some_and(|fault| fault.failed() > 0));
+            assert_eq!(refused.kind(), kind);
+            assert!(!store.artifact_ingestion_fail_closed());
+            let files = Files::of(&store);
+            let left = i64::from(behind_the_reservation);
+            assert_eq!(references_and_reservations(&files), (0, left));
+            store.ingest_artifact(artifact("sent")).unwrap();
+            assert_eq!(references_and_reservations(&files), (1, 0));
+        }
+    }
+}
+
+/// No artifact write lands while a reservation that no ingest holds stands: a full device that refuses its removal
+/// alone, ahead of the next ingest, refuses that ingest as well, which is stored when it is sent again. A store that
+/// writes on past the refused removal stores the ingest beside the reservation.
+#[test]
+fn an_ingest_ahead_of_which_an_owed_removal_is_refused_writes_nothing() {
+    install_faults();
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    insert_domain(&store, "a", 1).unwrap();
+    let files = Files::of(&store);
+    let full = rustix::io::Errno::NOSPC.raw_os_error();
+    for errno in [Some(full), None] {
+        for step in [
+            ArtifactStorageStep::PublishSync,
+            ArtifactStorageStep::CleanupCommit,
+        ] {
+            store.on_storage_step_for_test(step, move || errno);
+        }
+        if errno.is_some() {
+            store.ingest_artifact(artifact("left")).unwrap_err();
+        }
+    }
+    assert_eq!(references_and_reservations(&files), (0, 1));
+    let fault = fail_log_writes(directory.path(), 1);
+    let refused = store.ingest_artifact(artifact("next")).unwrap_err();
+    assert_eq!(fault.failed(), 1);
+    assert_eq!(refused.kind(), ArtifactErrorKind::StorageExhausted);
+    assert_eq!(references_and_reservations(&files), (0, 1));
+    store.ingest_artifact(artifact("next")).unwrap();
+    assert_eq!(references_and_reservations(&files), (1, 0));
 }

@@ -214,7 +214,9 @@ impl KernelStore {
         hook: Option<&mut dyn FnMut()>,
         faults: GcFaults,
     ) -> Result<ArtifactGcResult, KernelError> {
-        self.remove_owed_reservations(&mut *self.lock_writer()?);
+        // Ahead of the snapshot, for a pass that finds no candidate.
+        self.remove_owed_reservations(&mut *self.lock_writer()?)
+            .map_err(|_| KernelError::Io)?;
         let candidates = self.snapshot_gc_candidates()?;
         if let Some(hook) = hook {
             hook();
@@ -244,6 +246,8 @@ impl KernelStore {
         faults: GcFaults,
     ) -> Result<Reclaim, KernelError> {
         let mut writer = self.lock_writer()?;
+        self.remove_owed_reservations(&mut writer)
+            .map_err(|_| KernelError::Io)?;
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;

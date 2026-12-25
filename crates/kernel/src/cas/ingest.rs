@@ -9,9 +9,8 @@ use std::fs::File;
 use std::sync::{MutexGuard, PoisonError};
 
 use context_core::redaction::{Detection, RedactionError, RedactionErrorKind};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, ffi, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, ffi, params};
 use rustix::fs::{self as rfs, AtFlags, OFlags};
-use rustix::process::{Resource, getrlimit};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -22,6 +21,7 @@ use super::{
 };
 #[cfg(feature = "test-support")]
 use super::{ArtifactIngestFault, ArtifactStorageStep};
+use crate::commit_refusal::{self, Noted};
 use crate::current_time_ms;
 use crate::durable_fs::{
     MAX_CONCURRENT_SYNCS, PublishOutcome, StorageError, classify_errno, classify_io, classify_open,
@@ -30,12 +30,10 @@ use crate::durable_fs::{
 };
 use crate::envelope::{ObjectRow, PendingChange, check_fence, commit_with_writer};
 use crate::object_write::map_write_error;
-use crate::open::suffix_path;
 use crate::redaction::{
     RedactedField, identity, payload_has_secret, record, redact_lossy, redact_payload,
 };
-use crate::retention::begin_fenced_write;
-use crate::{CachedSql, KernelError, KernelStore, Sensitivity, commit_refusal};
+use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
 
 const RESERVATION_MS: i64 = 60 * 60 * 1_000;
 
@@ -277,7 +275,9 @@ impl KernelStore {
     ///
     /// Returns [`ArtifactError`] for invalid or oversized fields, rejected secret
     /// material, exhausted capacity, conflicting reclamation, commit failure, or
-    /// filesystem failure. Integrity-related storage failures may latch later CAS
+    /// filesystem failure. [`ArtifactError::is_retriable`] says whether the same
+    /// request may be sent again, as behind a commit refused for exhausted
+    /// storage. Integrity-related storage failures may latch later CAS
     /// ingestion closed.
     pub fn ingest_artifact(
         &self,
@@ -433,7 +433,8 @@ impl KernelStore {
         let mut writer = self
             .lock_writer()
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
-        self.remove_owed_reservations(&mut writer);
+        self.remove_owed_reservations(&mut writer)
+            .map_err(|refused| ArtifactError::new(self.refused_commit_kind(refused)))?;
         self.check_budget(objects, &prepared.digest, byte_length)?;
         let shard = self
             .shard_directory(&prepared.digest, true)
@@ -472,6 +473,7 @@ impl KernelStore {
                 &prepared.digest,
             ));
         }
+        let refused = |error| ArtifactError::new(self.refused_commit_kind(Noted::of(&error)));
         reservation
             .execute_cached(
                 "INSERT INTO artifact_ingestion_reservations(
@@ -488,14 +490,12 @@ impl KernelStore {
                     now.saturating_add(RESERVATION_MS),
                 ],
             )
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+            .map_err(refused)?;
         if faults.reservation_commit {
             drop(reservation);
             return Err(ArtifactError::new(ArtifactErrorKind::ReferenceCommit));
         }
-        reservation.commit().map_err(|error| {
-            ArtifactError::new(self.refused_commit_kind(error.sqlite_error().copied()))
-        })?;
+        reservation.commit().map_err(refused)?;
         if let Some(hook) = protocol_hook.as_mut() {
             hook(ArtifactIngestHook::AfterReservation);
         }
@@ -675,6 +675,7 @@ impl KernelStore {
                 evidence_id: redact_lossy(&prepared.request.evidence_id).text,
             }),
             Err(error) => {
+                // Read ahead of the cleanup, whose own statements can note an error.
                 let kind = match error {
                     KernelError::InvalidInput => ArtifactErrorKind::InvalidInput,
                     KernelError::Conflict if !entered => ArtifactErrorKind::OperationKeyReused,
@@ -702,7 +703,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch releases its reservations and removes the bytes it published that nothing references. The error does not name the refused request; ingesting each request alone reports it.
+    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references; a reservation it could not release is removed ahead of the store's next artifact write, and bytes left behind wait for the collector. The error does not name the refused request; ingesting each request alone reports it.
     pub fn ingest_exact_artifacts_with(
         &self,
         intent: crate::CommitIntent,
@@ -797,7 +798,8 @@ impl KernelStore {
             Some(budget) => self.lock_writer_within(&budget.acquire_limit())?,
             None => self.lock_writer()?,
         };
-        self.remove_owed_reservations(&mut writer);
+        self.remove_owed_reservations(&mut writer)
+            .map_err(|_| KernelError::Io)?;
         let usage = self.counted_artifact_usage().map_err(storage)?;
         let added = distinct_prepared
             .iter()
@@ -856,6 +858,8 @@ impl KernelStore {
                 .map_err(|_| KernelError::Io)?;
         }
         reservation.commit().map_err(|_| KernelError::Io)?;
+        // A panic of `operation` reaches no cleanup below.
+        self.owe_reservations(&reservations);
 
         let mut published_new = vec![false; distinct.len()];
         let published = self.publish_staged(
@@ -911,7 +915,10 @@ impl KernelStore {
             )
         });
         match outcome {
-            Ok(receipt) if !receipt.replayed => Ok(receipt),
+            Ok(receipt) if !receipt.replayed => {
+                self.forget_reservations(&reservations);
+                Ok(receipt)
+            }
             outcome => {
                 // Requests are cleaned last to first, so the first request with a digest, the one that published its object, releases its reservation after every duplicate has, and removes the object it added.
                 for (index, (prepared, reservation_id)) in
@@ -1074,28 +1081,23 @@ impl KernelStore {
         Ok(())
     }
 
-    /// The kind of an ingest whose reservation or reference the engine refused with `error`: exhausted storage, which
-    /// a caller sends again, or a failed commit.
-    fn refused_commit_kind(&self, error: Option<ffi::Error>) -> ArtifactErrorKind {
-        let limit = getrlimit(Resource::Fsize).current;
-        let log = std::fs::metadata(suffix_path(&self.db_path, "-wal"));
-        let log_bytes = log.map_or(0, |log| log.len());
-        if error.is_some_and(|error| exhausts_storage(error, limit, log_bytes)) {
+    /// The kind of an ingest whose reservation or reference the engine refused as `refused` says: exhausted storage, which
+    /// a caller sends again, or a failed commit. The log is the entry below the held root, whatever stands at the path
+    /// the store was opened by.
+    fn refused_commit_kind(&self, refused: Option<Noted>) -> ArtifactErrorKind {
+        let log = rfs::statat(
+            &self.root_directory,
+            "kernel.sqlite-wal",
+            AtFlags::SYMLINK_NOFOLLOW,
+        );
+        let log_bytes = log
+            .ok()
+            .filter(|log| rfs::FileType::from_raw_mode(log.st_mode).is_file())
+            .map(|log| stat_bytes(&log));
+        if refused.is_some_and(|refused| exhausts_storage(refused, log_bytes)) {
             ArtifactErrorKind::StorageExhausted
         } else {
             ArtifactErrorKind::ReferenceCommit
-        }
-    }
-
-    /// The store owes a removal from its start until its commit lands, so one that ends early stays owed.
-    fn owe_removal(&self, reservation_id: &str) {
-        self.owed_reservations().push(reservation_id.to_string());
-    }
-
-    fn commit_removal(&self, tx: Transaction<'_>, reservation_id: &str) {
-        if tx.commit().is_ok() {
-            self.owed_reservations()
-                .retain(|owed| owed != reservation_id);
         }
     }
 
@@ -1105,39 +1107,67 @@ impl KernelStore {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Removes every owed reservation, at an ingest's release of its own and ahead of an artifact write under `writer`:
-    /// no ingest holds one, and a `Live` one refuses a purge of its artifact. A refused removal leaves them owed and the
-    /// caller goes on. A row in another state belongs to the collector.
-    pub(super) fn remove_owed_reservations(&self, writer: &mut Connection) {
-        let mut owed = self.owed_reservations();
+    /// Ahead of a removal, so that one that ends early stays owed.
+    fn owe_reservations(&self, reservation_ids: &[String]) {
+        self.owed_reservations().extend_from_slice(reservation_ids);
+    }
+
+    /// Behind the commit that removed them.
+    fn forget_reservations(&self, reservation_ids: &[String]) {
+        self.owed_reservations()
+            .retain(|owed| !reservation_ids.contains(owed));
+    }
+
+    /// Removes the owed reservations ahead of an artifact write under `writer`: no ingest holds one, and a `Live` one
+    /// refuses a purge of its artifact. A refused removal leaves them owed and answers what the engine said, and the
+    /// caller does not write.
+    pub(super) fn remove_owed_reservations(
+        &self,
+        writer: &mut Connection,
+    ) -> Result<(), Option<Noted>> {
+        let owed = self.owed_reservations().clone();
         if owed.is_empty() {
-            return;
+            return Ok(());
         }
-        let Ok(tx) = begin_fenced_write(writer, self.lease_epoch()) else {
-            return;
-        };
-        let removed = owed.iter().all(|reservation_id| {
+        self.remove_reservations(writer, &owed)
+    }
+
+    /// A row in another state than `Live` belongs to the collector.
+    fn remove_reservations(
+        &self,
+        writer: &mut Connection,
+        reservation_ids: &[String],
+    ) -> Result<(), Option<Noted>> {
+        let engine = |error| Noted::of(&error);
+        let tx = writer
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(engine)?;
+        check_fence(&tx, self.lease_epoch()).map_err(|_| None)?;
+        for reservation_id in reservation_ids {
             tx.execute_cached(
                 "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1 AND state='Live'",
                 [reservation_id],
             )
-            .is_ok()
-        });
-        if removed && tx.commit().is_ok() {
-            owed.clear();
+            .map_err(engine)?;
         }
+        tx.commit().map_err(engine)?;
+        self.forget_reservations(reservation_ids);
+        Ok(())
     }
 
+    /// An ingest's outcome stands whether or not its reservation goes now.
     fn release_reservation(&self, writer: &mut Connection, reservation_id: &str) {
-        self.owe_removal(reservation_id);
-        self.remove_owed_reservations(writer);
+        let reservation = [reservation_id.to_string()];
+        self.owe_reservations(&reservation);
+        let _ = self.remove_reservations(writer, &reservation);
     }
 
     /// Removes the reservation of a failed ingest and, when the ingest published
     /// new bytes nothing else references, those bytes. The unlink runs inside the
     /// fenced write transaction: releasing it first would let another opener
     /// raise the fence, find the bytes present, and commit a reference to them
-    /// before this one removed them.
+    /// before this one removed them. A reservation whose removal does not commit
+    /// stays owed.
     fn cleanup_failed_reference(
         &self,
         writer: &mut Connection,
@@ -1149,7 +1179,8 @@ impl KernelStore {
         if !published_new {
             return self.release_reservation(writer, reservation_id);
         }
-        self.owe_removal(reservation_id);
+        let reservation = [reservation_id.to_string()];
+        self.owe_reservations(&reservation);
         let Ok(tx) = writer.transaction_with_behavior(TransactionBehavior::Immediate) else {
             return;
         };
@@ -1176,7 +1207,9 @@ impl KernelStore {
             Err(_) => return,
         };
         if protected != 0 {
-            self.commit_removal(tx, reservation_id);
+            if tx.commit().is_ok() {
+                self.forget_reservations(&reservation);
+            }
             return;
         }
         if faults.takeover_before_cleanup_unlink {
@@ -1207,18 +1240,21 @@ impl KernelStore {
         {
             return;
         }
-        self.commit_removal(tx, reservation_id);
+        if tx.commit().is_ok() {
+            self.forget_reservations(&reservation);
+        }
     }
 }
 
-/// Whether the engine's `error` says that the store has no room for a write of its log, `log_bytes` long: a full device
-/// or a short write, or a failed write of a log that stands at the process's soft file-size limit. The engine's code
-/// does not name the limit, so a write that failed there for another cause counts too; a retry of it is safe, since a
-/// reference that turns out stored is replayed from its receipt, and a reservation is taken anew.
-fn exhausts_storage(error: ffi::Error, file_size_limit: Option<u64>, log_bytes: u64) -> bool {
-    error.code == ffi::ErrorCode::DiskFull
-        || error.extended_code == ffi::SQLITE_IOERR_WRITE
-            && file_size_limit.is_some_and(|limit| log_bytes >= limit)
+/// Whether `refused` says that the store has no room for a write of its log, `log_bytes` long where that is known: a
+/// full device or a short write, or a failed write of a log that stands at or past the process's soft file-size limit.
+/// The engine's code does not name the limit, so a write that failed there for another cause counts too; a retry of it
+/// is safe, since a reference that turns out stored is replayed from its receipt, and a reservation is taken anew. An
+/// exhausted quota, which `classify_io` counts, has the code of any failed write and counts only beside such a log.
+fn exhausts_storage(refused: Noted, log_bytes: Option<u64>) -> bool {
+    refused.error.code == ffi::ErrorCode::DiskFull
+        || refused.error.extended_code == ffi::SQLITE_IOERR_WRITE
+            && (refused.file_size_limit.zip(log_bytes)).is_some_and(|(limit, log)| log >= limit)
 }
 
 fn insert_reference(
@@ -1878,23 +1914,112 @@ mod tests {
     use super::*;
 
     /// The engine's word for a full device is exhausted storage under every limit; a failed write is while the log
-    /// stands at the limit, and a failed sync of that log is not.
+    /// stands at or past the limit, and a failed sync of that log is not, nor is a write beside a log of unknown length.
     #[test]
     fn a_full_device_and_a_write_at_the_file_size_limit_exhaust_storage() {
-        for (code, limit, log_bytes, exhausted) in [
-            (ffi::SQLITE_FULL, None, 0, true),
-            (ffi::SQLITE_IOERR_WRITE, Some(4_096), 4_096, true),
-            (ffi::SQLITE_IOERR_WRITE, Some(4_096), 4_097, true),
-            (ffi::SQLITE_IOERR_WRITE, Some(4_096), 4_095, false),
-            (ffi::SQLITE_IOERR_WRITE, None, 4_096, false),
-            (ffi::SQLITE_IOERR_FSYNC, Some(4_096), 4_096, false),
-            (ffi::SQLITE_CORRUPT, Some(4_096), 4_096, false),
+        for (code, file_size_limit, log_bytes, exhausted) in [
+            (ffi::SQLITE_FULL, None, None, true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), Some(4_096), true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), Some(4_097), true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), Some(4_095), false),
+            (ffi::SQLITE_IOERR_WRITE, Some(0), None, false),
+            (ffi::SQLITE_IOERR_WRITE, None, Some(4_096), false),
+            (ffi::SQLITE_IOERR_FSYNC, Some(4_096), Some(4_096), false),
         ] {
+            let refused = Noted {
+                error: ffi::Error::new(code),
+                file_size_limit,
+            };
             assert_eq!(
-                exhausts_storage(ffi::Error::new(code), limit, log_bytes),
+                exhausts_storage(refused, log_bytes),
                 exhausted,
-                "code {code}, limit {limit:?}, log {log_bytes}"
+                "code {code}, limit {file_size_limit:?}, log {log_bytes:?}"
             );
+        }
+    }
+
+    /// A full device met by a statement ahead of the commit is exhausted storage too, at each write of the reservation
+    /// and of the reference that has no other test; a trigger on the store's own writer stands for the device. The
+    /// reference's two set the health member, and the reservation's, which is no intent commit, does not. A statement
+    /// that drops its error answers `ReferenceCommit` here.
+    #[test]
+    fn a_full_device_at_a_statement_of_the_ingest_is_exhausted_storage() {
+        use crate::commit_refusal::StorageRefusal::NoSpace;
+        use crate::{CommitIntent, DomainSpec};
+        use rusqlite::functions::FunctionFlags;
+        let intent = |key: &str| CommitIntent {
+            producer: "test".to_string(),
+            operation_key: key.to_string(),
+            request_digest: format!("{:x}", Sha256::digest(key)),
+            actor: "test".to_string(),
+            cause: "proof".to_string(),
+        };
+        for (statement, cause) in [
+            ("INSERT ON main.artifact_ingestion_reservations", None),
+            ("UPDATE ON main.evidence_meta", Some(NoSpace)),
+            (
+                "DELETE ON main.artifact_ingestion_reservations",
+                Some(NoSpace),
+            ),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            store
+                .commit(intent("domain"), |envelope| {
+                    envelope.insert_domain(DomainSpec {
+                        domain_id: "domain".to_string(),
+                        object_id: "domain-object".to_string(),
+                        name: "domain".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "domain".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    Ok(String::new())
+                })
+                .unwrap();
+            let ingest = |key: &str| {
+                store.ingest_artifact(ArtifactIngestRequest {
+                    intent: intent(key),
+                    payload: b"stored twice".to_vec(),
+                    evidence_id: format!("evidence-{key}"),
+                    object_id: format!("object-{key}"),
+                    object_kind: "evidence".to_string(),
+                    domain_id: "domain".to_string(),
+                    source_kind: "fixture".to_string(),
+                    source_id: key.to_string(),
+                    source_revision: 1,
+                    media_type: "text/plain".to_string(),
+                    retention_class: "canonical".to_string(),
+                    retain_until: None,
+                    asserted_sensitivity: Sensitivity::Normal,
+                    provider_egress: ProviderEgress::RemoteAllowed,
+                    provenance: None,
+                })
+            };
+            // The update changes the rows of an earlier reference to the same bytes.
+            ingest("first").unwrap();
+            {
+                let writer = store.lock_writer().unwrap();
+                writer
+                    .create_scalar_function("full_device", 0, FunctionFlags::SQLITE_UTF8, |_| {
+                        let full = ffi::Error::new(ffi::SQLITE_FULL);
+                        Err::<i64, _>(rusqlite::Error::SqliteFailure(full, None))
+                    })
+                    .unwrap();
+                let trigger = format!(
+                    "CREATE TEMP TRIGGER full BEFORE {statement} BEGIN SELECT full_device(); END"
+                );
+                writer.execute_batch(&trigger).unwrap();
+            }
+            let refused = ingest("second").unwrap_err();
+            assert_eq!(
+                refused.kind(),
+                ArtifactErrorKind::StorageExhausted,
+                "{statement}"
+            );
+            let met = store.refused_commits().map(|run| run.cause);
+            assert_eq!(met, cause, "{statement}");
         }
     }
 

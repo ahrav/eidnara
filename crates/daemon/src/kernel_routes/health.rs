@@ -354,7 +354,7 @@ mod refusal_line_tests {
     /// The words of both lines, with the tail of a store that is latched and of one that is not; the first promises no
     /// absence of a restart, since its commit's cleanup can still latch the store.
     #[test]
-    fn each_line_says_its_facts_and_whether_a_restart_is_needed() {
+    fn each_line_says_its_facts_and_the_first_promises_no_absence_of_a_restart() {
         let run = RefusedCommits {
             cause: StorageRefusal::IoError,
             count: 3,

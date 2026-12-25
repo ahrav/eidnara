@@ -276,7 +276,6 @@ impl KernelStore {
         let mut writer = self
             .lock_writer()
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
-        self.remove_owed_reservations(&mut writer);
         let state = load_artifact_state(&writer, &request.identity)?;
 
         if request.kind == ArtifactDeletionKind::Purge && state.tombstoned {
@@ -318,6 +317,8 @@ impl KernelStore {
             return Ok(receipt.into_result());
         }
 
+        self.remove_owed_reservations(&mut writer)
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         if request.kind == ArtifactDeletionKind::Purge {
             if matches!(
                 fault,

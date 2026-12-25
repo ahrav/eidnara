@@ -17,6 +17,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use rusqlite::ffi::{self, ErrorCode};
+use rustix::process::{Resource, getrlimit};
 
 use crate::{CommitReceipt, KernelError, KernelStore, current_time_ms};
 
@@ -79,18 +80,37 @@ pub(crate) struct CommitRefusals {
 
 thread_local! {
     /// The first storage error an engine statement met on this thread since a commit's watch began.
-    static NOTED: Cell<Option<ffi::Error>> = const { Cell::new(None) };
+    static NOTED: Cell<Option<Noted>> = const { Cell::new(None) };
+}
+
+/// A storage error as an engine statement met it, with the process's soft file-size limit read then: the engine's code
+/// does not name the limit, and it can be lifted behind the error.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Noted {
+    pub(crate) error: ffi::Error,
+    pub(crate) file_size_limit: Option<u64>,
+}
+
+impl Noted {
+    /// `None` where the engine names neither a full device nor an input or output error.
+    pub(crate) fn of(error: &rusqlite::Error) -> Option<Self> {
+        let error = *error.sqlite_error()?;
+        StorageRefusal::of(error)?;
+        let file_size_limit = getrlimit(Resource::Fsize).current;
+        Some(Self {
+            error,
+            file_size_limit,
+        })
+    }
 }
 
 /// Notes `error` for the calling thread where the engine names a full device or an input or output error.
 pub(crate) fn note(error: &rusqlite::Error) {
-    let storage = |error: &ffi::Error| StorageRefusal::of(*error).is_some();
-    let refusal = error.sqlite_error().copied().filter(storage);
-    NOTED.set(NOTED.get().or(refusal));
+    NOTED.set(NOTED.get().or_else(|| Noted::of(error)));
 }
 
 /// The first storage error of the last watched commit on this thread, for a caller that asks directly behind it.
-pub(crate) fn noted() -> Option<ffi::Error> {
+pub(crate) fn noted() -> Option<Noted> {
     NOTED.get()
 }
 
@@ -131,7 +151,7 @@ impl KernelStore {
     ) -> Result<CommitReceipt, KernelError> {
         NOTED.set(None);
         let ended = commit();
-        let noted = noted().and_then(StorageRefusal::of);
+        let noted = noted().and_then(|noted| StorageRefusal::of(noted.error));
         let transition = {
             let mut standing = self
                 .commit_refusals
@@ -160,7 +180,8 @@ impl KernelStore {
             (transition, self.commit_refusals.observer.get())
         {
             let latched = self.artifact_ingestion_fail_closed();
-            let told = catch_unwind(AssertUnwindSafe(|| observer(transition, latched)));
+            // A commit of the observer's own on another store leaves this commit's note in place.
+            let told = unnoted(|| catch_unwind(AssertUnwindSafe(|| observer(transition, latched))));
             // A payload's own drop can panic, so it is left undropped.
             let _ = told.map_err(std::mem::forget);
         }
@@ -170,7 +191,7 @@ impl KernelStore {
 
 #[cfg(test)]
 mod tests {
-    use super::{StorageRefusal, unnoted};
+    use super::{StorageRefusal, noted, unnoted};
     use crate::{CommitReceipt, KernelStore, map_sqlite, map_sqlite_to_io};
     use rusqlite::ffi;
     use std::sync::{Arc, Mutex};
@@ -179,8 +200,8 @@ mod tests {
         rusqlite::Error::SqliteFailure(ffi::Error::new(code), None)
     }
 
-    /// Both mappings keep the class of a storage error and of no other, the first error of a commit gives its cause,
-    /// and an error met under `unnoted` gives none.
+    /// Both mappings keep the class of a storage error and of no other, the first storage error of a commit gives its
+    /// cause, also behind an error of another class, and an error met under `unnoted` gives none.
     #[test]
     fn a_commits_cause_is_its_first_storage_error() {
         let root = tempfile::tempdir().unwrap();
@@ -196,6 +217,7 @@ mod tests {
             for map in [map_sqlite, map_sqlite_to_io] {
                 let store = KernelStore::open(root.path()).unwrap();
                 let refused = store.watch_commit(|| {
+                    let _ = map(engine_error(ffi::SQLITE_CONSTRAINT));
                     let first = map(engine_error(code));
                     if cause.is_some() {
                         let _ = map_sqlite(engine_error(ffi::SQLITE_FULL));
@@ -241,5 +263,30 @@ mod tests {
         run(false);
         let latched = [false, false, false, true, true, true];
         assert_eq!(*told.lock().unwrap(), latched);
+    }
+
+    /// A commit that the observer runs on another store leaves the note of the refused commit, which the ingest behind
+    /// it reads for its retry.
+    #[test]
+    fn a_commit_of_the_observer_on_another_store_leaves_the_refused_commits_note() {
+        let (root, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = KernelStore::open(root.path()).unwrap();
+        let other = KernelStore::open(elsewhere.path()).unwrap();
+        let landed = Arc::new(Mutex::new(false));
+        let seen = Arc::clone(&landed);
+        store.observe_refused_commits(move |_, _| {
+            let intent = crate::CommitIntent {
+                producer: "test".to_string(),
+                operation_key: "other".to_string(),
+                request_digest: "a".repeat(64),
+                actor: "test".to_string(),
+                cause: "proof".to_string(),
+            };
+            *seen.lock().unwrap() = other.commit(intent, |_| Ok(String::new())).is_ok();
+        });
+        let refused = store.watch_commit(|| Err(map_sqlite(engine_error(ffi::SQLITE_FULL))));
+        assert!(refused.is_err() && *landed.lock().unwrap());
+        let noted = noted().map(|noted| noted.error.extended_code);
+        assert_eq!(noted, Some(ffi::SQLITE_FULL));
     }
 }

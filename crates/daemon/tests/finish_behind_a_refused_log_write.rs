@@ -69,22 +69,38 @@ impl Staged {
             .open_route(&client, "context", TargetKind::ToolProvider, SESSION)
             .await;
         wait_for_store(&client, route, SESSION).await;
-        // The decision's commit makes the domain that the artifact names.
-        let seed =
-            fixtures::commit_request(&project, SESSION, "seed", vec![insert_decision(1)], vec![]);
-        let mut begin = fixtures::ingest_begin_request(&project, SESSION, UPLOAD, PAYLOAD, 1);
-        begin["request"]["domain_id"] = json!(DOMAIN);
-        let page = fixtures::ingest_page_request(&project, SESSION, UPLOAD, 0, PAYLOAD);
-        for request in [seed, begin, page] {
-            let answer = request_json(&client, route, request).await;
-            assert_eq!(answer["state"]["kind"], "available", "{answer}");
-        }
-        Self {
+        let staged = Self {
             fixture,
             client,
             route,
             project,
-        }
+        };
+        // The decision's commit makes the domain that the artifact names.
+        staged
+            .send(fixtures::commit_request(
+                &staged.project,
+                SESSION,
+                "seed",
+                vec![insert_decision(1)],
+                vec![],
+            ))
+            .await;
+        staged.stage().await;
+        staged
+    }
+
+    async fn send(&self, request: Value) {
+        let answer = request_json(&self.client, self.route, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// Sends the upload's begin and its page, which a daemon that holds the upload takes again.
+    async fn stage(&self) {
+        let mut begin = fixtures::ingest_begin_request(&self.project, SESSION, UPLOAD, PAYLOAD, 1);
+        begin["request"]["domain_id"] = json!(DOMAIN);
+        self.send(begin).await;
+        let page = fixtures::ingest_page_request(&self.project, SESSION, UPLOAD, 0, PAYLOAD);
+        self.send(page).await;
     }
 
     async fn finish(&self) -> Value {
@@ -146,7 +162,9 @@ async fn a_finish_whose_reservation_the_limit_refuses_is_served_behind_it_with_n
         return;
     }
     let staged = Staged::start().await;
-    staged.limit_file_size(Some(staged.log_length()));
+    let limit = staged.log_length();
+    assert!(limit > PAYLOAD.len() as u64, "the payload's own file fits");
+    staged.limit_file_size(Some(limit));
     let answer = staged.finish().await;
     assert_eq!(answer["state"], refused(), "{answer}");
     assert_eq!(staged.count("artifact_ingestion_reservations"), 0);
@@ -156,7 +174,9 @@ async fn a_finish_whose_reservation_the_limit_refuses_is_served_behind_it_with_n
 /// A Finish that the limit refuses behind its reservation answers as one refused at the reservation does and keeps the
 /// upload, and the reservation that its cleanup could not remove is gone behind the Finish that is served. The limit
 /// rises by one frame of the log for each Finish until one leaves a reservation: the first limit with room for the
-/// reservation's commit has room for nothing behind it, so the reference and the cleanup are both refused.
+/// reservation's commit has room for nothing behind it, so the reference and the cleanup are both refused. The upload
+/// is staged ahead of each of these Finishes and not behind the last, so the Finish behind the limit shows what the
+/// refused reference kept, also of a daemon that drops the upload at a refused reservation.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_finish_refused_behind_its_reservation_is_served_behind_the_limit_and_leaves_none() {
     const NAME: &str =
@@ -170,6 +190,7 @@ async fn a_finish_refused_behind_its_reservation_is_served_behind_the_limit_and_
     while staged.count("artifact_ingestion_reservations") == 0 {
         frames += 1;
         assert!(frames <= MOST_FRAMES, "no Finish left a reservation");
+        staged.stage().await;
         staged.limit_file_size(Some(length + frames * FRAME_BYTES));
         let answer = staged.finish().await;
         assert_eq!(answer["state"], refused(), "{frames} frames: {answer}");

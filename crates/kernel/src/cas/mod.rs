@@ -237,12 +237,16 @@ pub struct ArtifactEgressFacts {
 pub enum ArtifactErrorKind {
     PayloadTooLarge,
     Capacity,
+    /// The store has no room for a write: of its files, or of a single ingest's reservation or reference, which the
+    /// engine refused for a full device, or beside a log at or past the process's soft file-size limit.
     StorageExhausted,
     IngestionFailClosed,
     ReAdmissionBlocked,
     MissingObject,
     CorruptObject,
     ReferenceUnavailable,
+    /// A database step of an ingest or a deletion failed and was not classified as exhausted storage, which it can
+    /// still have been, as at an exhausted quota.
     ReferenceCommit,
     AlignmentRebuild,
     ReclaimInProgress,
@@ -341,6 +345,7 @@ impl ArtifactError {
         self.digest.as_deref()
     }
 
+    /// Whether the same request may be sent again. A repeat can fail again.
     pub fn is_retriable(&self) -> bool {
         matches!(
             self.kind,
