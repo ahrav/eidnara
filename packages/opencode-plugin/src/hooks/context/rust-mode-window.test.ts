@@ -1479,6 +1479,24 @@ describe("a host longer than the window cap by fold authority", () => {
         }
     });
 
+    it("takes the newest message of the user for the turn, however many rows stand behind it and the window", async () => {
+        const sessionId = `long-turn-${Date.now()}`;
+        const { client, bodies } = fakeDaemon({});
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        const answers = Array.from({ length: 40 }, (_, index) => ({
+            info: { id: `a-${index}`, role: "assistant", sessionID: sessionId },
+            parts: [{ type: "text", text: `step ${index}` }],
+        }));
+        const goOn = {
+            info: { id: "go-on", role: "user", sessionID: sessionId },
+            parts: [{ type: "text", text: "Continue", synthetic: true }],
+        };
+        const messages = [...beyondCap(sessionId), goOn, ...answers];
+        await transform.run(sessionId, { messages });
+        expect(bodies[0]?.suffix_follows).toBe(true);
+        expect(transform.getState(sessionId).syntheticTurnCount).toBe(1);
+    });
+
     for (const [when, learned, first] of [
         ["ahead of the window of its first pass", "in preflight", CAP_BLOCKS + 1],
         ["behind a window that ended at the cap", "later", CAP_BLOCKS],

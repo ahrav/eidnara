@@ -6970,12 +6970,13 @@ fn apply_scheduler_meta(meta: &mut ModuleMeta, outcome: &scheduler::SchedulerOut
         .unwrap_or(0);
 }
 
-/// Behind a window that a suffix follows the newest assistant message is not in the window, and the
-/// consumer says whether its turn waits for a tool.
+/// Behind a window that a suffix follows the newest assistant message is not in the window. A call of
+/// it that waits for its result goes out as the harness made it, whatever the pass does to the window,
+/// so it holds no pass back. `mid_turn` says only that a turn is under way.
 fn scheduler_tail_state(req: &TransformRequest, live: &[&FlatBlock]) -> TailState {
     if req.suffix_follows {
         return TailState {
-            mid_tool_use: req.mid_turn,
+            mid_tool_use: false,
         };
     }
     tail_state_from_live(live)
@@ -9117,7 +9118,10 @@ fn compute_active_overlay_decisions(
         .iter()
         .map(|row| row.block_id.clone())
         .collect::<HashSet<_>>();
-    let authored_tail = eligible_authored_user_tail(req);
+    // The prompt that the pause ran up to stands behind a window that a suffix follows.
+    let authored_tail = (!req.suffix_follows)
+        .then(|| eligible_authored_user_tail(req))
+        .flatten();
     let mut previous_new_user_mint = None;
     let mut temporal_marks = Vec::new();
     for message in req.projection.live_messages().filter(|message| {
@@ -15548,6 +15552,46 @@ pub(crate) mod tests {
             .find(|unit| unit.key == TRANSITION_CONSUMED_KEY)
             .expect("renderer transition marker must be durable");
         serde_json::from_str(&marker.frozen_payload).unwrap()
+    }
+
+    /// A turn is under way behind each prompt and each tool result, and only a call without its result
+    /// holds an ordinary pass back. Behind a window that a suffix follows no such call is touched.
+    #[test]
+    fn a_turn_under_way_holds_no_pass_back_whose_calls_are_answered_or_behind_the_window() {
+        let answered = || {
+            vec![
+                item("m1", 1, "a prompt"),
+                assistant_tool_call("m2", 2, "call"),
+                tool_result("m3", 3, "call", "output"),
+                item("m4", 4, "the next prompt"),
+            ]
+        };
+        for (case, suffix_follows) in [("whole", false), ("a suffix follows", true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut context = pctx("git:proj", "/nonexistent-docs", 101);
+            context.cache_ttl = "never".to_string();
+            for used in [10, 70] {
+                let mut request = with_usage(req("held-back", "cfg0", answered()), used, 100);
+                request.mid_turn = true;
+                request.suffix_follows = suffix_follows;
+                transform(&store, &request, &context).unwrap();
+                context.now_ms += 1;
+            }
+            let trace = store.load_pass_trace("held-back").unwrap().unwrap();
+            let last = trace.scheduler_history.last().unwrap();
+            assert_eq!(last.scheduler_decision, "Execute", "{case}");
+        }
+
+        // A test build refuses to serve a call without its result, so the tail itself is asked.
+        let mut open = req("held-back", "cfg0", answered()[..2].to_vec());
+        open.mid_turn = true;
+        let projection = project_messages(&open.messages).unwrap();
+        let live = projection.blocks.iter().collect::<Vec<_>>();
+        for (suffix_follows, holds) in [(false, true), (true, false)] {
+            open.suffix_follows = suffix_follows;
+            assert_eq!(scheduler_tail_state(&open, &live).mid_tool_use, holds);
+        }
     }
 
     #[test]
@@ -25933,6 +25977,35 @@ pub(crate) mod tests {
             disabled_request.request_observed_at_ms = Some(730_000);
             let disabled = transform(&s, &disabled_request, &temporal_disabled).unwrap();
             assert_eq!(tail_bytes(&disabled, "m3"), "question");
+        });
+    }
+
+    /// The message that ends a window which a suffix follows is not the prompt of this request.
+    #[test]
+    fn temporal_gap_marks_no_message_at_the_end_of_a_window_that_a_suffix_follows() {
+        run_active_surface_test(|| {
+            for (suffix_follows, served) in [
+                (false, "<!-- +12m -->\n§3§ question"),
+                (true, "§3§ question"),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let context = |now_ms| pctx("git:proj", "/nonexistent-docs", now_ms);
+                let mut messages = vec![
+                    wire_item("user", "m1", 1, &["start"]),
+                    wire_item("assistant", "m2", 2, &["answer"]),
+                ];
+                let before = active_cc_req("temporal-cut", "cfg0", messages.clone());
+                transform(&s, &before, &context(1_000)).unwrap();
+                transform(&s, &before, &context(10_000)).unwrap();
+                messages.push(wire_item("user", "m3", 3, &["question"]));
+                let mut request = active_cc_req("temporal-cut", "cfg0", messages);
+                request.prev_response_completed_at_ms = Some(10_000);
+                request.request_observed_at_ms = Some(730_000);
+                request.suffix_follows = suffix_follows;
+                let response = transform(&s, &request, &context(7_930_000)).unwrap();
+                assert_eq!(tail_bytes(&response, "m3"), served);
+            }
         });
     }
 

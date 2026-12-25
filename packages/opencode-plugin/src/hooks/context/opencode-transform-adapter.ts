@@ -665,11 +665,25 @@ export function createRustModeTransform(
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
         let promptSent: (() => string | undefined) | undefined;
-        /** The captured window and the newest messages behind it, so that the last one is the newest. */
+        /**
+         * The captured window and the newest messages behind it, so that the last one is the newest. A
+         * long turn has more rows than that behind its prompt, so the newest message of the user is
+         * looked for ahead of them, or an old one of the window would be taken for it.
+         */
         const throughNewest = (members: readonly unknown[], end: number): MessageLike[] => {
+            const isUsers = (index: number) =>
+                readOwnDataProperty(
+                    readOwnDataProperty(readOwnDataProperty(target, index), "info"),
+                    "role",
+                ) === "user";
             const from = Math.max(end, target.length - NEWEST_SLOTS);
+            let prompt = target.length - 1;
+            while (prompt >= end && !isUsers(prompt)) prompt -= 1;
             return [
                 ...members,
+                ...(prompt >= end && prompt < from
+                    ? (copyWindow(target, prompt, prompt + 1) ?? [])
+                    : []),
                 ...(copyWindow(target, from, target.length) ?? []),
             ] as MessageLike[];
         };
