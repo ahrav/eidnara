@@ -165,7 +165,7 @@ impl<'a> Asker<'a> {
     }
 
     /// A gateway whose scan sends its ask as it stands.
-    pub(super) async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
+    async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
         Self::asking(daemon, Asked::Ranked, scan_bound).await
     }
 

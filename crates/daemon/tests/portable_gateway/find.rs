@@ -20,7 +20,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::matching::{Asker, memories};
+use super::matching::memories;
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
     whole_pages,
@@ -282,7 +282,8 @@ struct Writes {
 
 /// `Between` applies the test's writes once, between the first and second scan pages. It records the limit for
 /// each `Rows::Tip` and `Rows::Next` read and retains the `Written` value for `newer`. With `ranked` unset it asks
-/// for whole pages ([`whole_pages`]), which bring the store of large rows a second page.
+/// for whole pages ([`whole_pages`]), which bring the store of large rows a second page;
+/// with it set, it holds the first page of the Find that the writes run in to four rows, of the nine it counts.
 struct Between<'a> {
     wire: Wire,
     daemon: &'a Daemon,
@@ -342,8 +343,15 @@ impl Seam for Between<'_> {
             }
             Rows::Objects { .. } => {}
         }
+        let first = matches!(rows, Rows::Tip(_)) && self.writes.lock().unwrap().is_some();
         let rows = if self.ranked { rows } else { whole_pages(rows) };
-        self.wire.read(route, rows, limit).await
+        let answer = self.wire.read(route, rows, limit).await;
+        if first && self.ranked {
+            let page: Value = serde_json::from_slice(answer.as_ref().unwrap()).unwrap();
+            assert_eq!(page["rows"].as_array().unwrap().len(), 4);
+            assert_eq!(page["ranked_at_most"], 9);
+        }
+        answer
     }
 
     async fn chain(
@@ -484,9 +492,6 @@ async fn a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves() {
     let (_, _, limits, _) = moves_between_two_pages(&daemon, true, [&bottom, &oldest]).await;
     // Two pages of the first Find and two of the one behind the writes: no page was asked for twice.
     assert_eq!(limits.lock().unwrap().len(), 4);
-    let ranked = Asker::ranked(&daemon, usize::MAX).await;
-    let (_, read) = ranked.find("alpha beta", 4).await;
-    assert_eq!((read.pages, read.rows), ((2, 0), 4 + 1));
 }
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.
