@@ -52,6 +52,8 @@ async fn case5_a_revoked_membership() {
         (left[0]["request_id"].as_str(), keys(&left[0])),
         (Some("f-9"), note.clone())
     );
+    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    assert_eq!(left[0]["sources"], report, "{}", left[0]);
     table.same(
         "5.2",
         "the host revokes by closing the gateway's input, ahead of reading the answer to one Find of bob's",
