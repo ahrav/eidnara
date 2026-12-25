@@ -259,6 +259,18 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail says how many messages wait for a model, and since when", async () => {
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_messages });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-waiting-messages",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith(
+            "2 messages wait to be read for memory, the oldest",
+        );
+    });
+
     const USER_CONFIG = "/home/u/.config/eidnara/eidnara.jsonc";
     const statusWith = (summary: string): RustSessionStatus => ({ ...DAEMON_STATUS, summary });
     const foldAuthority = (

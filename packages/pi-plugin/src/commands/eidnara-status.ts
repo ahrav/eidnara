@@ -4,6 +4,7 @@ import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
+import { memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -113,9 +114,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                if (dialogDeps.memoryNotice) {
-                    lines.push("", `**Memory:** ${dialogDeps.memoryNotice}`);
-                }
+                const memory = memoryStatusText(daemonStatus, dialogDeps.memoryNotice);
+                if (memory) lines.push("", `**Memory:** ${memory}`);
                 sendCtxStatusMessage(
                     pi,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },

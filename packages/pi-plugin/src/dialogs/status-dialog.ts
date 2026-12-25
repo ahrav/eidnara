@@ -32,6 +32,7 @@ import {
     type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
+import { memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
@@ -542,6 +543,7 @@ export function buildPiStatusDetail(
         contextLimit > 0
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
+    const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
 
     return {
         sessionId,
@@ -583,7 +585,7 @@ export function buildPiStatusDetail(
         toolDefinitionTokens:
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
-        ...(deps.memoryNotice === undefined ? {} : { memoryNotice: deps.memoryNotice }),
+        ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

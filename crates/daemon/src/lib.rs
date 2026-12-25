@@ -8438,6 +8438,9 @@ impl HandlerCore {
         if let Some(cell) = source_health {
             response["aws_credentials"] = cell.get().to_json();
         }
+        if let Some(waiting) = Self::waiting_messages(&store, &binding) {
+            response["waiting_messages"] = waiting;
+        }
         if let Ok(record) = &authority_record
             // A row written behind the snapshot can have another authority than the one these runs were made under, so this answer leaves them out.
             && record.row_version == loaded.row_version
@@ -27528,8 +27531,8 @@ mod tests {
         let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
         let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
         assert_eq!(taken["state"], "accepted");
-        let queued = store
-            .oldest_unprepared_of_queue(&capture_key(&project), "pi")
+        let (_, queued) = store
+            .unprepared_in_queue(&capture_key(&project), "pi")
             .unwrap();
         assert!(queued.is_some_and(|at| at > 5), "{queued:?}");
         let next = json!({"method":"memory.capture.next","session_id":"ses"});
@@ -46085,6 +46088,41 @@ mod tests {
         drop(store);
         let (restarted, _store) = restarted_handler(&dir, &project, session).await;
         assert_eq!(validity(&restarted), (false, true), "after a restart");
+    }
+
+    /// The status counts what a session of this project and harness would send to a model: not what waits elsewhere, and nothing where the queue is empty.
+    #[tokio::test]
+    async fn session_status_counts_the_messages_that_wait_for_a_model() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let waiting = || {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            ))
+            .get("waiting_messages")
+            .cloned()
+        };
+        let key = capture_key(&project);
+        let queue = |project: &str, harness: &str, message_id: &str, at: i64| {
+            let source = memory_store::memory_capture::CaptureSource {
+                project,
+                harness,
+                session_id: &format!("{project}-{harness}"),
+                message_id,
+                role: "user",
+                text: "A fact that no model has read.",
+            };
+            store.enqueue_memory_capture(source, at).unwrap();
+        };
+        queue("/other", "pi", "m1", 5);
+        queue(&key, "opencode", "m1", 6);
+        assert_eq!(waiting(), None);
+        queue(&key, "pi", "m1", 7);
+        queue(&key, "pi", "m2", 8);
+        assert_eq!(waiting(), Some(json!({ "count": 2, "oldest_at_ms": 7 })));
     }
 
     #[tokio::test(flavor = "current_thread")]

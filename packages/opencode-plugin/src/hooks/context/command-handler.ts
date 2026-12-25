@@ -18,7 +18,7 @@ import {
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
-import { markOpenCodeCommandParts } from "../../shared/memory-capture";
+import { markOpenCodeCommandParts, memoryStatusText } from "../../shared/memory-capture";
 import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
@@ -744,7 +744,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                if (deps.memoryNotice) lines.push("", `**Memory:** ${deps.memoryNotice}`);
+                const memory = memoryStatusText(rustStatus, deps.memoryNotice);
+                if (memory) lines.push("", `**Memory:** ${memory}`);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }

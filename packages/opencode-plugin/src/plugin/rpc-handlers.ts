@@ -60,7 +60,7 @@ import {
     stateKey,
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
-import { memoryExtractionNotice } from "../shared/memory-capture";
+import { memoryExtractionNotice, memoryStatusText } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -244,6 +244,7 @@ export interface RustSessionStatus {
     pass_trace?: { last_reject_error?: string | null; scheduler_history?: unknown } | null;
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
+    waiting_messages?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
     summary?: string;
@@ -1001,7 +1002,8 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        if (owner?.memoryNotice !== undefined) detail.memoryNotice = owner.memoryNotice;
+        const memory = memoryStatusText(inputs.moduleStatus, owner?.memoryNotice);
+        if (memory !== undefined) detail.memoryNotice = memory;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });

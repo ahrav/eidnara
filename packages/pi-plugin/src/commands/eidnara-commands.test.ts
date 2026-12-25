@@ -180,6 +180,17 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("says in the text how many messages wait for a model", async () => {
+        const { pi, run } = harness();
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, waiting_messages } }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** 2 messages wait to be read for memory, the oldest",
+        );
+    });
+
     it("renders the daemon status fields as text when no TUI is available", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));

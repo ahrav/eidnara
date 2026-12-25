@@ -13,6 +13,7 @@ import {
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryStatusText,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -230,6 +231,25 @@ describe("the notice of text that no model reads", () => {
             await Bun.sleep(0);
             expect(asked).toBe(count);
         }
+    });
+});
+
+describe("what a status says of memory", () => {
+    it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
+        const oldest = Date.UTC(2026, 11, 23, 12, 5);
+        const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({
+            waiting_messages: { count, oldest_at_ms },
+        });
+        const waiting = memoryStatusText(status(3), undefined);
+        expect(waiting).toStartWith("3 messages wait to be read for memory, the oldest since ");
+        expect(waiting).toContain("2026");
+        expect(memoryStatusText(status(1), undefined)).toStartWith("1 message waits to be read");
+        expect(memoryStatusText(status(3), "A notice, run: this")).toBe(
+            `${waiting} A notice, run: this`,
+        );
+        for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
+            expect(memoryStatusText(other, "A notice")).toBe("A notice");
+        expect(memoryStatusText({}, undefined)).toBeUndefined();
     });
 });
 

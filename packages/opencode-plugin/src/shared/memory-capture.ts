@@ -200,6 +200,21 @@ export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure 
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup`;
 
+/**
+ * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
+ * `session.status`, and then `notice`, whose command stands last. `undefined` where neither is.
+ */
+export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+    const { count, oldest_at_ms: oldest } = record(record(status)?.waiting_messages) ?? {};
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return notice;
+    const since = new Date(oldest).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+    });
+    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.`;
+    return notice === undefined ? waiting : `${waiting} ${notice}`;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Three days are left then, and a weekend alone is no reason to speak. */
 const UNREAD_DAYS_BEFORE_NOTICE = 4;

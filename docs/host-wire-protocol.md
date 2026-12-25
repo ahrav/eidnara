@@ -800,7 +800,14 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 | `bytes_read` | unsigned integer | blob content bytes read |
 | `passes`, `last_pass_ms` | unsigned integer | passes whose flag check found a project enabled, and the wall time of the last one |
 
-`session.status` of the `context` component reports the models of a session's
+`session.status` of the `context` component reports what waits for a model as
+`waiting_messages`, with exactly `count` and `oldest_at_ms`: how many pending
+sources without a frozen plan stand in the capture queue of the session's
+project and harness, and when the oldest was first queued. A part of a long
+message counts as one. The next session of that queue sends them, under the
+credentials that it has. The member is absent where none waits.
+
+It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
 one to four objects in the order of the model chain, each with exactly `model`
 and `cause`. It is present from the end of a run that gave no summary until a

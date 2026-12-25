@@ -414,18 +414,19 @@ What a fresh install does:
   where the model is too slow, or where the provider refuses that turn and names no reason. In
   both cases OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. They
   also say how many were given up, for that reason or because nine tries failed, once a day at most. With
-  `memory.auto_capture` set to `false`, no turn is queued and nothing is said.
+  `memory.auto_capture` set to `false`, no turn is queued and nothing is said. `/eidnara-status` says how many messages
+  wait and since when.
   A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
   one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
-  can be sent with the second one: Eidnara does not keep two accounts apart in one project folder.
-  The daemon compares the keys when a session opens, for the models that your configuration names at that time. So
-  before you name a model of another provider or turn the review on, know that what was kept until then can be sent to
-  it under the key of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and
-  `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a
-  sign-in of a harness: two sessions of one project with two of these can send each other's messages. Two accounts that
-  must not see each other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
-  `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
-  `PI_CODING_AGENT_DIR` as well.
+  can be sent with the second one: Eidnara does not keep two accounts apart in one project folder. Look at that count
+  before you change a key or a sign-in. The daemon compares the keys when a session opens, for the models that your
+  configuration names at that time. So before you name a model of another provider or turn the review on, know that what
+  was kept until then can be sent to it under the key of any session of the project. What it compares are
+  `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other
+  provider is not compared, and neither is a sign-in of a harness: two sessions of one project with two of these can
+  send each other's messages. Two accounts that must not see each other's text need a store each: open the harness with
+  another `XDG_DATA_HOME` for each, and with no `host.connection_file` that names one daemon for both. OpenCode's
+  sign-in lies in that directory; for Pi set another `PI_CODING_AGENT_DIR` as well.
   A daemon that has no key of the model's provider is stricter with a session that shows it one: of the messages that
   waited when the daemon was started, it gives that session its own alone, and the others wait until you open their
   session again. One that has the key gives out what waits as said above. So start a daemon that `host.connection_file`

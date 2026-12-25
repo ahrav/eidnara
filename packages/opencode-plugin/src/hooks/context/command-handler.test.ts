@@ -671,6 +671,17 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("publish health");
         });
 
+        it("says how many messages wait for a model, and since when", async () => {
+            const { run } = setup(() => ({
+                ...STATUS_RESPONSE,
+                waiting_messages: { count: 2, oldest_at_ms: Date.now() - 60_000 },
+            }));
+
+            const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
+
+            expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        });
+
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,

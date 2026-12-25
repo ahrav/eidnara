@@ -344,6 +344,20 @@ describe("Pi status dialog", () => {
         }
     });
 
+    it("renders how many messages wait for a model", async () => {
+        const { ctx, rows } = renderingContext("ses-status-waiting-messages", 120);
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({ ...DAEMON_STATUS, waiting_messages }),
+        );
+        expect(rows().join(" ")).toContain(
+            "2 messages wait to be read for memory, the oldest since",
+        );
+    });
+
     it("keeps every row within the render width, including widths under 24 columns", async () => {
         for (const width of [16, 24, 90]) {
             const sessionId = `ses-status-width-${width}`;

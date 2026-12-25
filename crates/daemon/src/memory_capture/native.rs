@@ -1181,9 +1181,9 @@ impl CaptureWork {
             let mut answer = json!({"state":"pending"});
             // Such a failure abandons no source, so its text is kept and tried again until it expires.
             if error == "provider_unavailable"
-                && let Ok(Some(oldest)) = self
+                && let Ok((_, Some(oldest))) = self
                     .store
-                    .oldest_unprepared_of_queue(&self.project(), &self.binding.harness)
+                    .unprepared_in_queue(&self.project(), &self.binding.harness)
             {
                 answer["oldest_unread_at_ms"] = json!(oldest);
             }

@@ -145,8 +145,8 @@ const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id FROM memory_capture_job
 /// When the oldest source that an expiry can drop was first queued. It asks over
 /// all projects, as the expiry does.
 const OLDEST_UNPREPARED_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
-/// The same for the queue of one project and harness.
-const OLDEST_UNPREPARED_OF_QUEUE_SQL: &str = "SELECT MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
+/// How many wait so in the queue of one project and harness, and since when.
+const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 
 fn pending_capture_counts(
@@ -1128,16 +1128,17 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// [`Self::oldest_unprepared_memory_capture`] for the queue of `project` and `harness`.
-    pub fn oldest_unprepared_of_queue(
+    /// How many pending sources of `project` and `harness` hold no frozen plan, and when the oldest
+    /// was first queued. A fragment of a long message counts as one.
+    pub fn unprepared_in_queue(
         &self,
         project: &str,
         harness: &str,
-    ) -> Result<Option<i64>, MemoryStoreError> {
+    ) -> Result<(i64, Option<i64>), MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
-                conn.query_row(OLDEST_UNPREPARED_OF_QUEUE_SQL, [project, harness], |row| {
-                    row.get(0)
+                conn.query_row(UNPREPARED_IN_QUEUE_SQL, [project, harness], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
                 })
             })
             .map_err(Into::into)
@@ -2965,7 +2966,7 @@ mod tests {
             "the age of what waits must be read from the pending rows alone"
         );
         assert!(
-            plan(OLDEST_UNPREPARED_OF_QUEUE_SQL, &["", "pi"])[0]
+            plan(UNPREPARED_IN_QUEUE_SQL, &["", "pi"])[0]
                 .starts_with("SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?"),
             "a refused call must read its own queue alone"
         );
@@ -3202,9 +3203,9 @@ mod tests {
                 .unwrap(),
         );
         assert_eq!(oldest(), Some(5));
-        let queue = |project, harness| store.oldest_unprepared_of_queue(project, harness).unwrap();
-        assert_eq!(queue("/project", "pi"), Some(9));
-        assert_eq!(queue("/project", "opencode"), None);
+        let queue = |project, harness| store.unprepared_in_queue(project, harness).unwrap();
+        assert_eq!(queue("/project", "pi"), (1, Some(9)));
+        assert_eq!(queue("/project", "opencode"), (0, None));
         let row = store.capture_row_for_test("/other", &id);
         store.begin_memory_capture_attempt(row, 0).unwrap();
         store.prepare_memory_capture(row, "[]").unwrap();

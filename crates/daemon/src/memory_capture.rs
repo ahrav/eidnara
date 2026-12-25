@@ -2625,6 +2625,14 @@ impl HandlerCore {
         }
     }
 
+    /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks
+    /// for work, under the key that it has then. `None` where nothing waits so.
+    pub(crate) fn waiting_messages(store: &MemoryStore, binding: &SessionBinding) -> Option<Value> {
+        let queue = store.unprepared_in_queue(&capture_project(binding), &binding.harness);
+        let (count, oldest) = queue.ok()?;
+        Some(json!({"count": count, "oldest_at_ms": oldest?}))
+    }
+
     fn memory_capture_binding(
         &self,
         channel: RouteHandle,
