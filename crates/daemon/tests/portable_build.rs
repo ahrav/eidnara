@@ -14,6 +14,8 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
+#[path = "support/cargo_build.rs"]
+mod cargo_build;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 
@@ -237,7 +239,7 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
 /// The conformance crate's example `name`, such as the reference client, built here, since a test run of this crate
 /// alone builds no example of another package.
 fn example(name: &str) -> PathBuf {
-    let output = Command::new(env!("CARGO"))
+    let output = cargo_build::without_the_tests_package(Command::new(env!("CARGO")))
         .args(["build", "--locked", "-p", "portable-conformance"])
         .args(["--example", name, "--message-format=json"])
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))

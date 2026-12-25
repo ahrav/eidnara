@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use serde_json::{Value, json};
 
+#[path = "cargo_build.rs"]
+pub mod cargo_build;
+use cargo_build::without_the_tests_package;
+
 pub const BUDGET: Duration = Duration::from_secs(20);
 pub const CONTROL_FILE: &str = "direct-host-control.sock";
 pub const REDACTION_SENTINEL: &str = "u5-redaction-sentinel-DO-NOT-LOG";
@@ -45,7 +49,7 @@ pub fn example_binary(example: &str, features: &str) -> PathBuf {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let workspace = workspace_root();
-    let output = Command::new("cargo")
+    let output = without_the_tests_package(Command::new("cargo"))
         .args([
             "build",
             "-p",
