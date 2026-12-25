@@ -4906,7 +4906,7 @@ fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
 
 /// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something or is no directory, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
 ///
-/// The C library removes a directory with `rmdir` on x86-64 and with `unlinkat` on aarch64, where the recursive removal calls `unlinkat` too, so the answer is given to the first such call alone. No run of this case stands on aarch64. The test needs `strace` on the `PATH`.
+/// The C library removes a directory with `rmdir` on x86-64 and with `unlinkat` on aarch64, where the recursive removal calls `unlinkat` too, so the answer is given to the first such call alone. A run of this case stands on aarch64, with the sweep's removal as the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
 fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
     let call = if cfg!(target_arch = "aarch64") {
         "unlinkat"
