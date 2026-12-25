@@ -69,7 +69,7 @@ corrects the catalog. A producer does exist, in TypeScript:
 (`:424-430`), a non-local non-APFS mount on darwin (`:433`), or a `noexec` mount
 (`:435-436`). `managed-policy.ts:658-664` runs it before anything is prepared, and
 its comment names `preflight()` the sole authority for the outcome, which runs
-admission again and answers with its reason (`policy.ts:841-847`). So the accurate statement is
+admission again and answers with its reason (`policy.ts:845-851`). So the accurate statement is
 that no *Rust* site produces the id, not that nothing in the workspace does.
 
 ## Failure scenario
@@ -141,7 +141,7 @@ whether any id can be emitted.
   `:2988-3089`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
-  `managed-policy.ts:658-664`; `policy.ts:841-847`.
+  `managed-policy.ts:658-664`; `policy.ts:845-851`.
 - Findings: 17 ids have Rust producers, 14 do not. `unsupported_filesystem` has a
   TypeScript producer at `paths.ts:388`, so the catalog's "nothing in the
   workspace produces it" is an overstatement of a true narrower claim. The

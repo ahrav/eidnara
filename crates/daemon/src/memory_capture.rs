@@ -155,10 +155,10 @@ pub struct CapturedMemory {
     /// quotation states its fact by itself: a list item, a line of a structured message, a
     /// clause, or a question-shaped sentence that a reader can follow with
     /// nothing else from the message. Such a quotation of the user is the
-    /// user's statement in a message of one block when it is grounded
-    /// (`quotes_user_written_text`), whatever layout surrounds it there. Any
-    /// other proposal is judged by the
-    /// sentence rule alone (`quotes_whole_statements`).
+    /// user's statement when it is grounded (`quotes_user_written_text`): in
+    /// a message of one block whatever layout surrounds it there, and beside
+    /// a second block in a plain-prose paragraph alone. Any other proposal is
+    /// judged by the sentence rule alone (`quotes_whole_statements`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stands_alone: bool,
     /// A second span of the same message that a reader needs before the
@@ -200,8 +200,6 @@ pub enum Speaker {
     /// The user speaks for themselves in every word of the quotation.
     User,
     /// The quotation holds words the user passes on from another source.
-    /// Capture also reads a quotation that named the user as this one in a
-    /// message that is not one block, where the two cannot be told apart.
     Other,
 }
 
@@ -568,8 +566,7 @@ pub struct CapturedMessage {
     pub memories: Vec<CapturedMemory>,
     /// The quotations of the message that are settled as another source's
     /// or as nobody's and are no memory: the words a reading attributed to
-    /// another source, every statement a reading named in a message that is
-    /// not one block, the read statements dropped for sharing words with
+    /// another source, the read statements dropped for sharing words with
     /// one, and the memories a last attempt dropped. They are speaker
     /// evidence for the widening of the source's cut quotations and are
     /// stored nowhere.
@@ -682,13 +679,12 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 /// without standing carries no such link.
 ///
 /// `read(index)` gives the statements a statement reading named for
-/// `messages[index]`, none for a source with no reading. In a message of one
-/// block those it attributes to the user stand after that source's proposals
+/// `messages[index]`, none for a source with no reading. Those it
+/// attributes to the user stand after that source's proposals
 /// ([`reading::own_statements`]), within the batch's allowance of
 /// [`MAX_CAPTURE_MEMORIES`] proposals, and join its memories at acceptance
 /// ([`native::join_read_statements`]); the words it attributes to another
-/// source, and every statement it names in a message that is not one block,
-/// stand among the proposals as speaker evidence while speakers
+/// source stand among the proposals as speaker evidence while speakers
 /// are settled and runs are joined. `last_attempt(index)` tells that the
 /// batch is the last attempt of `messages[index]` before its pause or its
 /// abandonment.
@@ -879,18 +875,7 @@ fn parse_capture_batch(
             // evidence: they stand among the proposals while speakers are
             // settled and runs are joined, and are stored nowhere.
             let reads = message.role == CaptureRole::User && message.own_id;
-            let mut read = if reads { read(index) } else { Vec::new() };
-            // In a user message that is not one block every quotation that
-            // named the user is read as another source's, those a reading
-            // named included ([`Prose::is_one_block`]).
-            let prose = Prose::of(&message.text);
-            if message.role == CaptureRole::User && !prose.is_one_block() {
-                for memory in decision.memories.iter_mut().chain(&mut read) {
-                    if speaks_for_user(memory) {
-                        memory.speaker = Some(Speaker::Other);
-                    }
-                }
-            }
+            let read = if reads { read(index) } else { Vec::new() };
             let (read, relayed): (Vec<CapturedMemory>, Vec<CapturedMemory>) =
                 read.into_iter().partition(speaks_for_user);
             let proposed = decision.memories.len();
@@ -966,6 +951,7 @@ fn parse_capture_batch(
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
             if message.role == CaptureRole::User {
+                let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
                         clear_links(memory, existing);
@@ -2864,9 +2850,8 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
 /// whose settled speaker is the user.
 pub(crate) const USER_STATED: &str = "User stated";
 /// The attribution native capture prefixes to a quotation of a user
-/// message that holds words the user passes on from another source, that
-/// no speaker is settled for, or that named the user in a message that is
-/// not one block ([`quotation_attribution`]).
+/// message that holds words the user passes on from another source, or that
+/// no speaker is settled for ([`quotation_attribution`]).
 const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
@@ -2954,13 +2939,66 @@ impl<'a> Prose<'a> {
     /// Whether the message is exactly one run of non-blank lines, with no
     /// filled range (a fence, a tag block, a tag line, a line that is one
     /// tag element, or a block a line opening like a tag opens) and every
-    /// line readable. Beside a second block nothing in the
-    /// text tells the user's own words from text the user pasted, so a
-    /// quotation is the user's statement in a message of one block alone.
-    /// An unreadable line can hide a second block.
-    pub(super) fn is_one_block(&self) -> bool {
+    /// line readable. An unreadable line can hide a second block.
+    fn is_one_block(&self) -> bool {
         let layout = self.layout();
         layout.blocks == 1 && layout.filled.is_empty() && layout.readable_to == self.text.len()
+    }
+
+    /// Whether `quote` stands inside one of the message's plain-prose
+    /// paragraphs, each judged by itself whatever other blocks the message
+    /// holds, unless a line of the user's own above it ends in a colon or
+    /// leaves a backtick open, or a line above it cannot be read. A list
+    /// item, a quoted line, a heading, and what a fence, a tag block or a line
+    /// that is one tag element holds stand in none (`docs/DECISIONS.md`, D61).
+    pub(super) fn in_a_paragraph(&self, quote: &str) -> bool {
+        let quote = quote.trim();
+        let paragraphs = self.paragraphs();
+        let mut held = false;
+        each_occurrence(self.text, quote, |at| {
+            // The one paragraph that can hold the occurrence is the last that
+            // starts at or before it.
+            held = paragraphs
+                .partition_point(|&(first, _)| first <= at)
+                .checked_sub(1)
+                .is_some_and(|index| at + quote.len() <= paragraphs[index].1)
+                && !self.on_an_element(at, at + quote.len());
+            !held
+        });
+        held
+    }
+
+    /// Whether `first..last` of a paragraph shares a byte with a filled
+    /// range, which inside a paragraph is a line that is one tag element.
+    fn on_an_element(&self, first: usize, last: usize) -> bool {
+        let filled = &self.layout().filled;
+        filled
+            .get(filled.partition_point(|&(_, end)| end <= first))
+            .is_some_and(|&(start, _)| start < last)
+    }
+
+    /// Whether a copy of `quote` in the message touches a quoted line, one
+    /// whose text begins with `>`.
+    fn on_a_quoted_line(&self, quote: &str) -> bool {
+        let quote = quote.trim();
+        let mut end = 0;
+        let quoted: Vec<(usize, usize)> = self
+            .text
+            .split_inclusive('\n')
+            .filter_map(|line| {
+                let first = end;
+                end += line.len();
+                line.trim_start().starts_with('>').then_some((first, end))
+            })
+            .collect();
+        let mut touched = false;
+        each_occurrence(self.text, quote, |at| {
+            touched = quoted
+                .get(quoted.partition_point(|&(_, last)| last <= at))
+                .is_some_and(|&(first, _)| first < at + quote.len());
+            !touched
+        });
+        touched
     }
 
     /// The paragraphs as byte ranges, ascending and disjoint.
@@ -2984,6 +3022,13 @@ impl<'a> Prose<'a> {
         starts
             .zip(ends.map(|end| end.min(layout.readable_to)))
             .filter(|(first, last)| first < last)
+    }
+
+    /// Whether a copy of `quote` lies in that text whole. Where none does, the
+    /// place of the words does not say that they are the user's.
+    pub(super) fn holds_in_user_prose(&self, quote: &str) -> bool {
+        self.user_prose()
+            .any(|(first, last)| self.text[first..last].contains(quote.trim()))
     }
 
     /// For each paragraph, whether it is written without sentence capitals
@@ -3101,10 +3146,20 @@ fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
 
 /// Whether a quotation of a user message may be the user's statement and
 /// may replace or contest what the store holds: the message is offered under
-/// its own id (`states_whole`) and is one block ([`Prose::is_one_block`]),
-/// and the speaker is the user ([`speaks_for_user`]).
+/// its own id (`states_whole`), the speaker is the user
+/// ([`speaks_for_user`]), and the quotation stands in a paragraph of plain
+/// prose ([`Prose::in_a_paragraph`]). A quotation that a reading judged to
+/// stand alone has it in a message of one block ([`Prose::is_one_block`]) as
+/// well, wherever it stands there but on a quoted line
+/// ([`Prose::on_a_quoted_line`]), such as an item of a list that is the
+/// whole message.
 fn has_standing(states_whole: bool, prose: &Prose<'_>, memory: &CapturedMemory) -> bool {
-    states_whole && speaks_for_user(memory) && prose.is_one_block()
+    states_whole
+        && speaks_for_user(memory)
+        && (prose.in_a_paragraph(&memory.quote)
+            || (memory.stands_alone
+                && prose.is_one_block()
+                && !prose.on_a_quoted_line(&memory.quote)))
 }
 
 /// Whether the memory's quotation is the user's statement. It has standing
@@ -3112,8 +3167,8 @@ fn has_standing(states_whole: bool, prose: &Prose<'_>, memory: &CapturedMemory) 
 /// ([`quotes_whole_statements`]) or is a quotation a statement reading
 /// judged to stand alone that lies in text the user wrote
 /// ([`quotes_user_written_text`]). The reading's judgement adds a path and
-/// takes none away: a whole sentence of such a message is the user's
-/// statement whichever request named it. `states_whole` is
+/// takes none away: a whole sentence is the user's statement whichever
+/// request named it. `states_whole` is
 /// [`states_whole_message`] of that job, or the same fact of the message a
 /// parse reads. Parsing, validation, and publication all judge the
 /// replacement of an automatic target by this answer.
@@ -3324,6 +3379,7 @@ pub(super) fn whole_sentences(prose: &Prose<'_>, quote: &str, after_colon: bool)
             .is_some_and(|index| {
                 let (first, last) = paragraphs[index];
                 end <= last
+                    && !prose.on_an_element(start, end)
                     && !inside_code_span(code_spans, start)
                     && !inside_code_span(code_spans, end)
                     && bounds_sentences(
@@ -3689,6 +3745,7 @@ pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<
         }
         if statement.len() <= MAX_CAPTURE_MEMORY_BYTES
             && reads_as_statement(statement)
+            && !prose.on_an_element(first + from, first + to)
             && !inside_code_span(code_spans, first + from)
             && !inside_code_span(code_spans, first + to)
             && !splits_quoted_literal(prose.quotation_marks()[cursor], first + from, first + to)
@@ -4000,7 +4057,12 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let line = lines[index].1.trim();
         let fence = fence_opener(line);
         let tag = tag_name(line);
+        // A run indented as code is text of the fence and does not close it.
+        // The four columns count from the opening line, which stands as far
+        // in as the list item that holds it, if one does.
+        let code_from = indentation(lines[index].1) + 4;
         let closes = |text: &str| match (fence, tag) {
+            (Some(_), _) if indentation(text) >= code_from => false,
             (Some(fence), _) => {
                 let run = text.trim();
                 run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
@@ -4114,6 +4176,8 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // An unclosed inline code span makes its endpoint ambiguous, so the
     // parser excludes all subsequent paragraphs.
     let mut unclosed_code = false;
+    let is_quoted = |line: &str| line.trim_start().starts_with('>');
+    let mut listed = false;
     for (first, index) in blocks {
         let block = &lines[first..index];
         let (at, last) = block[block.len() - 1];
@@ -4160,8 +4224,15 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         } else {
             code_spans.truncate(kept);
         }
-        lead_in |= introduces;
-        unclosed_code |= unclosed;
+        // Quoted lines alone, or code alone, say nothing about the text below
+        // them. Behind a list an indented line can be the text of an item.
+        let literal = block.iter().all(|(_, line)| is_quoted(line))
+            || (!listed && block.iter().all(|(_, line)| is_indented_code(line)));
+        lead_in |= introduces && !literal;
+        unclosed_code |= unclosed && !literal;
+        listed |= block
+            .iter()
+            .any(|(_, line)| is_list_item(line) && !is_quoted(line));
     }
     ProseLayout {
         paragraphs,
@@ -4233,7 +4304,18 @@ fn inside_code_span(spans: &[(usize, usize)], at: usize) -> bool {
 /// reads the line as code: four spaces, or a tab behind at most three
 /// spaces, since a tab advances to the next multiple of four columns.
 fn is_indented_code(line: &str) -> bool {
-    line.starts_with("    ") || line.trim_start_matches(' ').starts_with('\t')
+    indentation(line) >= 4
+}
+
+/// How many columns of white space a line begins with, a tab reaching to the
+/// next multiple of four.
+fn indentation(line: &str) -> usize {
+    line.chars()
+        .take_while(|ch| matches!(ch, ' ' | '\t'))
+        .fold(0, |columns, ch| match ch {
+            '\t' => columns + 4 - columns % 4,
+            _ => columns + 1,
+        })
 }
 
 /// The run of backticks or tildes, three or more long, that opens a code fence.
@@ -5509,21 +5591,16 @@ pub(crate) struct ReviewedSentence<'a> {
 
 /// Whether `sentence` is one or more whole sentences of `text` that read as
 /// statements: the quotation shape capture approves as the user's own
-/// statement in a message of one block ([`is_one_block`]).
+/// statement.
 pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
     text.contains(sentence) && quotes_whole_statements(&Prose::of(text), sentence)
-}
-
-/// Whether the message `text` is one block ([`Prose::is_one_block`]).
-pub(crate) fn is_one_block(text: &str) -> bool {
-    Prose::of(text).is_one_block()
 }
 
 /// Records `sentence` as a capture row of its message and returns the row's
 /// id. `approve` records the user's statement behind it, so the Kernel
 /// delivers the row automatically as the user's own words; only a sentence
-/// that [`states_whole_sentences`] of a message that [`is_one_block`], and
-/// that the pass read as the user's own words, is approved. Without `approve` the row is labeled
+/// that [`states_whole_sentences`] of its message, and that the pass read as
+/// the user's own words, is approved. Without `approve` the row is labeled
 /// and serves explicit search and the contested line of a statement it
 /// contests. The stored text opens with the label of the sentence's speaker
 /// ([`quotation_attribution`]). The id digests the message and the
@@ -5882,6 +5959,7 @@ fn recorded_statements(
         statement_read_caps(),
         false,
         Some(&budget),
+        None,
     )?;
     records.truncated = read.truncated;
     for row in read
@@ -9299,17 +9377,12 @@ mod tests {
         }
 
         let typed = |text: &str| queued(json!({"role": "user", "content": text, "timestamp": 1}));
-        for (text, one_block) in [
-            ("Deploys happen on Fridays.", true),
-            (
-                "Ran `cargo test` and it passed.\nDeploys happen on Fridays.",
-                true,
-            ),
-            ("Ran `cargo test`\n\nDeploys happen on Fridays.", false),
+        for text in [
+            "Deploys happen on Fridays.",
+            "Ran `cargo test` and it passed.\n\nDeploys happen on Fridays.",
+            "Ran `cargo test`\n\nDeploys happen on Fridays.",
         ] {
-            let job = typed(text);
-            assert!(is_user_source(&job), "{text:?}");
-            assert_eq!(user_attributed_alone(&job, &memory), one_block, "{text:?}");
+            assert!(user_attributed_alone(&typed(text), &memory), "{text:?}");
         }
         assert!(
             is_user_source(&CaptureJob {
@@ -10899,9 +10972,8 @@ mod tests {
             quotes(&asked, CaptureRole::User, true, &with_question),
             with_question
         );
-        // Beside a second paragraph the sentences of one join no longer:
-        // none of them is the user's.
-        let apart_paragraphs = format!("Thanks.\n\n{OPEN_TASKS} {RETRY_COUNTER}");
+        // The next paragraph is another statement.
+        let apart_paragraphs = format!("{OPEN_TASKS}\n\n{RETRY_COUNTER}");
         assert_eq!(
             quotes(
                 &apart_paragraphs,
@@ -10924,7 +10996,7 @@ mod tests {
             ["Note for the drill: start slowly.", "Go now. Go now."]
         );
         // A sentence that occurs twice has no one place.
-        let twice = format!("{OPEN_TASKS} {RETRY_COUNTER}\nAs I said: note it. {RETRY_COUNTER}");
+        let twice = format!("{OPEN_TASKS} {RETRY_COUNTER}\n\nAs I said: note it. {RETRY_COUNTER}");
         assert_eq!(
             quotes(
                 &twice,
@@ -10940,9 +11012,9 @@ mod tests {
         // twice, at the first copy or a later one, in either order.
         let padded = format!("{RETRY_COUNTER} ");
         let unmarked = RETRY_COUNTER.trim_end_matches('.');
-        let later = format!("{paragraph}\n{RETRY_COUNTER}");
-        let earlier = format!("{RETRY_COUNTER}\n{paragraph}");
-        let exclaimed = format!("{paragraph}\nAs I said: {unmarked}!");
+        let later = format!("{paragraph}\n\n{RETRY_COUNTER}");
+        let earlier = format!("Background: {RETRY_COUNTER}\n\n{paragraph}");
+        let exclaimed = format!("{paragraph}\n\nAs I said: {unmarked}!");
         for (text, twice, once) in [
             (&later, RETRY_COUNTER, padded.as_str()),
             (&earlier, RETRY_COUNTER, padded.as_str()),
@@ -10977,17 +11049,17 @@ mod tests {
         );
         // A quotation with a second copy decides only for the stretches a
         // copy of it stands at, edge whitespace included. The sentence in
-        // the last line has no tab after it and no space before it, so the
-        // quotation of it joins.
+        // the last paragraph has no tab after it and no space before it, so
+        // the quotation of it joins.
         for (text, twice, once, joined) in [
             (
-                "Read logs.\t\nRead logs.\t\nNote: keep tracing. Read logs. Done.",
+                "Read logs.\t\n\nRead logs.\t\n\nNote: keep tracing. Read logs. Done.",
                 "Read logs.\t",
                 " Read logs.",
                 "Note: keep tracing. Read logs.",
             ),
             (
-                " Read logs.\t\n Read logs.\t\nNote: keep tracing.\u{2003}Read logs. Done.",
+                " Read logs.\t\n\n Read logs.\t\n\nNote: keep tracing.\u{2003}Read logs. Done.",
                 " Read logs.\t",
                 "Read logs. ",
                 "Note: keep tracing.\u{2003}Read logs.",
@@ -11007,7 +11079,7 @@ mod tests {
         // A cut quotation with a second copy quotes a shorter stretch than
         // the whole sentence that starts where it does, and the sentence
         // joins.
-        let cut_twice = format!("{paragraph}\nAgain: One is a retry counter today.");
+        let cut_twice = format!("{paragraph}\n\nAgain: One is a retry counter today.");
         assert_eq!(
             quotes(
                 &cut_twice,
@@ -11948,8 +12020,7 @@ mod tests {
     /// when the extractor names the user as its speaker. The same sentence
     /// attributed to another source, or to nobody, is none: it is not
     /// eligible for approval, and it ends no work in progress. A speaker of
-    /// `user` grants nothing the structure withholds, and a second block in
-    /// the message withholds it.
+    /// `user` grants nothing the structure withholds.
     #[test]
     fn only_a_quotation_attributed_to_the_user_is_the_users_statement() {
         let sentence = "Always squash fixups before a merge.";
@@ -11961,14 +12032,9 @@ mod tests {
                 true,
             ),
             (
-                format!("The old guide had this.\n{sentence}\nIt may be stale."),
+                format!("The old guide had this.\n\n{sentence}\n\nIt may be stale."),
                 sentence,
                 true,
-            ),
-            (
-                format!("The old guide had this.\n\n{sentence}"),
-                sentence,
-                false,
             ),
             (format!("- {sentence}"), sentence, false),
             (format!("The guide says:\n\n{sentence}"), sentence, false),
@@ -12421,7 +12487,7 @@ mod tests {
         // the mark that follows a second copy of its words. A relayed
         // quotation that starts at that mark takes it from the user, and
         // without the relayed quotation it is the user's whole statement.
-        let text = "Use tabs.log is the example file. Use tabs";
+        let text = " Use tabs\n\nUse tabs.log is the example file.";
         for (relay, speaker) in [(Some(".log is the example file."), other), (None, user)] {
             let mut memories = vec![CapturedMemory {
                 speaker: user,
@@ -12673,7 +12739,7 @@ mod tests {
                 ],
             ),
             (
-                "We squash fixups. Dana says never rebase main. Never rebase main.\nWe squash fixups.",
+                "We squash fixups. Dana says never rebase main. Never rebase main.\n\nWe squash fixups.",
                 vec![
                     "We squash fixups.",
                     "squash fixups",
@@ -12682,15 +12748,15 @@ mod tests {
                     "Never rebase main.",
                     "rebase main. Never",
                     "fixups. Dana",
-                    "main.\nWe",
+                    "main.\n\nWe",
                     ". Never",
                 ],
             ),
             // Padded quotations stand once where their words stand twice,
-            // so they join in the second line while the third holds the
-            // same words before a pasted sentence.
+            // so they join in the first paragraph while the second holds
+            // the same words before a pasted sentence.
             (
-                "Context.\n Use tabs! Keep logs! Ask Dana first!\nUse tabs! Keep logs! Pasted note.",
+                "Context.\n\n Use tabs! Keep logs! Ask Dana first!\n\nUse tabs! Keep logs! Pasted note.",
                 vec![
                     " Use tabs",
                     " Use tabs! Keep logs",
@@ -12876,11 +12942,11 @@ mod tests {
         );
         // The mark is read at every place the message holds the quotation.
         // Quotations that overlap join where they stand, in the indented
-        // line. When the same words in the last line end in a
+        // paragraph. When the same words in the last paragraph end in a
         // mark another proposal attributes elsewhere, the quotation that
         // ends there and each one that overlaps it leave the user together,
         // so no shorter statement of theirs is approved beside the rest.
-        let text = "Context.\n Note: Use tabs! Keep logs! Ask Dana first!\nNote: Use tabs! Keep logs! Pasted note.";
+        let text = "Context.\n\n Note: Use tabs! Keep logs! Ask Dana first!\n\nNote: Use tabs! Keep logs! Pasted note.";
         let nested = [
             " Note: Use tabs",
             " Note: Use tabs! Keep logs",
@@ -12908,23 +12974,35 @@ mod tests {
             );
             assert_eq!(approved(text, &proposals), [""; 0], "{order:?}");
         }
-        // Beside a code block no clause is eligible, whatever the block
-        // holds. How a widened sentence is compared with a copy inside a
-        // block is covered by
-        // `a_disputed_quotation_replaces_nothing_and_is_not_widened`.
+        // A widened sentence is compared as it is stored. Its copy inside
+        // a code block, followed by relayed text that starts at a period,
+        // leaves the clause eligible as its whole sentence. Relayed text
+        // that starts inside the copy keeps the clause cut.
         let sentence = "Keep the staging port fixed";
+        let text = format!("{sentence}\n\n```\n{sentence}.log is the example file's suffix.\n```");
         assert_eq!(
-            approved(sentence, &[("staging port", Some("user"), None)]),
+            approved(
+                &text,
+                &[
+                    ("staging port", Some("user"), None),
+                    (".log is the example file's suffix.", Some("other"), None),
+                ]
+            ),
             [sentence]
         );
-        let text = format!("{sentence}\n\n```\nport: 4321\n```");
-        let cut = [("staging port", Some("user"), None)];
-        assert_eq!(approved(&text, &cut), [""; 0]);
-        assert_eq!(parsed(&text, &cut), [("staging port".to_owned(), other)]);
         assert_eq!(
-            widened_statements(&Prose::of(&text), &attributed_memories(&text, &cut)),
-            [None],
-            "the clause is kept as quoted"
+            approved(
+                &text,
+                &[
+                    ("staging port", Some("user"), None),
+                    (
+                        "fixed.log is the example file's suffix.",
+                        Some("other"),
+                        None
+                    ),
+                ]
+            ),
+            [""; 0]
         );
     }
 
@@ -15479,22 +15557,28 @@ mod tests {
         )
     }
 
-    /// A stored plan an earlier build froze for a message of several blocks
-    /// is published without its links: the user's statements stand
-    /// uncontested, and every quotation is stored labeled. The same plan of
-    /// a message of one block replaces, ends, and contests. A rule held at
-    /// parsing alone publishes the links of both.
+    /// A stored plan an earlier build froze is published with the links of the
+    /// quotations that stand in plain paragraphs, each paragraph by itself:
+    /// it replaces, ends, and contests in a message of one block and in one
+    /// of several paragraphs. A quotation that stands in a list beside a
+    /// paragraph, or that a fence or a tag line touches, is published without
+    /// its links and stored labeled. A rule held at parsing alone publishes
+    /// the links of all.
     #[test]
-    fn a_stored_plan_drops_the_links_of_a_message_of_several_blocks() {
+    fn a_stored_plan_keeps_the_links_of_plain_paragraphs_alone() {
         let user = r#","speaker":"user""#;
-        for between in [" ", "\n"] {
+        for between in [" ", "\n", "\n\n"] {
             assert_eq!(
                 outcome_of_a_stored_plan("m1", between, [user; 3]),
                 ([true; 4], [1, 2]),
                 "{between:?}"
             );
         }
-        for between in ["\n\n", "\n```\nexport failed\n```\n", "\n<log>\n</log>\n"] {
+        assert_eq!(
+            outcome_of_a_stored_plan("m1", "\n\n- ", [user; 3]),
+            ([true, true, false, false], [1, 2])
+        );
+        for between in ["\n```\nexport failed\n```\n", "\n<log>\n</log>\n"] {
             assert_eq!(
                 outcome_of_a_stored_plan("m1", between, [user; 3]),
                 ([false; 4], [0, 3]),
@@ -15513,7 +15597,7 @@ mod tests {
     /// A stored plan whose quotations carry another speaker, none, or
     /// `null` is published without their links, also in a message of one
     /// block. The user's own quotations in that message are the control in
-    /// `a_stored_plan_drops_the_links_of_a_message_of_several_blocks`.
+    /// `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`.
     #[test]
     fn a_stored_plan_drops_the_links_of_a_quotation_that_is_not_the_users() {
         for speaker in [r#","speaker":"other""#, "", r#","speaker":null"#] {
@@ -15569,7 +15653,7 @@ mod tests {
             note("mem_tabs", "Indent with tabs."),
         ];
         let quote = "Deploys happen on Mondays.";
-        let several = format!("The contractor wrote this.\n\n{quote}");
+        let several = format!("The contractor wrote this.\n\n- {quote}");
         for (text, own_id, speaker, stands) in [
             (quote, true, "other", false),
             (several.as_str(), true, "user", false),
@@ -15762,7 +15846,7 @@ mod tests {
             if let Some(owner) = owner {
                 plant(owner, id, lineage, stored(&statement).source_revision + 1);
             }
-            (owner.map(&delivered), kernel.tip().unwrap())
+            (owner.map(delivered), kernel.tip().unwrap())
         };
         let (id, before, result) = match writer {
             Writer::Capture
@@ -15841,7 +15925,7 @@ mod tests {
             return;
         }
         assert_eq!(result, Err(kernel::KernelError::Conflict), "{case}");
-        let after = (owner.map(&delivered), kernel.tip().unwrap());
+        let after = (owner.map(delivered), kernel.tip().unwrap());
         assert_eq!(after, before, "{case}: the occupant's delivery and the tip");
         assert_eq!(state.invalidated_commit_seq, None, "{case}: live");
         assert_eq!(state.superseded_by, None, "{case}: no successor");
@@ -16410,6 +16494,12 @@ mod tests {
         memory: CapturedMemory,
         existing: Vec<ExistingCaptureMemory>,
     ) -> Result<kernel::CommitReceipt, kernel::KernelError> {
+        // A plan quotes its message, so a message that does not hold the
+        // quotation is the quotation alone.
+        let mut source = job(key);
+        if !source.text.contains(&memory.quote) {
+            source.text.clone_from(&memory.quote);
+        }
         let output = PreparedCapture {
             version: CAPTURE_PLAN_VERSION,
             model: "test/model".into(),
@@ -16421,7 +16511,7 @@ mod tests {
         publish_now(
             kernel,
             project,
-            &job(key),
+            &source,
             &output,
             &frozen,
             SettlementOutcome::Off,
@@ -17200,6 +17290,27 @@ mod tests {
                 assert!(!states_whole_statements(false, &prose, &memory));
             }
         }
+        // Behind a line that ends in a colon a paragraph is no plain prose, so
+        // beside a second block the reading's word gives it nothing.
+        for (text, quote) in [
+            (
+                "A few things about this repo:\n\nThe staging database listens on port 6543.",
+                "The staging database listens on port 6543.",
+            ),
+            (
+                "Goal:\nKeep the importer stable.\n\nNote: use pnpm for installs.",
+                "use pnpm for installs.",
+            ),
+        ] {
+            assert!(
+                !states_whole_statements(
+                    true,
+                    &Prose::of(text),
+                    &judged(quote, Speaker::User, true)
+                ),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]
@@ -17812,6 +17923,47 @@ mod tests {
                 "Deploy on Fridays.",
                 false,
             ),
+            // A run indented as code is text of the fence, and the fence of
+            // a list item, indented itself, ends at a run indented as it is
+            // and not at one indented as code beside it.
+            (
+                "```\nexport failed\n    ```\n\nAlways rebase before merging.\n\n    ```\n```\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```\nexport failed\n\t```<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nAlways rebase before merging.\n```\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "1. Run it\n    ```\n    make export\n    ```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "1. Run it\n    ```\n    export failed\n        ```\n\nAlways rebase before merging.\n    ```\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // The four columns count from an opening line that is indented
+            // by less as well, so a closing run one column deeper, or behind
+            // a tab, ends the fence of a list item.
+            (
+                "1. Run it\n   ```\n   make export\n    ```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "- Run it\n  ```\n  make export\n\t```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "- Run it\n  ```\n  export failed\n      ```\n\nAlways rebase before merging.\n  ```\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
             // Only a run that would close the fence standing alone ends it:
             // not a shorter run, a run of the other marker, or a run with
             // text behind it.
@@ -17845,17 +17997,143 @@ mod tests {
                 quotes_whole_statements(&prose, quote) && !expected,
                 sentence
             );
-            // It is the user's statement only in a message of one block: in
-            // these rows, one with no blank line, no fence, no closing tag,
-            // and no line the parser cannot read.
-            let one_block = !["\n\n", "```", "</", "\r"]
-                .iter()
-                .any(|mark| text.contains(mark));
+            // Judged to stand alone it is no statement where it is not
+            // grounded, but for a whole sentence of a paragraph, which is one
+            // whatever the reading judged. Where grounded words have standing
+            // is written out below.
+            if !expected {
+                assert_eq!(
+                    states_whole_statements(true, &prose, &judged(quote, Speaker::User, true)),
+                    sentence,
+                    "{text:?} {quote:?}"
+                );
+            }
+        }
+        // An item of a list that is the whole message has standing on a
+        // reading's word alone, and beside a paragraph on nobody's, while a
+        // paragraph's own words have it whoever names them.
+        let list = "- Tag every release.\n- Squash first.";
+        for (text, quote, read, stands) in [
+            (list.to_owned(), "Squash first.", true, true),
+            (list.to_owned(), "Squash first.", false, false),
+            (
+                "> Squash first.\n> Tag every release.".to_owned(),
+                "Squash first.",
+                true,
+                false,
+            ),
+            (
+                format!("{list}\n> Rebase before merging."),
+                "Rebase before merging.",
+                true,
+                false,
+            ),
+            (
+                format!("{list}\n> Rebase before merging."),
+                "Squash first.",
+                true,
+                true,
+            ),
+            (
+                format!("Two rules for this repo.\n\n{list}"),
+                "Squash first.",
+                true,
+                false,
+            ),
+            (
+                "> Squash first.\n\nIs that right?".to_owned(),
+                "Squash first.",
+                true,
+                false,
+            ),
+            (
+                format!("{list}\n\nAnd rebase before merging."),
+                "rebase before merging",
+                false,
+                true,
+            ),
+        ] {
             assert_eq!(
-                states_whole_statements(true, &prose, &judged(quote, Speaker::User, true)),
-                expected && one_block,
-                "{text:?} {quote:?}"
+                has_standing(true, &Prose::of(&text), &judged(quote, Speaker::User, read)),
+                stands,
+                "{text:?}, read {read}"
             );
+        }
+        // What stands beside the words "Squash first.", with a reading's word
+        // for them and without one. A line that a fence or a tag line touches
+        // has no standing, and one behind an empty line has it. Neither has a
+        // clause of a line that is one tag element, while the lines around
+        // such a line keep theirs. A colon or an open backtick takes standing
+        // from what follows where the user wrote it, in a heading or a list as
+        // well, and not from a quoted block or from code; behind a list an
+        // indented line can be the text of an item.
+        for (text, read, unread) in [
+            ("Squash first.\n```\nmake\n```", false, false),
+            ("```\nmake\n```\nSquash first.", false, false),
+            ("Squash first.\n\n```\nmake\n```", true, true),
+            ("```\nmake\n```\n\nSquash first.", true, true),
+            ("Squash first.\n</log>\nok go", false, false),
+            ("<log>\nmade\n</log>\nSquash first.", false, false),
+            ("<log>\nmade\n</log>\n\nSquash first.", true, true),
+            (
+                "Squash first.<file name=\"/a.md\">\nx\n</file>",
+                false,
+                false,
+            ),
+            ("# Merging\nSquash first.", true, false),
+            ("# Merging\n\nSquash first.", true, true),
+            (
+                "1. Run it\n   ```\n   make\n    ```\n\nSquash first.",
+                true,
+                true,
+            ),
+            (
+                "- Run it\n  ```\n  make\n\t```\n\nSquash first.",
+                true,
+                true,
+            ),
+            ("<note>Draft. Squash first. Then tag.</note>", false, false),
+            (
+                "Two rules.\n<note>Draft. Squash first. Then tag.</note>",
+                false,
+                false,
+            ),
+            (
+                "Squash first.\n<note>Draft. Rebase. Then tag.</note>",
+                true,
+                true,
+            ),
+            ("Never do these:\n\nSquash first.", false, false),
+            ("## Never do these:\n\nSquash first.", false, false),
+            ("- Never do these:\n\nSquash first.", false, false),
+            ("> Never do these:\n\nSquash first.", true, true),
+            ("> Old list\nnever do these:\n\nSquash first.", false, false),
+            ("    never do these:\n\nSquash first.", true, true),
+            (
+                "1. Merging\n\n    never do these:\n\nSquash first.",
+                false,
+                false,
+            ),
+            ("Run `make\n\nSquash first.", false, false),
+            ("> Run `make\n\nSquash first.", true, true),
+            ("    echo `date\n\nSquash first.", true, true),
+        ] {
+            let stands = |judgement| {
+                let words = judged("Squash first.", Speaker::User, judgement);
+                has_standing(true, &Prose::of(text), &words)
+            };
+            assert_eq!((stands(true), stands(false)), (read, unread), "{text:?}");
+        }
+        // Between two sentences of such a line the words have the edges of a
+        // whole sentence, and are none of a paragraph.
+        let element = Prose::of("<note>Draft. Squash first. Then tag.</note>");
+        assert!(!quotes_whole_statements(&element, "Squash first."));
+        // A cut quotation is widened to a sentence of the paragraph alone.
+        for (text, widened) in [
+            ("Go on! Squash first! Then tag.", Some("Squash first!")),
+            ("<note>Go on! Squash first! Then tag.</note>", None),
+        ] {
+            assert_eq!(enclosing_statement(&Prose::of(text), "Squash"), widened);
         }
     }
 
@@ -18116,35 +18394,6 @@ mod tests {
         // The clause lies in text the user wrote, so only the speaker the
         // extractor named keeps it out.
         assert!(quotes_user_written_text(&prose, "pin the client to 4.2"));
-
-        // In a message of several blocks every statement the reading names is
-        // speaker evidence: it joins nothing and is stored nowhere.
-        let several = [CaptureMessage {
-            text: format!("{text}\n\nThanks."),
-            ..messages[0].clone()
-        }];
-        let parsed = parse_capture_batch(
-            &output.to_string(),
-            &several,
-            &[],
-            &|_, _| true,
-            &read,
-            &|_| false,
-        )
-        .unwrap()
-        .remove(0)
-        .unwrap();
-        let quotes = |memories: &[CapturedMemory]| -> Vec<String> {
-            memories.iter().map(|memory| memory.quote.clone()).collect()
-        };
-        assert_eq!(quotes(&parsed.memories), ["Always pin the client to 4.2."]);
-        assert_eq!(
-            quotes(&parsed.evidence),
-            [
-                "pin the client to 4.2",
-                "we deploy from the release branch only"
-            ]
-        );
 
         // Words the reading attributes to another source are evidence: a
         // proposal of the extractor that quotes any of them is no statement

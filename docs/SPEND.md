@@ -16,7 +16,8 @@ where the `w2/` reports are.
 | Bedrock model access (profile `bw-bedrock`, `us-west-2`) | pay per call | every evaluator and review-panel call goes through it |
 | Evaluation host (shared development machine) | not billed to the project | no dedicated infrastructure is provisioned |
 
-No dedicated infrastructure, credential, or subscription has been provisioned for the project.
+No dedicated infrastructure, credential, or subscription has been provisioned for the
+project.
 
 ## Runs
 
@@ -39,6 +40,9 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | 2026-12-04 | Live Pi sessions for the install check (four short sessions on a small model) | under 1 |
 | 2026-12-04 | Four feeds of public projects for the judging halves (two plain, two with injected refusals) | 32.15 |
 | 2026-12-04 | One feed of one public project for each evaluation pin's build (cached model answers) | 0.03 |
+| 2026-12-24 | Confirmation rerun of the agent evaluators: 138 chains in six arms (Pi, Pi with Eidnara, Claude Code, Codex) on `a17fa66db`, 7,167 sessions. Model calls 1,486, machines and disks about 124, at list prices. All of its machines are ended, each verified by its id | about 1,610 |
+| 2026-12-25 | Search for the cause of the loss that this run found: 13 replays of its messages on builds between the two, with four stopped ones. Model calls 54, machines and disks 23 | about 78 |
+| 2026-12-25 | Two replays of the same messages on the build of #1725 | about 11 |
 
 Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
 
@@ -53,7 +57,7 @@ Review-panel rounds of the MVP run, priced from the `usage.cost` field of each r
 
 The review-panel rounds of the two earlier runs stay unpriced in this file.
 
-**Recorded total of the recorded runs: about 17,590 USD** (4,040 + 12,000 + 673 of evaluator runs and feeds + 876
+**Recorded total of the recorded runs: about 19,290 USD** (4,040 + 12,000 + 2,372 of evaluator runs and feeds + 876
 of review rounds).
 
 ## Campaign rsw-mem1 (running)

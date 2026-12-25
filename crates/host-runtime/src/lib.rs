@@ -21,6 +21,7 @@ pub mod ring_transport;
 
 mod connection;
 mod control;
+mod data_root;
 mod dispatch;
 mod file_mode;
 #[doc(hidden)]
@@ -75,13 +76,14 @@ pub use handler::{
 };
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,
-    managed_dir_path, runtime_dir_path,
+    managed_dir_path, runtime_dir_path, secure_runtime_dir,
 };
 pub use lifecycle::{
     COORDINATION_DIR_NAME, LIFECYCLE_RECORD_NAME, LIFETIME_LOCK_NAME, LifecyclePhase,
     LifecycleProbe, LifecycleRecord, LifecycleState, LifecycleTransactionLock, NamespaceAnchor,
     PAYLOAD_MANIFEST_DIGEST_LEN, ProbeFreshness, PublicationSummary, TRANSACTION_LOCK_NAME,
-    coordination_dir_path, is_canonical_payload_digest, lifecycle_dir_path, probe_lifecycle,
+    check_data_root, coordination_dir_path, is_canonical_payload_digest, lifecycle_dir_path,
+    probe_lifecycle,
 };
 pub use runtime::{HostError, run, run_with_publish_hook};
 

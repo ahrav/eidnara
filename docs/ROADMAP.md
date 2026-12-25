@@ -49,6 +49,27 @@ these hold on `main`:
 - 2026-12-24: the error of a failed Pi child run is redacted where it is shown (#1578).
 - 2026-12-24: Gemini models run through the daemon on Pi 1.10.0 (#1582). In OpenCode the sidebar, the status dialog and
   the toasts work with `HTTP_PROXY` set (#1569).
+- 2026-12-24: one harness process keeps one connection to the daemon (#1613), and five OpenCode and Pi processes share
+  one daemon with their memory tools working (#1625). A connection file that the user names is read again when its
+  daemon was replaced (#1649).
+- 2026-12-24: a start checks the installed payload by its file sizes and stages nothing twice (#1623, #1615), and the
+  first pass of a process has three seconds (#1623). OpenCode's plugin starts two seconds sooner (#1676).
+- 2026-12-24: a session's first block survives a restart of the daemon while its memory is unchanged (#1653). Pi's
+  eviction stays with the pass that was published last (#1624).
+- 2026-12-24: the answers of Eidnara's commands in OpenCode are no messages of the session (#1647).
+- 2026-12-24: a memory search of more than sixteen words is answered by its first sixteen (#1650).
+- 2026-12-24: a model call on Pi that is refused for its temperature is asked again without it (#1635).
+- 2026-12-24: setup for Pi keeps the user's choices, and setup offers a summarizer of the daemon's own providers alone
+  (#1662). Doctor says whether pasted blocks can be kept (#1668), and a start names the daemon of another install
+  (#1634).
+- 2026-12-24: Oh My Pi is no harness of Eidnara (#1633).
+- 2026-12-25: a request that runs out of its time ends alone, and the connection that it shares with others stays
+  (#1706). One rule says who may use that connection, close it and wait for it (#1707).
+- 2026-12-25: memory on Pi works with an OpenAI API key where there is no ChatGPT login (#1712), and `/eidnara-aug`
+  stays with the provider that the configuration names (#1709).
+- 2026-12-25: doctor says which Node.js runs Pi and which one the daemon needs (#1710). A citation in the records can
+  name a definition in place of a line, and fails once the definition is gone (#1708).
+- 2026-12-25: a rule counts from any plain paragraph of a user's message, not only from a message of one block (#1725).
 
 ## Next, in order
 
@@ -60,6 +81,38 @@ these hold on `main`:
 3. Take the first item of the list below.
 
 ## After the MVP
+
+### Ahead of the rest: the loss that the outside run of 2026-12-24 found
+
+The outside run of 11 December was repeated on `main` a17fa66db with 7,167 sessions. Rules of the project that later
+sessions followed, Pi alone against Pi with Eidnara: 37 and 45 of 100, where build `4c1ab0a65` had read 33 and 71. On
+GPT-6.2 Sol: 36 and 43, where it had read 35 and 68. Claude Code, Codex and Pi alone read within 4 points of their first
+readings. The run is exploratory: one check of its scorer missed its bound by one count, and the build and the program
+that drives the runs changed at once.
+
+The cause is one merge, #1531 of 2026-12-22, which brought the rule of #1526: a rule counted only where the whole
+message was one block of text. #1725 takes it back. Three measurements
+agree.
+
+- A replay of that run's messages through 13 builds between the two, with scripted answers and a live extractor: of
+  2,788 conventions, 1,585 reached a session's first request on `4c1ab0a65`, 1,515 to 1,677 on the later builds it tried up to
+  #1552, 719 on #1531 and 720 to 835 on the builds it tried behind it. The extractor proposed 939 of the 1,083 lost ones; the
+  store did not admit them. With #1725 two replays read 1,625 and 1,534.
+- The installed product on 37 messages of real users with 54 statements that the set's labels call lasting rules, and an
+  extractor that names each one word for word: 27 stand in the next session on `4c1ab0a65`, 21 on a17fa66db, and with
+  #1725 the same 27 as on `4c1ab0a65`. A second reader calls 15 of the 54 lasting rules, and 9 of these arrive on each of
+  the three builds.
+- The stores and requests of both runs: the rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol. Where the block held a rule, the agent followed it in 93 to 97 of 100 cases.
+
+No build of `main` was read by an evaluator between the two runs, so no check could show the loss. Three things follow.
+
+1. The replay runs behind each merge that touches the memory path, each week, and ahead of each release. It costs a few
+   dollars.
+2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
+   it before and after.
+3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
+   it pushes out.
 
 ### First: findings of the outside run of 2026-12-12
 

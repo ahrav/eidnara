@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
+import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import {
     createPiKernelClientResolver,
     isolatePiSessionKernelTokens,
@@ -17,6 +18,34 @@ function root(index: number): string {
 afterEach(() => {
     resetPiKernelClientsForTest();
     resetKernelClientsForTest();
+});
+
+describe("the kernel clients of a Pi runtime", () => {
+    it("begin no call behind its end, whether the session is a fork or not", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockRejectedValue(
+            new Error("no daemon answers here"),
+        );
+        try {
+            const runtime = new AbortController();
+            // A connection file has to exist, and nobody reads it.
+            const config = { host: { connection_file: import.meta.path } };
+            const resolver = createPiKernelClientResolver(() => config, runtime.signal);
+            isolatePiSessionKernelTokens("ses-fork");
+            const clients = ["ses-fork", "ses"].map((sessionId) =>
+                resolver({ sessionId, projectRoot: root(0) }),
+            );
+            for (const client of clients) await client.read({ surface: "explicit_search" });
+            expect(call).toHaveBeenCalledTimes(2);
+            runtime.abort();
+            for (const client of clients) {
+                const { state } = await client.read({ surface: "explicit_search" });
+                expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            }
+            expect(call).toHaveBeenCalledTimes(2);
+        } finally {
+            call.mockRestore();
+        }
+    });
 });
 
 describe("isolated Pi session token caches", () => {

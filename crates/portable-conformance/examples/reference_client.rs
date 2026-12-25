@@ -5,11 +5,17 @@
 //! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
 //! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
-//! write succeeds. It exits with 2 for a usage error and 1 otherwise.
+//! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
+//! usage error and 1 otherwise. When its round trip ends with the gateway still taken as running, the client closes
+//! the gateway's input and waits up to 2 seconds for the gateway's exit, past which it kills the gateway, so that the
+//! gateway's log on standard error can hold each answer's line. That wait is for a clean end. A gateway that binds a
+//! version the client did not offer, gives the Bind no answer inside its wait, or ends its output during a Find or a
+//! Read is killed at once, and its log may then lack its last line.
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, Client, FindBody, FindRequest, ReadBody,
@@ -19,6 +25,11 @@ use serde::Serialize;
 
 /// The client's principal and host session.
 const NAME: &str = "reference-client";
+
+/// How long the client waits, at a clean end, for its gateway to exit behind the end of its input; past it, the gateway
+/// is killed. The three early ends that the module documentation names kill the gateway at once, with no such wait, and
+/// the gateway's log may then lack its last line.
+const EXIT_WAIT: Duration = Duration::from_secs(2);
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -41,7 +52,12 @@ fn main() -> ExitCode {
                 "reference_client: the gateway did not start: {error}"
             )
         })
-        .is_ok_and(|mut client| round_trip(&mut client, workspace, query));
+        .is_ok_and(|mut client| {
+            let completed = round_trip(&mut client, workspace, query);
+            // The round trip alone decides what the client reports, however its gateway ends.
+            let _ = client.close(EXIT_WAIT);
+            completed
+        });
     if completed {
         ExitCode::SUCCESS
     } else {
@@ -95,6 +111,10 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         return false;
     };
     let Some(first) = results.into_iter().next() else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "reference_client: the Find named no result"
+        );
         return false;
     };
     let mut read = ReadRequest {

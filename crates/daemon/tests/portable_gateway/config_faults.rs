@@ -13,8 +13,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use super::memory_off::{
-    KEPT, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool, project_tier,
-    served, switch_memory, user_tier,
+    KEPT, ON, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool,
+    project_tier, served, switch_memory, user_tier,
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
 
@@ -32,8 +32,6 @@ enum Fault {
     Refused,
     /// The file holds JSON that is no object.
     NoObject,
-    /// The file is a symbolic link to the whole document, which the daemon does not follow.
-    Linked,
     /// The file is a symbolic link to a path below a regular file, so its target cannot be looked up, for any user, and
     /// nothing tells whether the document is there. An `eidnara.json` that sets nothing stands beside it.
     LinkedOutOfReach,
@@ -50,11 +48,6 @@ impl Fault {
                 std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o000)).unwrap();
             }
             Self::NoObject => std::fs::write(file, "[]").unwrap(),
-            Self::Linked => {
-                let whole = file.with_file_name("whole.jsonc");
-                std::fs::write(&whole, OFF).unwrap();
-                std::os::unix::fs::symlink(&whole, file).unwrap();
-            }
             Self::LinkedOutOfReach => {
                 let whole = file.with_file_name("whole.jsonc");
                 std::fs::write(&whole, OFF).unwrap();
@@ -73,7 +66,7 @@ impl Fault {
             Self::Refused => {
                 std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644)).unwrap();
             }
-            Self::Linked | Self::LinkedOutOfReach => {
+            Self::LinkedOutOfReach => {
                 std::fs::rename(file.with_file_name("whole.jsonc"), file).unwrap();
             }
         }
@@ -102,13 +95,13 @@ async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
     let file = tier(&daemon, &project);
     if !matches!(before, Before::Nothing) {
-        switch_memory(&daemon, &project, &file, false).await;
+        switch_memory(&daemon, &project, &file, OFF).await;
         assert_none(&served(&daemon, &request, KEPT).await);
     }
     if let Before::WholeAndOthers(others) = before {
         for other in 0..others {
             let other = checkout(&daemon, &format!("other-{other}"));
-            switch_memory(&daemon, &other, &project_tier(&daemon, &other), false).await;
+            switch_memory(&daemon, &other, &project_tier(&daemon, &other), OFF).await;
         }
     }
 
@@ -156,9 +149,41 @@ async fn a_binding_made_at_the_first_reading_of_a_projects_file_that_is_no_objec
     a_binding_made_inside(Fault::NoObject, project_tier, Before::Nothing).await;
 }
 
+/// Writes `document` beside `file`, puts a symbolic link to it in the place of `file`, and gives its own path.
+fn link_to(document: &str, file: &Path) -> PathBuf {
+    let named = file.with_file_name("named.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&named, document).unwrap();
+    std::os::unix::fs::symlink(&named, file).unwrap();
+    named
+}
+
+/// The daemon follows a symbolic link in the place of the user's file: a binding is served where the document behind it
+/// leaves memory on, and serves nothing once that document turns memory off. A loader that refuses the link serves
+/// nothing in the first case, and one that takes it for no file serves in both.
 #[tokio::test]
-async fn a_binding_made_at_the_first_reading_of_the_users_linked_file_serves_nothing() {
-    a_binding_made_inside(Fault::Linked, user_tier, Before::Nothing).await;
+async fn a_binding_made_at_the_first_reading_of_the_users_linked_file_goes_by_the_file_it_names() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let named = link_to(ON, &user_tier(&daemon, &project));
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    std::fs::write(&named, OFF).unwrap();
+    assert_none(&served(&daemon, &request, KEPT).await);
+}
+
+/// The daemon follows no symbolic link in the place of a project's file, so it did not read that file whole, also where
+/// the document behind it leaves memory on. The first Bind is the control that the memory is there to find.
+#[tokio::test]
+async fn a_binding_made_at_the_first_reading_of_a_projects_linked_file_serves_nothing() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    link_to(ON, &project_tier(&daemon, &project));
+    assert_none(&served(&daemon, &request, KEPT).await);
 }
 
 /// Discovery that takes a link it cannot follow to its end for no file reads the `eidnara.json` in its place.
@@ -177,7 +202,7 @@ async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_o
     let project = checkout(&daemon, "checkout");
     daemon.plugin_put(&project, KEPT).await;
     let file = user_tier(&daemon, &project);
-    switch_memory(&daemon, &project, &file, true).await;
+    switch_memory(&daemon, &project, &file, ON).await;
     Fault::Empty.begin(&file);
     let request = mapped("b-1", "ws-fault", &project);
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
@@ -195,7 +220,7 @@ async fn a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves
     let request = mapped("b-1", "ws-fault", &project);
     let mut inside = daemon.gateway().with_clock(start);
     let handle = handle_of(&inside.bind(&request).await);
-    switch_memory(&daemon, &project, &file, true).await;
+    switch_memory(&daemon, &project, &file, ON).await;
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
     assert_none(&answers(&inside, &handle, KEPT).await);
     end(&daemon, inside).await;

@@ -673,7 +673,8 @@ pub enum ReadOutcome {
     Unavailable,
 }
 
-/// A memory's text, as its writer chose it. The derived `Debug` prints it, so a provider keeps it out of its log.
+/// A memory's text as the provider answers it: words of whoever wrote the memory, and so untrusted. The derived
+/// `Debug` prints it, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryContent {
     pub category: String,

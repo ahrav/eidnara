@@ -1324,13 +1324,22 @@ fn tool_pairs(blocks: &[FlatBlock]) -> crate::tool_outcome::ToolPairs<'_> {
     ))
 }
 
-/// [`normalize_text`] keeps the `TC:` summary on one transcript line.
+#[cfg(test)]
+thread_local! {
+    static TOOL_SUMMARY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The `TC:` summary scans the complete displayed argument before clipping or normalizing it.
+/// [`normalize_text`] keeps the summary on one transcript line.
 pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
+    #[cfg(test)]
+    TOOL_SUMMARY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let summary = if let Some(description) = input
         .get("description")
         .and_then(Value::as_str)
         .filter(|v| !v.is_empty())
     {
+        let description = context_core::redaction::redact_durable_text(description).text;
         format!("TC: {description}")
     } else if let Some(key_arg) = extract_key_arg(input) {
         format!("TC: {name}({key_arg})")
@@ -3576,6 +3585,65 @@ mod digest_chunk_tests {
             "{}",
             answered.text
         );
+    }
+
+    #[test]
+    fn protected_tool_pairs_do_not_format_call_summaries() {
+        let describe = |id: &str, description: &str| BlockKind::ToolCall {
+            id: id.to_owned(),
+            name: "read".to_owned(),
+            input: json!({ "description": description }),
+            provider_executed: false,
+        };
+        let completed = |id| {
+            let text = "done".to_owned();
+            result(id, OutputKind::Text { text })
+        };
+        let kept = describe("head", "Read the selected file.");
+        let protected = vec![
+            describe("tail", "Read the protected file."),
+            completed("tail"),
+        ];
+        let messages = [
+            msg("a1", 1, "assistant", vec![kept]),
+            msg("t2", 2, "tool", vec![completed("head")]),
+            msg("a3", 3, "assistant", protected),
+        ];
+        let projection = project_messages(&messages).unwrap();
+        // The one eligible result renders on this thread and still needs its earlier call.
+        let calls = || TOOL_SUMMARY_CALLS.with(std::cell::Cell::get);
+        let before = calls();
+        let built = build_history_summarizer_chunk(&messages, &projection.blocks, 2, 1_000, 3);
+        assert_eq!((built.chunk.start_index, built.chunk.end_index), (2, 2));
+        assert_eq!(calls() - before, 1, "producer chunk");
+        let shown = &built.text;
+        assert!(shown.contains("TC: Read the selected file."), "{shown}");
+        assert!(!shown.contains("Read the protected file."), "{shown}");
+
+        let before = calls();
+        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
+        assert_eq!(calls() - before, 1, "stored transcript");
+        assert_eq!(stored, built.text);
+    }
+
+    #[test]
+    fn a_call_summary_redacts_before_shortening() {
+        let value = "QaB".repeat(30);
+        let prefix = "é".repeat(24);
+        let tail = "tail".repeat(20);
+        let argument = format!("{prefix} password={value} {tail}");
+        let clipped = format_tool_summary("search", &json!({ "query": argument }));
+        assert!(clipped.contains("password=<REDACTED"));
+        assert!(!clipped.contains("QaB"));
+        assert!(clipped.ends_with("…)"));
+
+        let text = format!("Inspect\npassword={value}");
+        for input in [json!({ "description": text }), json!({ "symbol": text })] {
+            let shown = format_tool_summary("search", &input);
+            assert!(shown.contains("Inspect password=<REDACTED"));
+            assert!(!shown.contains("QaB"));
+            assert_eq!(shown.lines().count(), 1);
+        }
     }
 
     /// A call summary stays on its containing transcript line: whitespace in a description or key argument, such as a newline carrying a forged `[N] U:` record, collapses to single spaces in a bare call and in the call half of a digest.

@@ -1751,6 +1751,13 @@ async fn a_rerun_keeps_one_live_generation_across_a_restart() {
         opencode_user("msg_u1", 1_700_000_000_000, "run the tests"),
         opencode_rerun(1_700_000_001_500, "flaky\n"),
     ];
+    // While a commit under the live one is not recorded as acknowledged, it settles nothing.
+    commit_unrecorded(&store);
+    pass(&handler, transform_with(&stale, "base-unrecorded")).await;
+    settle(&handler).await;
+    assert_eq!(report(&handler)["units_superseded"], 0);
+    store.fail_commit_record_writes_for_test(false);
+    let tip = store.tip().unwrap();
     pass(&handler, transform_with(&stale, "base-4")).await;
     settle(&handler).await;
     assert_eq!(store.tip().unwrap(), tip);
@@ -2102,7 +2109,7 @@ async fn a_route_claiming_another_harness_captures_nothing() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; the next call resumes from a fresh pass, crosses the snapshot boundary, and leaves nothing of the session live; a retry commits nothing.
+/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write; once it does, a retry confirms the completion and commits nothing. The completion is asserted for that retry alone, a pass over an inventory with nothing left: no call here reaches it in a later snapshot.
 #[tokio::test]
 async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
@@ -2143,8 +2150,16 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
     let one = NonZeroUsize::new(1).unwrap();
     assert!(!source_capture::retire_session_pages(&store, session, one, 5).unwrap());
     assert_eq!(live_for_session(&store, SESSION).len(), captured - 5);
-    assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
-    assert!(live_for_session(&store, SESSION).is_empty());
+    // The last page's retirement is durable while its commit record is not written. A repeat finds nothing left and
+    // confirms no deletion until the record is.
+    assert!(!source_capture::retire_session_pages(&store, session, one, captured - 6).unwrap());
+    store.fail_commit_record_writes_for_test(true);
+    for left in ["one page", "none"] {
+        let refused = source_capture::retire_session_pages(&store, session, one, usize::MAX);
+        assert_eq!(refused, Err(kernel::KernelError::Io), "{left} left");
+        assert!(live_for_session(&store, SESSION).is_empty());
+    }
+    store.fail_commit_record_writes_for_test(false);
     let tip = store.tip().unwrap();
     assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
     assert_eq!(store.tip().unwrap(), tip, "a retry commits nothing");
@@ -2387,6 +2402,40 @@ async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_
         decisions,
         "document capture creates no decision"
     );
+}
+
+/// Leaves `store` with a commit that is durable and not recorded as acknowledged, and with a record that takes no write.
+fn commit_unrecorded(store: &KernelStore) {
+    store.fail_commit_record_writes_for_test(true);
+    let intent = kernel::CommitIntent {
+        producer: "source-capture-test".to_owned(),
+        operation_key: "unrecorded".to_owned(),
+        request_digest: "0".repeat(64),
+        actor: "test".to_owned(),
+        cause: "unrecorded".to_owned(),
+    };
+    let answer = store.commit(intent, |_| Ok(String::new())).map(drop);
+    assert_eq!(answer, Err(kernel::KernelError::Io));
+}
+
+/// A repeat that finds a document retired rests on every commit up to its snapshot. While the newest is not recorded as acknowledged, it counts no document as missing.
+#[tokio::test]
+async fn a_retired_document_is_not_settled_before_its_commit_is_recorded() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# Architecture\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    std::fs::remove_file(&doc).unwrap();
+    document_pass(&handler, "base-2").await;
+    commit_unrecorded(&store);
+    assert!(live_document(&store, "ARCHITECTURE.md").is_empty());
+    let missing = count(&handler, "documents_missing");
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_missing"), missing);
+    store.fail_commit_record_writes_for_test(false);
+    document_pass(&handler, "base-4").await;
+    assert_eq!(count(&handler, "documents_missing"), missing + 2);
 }
 
 /// A `repository_documents` lineage another domain owns is left alone: a missing local file at its path retires nothing and counts as missing, as the text path refuses to supersede a row the capture does not own.

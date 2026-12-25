@@ -2,12 +2,12 @@
 //! file and the hide file alone go unserved on a provider that lists `memory` alone, a provider that breaks a rule
 //! fails the file that holds it, and the files reach every outcome word, gap and
 //! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
-//! or state. A case file cannot send a request with an empty request id or the handle of a binding that was
-//! closed, and it runs on one store. It cannot state the capability list, the served versions, a handle's width,
-//! the values of a key or a revision, or an answer held against the answer of a second store. The text fields at
-//! and past their bound of 512 KiB are built here rather than written out in a file.
+//! or state. A case file cannot send a request with an empty request id, a query that is a record's key or the handle
+//! of a binding that was closed, and it runs on one store. It cannot state the capability list, the served versions, a
+//! handle's width, the values of a key or a revision, or an answer held against the answer of a second store. The text
+//! fields at and past their bound of 512 KiB are built here rather than written out in a file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use portable_conformance::{
     BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Memory,
@@ -18,7 +18,7 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, Capability, Coverage, DEADLINE_MS, FindAnswer, FindBody,
     FindRequest, FindResult, Freshness, Gap, LIMIT, Label, MAX_LINEAGE_BYTES,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, query_terms,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
 };
 use serde_json::Map;
 
@@ -289,7 +289,7 @@ fn opened() -> ScriptedProvider {
 }
 
 /// Opens a store on the provider and states the workspaces `a` and `b`, with no directory.
-fn reopened(mut provider: ScriptedProvider) -> ScriptedProvider {
+fn reopened<P: Provider>(mut provider: P) -> P {
     provider.open(None).expect("a store opens");
     for workspace in ["a", "b"] {
         let statement = Statement::Workspace {
@@ -303,7 +303,7 @@ fn reopened(mut provider: ScriptedProvider) -> ScriptedProvider {
     provider
 }
 
-fn put(provider: &mut ScriptedProvider, workspace: &str, summary: &str) -> Stored {
+fn put(provider: &mut dyn Provider, workspace: &str, summary: &str) -> Stored {
     put_content(
         provider,
         workspace,
@@ -314,7 +314,7 @@ fn put(provider: &mut ScriptedProvider, workspace: &str, summary: &str) -> Store
 }
 
 fn put_content(
-    provider: &mut ScriptedProvider,
+    provider: &mut dyn Provider,
     workspace: &str,
     category: &str,
     summary: &str,
@@ -333,7 +333,7 @@ fn put_content(
     put_memory(provider, workspace, memory)
 }
 
-fn put_memory(provider: &mut ScriptedProvider, workspace: &str, memory: Memory) -> Stored {
+fn put_memory(provider: &mut dyn Provider, workspace: &str, memory: Memory) -> Stored {
     seed(
         provider,
         Statement::Put {
@@ -343,7 +343,7 @@ fn put_memory(provider: &mut ScriptedProvider, workspace: &str, memory: Memory) 
     )
 }
 
-fn seed(provider: &mut ScriptedProvider, statement: Statement) -> Stored {
+fn seed(provider: &mut dyn Provider, statement: Statement) -> Stored {
     (provider.seed(&statement).expect("the statement applies")).expect("the memory is stored")
 }
 
@@ -352,7 +352,7 @@ fn bind(provider: &mut ScriptedProvider, operations: &[&str], versions: Vec<u32>
 }
 
 fn bind_on(
-    provider: &mut ScriptedProvider,
+    provider: &mut dyn Provider,
     gateway: &str,
     request_id: &str,
     sources: &[&str],
@@ -388,7 +388,7 @@ fn find(provider: &mut ScriptedProvider, handle: &str, query: &str, limit: u32) 
 }
 
 fn find_on(
-    provider: &mut ScriptedProvider,
+    provider: &mut dyn Provider,
     handle: &str,
     source: &str,
     query: &str,
@@ -874,7 +874,7 @@ fn a_provider_built_without_the_cautioned_source_refuses_a_caution_and_a_hide() 
 }
 
 fn found_on(
-    provider: &mut ScriptedProvider,
+    provider: &mut dyn Provider,
     handle: &str,
     source: &str,
     query: &str,
@@ -887,7 +887,7 @@ fn found_on(
 }
 
 /// A binding on gateway `g` of workspace `a` that allows Find on these sources.
-fn handle_on(provider: &mut ScriptedProvider, sources: &[&str]) -> String {
+fn handle_on(provider: &mut dyn Provider, sources: &[&str]) -> String {
     match bind_on(provider, "g", "bind", sources, &["find"], vec![1]).body {
         BindBody::Bound { handle, .. } => handle,
         refused => panic!("{refused:?}"),
@@ -1194,6 +1194,147 @@ enum Rule {
     /// A put stored under the key of an earlier put of the same workspace that equals it in every field, on such a
     /// provider: one that derives a memory's key from what its put holds.
     KeysAPutByItsFields,
+    /// Another way to take a query's terms or to hold them against a record.
+    Matches(Matching),
+}
+
+/// How the wrapper matches a query in place of the scripted provider. The last three break no rule: which parts of a
+/// query are terms, and whether one matches inside a longer word, is the provider's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Matching {
+    /// A word of the query is split where a small letter stands before a capital.
+    SplitsAtCase,
+    /// The lineage is searched beside the text.
+    SearchesLineage,
+    /// Of a text, the first letter of each word alone is lowered.
+    LowersLeadingCapital,
+    /// A term in capitals matches a capitalized word alone.
+    UpperAgainstCapitalized,
+    /// A term is found in small letters, in capitals and capitalized, and in no other mix of the two.
+    ThreeSpellings,
+    /// The rationales are searched for a term only where no summary holds it.
+    RationaleWhereNoSummary,
+    /// All words of the query are one term.
+    TwoWordsOneTerm,
+    /// Neither the query nor the text is lowered.
+    AsStored,
+    /// The query is lowered and the text is not.
+    LowersQueryAlone,
+    /// The rationale is read straight behind the summary, as one text.
+    JoinsFields,
+    /// A text is searched with its spaces taken out, so a term is found where two words of one field spell it.
+    SpansWords,
+    /// Each term loses a final `s`, as a stemmer cuts it, so it ends inside a word of the query.
+    CutsFinalS,
+    /// The scripted provider's matching, and an answer that holds no result reports `partial` for each source it would
+    /// report `complete`.
+    PartialOnNoMatch,
+    /// The text is lowered and the query is not.
+    LowersTextAlone,
+    /// A query that is a record's key finds the record, whatever its text.
+    FindsKey,
+    /// No query has a term.
+    NoTerm,
+    /// A term matches a whole word alone.
+    WholeWords,
+    /// In a query that holds more than ASCII letters and spaces, each character between words is a term too.
+    MarksAreTerms,
+}
+
+/// A word the wrapper adds to each rationale under `Rule::Matches`, so that a Find of it returns every record the
+/// Find may, latest write first, which the wrapper then matches itself; a Read takes it out again.
+const EVERY: &str = "everyrecordholdsthisword";
+
+impl Matching {
+    /// The terms of the query, each once.
+    fn terms(self, query: &str) -> Vec<String> {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        match self {
+            Self::NoTerm => Vec::new(),
+            Self::TwoWordsOneTerm if query_terms(query).is_empty() => Vec::new(),
+            Self::TwoWordsOneTerm => vec![query_terms(query).join(" ")],
+            Self::CutsFinalS => {
+                let cut = |term: String| term.strip_suffix('s').map(str::to_owned).unwrap_or(term);
+                query_terms(query).into_iter().map(cut).collect()
+            }
+            Self::SplitsAtCase => {
+                let mut split = String::new();
+                for c in query.chars() {
+                    if c.is_uppercase() && split.ends_with(char::is_lowercase) {
+                        split.push(' ');
+                    }
+                    split.push(c);
+                }
+                query_terms(&split)
+            }
+            Self::MarksAreTerms if !query.chars().all(|c| c.is_ascii_alphabetic() || c == ' ') => {
+                let marks: BTreeSet<char> = query.chars().filter(|&c| !word(c)).collect();
+                let marks = marks.into_iter().map(String::from);
+                query_terms(query).into_iter().chain(marks).collect()
+            }
+            Self::AsStored | Self::LowersTextAlone | Self::UpperAgainstCapitalized => {
+                let words = query.split(|c| !word(c));
+                let words: BTreeSet<&str> = words
+                    .filter(|word| word.encode_utf16().count() > 1)
+                    .collect();
+                words.into_iter().map(str::to_owned).collect()
+            }
+            _ => query_terms(query),
+        }
+    }
+
+    /// Whether a field of a record holds the term.
+    fn holds(self, text: &str, term: &str) -> bool {
+        let leading = |text: &str| -> String {
+            let mut inside = false;
+            let lower = |c: char| {
+                let first = !std::mem::replace(&mut inside, c.is_alphanumeric());
+                if first { c.to_ascii_lowercase() } else { c }
+            };
+            text.chars().map(lower).collect()
+        };
+        let capitalized = || term[..1].to_uppercase() + &term[1..].to_lowercase();
+        match self {
+            Self::AsStored | Self::LowersQueryAlone => text.contains(term),
+            Self::LowersTextAlone => text.to_lowercase().contains(term),
+            Self::LowersLeadingCapital => leading(text).contains(term),
+            Self::SpansWords => text.to_lowercase().replace(' ', "").contains(term),
+            Self::ThreeSpellings if term.is_ascii() => {
+                [term.to_owned(), term.to_uppercase(), capitalized()]
+                    .iter()
+                    .any(|spelling| text.contains(spelling))
+            }
+            Self::UpperAgainstCapitalized if term.chars().all(|c| c.is_ascii_uppercase()) => {
+                text.contains(&capitalized())
+            }
+            Self::WholeWords => query_terms(text).iter().any(|word| word == term),
+            _ => text.to_lowercase().contains(&term.to_lowercase()),
+        }
+    }
+
+    /// How many terms of the query each record holds; `FindsKey` counts the record's key as one.
+    fn matched(self, query: &str, records: &[(&String, &Memory)]) -> Vec<usize> {
+        let mut matched = vec![0; records.len()];
+        for term in self.terms(query) {
+            let summary = |memory: &Memory| self.holds(&memory.content.summary, &term);
+            let narrow = self == Self::RationaleWhereNoSummary
+                && records.iter().any(|(_, memory)| summary(memory));
+            for (count, (_, memory)) in matched.iter_mut().zip(records) {
+                let rationale = !narrow && self.holds(&memory.content.rationale, &term);
+                let lineage = self == Self::SearchesLineage && self.holds(&memory.lineage, &term);
+                let content = &memory.content;
+                let joined = self == Self::JoinsFields
+                    && self.holds(&(content.summary.clone() + &content.rationale), &term);
+                *count += usize::from(summary(memory) || rationale || lineage || joined);
+            }
+        }
+        if self == Self::FindsKey {
+            for (count, (key, _)) in matched.iter_mut().zip(records) {
+                *count += usize::from(*key == query);
+            }
+        }
+        matched
+    }
 }
 
 /// An end of a value's range.
@@ -1238,6 +1379,8 @@ struct Broken {
     behind: bool,
     /// The keys in the order of their latest put or correction.
     written: Vec<String>,
+    /// Each memory as its put or correction stated it, by the pair that statement returned.
+    held: HashMap<(String, u64), Memory>,
 }
 
 impl Broken {
@@ -1260,6 +1403,7 @@ impl Broken {
             retired: Vec::new(),
             behind: false,
             written: Vec::new(),
+            held: HashMap::new(),
         }
     }
 
@@ -1301,6 +1445,7 @@ impl Provider for Broken {
         self.retired.clear();
         self.behind = false;
         self.written.clear();
+        self.held.clear();
         self.inner.open(scan_bound)
     }
 
@@ -1323,7 +1468,15 @@ impl Provider for Broken {
             _ => None,
         };
         let statement = latest.as_ref().unwrap_or(statement);
-        let mut stored = self.inner.seed(statement)?;
+        let mut sent = statement.clone();
+        if let Rule::Matches(_) = self.rule {
+            match &mut sent {
+                Statement::Put { memory, .. } => memory.content.rationale.push_str(EVERY),
+                Statement::Correct { rationale, .. } => rationale.push_str(EVERY),
+                _ => {}
+            }
+        }
+        let mut stored = self.inner.seed(&sent)?;
         if let (Statement::Put { memory, workspace }, Some(stored)) = (statement, &mut stored) {
             let earlier = match self.rule {
                 Rule::ReusesARetiredKey => self.retired.last(),
@@ -1346,9 +1499,21 @@ impl Provider for Broken {
             self.written.push(key.clone());
         }
         match (statement, &stored) {
-            (Statement::Put { memory, workspace }, Some(Stored { key, .. })) => {
+            (Statement::Put { memory, workspace }, Some(Stored { key, revision })) => {
                 self.memories.insert(key.clone(), memory.clone());
+                (self.held).insert((key.clone(), *revision), memory.clone());
                 self.homes.insert(key.clone(), workspace.clone());
+            }
+            (
+                Statement::Correct {
+                    summary, rationale, ..
+                },
+                Some(Stored { key, revision }),
+            ) => {
+                let mut memory = self.memories[key].clone();
+                memory.content.summary.clone_from(summary);
+                memory.content.rationale.clone_from(rationale);
+                self.held.insert((key.clone(), *revision), memory);
             }
             (Statement::Hide { key, revision }, _) => {
                 self.hidden.insert(key.clone(), *revision);
@@ -1409,14 +1574,48 @@ impl Provider for Broken {
         if let Rule::ClampsFindDeadline(end) = self.rule {
             sent.request.deadline_ms = end.clamp(sent.request.deadline_ms, DEADLINE_MS);
         }
-        // Under `NewestFirst` the scripted provider is asked the most results the contract allows, so the wrapper ranks
-        // every match itself and cuts at the limit the Find sent; a limit below the range stays as sent, and is refused.
+        // Under `NewestFirst` and `Matches` the scripted provider is asked the most results the contract allows, so the
+        // wrapper ranks every match itself and cuts at the limit the Find sent; a limit below the range stays as sent, and
+        // is refused. Under `Matches` a request that decodes asks for every record, or for none where the query has no term.
         let asked = sent.request.limit;
-        if self.rule == Rule::NewestFirst && asked >= LIMIT.0 {
+        if matches!(self.rule, Rule::NewestFirst | Rule::Matches(_)) && asked >= LIMIT.0 {
             sent.request.limit = asked.max(LIMIT.1);
         }
+        let query = sent.request.query.clone();
+        if let Rule::Matches(matching) = self.rule
+            && decode_request(&sent.line()).is_ok()
+        {
+            let every = if matching.terms(&query).is_empty() {
+                ""
+            } else {
+                EVERY
+            };
+            sent.request.query = every.into();
+        }
         let mut answer = self.inner.find(gateway, &sent)?;
-        if let FindBody::Found { results, .. } = &mut answer.body {
+        if let FindBody::Found { results, sources } = &mut answer.body {
+            if let Rule::Matches(matching) = self.rule {
+                assert!(
+                    results.len() < LIMIT.1 as usize,
+                    "the Find may have cut a record"
+                );
+                let record = |r: &FindResult| &self.held[&(r.key.clone(), r.revision)];
+                let records: Vec<_> = results.iter().map(|r| (&r.key, record(r))).collect();
+                let matched = matching.matched(&query, &records);
+                let mut ranked: Vec<_> = matched.into_iter().zip(results.drain(..)).collect();
+                ranked.retain(|(matched, _)| *matched > 0);
+                ranked.sort_by_key(|(matched, _)| std::cmp::Reverse(*matched));
+                results.extend(ranked.into_iter().map(|(_, result)| result));
+                results.truncate(asked as usize);
+                if matching == Matching::PartialOnNoMatch && results.is_empty() {
+                    for report in sources.iter_mut() {
+                        if let Coverage::Complete { freshness } = report.coverage {
+                            let gap = Gap::ScanBound;
+                            report.coverage = Coverage::Partial { gap, freshness };
+                        }
+                    }
+                }
+            }
             if self.rule == Rule::NewestFirst {
                 let written = |key: &String| self.written.iter().position(|held| held == key);
                 results.sort_by_key(|result| std::cmp::Reverse(written(&result.key)));
@@ -1554,7 +1753,16 @@ impl Provider for Broken {
         }
         let mut answer = self.inner.read(gateway, &sent)?;
         match &mut answer.body {
-            ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
+            ReadBody::Answered(ReadOutcome::Content {
+                content,
+                provenance,
+                ..
+            }) => {
+                if let Rule::Matches(_) = self.rule
+                    && let Some(stated) = content.rationale.strip_suffix(EVERY)
+                {
+                    content.rationale = stated.to_owned();
+                }
                 provenance.label = self.label(gateway, &request.key, provenance.label);
                 if self.rule == Rule::NoReadLabel {
                     provenance.label = None;
@@ -1994,4 +2202,93 @@ fn a_second_source_that_answers_another_workspace_s_pair_in_place_of_the_binding
         matches!(&c.result, CaseResult::Fail { step: Some(5), .. })
     };
     assert!(report.cases.iter().all(failed), "{report:?}");
+}
+
+/// The cases of the release that fail on this matching: the name of each, and the step and the reason of its failure.
+fn failures(matching: Matching) -> Vec<(String, usize, String)> {
+    let report = release_run(&mut Broken::new(Rule::Matches(matching)));
+    let failed = |case: portable_conformance::CaseReport| match case.result {
+        CaseResult::Pass => None,
+        CaseResult::Fail {
+            step: Some(step),
+            reason,
+        } => Some((case.name, step, reason)),
+        other => panic!("{matching:?}: {other:?}"),
+    };
+    report.cases.into_iter().filter_map(failed).collect()
+}
+
+/// Each wrong matching fails `find-matched-text.json` at the Find of the query beside it.
+#[test]
+fn each_wrong_matching_fails_its_row_of_the_matched_text_file() {
+    let name = named_in("find-matched-text.json");
+    let case = (fixtures().into_iter()).find(|case| case.name == name);
+    let steps = case.expect("the case file loads").steps;
+    let one = "holds 1 results, not 0";
+    let some = "are neither all found nor all absent";
+    for (matching, query, words) in [
+        (Matching::SplitsAtCase, "noVember", "holds 2 results, not 0"),
+        (Matching::JoinsFields, "noVember", one),
+        (Matching::SpansWords, "noVember", one),
+        (Matching::PartialOnNoMatch, "noVember", "the reports are"),
+        (Matching::SearchesLineage, "mike", "\"seam\" is found"),
+        (Matching::LowersLeadingCapital, "MIKE", some),
+        (Matching::UpperAgainstCapitalized, "MIKE", some),
+        (Matching::AsStored, "MIKE", some),
+        (Matching::LowersQueryAlone, "MIKE", some),
+        (Matching::ThreeSpellings, "lima", some),
+        (Matching::RationaleWhereNoSummary, "plain", some),
+        (Matching::TwoWordsOneTerm, "plain words", some),
+        (Matching::CutsFinalS, "plain words", "\"upper\" is found"),
+    ] {
+        let asks = |step: &Step| matches!(step, Step::Find(find) if find.query == query);
+        let at = steps.iter().position(asks);
+        let own: Vec<_> = (failures(matching).into_iter())
+            .filter(|(failed, ..)| *failed == name)
+            .collect();
+        assert!(
+            matches!(&own[..], [(_, step, reason)] if Some(*step) == at && reason.contains(words)),
+            "{matching:?}: {own:?}"
+        );
+    }
+}
+
+/// A provider that matches whole words alone, and one that takes each mark and blank for a term where the contract
+/// lets it, pass every file. One that finds no term in any query passes the matched-text file and fails files that
+/// require a result for a word. One that lowers the text and not the query breaks the rule of letter case and passes
+/// every file: it finds all memories of a list or none, as a provider that leaves some words out of its terms may.
+/// The first four assertions, and the last one on the files that fail, show that each of the four differs from the
+/// scripted provider.
+#[test]
+fn a_provider_s_own_choice_of_terms_passes_the_files_that_ask_no_result_of_it() {
+    assert!(!Matching::WholeWords.holds("vember", "ember"));
+    assert_eq!(Matching::LowersTextAlone.terms("MIKE"), ["MIKE"]);
+    assert!(!Matching::LowersTextAlone.holds("Mike", "MIKE"));
+    assert_eq!(Matching::MarksAreTerms.terms("?!--"), ["!", "-", "?"]);
+    for matching in [
+        Matching::WholeWords,
+        Matching::MarksAreTerms,
+        Matching::LowersTextAlone,
+    ] {
+        assert_eq!(failures(matching), [], "{matching:?}");
+    }
+    let name = named_in("find-matched-text.json");
+    let failed = failures(Matching::NoTerm);
+    assert!(failed.iter().all(|(case, ..)| *case != name), "{failed:?}");
+    assert!(!failed.is_empty(), "no file requires a result for a word");
+}
+
+/// A case file names no key, so no file asks for one: a query that is a record's key finds the record only where the
+/// text holds a term of it, and a provider that looks the query up by key finds the record all the same.
+#[test]
+fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
+    let found = |provider: &mut dyn Provider| {
+        let stored = put(provider, "a", "plain words");
+        let handle = handle_on(provider, &["memory"]);
+        [(stored.key.as_str(), 5), ("plain", 4)]
+            .map(|(query, limit)| found_on(provider, &handle, "memory", query, limit).0.len())
+    };
+    assert_eq!(found(&mut opened()), [0, 1]);
+    let by_key = Broken::new(Rule::Matches(Matching::FindsKey));
+    assert_eq!(found(&mut reopened(by_key)), [1, 1]);
 }

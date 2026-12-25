@@ -309,6 +309,41 @@ fn assert_matches_fixture(actual: &serde_json::Value, expected: &serde_json::Val
     }
 }
 
+/// A facts sample whose wait is dropped, as the sampler's loop drops it at a stop, counts as a store job of the process
+/// until its read has ended. A sample spawned beside the tracker lets `store_jobs_ended` return, and with it the
+/// daemon's shutdown, while the read still holds the store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dropped_facts_sample_keeps_the_store_jobs_from_ending() {
+    use daemon::kernel_routes::store_jobs_ended;
+    use tokio::time::timeout;
+    const WINDOW: Duration = Duration::from_millis(200);
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    let (hold, holding) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let readers = std::thread::spawn(move || {
+        store.with_readers_held_for_test(|| {
+            let _ = hold.send(());
+            let _ = released.recv();
+        });
+    });
+    holding.await.expect("the readers are held");
+    let sample = daemon.handler.sample_kernel_health_for_test(now_ms());
+    assert!(
+        timeout(WINDOW, sample).await.is_err(),
+        "the sample waits for a reader"
+    );
+    assert!(
+        timeout(WINDOW, store_jobs_ended()).await.is_err(),
+        "the store jobs ended while the sample still read the store"
+    );
+    release.send(()).expect("the readers are still held");
+    timeout(Duration::from_secs(20), store_jobs_ended())
+        .await
+        .expect("the store jobs end once the sample has");
+    readers.join().unwrap();
+}
+
 /// The fixture records the sanitized block shapes a readiness consumer
 /// classifies; a field renamed in Rust or dropped by the host sanitizer fails
 /// against the recorded key set.
@@ -9129,6 +9164,123 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
         daemon.chain(&["chain-u-0"]).await["chains"],
         json!([absent()])
     );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A stored set that is no JSON text fails the listing of scopes and not the
+/// request: each id is read by its id, so a row under a further scope of the
+/// project resolves, and another project's id and an unwritten one are absent.
+#[tokio::test]
+async fn a_lookup_goes_on_where_a_stored_set_that_is_no_json_fails_its_listing() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    let digest = sha256_hex(root.as_os_str().as_bytes());
+    for (label, project) in [("own", digest.as_str()), ("other", "b"), ("bad", "c")] {
+        let write = store.commit(intent(label), |envelope| {
+            envelope.insert_scope(project_scope_spec(label, project))?;
+            Ok(String::new())
+        });
+        write.unwrap();
+        extend_chain(&store, label, label, 0..=0);
+    }
+    let damaged = core_connection(&daemon).execute(
+        "UPDATE scope_term SET operator='set',set_values=CAST('[' AS BLOB) WHERE scope_id='bad'",
+        [],
+    );
+    assert_eq!(damaged, Ok(1));
+    let own = resolved("chain-own-0", "chain-own-0", "chain-own-0", 1, true);
+    let reply = daemon
+        .chain(&["chain-other-0", "never", "chain-own-0"])
+        .await;
+    assert_eq!(reply["chains"], json!([absent(), absent(), own]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A daemon whose store holds the admitted decision `store-decision-object-1` under a scope of another project,
+/// for [`name_the_bound_project`] to change and [`found_on`] to ask for.
+async fn daemon_beside_another_projects_scope() -> Daemon {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    commit_scope(&daemon, "other", "b");
+    commit_admitted(&store, "row", vec![store_decision(1, "other", "lineage")]);
+    daemon
+}
+
+fn commit_scope(daemon: &Daemon, scope_id: &str, project: &str) {
+    let write = daemon.store().commit(intent(scope_id), |envelope| {
+        envelope.insert_scope(project_scope_spec(scope_id, project))?;
+        Ok(String::new())
+    });
+    write.unwrap();
+}
+
+/// Gives the scope `other` the bound project's value in place, as no writer of the kernel does: the store gains no
+/// scope, so a request finds the row under it only where it lists the scopes behind this change.
+fn name_the_bound_project(daemon: &Daemon) {
+    let root = daemon.project.canonicalize().unwrap();
+    let changed = core_connection(daemon).execute(
+        "UPDATE scope_term SET exact_value=?1 WHERE scope_id='other'",
+        [sha256_hex(root.as_os_str().as_bytes())],
+    );
+    assert_eq!(changed, Ok(1));
+}
+
+/// Whether the lookup, the read by ids and the matching page of `route` each find the row.
+async fn found_on(daemon: &Daemon, route: RouteHandle) -> [bool; 3] {
+    let id = "store-decision-object-1";
+    let chain = chain_request(&daemon.project, SESSION, &[id]);
+    let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
+    let mut matching = named.clone();
+    named["object_ids"] = json!([id]);
+    matching["matching"] = json!("because");
+    matching["decisions_of"] = json!(DOMAIN);
+    let chain = daemon.call(route, chain).await;
+    let [named, matching] = [
+        daemon.call(route, named).await,
+        daemon.call(route, matching).await,
+    ];
+    [
+        chain["chains"][0]["state"] == "resolved",
+        object_ids(&named) == [id],
+        object_ids(&matching) == [id],
+    ]
+}
+
+/// A route's requests list the store's scopes once, at the first of them, and again once the store has gained a
+/// scope: the route that listed ahead of the change does not see it, where one that lists at each request would,
+/// and sees it behind a new scope of a third project. A route bound since lists for itself.
+#[tokio::test]
+async fn a_routes_second_request_lists_no_scopes_and_one_behind_a_new_scope_does() {
+    let daemon = daemon_beside_another_projects_scope().await;
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    name_the_bound_project(&daemon);
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    let sibling = daemon.bind_sibling(8).await;
+    assert_eq!(found_on(&daemon, sibling).await, [true; 3]);
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    commit_scope(&daemon, "third", "c");
+    assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
+    // A listing, and a statement that passes over the scope terms, now fail: each request reads by the kept lists.
+    let damage = "UPDATE scope_term SET operator='set',set_values=x'' WHERE scope_id='third'";
+    assert_eq!(core_connection(&daemon).execute(damage, []), Ok(1));
+    assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A closed route's lists are gone: the channel bound again to the same session and project lists anew, where
+/// lists kept by the channel, the session or the project would still leave the row out.
+#[tokio::test]
+async fn a_closed_routes_lists_of_scopes_are_gone() {
+    let daemon = daemon_beside_another_projects_scope().await;
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    name_the_bound_project(&daemon);
+    CompositeComponent::route_gone(&daemon.handler, daemon.route).await;
+    let again = daemon.bind_sibling(daemon.route.channel).await;
+    assert_eq!(again, daemon.route);
+    assert_eq!(found_on(&daemon, again).await, [true; 3]);
     daemon.handler.shutdown().await.unwrap();
 }
 

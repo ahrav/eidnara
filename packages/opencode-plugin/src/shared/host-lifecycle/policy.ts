@@ -164,8 +164,12 @@ export class WaiterDetachedError extends Error {
      */
     readonly code?: string;
 
-    constructor(readonly cause_kind: "aborted" | "deadline") {
-        super(`managed startup waiter detached: ${cause_kind}`);
+    /** `message` names what the caller waited for where that is no managed startup. */
+    constructor(
+        readonly cause_kind: "aborted" | "deadline",
+        message = `managed startup waiter detached: ${cause_kind}`,
+    ) {
+        super(message);
         this.name = "WaiterDetachedError";
         if (cause_kind === "deadline") {
             this.code = "ETIMEDOUT";
@@ -1034,16 +1038,18 @@ export class HostLifecyclePolicy {
                     | "readiness.kernel",
                 record: NonNullable<DaemonReadiness[keyof DaemonReadiness]>,
             ): void => {
-                // A `ready` component with a non-healthy reason is degraded but
+                // `healthy` pairs with `ready`, and with the `idle` of the embedding
+                // lane alone. A `ready` component with another reason is degraded but
                 // still serving, so it warns rather than fails.
+                const idle = id === "readiness.local_embeddings" && record.state === "idle";
                 const status =
-                    record.state === "ready"
-                        ? record.reason === "healthy"
-                            ? "pass"
-                            : "warn"
-                        : record.state === "unsupported"
-                          ? "skip"
-                          : "fail";
+                    record.reason === "healthy" && (record.state === "ready" || idle)
+                        ? "pass"
+                        : record.state === "ready"
+                          ? "warn"
+                          : record.state === "unsupported"
+                            ? "skip"
+                            : "fail";
                 checksById.set(id, {
                     id,
                     status,

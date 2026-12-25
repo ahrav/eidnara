@@ -14,6 +14,8 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
+#[path = "support/cargo_build.rs"]
+mod cargo_build;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 
@@ -26,14 +28,15 @@ use std::time::Instant;
 
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
-    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, ThroughClient,
+    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, Stored, ThroughClient,
     comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
-    FindRequest, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    SourceReport,
+    FindRequest, FindResult, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
+use sequences::sent;
 use serde_json::Value;
 use sha2::Digest as _;
 
@@ -236,7 +239,7 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
 /// The conformance crate's example `name`, such as the reference client, built here, since a test run of this crate
 /// alone builds no example of another package.
 fn example(name: &str) -> PathBuf {
-    let output = Command::new(env!("CARGO"))
+    let output = cargo_build::without_the_tests_package(Command::new(env!("CARGO")))
         .args(["build", "--locked", "-p", "portable-conformance"])
         .args(["--example", name, "--message-format=json"])
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
@@ -253,9 +256,16 @@ fn example(name: &str) -> PathBuf {
         .expect("cargo names the example's executable")
 }
 
-/// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code
-/// and the JSON lines it printed.
-fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> (i32, Vec<Value>) {
+/// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code,
+/// the JSON lines it printed, the plain lines on standard error, and the event and the outcome, empty where there is
+/// none, of each JSON line there, which the gateway's log writes. Standard error holds neither the workspace, the query
+/// nor the handle (I5); `portable_gateway/process.rs` holds the gateway's log to the memory's text and key as well.
+fn run_client(
+    client: &Path,
+    data_root: &Path,
+    workspace: &str,
+    query: &str,
+) -> (i32, Vec<Value>, Vec<String>, Vec<[String; 2]>) {
     let output = Command::new(client)
         .args([workspace, query, BIN, "gateway"])
         .env_clear()
@@ -263,17 +273,37 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
         .output()
         .expect("the reference client runs");
     let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
-    let lines = (printed.lines())
+    let lines: Vec<Value> = (printed.lines())
         .map(|line| serde_json::from_str(line).expect("each line is JSON"))
         .collect();
-    (output.status.code().expect("an exit code"), lines)
+    let logged = String::from_utf8(output.stderr).expect("UTF-8 log");
+    let handle = lines.first().and_then(|bound| bound["handle"].as_str());
+    for value in [workspace, query].into_iter().chain(handle) {
+        assert!(!logged.contains(value), "{value} in {logged}");
+    }
+    let said = (logged.lines())
+        .filter(|line| !line.starts_with('{'))
+        .map(str::to_owned)
+        .collect();
+    let log = (logged.lines())
+        .filter(|line| line.starts_with('{'))
+        .map(|line| {
+            let note: Value = serde_json::from_str(line).expect("each line of the log is JSON");
+            ["event", "outcome"].map(|member| note[member].as_str().unwrap_or("").to_owned())
+        })
+        .collect();
+    let code = output.status.code().expect("an exit code");
+    (code, lines, said, log)
 }
 
 /// RT1 and O1.4: the reference client, with no harness and no model, binds a workspace the provider seeded, finds
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
-/// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
+/// with 0; a Find with no result exits with 1 behind the two answers and one line on standard error that says
+/// so, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
-/// answers with no content exit with 1, and a usage error with 2. An answer that holds a refusal, gap or scope word
+/// answers with no content exit with 1, as does a gateway that ends ahead of its answer to the Bind, the Find or the
+/// Read, binds a version the client did not offer or answers every Read `changed`, and the client says the line of
+/// the empty Find at none of these; a usage error exits with 2. An answer that holds a refusal, gap or scope word
 /// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
 /// fixed sentence, which does not hold the word. A Bind refused with such a word exits with 1, and a Read's
 /// content under such a scope ends the round trip at 0. A standard output that takes no write, the first or a later
@@ -309,8 +339,17 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         memory,
     };
     let stored = (provider.seed(&put).expect("the memory is seeded")).expect("a put stores a pair");
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, said, log) =
+        run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 0, "{lines:?}");
+    assert!(said.is_empty(), "{said:?}");
+    let logged = [
+        ["answered", "bound"],
+        ["answered", "complete"],
+        ["answered", "content"],
+        ["input_ended", ""],
+    ];
+    assert_eq!(log, logged, "the gateway's log");
     let [bound, found, read] = lines.as_slice() else {
         panic!("three answers: {lines:?}");
     };
@@ -328,16 +367,25 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         serde_json::to_value(&content).unwrap(),
         "{read}"
     );
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "zulu");
+    let (code, lines, said, log) = run_client(&client, &build.data_root(), workspace, "zulu");
     assert_eq!(code, 1, "a Find with no result: {lines:?}");
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!(lines[1]["results"], serde_json::json!([]), "{lines:?}");
+    assert_eq!(said, ["reference_client: the Find named no result"]);
+    let logged = [
+        ["answered", "bound"],
+        ["answered", "complete"],
+        ["input_ended", ""],
+    ];
+    assert_eq!(log, logged, "the log behind an incomplete round trip");
     provider.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped");
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, said, _) =
+        run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
+    assert!(said.is_empty(), "{said:?}");
     let unknown = r#"read -r line; echo '{"request_id":"c1","refusal":"a_word_of_a_later_build"}'; read -r line"#;
     let output = Command::new(&client)
         .args([workspace, "lantern", "sh", "-c", unknown])
@@ -386,18 +434,29 @@ read -r l"#
         4,
         "{output:?}"
     );
+    // That gateway exits at the end of its input, and the client with it: five more runs end inside 5 s, where a
+    // client that stays its 2 s out behind a complete round trip takes 10 s.
+    let (began, again) = (Instant::now(), [workspace, "lantern", "sh", "-c", &changed]);
+    for _ in 0..5 {
+        (Command::new(&client).args(again).output()).expect("the reference client runs");
+    }
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
     // A Read whose content holds a scope word of a later build is content all the same: the client says on standard
     // error, in its fixed sentence, that it cannot encode the answer, in place of the Read's line, and ends the
-    // round trip at 0.
+    // round trip at 0. This gateway stays past the end of its input and holds the test's standard error, so the client
+    // kills it at its 2 s behind a complete round trip too: left alone it holds this run for its 60 s. The status stays 0.
     let later = format!(
         r#"{bound}
 read -r l; echo '{{"request_id":"c3","outcome":"content","revision":5,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"a_scope_of_a_later_build"}}}}'
-read -r l"#
+exec sleep 60"#
     );
+    let began = Instant::now();
     let output = Command::new(&client)
         .args([workspace, "lantern", "sh", "-c", &later])
         .output()
         .expect("the reference client runs");
+    let took = began.elapsed();
+    assert!((2..10).contains(&took.as_secs()), "{took:?}");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().count(),
@@ -472,18 +531,31 @@ i=3; while [ $i -le 7 ] && read -r l; do echo "{{\"request_id\":\"c$i\",\"outcom
         6,
         "four Reads: {output:?}"
     );
+    assert!(output.stderr.is_empty(), "{output:?}");
     // A Read that answers with no content and a refused Find exit with 1 behind the answers that arrived, and a
-    // usage error exits with 2.
+    // usage error exits with 2. A gateway that ends ahead of its answer to the Bind, the Find or the Read, and one
+    // that binds a version the Bind did not offer, end the client with 1 too. None of the six is a Find that names no
+    // result, so standard error stays empty: a client that says that line at each end with 1 fails here.
+    let bind_line = bound.lines().next().expect("the Bind's line");
     let missing = format!(
         r#"{bound}
 read -r l; echo '{{"request_id":"c3","outcome":"missing"}}'; read -r l"#
     );
     let refused = format!(
-        r#"{}
-read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#,
-        bound.lines().next().expect("the Bind's line")
+        r#"{bind_line}
+read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#
     );
-    for (script, answers) in [(&missing, 3), (&refused, 2)] {
+    let unoffered = bind_line.replace(r#""version":1"#, r#""version":2"#) + "\nread -r l";
+    let ended_at_find = format!("{bind_line}\nread -r l");
+    let ended_at_read = format!("{bound}\nread -r l");
+    for (script, answers) in [
+        (&missing, 3),
+        (&refused, 2),
+        (&"read -r l".to_owned(), 0),
+        (&unoffered, 0),
+        (&ended_at_find, 1),
+        (&ended_at_read, 2),
+    ] {
         let output = Command::new(&client)
             .args([workspace, "lantern", "sh", "-c", script])
             .output()
@@ -494,6 +566,7 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
             answers,
             "{output:?}"
         );
+        assert!(output.stderr.is_empty(), "{output:?}");
     }
     let usage = Command::new(&client)
         .arg(workspace)
@@ -523,6 +596,58 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
         "{:?} is no wait past {stated_bounds:?}",
         portable_conformance::REFERENCE_BIND_WAIT
     );
+}
+
+/// The reference client ends its gateway by closing the gateway's input, so the gateway's log holds the line of the
+/// answer the client took last and then the line for the end of the input: here the refusal of a Bind under a data
+/// root where no daemon runs, in each of 40 runs. A client that kills its gateway behind that answer loses the second
+/// line in nearly every run, and the first in a share of them. The gateway's own exit, which gives the writer of its log
+/// 100 ms, can lose them too. A data root the gateway cannot use would answer the same Bind alike, so `status` reads this
+/// one as `stopped` first. The client exits once its gateway has: one that stays its 2 s out takes 80 s over the runs.
+#[test]
+fn the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input() {
+    let client = example("reference_client");
+    let build = Build::new();
+    assert_eq!(build.state(), "stopped", "the data root is accepted");
+    let began = Instant::now();
+    for run in 1..=40 {
+        let (code, lines, said, log) =
+            run_client(&client, &build.data_root(), "ws-no-daemon", "lantern");
+        assert_eq!(code, 1, "run {run}: {lines:?}");
+        assert!(said.is_empty(), "run {run}: {said:?}");
+        let logged = [["answered", "daemon_unreachable"], ["input_ended", ""]];
+        assert_eq!(log, logged, "run {run}");
+    }
+    assert!(began.elapsed().as_secs() < 40, "{:?}", began.elapsed());
+}
+
+/// Behind a gateway that refuses its Bind and stays past the end of its input, the reference client reports the
+/// refusal, gives the gateway its 2 s, exits with 1 inside 10 s, and the gateway is gone. A client that waits for its
+/// gateway with no bound stays for the 60 s this one sleeps, and one that kills it sooner exits ahead of the 2 s. The
+/// gateway holds none of the test's pipes, so one left behind is met by the check of its process. Left alive for 4 s
+/// behind its answer, it writes a second file: a client whose bound is 5 s fails by that file.
+#[test]
+fn the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input() {
+    let client = example("reference_client");
+    let recorded = Recorded::new();
+    let stays = r#"echo $$ > "$0"; exec 2>/dev/null; read -r l; echo '{"request_id":"c1","refusal":"daemon_unreachable"}'; sleep 4; echo late > "$0.late"; exec sleep 60"#;
+    let began = Instant::now();
+    let output = Command::new(client)
+        .args(["ws", "lantern", "sh", "-c", stays])
+        .arg(recorded.scratch.path().join("data/pid"))
+        .output()
+        .expect("the reference client runs");
+    let took = began.elapsed();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let printed: Value = serde_json::from_slice(&output.stdout).expect("one line of JSON");
+    let refused = serde_json::json!({"request_id": "c1", "refusal": "daemon_unreachable"});
+    assert_eq!(printed, refused);
+    assert!(output.stderr.is_empty(), "{output:?}");
+    println!("the client exited after {:.2} s", took.as_secs_f64());
+    assert!((2..10).contains(&took.as_secs()), "{took:?}");
+    recorded.exited();
+    let late = recorded.scratch.path().join("data/pid.late");
+    assert!(!late.exists(), "the gateway stayed 4 s");
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
@@ -606,11 +731,110 @@ fn a_memory_corrected_twice_reads_its_latest_text_under_its_first_key() {
     assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
 }
 
-fn sent<T>(request: T) -> Sent<T> {
-    Sent {
-        request,
-        extra: serde_json::Map::new(),
+/// The build finds a term in a summary and in a rationale, in any letter case of either side, and inside a longer
+/// word. The release's cases ask for no one of these results: which words of a query are terms, and whether one
+/// matches inside a word, is a provider's. A build that lowers the text and not the query answers `MIKE` and `Lima`
+/// with no result.
+#[test]
+fn a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word() {
+    let mut steps = vec![
+        put("by-summary", "Lima stands in the summary", "plain words"),
+        put(
+            "by-rationale",
+            "plain words",
+            "Mike stands in the rationale",
+        ),
+        put(
+            "seam",
+            "the summary ends with no",
+            "vember starts the rationale",
+        ),
+        bind_g(),
+    ];
+    for (query, memory) in [
+        ("lima", "by-summary"),
+        ("mike", "by-rationale"),
+        ("MIKE", "by-rationale"),
+        ("Lima", "by-summary"),
+        ("vember", "seam"),
+        ("ember", "seam"),
+    ] {
+        steps.push(serde_json::json!({"find": {"gateway": "g", "query": query, "sources": ["memory"], "limit": 5,
+            "deadline_ms": 5000, "expect": {"count": 1, "includes": [memory]}}}));
     }
+    let build = Build::new();
+    let report = run(
+        &mut build.provider(),
+        &[one_workspace_case(Value::from(steps))],
+        HOST_REVISION,
+    );
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+}
+
+/// A case file cannot send a put's key as a query. The build takes one as any other query and finds no record by it,
+/// where a word of the record's text finds the record.
+#[test]
+fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let workspace = Statement::Workspace {
+        workspace: "ws".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the workspace is stated");
+    let put = |provider: &mut BuildProvider, summary: &str| {
+        let put = Statement::Put {
+            workspace: "ws".to_owned(),
+            memory: Memory {
+                content: MemoryContent {
+                    category: "DECISION".to_owned(),
+                    summary: summary.to_owned(),
+                    rationale: String::new(),
+                },
+                writer: "assistant".to_owned(),
+                lineage: "kept".to_owned(),
+            },
+        };
+        (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
+    };
+    let stored = put(&mut provider, "plain words");
+    let BindBody::Bound { handle, .. } = provider.bind("g", &sent(bind_ws())).expect("a Bind").body
+    else {
+        panic!("the Bind is refused");
+    };
+    let find = |provider: &mut BuildProvider, request_id: &str, query: &str| {
+        let find = sent(FindRequest {
+            request_id: request_id.to_owned(),
+            handle: handle.clone(),
+            query: query.to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 5,
+            deadline_ms: 5000,
+            candidates: None,
+        });
+        let answer = provider.find("g", &find).expect("a Find");
+        assert_eq!(answer.request_id.as_deref(), Some(request_id));
+        let FindBody::Found { results, sources } = answer.body else {
+            panic!("the Find of {query:?} is refused");
+        };
+        let complete = SourceReport {
+            source: "memory".to_owned(),
+            coverage: Coverage::Complete {
+                freshness: Freshness::Current,
+            },
+        };
+        assert_eq!(sources, [complete], "{query:?}");
+        let pair = |found: FindResult| (found.source, found.key, found.revision);
+        results.into_iter().map(pair).collect::<Vec<_>>()
+    };
+    let hit = |stored: &Stored| ("memory".to_owned(), stored.key.clone(), stored.revision);
+    assert_eq!(find(&mut provider, "f-key", &stored.key), []);
+    assert_eq!(find(&mut provider, "f-word", "plain"), [hit(&stored)]);
+    let cites = put(&mut provider, &format!("cites {}", stored.key));
+    assert_eq!(find(&mut provider, "f-cited", &stored.key), [hit(&cites)]);
 }
 
 /// Each case gets a root of its own, so a directory name that two cases of one run map to a project names a

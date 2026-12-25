@@ -10,17 +10,22 @@ import {
 import {
     describeFoldAuthority,
     type FoldAuthority,
+    findTierFile,
     foldAuthorityOf,
+    readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { type ConflictResult, detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
+import {
+    type ConflictResult,
+    detectConflicts,
+    projectConfigDisabled,
+} from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse } from "comment-json";
@@ -35,6 +40,7 @@ import {
     readProjectOpenCodeConfigs,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
+import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
@@ -43,6 +49,7 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
+import { describePastedText } from "../lib/pasted-text";
 import { getEidnaraLogPath } from "../lib/paths";
 import {
     confirm,
@@ -85,12 +92,15 @@ function nativeEnablementOnly(result: ConflictResult): ConflictResult {
 function resolveFoldAuthorityForDoctor(cwd: string): {
     enabled: boolean;
     authority: FoldAuthority;
+    /** What the load gave, for the line on pasted blocks; `undefined` where it threw. */
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined;
 } {
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const loaded = loadPluginConfigDetailed(cwd);
         return {
-            enabled: config.enabled !== false,
-            authority: foldAuthorityOf({ config, admission }),
+            enabled: loaded.config.enabled !== false,
+            authority: foldAuthorityOf(loaded),
+            loaded,
         };
     } catch (error) {
         return {
@@ -99,7 +109,17 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
                 kind: "unresolved",
                 reason: error instanceof Error ? error.message : String(error),
             },
+            loaded: undefined,
         };
+    }
+}
+
+/** Whether OpenCode's own auto-compaction is off by its files and variables. `false` too where nobody can look. */
+function nativeAutoCompactionOff(cwd: string): boolean {
+    try {
+        return !detectConflicts(cwd, { compactionEnabled: false }).nativeCompaction.auto;
+    } catch {
+        return false;
     }
 }
 
@@ -126,7 +146,7 @@ function getSelfVersion(): string {
 
 function isGhInstalled(): boolean {
     try {
-        execSync("gh --version", { stdio: "pipe" });
+        execSync("gh --version", { env: process.env, stdio: "pipe" });
         return true;
     } catch {
         return false;
@@ -218,7 +238,7 @@ async function runIssueFlow(cwd: string): Promise<number> {
         const publicTitle = sanitizeDiagnosticText(title);
         s.stop(`Report written to ${bundled.path}`);
 
-        const shouldSubmit = await confirm("Submit this issue on GitHub now?", true);
+        const shouldSubmit = await confirmPublicIssue({ confirm }, bundled.path);
         if (shouldSubmit && isGhInstalled()) {
             const result = spawnSync(
                 "gh",
@@ -226,13 +246,13 @@ async function runIssueFlow(cwd: string): Promise<number> {
                     "issue",
                     "create",
                     "-R",
-                    "ahrav/eidnara",
+                    PUBLIC_ISSUE_REPOSITORY,
                     "--title",
                     publicTitle,
                     "--body-file",
                     bundled.path,
                 ],
-                { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
+                { encoding: "utf-8", env: process.env, stdio: ["ignore", "pipe", "pipe"] },
             );
 
             if (result.status === 0) {
@@ -465,15 +485,15 @@ export async function runDoctor(
     const eidnaraConfigTiers = (
         [
             ...(userTierBase !== null
-                ? [{ label: "user", base: userTierBase, isProjectConfig: false }]
+                ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
             { label: "project", base: eidnaraProjectConfigBasePath(cwd), isProjectConfig: true },
         ] as const
     ).flatMap((tier) => {
-        const detected = detectConfigFile(tier.base);
-        return detected.format === "none"
+        const path = findTierFile(tier.base);
+        return path === undefined
             ? []
-            : [{ label: tier.label, path: detected.path, isProjectConfig: tier.isProjectConfig }];
+            : [{ label: tier.label, path, isProjectConfig: tier.isProjectConfig }];
     });
 
     if (eidnaraConfigTiers.length === 0) {
@@ -484,9 +504,10 @@ export async function runDoctor(
         const fileName = basename(tier.path);
         pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
         try {
-            const raw = readRegularFileSync(tier.path);
+            const { rawText, rejections } = readTierFile(tier.path, tier.label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
             const substituted = substituteConfigVariables({
-                text: raw,
+                text: rawText,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
@@ -547,7 +568,7 @@ export async function runDoctor(
         serverPluginRegistered = true;
     }
 
-    const { enabled, authority } = resolveFoldAuthorityForDoctor(cwd);
+    const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     log.info(
@@ -564,6 +585,9 @@ export async function runDoctor(
         }
     }
 
+    /** The conflicts that stand when doctor is through, so those behind a repair. */
+    let standing = conflictResult;
+
     // Doctor uses the file-based compaction check because it has no OpenCode server handle.
     log.info(
         "Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative",
@@ -576,6 +600,11 @@ export async function runDoctor(
         fail(
             `The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: ${authority.reason}`,
         );
+        if (enabled && nativeAutoCompactionOff(cwd)) {
+            warn(
+                "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew",
+            );
+        }
     } else if (conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (conflictResult === null) {
@@ -624,6 +653,7 @@ export async function runDoctor(
                 );
             }
             const remaining = detectConflicts(cwd, { compactionEnabled });
+            standing = remaining;
             if (disabling) {
                 repairedCount = conflictResult.reasons.filter(
                     (reason) => !remaining.reasons.includes(reason),
@@ -642,6 +672,14 @@ export async function runDoctor(
     } else {
         pass("No conflicts detected (compaction, DCP, OMO hooks)");
     }
+    const inOpenCode = !serverPluginRegistered
+        ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
+        : projectConfigDisabled()
+          ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
+          : standing?.disposition === "disable"
+            ? "a conflict named above turns Eidnara off"
+            : undefined;
+    log.info(describePastedText(loaded, inOpenCode));
 
     if (userPathsAvailable && paths.tuiConfigFormat === "none") {
         fail(

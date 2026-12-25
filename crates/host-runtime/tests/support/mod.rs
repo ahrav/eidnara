@@ -126,12 +126,14 @@ struct Inner {
     init_result: Mutex<Result<(), String>>,
     block_init: Mutex<bool>,
     init_gate: tokio::sync::Semaphore,
+    init_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     hang_route_gone: Mutex<bool>,
     block_route_gone: Mutex<bool>,
     route_gone_gate: tokio::sync::Semaphore,
     panic_route_gone: Mutex<bool>,
     block_shutdown: Mutex<bool>,
     shutdown_gate: tokio::sync::Semaphore,
+    shutdown_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     block_runtime_drop: AtomicBool,
     runtime_drop_started: AtomicBool,
     runtime_drop_gate: (Mutex<bool>, Condvar),
@@ -191,12 +193,14 @@ impl TestHandler {
                 init_result: Mutex::new(Ok(())),
                 block_init: Mutex::new(false),
                 init_gate: tokio::sync::Semaphore::new(0),
+                init_hold: Mutex::new(None),
                 hang_route_gone: Mutex::new(false),
                 block_route_gone: Mutex::new(false),
                 route_gone_gate: tokio::sync::Semaphore::new(0),
                 panic_route_gone: Mutex::new(false),
                 block_shutdown: Mutex::new(false),
                 shutdown_gate: tokio::sync::Semaphore::new(0),
+                shutdown_hold: Mutex::new(None),
                 block_runtime_drop: AtomicBool::new(false),
                 runtime_drop_started: AtomicBool::new(false),
                 runtime_drop_gate: (Mutex::new(false), Condvar::new()),
@@ -345,6 +349,11 @@ impl TestHandler {
         self.inner.init_gate.add_permits(1);
     }
 
+    /// `initialize` runs `hold` synchronously on the thread polling the initialization future.
+    pub fn hold_init(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.inner.init_hold.lock().expect("init hold lock") = Some(Box::new(hold));
+    }
+
     pub fn hang_route_gone(&self) {
         *self.inner.hang_route_gone.lock().expect("hang lock") = true;
     }
@@ -376,6 +385,11 @@ impl TestHandler {
 
     pub fn release_shutdown(&self) {
         self.inner.shutdown_gate.add_permits(1);
+    }
+
+    /// `shutdown` runs `hold` synchronously on the thread polling the shutdown future.
+    pub fn hold_shutdown(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.inner.shutdown_hold.lock().expect("shutdown hold lock") = Some(Box::new(hold));
     }
 
     fn push(&self, event: Event) {
@@ -430,6 +444,10 @@ impl HostHandler for TestHandler {
     }
 
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
+        let hold = self.inner.init_hold.lock().expect("init hold lock").take();
+        if let Some(hold) = hold {
+            hold();
+        }
         if *self.inner.block_init.lock().expect("init block lock") {
             let _permit = self
                 .inner
@@ -762,6 +780,15 @@ impl HostHandler for TestHandler {
     }
 
     async fn shutdown(&self) {
+        let hold = self
+            .inner
+            .shutdown_hold
+            .lock()
+            .expect("shutdown hold lock")
+            .take();
+        if let Some(hold) = hold {
+            hold();
+        }
         if *self
             .inner
             .block_shutdown
@@ -777,6 +804,12 @@ impl HostHandler for TestHandler {
         }
         self.push(Event::Shutdown);
     }
+}
+
+/// An empty data root by its real path: the temporary directory can lie behind a link, which the host follows.
+fn temp_data_root() -> tempfile::TempDir {
+    let real = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+    tempfile::tempdir_in(real).expect("temp data root")
 }
 
 pub struct TestHost {
@@ -820,7 +853,7 @@ impl TestHost {
         tweak: impl FnOnce(&mut HostConfig),
         publish_hook: Option<host_runtime::ring_transport::PublishHook>,
     ) -> Result<Self, HostError> {
-        let data_root = tempfile::tempdir().expect("temp data root");
+        let data_root = temp_data_root();
         let mut config = HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
             daemon_ver: "eidnara-host/test".to_owned(),
@@ -1055,7 +1088,7 @@ impl CompositeTestHost {
         handler: H,
         tweak: impl FnOnce(&mut HostConfig),
     ) -> Result<Self, HostError> {
-        let data_root = tempfile::tempdir().expect("temp data root");
+        let data_root = temp_data_root();
         let mut config = HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
             daemon_ver: "eidnara-host/test".to_owned(),

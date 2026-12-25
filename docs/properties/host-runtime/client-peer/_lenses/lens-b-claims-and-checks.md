@@ -647,7 +647,7 @@ name.
    them as a `readonly string[]` and `:38` as a union type. `client.rs:126`
    calls the spellings "Stable spelling used by cross-language recovery policy",
    and TypeScript retry policy branches on them
-   (`host-client/client.ts:323`, `:331`). Two definitions, no cross-check.
+   (`host-client/client.ts:325`, `:333`). Two definitions, no cross-check.
    `outcome_spellings_are_exact` (`client.rs:3993`) pins the Rust half only, and
    it never runs in CI.
 2. **The five client budgets are literals restated in the normative deadline

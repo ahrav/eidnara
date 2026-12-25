@@ -10,6 +10,7 @@ import {
     flushIgnoredMessages,
     MAX_QUEUED_IGNORED_NOTIFICATIONS,
     MAX_QUEUED_NOTIFICATION_DELIVERY_ATTEMPTS,
+    PromptRefusedError,
     sendIgnoredMessage,
     sendUserPrompt,
     showHostToast,
@@ -74,7 +75,7 @@ describe("sendIgnoredMessage", () => {
         expect(prompt).not.toHaveBeenCalled();
     });
 
-    it("retains a forced command result until the session gets a real title", async () => {
+    it("retains a forced warning until the session gets a real title", async () => {
         __ignoredNotificationTest.setSafeTargetOptions({ attempts: 4, delayMs: 1 });
         let title = DEFAULT_TITLE;
         const prompt = mock(async () => ({}));
@@ -87,7 +88,7 @@ describe("sendIgnoredMessage", () => {
         const result = await sendIgnoredMessage(
             client,
             "ses-command-result",
-            "full command result",
+            "full warning",
             {},
             true,
         );
@@ -95,7 +96,7 @@ describe("sendIgnoredMessage", () => {
         expect(get).toHaveBeenCalledTimes(1);
         expect(prompt).not.toHaveBeenCalled();
         expect(__ignoredNotificationTest.pendingTexts("ses-command-result")).toEqual([
-            "full command result",
+            "full warning",
         ]);
 
         title = "Real title";
@@ -104,13 +105,13 @@ describe("sendIgnoredMessage", () => {
         expect(__ignoredNotificationTest.pendingTexts("ses-command-result")).toEqual([]);
     });
 
-    it("uses one title read per retry for a forced result that remains untitled", async () => {
+    it("uses one title read per retry for a forced warning that remains untitled", async () => {
         const get = mock(async () => ({ title: DEFAULT_TITLE }));
         const prompt = mock(async () => ({}));
         const client = { session: { get, prompt } };
 
         expect(
-            await sendIgnoredMessage(client, "ses-still-untitled", "command result", {}, true),
+            await sendIgnoredMessage(client, "ses-still-untitled", "forced warning", {}, true),
         ).toBe("queued");
         await flushIgnoredMessages("ses-still-untitled");
         await flushIgnoredMessages("ses-still-untitled");
@@ -118,11 +119,11 @@ describe("sendIgnoredMessage", () => {
         expect(get).toHaveBeenCalledTimes(3);
         expect(prompt).not.toHaveBeenCalled();
         expect(__ignoredNotificationTest.pendingTexts("ses-still-untitled")).toEqual([
-            "command result",
+            "forced warning",
         ]);
     });
 
-    it("retains forced results and skips ordinary notices when the title read times out", async () => {
+    it("retains forced warnings and skips ordinary notices when the title read times out", async () => {
         __ignoredNotificationTest.setSafeTargetOptions({
             attempts: 4,
             delayMs: 1,
@@ -136,10 +137,10 @@ describe("sendIgnoredMessage", () => {
         };
 
         expect(
-            await sendIgnoredMessage(client, "ses-timeout-forced", "command result", {}, true),
+            await sendIgnoredMessage(client, "ses-timeout-forced", "forced warning", {}, true),
         ).toBe("queued");
         expect(__ignoredNotificationTest.pendingTexts("ses-timeout-forced")).toEqual([
-            "command result",
+            "forced warning",
         ]);
         expect(
             await sendIgnoredMessage(client, "ses-timeout-ordinary", "ordinary notice", {}),
@@ -580,11 +581,6 @@ describe("TUI toast delivery", () => {
         expect(payload).not.toHaveProperty("duration");
         expect(payload.message).toBe("hello");
     });
-
-    it("carries an explicit toastDurationMs as the per-call override", async () => {
-        const payload = await toastPayloadFor({ toastDurationMs: 10_000 });
-        expect(payload.duration).toBe(10_000);
-    });
 });
 
 describe("sendUserPrompt", () => {
@@ -690,13 +686,18 @@ describe("sendUserPrompt", () => {
         expect(enqueued).toBe(false);
     });
 
-    it("rejects when the session prompt API is unavailable", async () => {
-        await expect(sendUserPrompt(undefined, "ses-no-client", "hello")).rejects.toThrow(
-            "session prompt API unavailable",
+    /** The error that a send ends in, and whether it says that the prompt is in no session. */
+    async function failureOf(session: unknown): Promise<{ message: string; refused: boolean }> {
+        const error = await sendUserPrompt({ session }, "ses-refused", "hello").catch(
+            (thrown: unknown) => thrown,
         );
-        await expect(sendUserPrompt({ session: {} }, "ses-no-prompt", "hello")).rejects.toThrow(
-            "session prompt API unavailable",
-        );
+        if (!(error instanceof Error)) throw new Error("the prompt was sent");
+        return { message: error.message, refused: error instanceof PromptRefusedError };
+    }
+
+    it("refuses without a call when the session prompt API is unavailable", async () => {
+        const refusal = { message: expect.stringContaining("API unavailable"), refused: true };
+        for (const session of [null, {}]) expect(await failureOf(session)).toEqual(refusal);
     });
 
     it("propagates a rejected prompt call", async () => {
@@ -709,21 +710,32 @@ describe("sendUserPrompt", () => {
         ).rejects.toThrow("session is busy");
     });
 
-    // The host's SDK client has no `throwOnError`, so an HTTP 4xx answer resolves as `{ error }`.
-    it("rejects a prompt the SDK resolves as an HTTP error on either send path", async () => {
-        const rejected = { error: { name: "BadRequest", data: { message: "bad part" } } };
-        const promptAsync = mock(async () => rejected);
-        await expect(
-            sendUserPrompt({ session: { promptAsync } }, "ses-400", "hello"),
-        ).rejects.toThrow(
-            'session prompt rejected: {"name":"BadRequest","data":{"message":"bad part"}}',
-        );
-        const prompt = mock(async () => rejected);
-        await expect(
-            sendUserPrompt({ session: { prompt } }, "ses-400-sync", "hello"),
-        ).rejects.toThrow(
-            'session prompt rejected: {"name":"BadRequest","data":{"message":"bad part"}}',
-        );
+    // The host's SDK client has no `throwOnError`, so an HTTP error answer resolves as `{ error, response }`.
+    it("takes only a client error of promptAsync for a refusal", async () => {
+        const stored: string[] = [];
+        const answering = (method: string, status?: number) => ({
+            [method]: async () => {
+                stored.push(method);
+                const response = status === undefined ? undefined : new Response(null, { status });
+                return { error: { name: "BadRequest", data: { message: "bad part" } }, response };
+            },
+        });
+        for (const [method, status, refused] of [
+            ["promptAsync", 400, true],
+            ["promptAsync", 404, true],
+            // Something between the client and the server can give these behind a prompt that was taken.
+            ["promptAsync", 502, false],
+            ["promptAsync", undefined, false],
+            // The message is stored ahead of the turn that this call waits for.
+            ["prompt", 400, false],
+            ["prompt", 500, false],
+        ] as const)
+            expect(await failureOf(answering(method, status)), `${method} ${status}`).toEqual({
+                message:
+                    'session prompt rejected: {"name":"BadRequest","data":{"message":"bad part"}}',
+                refused,
+            });
+        expect(stored).toHaveLength(6);
     });
 
     it("accepts a sync prompt whose model turn ended with an error", async () => {

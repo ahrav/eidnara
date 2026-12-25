@@ -576,6 +576,69 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("status and doctor pass a daemon whose embedding lane is idle", async () => {
+        const root = tempDir("eidnara-policy-readiness-idle-");
+        const { binary } = fakeBinary(root);
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state: "idle", reason: "healthy" },
+                    },
+                }),
+            });
+
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.reason).toBe("healthy");
+                expect(result.readiness?.local_embeddings?.state).toBe("idle");
+                expect(
+                    result.checks.find((check) => check.id === "readiness.local_embeddings"),
+                ).toEqual({
+                    id: "readiness.local_embeddings",
+                    status: "pass",
+                    reason: "healthy",
+                    remediation: null,
+                });
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status and doctor pass no component that calls itself healthy in a state that is not", async () => {
+        const root = tempDir("eidnara-policy-readiness-contradiction-");
+        const { binary } = fakeBinary(root);
+        try {
+            for (const state of ["unavailable", "idle"]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => ({
+                        ...compatibleObservation(),
+                        readiness: {
+                            transport: { state: "ready", reason: "healthy" },
+                            storage: { state, reason: "healthy" },
+                            local_embeddings: { state: "idle", reason: "healthy" },
+                        },
+                    }),
+                });
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.ok).toBe(false);
+                    const failed = result.checks.filter((check) => check.status === "fail");
+                    expect(failed.map((check) => check.id)).toEqual(["readiness.storage"]);
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("status and doctor classify kernel readiness as pass, warn, or fail", async () => {
         const cases = [
             {

@@ -6,6 +6,7 @@ import {
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { parseObjectIdQuery } from "./bounds";
 import {
     CONTEST_EXCERPT_BYTES,
     CONTEST_EXCERPT_CHARS,
@@ -13,7 +14,6 @@ import {
     contestExcerpt,
     contestMemoryId,
     memoryResultFromRow,
-    parseObjectIdQuery,
     readObjectRowsChunked,
     resolveContests,
     scanSnapshotForLexicalSearch,
@@ -919,6 +919,32 @@ describe("scanSnapshotForLexicalSearch", () => {
         expect(bodies).toHaveLength(5);
         expect(bodies.slice(1).map((body) => body.as_of)).toEqual(Array(4).fill(snapshot));
         expect(scan.rows.map((row) => row.object.object_id)).toContain(target);
+    });
+
+    test("keeps the rows of the first page where the second one's snapshot diverged, and asks once for it", async () => {
+        const { kernel } = storeLargerThanOnePage(450);
+        kernel.readRowCap = 100;
+        class DivergesBehindFirstPage extends FakeKernelTransport {
+            override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                const reply = await super.call(args);
+                const { before } = args.body as { before?: unknown };
+                return before === undefined
+                    ? reply
+                    : { state: { kind: "unavailable", reason: "snapshot_diverged" } };
+            }
+        }
+        const transport = new DivergesBehindFirstPage(kernel);
+        const scan = await scanSnapshotForLexicalSearch({
+            client: clientOver(transport),
+            surface: "explicit_search",
+            gated: false,
+            query: BACKUP_QUERY,
+            limit: 10,
+            nowMs: 0,
+        });
+        expect(scan).toMatchObject({ ok: true, truncated: true });
+        expect(scan.ok && scan.rows.length).toBe(10);
+        expect(transport.calls).toHaveLength(2);
     });
 
     test("reports truncation when the page bound stops the scan before the oldest rows", async () => {

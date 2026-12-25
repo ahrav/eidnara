@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use serde_json::{Value, json};
 
+#[path = "cargo_build.rs"]
+pub mod cargo_build;
+use cargo_build::without_the_tests_package;
+
 pub const BUDGET: Duration = Duration::from_secs(20);
 pub const CONTROL_FILE: &str = "direct-host-control.sock";
 pub const REDACTION_SENTINEL: &str = "u5-redaction-sentinel-DO-NOT-LOG";
@@ -28,12 +32,12 @@ pub fn workspace_root() -> PathBuf {
 }
 
 /// `EIDNARA_DIRECT_HOST_FIXTURE_BIN` names a prebuilt fixture, such as a release build for a
-/// measurement campaign; otherwise the debug example is built.
+/// measurement campaign; otherwise the debug example is built, once a process.
 pub fn fixture_binary() -> PathBuf {
-    match std::env::var_os("EIDNARA_DIRECT_HOST_FIXTURE_BIN") {
-        Some(path) => PathBuf::from(path),
-        None => example_binary("direct_host_fixture", "direct-host-fixture"),
-    }
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    let build = || example_binary("direct_host_fixture", "direct-host-fixture");
+    let named = std::env::var_os("EIDNARA_DIRECT_HOST_FIXTURE_BIN").map(PathBuf::from);
+    named.unwrap_or_else(|| BUILT.get_or_init(build).clone())
 }
 
 /// Builds one of the daemon's examples under `features` and returns its
@@ -45,7 +49,7 @@ pub fn example_binary(example: &str, features: &str) -> PathBuf {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let workspace = workspace_root();
-    let output = Command::new("cargo")
+    let output = without_the_tests_package(Command::new("cargo"))
         .args([
             "build",
             "-p",

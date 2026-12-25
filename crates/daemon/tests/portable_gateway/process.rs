@@ -1,7 +1,8 @@
 //! The `gateway` subcommand of `eidnara-host` as a process over the fixture daemon, which the process reaches
 //! through the data root variable alone: the answer lines and their request ids, the refusals that reach no daemon,
 //! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, the usage text
-//! and the crates that depend on the internal client.
+//! and the crates that depend on the internal client. The refusals of the whole binary's arguments stand beside the
+//! usage text and need no daemon.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -365,7 +366,8 @@ async fn a_handle_of_one_process_is_denied_by_another() {
 }
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
-/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. With both, a
+/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. The refusal for
+/// want of the marker names the marker's file, where nothing, a link or a directory stands at its name. With both, a
 /// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
 /// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
 #[tokio::test]
@@ -401,21 +403,28 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
     assert!(unmarked.stdout.is_empty());
-    let absent =
-        |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
-    assert!(absent(&unmarked), "{unmarked:?}");
-    quiet(&unmarked);
-    assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let marker = root.join("eidnara").join("portable-seeding.marker");
+    let absent = format!(
+        "eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written\n\
+         eidnara-host gateway: the marker file {} is absent or is not a regular file\n",
+        marker.display()
+    );
+    assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
+    assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let target = root.join("a-regular-file");
     std::fs::write(&target, b"").expect("a file to link to");
     std::os::unix::fs::symlink(&target, &marker).expect("a link at the marker's name");
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
-    assert!(absent(&linked), "{linked:?}");
-    quiet(&linked);
+    assert_eq!(String::from_utf8_lossy(&linked.stderr), absent);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
+    std::fs::create_dir(&marker).expect("a directory at the marker's name");
+    let directory = run(root, &["--seed", &statement], b"");
+    assert_eq!(directory.status.code(), Some(1), "{directory:?}");
+    assert_eq!(String::from_utf8_lossy(&directory.stderr), absent);
+    assert_eq!(daemon.tip().await, tip, "a directory counted as the marker");
+    std::fs::remove_dir(&marker).expect("the directory is removed");
 
     place_marker(&daemon);
     let mut words = vec!["--seed"];
@@ -727,10 +736,10 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty());
+        let seed_line = "gateway --seed <statement-json> [--seed <rest of it>]...";
         assert!(
-            stderr.contains(
-                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) |"
-            )
+            stderr.lines().any(|line| line.trim_start() == seed_line),
+            "{stderr}"
         );
         assert!(
             ["ws-", "zebra", "verbose", "extra"]
@@ -738,6 +747,217 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
                 .all(|text| !stderr.contains(text)),
             "{stderr}"
         );
+    }
+}
+
+/// Runs `eidnara-host` with `args`, an empty environment and no input: its exit code, standard output and standard error.
+fn run_host(args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(BIN)
+        .args(args)
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host runs");
+    let code = output.status.code();
+    let code = code.unwrap_or_else(|| panic!("{args:?}: {output:?}"));
+    let [stdout, stderr] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    (code, stdout, stderr)
+}
+
+/// I3: a refusal of the arguments names an argument only where it is one of the binary's own options, whole, and
+/// holds no other word a caller gave. Each refused line exits 2 with nothing on standard output, its reason first on
+/// standard error and the usage behind it. Each text a caller made up holds one marked word, but for `d` and `1`,
+/// which the comparison of the whole output covers.
+#[test]
+fn a_refusal_of_the_arguments_names_only_the_binarys_own_options() {
+    let memory = json!({"category": "FACT", "summary": "zebrine-1", "rationale": "zebrine-2",
+        "source_kind": "user", "lineage": "zebrine-3"});
+    let statement = json!({"workspace": "zebrine-ws",
+        "write": {"put": {"name": "zebrine-4", "memory": memory}}})
+    .to_string();
+    let glued = format!("--seed={statement}");
+    let (_, usage, _) = run_host(&["--help"]);
+    let mut rows = Vec::new();
+    for (args, reason) in [
+        (&["--seed", &statement][..], "unknown command: --seed"),
+        (&[&statement], "unknown command"),
+        (&["status", &statement], "unexpected argument"),
+        (
+            &["status", "--seed", &statement],
+            "unexpected argument: --seed",
+        ),
+        (&[&glued], "unknown command"),
+        (&["status", &glued], "unexpected argument"),
+        (&["zebrine"], "unknown command"),
+        (&["--zebrine"], "unknown command"),
+        (&["zebrine", "--payload-dir"], "unknown command"),
+        (&["status", "--zebrine"], "unexpected argument"),
+        (
+            &["start", "--payload-dir", "d", "zebrine"],
+            "unexpected argument",
+        ),
+        (&["search", "recover", "zebrine"], "unknown search argument"),
+        (&["search", "abandon", "zebrine"], "unknown search argument"),
+        (
+            &["stop", "--payload-dir", "zebrine"],
+            "unexpected argument: --payload-dir",
+        ),
+        (
+            &["search", "recover", "--operator", "zebrine"],
+            "unknown search argument: --operator",
+        ),
+        (
+            &["search", "abandon", "--authorization", "zebrine"],
+            "unknown search argument: --authorization",
+        ),
+        (&["--scan-bound", "1"], "unknown command: --scan-bound"),
+    ] {
+        let (code, stdout, stderr) = run_host(args);
+        let (first, rest) = stderr.split_once('\n').unwrap_or((&stderr, ""));
+        let planted = stderr.matches("zebrine").count();
+        let seen = (code, &*stdout, rest == usage, planted, first);
+        let right = seen == (2, "", true, 0, &*format!("eidnara-host: {reason}"));
+        rows.push((right, format!("{args:?}, {reason:?}: {seen:?}")));
+    }
+    // One failure behind the loop prints every row, with `false` ahead of each wrong one: the exit code, standard
+    // output, whether the usage follows, the count of marked words and the first line.
+    assert!(rows.iter().all(|(right, _)| *right), "{rows:#?}");
+}
+
+/// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. Every
+/// command the binary takes starts a line of it. A wrong command, and `--help` behind another command or ahead of an
+/// argument, exit 2 with their reason and the same lines on standard error. A standard output that takes no write
+/// ends `--help` with 1.
+#[test]
+fn help_exits_0_with_the_usage_in_lines() {
+    let (_, usage, _) = run_host(&["--help"]);
+    for args in [
+        &["--help"][..],
+        &["-h"],
+        &["gateway", "--help"],
+        &["gateway", "-h"],
+    ] {
+        assert_eq!(
+            run_host(args),
+            (0, usage.clone(), String::new()),
+            "{args:?}"
+        );
+    }
+    assert!(usage.lines().count() >= 8, "{usage}");
+    assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
+    let named = |command: &str| {
+        let starts = |line: &&str| {
+            let rest = line.trim_start().strip_prefix(command);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        };
+        usage.lines().filter(starts).count()
+    };
+    for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
+        assert_eq!(named(command), 1, "{command}: {usage}");
+    }
+    // Every command of the parser but `gateway`, written here by hand: a usage that lost the line of one fails, and
+    // so does a parser that takes `--help` behind one as its help.
+    for command in [
+        "serve",
+        "start",
+        "stop",
+        "restart",
+        "status",
+        "probe",
+        "release-info",
+        "input-lock-digest",
+        "build-profile",
+        "install-search-admission",
+        "search",
+        "--version",
+        "--help",
+    ] {
+        assert!(named(command) >= 1, "{command}: {usage}");
+        let (code, stdout, stderr) = run_host(&[command, "--help"]);
+        assert_eq!((code, stdout.as_str()), (2, ""), "{command} --help");
+        let lines = format!("\n{usage}");
+        assert!(stderr.ends_with(&lines), "{command} --help: {stderr}");
+    }
+    for (args, reason) in [
+        (&["zebra"][..], "unknown command"),
+        (&["status", "--help"], "unexpected argument: --help"),
+        (&["--help", "extra"], "unexpected argument"),
+        (
+            &["gateway", "--help", "extra"],
+            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+        ),
+        (
+            &["search", "--help"],
+            "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
+        ),
+    ] {
+        let refused = format!("eidnara-host: {reason}\n{usage}");
+        assert_eq!(run_host(args), (2, String::new(), refused), "{args:?}");
+    }
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    let unprinted = Command::new(BIN)
+        .arg("--help")
+        .env_clear()
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
+    assert!(unprinted.stderr.is_empty(), "{unprinted:?}");
+}
+
+/// I3: a wrong seeding statement is a usage error whose first line names the member at fault by its path in the
+/// statement's form and the rule it broke, and neither stream holds a word of the statement: every value and every
+/// name the form does not list holds one marked word. The decoder's own message would print an unlisted name.
+#[test]
+fn a_wrong_seed_statement_names_the_member_at_fault_and_no_word_of_it() {
+    let root = tempfile::tempdir().expect("a data root");
+    let memory = json!({"category": "zebrine-1", "summary": "zebrine-2", "rationale": "zebrine-3",
+        "source_kind": "zebrine-4", "lineage": "zebrine-5"});
+    let put = |memory: &Value| {
+        let put = json!({"name": "zebrine-6", "memory": memory});
+        json!({"workspace": "zebrine-ws", "write": {"put": put}})
+    };
+    let mut short = memory.clone();
+    short.as_object_mut().unwrap().remove("lineage");
+    let mut mistyped = memory.clone();
+    mistyped["summary"] = json!(["zebrine-2"]);
+    let mut unlisted = memory.clone();
+    unlisted["zebrine-name"] = json!("zebrine-7");
+    let mut unlisted_at_top = put(&memory);
+    unlisted_at_top["zebrine-name"] = json!("zebrine-7");
+    let mut two_writes = put(&memory);
+    two_writes["write"]["retire"] = json!({"memory": {"object_id": "zebrine-8", "revision": 1}});
+    for (statement, fault) in [
+        (
+            put(&short),
+            "write.put.memory.lineage is required and missing",
+        ),
+        (put(&mistyped), "write.put.memory.summary is not a string"),
+        (
+            unlisted_at_top,
+            "the statement holds a member its form does not list",
+        ),
+        (
+            put(&unlisted),
+            "write.put.memory holds a member its form does not list",
+        ),
+        (
+            two_writes,
+            "write holds not exactly one of put, correct and retire",
+        ),
+    ] {
+        let output = run(root.path(), &["--seed", &statement.to_string()], b"");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{fault}: {stderr}");
+        assert!(output.stdout.is_empty(), "{fault}: {output:?}");
+        let said = format!("eidnara-host: --seed: the statement does not decode: {fault}");
+        assert_eq!(stderr.lines().next(), Some(said.as_str()));
+        assert!(!stderr.contains("zebrine"), "{fault}: {stderr}");
     }
 }
 

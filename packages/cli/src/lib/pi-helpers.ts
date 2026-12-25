@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 
-import { join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
@@ -12,6 +12,7 @@ import {
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
 import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
+import { standaloneVersion } from "./semver";
 
 export interface PiBinaryInfo {
     path: string;
@@ -155,6 +156,7 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
         const result = spawnSync(invocation.command, invocation.args, {
             encoding: "utf-8",
             timeout,
+            killSignal: "SIGKILL",
             ...offlineSpawnOptions(invocation),
         });
         // A failing executable can print a dependency's version to stderr;
@@ -170,15 +172,39 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     }
 }
 
-export function runPiCommand(piPath: string, args: string[], timeout = 20_000): string | null {
+/** The command in the first line of the script at `path`, without its `#!`; empty for a file that begins otherwise. */
+function scriptInterpreter(path: string): string[] {
+    const file = openSync(path, "r");
     try {
-        const invocation = getPiCommandInvocation(piPath, args);
-        return execFileSync(invocation.command, invocation.args, {
+        const head = Buffer.alloc(256);
+        const text = head.toString("utf8", 0, readSync(file, head, 0, head.length, 0));
+        return /^#!\s*(\S.*)/.exec(text)?.[1].trim().split(/\s+/) ?? [];
+    } finally {
+        closeSync(file);
+    }
+}
+
+/**
+ * The version of the Node.js that runs the Pi at `piPath` for a user who starts it, or `null` where its first line runs
+ * no `node` or that one tells no version. `node` counts as the interpreter itself or as the program that `env` runs, and
+ * is asked without the words behind it. It gets the user's environment as it is, unlike the Pi of `getPiVersion`.
+ */
+export function getPiNodeVersion(piPath: string, timeout = 10_000): string | null {
+    try {
+        const words = scriptInterpreter(piPath);
+        // The program that `env` runs stands behind the options and assignments of `env`.
+        const at =
+            basename(words[0] ?? "") === "env"
+                ? words.findIndex((word, index) => index > 0 && !/^-|=/.test(word))
+                : 0;
+        if (basename(words[at] ?? "") !== "node") return null;
+        const result = spawnSync(words[0], [...words.slice(1, at + 1), "--version"], {
             encoding: "utf-8",
-            stdio: ["ignore", "pipe", "ignore"],
             timeout,
-            ...offlineSpawnOptions(invocation),
-        }).trim();
+            killSignal: "SIGKILL",
+            env: process.env,
+        });
+        return result.error || result.status !== 0 ? null : standaloneVersion(result.stdout);
     } catch {
         return null;
     }
@@ -231,17 +257,20 @@ export function parseModelListOutput(output: string): string[] {
     return [...models];
 }
 
-/** The probe order avoids starting a second process when `--list-models` returns models. */
-const MODEL_LIST_PROBES: readonly string[][] = [["--list-models"], ["models", "list"]];
-
 export function getAvailableModels(piPath: string): string[] {
-    for (const args of MODEL_LIST_PROBES) {
-        const output = runPiCommand(piPath, args);
-        if (!output) continue;
-        const models = parseModelListOutput(output);
-        if (models.length > 0) return models;
+    try {
+        // Pi treats positional arguments as prompts, not as a model-list command.
+        const invocation = getPiCommandInvocation(piPath, ["--list-models"]);
+        const output = execFileSync(invocation.command, invocation.args, {
+            encoding: "utf-8",
+            stdio: ["ignore", "pipe", "ignore"],
+            timeout: 20_000,
+            ...offlineSpawnOptions(invocation),
+        });
+        return parseModelListOutput(output);
+    } catch {
+        return [];
     }
-    return [];
 }
 
 /**

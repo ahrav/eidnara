@@ -13,6 +13,7 @@ import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/s
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
@@ -44,17 +45,13 @@ import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
-import {
-    type ConflictResult,
-    detectConflicts,
-    type ResolvedCompaction,
-    resolveCompactionForBoot,
-} from "./shared/conflict-detector";
+import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
@@ -70,7 +67,7 @@ let managedStartsOk = 0;
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
-    onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
@@ -91,12 +88,13 @@ const MAX_SHOWN_START_NOTICE_CHARS = 512;
 
 /** The remedy leads the message, so a clipped notice still shows it. */
 function startRefusalToast(notice: string): TuiToast {
-    const detail = notice.endsWith(START_NOTICE_REMEDY)
-        ? notice.slice(0, -START_NOTICE_REMEDY.length).trimEnd()
-        : notice;
+    const remedy = notice.includes(OTHER_INSTALL_REMEDY)
+        ? OTHER_INSTALL_REMEDY
+        : START_NOTICE_REMEDY;
+    const detail = notice.replace(` ${remedy}`, "");
     return {
         title: "⚠️ Eidnara is off",
-        message: `${START_NOTICE_REMEDY}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
+        message: `${remedy}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
         variant: "warning",
     };
 }
@@ -194,27 +192,12 @@ const server: Plugin = async (ctx) => {
         }
     }
 
-    // Pass `resolvedCompaction` explicitly because `detectConflicts` does not re-derive it from config files.
-    // When Eidnara compaction is off, native `compaction.auto=true` is not a conflict.
-    // When Eidnara compaction is off, native `compaction.auto=true` leaves the plugin enabled.
-    //
-    // `ctx.client.config.get()` returns the configuration shown by `opencode debug config`.
-    // Native compaction state is read from `ctx.client.config.get()`, not re-derived from config files.
-    // File-based re-derivation defaults `compaction.auto` to `true` when no configuration file resolves.
-    // File-based detection can disable the plugin when `auto=false` is defined in an unresolved configuration layer.
-    // If the resolved-config fetch fails or times out, conflict detection uses the file-based check.
+    // Detection goes by the configuration files. OpenCode answers no request while a plugin starts, so a
+    // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
-    let resolvedCompaction: ResolvedCompaction | null = null;
     if (pluginConfig.enabled) {
-        resolvedCompaction = await resolveCompactionForBoot(ctx.client);
-        if (resolvedCompaction === null) {
-            log(
-                "[eidnara] resolved-config fetch failed; using file-based compaction detection (the running server's resolved config may differ — `opencode debug config` is authoritative)",
-            );
-        }
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
-            resolvedCompaction: resolvedCompaction ?? undefined,
         });
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
         if (conflictResult.disposition === "disable") {
@@ -232,12 +215,15 @@ const server: Plugin = async (ctx) => {
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
     );
+    // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
+    const lifetime = new AbortController();
 
     const hooks = await createSessionHooksAsync({
         ctx,
         pluginConfig,
         liveSessionState,
         rustModeModuleClient: moduleClient,
+        lifetime: lifetime.signal,
         promptSurfaceRuntime,
         foldAuthority,
         pluginUrl: import.meta.url,
@@ -247,6 +233,7 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
+        lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
@@ -268,7 +255,7 @@ const server: Plugin = async (ctx) => {
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,
-            nativeCompaction: resolvedCompaction ?? undefined,
+            lifetime: lifetime.signal,
             foldAuthority,
         });
         rpcServer.start().catch((err) => {
@@ -351,22 +338,28 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
+            // Behind the capture, or its drain would take the connection again. The connection stays open
+            // for the instances of other directories, and closes with its last holder.
+            moduleClient.end();
+            lifetime.abort();
             liveInstances -= 1;
-            // Another directory's instance can have a request open on the shared connection and a
-            // capture running in a shared private project.
+            // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {
-                log("[eidnara] last instance disposed: disconnecting the daemon transport");
+                log("[eidnara] last instance disposed: closing the daemon connections");
+                // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
+                // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
+                // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
+                disconnectKernelTransports();
+                const closed = closeProcessHostClients();
                 try {
-                    // The last instance may hold no connection where an earlier one dialed it. Left
-                    // open, its socket, channel poller, route handles, and ring mappings would stay
-                    // for the process lifetime.
-                    moduleClient.disconnect();
-                    closeProcessHostClients();
                     // A reloaded instance prepares fresh private projects on demand.
                     await disposeNativeCaptureProjects(ctx.client);
                 } catch (error) {
                     log(`[eidnara] native capture project cleanup failed: ${error}`);
                 }
+                // The next instance can need the place that this process has at the daemon, so it begins behind
+                // the close, which has bounds of its own and does not fail.
+                await closed;
             }
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();

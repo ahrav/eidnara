@@ -49,9 +49,11 @@ export {
 } from "./exact-json";
 export { ReceiveLease, type ReceiveReleaseOutcome } from "./frame-channel";
 export {
+    checkedProcessDaemon,
     closeProcessHostClients,
-    evictProcessHostClient,
-    processHostClient,
+    closingProcessClients,
+    leaseProcessHostClient,
+    type ProcessClientLease,
 } from "./owner";
 export { RouteHandle, StaleRouteHandleError } from "./route-handle";
 export { sourceClaims, sourceClaimVersion } from "./source-claim";

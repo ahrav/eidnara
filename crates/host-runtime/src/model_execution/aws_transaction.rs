@@ -30,6 +30,7 @@ use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, PrivateDir, StdoutFilter, SubprocessEnd, SubprocessLimits, SubprocessSpec,
 };
+use crate::data_root::follow_links;
 use crate::instance::{
     HARDENED_DIR_FLAGS, S_IFMT, S_IFREG, hex, is_owner_only_dir, is_safe_ancestor, mode_bits,
     normal_components, open_safe_anchor, owner_uid,
@@ -199,8 +200,8 @@ pub enum RenewalEvidence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptureFailure {
     Missing,
-    /// A symlink, non-regular file, foreign owner, permissive mode, or replaceable
-    /// ancestor.
+    /// A symlink that is not followed, non-regular file, foreign owner, permissive mode,
+    /// or replaceable ancestor.
     Unsafe,
     TooLarge,
     /// The file changed while it was read.
@@ -637,7 +638,7 @@ impl SsoToken {
     /// Observes the owner's token file and returns its bytes when it is safe to read.
     async fn observe(&self) -> (TokenObservation, Option<Zeroizing<Vec<u8>>>) {
         let path = self.path.clone();
-        match subprocess::off_runtime(move || read_secure(&path, MAX_TOKEN_BYTES, true)).await {
+        match subprocess::off_runtime(move || read_owner_file(&path, MAX_TOKEN_BYTES, true)).await {
             Ok(Ok(None)) => (TokenObservation::Absent, None),
             Ok(Ok(Some(captured))) => {
                 let sha256 = Sha256::digest(&*captured.bytes).into();
@@ -785,13 +786,13 @@ impl OwnerSource {
 /// Captures the config file (required, not group- or world-writable) and the
 /// credentials file (absent reads as empty, owner-only), each bounded.
 fn capture_files(source: &OwnerSource) -> Result<[Zeroizing<Vec<u8>>; 2], CaptureFailure> {
-    let config = read_secure(
+    let config = read_owner_file(
         &source.config_file,
         aws_profile::MAX_CONFIG_FILE_BYTES,
         false,
     )?
     .ok_or(CaptureFailure::Missing)?;
-    let credentials = read_secure(
+    let credentials = read_owner_file(
         &source.credentials_file,
         aws_profile::MAX_CONFIG_FILE_BYTES,
         true,
@@ -805,6 +806,23 @@ fn capture_files(source: &OwnerSource) -> Result<[Zeroizing<Vec<u8>>; 2], Captur
 struct Captured {
     bytes: Zeroizing<Vec<u8>>,
     identity: [i64; 7],
+}
+
+/// [`read_secure`] for one of the three files that the owner's selector names, below the
+/// directory that [`follow_links`] finds for it: a home behind a link leads to the files
+/// behind it. The file itself may be no link.
+fn read_owner_file(
+    path: &Path,
+    limit: usize,
+    owner_only: bool,
+) -> Result<Option<Captured>, CaptureFailure> {
+    let (dir, file) = path
+        .parent()
+        .filter(|_| path.is_absolute())
+        .zip(path.file_name())
+        .ok_or(CaptureFailure::Unsafe)?;
+    let path = follow_links(dir.to_path_buf()).join(file);
+    read_secure(&path, limit, owner_only)
 }
 
 /// Reads one owner file through a no-follow descriptor walk from `/`. Every ancestor
@@ -991,6 +1009,44 @@ mod tests {
             credentials_file: dir.join("credentials"),
             sso_cache_root: dir.to_path_buf(),
         }
+    }
+
+    /// The three paths of a profile derive from the home directory, so a home behind a link leads to the files behind
+    /// it. A file that is a link itself stays refused, and so does a home in a directory that others can write.
+    #[test]
+    fn a_profile_is_read_below_a_home_that_is_a_link() {
+        let scratch = tempfile::tempdir().unwrap();
+        let at = std::fs::canonicalize(scratch.path()).unwrap();
+        let mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // Below a shared temporary directory only an owner-only tree is read.
+        mode(&at, 0o700);
+        for dir in ["disk", "disk/.aws", "open"] {
+            std::fs::create_dir(at.join(dir)).unwrap();
+            mode(&at.join(dir), 0o700);
+        }
+        std::os::unix::fs::symlink("disk", at.join("home")).unwrap();
+        std::os::unix::fs::symlink("../disk", at.join("open/home")).unwrap();
+        std::os::unix::fs::symlink("config", at.join("disk/.aws/linked")).unwrap();
+        mode(&at.join("open"), 0o777);
+        let own = static_owner(&at.join("disk/.aws"));
+        let below = |home: &str| OwnerSource {
+            config_file: at.join(home).join(".aws/config"),
+            credentials_file: at.join(home).join(".aws/credentials"),
+            sso_cache_root: at.join(home).join(".aws/sso/cache"),
+            ..own.clone()
+        };
+        let identity = admit_owner_source(&own).unwrap();
+        assert_eq!(admit_owner_source(&below("home")), Ok(identity));
+
+        let refused = Err(TransactionFailure::Capture(CaptureFailure::Unsafe));
+        assert_eq!(admit_owner_source(&below("open/home")), refused);
+        let linked = OwnerSource {
+            config_file: at.join("home/.aws/linked"),
+            ..own
+        };
+        assert_eq!(admit_owner_source(&linked), refused);
     }
 
     #[test]

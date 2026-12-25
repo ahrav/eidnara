@@ -161,8 +161,9 @@ async fn resolve<D: Daemon>(
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
-/// the request names another key or another revision; else the content of that same row, labeled with `caution`,
-/// the word of the lookup that resolved the key to this head. The head's own object id is no key and its length is
+/// the request names another key or another revision; else the content of that same row, its texts as
+/// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
+/// that resolved the key to this head. The head's own object id is no key and its length is
 /// not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
 fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
     let Head {
@@ -180,12 +181,13 @@ fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
             revision,
         };
     }
+    let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,
         content: MemoryContent {
             category: decision.decision_kind,
-            summary: decision.payload.summary,
-            rationale: decision.payload.rationale,
+            summary,
+            rationale,
         },
         provenance: Provenance {
             source_kind: row.object.source_kind,

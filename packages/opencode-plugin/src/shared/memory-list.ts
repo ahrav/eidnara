@@ -13,6 +13,7 @@ import {
     isAvailable,
     isServedMemoryDecisionRow,
     type KernelClient,
+    type ReadPayload,
     type ReadRow,
     renderToolStateText,
     stateKey,
@@ -20,7 +21,8 @@ import {
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 
-export const MEMORY_LIST_TITLE = "Eidnara Memory";
+const MEMORY_LIST_TITLE = "Eidnara Memory";
+export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
 const LIST_WORD = "list";
 const PAGE_ROWS = 5;
@@ -107,12 +109,7 @@ function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
-/**
- * The page as plain text, or one sentence for a store that cannot be read; `undefined` once cancelled.
- * The rows come ahead of what explains them, so a view that cuts the end keeps every id. They are read
- * at the canonical tip, so a search index that lags does not hold them back.
- */
-export async function renderMemoryList(input: {
+interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
     request: MemoryListRequest;
@@ -121,17 +118,38 @@ export async function renderMemoryList(input: {
     pageRows?: number;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
     signal?: AbortSignal;
-}): Promise<string | undefined> {
-    const { client, request, pageRows = PAGE_ROWS } = input;
-    const lifetime = input.signal ? { signal: input.signal } : {};
-    const read = await client.read({
+}
+
+/** A page, or a sentence that says why there is none, and the heading that tells the two apart. */
+export interface MemoryList {
+    title: string;
+    text: string;
+}
+
+/** The page as plain text, or one sentence for a store that cannot be read; `undefined` once cancelled. */
+export async function renderMemoryList(input: MemoryListInput): Promise<MemoryList | undefined> {
+    const read = await input.client.read({
         surface: "explicit_search",
         gated: false,
         cacheTokens: false,
-        ...lifetime,
+        ...(input.signal ? { signal: input.signal } : {}),
     });
     if (input.signal?.aborted) return undefined;
-    if (!isAvailable(read)) return `${renderToolStateText(read.state)} (${stateKey(read.state)})`;
+    if (!isAvailable(read)) {
+        const text = `${renderToolStateText(read.state)} (${stateKey(read.state)})`;
+        return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
+    }
+    const text = await renderPage(input, read);
+    return text === undefined ? undefined : { title: MEMORY_LIST_TITLE, text };
+}
+
+/**
+ * The rows come ahead of what explains them, so a view that cuts the end keeps every id. They are read
+ * at the canonical tip, so a search index that lags does not hold them back.
+ */
+async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
+    const { client, request, pageRows = PAGE_ROWS } = input;
+    const lifetime = input.signal ? { signal: input.signal } : {};
     const now = Date.now();
     const stored = read.rows.filter((row) => isServedMemoryDecisionRow(row, now));
     const project = shownFilePath(input.projectRoot);

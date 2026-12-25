@@ -15,8 +15,9 @@
 //! gives `EIO`.
 //!
 //! Limits. The fault refuses every write to a named file (in one arm of the ignored test, each from a thread's fortieth
-//! of one name on), also one in place, which a full volume of a block file system still takes. It names files that exist when it is set, so a file made under a new name later is not
-//! refused. The dev host has no runtime manifest, so its search lifecycle stands at `admission closed` in every arm.
+//! of one name on), also one in place, which a full volume of a block file system still takes. It names files by path,
+//! so a file made under a path it does not name is not refused. The dev host has no runtime manifest, so its search
+//! lifecycle stands at `admission closed` in every arm.
 //!
 //! ```text
 //! cargo test --locked -p daemon --test portable_gateway_full_volume_log -- --test-threads 1
@@ -537,6 +538,21 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
     let trace = Trace::start(&mut host, &paths, true);
     if refuse_log {
         trace.meets(&FAILED);
+    } else {
+        // The daemon hands the line to a thread that writes it, so the log is read until the line stands in it.
+        let named = format!(": {:?}", host.kernel().join("kernel.sqlite"));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let log = std::fs::read_to_string(host.log()).expect("the log");
+            if (log.lines()).any(|line| line.starts_with(FAILED[0]) && line.ends_with(&named)) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no line of a failed open ends in {named}: {log}"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
     let settled = "unavailable/store_unavailable";
     store_and_find(host, trace, settled, Duration::from_secs(15))
