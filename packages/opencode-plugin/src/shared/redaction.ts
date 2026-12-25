@@ -943,7 +943,7 @@ export function hasShareabilitySensitiveText(text: string): boolean {
 
 // Prompt fields hold arbitrary private prose; a shareable report keeps only presence and length.
 const PROMPT_KEY_PATTERN =
-    /^(?:prompt|system_prompt|description|tool_descriptions|skip_signatures)$/;
+    /^(?:prompt|system_prompt|template|description|tool_descriptions|skip_signatures)$/;
 const PROSE_MARKER_PATTERN = /^<REDACTED \d+ chars>$/;
 
 /** Idempotent: a value already reduced to its marker keeps the original length. */

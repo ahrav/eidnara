@@ -277,7 +277,9 @@ function shouldRedactKey(key: string): boolean {
 
 /** Prompt fields hold arbitrary private prose; the report keeps only presence and length. */
 function isPromptKey(key: string): boolean {
-    return /^(prompt|system_prompt|description|tool_descriptions|skip_signatures)$/.test(key);
+    return /^(prompt|system_prompt|template|description|tool_descriptions|skip_signatures)$/.test(
+        key,
+    );
 }
 
 function redactProse(value: unknown): unknown {
@@ -665,9 +667,23 @@ function oneLine(value: string): string {
     return value.replace(/\s*[\r\n]+\s*/g, " ");
 }
 
+/** Where Pi loads a package from. The name of another package can tell whom the user works for. */
+function packageKind(source: string): string {
+    if (/^npm:/i.test(source)) return "an npm package";
+    return /^(?:git[:+@]|ssh:|https?:)/i.test(source) ? "a git repository" : "a local path";
+}
+
 export function renderDiagnosticsMarkdown(report: PiDiagnosticReport): string {
     const configPaths = sanitizeValue(report.configPaths);
-    const settings = sanitizeValue(report.settings);
+    const others = report.conflicts.otherPiExtensions;
+    const settings = sanitizeValue({
+        ...report.settings,
+        packages: report.settings.packages.map((entry) => {
+            const source = describePackageEntry(entry);
+            return others.includes(source) ? packageKind(source) : entry;
+        }),
+    });
+    const conflicts = { ...report.conflicts, otherPiExtensions: others.map(packageKind) };
     const history_summarizerDumps = sanitizeValue(report.history_summarizerDumps);
 
     return [
@@ -714,7 +730,7 @@ export function renderDiagnosticsMarkdown(report: PiDiagnosticReport): string {
         "### Pi extension conflicts",
         "No known conflicting Pi extensions are currently registered. Other Pi packages are informational only.",
         "```json",
-        JSON.stringify(report.conflicts, null, 2),
+        JSON.stringify(conflicts, null, 2),
         "```",
         "",
         "### HistorySummarizer dumps",

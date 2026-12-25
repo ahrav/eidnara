@@ -109,11 +109,13 @@ It writes nothing.
   `eidnara.jsonc`, which names no setting.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-current directory with secrets and personal paths redacted, and offers to post it
-as a GitHub issue through `gh` when it is installed and authenticated. The issue
-is public, and you may not be able to delete it yourself, so read the file first.
-Enter means no. For OpenCode without such a `gh`, a yes opens GitHub's form in
-the browser and posts nothing by itself.
+system's directory for temporary files and prints its path. Secrets and personal
+paths are redacted in it; the directories of your projects read `[project]`,
+`[project 2]`, and of your other Pi packages it names the kind alone. It then
+offers to post the report as a GitHub issue through `gh` when it is installed and
+authenticated. The issue is public, and you may not be able to delete it yourself,
+so read the file first. Enter means no. For OpenCode without such a `gh`, a yes
+opens GitHub's form in the browser and posts nothing by itself.
 
 ## Daemon lifecycle
 

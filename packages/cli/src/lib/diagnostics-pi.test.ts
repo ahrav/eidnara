@@ -155,6 +155,7 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
             sanitizeValue({
                 history_summarizer: { prompt: "Summarize the last sprint", model: "claude" },
                 context_researcher: { system_prompt: "Be terse" },
+                command: { review: { template: "Review Bluebird" } },
                 prompt_surface: {
                     default: "light",
                     tool_descriptions: { eidnara_search: "Find prior notes" },
@@ -164,6 +165,7 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
         ).toEqual({
             history_summarizer: { prompt: "<REDACTED 25 chars>", model: "claude" },
             context_researcher: { system_prompt: "<REDACTED 8 chars>" },
+            command: { review: { template: "<REDACTED 15 chars>" } },
             prompt_surface: {
                 default: "light",
                 tool_descriptions: { eidnara_search: "<REDACTED 16 chars>" },
