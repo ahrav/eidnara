@@ -27,7 +27,7 @@ The lifecycle pass separates generic selector validity from search completeness.
   in the supplied-payload CLI path. The old catalog's no-caller rationale is
   stale; this does not make search replacement implemented.
 - `crates/kernel/src/outbox.rs:133-156` prevents pending-consumer removal.
-  `crates/kernel/src/cas/deletion.rs:1002-1017` records deletion consumers.
+  `crates/kernel/src/cas/deletion.rs:1024-1039` records deletion consumers.
 - `crates/retrieval` and its search selector are absent. This new record is
   `test-only` for that production absence, not for the host store's reachability.
 

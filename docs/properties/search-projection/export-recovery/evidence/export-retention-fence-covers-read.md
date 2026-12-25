@@ -23,10 +23,10 @@ after fence expiry or inability to hold retention. No expiry API is claimed.
   horizon and late registration. Status: unaudited.
 - `crates/kernel/tests/kernel_retention.rs:316-391` checks that staging
   cleanup neither loses unacked rows nor advances a halted checkpoint.
-- `crates/kernel/src/cas/gc.rs:437-534` uses pending purge, live references,
+- `crates/kernel/src/cas/gc.rs:448-545` uses pending purge, live references,
   capture pins, ingestion reservations, and grace periods for artifact GC.
   Its protection predicate does not consult an export snapshot fence.
-- `crates/kernel/src/cas/deletion.rs:1002-1017` records the consumer set
+- `crates/kernel/src/cas/deletion.rs:1024-1039` records the consumer set
   associated with a deletion barrier at the time of that deletion.
 - `crates/kernel/src/slice/read.rs:177-191` validates the requested range
   against tip, not availability of every historical source payload.
