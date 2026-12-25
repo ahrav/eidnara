@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
 /// Expected SHA-256 digest of the embedded conservative overlay document.
 pub const CONSERVATIVE_OVERLAY_SHA256: &str =
-    "df8e5d4640860b4492a67b9ca04fb37490e8b9c96f282740681996c2a5c50e1f";
+    "afc5dbdd5f674fc2cc1f7872644f18aa9342d28bd182a61a833f88c56e1e4b4e";
 
 const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
 const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
@@ -290,7 +290,7 @@ pub(crate) struct RuleMask {
 }
 
 impl RuleMask {
-    const WORDS: usize = 4;
+    const WORDS: usize = 5;
     pub const CAPACITY: usize = Self::WORDS * 64;
 
     fn insert(&mut self, index: usize) {
@@ -639,10 +639,16 @@ fn compile_rules_on(
 }
 
 /// The rules this build adds to those of the build before it.
-pub(crate) const RULES_THIS_BUILD_ADDS: [&str; 3] = [
+pub(crate) const RULES_THIS_BUILD_ADDS: [&str; 9] = [
     "magic-value-gitlab-token",
     "magic-value-google-oauth-token",
     "magic-value-npm-token",
+    "magic-value-passphrase-assignment",
+    "magic-value-passphrase-digits",
+    "magic-value-passphrase-field",
+    "magic-value-passphrase-option",
+    "magic-value-passphrase-quoted",
+    "magic-value-pwd-assignment",
 ];
 
 /// What 152 upstream rules want behind a token: white space, a quote, a backtick, a semicolon,
@@ -843,7 +849,9 @@ pub(crate) fn compile_rule(
         0
     };
     let code_reference_gate = match declaration.name.as_str() {
-        "magic-keyed-assignment" => Some(CodeReferenceGate::Assignment),
+        "magic-keyed-assignment" | "magic-value-pwd-assignment" => {
+            Some(CodeReferenceGate::Assignment)
+        }
         "generic-api-key" => Some(CodeReferenceGate::GenericApiKey),
         _ => None,
     };
@@ -1026,6 +1034,25 @@ mod tests {
                 "magic-value-password-assignment",
             ),
             (format!("Password={}", 12_345_678), "magic-value-digits"),
+            (
+                format!("GPG_Passphrase={word}"),
+                "magic-value-passphrase-assignment",
+            ),
+            (
+                format!("{{\"passcode\": {}}}", 12_345_678),
+                "magic-value-passphrase-digits",
+            ),
+            (format!("Passwd: {word}"), "magic-value-passphrase-field"),
+            (format!("db_pwd: {word}"), "magic-value-passphrase-field"),
+            (
+                format!("gpg --passphrase {word}"),
+                "magic-value-passphrase-option",
+            ),
+            (
+                "passphrase = 'correct horse'".to_owned(),
+                "magic-value-passphrase-quoted",
+            ),
+            (format!("DB_PWD={word}"), "magic-value-pwd-assignment"),
             (
                 format!("AUTHORIZATION: basic {basic}"),
                 "magic-value-basic-authorization",
@@ -1493,8 +1520,8 @@ mod tests {
                 digest(ScanProfile::Comprehensive),
             ],
             [
-                "7d22ec783565ade8bfafeff3d717cdd528b624bddc4f200002cc01cc223a9426",
-                "763f480cc97a1830cec9c3d46350801eb84d1653d74a7ef14a10f0f2aa1cbb1f",
+                "ce575ff290b68a9e259bbe8ceb20bd1d22dd89993967f8b7dc1245fa880ef383",
+                "4310262c291925e2f6793395e57bcfde997b9c8ce757c7e4bf750d9ee89c38bc",
             ]
         );
     }

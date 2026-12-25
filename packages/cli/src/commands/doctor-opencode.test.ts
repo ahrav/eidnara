@@ -758,18 +758,19 @@ describe("doctor OpenCode read-only checks", () => {
         const { restore } = captureDoctorLog();
         const textSpy = spyOn(prompts, "text").mockImplementation(async () => "no summaries");
         const answers: boolean[] = [];
-        const confirmSpy = spyOn(prompts, "confirm").mockImplementation(
-            async () => answers.shift() ?? false,
-        );
+        let path = "";
+        const confirmSpy = spyOn(prompts, "confirm").mockImplementation(async (message) => {
+            path = message.match(/the report at (.+?) as a public/)?.[1] ?? path;
+            return answers.shift() ?? false;
+        });
         const originalCwd = process.cwd();
         process.chdir(cwd);
         const report = async (allSessions: boolean) => {
             // No session is found here, so the flow asks whether to take them all, and then whether to submit.
             answers.splice(0, answers.length, allSessions, false);
             expect(await runDoctor({ cwd, issue: true, daemonStorage })).toBe(0);
-            const [name = ""] = readdirSync(cwd).filter((file) => file.endsWith(".md"));
-            const body = readFileSync(join(cwd, name), "utf8");
-            rmSync(join(cwd, name));
+            const body = readFileSync(path, "utf8");
+            rmSync(path);
             return body;
         };
         try {
@@ -1334,8 +1335,12 @@ describe("doctor OpenCode --issue", () => {
         try {
             expect(await runDoctor({ cwd, issue: true })).toBe(0);
             expect(existsSync(posted)).toBe(false);
-            expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toHaveLength(1);
+            // Not in the project, where it could be committed.
+            expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toEqual([]);
             expect(asked).toHaveLength(1);
+            const [, declined = ""] = asked[0]?.match(/the report at (.+?) as a public/) ?? [];
+            tempDirs.push(declined);
+            expect(readFileSync(declined, "utf-8")).toContain("- Project directory: [project]");
             expect(asked[0]).toContain("as a public issue on GitHub under your name.");
             expect(asked[0]).toContain("you may not be able to delete it yourself.");
 
@@ -1343,6 +1348,7 @@ describe("doctor OpenCode --issue", () => {
             expect(await runDoctor({ cwd, issue: true })).toBe(0);
             const call = readFileSync(posted, "utf-8").trim();
             const [title, report = ""] = call.split(" --body-file ");
+            tempDirs.push(report);
             expect(title).toStartWith(
                 "issue create -R github.com/ahrav/eidnara --title Crash token=",
             );

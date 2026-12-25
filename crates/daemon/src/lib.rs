@@ -15646,6 +15646,9 @@ fn attach_native_messages_with_tags(
                     tag_numbers,
                 );
             }
+            // Behind the step that pairs the encoded messages with the served ones, and before the
+            // answer is stored, measured and turned into a recipe.
+            codec::opencode::restore_host_lines(native_input, &mut native_messages);
             native_messages
         }
     };
@@ -31152,6 +31155,58 @@ mod tests {
         }
     }
 
+    /// The line that says the user ran a command reaches the model whoever folds: with Eidnara's
+    /// folds, with its compaction off, and with the host's folds. It comes once, at its place and as
+    /// OpenCode sent it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_line_that_says_the_user_ran_a_command_stays_in_the_answer() {
+        let user = |id: &str, text: &str, synthetic: bool| {
+            json!({"info": {"id": id, "sessionID": "ses", "role": "user"},
+                "parts": [{"type": "text", "text": text, "synthetic": synthetic}]})
+        };
+        let window = [
+            user("u1", "look at the branch", false),
+            user("h1", "The following tool was executed by the user", true),
+            json!({
+                "info": {"id": "a1", "sessionID": "ses", "role": "assistant", "finish": "tool-calls"},
+                "parts": [{"type": "tool", "callID": "call-a1", "tool": "bash", "state": {
+                    "status": "completed", "input": {"command": "git fetch"}, "output": "done"}}]
+            }),
+            user("u2", "next", false),
+        ];
+        for (mode, compaction, host_folds) in [
+            ("eidnara folds", true, false),
+            ("compaction off", false, false),
+            ("the host folds", true, true),
+        ] {
+            let mut config = DaemonConfig {
+                compaction_enabled: compaction,
+                ..default_test_config()
+            };
+            if host_folds {
+                config.model_chain.clear();
+            }
+            let route_config = config.clone();
+            let (handler, _store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), config);
+            let mut route = binding(project.to_str().unwrap(), "ses");
+            route.config = route_config;
+            handler.bind_route(test_route(7), route);
+            let mut body = request(Vec::new());
+            body["serializer_profile"] = json!("opencode-aisdk");
+            body["native_messages"] = json!(window);
+            let response = call_transform_request(&handler, body).await;
+            assert_eq!(response["status"], "ok", "{mode}: {response}");
+            let output = response["native_messages"].as_array().unwrap();
+            let ids: Vec<&str> = output
+                .iter()
+                .filter_map(|message| message["info"]["id"].as_str())
+                .collect();
+            assert_eq!(ids, ["u1", "h1", "a1", "u2"], "{mode}");
+            assert!(output.contains(&window[1]), "{mode}: {response}");
+        }
+    }
+
     /// A native passthrough pass runs no auto-search, so the recorder must not keep
     /// serving the previous pass's outcome as if it were this one's.
     #[tokio::test(flavor = "current_thread")]
@@ -43736,12 +43791,20 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let messages: Vec<_> = (1..=4_000)
-            .map(|ordinal| {
-                let escaped_mid = format!("{}{ordinal}", "\u{1}".repeat(100));
-                wire_with_role(&escaped_mid, ordinal, "assistant", "k")
-            })
+        let mut messages: Vec<_> = (1..=600)
+            .map(|ordinal| wire_with_role(&format!("a{ordinal}"), ordinal, "assistant", "k"))
             .collect();
+        // One message is the least that a chunk holds, and the identities of its blocks are over the budget.
+        messages[0].ck = WireMessage::from_parts(
+            "assistant",
+            vec![WireBlock::bare(BlockKind::Text { text: "k".into() }); 3_000],
+            None,
+            ProviderExtras::new(),
+            HarnessMeta {
+                harness_id: Some("a1".to_string()),
+                ..Default::default()
+            },
+        );
         let response = call_transform(&handler, messages).await;
         let diagnostics = &response["history_summarizer"];
         assert_eq!(diagnostics["fired"], false, "{diagnostics}");
@@ -43761,6 +43824,16 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix() {
+        assert_longest_fitting_prefix_publishes(["user", "assistant"]).await;
+    }
+
+    /// The history is one run of the assistant's, as a long job is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_over_budget_run_reserves_and_publishes_its_longest_fitting_prefix() {
+        assert_longest_fitting_prefix_publishes(["assistant", "assistant"]).await;
+    }
+
+    async fn assert_longest_fitting_prefix_publishes(roles: [&str; 2]) {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         let (handler, store, _dir, _project) =
@@ -43768,15 +43841,10 @@ mod tests {
         let messages: Vec<_> = (1..=800)
             .map(|ordinal| {
                 let escaped_mid = format!("{}{ordinal}", "\u{1}".repeat(100));
-                let role = if ordinal % 2 == 1 {
-                    "user"
-                } else {
-                    "assistant"
-                };
                 wire_with_role(
                     &escaped_mid,
                     ordinal,
-                    role,
+                    roles[usize::from(ordinal % 2 == 0)],
                     &format!("turn {ordinal} of the work"),
                 )
             })

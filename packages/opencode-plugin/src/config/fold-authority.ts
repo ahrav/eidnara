@@ -249,7 +249,8 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
 export function unresolvedConfigurationWarning(reason: string): string {
     return (
         "configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can " +
-        `go on; its daemon can go by older settings or by the defaults. (${reason})`
+        "go on; its daemon can go by older settings or by the defaults. If the file gives no JSON object and the daemon " +
+        `holds no earlier version of it, memory is off for new sessions. (${reason})`
     );
 }
 

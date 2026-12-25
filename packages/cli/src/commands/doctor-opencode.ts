@@ -27,7 +27,6 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
@@ -267,8 +266,6 @@ async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Pro
             sessionFilter,
             summarizerFailure,
         );
-        // The bundle already sanitizes its copy; the same text goes to `gh` and the browser URL.
-        const publicTitle = sanitizeDiagnosticText(title);
         s.stop(`Report written to ${bundled.path}`);
 
         const shouldSubmit = await confirmPublicIssue({ confirm }, bundled.path);
@@ -281,7 +278,7 @@ async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Pro
                     "-R",
                     PUBLIC_ISSUE_REPOSITORY,
                     "--title",
-                    publicTitle,
+                    bundled.title,
                     "--body-file",
                     bundled.path,
                 ],
@@ -299,7 +296,7 @@ async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Pro
             log.warn("gh CLI not found — falling back to browser");
         }
 
-        const url = `https://github.com/ahrav/eidnara/issues/new?title=${encodeURIComponent(publicTitle)}&template=bug_report.yml`;
+        const url = `https://github.com/ahrav/eidnara/issues/new?title=${encodeURIComponent(bundled.title)}&template=bug_report.yml`;
         log.info(
             `Open this URL and paste the contents of ${bundled.path} into the Diagnostics field:`,
         );

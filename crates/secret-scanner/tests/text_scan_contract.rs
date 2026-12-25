@@ -1206,6 +1206,36 @@ fn each_credential_form_rule_reports_its_value_under_its_rule_id() {
             digits.clone(),
         ),
         (
+            format!("GPG_PASSPHRASE={password} gpg"),
+            "magic-value-passphrase-assignment",
+            password.clone(),
+        ),
+        (
+            format!("passcode: {digits}, thanks"),
+            "magic-value-passphrase-digits",
+            digits.clone(),
+        ),
+        (
+            format!("passphrase: {password}"),
+            "magic-value-passphrase-field",
+            password.clone(),
+        ),
+        (
+            format!("gpg --passphrase {password} -d x"),
+            "magic-value-passphrase-option",
+            password.clone(),
+        ),
+        (
+            "my passphrase = \"correct horse\"".to_owned(),
+            "magic-value-passphrase-quoted",
+            "correct horse".to_owned(),
+        ),
+        (
+            format!("DB_PWD={password} psql"),
+            "magic-value-pwd-assignment",
+            password.clone(),
+        ),
+        (
             format!("https://user:{password}@host.internal/r.git"),
             "magic-value-url-userinfo",
             password.clone(),

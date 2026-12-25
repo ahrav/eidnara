@@ -440,6 +440,26 @@ repository, on the evaluation host.
   `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
 
+### D30. A line that OpenCode wrote in the user's place stays in the request
+
+- State: in force from the pull request that lands owner-queue row 193.
+- Choice: the daemon still leaves a user message whose parts are all synthetic out of its own messages, and puts it back
+  into the answer when that is encoded for OpenCode: once, as the request holds it, before the message that follows it,
+  and only while the answer holds that message.
+- Reason: where Eidnara folds, "The following tool was executed by the user" was missing, and the model read a command
+  that the user had run as its own. With OpenCode's background subagents, an experiment of 1.19, the missing message is
+  the subagent's result.
+- Rejected: to take such messages into the daemon's own. The mark `synthetic` is also how the daemon knows the messages
+  that it wrote itself, and the numbering of every window that holds one would move. And to count the lines where a fold
+  is planned, which an earlier form of this change did: it took a kind of block, a member of the kept request and a second
+  index for some words in most sessions. Context pressure counts them, since it is the harness's count of the request.
+- Known limits: the summarizer does not see the lines, so behind a fold the history can say that a command ran and not
+  that the user ran it. A line ahead of the part of the session that the plugin sends does not come back.
+- Evidence: `the_line_that_says_the_user_ran_a_command_stays_in_the_answer` in `crates/daemon/src/lib.rs`, and
+  `a_line_goes_back_before_the_message_that_follows_it`, `a_line_at_the_end_keeps_its_place_once_a_message_follows_it`,
+  `a_line_finds_a_message_by_the_id_the_decoder_gives_it` and `a_message_that_is_no_line_of_the_host_stays_out` in
+  `crates/daemon/src/codec/opencode.rs`.
+
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 
 - State: in force from the pull request that lands owner-queue row 180, part (3).
@@ -482,6 +502,26 @@ repository, on the evaluation host.
   `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
+
+### D38. A configuration file that gives no object turns memory off
+
+- State: in force from the pull request that lands this entry.
+- Choice: a user or project file that is there and gives no JSON object turns `memory.enabled` and
+  `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
+  earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
+  in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
+  the limit, one that cannot be opened, and a project's link, which the daemon does not follow. The daemon warns of it.
+- Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
+  were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
+  said again. Memory that has gone into a prompt cannot be taken back.
+- Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
+  stays on there. A file broken over another key means no memory either, until it is repaired. `kernel.commit` and
+  `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
+  file that the daemon cannot read can still store what its memory tool is told to store.
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
+  `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
+  `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
+  `crates/daemon/tests/transform_canonical_memory.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -722,6 +762,40 @@ repository, on the evaluation host.
 - Evidence: the tests "says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon
   nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi
   session behind /eidnara-recomp, which is off" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`.
+
+### D77. The store masks a passphrase, a passcode and a database's `pwd`
+
+- State: in force with the pull request for the owner-queue row that names this entry.
+- Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
+  `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
+  `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
+- Reason: the scanner knew no such name, so `GPG_PASSPHRASE=…` in a message was stored as typed and could come back in
+  a later session. A word more in the key gate would have changed the old rules and their preselection. The rules are
+  new instead, so `scan_earlier` leaves them out and still makes the scan of the build before (D44). The version of the
+  scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
+  would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
+  begins as a path does.
+- Known limits: what is stored already stays so in the store. The running build masks it in three places: in a page of
+  `kernel.read`, in what `eidnara_search` finds in the history and the notes, and in a text that a pass composes anew
+  for a session. These places give it as it is stored: the `read` action of `eidnara_note`, the page of history
+  segments of `session.status`, the note that an evaluator claims, `mirror.pull`, the hint of the automatic search, and
+  a block or a to-do list that a session holds since the build before and that a pass sends on unchanged; Pi can write
+  such a block into its session file. So do the prompts that quote stored text: the summarizer's, which holds earlier
+  segments and memories, that of the capture, that of the call that sorts statements, and that of the memory
+  classifier. A message that an older build queued goes to the extractor as it was stored. A message or an artifact
+  that the build with version 13 stored with such a name in it is not recognized when it is offered again:
+  `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
+  as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
+  (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
+  (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
+  and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
+  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone, one in a
+  sentence, and the value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges
+  by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
+- Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
+  `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
+  names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
+  tables.
 
 ### D78. A message that the model had before stays in the request, or under a summary
 

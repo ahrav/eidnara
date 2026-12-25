@@ -86,7 +86,7 @@ pub(crate) const MAX_CAS_RETRIES: u32 = 8;
 #[cfg(test)]
 const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
-const RESERVED_ID_PREFIX: &str = "eidnara_";
+pub(crate) const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
 /// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.
@@ -5549,9 +5549,6 @@ fn apply_once(
             .max()
             .unwrap_or(0)
             .max(meta.last_execute_ordinal);
-    }
-    if is_bust_pass && selection_class == PassClass::EmergencyForce {
-        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
 
     if todo_active {
@@ -18428,26 +18425,28 @@ pub(crate) mod tests {
             meta.last_execute_ordinal = 0;
             s.commit("subagent", loaded.row_version, &loaded.core, &meta)
                 .unwrap();
-            loaded
+            let reductions = loaded
                 .core
                 .frozen_units
                 .iter()
                 .filter(|unit| unit.key.starts_with("red:"))
-                .count()
+                .count();
+            (reductions, meta.last_emergency_ceiling_tokens)
         };
 
         assert_eq!(
             reductions_under(2_800, 3_200),
-            0,
+            (0, Some(1_820.0)),
             "1,854 tokens are under the least that a selection reclaims"
         );
-        let dropped = reductions_under(1_600, 1_600);
+        let (dropped, ceiling) = reductions_under(1_600, 1_600);
         assert!(dropped > 0, "the lower limit asks for 2,088 tokens");
+        assert_eq!(ceiling, Some(1_040.0));
         for (soft, hard) in [(1_600, 1_600), (2_800, 3_200), (1_600, 1_600)] {
             assert_eq!(
                 reductions_under(soft, hard),
-                dropped,
-                "a limit of {soft} is handled"
+                (dropped, Some(1_040.0)),
+                "a limit of {soft} is handled, and the lowest one stays"
             );
         }
     }

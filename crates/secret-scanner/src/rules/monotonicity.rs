@@ -29,7 +29,7 @@ const BASE_OVERLAY_SHA256: &str =
     "973181a0af049fb4c0ae06160cd022b1beae3660b87ac9fa4d498864912b3487";
 
 /// The rules the embedded overlay adds to `main`'s document.
-const ADDED_RULES: [&str; 13] = [
+const ADDED_RULES: [&str; 19] = [
     "magic-value-basic-authorization",
     "magic-value-client-attached",
     "magic-value-client-option",
@@ -40,8 +40,14 @@ const ADDED_RULES: [&str; 13] = [
     "magic-value-google-oauth-token",
     "magic-value-npm-token",
     "magic-value-option",
+    "magic-value-passphrase-assignment",
+    "magic-value-passphrase-digits",
+    "magic-value-passphrase-field",
+    "magic-value-passphrase-option",
+    "magic-value-passphrase-quoted",
     "magic-value-password-assignment",
     "magic-value-private-key-body",
+    "magic-value-pwd-assignment",
     "magic-value-url-userinfo",
 ];
 

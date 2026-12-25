@@ -1858,6 +1858,9 @@ contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
 permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
 `false`, the daemon and each plugin ignore a project `true` with a warning.
+A tier file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular
+file, or is a link that its tier does not follow) turns both off for every route that binds before it reads, with a
+warning, unless this daemon holds the object that an earlier load of that tier admitted.
 `memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`
@@ -3694,6 +3697,8 @@ An `ok` response carries:
 
 No response member carries a message ordinal.
 
+The host's own lines. For `opencode-aisdk` the reconstructed array holds each `user` message of the request's `native_messages` whose parts are all synthetic text, such as the line that says the user ran a command, although the daemon's own messages leave it out. It stands once, as `native_messages` holds it, before the message that follows it there, and only while the array holds that message, since the line speaks of it. A compaction summary message (Section 7.10.3) and a message whose parts are all synthetic are passed over in finding that message, unless the array holds them. Lines at the end of `native_messages` stand behind the last of its messages that the array holds, and behind the daemon's own todo row, the assistant message whose tool part holds `syntheticTodoMarker: true`, where that follows it. A message whose `info` has no string id, or one with the prefix `eidnara_`, is no such line. The lines carry no ordinal, no tag and no coverage, and the measures that plan a fold do not count them.
+
 The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session, be it one that it began or one of an earlier process that it has taken up. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`: a pass that begins while a run that was taken up is alive keeps its summary from being stored. An absent member, or a call that fails, says nothing of the run.
 
 `project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
@@ -3941,7 +3946,13 @@ feed and rationale, as the page serves them; or, where that rationale is a JSON
 object whose member `source` is the string `memory_capture`, what was said in
 it, which is its members `lead` and `quote`, each where it decodes as a string,
 joined by ` […] ` where both do, as `said` in
-`crates/portable-gateway/src/find.rs` reads them. The rows are the same JSON
+`crates/portable-gateway/src/find.rs` reads them. A page, plain or matching,
+masks in a decision's two texts what the secret scanner of the running build
+finds: an earlier build stored what its own scanner did not know. The page of
+history segments of `session.status`, `mirror.pull`, `note.evaluation.next` and
+the notes that `eidnara_note` reads give stored text without that scan. The term
+test reads the text as stored, so a term inside such a secret is held by a row
+that is served without it. The rows are the same JSON
 values in the same order, with equal `known_as_of`, and with equal `tip` where
 no commit lands between the reads. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in

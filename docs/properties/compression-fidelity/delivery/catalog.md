@@ -137,7 +137,7 @@ source from the tail; construct fallback and stored-legacy controls separately.
 Confidence: medium - [evidence](evidence/cf-tier-transitions-preserve-qualified-meaning.md).
 Parser, m1, and renderer mechanisms are verified; semantic satisfaction is not.
 Existing check: `history_summarizer_validate.rs:1680-1754` checks parser
-fallback; `transform.rs:21354-21459` checks seeded m1 and replay; both are
+fallback; `transform.rs:21353-21458` checks seeded m1 and replay; both are
 unaudited and do not establish end-to-end meaning.
 Impact: Rejection can become acceptance, planned work can become completed
 work, or a task-scoped constraint can become a project-wide assertion.
@@ -210,7 +210,7 @@ excluded variant; omit raw history and verify the actual provider body.
 Confidence: high - [evidence](evidence/cf-memory-credit-requires-admitted-visible-content.md).
 Pinned reads, visibility filtering, scope filtering, and budget trimming are
 verified; semantic credit remains a claim under test.
-Existing check: `crates/daemon/tests/transform_canonical_memory.rs:48-217,243-449` and
+Existing check: `crates/daemon/tests/transform_canonical_memory.rs:48-217,243-486` and
 `canonical_memory.rs:1669-1700,2191-2266`; status unaudited. They do not join memory
 to compression-fidelity obligations at the provider boundary.
 Impact: A test can falsely claim retention by reading private candidates or
@@ -245,8 +245,8 @@ scenarios without changing the selection gate.
 Confidence: medium - [evidence](evidence/cf-hints-do-not-strengthen-source-claims.md).
 Selection, truncation, freeze, and the memory-search footer (#926) are verified;
 semantic loss needs an independently reviewed witness.
-Existing check: `transform.rs:8834` bounds the wrapper in debug builds;
-`transform.rs:23161-23227` checks query preservation and empty-decision reuse;
+Existing check: `transform.rs:8831` bounds the wrapper in debug builds;
+`transform.rs:23160-23226` checks query preservation and empty-decision reuse;
 status unaudited. No semantic hint-fidelity check was found.
 Impact: An omitted rejected decision can return as an affirmative hint, or
 repeated misleading summaries can appear to supply independent evidence.
@@ -374,8 +374,8 @@ Confidence: high - [evidence](evidence/cf-serving-resource-boundaries.md).
 The body guard, separate wrapper retries, hint bounds, pinned read, and cache
 checks are verified in source; compliance with R9 remains a claim under test.
 Existing check: `crates/daemon/src/decay_render.rs:1020-1037,1599-1770`,
-`crates/daemon/src/transform.rs:23208-23227,21354-21459`, and
-`crates/daemon/tests/transform_canonical_memory.rs:48-217,243-449`, plus
+`crates/daemon/src/transform.rs:23207-23226,21353-21458`, and
+`crates/daemon/tests/transform_canonical_memory.rs:48-217,243-486`, plus
 `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-116`;
 status unaudited. No joined check for all R9 serving-work restrictions was found.
 Impact: A fidelity result can conceal extra production work, weakened admission,

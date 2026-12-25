@@ -1930,7 +1930,8 @@ exact, and + 1 (`an_over_budget_selection_stops_at_the_longest_prefix_of_whole_b
 proptest over generated roles, escaped mid prefixes, and identity sizes, and
 `an_indivisible_block_over_the_identity_budget_no_fires_and_reserves_nothing`
 (4,000 escaped mids through a real transform, no producer start, durable
-firing state Idle with no selection). The fixed-case oracle tests use
+firing state Idle with no selection; since a run is split, its block is one
+message of 3,000 text blocks). The fixed-case oracle tests use
 directly constructed 30,000-character fingerprints
 (`crates/daemon/src/history_summarizer_chunk.rs:1776-1782`), a synthetic
 stress state; the handler tests do not.
@@ -1941,7 +1942,9 @@ Check: `always-or-unreached` - for every `Fire` outcome,
 `serde_json::to_vec(&selected_range_identities).len()` is at most
 `SELECTED_IDENTITY_BUDGET_BYTES` (262,144); the chunk is the maximal
 contiguous prefix of whole blocks that both the token check and the identity
-check admit, with the token check's first-block exception, and
+check admit, a block being one message, or a tool call through its result,
+with the messages without text ahead of it (a run of one side is split
+between them), with the token check's first-block exception, and
 `flush_current_block` evaluates the token limit before identity admission
 (`crates/daemon/src/history_summarizer_chunk.rs:387-395`); when the token
 check admits the full candidate, the identity check selects its longest
