@@ -76,6 +76,7 @@ import {
     rootFaultOf,
     runtimeDirPath,
 } from "./paths";
+import { startingEnvironment } from "./starting-environment";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -207,6 +208,8 @@ export class WaiterDetachedError extends Error {
 
 export interface LifecyclePolicyOptions {
     env?: Record<string, string | undefined>;
+    /** What the process was started with, asked at each start of the daemon; by default `startingEnvironment`. */
+    startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
     /** The managed factory's selection for this attempt, including a failed initial lookup. */
     resolvedRoot?: DataRootResolution;
     /**
@@ -426,11 +429,26 @@ export interface DemandStartOutcome {
 }
 
 /**
- * The served daemon runs with an otherwise empty environment and resolves the user-tier
- * `eidnara.jsonc` only from these two variables, so the launcher forwards them (absolute
- * values only) or the daemon never sees user configuration such as the history summarizer model.
+ * The zone that a value of `TZ` names, or `undefined` where the daemon is to take the machine's. A leading colon and the
+ * directory of a zone file say nothing of the zone. Any other path names a file that every project's daemon would read, and
+ * an empty value would be read as UTC.
  */
-function configLocationEnv(env: Record<string, string | undefined>): Record<string, string> {
+export function zoneName(value: string | undefined): string | undefined {
+    const name = value
+        ?.replace(/^:/, "")
+        .replace(/^\/(?:.*\/)?zoneinfo\/(?:(?:posix|right)\/)?/, "");
+    return !name || name.startsWith("/") || name.includes("..") ? undefined : name;
+}
+
+/**
+ * The served daemon runs with an otherwise empty environment. The two path names of `env` locate the
+ * user-tier `eidnara.jsonc` and pass only when absolute. The zone, by which the guidance date is told, is
+ * that of `started`: the daemon serves every project, so what one of them has set since does not count.
+ */
+export function configLocationEnv(
+    env: Readonly<Record<string, string | undefined>>,
+    started: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
     const forwarded: Record<string, string> = {};
     for (const name of ["XDG_CONFIG_HOME", "HOME"] as const) {
         const value = env[name];
@@ -438,6 +456,8 @@ function configLocationEnv(env: Record<string, string | undefined>): Record<stri
             forwarded[name] = value;
         }
     }
+    const zone = zoneName(started.TZ);
+    if (zone !== undefined) forwarded.TZ = zone;
     return forwarded;
 }
 
@@ -514,6 +534,7 @@ export function refusedRootObstacle(
 
 export class HostLifecyclePolicy {
     private readonly env: Record<string, string | undefined>;
+    private readonly startedEnvironment: () => Readonly<Record<string, string | undefined>>;
     private readonly resolvedRoot: DataRootResolution | undefined;
     private readonly launchTarget: NativeLaunchTarget | null;
     private readonly bootstrapFailure: LifecycleFailureReason | undefined;
@@ -551,6 +572,7 @@ export class HostLifecyclePolicy {
 
     constructor(options: LifecyclePolicyOptions = {}) {
         this.env = options.env ?? process.env;
+        this.startedEnvironment = options.startedEnvironment ?? startingEnvironment;
         this.resolvedRoot = options.resolvedRoot;
         this.launchTarget = options.launchTarget ?? null;
         this.bootstrapFailure = options.bootstrapFailure;
@@ -1057,7 +1079,7 @@ export class HostLifecyclePolicy {
                     command: command as NativeLifecycleCommand,
                     deadlineMs,
                     dataRoot: preflight.root,
-                    env: configLocationEnv(this.env),
+                    env: configLocationEnv(this.env, this.startedEnvironment()),
                     ...(payloadDir !== undefined && command !== "stop" ? { payloadDir } : {}),
                     ...(command !== "stop" && this.payloadManifestDigest !== undefined
                         ? { payloadManifestDigest: this.payloadManifestDigest }
@@ -1131,7 +1153,7 @@ export class HostLifecyclePolicy {
                 command: "probe",
                 deadlineMs: preflight.deadlineMs,
                 dataRoot: preflight.root,
-                env: configLocationEnv(this.env),
+                env: configLocationEnv(this.env, this.startedEnvironment()),
             });
             const relabeled = this.relabel(native, "status", command);
             if (

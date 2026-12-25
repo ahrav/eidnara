@@ -19,12 +19,14 @@ import {
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
     aggregateForTarget,
+    configLocationEnv,
     HostLifecyclePolicy,
     OBSERVATION_HARD_BUDGET_MS,
     OUTER_AGGREGATE_MS,
     STORAGE_HARD_BUDGET_MS,
     type StorageReadiness,
     type WaiterDetachedError,
+    zoneName,
 } from "./policy";
 
 function tempDir(prefix: string): string {
@@ -3167,4 +3169,38 @@ describe("native result labeling and indeterminate effects", () => {
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
+});
+
+describe("the zone handed to the daemon", () => {
+    test("the zone is that of the start, whatever has been set since", () => {
+        const now = { HOME: "/home/u", TZ: "Asia/Tokyo", PATH: "/bin" };
+        expect(configLocationEnv(now, { TZ: "America/Los_Angeles" })).toEqual({
+            HOME: "/home/u",
+            TZ: "America/Los_Angeles",
+        });
+        expect(configLocationEnv(now, {})).toEqual({ HOME: "/home/u" });
+        expect(configLocationEnv({ HOME: "relative" }, { TZ: "Europe/Berlin" })).toEqual({
+            TZ: "Europe/Berlin",
+        });
+    });
+
+    test("a zone is a name, also where a colon or the path of its file stands for it, and no other file is named", () => {
+        for (const [value, name] of [
+            ["Europe/Berlin", "Europe/Berlin"],
+            [":Europe/Berlin", "Europe/Berlin"],
+            ["/usr/share/zoneinfo/Europe/Berlin", "Europe/Berlin"],
+            [":/usr/share/zoneinfo/posix/Europe/Berlin", "Europe/Berlin"],
+            ["/nix/store/tz/share/zoneinfo/UTC", "UTC"],
+            ["CET-1CEST,M3.5.0,M10.5.0/3", "CET-1CEST,M3.5.0,M10.5.0/3"],
+            [undefined, undefined],
+            ["", undefined],
+            [":", undefined],
+            ["/usr/share/zoneinfo/", undefined],
+            ["/etc/localtime", undefined],
+            [":/home/u/zone", undefined],
+            ["../../home/u/zone", undefined],
+            ["/usr/share/zoneinfo/../../../home/u/zone", undefined],
+        ])
+            expect([value, zoneName(value)]).toEqual([value, name]);
+    });
 });

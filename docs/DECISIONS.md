@@ -789,16 +789,18 @@ repository, on the evaluation host.
   the AWS helper. A daemon that starts takes the certificates of the user's file, and nothing else of it, and writes
   them to a private file with a name of its own, which its children are told. It writes only once it holds the instance:
   a daemon that a killed launcher left behind can still begin, and neither may change what the other's children trust.
-  Then it removes the files of earlier daemons, and one that cannot be removed is told to no child. The user's file is
-  read with a limit of two seconds, since a network drive that hangs can hold a read for good: the certificates are left
-  out then as from a file that cannot be read, until the daemon stops. The copy is written behind the selection, which a
-  start cannot do without, and waits for no disk. What does not fit is left out, named with a fixed reason, and stops no
-  start; settings for which the 64 KiB of a start envelope leave no room stay out together, by name where the names fit.
-  `host.status`, the doctors and the notices tell names and reasons and never a value. A session that joins is told once
-  where one side has a proxy or certificate setting and the other has none, or where a rejected setting needs its
-  attention. The notice names settings, not the route of a call, and directs the user to `eidnara daemon doctor`. A
-  start that is refused, or finds the memory store closed, has a notice of its own, and this one waits for a later
-  start.
+  Then it removes the files of earlier daemons, and one that cannot be removed is told to no child. `TZ`, by which the
+  daemon tells the date, comes from the same start: as a name of a zone, without a leading colon and without the
+  directory of the zone files. Any other path is left out, and the daemon goes by the zone of the machine then. The
+  user's file is read with a limit of two seconds, since a network drive that hangs can hold a read for good: the
+  certificates are left out then as from a file that cannot be read, until the daemon stops. The copy is written behind
+  the selection, which a start cannot do without, and waits for no disk. What does not fit is left out, named with a
+  fixed reason, and stops no start; settings for which the 64 KiB of a start envelope leave no room stay out together,
+  by name where the names fit. `host.status`, the doctors and the notices tell names and reasons and never a value. A
+  session that joins is told once where one side has a proxy or certificate setting and the other has none, or where
+  a rejected setting needs its attention. The notice says what can follow, not the route of a call, and directs the user
+  to `eidnara daemon doctor`. A start that is refused, or finds the memory store closed, has a notice of its own,
+  and this one waits for a later start.
 - Reason: the daemon started with none of them, so behind a company proxy the harness answered while no history was
   folded and no statement sorted.
 - Why the environment of the start and not `process.env`: the daemon outlives the harness and serves every project, so

@@ -11,7 +11,7 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-/** What a daemon takes from the start of a Pi: the network of each model call, and Pi's way to Bedrock. */
+/** What a daemon takes from the start of a Pi: the network of each model call, Pi's way to Bedrock, and the zone of a date. */
 export const STARTED_SETTINGS = [
     ...PROXY_VARIABLES,
     EXTRA_CA_VARIABLE,
@@ -19,6 +19,7 @@ export const STARTED_SETTINGS = [
     "AWS_ENDPOINT_URL",
     "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
     "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS",
+    "TZ",
 ] as const;
 
 /**

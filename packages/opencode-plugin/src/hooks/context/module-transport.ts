@@ -466,6 +466,7 @@ export function createLazyManagedDemandStart(
                 mode: "mutating",
                 declaringModuleUrl: options.declaringModuleUrl,
                 parentPackageName: options.parentPackageName,
+                startedEnvironment: options.startedEnvironment,
             });
         if (attempt.hasLaunchTarget) policy = attempt;
         // Envelope construction is synchronous preparation, so it is measured before the residual is taken.

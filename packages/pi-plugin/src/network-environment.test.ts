@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { bedrockSettings } from "@eidnara/opencode/shared/bedrock";
 import { networkSettings } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
+import { configLocationEnv } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import {
     STARTED_SETTINGS,
     STARTED_SETTINGS_ENV,
@@ -193,6 +194,7 @@ describe("the network environment of a subagent", () => {
         });
         networkSettings(env);
         bedrockSettings(env);
+        configLocationEnv({}, env);
         expect([...asked].filter((name) => !STARTED_SETTINGS.includes(name as never))).toEqual([]);
     });
 });
