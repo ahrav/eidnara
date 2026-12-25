@@ -11428,11 +11428,7 @@ impl MemoryStore {
         })
     }
 
-    /// Apply classifier metadata under the memories authority, updating each row only when its
-    /// content hash still matches the supplied hash. Importance and classification writes that
-    /// keep foreign visibility unchanged remain mutation-neutral. A visibility grant/revocation
-    /// appends an internal correction marker in this same transaction so m1 can reconcile the row
-    /// without waiting for a HARD fold.
+    /// Records a wrapup's terminal result only while the session's row still has the expected version and revert epoch. Answers `Stale` and writes nothing where another writer moved them, or where no row stands, whatever the caller expected.
     pub fn record_wrapup_command_if_current(
         &self,
         record: WrapupCommandRecord<'_>,
@@ -11488,7 +11484,9 @@ impl MemoryStore {
                 }
                 None => (None, 0),
             };
-            if found_row_version != record.expected_row_version
+            // An absent row matches an absent expectation, and a result recorded then would stand without a session row, as behind the session's delete.
+            if found_row_version.is_none()
+                || found_row_version != record.expected_row_version
                 || found_revert_epoch != record.expected_revert_epoch
             {
                 return Ok(WriteDisposition::Replay(
