@@ -961,6 +961,28 @@ describe("tier readers name the refused file and key path", () => {
             expect(findTierFile(base)).toBe(`${base}.jsonc`);
         });
     });
+
+    it("a `.jsonc` that cannot be looked at is chosen and refused beside a whole `.json`, as in the daemon", () => {
+        withTierDir((dir) => {
+            const base = join(dir, ".eidnara", "eidnara");
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(dir, ".eidnara"));
+            writeFileSync(`${base}.json`, "{}");
+            expect(findTierFile(base)).toBe(`${base}.json`);
+            expect(loadPluginConfigDetailed(dir).admission).toEqual({ status: "admitted" });
+
+            fs.symlinkSync("eidnara.jsonc", `${base}.jsonc`);
+            expect(findTierFile(base)).toBe(`${base}.jsonc`);
+            const refused = loadPluginConfigDetailed(dir);
+            const reason = `${base}.jsonc: failed to read config: ELOOP`;
+            expect(
+                refused.admission.status === "unresolved" && refused.admission.reason,
+            ).toStartWith(reason);
+            expect(refused.config.configWarnings?.[0]).toStartWith(
+                "[config] configuration unresolved.",
+            );
+        });
+    });
 });
 
 describe("loadPluginConfigDetailed — sensitive-path advisory", () => {
