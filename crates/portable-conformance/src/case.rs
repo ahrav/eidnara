@@ -132,7 +132,7 @@ pub struct Case {
     /// [`CAUTIONED_SOURCE`], next after the capability it names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
-    /// The most rows of a binding's memory one Find reads, set through the provider when the case opens. A provider
+    /// The most rows of a binding's memory one Find counts, set through the provider when the case opens. A provider
     /// that can vouch for its results at the bound may answer `complete` there, by a rule of its own: the gateway does
     /// once it holds `limit` rows that each hold every term it takes from the query and the first row past the bound is
     /// of an older commit than each, and the scripted provider never does. A case that expects `scan_bound` of every

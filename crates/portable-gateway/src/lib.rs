@@ -440,8 +440,8 @@ impl<D: Daemon> Gateway<D> {
     /// term a Find takes from its query: a scan counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
     /// hold every such term, in the summary and the answered rationale together, and that next row is of an
-    /// older commit than each of them; rows of other kinds and
-    /// rows past the contract's bounds do not count. The bound is no promise about time.
+    /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or stored text
+    /// is past its bound do not count; a row counts whatever its key. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -559,10 +559,10 @@ impl<D: Daemon> Gateway<D> {
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the
     /// memory decisions whose stored or answered text holds one of them, of the explicit-search surface of the
     /// binding's project, page by page at the first page's
-    /// snapshot, of which it reads at least each page's best `limit`, keeps those within the contract's bounds that have
-    /// not expired at
+    /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
+    /// kind, lineage or stored text is past its bound, keeps those that have not expired at
     /// `received` and whose summary or answered rationale (the section "What Read serves") holds a term, ranks them by
-    /// those terms in the reference function's order, cuts at the limit, reads no further page
+    /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, reads no further page
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
