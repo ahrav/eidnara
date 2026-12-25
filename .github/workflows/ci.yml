@@ -108,13 +108,12 @@ jobs:
   # `steps.filter` runs only for pull requests; missing outputs make every
   # job run.
   #
-  # `docs/` stays out of the Rust filters: the schema-migration step in
+  # `docs/` stays out of the filter `rust`: the schema-migration step in
   # `gates` rejects any manifest path or `include!` that reaches `docs/`
-  # or a `.md` file.
-  # `test` also lists non-Rust files opened by kernel and retrieval tests:
-  # `release/` manifests, `docs/host-wire-protocol.md`, and search-projection
-  # fault maps, witness matrix, specification traceability, and frozen schema
-  # inventory. Changes to these files must rerun tests even without Rust edits.
+  # or a `.md` file. The text of a file that `include_str!` embeds changes no
+  # lint, and `test` fails where the file is gone or is no text.
+  # `test` adds the files outside the crates that Rust tests read. A change to
+  # one of them must rerun the tests even without a Rust edit.
   changes:
     name: changed paths
     runs-on: ubuntu-latest
@@ -161,24 +160,30 @@ jobs:
               - 'packages/shm-native/src/**'
               # `crates/daemon/src/config.rs` embeds the plugin config schema.
               - 'assets/eidnara.schema.json'
+            # The current system documents. Tests hold most of them to the code.
+            # The maintainer's records beside them have names in capitals.
+            documents: &documents
+              - 'docs/[a-z]*.md'
+            # `scripts/ci-path-filters.test.ts` fails where a Rust source embeds a
+            # file that this list misses, or opens it by one path from its crate.
             test:
               - *rust
+              - *documents
               - '.config/nextest.toml'
+              # Checkout rules decide the bytes that some tests hash.
+              - '.gitattributes'
               - 'release/**'
-              # #1734 brings a test in `crates/daemon/tests/portable_build.rs`
-              # that compiles the README in and runs its install text.
+              - 'fixtures/**'
+              # `crates/daemon/tests/portable_build.rs` compiles the README in
+              # and runs its install text.
               - 'README.md'
-              - 'docs/host-wire-protocol.md'
-              - 'docs/payload-pool-protocol.md'
-              # The daemon's loader-parity test reads the plugin's shared
-              # fixture.
-              - 'packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json'
-              # `crates/daemon/src/fold_authority.rs` embeds the status fixture.
-              - 'packages/opencode-plugin/src/shared/__fixtures__/fold-authority-status.json'
-              # The daemon's window-cap parity test embeds the plugin's size fixture.
-              - 'packages/opencode-plugin/src/hooks/context/__fixtures__/window-cap.json'
-              # `crates/daemon/src/codec/opencode.rs` embeds the codec parity corpus.
-              - 'packages/opencode-plugin/src/hooks/context/__fixtures__/opencode-codec-parity.json'
+              # Vectors and settings that Rust and TypeScript tests share.
+              - 'packages/**/__fixtures__/**'
+              # TypeScript sources whose text a Rust test reads.
+              - 'packages/opencode-plugin/src/hooks/context/module-transport.ts'
+              - 'packages/e2e-tests/src/source-corpus/corpus.ts'
+              - 'packages/e2e-tests/src/source-corpus/expected.ts'
+              - 'packages/e2e-tests/tests/fixture-production-search.test.ts'
               - 'docs/properties/search-projection/*/fault-map.md'
               - 'docs/properties/search-projection/witness-matrix.md'
               - 'docs/properties/search-projection/spec-traceability.md'
@@ -186,77 +191,14 @@ jobs:
               # `crates/eval-core/tests/method_records.rs` reads the evaluator
               # catalog and its evidence files, so the part is a test input.
               - 'docs/properties/evaluator/**'
-              - 'docs/evaluator.md'
-              - 'fixtures/schema/storage-inventory-v1.json'
-              - 'packages/opencode-plugin/src/config/__fixtures__/project-docs-parity.json'
-              - 'packages/opencode-plugin/src/config/__fixtures__/source-capture-parity.json'
-              # `crates/daemon/src/config.rs` embeds the reviewer model-reference parity cases.
-              - 'packages/opencode-plugin/src/config/__fixtures__/memory-reviewer-model-parity.json'
-              - 'packages/opencode-plugin/src/hooks/context/module-transport.ts'
-              - 'packages/pi-plugin/src/transform/__fixtures__/pi-codec-parity.json'
-              - 'packages/e2e-tests/src/source-corpus/corpus.ts'
-              - 'packages/e2e-tests/src/source-corpus/expected.ts'
-            native:
-              - *workflow
-              - *cargo
-              - 'crates/shm-transport/**'
-              # The native addon links the tokenizer directly.
-              - 'crates/tokenizer/**'
-              # The direct-host E2E fixture links host-runtime. Changes there
-              # select this job even when no package file moves.
-              - 'crates/host-runtime/**'
-              - 'crates/daemon/**'
-              # The payload fused-search E2E exercises the route's ranking and
-              # its eligibility judgments, which these crates own.
-              - 'crates/retrieval/**'
-              - 'crates/kernel/**'
-              - 'packages/**'
-              - 'scripts/**'
-              - 'release/**'
-              - 'package.json'
-              - 'bun.lock'
-              - 'tsconfig.json'
+            # Every path outside `docs/`. The job compiles every crate, and its
+            # TypeScript tests read Rust sources and fixtures, README.md, and
+            # the plugin config schema.
+            native: &native
+              - '!(docs/**)'
             ts:
-              - *workflow
-              - 'packages/**'
-              # Root `tsconfig.json` and `bun test ./scripts` cover the scripts.
-              - 'scripts/**'
-              - 'package.json'
-              - 'bun.lock'
-              - 'tsconfig.json'
-              - 'crates/*/gen/**'
-              - 'assets/eidnara.schema.json'
-              # The e2e fidelity reader hashes the daemon corpus and reads the
-              # Rust pin beside it, so a pin move selects the TypeScript job.
-              - 'crates/daemon/testdata/compression-fidelity.json'
-              - 'crates/daemon/src/compression_fidelity_corpus.rs'
-              - 'crates/daemon/testdata/corpus/**'
-              - 'crates/daemon/src/source_corpus.rs'
-              # The delivery campaign's decay oracle checks itself against the
-              # decay ladder's golden vectors.
-              - 'crates/context-core/testdata/decay-golden.json'
-
-              # TypeScript tests read these Rust sources, fixtures, and release
-              # files directly.
-              - 'crates/daemon/tests/fixtures/daemon-states.fixture.json'
-              - 'crates/daemon/tests/fixtures/kernel-health-blocks.json'
-              - 'crates/daemon/tests/fixtures/kernel-routes/**'
-              - 'crates/daemon/tests/fixtures/sigv4/bedrock-colon.json'
-              - 'crates/daemon/tests/fixtures/transform-edit-recipe-v1.json'
-              - 'crates/host-runtime/tests/fixtures/aws-source-vectors.json'
-              - 'crates/host-runtime/tests/fixtures/source-claim-vectors.json'
-              - 'crates/host-runtime/tests/fixtures/source-health-vectors.json'
-              - 'crates/daemon/assets/**'
-              - 'crates/daemon/src/bin/eidnara-host.rs'
-              - 'crates/daemon/src/differential_goldens.rs'
-              - 'crates/daemon/testdata/delivered-memory-golden.json'
-              - 'crates/daemon/testdata/differential-golden.json'
-              - 'release/**'
-              - 'crates/daemon/src/lib.rs'
-              - 'crates/daemon/src/source_corpus_tests.rs'
-              - 'crates/daemon/testdata/merged-reasoning-adapter-golden.json'
-              - 'crates/daemon/testdata/history_summarizer-system-prompt.txt'
-              - 'crates/eval-core/testdata/scale/writer-rows.jsonl'
+              - *native
+              - *documents
 
   gates:
     name: gates
@@ -651,11 +593,6 @@ jobs:
 
       - name: check-doc-anchors unit tests
         run: bun test scripts/check-doc-anchors.test.ts
-
-      - name: README search claim
-        # The test reads README.md and the wire document, which no path filter
-        # of the TypeScript jobs lists, so it runs here on every change.
-        run: bun test scripts/readme-search-claim.test.ts
 
       - name: Line anchors in changed Markdown cite current or pinned lines
         # The pull-request checkout is a merge of the head onto the base
