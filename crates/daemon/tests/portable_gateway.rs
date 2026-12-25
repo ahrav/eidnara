@@ -12,6 +12,8 @@ mod support;
 
 #[path = "portable_gateway/captured.rs"]
 mod captured;
+#[path = "portable_gateway/config_faults.rs"]
+mod config_faults;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/draws.rs"]
@@ -786,7 +788,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
             "daemon: config warning: the project tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads".to_owned(),
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and no session newly takes Eidnara's folding"
+                "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
             ),
         ]
     })

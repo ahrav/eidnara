@@ -396,7 +396,12 @@ fn digest(seed: &str) -> String {
     format!("{:x}", sha2::Sha256::digest(seed.as_bytes()))
 }
 
-fn commit_request(project: &Path, key: &str, digest_seed: &str, operations: Vec<Value>) -> Value {
+pub fn commit_request(
+    project: &Path,
+    key: &str,
+    digest_seed: &str,
+    operations: Vec<Value>,
+) -> Value {
     json!({
         "method": "kernel.commit",
         "session_id": SESSION,

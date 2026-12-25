@@ -2086,6 +2086,32 @@
             "content": [
               {
                 "kind": {
+                  "text": "first summary",
+                  "type": "text"
+                }
+              }
+            ],
+            "meta": {
+              "errored": false,
+              "finish": "stop",
+              "harness_id": "msg_m2",
+              "summary": true,
+              "synthetic": false
+            },
+            "origin": {
+              "api": "anthropic",
+              "model": "claude-sonnet-4-5",
+              "provider": "anthropic"
+            },
+            "role": "assistant"
+          },
+          "mid": "msg_m2"
+        },
+        {
+          "ck": {
+            "content": [
+              {
+                "kind": {
                   "text": "between",
                   "type": "text"
                 }
@@ -2523,6 +2549,46 @@
             "content": [
               {
                 "kind": {
+                  "text": "typed",
+                  "type": "text"
+                }
+              }
+            ],
+            "meta": {
+              "errored": false,
+              "harness_id": "msg_xa",
+              "summary": false,
+              "synthetic": false
+            },
+            "role": "user"
+          },
+          "mid": "msg_xa"
+        },
+        {
+          "ck": {
+            "content": [
+              {
+                "kind": {
+                  "text": "typed again",
+                  "type": "text"
+                }
+              }
+            ],
+            "meta": {
+              "errored": false,
+              "harness_id": "msg_xb",
+              "summary": false,
+              "synthetic": false
+            },
+            "role": "user"
+          },
+          "mid": "msg_xb"
+        },
+        {
+          "ck": {
+            "content": [
+              {
+                "kind": {
                   "id": "call-shared",
                   "input": {},
                   "name": "read",
@@ -2542,6 +2608,32 @@
         }
       ],
       "messages": [
+        {
+          "info": {
+            "id": "msg_xa",
+            "role": "user",
+            "sessionID": "ses_parity"
+          },
+          "parts": [
+            {
+              "text": "typed",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "info": {
+            "id": "msg_xb",
+            "role": "user",
+            "sessionID": "ses_parity"
+          },
+          "parts": [
+            {
+              "text": "typed again",
+              "type": "text"
+            }
+          ]
+        },
         {
           "info": {
             "finish": "stop",

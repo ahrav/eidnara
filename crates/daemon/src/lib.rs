@@ -14,6 +14,8 @@ pub mod codec;
 mod commit_stream;
 pub(crate) mod conditional_note_evaluation;
 pub(crate) mod config;
+#[cfg(feature = "test-support")]
+pub use config::REMOVAL_WAIT;
 pub(crate) mod confined_path;
 pub mod context_capabilities;
 pub mod contradiction_candidates;
@@ -263,7 +265,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project the route serves until it closes, its root resolved once, at the bind. The route's kernel, capture and classifier requests, its passes' lineage and its close read that root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -5366,10 +5368,12 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load found no file that a held document turning memory off was read from, it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
+        // An answer counts where its reads began behind this, which the second look alone moves behind the arrival.
+        let mut reads_behind = arrived;
         let began = loop {
             let mut load = self.running_load(project_root);
             if arrived.saturating_duration_since(load.began) >= bound {
@@ -5385,8 +5389,13 @@ impl HandlerCore {
                 break load.began;
             }
             let loaded = answer.loaded.expect("an open's load does not panic");
-            if answer.reads_from >= arrived {
-                return Some(loaded);
+            if answer.reads_from >= reads_behind {
+                if !loaded.0.opt_out_missing || reads_behind > arrived {
+                    return Some(loaded);
+                }
+                reads_behind = answer.done + config::REMOVAL_WAIT;
+                // Past the bound this ends at the deadline, where the check below refuses the open.
+                tokio::time::sleep_until(reads_behind.min(deadline).into()).await;
             }
             if Instant::now() >= deadline {
                 break load.began;
@@ -5422,6 +5431,8 @@ impl HandlerCore {
             drop(loads);
             let reads_from = Instant::now();
             let load = || {
+                // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
+                let root = memory_store::canonical_root(&root);
                 (
                     load_config(&root),
                     kernel_routes::ProjectBinding::new(&root),
@@ -6193,6 +6204,26 @@ impl HandlerCore {
                 ..not_fired
             });
         }
+        // The pass asked this of the folds that it read. An earlier run can have published since, and the
+        // next chunk starts behind the newest fold by its number. No run is under way now.
+        let moved = transform::folds_that_moved(&store, parsed);
+        if !matches!(moved, Ok(None)) {
+            let no_fire = match moved {
+                Ok(_) => "assemble:folds_moved",
+                Err(error) => {
+                    reportln!(
+                        "daemon: history_summarizer cannot read the folds of session={}: {error}",
+                        parsed.session_id
+                    );
+                    "assemble:folds_unread"
+                }
+            };
+            self.record_no_fire(&store, &parsed.session_id, &loaded, no_fire);
+            return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
+                no_fire: Some(no_fire.to_string()),
+                ..not_fired
+            });
+        }
         let boundary_build_started_at = Instant::now();
         let CachedBoundaryMessages {
             messages: boundary_messages,
@@ -6395,6 +6426,8 @@ impl HandlerCore {
         }
         if let Some(ordinal) = transform::provisional_tail_ordinal(parsed) {
             boundary.eligible_head.end = boundary.eligible_head.end.min(ordinal);
+            // A chunk that ends on a host summary message goes on past the head's end, up to here.
+            boundary.protected_start_ordinal = boundary.protected_start_ordinal.min(ordinal);
         }
         let live: Vec<_> = projection
             .blocks
@@ -6584,6 +6617,21 @@ impl HandlerCore {
                 "history_summarizer recovery is required from {}",
                 loaded.meta.history_summarizer.state.as_str()
             ));
+        }
+        // As ahead of a run that a pass starts.
+        match transform::folds_that_moved(&store, parsed) {
+            Ok(None) => {}
+            Ok(Some(_)) => {
+                return PreparedWrapupAction::Failed(
+                    "a stored summary no longer stands in this session; the next message removes it"
+                        .to_string(),
+                );
+            }
+            Err(error) => {
+                return PreparedWrapupAction::Failed(format!(
+                    "the stored summaries could not be read: {error}"
+                ));
+            }
         }
         if !allow_unknown_module_retry
             && let Some(until) = loaded.meta.history_summarizer.failure_backoff_at_ms
@@ -19056,6 +19104,8 @@ fn wrapup_has_remaining_messages(
 ) -> bool {
     messages.iter().any(|message| {
         !message.ck.meta.synthetic
+            && !message.ck.meta.summary
+            && !message.ck.content().is_empty()
             && message.ordinal < protected_start
             && last_history_segment_end.is_none_or(|end| message.ordinal > end)
     })
@@ -29787,6 +29837,7 @@ mod tests {
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
             memory_enabled: true,
+            opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: false,
             memory_auto_capture: false,
@@ -47385,6 +47436,100 @@ mod tests {
         }
     }
 
+    /// A run that would end on a host's own summary goes on to the first message behind it. That message can
+    /// be the answer whose identity is not kept, and a summary of it would be paid for and refused.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_that_goes_on_past_a_host_summary_stops_ahead_of_the_answer_whose_identity_is_not_kept()
+     {
+        for mid_turn in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let long = |what: &str| format!("{what} {}", "word ".repeat(4_000));
+            let mut compaction = ck("m1", 1, "");
+            compaction.ck.content_mut().clear();
+            let mut summary = wire_with_role("m2", 2, "assistant", &long("what came before"));
+            summary.ck.meta.summary = true;
+            let messages = vec![
+                compaction,
+                summary,
+                wire_with_role("m3", 3, "assistant", &long("the answer")),
+                ck("m4", 4, &"word ".repeat(12_000)),
+            ];
+            let mut request = request_with_usage(messages, 48_000, 50_000);
+            request["mid_turn"] = json!(mid_turn);
+
+            let response = call_transform_request(&handler, request).await;
+
+            let segments = store.load_history_segments("ses").unwrap();
+            let ends: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
+            assert_eq!(ends, if mid_turn { vec![] } else { vec![3] }, "{response}");
+            let has_run = producer.starts.load(Ordering::SeqCst) > 0;
+            assert_eq!(has_run, !mid_turn, "{response}");
+        }
+    }
+
+    /// A run that an earlier pass began can publish between a pass and the start of the next run. Where the
+    /// host has moved the last message of what it published, the next run would start at a wrong message.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_fold_published_behind_the_pass_starts_the_next_run_only_where_its_end_stands() {
+        for (stored_end, profile, first) in [
+            (2, "owned-llmrunner", Some(3)),
+            (3, "owned-llmrunner", None),
+            // Its folds can be numbered from 0, so a first pass takes them as they are.
+            (3, "claude-code-anthropic", Some(4)),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut messages: Vec<_> = (1..=20)
+                .map(|ordinal| {
+                    let text = format!("message {ordinal} {}", "word ".repeat(400));
+                    ck(&format!("m{ordinal}"), ordinal, &text)
+                })
+                .collect();
+            messages.push(ck("m21", 21, &"word ".repeat(12_000)));
+            let published = StoredHistorySegment {
+                sequence: 1,
+                start_message: 1,
+                end_message: stored_end,
+                start_message_id: "m1#0".to_string(),
+                end_message_id: "m2#0".to_string(),
+                title: "published".to_string(),
+                content: "what came before".to_string(),
+                p1: Some("what came before".to_string()),
+                importance: 50,
+                ..Default::default()
+            };
+            let hook_store = Arc::clone(&store);
+            *handler.between_transform_and_prepare.lock().unwrap() = Some(Box::new(move || {
+                hook_store
+                    .append_history_segments("ses", &[published])
+                    .unwrap();
+            }));
+
+            let mut request = request_with_usage(messages, 45_000, 50_000);
+            request["serializer_profile"] = json!(profile);
+            let response = call_transform_request(&handler, request).await;
+
+            let summarizer = &response["history_summarizer"];
+            assert_eq!(summarizer["fired"], first.is_some(), "{response}");
+            if let Some(first) = first {
+                // An attempt is written down ahead of the count of the starts.
+                wait_for_count(&producer.starts, 1).await;
+                let attempts = producer.attempts.lock().unwrap();
+                let holds = |ordinal: u64| {
+                    let text = format!("message {ordinal} word");
+                    attempts[0].prompt.contains(&text)
+                };
+                assert!(holds(first) && !holds(first - 1), "{profile}");
+            } else {
+                assert_eq!(summarizer["no_fire"], "assemble:folds_moved", "{response}");
+                assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+            }
+        }
+    }
+
     /// Status readers group ring entries into requests by `timestamp_ms`, so every run of one request records the request's pass clock and the next request records its own.
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_rerun_records_its_request_pass_clock_in_the_ring() {
@@ -49334,6 +49479,56 @@ mod tests {
             None,
             "a publish clears the count"
         );
+    }
+
+    /// Eight refused firings over one host summary, then the host compacts again and its new pair takes the ordinals of the old one: the firing over the new summary calls the model, and no placeholder covers it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_failures_over_one_host_summary_are_not_counted_against_the_next() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let window = |pair: u8| {
+            let mut compaction = ck(&format!("c{pair}"), 1, "");
+            compaction.ck = WireMessage::from_parts(
+                "user",
+                Vec::new(),
+                None,
+                ProviderExtras::new(),
+                compaction.ck.meta.clone(),
+            );
+            let text = format!("summary {pair} {}", "word ".repeat(800));
+            let mut summary = wire_with_role(&format!("s{pair}"), 2, "assistant", &text);
+            summary.ck.meta.summary = true;
+            let mut messages = vec![compaction, summary];
+            messages.extend(big_messages_from(3));
+            messages
+        };
+        let refused = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES;
+        for _ in 0..refused {
+            fire_and_settle(&handler, &store, &window(1)).await;
+        }
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        let counted = state
+            .chunk_retry
+            .map(|retry| (retry.chunk_start, retry.failures));
+        assert_eq!(counted, Some((1, refused)));
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+        *producer.refused_chunk.lock().unwrap() = None;
+        fire_and_settle(&handler, &store, &window(2)).await;
+        let prompts = producer.prompts.lock().unwrap().clone();
+        assert_eq!(
+            prompts.len(),
+            refused as usize + 1,
+            "the new summary is read"
+        );
+        assert!(prompts[refused as usize].contains("summary 2 word"));
+        let segments = store.load_history_segments("ses").unwrap();
+        let placeholder =
+            |segment: &StoredHistorySegment| segment.title.starts_with("Unsummarized");
+        assert!(!segments.iter().any(placeholder), "{segments:?}");
     }
 
     /// `eidnara doctor` reads the last failed run of each harness from this report.

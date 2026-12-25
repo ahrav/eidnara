@@ -554,6 +554,18 @@ describe("encodeOpenCodeMessagesToCk", () => {
         ]);
     });
 
+    it("reads a message marked as a summary as the assistant's, whatever role and finish it names", () => {
+        for (const role of [undefined, 7, "user", "assistant"]) {
+            for (const finish of ["stop", "length", undefined]) {
+                const [summary, next] = encodeOpenCodeMessagesToCk([
+                    { info: { id: "s", role, summary: true, finish }, parts: [] },
+                    { info: { id: "u" }, parts: [] },
+                ]);
+                expect([summary.ck.role, next.ck.role]).toEqual(["assistant", "user"]);
+            }
+        }
+    });
+
     it("carries the daemon's message origin from provider and model ids", () => {
         const [nested, flat, none] = encodeOpenCodeMessagesToCk([
             {

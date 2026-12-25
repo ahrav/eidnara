@@ -758,9 +758,8 @@ repository, on the evaluation host.
   request. Since D78 no message is lost by it, but a session that goes out whole can be longer than the model's context:
   the provider then refuses each request until the summarizer has caught up, one run for some 400 blocks.
 - Rejected: to ask first whether one request can hold the session. The plugin takes that size by another measure than
-  the request's own, a second client of the session is not asked, a pass that is under way and Pi's eviction keep the
-  old summaries in use, and the limit of a virtual model is not that of the model behind it. Each can be mended, for a
-  command that then works in sessions so short that they need no summary.
+  the request's own, and a pass that is under way keeps the old summaries in use. Each can be mended, for a command
+  that then works in sessions so short that they need no summary.
 - Cost: the summaries of a session cannot be written anew. A new session starts without them.
 - Evidence: the tests "says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon
   nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi

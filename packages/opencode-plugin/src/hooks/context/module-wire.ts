@@ -659,12 +659,14 @@ export function encodeOpenCodeMessagesToCk(
                   : `opencode-hash-${stableHashPrefix(message, 24)}`;
         // The daemon's native decoder names a synthetic tool call by window position the same way.
         const position = positions?.[index] ?? index + 1;
-        const role =
+        const named =
             typeof info.role === "string"
                 ? info.role
                 : typeof raw.role === "string"
                   ? raw.role
                   : "user";
+        // As in the daemon's codec, a host's own summary is no word of the user's.
+        const role = info.summary === true ? "assistant" : named;
         const parts = Array.isArray(raw.parts) ? raw.parts : [];
         const synthetic = isSyntheticMessageParts(parts);
         const content: Record<string, unknown>[] = [];

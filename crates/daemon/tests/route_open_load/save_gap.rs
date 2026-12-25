@@ -1,0 +1,416 @@
+//! A route's open inside a save that leaves no file for an instant, under a held document that turns memory off.
+//!
+//! The hook ahead of each tier lookup changes the file and counts the lookups, so no test races another process. The
+//! expected answers come from the contract: the daemon looks once more for such a file after a short wait, and takes
+//! it for removed only where it is still absent then.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use daemon::REMOVAL_WAIT;
+use daemon::kernel_route_fixtures::read_request;
+use serde_json::{Value, json};
+
+use super::support::kernel_daemon::{
+    KernelDaemon, SESSION, StartOptions, commit_request, insert_decision, object_ids,
+};
+use super::{CHILD, in_a_process};
+
+const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+/// [`OFF`] as a write in place that is under way leaves it.
+const HALF: &str = r#"{ "memory": { "ena"#;
+
+/// The harness of a gateway's route, and one of a plugin's.
+const GATEWAY: &str = "cli";
+const PLUGIN: &str = "pi";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tier {
+    User,
+    Project,
+}
+
+/// What runs ahead of each tier lookup, given the tier and the number of its lookup, from 1.
+type Act = Box<dyn FnMut(Tier, usize) + Send>;
+
+struct Script {
+    /// The user's and the project's lookups since the script began.
+    lookups: [usize; 2],
+    act: Act,
+}
+
+/// A daemon whose project holds one memory, and whose cache holds the document at `file`.
+struct Fixture {
+    daemon: KernelDaemon,
+    script: Arc<Mutex<Script>>,
+    file: PathBuf,
+}
+
+/// Whether this process is the test's own, with an empty user configuration. Where it is not, runs `test` in one.
+fn alone(test: &str) -> bool {
+    let child = std::env::var_os(CHILD).is_some();
+    if !child {
+        let config_home = tempfile::tempdir().unwrap();
+        in_a_process(&format!("save_gap::{test}"), config_home.path(), "", 0);
+    }
+    child
+}
+
+fn aside(file: &Path) -> PathBuf {
+    file.with_extension("jsonc~")
+}
+
+fn move_aside(file: &Path) {
+    std::fs::rename(file, aside(file)).unwrap();
+}
+
+fn put_back(file: &Path) {
+    std::fs::rename(aside(file), file).unwrap();
+}
+
+fn relink(link: &Path, to: &Path) {
+    std::fs::remove_file(link).unwrap();
+    std::os::unix::fs::symlink(to, link).unwrap();
+}
+
+impl Fixture {
+    /// Opens a route before the `eidnara.jsonc` of `tier` holds `text`, which turns memory off, and one after: the
+    /// controls that the memory is there to read and that the document is held.
+    async fn holding(tier: Tier, text: &str) -> Self {
+        Self::holding_in("eidnara.jsonc", tier, text).await
+    }
+
+    async fn holding_in(name: &str, tier: Tier, text: &str) -> Self {
+        let script = Arc::new(Mutex::new(Script {
+            lookups: [0; 2],
+            act: Box::new(|_, _| {}),
+        }));
+        let hook = Arc::clone(&script);
+        let daemon = KernelDaemon::start_with(StartOptions {
+            before_tier_read: Some(Box::new(move |root| {
+                let tier = root.map_or(Tier::User, |_| Tier::Project);
+                let mut script = hook.lock().unwrap();
+                script.lookups[tier as usize] += 1;
+                let lookup = script.lookups[tier as usize];
+                (script.act)(tier, lookup);
+            })),
+            ..StartOptions::default()
+        })
+        .await;
+        daemon.commit("kept", vec![insert_decision(1)]).await;
+        let dir = match tier {
+            Tier::User => {
+                PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap()).join("eidnara")
+            }
+            Tier::Project => daemon.project().join(".eidnara"),
+        };
+        std::fs::create_dir_all(&dir).unwrap();
+        let fixture = Self {
+            daemon,
+            script,
+            file: dir.join(name),
+        };
+        assert!(fixture.bind(20, PLUGIN, |_, _| {}).await.0);
+        std::fs::write(&fixture.file, text).unwrap();
+        assert!(!fixture.bind(21, PLUGIN, |_, _| {}).await.0);
+        fixture
+    }
+
+    /// Counts anew, and runs `act` ahead of each lookup from here on.
+    fn during(&self, act: impl FnMut(Tier, usize) + Send + 'static) {
+        *self.script.lock().unwrap() = Script {
+            lookups: [0; 2],
+            act: Box::new(act),
+        };
+    }
+
+    fn lookups(&self) -> [usize; 2] {
+        self.script.lock().unwrap().lookups
+    }
+
+    /// Opens a route while `act` runs ahead of its lookups: whether it reads the memory, and the lookups of its open.
+    async fn bind(
+        &self,
+        channel: u16,
+        harness: &str,
+        act: impl FnMut(Tier, usize) + Send + 'static,
+    ) -> (bool, [usize; 2]) {
+        self.during(act);
+        let route = self.daemon.bind_another(channel, harness).await;
+        let read = read_request(self.daemon.project(), SESSION, "explicit_search", None);
+        let answer = self.daemon.call_on(route, read).await;
+        let rows = answer["rows"].as_array().unwrap().len();
+        assert!(rows < 2, "{answer}");
+        (rows == 1, self.lookups())
+    }
+
+    /// Commits the memory of `index` in the project at `root`, through a route of its own.
+    async fn commit_at(&self, channel: u16, root: &Path, index: i64) {
+        let route = self.daemon.bind_root(channel, root).await;
+        let commit = commit_request(root, "kept", "kept", vec![insert_decision(index)]);
+        let committed = self.daemon.call_on(route, commit).await;
+        assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    }
+
+    /// Opens a route at `root` and gives the memories it reads.
+    async fn read_at(&self, channel: u16, root: &Path) -> Vec<String> {
+        let route = self.daemon.bind_root(channel, root).await;
+        let read = read_request(root, SESSION, "explicit_search", None);
+        object_ids(&self.daemon.call_on(route, read).await)
+    }
+
+    /// Opens a route whose first lookup of `tier` finds the file aside, and whose second one finds what `then` left.
+    async fn bind_in_a_gap(
+        &self,
+        channel: u16,
+        harness: &str,
+        tier: Tier,
+        then: fn(&Path),
+    ) -> (bool, [usize; 2]) {
+        let file = self.file.clone();
+        self.bind(channel, harness, move |at, lookup| match lookup {
+            1 if at == tier => move_aside(&file),
+            2 if at == tier => then(&file),
+            _ => {}
+        })
+        .await
+    }
+}
+
+#[tokio::test]
+async fn a_users_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off() {
+    if alone("a_users_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off") {
+        let fixture = Fixture::holding(Tier::User, OFF).await;
+        let made = fixture.bind_in_a_gap(22, GATEWAY, Tier::User, put_back);
+        assert_eq!(made.await, (false, [2, 2]));
+
+        let unmapped = portable_gateway::unmapped_root("ws-alpha");
+        fixture.commit_at(23, &unmapped, 2).await;
+        let file = fixture.file.clone();
+        fixture.during(move |at, lookup| match (at, lookup) {
+            (Tier::User, 1) => move_aside(&file),
+            (Tier::User, 2) => put_back(&file),
+            _ => {}
+        });
+        assert_eq!(fixture.read_at(24, &unmapped).await, [""; 0]);
+        assert_eq!(fixture.lookups(), [2, 2]);
+        std::fs::write(&fixture.file, "{}").unwrap();
+        assert_eq!(fixture.read_at(25, &unmapped).await, ["decision-object-2"]);
+    }
+}
+
+/// Where neither file stands, discovery names the `eidnara.jsonc`, so a held `eidnara.json` is missed under another
+/// path than its own.
+#[tokio::test]
+async fn a_projects_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off() {
+    if alone("a_projects_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off") {
+        for name in ["eidnara.jsonc", "eidnara.json"] {
+            let fixture = Fixture::holding_in(name, Tier::Project, OFF).await;
+            let made = fixture.bind_in_a_gap(22, PLUGIN, Tier::Project, put_back);
+            assert_eq!(made.await, (false, [2, 2]), "{name}");
+        }
+    }
+}
+
+/// Discovery falls through to the `eidnara.json`, so the load reads a whole document that leaves memory on. A loader
+/// that looks for an absence of both files alone binds with it.
+#[tokio::test]
+async fn a_file_aside_beside_a_stale_json_reads_off() {
+    if alone("a_file_aside_beside_a_stale_json_reads_off") {
+        let fixture = Fixture::holding(Tier::Project, OFF).await;
+        std::fs::write(fixture.file.with_extension("json"), "{}").unwrap();
+        let made = fixture.bind_in_a_gap(22, GATEWAY, Tier::Project, put_back);
+        assert_eq!(made.await, (false, [2, 2]));
+    }
+}
+
+#[tokio::test]
+async fn a_file_still_gone_at_the_second_lookup_is_removed_at_that_bind() {
+    if alone("a_file_still_gone_at_the_second_lookup_is_removed_at_that_bind") {
+        let fixture = Fixture::holding(Tier::User, OFF).await;
+        let made = fixture.bind_in_a_gap(22, GATEWAY, Tier::User, |_| {});
+        assert_eq!(made.await, (true, [2, 2]));
+        let next = fixture.bind(23, GATEWAY, |_, _| {}).await;
+        assert_eq!(next, (true, [1, 1]), "the absence is held");
+    }
+}
+
+/// The transform fires the summarizer by the model that the held document names; the configuration of an absent file
+/// names none, which the answer says as `no_models`.
+///
+/// A file that breaks behind the transform still reads off, so the transform admitted no absence. Where the file stays
+/// aside past the constant, the next Bind's own first lookup admits the absence, and it looks once more all the same: a
+/// Bind that waits only where its load was answered from the held document reads on.
+#[tokio::test]
+async fn a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothing() {
+    const OFF_WITH_A_MODEL: &str =
+        r#"{ "memory": { "enabled": false }, "history_summarizer": { "model": "prov/model-a" } }"#;
+    if !alone("a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothing") {
+        return;
+    }
+    for breaks in [true, false] {
+        let fixture = Fixture::holding(Tier::User, OFF_WITH_A_MODEL).await;
+        let file = fixture.file.clone();
+        move_aside(&file);
+        fixture.during(|_, _| {});
+        let transform = foldable_transform();
+        let passed = fixture.daemon.call_on(super::route(21), transform).await;
+        assert_eq!(fixture.lookups(), [1, 1], "{passed}");
+        assert_eq!(passed["history_summarizer"]["fired"], true, "{passed}");
+        if breaks {
+            std::fs::write(&file, HALF).unwrap();
+            let made = fixture.bind(22, PLUGIN, |_, _| {}).await;
+            assert_eq!(made, (false, [1, 1]));
+        } else {
+            tokio::time::sleep(REMOVAL_WAIT).await;
+            let made = fixture.bind(22, PLUGIN, {
+                let file = file.clone();
+                move |at, lookup| {
+                    if (at, lookup) == (Tier::User, 2) {
+                        put_back(&file);
+                    }
+                }
+            });
+            assert_eq!(made.await, (false, [2, 2]));
+        }
+        std::fs::remove_file(&file).unwrap();
+    }
+}
+
+/// A stale `eidnara.json` beside the file is admitted by neither lookup: a loader whose first lookup admits it has
+/// given up the document that the broken file needs.
+#[tokio::test]
+async fn a_second_lookup_that_finds_a_broken_file_leaves_the_document_held() {
+    if alone("a_second_lookup_that_finds_a_broken_file_leaves_the_document_held") {
+        // The user's row comes last, since its files stay for the process.
+        for (tier, stale_json) in [
+            (Tier::Project, false),
+            (Tier::Project, true),
+            (Tier::User, true),
+        ] {
+            let row = format!("{tier:?}, stale json: {stale_json}");
+            let fixture = Fixture::holding(tier, OFF).await;
+            if stale_json {
+                std::fs::write(fixture.file.with_extension("json"), "{}").unwrap();
+            }
+            let empty = |file: &Path| std::fs::write(file, "").unwrap();
+            let made = fixture.bind_in_a_gap(22, PLUGIN, tier, empty);
+            assert_eq!(made.await, (false, [2, 2]), "{row}");
+            let next = fixture.bind(23, PLUGIN, |_, _| {}).await;
+            assert_eq!(next, (false, [1, 1]), "{row}");
+        }
+    }
+}
+
+/// The first Bind's second lookup finds the file again, and it is broken. The second Bind starts more than the constant
+/// behind the first one's miss. Its own first miss counts anew, so the document stands when its second lookup finds a
+/// broken file; a loader that kept the earlier miss has admitted the absence, and memory is on.
+#[tokio::test]
+async fn a_file_found_again_forgets_the_miss() {
+    if alone("a_file_found_again_forgets_the_miss") {
+        let fixture = Fixture::holding(Tier::Project, OFF).await;
+        let half = |file: &Path| std::fs::write(file, HALF).unwrap();
+        for channel in [22, 23] {
+            let made = fixture.bind_in_a_gap(channel, PLUGIN, Tier::Project, half);
+            assert_eq!(made.await, (false, [2, 2]), "route {channel}");
+        }
+    }
+}
+
+/// The route is opened by a link, which moves to another project between the two lookups, while the first project's
+/// file, which turns memory off, comes back. The route binds with what its second load read, the other project and its
+/// configuration. An open that kept the root its first load resolved would serve the first project's memory under the
+/// other one's configuration.
+///
+/// Then the link moves back inside one load, ahead of its read of the project's file. The load has resolved its root, and
+/// both the configuration and the pin follow that. A load that resolves the pin again serves the first project's memory.
+#[tokio::test]
+async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read() {
+    if !alone(
+        "a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read",
+    ) {
+        return;
+    }
+    let fixture = Fixture::holding(Tier::Project, OFF).await;
+    let daemon = &fixture.daemon;
+    let (link, other) = (
+        daemon.data_home().join("link"),
+        daemon.data_home().join("other"),
+    );
+    std::fs::create_dir(&other).unwrap();
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    fixture.commit_at(24, &other, 2).await;
+    let off = fixture.read_at(22, &link).await;
+    assert_eq!(off, [""; 0], "the held document turns memory off");
+    let (file, moved, to) = (fixture.file.clone(), link.clone(), other.clone());
+    fixture.during(move |at, lookup| match (at, lookup) {
+        (Tier::Project, 1) => {
+            move_aside(&file);
+            relink(&moved, &to);
+        }
+        (Tier::Project, 2) => put_back(&file),
+        _ => {}
+    });
+    let served = fixture.read_at(23, &link).await;
+    assert_eq!(
+        served,
+        ["decision-object-2"],
+        "the other project's memory alone"
+    );
+    assert_eq!(fixture.lookups(), [2, 2]);
+
+    let (moved, to) = (link.clone(), daemon.project().to_path_buf());
+    fixture.during(move |at, _| {
+        if at == Tier::Project {
+            relink(&moved, &to);
+        }
+    });
+    let served = fixture.read_at(25, &link).await;
+    assert_eq!(served, ["decision-object-2"], "one load, one project");
+    assert_eq!(fixture.lookups(), [1, 1]);
+}
+
+#[tokio::test]
+async fn a_bind_with_no_fault_looks_once_at_each_tier() {
+    if alone("a_bind_with_no_fault_looks_once_at_each_tier") {
+        let fixture = Fixture::holding(Tier::User, OFF).await;
+        for (channel, harness) in [(22, GATEWAY), (23, PLUGIN)] {
+            let made = fixture.bind(channel, harness, |_, _| {}).await;
+            assert_eq!(made, (false, [1, 1]), "{harness}");
+        }
+        std::fs::write(&fixture.file, "{}").unwrap();
+        let on = fixture.bind(24, GATEWAY, |_, _| {}).await;
+        assert_eq!(on, (true, [1, 1]));
+        std::fs::remove_file(&fixture.file).unwrap();
+        let absent = fixture.bind(25, GATEWAY, |_, _| {}).await;
+        assert_eq!(absent, (true, [1, 1]), "the document left memory on");
+    }
+}
+
+/// A transform whose tail is long enough for the summarizer to fire.
+fn foldable_transform() -> Value {
+    let messages: Vec<Value> = (1..=80)
+        .map(|ordinal| {
+            json!({
+                "mid": format!("m{ordinal}"),
+                "ordinal": ordinal,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "word ".repeat(800)}}],
+                    "meta": {"harness_id": format!("m{ordinal}")},
+                },
+            })
+        })
+        .collect();
+    json!({
+        "method": "transform",
+        "kind": "transform",
+        "boundary": null,
+        "base_revision": "save-gap",
+        "serializer_profile": "owned-llmrunner",
+        "session_id": SESSION,
+        "render_config": "save-gap",
+        "usage": {"current_total_input_tokens": 90_000, "context_limit_tokens": 100_000},
+        "messages": messages,
+    })
+}

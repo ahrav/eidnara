@@ -1,0 +1,815 @@
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+    awaitStore,
+    BASE_MS,
+    type Binaries,
+    body,
+    buildBinaries,
+    pluginModules,
+    segmentRanges,
+    startFixture as startSeededFixture,
+    textOf,
+    userConfig,
+} from "../src/pi-runner/rust-fixture";
+import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import {
+    type Held,
+    isApplied,
+    numbersUnder,
+    type Request,
+    ranges,
+    type Segment,
+    untold,
+} from "../src/whole-history";
+
+type Json = Record<string, unknown>;
+
+const rust = detectRustModePrereqs();
+const pi = detectPiPrereqs();
+const active = rust.ok && pi.ok;
+const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
+/** Whether a growing OpenCode conversation is asked about behind each message, and not behind every 29th. */
+const EACH = process.env.EIDNARA_E2E_WHOLE_HISTORY === "1";
+const FULL = 1_000;
+/** Enough one-block messages to pass the 400 blocks that a plugin sends where the daemon knows no anchor. */
+const LONG = 500;
+/** How many messages a growing conversation has when the harness is started anew, the last time with the daemon. */
+const RESTARTS = [97, 160, 420, 700];
+const EVICTING = { compaction: { enabled: true, keepRecentTokens: 1 } };
+
+/**
+ * `plain` is one text for each message, by turns of the user and the assistant, which the seeded
+ * store was folded from. `tools` is turns of five: a prompt, steps of the assistant with two tool
+ * calls each, and an answer.
+ */
+type Shape = "plain" | "tools";
+
+/** What each request of one conversation left untold. */
+class Findings {
+    /** Where the list changes: the messages held then, and the numbers that the request leaves untold. */
+    readonly losses: string[] = [];
+    /** The lengths at which the harness's own array went out, where Eidnara's history was expected. */
+    readonly plain: number[] = [];
+    requests = 0;
+    #last = "";
+
+    /** `length` is how many messages the harness holds, of all those in `talk`. */
+    add(length: number, talk: readonly Held[], request: Request, stored: Segment[]): void {
+        this.requests += 1;
+        const lost = ranges(untold(talk, request, stored));
+        if (lost !== this.#last) this.losses.push(`at ${length}: ${lost || "none"}`);
+        this.#last = lost;
+        if (!isApplied(request)) this.plain.push(length);
+    }
+}
+
+/** Every summary of the session that the daemon stores, oldest first. */
+async function storedSegments(
+    stack: HermeticHostStack,
+    identity: { project_root: string; harness: string; session: string },
+): Promise<Segment[]> {
+    const rows: Segment[] = [];
+    for (let after = -1; ; ) {
+        const page = (await stack.contextRequest(identity, {
+            method: "session.status",
+            session_id: identity.session,
+            include_history_segments_after_seq: after,
+        })) as {
+            history_segments: {
+                sequence: number;
+                start_message: number;
+                end_message: number;
+                start_message_id: string;
+                end_message_id: string;
+                episode_type: string | null;
+            }[];
+        };
+        for (const row of page.history_segments) {
+            after = row.sequence;
+            rows.push({
+                range: `${row.start_message}-${row.end_message}`,
+                start: row.start_message_id,
+                end: row.end_message_id,
+                archive: row.episode_type === "archive",
+            });
+        }
+        if (page.history_segments.length === 0) return rows;
+    }
+}
+
+/** Waits until no summary is under way, so that what the next request holds does not hang on the machine. */
+async function settled(stack: HermeticHostStack): Promise<void> {
+    for (const end = Date.now() + 60_000; await stack.historySummarizerLive(); await Bun.sleep(5))
+        if (Date.now() > end) throw new Error("a summary did not end");
+}
+
+/** A conversation of OpenCode: the array of its messages through the plugin's transform, over the daemon. */
+async function openCodeTalk(
+    stack: HermeticHostStack,
+    session: string,
+    project: string,
+    shape: Shape,
+    subagent = false,
+) {
+    const { adapter, transport, maps } = await pluginModules();
+    mkdirSync(project, { recursive: true });
+    const identity = { project_root: project, harness: "opencode", session };
+    const seen = new Findings();
+    let branch: Held[] = [];
+    let newest = 0;
+    /** What OpenCode's own compaction took away, and the number of the summary that it put there. */
+    let gone: Held[] = [];
+    let summary: number | undefined;
+    let native: boolean | undefined;
+    let client:
+        | { call(args: { method: string }): Promise<unknown>; disconnect(): void }
+        | undefined;
+    let transform: { run(session: string, output: { messages: unknown[] }): Promise<unknown> };
+
+    /** The place of message `n` in its turn: the prompt is 0 and, with tools, the answer 4. */
+    const place = (n: number) => (shape === "plain" ? (n - 1) % 2 : (n - 1) % 5);
+    const message = ({ id, n }: Held) => {
+        const user = place(n) === 0;
+        const calls = shape === "tools" && !user && place(n) < 4 ? [1, 2] : [];
+        const created = BASE_MS + n * 1_000;
+        return {
+            info: {
+                id,
+                sessionID: session,
+                role: user ? "user" : "assistant",
+                time: { created },
+                ...(user ? {} : { providerID: "anthropic", modelID: "claude-sonnet-4-5" }),
+            },
+            parts: [
+                { id: `p${n}`, type: "text", text: body(n) },
+                ...calls.map((call) => ({
+                    id: `p${n}-${call}`,
+                    sessionID: session,
+                    messageID: id,
+                    type: "tool",
+                    callID: `call-${n}-${call}`,
+                    tool: "read",
+                    state: {
+                        status: "completed",
+                        input: { filePath: `src/${n}-${call}.ts` },
+                        output: `what file ${n}-${call} holds`,
+                        title: `src/${n}-${call}.ts`,
+                        metadata: {},
+                        time: { start: created, end: created + 1 },
+                    },
+                })),
+            ],
+        };
+    };
+
+    /** What OpenCode puts ahead of the messages that its own compaction keeps. */
+    const compaction = (n: number) => {
+        const info = { sessionID: session, time: { created: BASE_MS + n * 1_000 } };
+        return [
+            {
+                info: { ...info, id: `c${n}`, role: "user" },
+                parts: [{ id: `p${n}-0`, type: "compaction", auto: true }],
+            },
+            {
+                info: {
+                    ...info,
+                    id: `m${n}`,
+                    role: "assistant",
+                    parentID: `c${n}`,
+                    summary: true,
+                    finish: "stop",
+                    providerID: "anthropic",
+                    modelID: "claude-sonnet-4-5",
+                },
+                parts: [{ id: `p${n}`, type: "text", text: body(n) }],
+            },
+        ];
+    };
+
+    const talk = {
+        seen,
+        /** Starts the plugin anew, as a new process of OpenCode does. */
+        async restart(compactionOff = false): Promise<void> {
+            client?.disconnect();
+            const connected = transport.createHostModuleClient(stack.connectionFile);
+            client = connected;
+            const moduleClient = {
+                call: async (args: { method: string }) => {
+                    const answer = (await connected.call(args)) as {
+                        history_summarizer?: { no_fire?: string };
+                    };
+                    if (args.method === "transform")
+                        native = answer.history_summarizer?.no_fire === "native_authority";
+                    return answer;
+                },
+            };
+            transform = adapter.createRustModeTransform(
+                {
+                    client: {
+                        app: { agents: async () => ({ data: [] }) },
+                        session: { get: async () => ({ data: { directory: project } }) },
+                    },
+                    contextUsageMap: new maps.BoundedSessionMap(8),
+                    clearReasoningAge: 50,
+                    cacheTtl: "5m",
+                    compactionOff,
+                    directory: project,
+                    sessionDirectoryBySession: new Map(),
+                    isSubagentSession: () => subagent,
+                    systemPromptHashFor: () => "",
+                },
+                { moduleClient, projectRoot: project },
+            );
+        },
+        /** Lets the conversation grow by `count` messages, unasked. */
+        write(count: number): void {
+            for (let left = count; left > 0; left -= 1) {
+                newest += 1;
+                branch.push({ id: `m${newest}`, n: newest });
+            }
+        },
+        /** OpenCode asks the model behind a prompt and behind tool results, and not behind an answer. */
+        asks: () => place(newest) === 0 || (shape === "tools" && place(newest) < 4),
+        /** How many messages OpenCode holds, its own summary among them. */
+        length: () => branch.length + (summary === undefined ? 0 : 1),
+        /** Takes back what stands behind the first `count` messages, as `/undo` does with the next prompt. */
+        undoTo(count: number): void {
+            branch = branch.slice(0, count);
+        },
+        /** OpenCode compacts by itself: a summary of its own stands for all but the newest `keep` messages. */
+        compact(keep: number): void {
+            newest += 1;
+            summary = newest;
+            gone = branch.slice(0, -keep);
+            branch = branch.slice(-keep);
+        },
+        /** One request over the conversation as it stands. */
+        async ask(): Promise<void> {
+            const own = summary === undefined ? [] : compaction(summary);
+            const output = { messages: [...own, ...branch.map(message)] as unknown[] };
+            await transform.run(session, output);
+            // OpenCode's compaction is a row without a block, which has no id for the daemon, and the summary.
+            const tells = gone.map(({ n }) => n);
+            const rows = own.map(({ info }, index) => ({
+                id: index === 0 ? "" : info.id,
+                n: summary as number,
+                tells,
+            }));
+            const talk: Held[] = [...gone, ...rows, ...branch];
+            const served = new Set(
+                output.messages.map((message) => (message as { info?: { id?: string } }).info?.id),
+            );
+            const raw = new Set(talk.filter(({ id }) => id && served.has(id)).map(({ n }) => n));
+            const request = { texts: output.messages.map(textOf), raw };
+            await settled(stack);
+            seen.add(this.length(), talk, request, await storedSegments(stack, identity));
+        },
+        /** Whether the daemon left the conversation to OpenCode's own compaction at the last request. */
+        native: () => native,
+        recomp: () =>
+            stack.contextRequest(identity, {
+                method: "session.recomp",
+                session_id: session,
+                command_id: "c1",
+            }),
+        close: () => client?.disconnect(),
+    };
+    await talk.restart();
+    return talk;
+}
+
+interface PiSession {
+    session: {
+        prompt(text: string): Promise<void>;
+        navigateTree(id: string): Promise<unknown>;
+    };
+    requests: { messages: { role?: string; toolCallId?: string }[] }[];
+    respond(steps: unknown[]): void;
+    dispose(): Promise<void>;
+}
+interface PiEntries {
+    getEntries(): { type: string }[];
+    getBranch(): {
+        type: string;
+        id: string;
+        message?: { role?: string; toolCallId?: string };
+        /** Of a compaction: its text, and where the messages begin that Pi kept. */
+        summary?: string;
+        firstKeptEntryId?: string;
+    }[];
+    getLeafId(): string | null;
+}
+
+/** The number of a message of Pi: a tool result has it in its call, whatever became of its text. */
+function numberOf(message: { role?: string; toolCallId?: string } | undefined): number | undefined {
+    const text = message?.role === "toolResult" ? message.toolCallId : textOf(message);
+    const found = /(?:^call-|message )(\d+)(?: body)?\s*$/.exec(text ?? "")?.[1];
+    return found === undefined ? undefined : Number(found);
+}
+
+/** A conversation of Pi: its own agent loop over a scripted model, with the plugin as its extension. */
+async function piTalk(
+    stack: HermeticHostStack,
+    session: string,
+    root: string,
+    shape: Shape,
+    { met = 0, settings }: { met?: number; settings?: Json } = {},
+) {
+    const { agent, extension } = await pluginModules();
+    const project = join(root, session);
+    const configHome = join(root, `${session}-config`);
+    const file = join(root, `${session}.jsonl`);
+    const identity = { project_root: project, harness: "pi", session };
+    const seen = new Findings();
+    mkdirSync(project, { recursive: true });
+    userConfig(configHome, stack.connectionFile);
+    let newest = met;
+    let harness: PiSession | undefined;
+    let entries: PiEntries;
+    /** Pi's own compactions by the id of their entry, with their text. */
+    const compactions = new Map<string, { row: Held; summary: string }>();
+
+    const place = (n: number) => (shape === "plain" ? (n - 1) % 2 : (n - 1) % 5);
+    const isResult = (n: number) => shape === "tools" && (place(n) === 2 || place(n) === 3);
+    for (let n = 1; shape === "tools" && n <= FULL + 50; n += 1)
+        if (isResult(n)) writeFileSync(join(project, `m${n}.txt`), body(n));
+    const message = (n: number, timestamp: number): Json => {
+        const calls = shape === "tools" && place(n) === 1 ? [n + 1, n + 2] : [];
+        const content = [
+            { type: "text", text: body(n) },
+            ...calls.map((result) => ({
+                type: "toolCall",
+                id: `call-${result}`,
+                name: "read",
+                arguments: { path: `m${result}.txt` },
+            })),
+        ];
+        if (place(n) === 0) return { role: "user", content, timestamp };
+        if (isResult(n))
+            return {
+                role: "toolResult",
+                toolCallId: `call-${n}`,
+                toolName: "read",
+                content,
+                isError: false,
+                timestamp,
+            };
+        return {
+            role: "assistant",
+            content,
+            api: "anthropic-messages",
+            provider: "anthropic",
+            model: "claude-sonnet-4-5",
+            usage: {
+                input: 0,
+                output: 0,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 0,
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+            stopReason: calls.length > 0 ? "toolUse" : "stop",
+            timestamp,
+        };
+    };
+    writeFileSync(
+        file,
+        [
+            {
+                type: "session",
+                version: 3,
+                id: session,
+                timestamp: new Date(BASE_MS).toISOString(),
+                cwd: project,
+            },
+            ...Array.from({ length: met }, (_, index) => ({
+                type: "message",
+                id: `m${index + 1}`,
+                parentId: index === 0 ? null : `m${index}`,
+                timestamp: new Date(BASE_MS + (index + 1) * 1_000).toISOString(),
+                message: message(index + 1, BASE_MS + (index + 1) * 1_000),
+            })),
+        ]
+            .map((line) => `${JSON.stringify(line)}\n`)
+            .join(""),
+    );
+
+    /**
+     * The messages on Pi's branch, with each compaction ahead of what Pi kept behind it, as in a
+     * request. The text of one keeps its headings whatever becomes of the store, so what they tell is
+     * read from the store at the first look behind it.
+     */
+    const conversation = (stored: readonly Segment[]): Held[] => {
+        const path = entries.getBranch();
+        const held: Held[] = [];
+        for (const { type, id, message, summary = "", firstKeptEntryId } of path) {
+            const n = type === "message" ? numberOf(message) : undefined;
+            if (n !== undefined) held.push({ id, n });
+            if (type !== "compaction") continue;
+            let row = compactions.get(id)?.row;
+            if (!row) {
+                const headings = new Set(segmentRanges(summary));
+                const under = stored.filter(({ range }) => headings.has(range));
+                row = {
+                    id: `eidnara:compactionSummary:${id}`,
+                    n: -1 - compactions.size,
+                    tells: numbersUnder(held, under),
+                };
+                compactions.set(id, { row, summary });
+            }
+            const first = path.findIndex((entry) => entry.id === firstKeptEntryId);
+            const kept = new Set(first < 0 ? [] : path.slice(first).map((entry) => entry.id));
+            const place = held.findIndex((message) => kept.has(message.id));
+            held.splice(place < 0 ? held.length : place, 0, row);
+        }
+        return held;
+    };
+    const stored = () => storedSegments(stack, identity);
+
+    const talk = {
+        seen,
+        /** Starts Pi anew on the session's file. */
+        async restart(): Promise<void> {
+            await harness?.dispose();
+            extension.__test.clearPiEidnaraActive();
+            const sessionManager = agent.openSessionFile(file, project);
+            entries = sessionManager as PiEntries;
+            const saved = process.env.XDG_CONFIG_HOME;
+            process.env.XDG_CONFIG_HOME = configHome;
+            try {
+                harness = (await agent.createTestAgentSession({
+                    cwd: project,
+                    extensionFactories: [extension.default],
+                    sessionManager,
+                    contextWindow: 1_000_000,
+                    settings,
+                    ...(shape === "tools" ? { tools: ["read"] } : {}),
+                })) as PiSession;
+            } finally {
+                if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+                else process.env.XDG_CONFIG_HOME = saved;
+            }
+        },
+        length: () => newest,
+        /** One turn: a prompt and what the model does with it. Each of its requests is looked at. */
+        async turn(): Promise<void> {
+            const running = harness as PiSession;
+            conversation(await stored());
+            const first = newest + 1;
+            newest += shape === "tools" ? 5 : 2;
+            const answers = shape === "tools" ? [first + 1, first + 4] : [first + 1];
+            running.respond(answers.map((n) => message(n, Date.now())));
+            const before = running.requests.length;
+            await running.session.prompt(body(first));
+            await settled(stack);
+            const segments = await stored();
+            const all = conversation(segments);
+            for (const [index, { messages }] of running.requests.slice(before).entries()) {
+                const texts = messages.map(textOf);
+                const raw = new Set(messages.flatMap((message) => numberOf(message) ?? []));
+                for (const { row, summary } of compactions.values())
+                    if (texts.some((text) => text.includes(summary))) raw.add(row.n);
+                // The first request of a turn has to tell its prompt, and one behind the calls their results.
+                const newestThen = shape === "tools" && index > 0 ? first + 3 : first;
+                const last = all.findIndex(({ n }) => n === newestThen);
+                if (last < 0) throw new Error(`message ${newestThen} is not on Pi's branch`);
+                const then = all.slice(0, last + 1);
+                const length = then.filter(({ tells }) => !tells).length;
+                seen.add(length, then, { texts, raw }, segments);
+            }
+        },
+        /** Waits for the row with which Pi takes the folded messages out of its context. */
+        async evicted(): Promise<void> {
+            const evicts = () => entries.getEntries().some(({ type }) => type === "compaction");
+            for (const end = Date.now() + 10_000; !evicts(); await Bun.sleep(10))
+                if (Date.now() > end) throw new Error("Pi evicted nothing");
+        },
+        /** Goes to the prompt `id` to write another in its place. */
+        goTo: (id: string) => (harness as PiSession).session.navigateTree(id),
+        leaf: () => entries.getLeafId() as string,
+        async recomp(): Promise<void> {
+            conversation(await stored());
+            await stack.contextRequest(identity, {
+                method: "session.recomp",
+                session_id: session,
+                command_id: "c1",
+            });
+        },
+        close: () => harness?.dispose(),
+    };
+    await talk.restart();
+    return talk;
+}
+
+describe.skipIf(!active)("the whole history of a long conversation", () => {
+    let binaries: Binaries;
+    const roots: string[] = [];
+    /** A daemon of its own for each test. `seeded` sessions have their first forty messages folded. */
+    const start = async (...seeded: string[]) => {
+        const fixture = await startSeededFixture(binaries, seeded);
+        roots.push(fixture.root);
+        return fixture;
+    };
+    /** Each message was told in each request, and each request had Eidnara's history. */
+    const expectWhole = (seen: Findings, requests: number): void => {
+        expect(seen.losses).toEqual([]);
+        expect(seen.plain).toEqual([]);
+        expect(seen.requests).toBeGreaterThanOrEqual(requests);
+    };
+
+    beforeAll(async () => {
+        binaries = await buildBinaries();
+    }, 600_000);
+
+    afterAll(() => {
+        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+    });
+
+    it("is told while an OpenCode conversation grows to a thousand messages, over restarts", async () => {
+        const { root, stack } = await start();
+        const talk = await openCodeTalk(stack, "oc-grows", join(root, "oc-grows"), "tools");
+        try {
+            const restarts = [...RESTARTS];
+            let asked = 0;
+            while (talk.length() < FULL) {
+                talk.write(1);
+                const due = restarts[0] !== undefined && talk.length() >= restarts[0];
+                if (due) {
+                    restarts.shift();
+                    if (restarts.length === 0) await stack.restartHost();
+                    if (restarts.length === 0) await awaitStore(stack, root);
+                    await talk.restart();
+                }
+                const step = EACH ? 1 : 29;
+                if (!talk.asks() || !(due || talk.length() - asked >= step)) continue;
+                asked = talk.length();
+                await talk.ask();
+            }
+            expectWhole(talk.seen, EACH ? 600 : 30);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 1_800_000);
+
+    it("is told while a Pi conversation grows to a thousand messages, over restarts", async () => {
+        const { root, stack } = await start();
+        const talk = await piTalk(stack, "pi-grows", root, "tools");
+        try {
+            const restarts = [...RESTARTS];
+            while (talk.length() < FULL) {
+                if (restarts[0] !== undefined && talk.length() >= restarts[0]) {
+                    restarts.shift();
+                    if (restarts.length === 0) await stack.restartHost();
+                    if (restarts.length === 0) await awaitStore(stack, root);
+                    await talk.restart();
+                }
+                await talk.turn();
+            }
+            expectWhole(talk.seen, 400);
+        } finally {
+            await talk.close();
+            await stack.stop();
+        }
+    }, 1_800_000);
+
+    it("is told while an OpenCode conversation grows and each try to summarize it fails", async () => {
+        const { root, stack } = await start();
+        const talk = await openCodeTalk(stack, "oc-fails", join(root, "oc-fails"), "tools");
+        try {
+            while (talk.length() < FULL) {
+                talk.write(1);
+                if (talk.length() % (EACH ? 5 : 30) !== 1) continue;
+                await stack.failNextBackendCall();
+                await talk.ask();
+            }
+            // An array that goes out as it is tells every message too, so nothing is asked of that here.
+            expect(talk.seen.losses).toEqual([]);
+            expect(talk.seen.requests).toBeGreaterThanOrEqual(30);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 1_800_000);
+
+    it("is told to a subagent of OpenCode, whose conversation is never folded", async () => {
+        const { root, stack } = await start();
+        const talk = await openCodeTalk(stack, "oc-child", join(root, "oc-child"), "tools", true);
+        try {
+            while (talk.length() < 300) {
+                talk.write(1);
+                if (talk.length() % 10 === 1) await talk.ask();
+            }
+            expect(talk.seen.losses).toEqual([]);
+            expect(talk.seen.requests).toBeGreaterThanOrEqual(30);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 600_000);
+
+    it("is told where one step of OpenCode carries fifty messages past the edge", async () => {
+        const { root, stack } = await start();
+        const talk = await openCodeTalk(stack, "oc-leaps", join(root, "oc-leaps"), "plain");
+        try {
+            for (const count of [399, 50, 2]) {
+                talk.write(count);
+                await talk.ask();
+            }
+            expectWhole(talk.seen, 3);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 300_000);
+
+    for (const { where, before, keep } of [
+        { where: "ahead of the edge", before: [301], keep: 100 },
+        { where: "ahead of the edge and keeps every message", before: [301], keep: 301 },
+        { where: "behind the edge", before: [399, 50], keep: 100 },
+        // A plugin that has gone over to the newest 400 messages finds the first of them again here.
+        { where: "behind the edge and keeps the newest 400", before: [399, 50], keep: 400 },
+    ])
+        it(`is told behind a compaction that OpenCode makes by itself ${where}, its own summary with it`, async () => {
+            const session = `oc-compacts-${before.length}-${keep}`;
+            const { root, stack } = await start();
+            const talk = await openCodeTalk(stack, session, join(root, session), "plain");
+            try {
+                for (const count of before) {
+                    talk.write(count);
+                    await talk.ask();
+                }
+                talk.compact(keep);
+                await talk.ask();
+                for (const count of [1, 60, 60, 60, 60, 60, 60]) {
+                    talk.write(count);
+                    await talk.ask();
+                }
+                expectWhole(talk.seen, before.length + 8);
+            } finally {
+                talk.close();
+                await stack.stop();
+            }
+        }, 300_000);
+
+    it("is told where Eidnara meets a long OpenCode conversation in the middle", async () => {
+        const { root, stack } = await start();
+        const talk = await openCodeTalk(stack, "oc-met", join(root, "oc-met"), "tools");
+        try {
+            talk.write(FULL);
+            for (let request = 0; request < 12; request += 1) {
+                do talk.write(1);
+                while (!talk.asks());
+                await talk.ask();
+            }
+            expectWhole(talk.seen, 12);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 600_000);
+
+    it("is told where Eidnara meets a long Pi conversation in the middle", async () => {
+        const { root, stack } = await start();
+        const talk = await piTalk(stack, "pi-met", root, "tools", { met: FULL });
+        try {
+            for (let turn = 0; turn < 6; turn += 1) await talk.turn();
+            expectWhole(talk.seen, 12);
+        } finally {
+            await talk.close();
+            await stack.stop();
+        }
+    }, 600_000);
+
+    it("is told behind a recomp of a long OpenCode conversation", async () => {
+        const { root, stack } = await start("oc-recomp");
+        const talk = await openCodeTalk(stack, "oc-recomp", join(root, "oc-recomp"), "plain");
+        try {
+            talk.write(LONG + 1);
+            await talk.ask();
+            await talk.recomp();
+            for (let request = 0; request < 4; request += 1) {
+                talk.write(2);
+                await talk.ask();
+            }
+            expectWhole(talk.seen, 5);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 300_000);
+
+    for (const [name, settings] of [
+        ["a long Pi conversation", undefined],
+        ["a long Pi conversation whose folded messages were evicted", EVICTING],
+    ] as const) {
+        const session = settings === undefined ? "whole" : "evicted";
+
+        it(`is told behind a recomp of ${name}`, async () => {
+            const { root, stack } = await start(`pi-recomp-${session}`);
+            const met = { met: LONG, settings };
+            const talk = await piTalk(stack, `pi-recomp-${session}`, root, "plain", met);
+            try {
+                await talk.turn();
+                if (settings) await talk.evicted();
+                await talk.turn();
+                await talk.recomp();
+                for (let turn = 0; turn < 4; turn += 1) await talk.turn();
+                expectWhole(talk.seen, 6);
+            } finally {
+                await talk.close();
+                await stack.stop();
+            }
+        }, 300_000);
+
+        it(`is told on the way back from another first prompt of ${name}`, async () => {
+            const { root, stack } = await start(`pi-return-${session}`);
+            const met = { met: LONG, settings };
+            const talk = await piTalk(stack, `pi-return-${session}`, root, "plain", met);
+            try {
+                await talk.turn();
+                if (settings) await talk.evicted();
+                await talk.turn();
+                const tip = talk.leaf();
+                await talk.goTo("m1");
+                await talk.turn();
+                await talk.turn();
+                await talk.goTo(tip);
+                for (let turn = 0; turn < 4; turn += 1) await talk.turn();
+                expectWhole(talk.seen, 8);
+            } finally {
+                await talk.close();
+                await stack.stop();
+            }
+        }, 300_000);
+    }
+
+    it("is told while OpenCode takes the compaction over and gives it back", async () => {
+        const session = "oc-authority";
+        const { root, stack } = await start(session);
+        const talk = await openCodeTalk(stack, session, join(root, session), "plain");
+        const data = readdirSync(root).find((name) => name.startsWith("data-")) as string;
+        const file = join(root, data, "fixture-config", "eidnara", "eidnara.jsonc");
+        const folding = readFileSync(file, "utf8");
+        const native = JSON.stringify({
+            ...(JSON.parse(folding) as Json),
+            compaction: { enabled: false },
+        });
+        /** Starts OpenCode anew under `config` until the daemon has changed hands: an open bind can delay it. */
+        const startWith = async (config: string): Promise<void> => {
+            writeFileSync(file, config);
+            const off = config === native;
+            for (const end = Date.now() + 20_000; talk.native() !== off; await Bun.sleep(100)) {
+                if (Date.now() > end)
+                    throw new Error(`the daemon did not change hands: off=${off}`);
+                await talk.restart(off);
+                talk.write(2);
+                await talk.ask();
+            }
+        };
+        try {
+            talk.write(LONG - 1);
+            await startWith(folding);
+            await startWith(native);
+            await startWith(folding);
+            talk.write(2);
+            await talk.ask();
+            expect(talk.seen.losses).toEqual([]);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 300_000);
+
+    it("is told behind an undo of OpenCode, within the folds and behind them", async () => {
+        const session = "oc-undo";
+        const { root, stack } = await start(session);
+        const talk = await openCodeTalk(stack, session, join(root, session), "plain");
+        try {
+            talk.write(LONG + 1);
+            await talk.ask();
+            // Behind the folds, in the middle of them, and ahead of the end of the first.
+            for (const count of [LONG - 100, 20, 1]) {
+                talk.undoTo(count);
+                for (let request = 0; request < 6; request += 1) {
+                    talk.write(80);
+                    await talk.ask();
+                }
+            }
+            expectWhole(talk.seen, 19);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    }, 600_000);
+});
+
+// Without this a machine that lacks the fixture or Pi would report a run of nothing as a pass.
+describe.skipIf(active || !PI_REQUIRED)("the whole history: prerequisites", () => {
+    it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+        expect(active, `${rust.skipReason ?? ""} ${pi.skipReason ?? ""}`).toBe(true);
+    });
+});
