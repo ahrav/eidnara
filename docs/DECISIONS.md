@@ -893,15 +893,20 @@ repository, on the evaluation host.
   hash holds for these bytes; a block or a to-do list of a session whose scan fails; the error text of a failed
   summary, which is no text of the user; and a hint that an older build cut between the name of a secret and the
   secret. What a harness has written into its own files stays there, such as a block in a session file of Pi. A page
-  of `kernel.read` for a query tests the masked text and ranks by it, so its rows, their order, its length and its end
-  say nothing about a masked secret. It scans each decision ahead of the test, whatever the query, and remembers what
-  it found, so a guess that is right takes the walk no longer than one that is wrong. The first page behind a start
-  pays for these scans. In a rationale that is a JSON object each string is scanned by itself, and the value of a member
-  once more behind its name, since `{"passcode": 4321}` tells its secret by the name alone; a mask there is a string. An
-  element of an array has no name ahead of it, there or in the scan of a commit, so `{"passcode": [4321]}` stays.
-  `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen
-  by the stored text, so where that many newer ones match inside a secret alone, an older match is not found. A
-  message or an artifact that the build with version 13 stored with such a name in it is not recognized when it is
+  of `kernel.read` for a query tests the masked text and ranks by it, so within its limits of stored bytes its rows,
+  their order, its length and its end say nothing about a masked secret. It scans each decision ahead of the test,
+  whatever the query, and remembers what it found, so a guess that is right takes the walk no longer than one that is
+  wrong. The first page behind a start pays for these scans. In a rationale that is a JSON object each string is scanned
+  by itself, and the value of a member once more behind its name, since `{"passcode": 4321}` tells its secret by the
+  name alone; a mask there is a string. An element of an array has no name ahead of it, there or in the scan of a
+  commit, so `{"passcode": [4321]}` stays.
+  `eidnara_search` looks through the masked text of each row, so its hits, their order and its end say nothing about a
+  masked secret, and a word of a placeholder is found. The search for the automatic hint, and the list of memories that
+  the capture offers to its model, match, rank and cut by the masked text of each candidate too, so among the rows that
+  their reads bring a hidden word neither wins a place nor takes one. The words of a placeholder count for nothing in
+  that search, and where the capture judges whether two statements speak of one thing: each hides a password, and that
+  relates them in nothing. The first search of a session behind a start scans all its rows.
+  A message or an artifact that the build with version 13 stored with such a name in it is not recognized when it is
   offered again:
   `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
   as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option

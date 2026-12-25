@@ -35428,8 +35428,11 @@ mod tests {
         assert!(resolver.calls().is_empty());
         assert_eq!(
             store
-                .search_notes_like(project_root, "opencode-session", "route identity")
+                .notes_for_test(project_root, "opencode-session")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("route identity"))
+                .collect::<Vec<_>>()
                 .len(),
             1
         );
@@ -36289,8 +36292,11 @@ mod tests {
         assert!(resolver.calls().is_empty());
         assert!(
             !store
-                .search_notes_like(project.to_str().unwrap(), "ses-no-lineage", "bound session")
+                .notes_for_test(project.to_str().unwrap(), "ses-no-lineage")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("bound session"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -36323,8 +36329,11 @@ mod tests {
         );
         assert!(
             !store
-                .search_notes_like(project.to_str().unwrap(), "pi-ses", "pi session")
+                .notes_for_test(project.to_str().unwrap(), "pi-ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("pi session"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -36554,8 +36563,11 @@ mod tests {
         assert!(!tool_is_error(written));
         assert_eq!(
             store
-                .search_notes_like(&identity, "ses", "under authority")
+                .notes_for_test(&identity, "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("under authority"))
+                .collect::<Vec<_>>()
                 .len(),
             1,
             "eidnara_note stores session notes under the authority project"
@@ -36573,8 +36585,11 @@ mod tests {
         assert_eq!(deleted["ok"], json!(true));
         assert!(
             store
-                .search_notes_like(&identity, "ses", "under authority")
+                .notes_for_test(&identity, "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("under authority"))
+                .collect::<Vec<_>>()
                 .is_empty(),
             "session.delete must delete notes from the project they were written under"
         );
@@ -36982,8 +36997,11 @@ mod tests {
         assert_eq!(resolver.calls(), vec!["claude-instance-token"]);
         assert_eq!(
             store
-                .search_notes_like("/repo", "claude-conversation", "resolver semantics")
+                .notes_for_test("/repo", "claude-conversation")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("resolver semantics"))
+                .collect::<Vec<_>>()
                 .len(),
             1
         );
@@ -37112,8 +37130,11 @@ mod tests {
         );
         assert!(
             store
-                .search_notes_like("/repo", "ses", "identity note lifecycle")
+                .notes_for_test("/repo", "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("identity note lifecycle"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }

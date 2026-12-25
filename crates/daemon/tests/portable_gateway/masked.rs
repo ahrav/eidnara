@@ -362,3 +362,39 @@ async fn a_search_of_notes_and_history_tells_no_word_of_a_masked_secret() {
         }
     }
 }
+
+/// The store hands over a hundred rows at once. More than that hold the guess inside their secrets alone, and behind
+/// them an older note, title and body show it.
+#[tokio::test]
+async fn a_search_reaches_what_stands_behind_many_that_match_inside_a_secret_alone() {
+    const MANY: usize = 101;
+    let daemon = Daemon::start().await;
+    let route = daemon
+        .route(Path::new(ALPHA_ROOT), "opencode", SESSION)
+        .await;
+    let masked_notes = std::iter::repeat_n((holding(), None), MANY);
+    let notes: Vec<_> = std::iter::once((SHOWN.to_owned(), None))
+        .chain(masked_notes)
+        .collect();
+    let segment = |title: &str, content: &str| (title.to_owned(), content.to_owned(), None);
+    let segments: Vec<_> = [segment(SHOWN, "a body"), segment("Release", SHOWN)]
+        .into_iter()
+        .chain(std::iter::repeat_n(segment(&holding(), "a body"), MANY))
+        .chain(std::iter::repeat_n(segment("Release", &holding()), MANY))
+        .collect();
+    plant_history(&daemon, route, &notes, &segments).await;
+    for (right, wrong) in [GUESSES[0], GUESSES[6], GUESSES[8]] {
+        for limit in [1, 2, 25] {
+            let search = |query: &str| {
+                let arguments = json!({"query": query, "limit": limit});
+                tool(&daemon, route, "eidnara_search", arguments)
+            };
+            let told = search(right).await;
+            assert_eq!(told, search(wrong).await, "{right:?} at {limit}");
+            if right == "lantern" {
+                let hits: Vec<Value> = serde_json::from_str(&told).unwrap();
+                assert_eq!(hits.len(), limit.min(3), "{told}");
+            }
+        }
+    }
+}
