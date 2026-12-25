@@ -163,7 +163,7 @@ pub struct KernelStore {
     next_reader: AtomicUsize,
     // Distinct from mutex poisoning, which `PoisonError::into_inner` recovers: this
     // records that a restore left the choice of the family to the next open.
-    pub(super) poisoned: AtomicBool,
+    poisoned: AtomicBool,
     /// The artifact store's latch, set once for the store's life: `Some(None)` for a latch with no recorded cause,
     /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped
     /// the failure and the system's words for it, which hold no path.
@@ -608,6 +608,11 @@ impl KernelStore {
     /// Marks all later connection acquisition as an invalid restore.
     pub(super) fn poison(&self) {
         self.poisoned.store(true, Ordering::Release);
+    }
+
+    /// Takes no lock, so it sees only a poisoning that ended ahead of the call.
+    pub(super) fn is_poisoned(&self) -> bool {
+        self.poisoned.load(Ordering::Acquire)
     }
 
     /// Reader counterpart of [`Self::lock_writer_within`], over the whole pool:

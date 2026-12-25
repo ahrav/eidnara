@@ -521,7 +521,7 @@ impl KernelStore {
             let _ = fault;
             (false, false, false)
         };
-        if self.poisoned.load(Ordering::Acquire) {
+        if self.is_poisoned() {
             return Err(KernelError::InvalidRestore);
         }
         let mut source = open_private_regular_nofollow(backup_path)?;
