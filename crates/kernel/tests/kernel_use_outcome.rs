@@ -1052,6 +1052,9 @@ fn mark_deleted(
     Ok(marked.get())
 }
 
+/// The budget of a call that has to be answered. A call that waits for what a test holds still ends at it, and fails.
+const AMPLE: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn budget(wait: std::time::Duration) -> kernel::applicability::EvalBudget {
     kernel::applicability::EvalBudget::new(
         Some(std::time::Instant::now() + wait),
@@ -1231,7 +1234,13 @@ fn a_held_writer_bounds_the_advance_and_an_idle_session_skips_it() {
             "the writer wait is bounded by the budget: {waited:?}"
         );
         assert_eq!(
-            store.use_outcome_last_transform_is_stale(&budget(wait), &project(), HARNESS, "s9", 10),
+            store.use_outcome_last_transform_is_stale(
+                &budget(AMPLE),
+                &project(),
+                HARNESS,
+                "s9",
+                10
+            ),
             Ok(false)
         );
         release.send(()).unwrap();
@@ -1812,7 +1821,7 @@ fn a_held_reader_pool_bounds_the_count_read() {
     assert_eq!(counted, Err(KernelError::Deadline));
     assert!(waited >= wait, "{waited:?}");
     assert_eq!(
-        store.served_counts_for(&budget(wait), &project(), "d1"),
+        store.served_counts_for(&budget(AMPLE), &project(), "d1"),
         Ok(ServedCounts {
             served_sessions: 1,
             disputed_after_serve: 0,
@@ -1860,13 +1869,7 @@ fn the_advance_takes_no_pooled_reader() {
     let served_at = tick(&store, "tick");
     insert(&store, "a", spec("s1", &["d1"], served_at, 1)).unwrap();
     let advanced = store.with_readers_held_for_test(|| {
-        store.advance_use_outcome_last_transform(
-            &budget(std::time::Duration::from_millis(100)),
-            &project(),
-            HARNESS,
-            "s1",
-            10,
-        )
+        store.advance_use_outcome_last_transform(&budget(AMPLE), &project(), HARNESS, "s1", 10)
     });
     assert_eq!(advanced, Ok(1));
     assert_eq!(lifecycle(&store, "s1"), [(None, Some(10))]);
