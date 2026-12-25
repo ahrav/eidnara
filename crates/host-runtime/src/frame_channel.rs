@@ -212,9 +212,16 @@ pub struct FrameSender {
     finish: CancellationToken,
     admission: AdmissionGate,
     admission_timeout: Duration,
+    budget_timeout: Duration,
 }
 
 impl FrameSender {
+    /// Bounds the waits of this writer's charges by `timeout` in place of the admission timeout.
+    pub(crate) fn with_budget_timeout(mut self, timeout: Duration) -> Self {
+        self.budget_timeout = timeout;
+        self
+    }
+
     /// Closes admission before the endpoint drains, so every frame `send` admitted is published and none admitted afterwards is silently dropped.
     pub fn finish(&self) {
         self.retired.cancel();
@@ -233,6 +240,12 @@ impl FrameSender {
 
     pub fn admission_deadline(&self) -> Instant {
         Instant::now() + self.admission_timeout
+    }
+
+    /// When a charge that is asked for now gives up its wait for a budget that all connections share. The peer of this
+    /// writer has no part in such a wait, so a frame that has its bytes gets an [`Self::admission_deadline`] of its own.
+    pub(crate) fn budget_deadline(&self) -> Instant {
+        Instant::now() + self.budget_timeout
     }
 
     /// An expired admission deadline retires the writer and the generation.
@@ -327,6 +340,7 @@ pub(crate) fn frame_sender(
         finish: finish.clone(),
         admission: Arc::clone(&admission),
         admission_timeout,
+        budget_timeout: admission_timeout,
     };
     let queue = SenderQueue {
         rx,

@@ -1,5 +1,7 @@
 # ring-a-admission-charge-releases-on-every-endpoint-thread-exit
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Part 1's two custody records rested on `crates/host-runtime/src/provider_recovery.rs`,

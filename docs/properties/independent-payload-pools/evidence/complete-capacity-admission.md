@@ -1,5 +1,7 @@
 # complete-capacity-admission
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Full capacity is charged before activation from the complete layout: mapping bytes, ledger bytes, descriptors, blocks, mappings, file descriptors, wake handles, and the instance; `affordable_connections` divides the byte ceiling by the complete committed charge (KTD7). The specification (#524) names this record under its

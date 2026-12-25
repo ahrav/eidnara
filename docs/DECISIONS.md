@@ -748,9 +748,12 @@ repository, on the evaluation host.
 - Cost: sixteen processes could fill 3,066,692,736 bytes, if each had sent and received a body of 64 MiB and filled
   every smaller class beside it. Pages are not given back while a connection lasts, so a large pass stays with it.
 - Not raised with it: the budgets that all connections share for requests on their way in, for parsing them, and for
-  answers on their way out. Several large answers at a time wait for each other, as before. One shared budget does grow
-  with the number of connections, the one in which errors and other short final answers are encoded: from 8,136,320 to
-  26,036,224 bytes. It is a limit, and no memory is taken for it at the start.
+  answers on their way out. Several large answers at a time wait for each other, as before. How long a request or an
+  answer waits for its bytes does grow with the connections, since each of fifteen others can hold them for two seconds
+  before it is closed: 62 seconds in place of 30, two for each connection and the 30 that a frame's own peer has. Behind
+  fifteen stalled terminals a healthy one could reach the 30 seconds and lose its connection. One shared budget does
+  grow with the number of connections, the one in which errors and other short final answers are encoded: from 8,136,320
+  to 26,036,224 bytes. It is a limit, and no memory is taken for it at the start.
 - Evidence: `sixteen_connections_serve_side_by_side_and_one_more_is_refused` in
   `crates/host-runtime/tests/shm_failure_modes.rs`, and
   `production_profile_affords_sixteen_connections_under_the_byte_ceiling` in

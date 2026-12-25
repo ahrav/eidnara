@@ -1,5 +1,7 @@
 # Property catalog: independent payload pools
 
+<!-- line anchors: pinned -->
+
 > Dated note, 2026-10-12, #989 (spec #988 amendment A1): the host wire has one
 > unversioned contract, so every clause here that names a protocol version,
 > numbered revision, version-skew refusal, or retired-field refusal is

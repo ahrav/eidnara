@@ -1487,8 +1487,8 @@ async fn a_frame_larger_than_its_budget_closes_its_connection() {
     assert_eq!(asked.elapsed(), Duration::ZERO, "no time passes");
 }
 
-/// An answer whose charge has to wait stands for the frame deadline, counted from when it was asked for, and then
-/// closes its own connection. Of the two answers before it here, the deadline of the first is past and that of the
+/// An answer whose charge has to wait stands for the bound of that wait, counted from when it was asked for, and then
+/// closes its own connection. This writer has one time for the wait and for its own frames. Of the two answers before it here, the deadline of the first is past and that of the
 /// second, 10 s older, is still open: a deadline kept from either closes the connection early.
 #[tokio::test(start_paused = true)]
 async fn a_waiting_answers_deadline_is_counted_from_its_own_asking() {
@@ -1520,8 +1520,64 @@ async fn a_waiting_answers_deadline_is_counted_from_its_own_asking() {
     assert_eq!(
         asked.elapsed(),
         Duration::from_secs(30),
-        "the wait stood for the frame deadline from its asking"
+        "the wait stood for its bound from its asking"
     );
+}
+
+/// The wait for bytes that other connections hold has a bound of its own, past the time that a writer has for a frame
+/// of its own peer, and an answer that got its bytes late has that whole time again: its place in the full queue comes
+/// 29 s behind the grant. A charge bound by the writer's time closes the connection at 30 s, and one window for both
+/// at 62 s, a second behind the grant. A charge that never comes closes it at the bound.
+#[tokio::test(start_paused = true)]
+async fn a_charge_waits_by_the_budgets_bound_and_its_frame_by_the_writers_own() {
+    let shared = shared();
+    let token = CancellationToken::new();
+    let (writer, mut queue) = frame_sender(1, token.clone(), Duration::from_secs(30));
+    let generation = Arc::new(GenerationCore {
+        id: 1,
+        token,
+        read_cancel: CancellationToken::new(),
+        read_tasks: TaskTracker::new(),
+        shutdown_complete: CancellationToken::new(),
+        writer: writer.with_budget_timeout(Duration::from_secs(62)),
+        pending: Mutex::new(HashMap::new()),
+        pings: Mutex::new(HashMap::new()),
+        busy_rejects: Arc::new(Semaphore::new(4)),
+        terminal_credits: Arc::new(Semaphore::new(2)),
+        next_ping_corr: AtomicU64::new(1),
+    });
+    let answer = |corr| {
+        crate::dispatch::emit_frame(
+            &shared.egress_budget,
+            &generation,
+            crate::wire::FrameType::Response,
+            crate::wire::response_flags(false, true),
+            FrameId::control(corr),
+            vec![0],
+        )
+    };
+    answer(1).await.expect("the first answer fills the queue");
+    let spent = shared
+        .egress_budget
+        .try_charge(shared.egress_budget.available())
+        .unwrap();
+    let asked = Instant::now();
+    let (second, ()) = tokio::join!(answer(2), async {
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        drop(spent);
+        tokio::time::sleep(Duration::from_secs(29)).await;
+        drop(queue.try_recv().expect("the first answer's frame"));
+    });
+    second.expect("the answer is queued inside the writer's own time");
+    assert_eq!(asked.elapsed(), Duration::from_secs(90));
+    assert!(!generation.token.is_cancelled());
+    drop(queue.try_recv().expect("the second answer's frame"));
+
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let asked = Instant::now();
+    assert!(answer(3).await.is_err());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(asked.elapsed(), Duration::from_secs(62));
 }
 
 /// Each `host.shutdown` answer, the owner's and that of a request that finds the stop committed, holds its 42 bytes of

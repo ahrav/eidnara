@@ -1103,8 +1103,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   than its own connection holds, and that stops reading them, as a stopped process does, or reads them slowly, holds
   that budget, and an answer to a gateway can wait behind it. The daemon closes that client's connection once one of
   its answers has stood unread for 2 seconds while another client's answer waits, so the wait is about 2 seconds for
-  each such client that stands ahead. Two cases wait longer, up to 30 seconds: where the daemon is handing on a
-  request it has read from that client, and where the budget is held by an answer that the daemon has not yet begun to
+  each such client that stands ahead. Two cases wait longer: up to 30 seconds where the daemon is handing on a
+  request it has read from that client, and up to 62 seconds, the longest that an answer waits for its bytes before the
+  daemon closes the connection that waits, where the budget is held by an answer that the daemon has not yet begun to
   send. A Find or a Read whose deadline ends first answers `unavailable`, or `partial` with the gap `deadline` where
   it had read a page, and a Bind waits. The gateway stays up and serves its binding again with no new Bind; it has one
   call in flight and is never such a client. A client that still stands stopped 2 seconds after the daemon closed its

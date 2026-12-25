@@ -146,6 +146,7 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
+        budget_wait: shared.timing.budget_wait(shared.limits.max_connections),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         ring.prepare_held(ingress, queue_frames, frame_deadline, Some(held))
@@ -747,25 +748,20 @@ async fn emit_catalog_response(
     {
         return Err(());
     }
-    let deadline = generation.writer.admission_deadline();
-    let mut frame = reserve_catalog_frame(budget, generation, deadline, id, body).await?;
+    let mut frame = reserve_catalog_frame(budget, generation, id, body).await?;
     frame.credit = credit;
-    generation
-        .writer
-        .send_before(frame, deadline)
-        .await
-        .map_err(|_| ())
+    generation.writer.send(frame).await.map_err(|_| ())
 }
 
 async fn reserve_catalog_frame(
     budget: &crate::wire::ByteBudget,
     generation: &GenerationCore,
-    deadline: Instant,
     id: FrameId,
     body: &[u8],
 ) -> Result<OutboundFrame, ()> {
     let frame_bytes = body.len().checked_add(HEADER_LEN).ok_or(())?;
     let charged_bytes = u32::try_from(frame_bytes).map_err(|_| ())?;
+    let deadline = generation.writer.budget_deadline();
     let charge =
         crate::dispatch::charge_frame_or_cancel(budget, generation, charged_bytes, deadline, None)
             .await
