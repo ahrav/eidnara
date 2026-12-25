@@ -11,7 +11,8 @@
 #
 # Each call is tried three times. The oldest landing is written first, so where
 # all three fail, the landings with no verdict are the newest ones, and the next
-# run answers for them with its own result.
+# run answers for them with its own result. The walk has no limit, since a
+# landing behind one would stay without a verdict for good.
 #
 # Environment: NEEDS (the `needs` context as JSON), RUN_URL, GITHUB_REPOSITORY,
 # and GH_TOKEN with `statuses: write`.
@@ -20,17 +21,23 @@ set -euo pipefail
 context="ci / landing"
 answered="[.[] | select(.context == \"$context\")][0].target_url // \"\""
 
+# `gh` writes the body of an HTTP error to stdout. Read as an answer, that body
+# would end the walk at a landing that no run has answered for, so only the
+# output of a try that passed is printed.
 api() {
-  local try
+  local try out
   for try in 1 2 3; do
-    if gh api "$@"; then return 0; fi
+    if out=$(gh api "$@"); then
+      printf '%s' "$out"
+      return 0
+    fi
     if [ "$try" -lt 3 ]; then sleep "$try"; fi
   done
   return 1
 }
 
 landings=()
-walk=$(git rev-list --first-parent --max-count=100 HEAD)
+walk=$(git rev-list --first-parent HEAD)
 for sha in $walk; do
   if [ -z "$(git ls-tree --name-only "$sha" scripts/write-landing-verdicts.sh)" ]; then break; fi
   by=$(api "repos/$GITHUB_REPOSITORY/commits/$sha/statuses?per_page=100" --jq "$answered")

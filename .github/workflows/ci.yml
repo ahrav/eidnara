@@ -889,8 +889,10 @@ jobs:
 
       - name: Tests
         # A pull request runs these tests on the pinned compiler alone, in
-        # `test-shards`. The second compiler runs them on each push run of
-        # `main`, in the merge queue, and on schedule.
+        # `test-shards`. This step runs on each push run of `main`, in the
+        # merge queue, and on schedule. It alone finds a fault of the second
+        # compiler, and one between tests that share a process: `cargo test`
+        # runs a binary's tests in one process, and nextest gives each its own.
         if: >-
           steps.toolchains.outputs.same != 'true' &&
           github.event_name != 'pull_request'

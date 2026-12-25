@@ -9,8 +9,16 @@ const GREEN = { gates: { result: "success" }, stable: { result: "success" } };
 const TIMED_OUT = { ...GREEN, stable: { result: "cancelled" } };
 
 // A `gh` that keeps the statuses of each commit in a file, newest first, and refuses to write on REFUSE.
+// With FLAKY set, the first try of each call fails as `gh` does: the error's body on stdout, unless --silent.
 const GH = `#!/usr/bin/env bash
 set -euo pipefail
+tried="$STATUSES/../tried-$(printf '%s' "$*" | cksum | cut -d ' ' -f 1)"
+if [ -n "\${FLAKY:-}" ] && [ ! -e "$tried" ]; then
+  : > "$tried"
+  [ "$2" = --silent ] || echo '{"message":"Server Error","status":"502"}'
+  echo "gh: Server Error (HTTP 502)" >&2
+  exit 1
+fi
 if [ "$2" = --silent ]; then
   sha=\${5##*/}
   if [ "$sha" = "\${REFUSE:-}" ]; then echo "HTTP 502" >&2; exit 1; fi
@@ -48,7 +56,7 @@ function land(name: string): string {
 }
 
 /** Starts the checked-out script as the workflow does: by its path, so its executable bit counts. */
-function run(number: number, needs: object, refuse = ""): number | null {
+function run(number: number, needs: object, { refuse = "", flaky = false } = {}): number | null {
     return spawnSync("scripts/write-landing-verdicts.sh", [], {
         cwd: repo,
         encoding: "utf8",
@@ -57,6 +65,7 @@ function run(number: number, needs: object, refuse = ""): number | null {
             PATH: `${dir}:${process.env.PATH}`,
             STATUSES: join(dir, "statuses"),
             REFUSE: refuse,
+            FLAKY: flaky ? "1" : "",
             NEEDS: JSON.stringify(needs),
             RUN_URL: `https://example.test/run/${number}`,
             GITHUB_REPOSITORY: "o/r",
@@ -126,7 +135,7 @@ test("the next run answers for the landings that a failed call left without a ve
     const first = landTheScript();
     const second = land("the second");
     const third = land("the third");
-    expect(run(1, TIMED_OUT, second)).not.toBe(0);
+    expect(run(1, TIMED_OUT, { refuse: second })).not.toBe(0);
     expect([first, second, third].map((sha) => verdict(sha)?.state)).toEqual(["failure", undefined, undefined]);
 
     const fourth = land("the fourth");
@@ -137,6 +146,13 @@ test("the next run answers for the landings that a failed call left without a ve
         "success",
         "success",
     ]);
+}, 20_000);
+
+test("a red landing gets its verdict where the first try of each call fails", () => {
+    const first = landTheScript();
+    const second = land("the second");
+    expect(run(1, TIMED_OUT, { flaky: true })).toBe(0);
+    expect([first, second].map((sha) => verdict(sha)?.state)).toEqual(["failure", "failure"]);
 }, 20_000);
 
 test("a rerun of an older run leaves the verdict that a newer run wrote", () => {
