@@ -112,7 +112,8 @@ impl Seam for Arm<'_> {
                     .commit(Path::new(ALPHA_ROOT), "planted", vec![memory])
                     .await;
             }
-            let body = self.wire.read(route, rows, CALL_LIMIT).await?;
+            // The store is healthy, and the gateway would ask for a ranked page that failed once more and hide the failure.
+            let body = self.wire.read(route, rows, CALL_LIMIT).await.unwrap();
             let page: Value = serde_json::from_slice(&body).unwrap();
             let rows = page["rows"].as_array().unwrap().len();
             let mut read = self.read.lock().unwrap();
@@ -461,12 +462,6 @@ fn each_third_secret(index: usize) -> Value {
     }
 }
 
-/// The answer of a Find that stops at its scan bound with the memories `keys`.
-fn stopped_with(keys: [&str; 2]) -> Value {
-    let result = |key| json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
-    json!({"request_id": "f-1", "results": keys.map(result), "sources": [scan_bound()]})
-}
-
 /// G2: a hidden record moves no stop of a ranked scan. Of the 60 newest memories 40 are served, so under a bound of 60
 /// a scan counts those and the memories 0 to 19 of the oldest commit, and stops at its memory 20: the memory 19 leads,
 /// of both terms, and the newest served memory follows. The first page's 60 decisions fit its room of 60, so it answers
@@ -477,7 +472,7 @@ fn stopped_with(keys: [&str; 2]) -> Value {
 async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
     let daemon = Daemon::start().await;
     two_walks(&daemon, each_third_secret).await;
-    let expected = stopped_with(["alpha-old-19", "alpha-new-00"]);
+    let expected = ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound());
     for (asker, pages) in [
         (Asker::bound(&daemon, false, 60).await, (2, 0)),
         (Asker::ranked(&daemon, 60).await, (5, 0)),
@@ -525,7 +520,7 @@ async fn rows_no_scan_counts_move_no_stop_of_a_ranked_scan() {
         .commit(Path::new(BETA_ROOT), "foreign", foreign)
         .await;
 
-    let expected = stopped_with(["alpha-old-19", "alpha-new-00"]);
+    let expected = ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound());
     for (asker, pages) in [
         (Asker::bound(&daemon, false, 60).await, (2, 0)),
         (Asker::ranked(&daemon, 60).await, (5, 0)),
@@ -548,10 +543,16 @@ async fn a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass() {
     let planted = insert_decision("alpha-planted", both, json!({}));
     *asker.plant.lock().unwrap() = Some((3, planted));
     let (during, read) = asker.find(both, 2).await;
-    assert_eq!(during, stopped_with(["alpha-old-19", "alpha-new-00"]));
+    assert_eq!(
+        during,
+        ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound())
+    );
     assert_eq!(read.pages, (5, 0));
     let (behind, _) = asker.find(both, 2).await;
-    assert_eq!(behind, stopped_with(["alpha-planted", "alpha-new-00"]));
+    assert_eq!(
+        behind,
+        ranked_as(&["alpha-planted", "alpha-new-00"], scan_bound())
+    );
 }
 
 /// G3: a first page that is asked again whole is read at the snapshot of its ranked one, for each cause to ask again.
@@ -729,7 +730,9 @@ fn words(rng: &mut Rng, least: usize, most: usize) -> String {
 /// memories, more than one walk tests, of which each seventh is secret and, of the others, each eleventh has a
 /// revision past the contract's; and 64 of another workspace. The counts at the end say that the queries reached what
 /// they are for: answers at their limit and below it, stops at the scan bound, pages asked again whole, scans that
-/// started again, and scans that were served fewer rows.
+/// started again, and scans that were served fewer rows. A page is asked again here where the bound falls among the
+/// rows it left out. No row is an expired approach, for which one is asked again too, as
+/// [`a_first_page_asked_again_whole_reads_the_snapshot_of_its_ranked_one`] holds, nor a capture's record.
 #[tokio::test]
 async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() {
     const QUERIES: usize = 400;
