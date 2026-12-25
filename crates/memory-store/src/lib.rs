@@ -2490,6 +2490,10 @@ pub struct ModuleMeta {
     /// Provider input-token sample from the prior emergency drop-producing pass.
     #[serde(default)]
     pub last_emergency_input_sample: f64,
+    /// The lowest ceiling that `last_emergency_input_sample` was handled against. A row from before
+    /// this field and a sample that a state sync brings have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_emergency_ceiling_tokens: Option<f64>,
     /// Whether the emergency idempotence sample is valid.
     #[serde(default)]
     pub has_prior_emergency_drop: bool,
@@ -12552,6 +12556,7 @@ impl MemoryStore {
             };
             let emergency_latches_seeded = if let Some((sample, has_prior, watermark)) = request.emergency_latches {
                 meta.last_emergency_input_sample = sample.max(0.0);
+                meta.last_emergency_ceiling_tokens = None;
                 meta.has_prior_emergency_drop = has_prior;
                 meta.last_execute_ordinal = watermark;
                 true
@@ -26594,6 +26599,30 @@ mod tests {
             user_profile_version: None,
             acked_watermarks: serde_json::json!({}),
         }
+    }
+
+    #[test]
+    fn a_state_sync_of_an_emergency_sample_clears_the_ceiling_of_the_one_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let saved = ModuleMeta {
+            last_emergency_input_sample: 2_400.0,
+            last_emergency_ceiling_tokens: Some(1_040.0),
+            has_prior_emergency_drop: true,
+            ..ModuleMeta::default()
+        };
+        store
+            .commit("ses", None, &CoreState::empty(), &saved)
+            .unwrap();
+        store
+            .apply_authority_state_sync(ModuleStateSyncRequest {
+                emergency_latches: Some((2_400.0, true, 0)),
+                ..history_segment_sync(0, &[])
+            })
+            .unwrap();
+        let meta = store.load("ses").unwrap().meta;
+        assert_eq!(meta.last_emergency_input_sample, 2_400.0);
+        assert_eq!(meta.last_emergency_ceiling_tokens, None);
     }
 
     #[test]
