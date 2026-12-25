@@ -10,7 +10,7 @@ use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::Ordering;
 
-use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text};
+use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use storage::GuardedConn;
@@ -262,11 +262,18 @@ impl<'a> BesideFragment<'a> {
             tail: &text[fragment.end..text.floor_char_boundary(to)],
         }
     }
+
+    fn is_empty(self) -> bool {
+        self.lead.is_empty() && self.tail.is_empty()
+    }
 }
 
-/// Set ahead of the parts of each id this build gives.
+/// Set ahead of the parts of each id this build gives a source that comes with no text beside it.
+/// The release before this one set it ahead of every id.
 const JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v2";
-/// The same of the build before this one, whose ids are looked up and given to no new job.
+/// The same for a fragment that comes with the text beside it, whose stored text depends on both.
+const FRAGMENT_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-fragment-v1";
+/// The same of the builds before that release, whose ids are looked up and given to no new job.
 const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
 
 /// A raw-text digest stored beside the redacted row would confirm guesses
@@ -288,7 +295,7 @@ fn job_id(domain: &[u8], source: &CaptureSource<'_>, redacted_text: &str) -> Str
     format!("{:x}", hash.finalize())
 }
 
-/// The id the build before this one gave the job of `source`, of which this build stores
+/// The id that a build of scanner version 11 gave the job of `source`, of which this build stores
 /// `text`.
 ///
 /// That build's scanner found less and scanned a fragment alone, so where this one replaced
@@ -304,6 +311,18 @@ fn earlier_job_id(source: &CaptureSource<'_>, text: &str) -> String {
         source,
         earlier.as_deref().unwrap_or(text),
     )
+}
+
+/// The id that a build with the rules of this one gives the job of `source`, of which this build
+/// stores `text`, where it scans a fragment alone: a release before this one, or this one for a
+/// client that sends no text beside it. Where such a release had fewer rules and left a form in the
+/// source that this build masks, its job has another id and is not found, so the source is read once
+/// more behind the update. A fragment that comes with that text has an id of another domain, so a fragment whose
+/// neighbour changed is never taken for a row this build wrote of it. The id can digest a part of
+/// a credential, so it is looked up and never stored.
+fn alone_job_id(source: &CaptureSource<'_>, text: &str) -> String {
+    let alone = (text != source.text).then(|| redact_durable_text(source.text).text);
+    job_id(JOB_ID_DOMAIN, source, alone.as_deref().unwrap_or(text))
 }
 
 /// Frozen output is audited under its own owner, so clearing it retires that
@@ -421,8 +440,9 @@ impl MemoryStore {
 
     /// Enqueues redacted source text before acknowledging it. Replaying a
     /// completed source does not recreate its payload or consume a queue slot.
-    /// A source that the build before this one queued is a replay of its job, though this build
-    /// redacts more of the same text.
+    /// A source that a build of scanner version 11 queued is a replay of its job, though this build
+    /// redacts more of the same text. So is one that a later build queued, where the rules of this
+    /// one redact the same of it.
     pub fn enqueue_memory_capture_fragment(
         &self,
         source: CaptureSource<'_>,
@@ -449,7 +469,12 @@ impl MemoryStore {
         write.identity("session_id", source.session_id)?;
         write.identity("message_id", source.message_id)?;
         let text = write.content_fragment("text", source.text, beside)?;
-        let job = job_id(JOB_ID_DOMAIN, &source, &text);
+        let (domain, alone) = if beside.is_empty() {
+            (JOB_ID_DOMAIN, None)
+        } else {
+            (FRAGMENT_JOB_ID_DOMAIN, Some(alone_job_id(&source, &text)))
+        };
+        let job = job_id(domain, &source, &text);
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
@@ -463,9 +488,9 @@ impl MemoryStore {
                 }
                 prune_terminal_captures(tx, now_ms)?;
             }
-            // The earlier id first: an edit that this build queued beside that job can leave the
+            // The earlier ids first: an edit that this build queued beside such a job can leave the
             // same text as the original, and then has the id that this build gives the original.
-            for id in [&earlier, &job] {
+            for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
                 let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
                 if exists {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
@@ -1174,15 +1199,26 @@ mod tests {
         );
     }
 
-    /// Writes the row the build before this one made of `source`, which stored `text` of it,
-    /// and returns the row's id. A finished row keeps no text.
+    /// [`row_before`] of a build before the last release.
     fn earlier_row(
         store: &MemoryStore,
         source: &CaptureSource<'_>,
         text: &str,
         finished: bool,
     ) -> String {
-        let id = job_id(EARLIER_JOB_ID_DOMAIN, source, text);
+        row_before(store, EARLIER_JOB_ID_DOMAIN, source, text, finished)
+    }
+
+    /// Writes the row that the build whose ids are of `domain` made of `source`, which stored
+    /// `text` of it, and returns the row's id. A finished row keeps no text.
+    fn row_before(
+        store: &MemoryStore,
+        domain: &[u8],
+        source: &CaptureSource<'_>,
+        text: &str,
+        finished: bool,
+    ) -> String {
+        let id = job_id(domain, source, text);
         store
             .with_fenced_conn_for_test(|conn| {
                 conn.execute(
@@ -1459,6 +1495,41 @@ mod tests {
             });
             assert_eq!(enqueue_cut(&store, &text, cut), earlier, "cut at {cut}");
             assert_eq!(job_rows(&store).len(), 2, "cut at {cut}");
+        }
+    }
+
+    /// The release before this one scanned a fragment alone, so it stored a token that the cut runs
+    /// through in two halves, and withheld what stands whole in one of them. Each of its jobs,
+    /// waiting or done, is found when the fragment is offered again with the text beside it.
+    #[test]
+    fn a_fragment_the_release_before_queued_is_a_replay_of_its_job() {
+        let token = npm_token();
+        let (head, rest) = token.split_at(20);
+        let before = [
+            "Deploy with password=",
+            "hunter-two-hunter on Friday. The deploy token is ",
+        ]
+        .concat();
+        let text = format!("{before}{token}, please rotate it.");
+        let cut = before.len() + head.len();
+        let (left, right) = text.split_at(cut);
+        let [left_then, right_then] = [left, right].map(|part| redact_durable_text(part).text);
+        assert!(left_then.ends_with(head) && !left_then.contains("hunter"));
+        assert!(right_then.starts_with(rest));
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let released = [("part-0", left, &left_then), ("part-1", right, &right_then)].map(
+                |(message_id, part, stored)| {
+                    let fragment = CaptureSource {
+                        message_id,
+                        ..source(part)
+                    };
+                    row_before(&store, JOB_ID_DOMAIN, &fragment, stored, finished)
+                },
+            );
+            assert_eq!(enqueue_cut(&store, &text, cut), released);
+            assert_eq!(job_rows(&store).len(), 2);
         }
     }
 

@@ -640,7 +640,7 @@ fn compile_rules_on(
         .collect()
 }
 
-/// The rules this build adds to those of the build before it.
+/// The rules this build adds to those of scanner version 11, the build that `Build::Earlier` stands for.
 pub(crate) const RULES_THIS_BUILD_ADDS: [&str; 9] = [
     "magic-value-gitlab-token",
     "magic-value-google-oauth-token",

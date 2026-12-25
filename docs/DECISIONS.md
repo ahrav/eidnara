@@ -691,25 +691,36 @@ repository, on the evaluation host.
 - Choice: (a) A captured message over 16 KiB is stored in fragments. Each comes with up to 64 KiB of the message on
   each side, in the members `lead` and `tail` of `memory.capture`; the daemon scans the three together and stores the
   fragment alone (`redact_durable_fragment`). (b) What a scan of the fragment alone finds is withheld as well. (c) A
-  candidate over the scanner's match limit withholds the fragments it reaches into and no other. (d) An entry with a
-  `lead` or a `tail` has the id of a fragment. (e) The memo of the Pi checkpoint keys a fragment by a digest of its
-  whole message. (f) A `tail` at its bound is taken for one that was cut. A named value in quotes that is still open at
-  its end, and over the match limit by then, is a candidate as in (c) that goes on to that end.
+  candidate over the scanner's match limit withholds the fragments it reaches into and no other.
+  (d) An entry with a `lead` or a `tail` has the id of a fragment. (e) The memo of the Pi checkpoint keys a fragment by
+  a digest of its whole message. (f) A `tail` at its bound is taken for one that was cut. A named value in quotes that
+  is still open at its end, and over the match limit by then, is a candidate as in (c) that goes on to that end.
+  (g) The job of a fragment that comes with the text beside it has an id of a domain of its own, and the id that a
+  build which scans it alone gives it is looked up as well.
 - Reason: (a) A token cut in two is not known by its shape any more, and both halves were stored. A message is not sent
   whole because a request body holds 1 MiB, and one entry of a request is one job. (b) The text beside a fragment can
   move the search past what is found without it, so no byte is stored now that was withheld before. (c) One long string
   in quotes, such as a pasted JSON value, replaced up to seven fragments of ordinary text. (d) The daemon tells a part
   from a whole message by its id alone, and reads the words of a whole message as the user's own statement. (e) An edit
   beside a fragment changes what is stored of it. (f) The rules for a value in quotes ask for the closing one. Where it
-  stood more than 64 KiB behind a fragment, no rule found the value, and its beginning was stored.
+  stood more than 64 KiB behind a fragment, no rule found the value, and its beginning was stored. (g) A release with
+  part 1 and without this change stored such halves. Without the lookup a fragment of it that is offered again would be
+  queued and read by the model twice; in one domain the lookup would take a fragment for the row that this build wrote
+  ahead of an edit beside it.
 - Known limits: a credential that runs on for more than 64 KiB behind the header or the name that shows it is not seen in
   the fragments past that, and one in an unbroken row of candidates that begins ahead of the 64 KiB can be missed. Both
   were stored before as well, the first from the first cut on. Only a scan of the whole message would end them, and the
-  daemon does not hold a client's message whole. A row stored before an edit stays as it is.
+  daemon does not hold a client's message whole. A row stored before an edit stays as it is. The two lookups make the
+  scan of version 11 (D44) and the scan of a fragment alone by the rules of this build. Where a release between the two
+  left a form in a source that this build masks, neither finds its job, and the source can be queued for extraction once
+  more behind the update, each part of a message by itself. A statement that repeats an approved memory word for word
+  writes nothing beside it. A scan of a third build in each lookup is not worth that.
 - Evidence: `a_cut_leaves_no_part_of_a_credential_in_either_fragment`,
   `an_overlong_candidate_beside_a_fragment_leaves_it_as_it_is`,
   `a_value_whose_quote_is_open_where_the_text_is_cut_is_withheld` and
-  `a_fragment_withholds_what_a_scan_of_it_alone_finds` in `crates/context-core/tests/redaction_policy.rs`, and
+  `a_fragment_withholds_what_a_scan_of_it_alone_finds` in `crates/context-core/tests/redaction_policy.rs`,
+  `a_fragment_the_release_before_queued_is_a_replay_of_its_job` and
+  `a_fragment_whose_neighbour_completes_a_token_is_a_new_job` in `crates/memory-store/src/memory_capture.rs`, and
   `a_transform_checkpoint_offers_a_fragment_again_when_the_text_beside_it_changed` and
   `a_captured_fragment_is_scanned_with_the_text_beside_it` in `crates/daemon/src/lib.rs`.
 
@@ -892,7 +903,7 @@ repository, on the evaluation host.
   `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
 - Reason: the scanner knew no such name, so `GPG_PASSPHRASE=…` in a message was stored as typed and could come back in
   a later session. A word more in the key gate would have changed the old rules and their preselection. The rules are
-  new instead, so `scan_earlier` leaves them out and still makes the scan of the build before (D44). The version of the
+  new instead, so `scan_earlier` leaves them out and still makes the scan of version 11 (D44). The version of the
   scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
   would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
   begins as a path does.
@@ -934,9 +945,9 @@ repository, on the evaluation host.
   their reads bring a hidden word neither wins a place nor takes one. The words of a placeholder count for nothing in
   that search, and where the capture judges whether two statements speak of one thing: each hides a password, and that
   relates them in nothing. The first search of a session behind a start scans all its rows.
-  A message or an artifact that the build with version 13 stored with such a name in it is not recognized when it is
-  offered again:
-  `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
+  A message or an artifact that the build with version 13 stored with such a value in it is not recognized when it is
+  offered again, since `scan_earlier` makes the scan of version 11. The message can be read once more (D45), and a
+  retry of the artifact can be refused. One whose text both versions store alike is still found. A passphrase of several plain words with no quotes behind a colon stays,
   as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
   (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
   (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
