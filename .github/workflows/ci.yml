@@ -76,12 +76,14 @@ permissions:
   contents: read
 
 # On a pull request, a newer push supersedes the run in flight.
-# On `main`, one run works at a time and no push cancels it. GitHub keeps only
-# the newest waiting run and cancels the older waiting ones before they start,
-# so each run tests a batch: the landings that no earlier run answered for. The
-# `landing-verdict` job writes the result on each landing of the batch. A
-# landing therefore has its verdict within two runs. The event is part of the
-# group, so a scheduled run never takes the place of a waiting push run.
+# On `main`, one push run works at a time and no push cancels it. GitHub keeps
+# only the newest waiting run and cancels the older waiting ones before they
+# start, so each push run tests a batch: the landings that no earlier run
+# answered for. The `landing-verdict` job writes the result on each landing of
+# the batch. A landing therefore has its verdict within two runs. A rerun of an
+# older run takes the place of a waiting one too, whose landings then wait for
+# the next push. The event is part of the group, so a scheduled run never takes
+# the place of a waiting push run.
 # Scale-driver, qualification, and lexical-scale dispatches run independently
 # of other runs on their ref.
 concurrency:
@@ -744,7 +746,9 @@ jobs:
       # Swatinem/rust-cache v2.9.2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The shards share one entry. Shard 1 builds every dependency that
+          # shard 2 builds, and those of the native addon beside them.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       # taiki-e/install-action v2.87.8
       - uses: taiki-e/install-action@d438492cf8a250514fa2d34b30bc3c0dc37c65ff
@@ -889,10 +893,10 @@ jobs:
 
       - name: Tests
         # A pull request runs these tests on the pinned compiler alone, in
-        # `test-shards`. This step runs on each push run of `main`, in the
-        # merge queue, and on schedule. It alone finds a fault of the second
-        # compiler, and one between tests that share a process: `cargo test`
-        # runs a binary's tests in one process, and nextest gives each its own.
+        # `test-shards`. Every other event runs them here as well, while the
+        # two compilers differ. This step alone finds a test that fails under
+        # the second compiler, and tests that disturb each other in one process:
+        # nextest gives each test a process of its own.
         if: >-
           steps.toolchains.outputs.same != 'true' &&
           github.event_name != 'pull_request'
@@ -1229,7 +1233,8 @@ jobs:
 
   # Writes the result of this run as the commit status `ci / landing` on each
   # landing of its batch. A job that met its time limit fails the verdict. A run
-  # that someone cancels writes none, and the next run answers for its landings.
+  # that someone cancels is red where a job had failed. Else it writes none, and
+  # the next run answers for its landings.
   landing-verdict:
     name: verdict for each landing
     runs-on: ubuntu-latest
@@ -1246,8 +1251,8 @@ jobs:
       - two-process
       - native-addon
     if: >-
-      ${{ !cancelled() && github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' }}
+      ${{ (!cancelled() || contains(needs.*.result, 'failure')) &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
       statuses: write

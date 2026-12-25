@@ -9,9 +9,9 @@
 # this script. A landing keeps its first verdict: a later green run leaves a red
 # one red. The verdict is of the whole batch as it stands at its newest commit.
 #
-# Each call is tried three times. The oldest landing is written first, so where
-# all three fail, the landings with no verdict are the newest ones, and the next
-# run answers for them with its own result. The walk has no limit, since a
+# Each call is tried three times. Where all three fail, the script fails. The
+# oldest landing is written first, so the landings with no verdict are then the
+# newest ones, and the next run answers for them with its own result. The walk has no limit, since a
 # landing behind one would stay without a verdict for good.
 #
 # Environment: NEEDS (the `needs` context as JSON), RUN_URL, GITHUB_REPOSITORY,
@@ -39,7 +39,8 @@ api() {
 landings=()
 walk=$(git rev-list --first-parent HEAD)
 for sha in $walk; do
-  if [ -z "$(git ls-tree --name-only "$sha" scripts/write-landing-verdicts.sh)" ]; then break; fi
+  script=$(git ls-tree --name-only "$sha" scripts/write-landing-verdicts.sh)
+  if [ -z "$script" ]; then break; fi
   by=$(api "repos/$GITHUB_REPOSITORY/commits/$sha/statuses?per_page=100" --jq "$answered")
   # A rerun writes over its own verdicts and over no other run's.
   if [ -n "$by" ] && [ "$by" != "$RUN_URL" ]; then break; fi
