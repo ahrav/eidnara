@@ -15,6 +15,7 @@ import {
 } from "../../plugin/sidebar-snapshot-cache";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
+import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
 import type { SidebarSnapshot } from "../../shared/rpc-types";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -101,7 +102,7 @@ function injectPluginMarker(): void {
 }
 
 interface Harness {
-    deps: EventHandlerDeps;
+    deps: EventHandlerDeps & { modelLimits: ModelLimits };
     calls: {
         cache: string[];
         deleted: Array<{ sessionId: string; directory?: string }>;
@@ -111,15 +112,16 @@ interface Harness {
 
 function buildHarness(): Harness {
     const calls: Harness["calls"] = { cache: [], deleted: [] };
-    const deps: EventHandlerDeps = {
+    const deps = {
         contextUsageMap: new BoundedSessionMap<ContextUsageEntry>(8),
+        modelLimits: createModelLimits(),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
         sessionOrigins: new BoundedSessionMap<string | number>(8),
         deletedSessions: new Set<string>(),
         onSessionCacheInvalidated: (id) => calls.cache.push(id),
         onSessionDeleted: (sessionId, directory) => calls.deleted.push({ sessionId, directory }),
-    };
+    } satisfies EventHandlerDeps as Harness["deps"];
     const handler = createEventHandler(deps);
     return {
         deps,
@@ -316,9 +318,104 @@ describe("createEventHandler — message.updated", () => {
         expect(entry).toBeDefined();
         expect(entry?.usage.inputTokens).toBe(32_000);
         expect(entry?.hasUsageTokens).toBe(true);
-        const limit = resolveContextLimit("no-such-provider", "no-such-model");
+        const limit = resolveContextLimit("no-such-provider", "no-such-model", undefined);
         expect(limit).toBe(DEFAULT_CONTEXT_LIMIT);
         expect(entry?.usage.percentage).toBeCloseTo((32_000 / limit) * 100, 6);
+    });
+
+    it("records the percentage against the limit that OpenCode gives the model in this directory", async () => {
+        const { deps, handle } = buildHarness();
+        deps.modelLimits.table = new Map([
+            ["no-such-provider/no-such-model", { contextLimit: 64_000 }],
+        ]);
+        await handle("message.updated", assistantUpdated({ input: 32_000 }));
+        expect(deps.contextUsageMap.get(SESSION)?.usage.percentage).toBe(50);
+    });
+
+    describe("while the first answer's refresh of the limits is under way", () => {
+        const answered = (id: string, input: number) => {
+            const { info } = assistantUpdated({ input });
+            return { info: { ...info, id } };
+        };
+        /** The first answer has come, and OpenCode has not named the limits yet. */
+        async function waiting() {
+            const { deps, handle } = buildHarness();
+            const metadata = Promise.withResolvers<unknown>();
+            deps.client = { config: { providers: () => metadata.promise } };
+            const first = handle("message.updated", answered("msg-1", 32_000));
+            // The handler is through before the limits are there.
+            expect(await Promise.race([first.then(() => "done"), Bun.sleep(50)])).toBe("done");
+            const usage = deps.contextUsageMap.get(SESSION)?.usage;
+            expect(usage).toEqual({ percentage: 25, inputTokens: 32_000 });
+            return {
+                deps,
+                handle,
+                usage,
+                release: async () => {
+                    const models = { "no-such-model": { limit: { context: 64_000 } } };
+                    const providers = [{ id: "no-such-provider", models }];
+                    metadata.resolve({ data: { providers } });
+                    await Bun.sleep(0);
+                },
+            };
+        }
+
+        it("counts the share anew once they are there, in an object of its own", async () => {
+            const { deps, usage, release } = await waiting();
+            await release();
+            const now = deps.contextUsageMap.get(SESSION)?.usage;
+            expect(now).toEqual({ percentage: 50, inputTokens: 32_000 });
+            // A pass that holds the earlier object keeps what it has read.
+            expect(usage?.percentage).toBe(25);
+        });
+
+        it("counts every other session anew as well, the one that a poll recovered among them", async () => {
+            const { deps, handle, release } = await waiting();
+            const { info } = answered("msg-2", 16_000);
+            await handle("message.updated", { info: { ...info, sessionID: "ses-beside" } });
+            const model = { providerID: "no-such-provider", modelID: "no-such-model" };
+            const recovered = {
+                usage: { percentage: 6.25, inputTokens: 8_000 },
+                updatedAt: 1,
+                model,
+            };
+            deps.contextUsageMap.set("ses-recovered", recovered);
+            const noModel = { usage: { percentage: 1, inputTokens: 8_000 }, updatedAt: 1 };
+            deps.contextUsageMap.set("ses-without-model", noModel);
+            await release();
+            const shares = ["ses-beside", "ses-recovered", "ses-without-model"].map(
+                (session) => deps.contextUsageMap.peek(session)?.usage.percentage,
+            );
+            expect(shares).toEqual([25, 12.5, 1]);
+        });
+
+        it("counts nothing anew where OpenCode names no limits", async () => {
+            const { deps, handle } = buildHarness();
+            deps.client = { config: { providers: async () => ({ data: { providers: [] } }) } };
+            await handle("message.updated", answered("msg-1", 32_000));
+            const usage = deps.contextUsageMap.get(SESSION)?.usage;
+            await Bun.sleep(0);
+            expect(deps.contextUsageMap.get(SESSION)?.usage).toBe(usage as never);
+        });
+
+        it("leaves a newer answer", async () => {
+            const { deps, handle, release } = await waiting();
+            await handle("message.updated", answered("msg-2", 48_000));
+            await release();
+            const entry = deps.contextUsageMap.get(SESSION);
+            expect([entry?.messageID, entry?.usage.inputTokens]).toEqual(["msg-2", 48_000]);
+        });
+
+        it.each([
+            ["session.compacted", { sessionID: SESSION }],
+            ["message.removed", { sessionID: SESSION, messageID: "msg-1" }],
+            ["session.deleted", { info: { id: SESSION } }],
+        ])("brings nothing back behind %s", async (type, properties) => {
+            const { deps, handle, release } = await waiting();
+            await handle(type, properties);
+            await release();
+            expect(deps.contextUsageMap.get(SESSION)).toBeUndefined();
+        });
     });
 
     it("retains the reported cache counts beside the summed input, including genuine zeros", async () => {

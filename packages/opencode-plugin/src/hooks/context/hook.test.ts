@@ -4803,6 +4803,28 @@ describe("eidnara hook", () => {
         expect(answer.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
     });
 
+    it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {
+        useTempDataHome("hook-status-window-");
+        const fake = createFakeModuleClient(() => ({ result: {} }));
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.modelLimits.table = new Map([["local/m", { contextLimit: 32_000 }]]);
+        liveSessionState.liveModelBySession.set("ses-status-window", {
+            providerID: "local",
+            modelID: "m",
+        });
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client, liveSessionState })),
+        );
+
+        const answer = await answerOf(
+            hook["command.execute.before"](
+                { command: "eidnara-status", sessionID: "ses-status-window", arguments: "" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+        );
+        expect(answer).toContain("/ 32k usable");
+    });
+
     it("routes ctx commands by the session's own directory like the transform", async () => {
         useTempDataHome("hook-command-route-");
         const fake = createFakeModuleClient(() => ({ result: { armed: false } }));

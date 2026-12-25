@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
@@ -17,6 +19,7 @@ import {
     resolveContextLimit,
     resolveContextWindowGeometry,
     resolveExecuteThresholdDetail,
+    shareOfWindow,
 } from "../hooks/context/event-resolvers";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { LiveSessionState } from "../hooks/context/live-session-state";
@@ -45,6 +48,7 @@ import {
     foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
+    parseDaemonFoldAuthority,
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
@@ -101,6 +105,39 @@ function pollCacheKey(sessionId: string, directory: string, owner: number): stri
 }
 
 let registrations = 0;
+
+interface DaemonAnswers {
+    moduleStatus?: RustSessionStatus;
+    memory: KernelMemorySnapshot;
+}
+
+/**
+ * What a poll needs of the instance that runs a session, all of it from one instance. OpenCode runs a session in
+ * the instance of the session's own directory, while a terminal polls the instance of the directory in which it
+ * was started, and each directory can have other settings and other limits for the same model.
+ */
+interface SessionOwner {
+    liveSessionState: LiveSessionState;
+    /** The loaded settings, read by key. */
+    config: Record<string, unknown>;
+    memoryNotice: string | undefined;
+    ownership: CompactionOwnership;
+    foldAuthority?: PluginFoldAuthority;
+    /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
+    ask: (sessionId: string, directory: string) => Promise<DaemonAnswers>;
+}
+
+/** The instances of this process that answer polls, each by the real path of its directory. */
+const ownersByDirectory = new Map<string, SessionOwner>();
+
+/** One spelling for each directory, so that a link and a trailing separator name the instance behind them. */
+function realDirectory(directory: string): string {
+    try {
+        return realpathSync.native(directory);
+    } catch {
+        return resolve(directory);
+    }
+}
 
 /** Every `get` and `set` sweeps expired entries, and a full cache evicts its oldest entry before inserting, so a long-lived RPC server polling many sessions never accumulates dead snapshots. */
 export class BoundedTtlCache<V> {
@@ -325,30 +362,36 @@ function modelKeyOf(model: ActiveModel | undefined): string | undefined {
     return model ? `${model.providerID}/${model.modelID}` : undefined;
 }
 
-/** The live usage entry for `sessionId`, only when it was measured against `modelKey`; after a model switch the previous model's tokens and response timing must not be read against the new model. */
+/**
+ * The usage of the session's newest answer. Without the state of the instance that runs the session it comes from
+ * OpenCode's database at each poll and is kept nowhere, since no event would replace it here.
+ */
 function liveUsageEntryFor(
     liveSessionState: LiveSessionState | undefined,
     sessionId: string,
 ): ContextUsageEntry | undefined {
-    if (!liveSessionState) return undefined;
-    let entry = liveSessionState.contextUsageBySession.get(sessionId);
+    let entry = liveSessionState?.contextUsageBySession.get(sessionId);
     if (!entry) {
         // A restart or the idle sweep empties the map while the session's last response is still in OpenCode's database. Recovering it here keeps later polls off the database until the next response overwrites it.
         const persisted = findLastAssistantUsageFromOpenCodeDb(sessionId);
         if (persisted) {
-            const contextLimit = resolveContextLimit(persisted.providerID, persisted.modelID);
+            const model = { providerID: persisted.providerID, modelID: persisted.modelID };
             entry = {
                 usage: {
-                    percentage: contextLimit > 0 ? (persisted.inputTokens / contextLimit) * 100 : 0,
+                    percentage: shareOfWindow(
+                        persisted.inputTokens,
+                        model,
+                        liveSessionState?.modelLimits,
+                    ),
                     inputTokens: persisted.inputTokens,
                 },
                 updatedAt: Date.now(),
                 lastResponseTime: persisted.respondedAt,
                 hasUsageTokens: true,
-                model: { providerID: persisted.providerID, modelID: persisted.modelID },
+                model,
                 messageID: persisted.messageID,
             };
-            liveSessionState.contextUsageBySession.set(sessionId, entry);
+            liveSessionState?.contextUsageBySession.set(sessionId, entry);
         }
     }
     return entry;
@@ -364,33 +407,26 @@ function usageForModel(
 
 /**
  * A model named by the request wins over live state. The live lookup still runs so a missing model or
- * agent is recovered from OpenCode's SQLite database and cached for later polls and hooks.
+ * agent is recovered from OpenCode's SQLite database and cached for later polls and hooks, where there is a
+ * live state to keep it.
  */
 function resolveActiveModel(
     sessionId: string,
     liveSessionState: LiveSessionState | undefined,
     requestedModelKey: string | undefined,
 ): ActiveModel | undefined {
-    let liveModel: ActiveModel | undefined;
-    if (liveSessionState) {
-        let model = liveSessionState.liveModelBySession.get(sessionId);
-        let agent = liveSessionState.agentBySession.get(sessionId);
-        if (!model || !agent) {
-            const recovered = findLastAssistantModelFromOpenCodeDb(sessionId);
-            if (recovered) {
-                if (!model) {
-                    model = { providerID: recovered.providerID, modelID: recovered.modelID };
-                    liveSessionState.liveModelBySession.set(sessionId, model);
-                }
-                if (!agent && recovered.agent) {
-                    agent = recovered.agent;
-                    liveSessionState.agentBySession.set(sessionId, agent);
-                }
-            }
+    let model = liveSessionState?.liveModelBySession.get(sessionId);
+    const agent = liveSessionState?.agentBySession.get(sessionId);
+    if (!model || (liveSessionState && !agent)) {
+        const recovered = findLastAssistantModelFromOpenCodeDb(sessionId);
+        if (recovered && !model) {
+            model = { providerID: recovered.providerID, modelID: recovered.modelID };
+            liveSessionState?.liveModelBySession.set(sessionId, model);
         }
-        liveModel = model;
+        if (recovered?.agent && !agent)
+            liveSessionState?.agentBySession.set(sessionId, recovered.agent);
     }
-    return parseModelKey(requestedModelKey) ?? liveModel;
+    return parseModelKey(requestedModelKey) ?? model;
 }
 
 /**
@@ -467,9 +503,11 @@ export function buildSidebarSnapshot(
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
+        // Without the limits of the session's own directory its window is what the daemon was told, and no default.
+        const modelLimits = liveSessionState?.modelLimits;
         const modelContextLimit =
-            activeProviderID && activeModelID
-                ? resolveContextLimit(activeProviderID, activeModelID)
+            activeProviderID && activeModelID && modelLimits
+                ? resolveContextLimit(activeProviderID, activeModelID, modelLimits)
                 : 0;
         const daemonContextLimit =
             typeof moduleContextLimit === "number" && moduleContextLimit > 0
@@ -512,8 +550,10 @@ export function buildSidebarSnapshot(
 
         // Native compaction uses the model's unreserved context window. The daemon reports the reserved limit, so native usage remains unset without a resolved model.
         const nativeContextLimit =
-            activeProviderID && activeModelID
-                ? resolveContextLimit(activeProviderID, activeModelID, { reservation: "none" })
+            activeProviderID && activeModelID && modelLimits
+                ? resolveContextLimit(activeProviderID, activeModelID, modelLimits, {
+                      reservation: "none",
+                  })
                 : 0;
         const nativeContextUsagePercentage =
             nativeContextLimit > 0 ? (effectiveInputTokens / nativeContextLimit) * 100 : undefined;
@@ -681,10 +721,11 @@ export function buildStatusDetail(
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
 
     try {
-        if (activeModel) {
+        if (activeModel && liveSessionState) {
             detail.windowGeometry = resolveContextWindowGeometry(
                 activeModel.providerID,
                 activeModel.modelID,
+                liveSessionState.modelLimits,
             );
         }
 
@@ -795,24 +836,78 @@ export function registerRpcHandlers(
 ): void {
     const { directory, config, liveSessionState, rustModeModuleClient } = args;
     registrations += 1;
-    const owner = registrations;
-    const ownership: CompactionOwnership = {
-        enabled: isCompactionEnabled(config),
-        nativeActive: args.nativeCompaction?.auto,
+    const registration = registrations;
+    /** Reads the daemon with this instance's clients. `memoryOff` is the switch of the session's own directory. */
+    const askWith =
+        (kernelClient: ReturnType<typeof kernelClientResolver>, memoryOff: boolean) =>
+        async (sessionId: string, dir: string): Promise<DaemonAnswers> => {
+            // The status surface reports what an explicit search would see, lag included,
+            // so the sidebar shows `stale` when the projector is behind.
+            const readMemory = async (): Promise<KernelMemorySnapshot> => {
+                if (memoryOff) return { state: disabled(), rows: [], knownAsOf: null };
+                return memorySnapshotCache.getOrLoad(
+                    pollCacheKey(sessionId, dir, registration),
+                    async () =>
+                        readSearchMemorySnapshot(
+                            kernelClient({
+                                sessionId,
+                                projectRoot: resolveProjectRootDirectory(dir),
+                            }),
+                        ),
+                );
+            };
+            const [moduleStatus, memory] = await Promise.all([
+                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration),
+                readMemory(),
+            ]);
+            return { moduleStatus, memory };
+        };
+    // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
+    // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
+    const rawConfig = config as unknown as Record<string, unknown>;
+    const own: SessionOwner = {
+        liveSessionState,
+        config: rawConfig,
+        memoryNotice: memoryExtractionNotice(config),
+        ownership: {
+            enabled: isCompactionEnabled(config),
+            nativeActive: args.nativeCompaction?.auto,
+        },
+        foldAuthority: args.foldAuthority,
+        ask: askWith(kernelClientResolver(config, args.lifetime), config.memory?.enabled === false),
     };
+    // For a session of no instance here: the daemon that this instance speaks with, and not its memory switch.
+    const askWithoutOwner = askWith(
+        kernelClientResolver({ host: config.host }, args.lifetime),
+        false,
+    );
+    const home = realDirectory(directory);
+    ownersByDirectory.set(home, own);
+    args.lifetime?.addEventListener("abort", () => {
+        // An instance that has replaced this one in the same directory stays.
+        if (ownersByDirectory.get(home) === own) ownersByDirectory.delete(home);
+    });
     // The same maps the hooks share, so a metadata read here pins the route root and records child classification for them too.
     const sessionDirectoryDeps: Omit<SessionDirectoryDeps, "directory"> = {
         client: args.client ?? undefined,
         sessionDirectoryBySession: liveSessionState.sessionDirectoryBySession,
+        namedDirectoryBySession: liveSessionState.namedDirectoryBySession,
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
         internalChildSessions: liveSessionState.internalChildSessions,
         sessionOrigins: liveSessionState.sessionOrigins,
         deletedSessions: liveSessionState.deletedSessions,
     };
-    // Daemon state is keyed by (session, project_root), so a poll reads the root the hooks write under; the caller's directory is the fallback when the host reports none.
-    const routeRootFor = (sessionId: string, requested: unknown): Promise<string> =>
-        resolveSessionDirectory(
+    /**
+     * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
+     * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
+     * OpenCode's database know, and none of this terminal's own settings.
+     */
+    const locate = async (
+        sessionId: string,
+        requested: unknown,
+    ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+        const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
                 // The TUI sends "" when it has no directory; an empty fallback would pin an empty root for the session.
@@ -821,26 +916,18 @@ export function registerRpcHandlers(
             },
             sessionId,
         );
-
-    // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
-    // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
-    const rawConfig = config as unknown as Record<string, unknown>;
-    const memoryNotice = memoryExtractionNotice(config);
-
-    // The status surface reports what an explicit search would see, lag included,
-    // so the sidebar shows `stale` when the projector is behind.
-    const kernelClient = kernelClientResolver(config, args.lifetime);
-    const readMemory = async (sessionId: string, dir: string): Promise<KernelMemorySnapshot> => {
-        if (config.memory?.enabled === false) {
-            return { state: disabled(), rows: [], knownAsOf: null };
-        }
-        return memorySnapshotCache.getOrLoad(pollCacheKey(sessionId, dir, owner), async () => {
-            const client = kernelClient({
-                sessionId,
-                projectRoot: resolveProjectRootDirectory(dir),
-            });
-            return readSearchMemorySnapshot(client);
-        });
+        // The read can have failed here, while the instance that runs the session knows its own directory.
+        const named = [own, ...ownersByDirectory.values()]
+            .map((known) => known.liveSessionState.namedDirectoryBySession.get(sessionId))
+            .find((known) => known !== undefined);
+        if (named === undefined) return { dir: pinned, owner: undefined };
+        const at = realDirectory(named);
+        const owner = at === home ? own : ownersByDirectory.get(at);
+        if (!owner) return { dir: pinned, owner };
+        return {
+            dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
+            owner,
+        };
     };
 
     // An unreachable daemon fails the poll rather than yielding zero counts, because `applyStickySnapshotCache` treats zero counts as lost state and blanks the sidebar.
@@ -848,25 +935,21 @@ export function registerRpcHandlers(
     const loadPollInputs = async (
         sessionId: string,
         dir: string,
+        owner: SessionOwner | undefined,
         publish: boolean,
-    ): Promise<
-        | {
-              moduleStatus?: RustSessionStatus;
-              memory: KernelMemorySnapshot;
-              ownership: CompactionOwnership;
-          }
-        | undefined
-    > => {
+    ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | undefined> => {
         try {
-            const [moduleStatus, memory] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, owner),
-                readMemory(sessionId, dir),
-            ]);
-            if (!args.foldAuthority) return { moduleStatus, memory, ownership };
+            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir);
+            const summary = answers.moduleStatus?.summary;
+            if (!owner) {
+                const enabled = parseDaemonFoldAuthority(summary).applied !== "native";
+                return { ...answers, ownership: { enabled } };
+            }
+            if (!owner.foldAuthority) return { ...answers, ownership: owner.ownership };
             const foldAuthority = publish
-                ? reportFoldAuthority(args.foldAuthority, moduleStatus?.summary, sessionId)
-                : foldAuthorityStatus(args.foldAuthority, moduleStatus?.summary);
-            return { moduleStatus, memory, ownership: { ...ownership, foldAuthority } };
+                ? reportFoldAuthority(owner.foldAuthority, summary, sessionId)
+                : foldAuthorityStatus(owner.foldAuthority, summary);
+            return { ...answers, ownership: { ...owner.ownership, foldAuthority } };
         } catch (error) {
             log(`[rpc] session.status unavailable for ${sessionId}:`, error);
             return undefined;
@@ -876,15 +959,15 @@ export function registerRpcHandlers(
     rpcServer.handle("sidebar-snapshot", async (params) => {
         const sessionId = String(params.sessionId ?? "");
         if (!sessionId) return { error: "unavailable" };
-        const dir = await routeRootFor(sessionId, params.directory);
-        const inputs = await loadPollInputs(sessionId, dir, true);
+        const { dir, owner } = await locate(sessionId, params.directory);
+        const inputs = await loadPollInputs(sessionId, dir, owner, true);
         if (!inputs) return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
             dir,
-            liveSessionState,
+            owner?.liveSessionState,
             inputs.memory,
-            rawConfig,
+            owner?.config,
             inputs.moduleStatus,
             inputs.ownership,
         );
@@ -894,29 +977,30 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         const modelKey = params.modelKey ? String(params.modelKey) : undefined;
         if (!sessionId) return { error: "unavailable" };
-        // The same host read also classifies a restored child, so it runs before `isSubagent` is read.
-        const dir = await routeRootFor(sessionId, params.directory);
-        const inputs = await loadPollInputs(sessionId, dir, false);
+        const { dir, owner } = await locate(sessionId, params.directory);
+        const inputs = await loadPollInputs(sessionId, dir, owner, false);
         if (!inputs) return { error: "status detail unavailable" };
         const { foldAuthority } = inputs.ownership;
         const ownership =
-            foldAuthority && args.foldAuthority
+            foldAuthority && owner?.foldAuthority
                 ? {
-                      ...inputs.ownership,
-                      foldAuthority: withDiskAuthority(foldAuthority, args.foldAuthority),
+                      ...owner.ownership,
+                      foldAuthority: withDiskAuthority(foldAuthority, owner.foldAuthority),
                   }
                 : inputs.ownership;
         const detail = buildStatusDetail(
             sessionId,
             dir,
             modelKey,
-            rawConfig,
-            liveSessionState,
+            owner?.config,
+            owner?.liveSessionState,
             inputs.memory,
             inputs.moduleStatus,
             ownership,
         );
-        if (memoryNotice !== undefined) detail.memoryNotice = memoryNotice;
+        // The read that named the directory also recorded, for this instance, whether the session is a child.
+        detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
+        if (owner?.memoryNotice !== undefined) detail.memoryNotice = owner.memoryNotice;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });

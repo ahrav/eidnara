@@ -5,27 +5,40 @@
  * Avoid direct reads of `models.json`; a concurrent write can expose partial data.
  *
  * Layers:
- * Warm `apiCache` once at startup from the SDK.
- * Seed `apiCache` from persisted values so restarts retain limits before SDK warming completes.
+ * Each plugin instance holds its own `ModelLimits`, since OpenCode answers by directory.
+ * Warm its table once at startup from the SDK.
+ * Seed the table from persisted values so restarts retain limits before SDK warming completes.
  *
- * Clamp cached values to [20,000, 3,000,000] before returning or persisting them.
+ * A context window outside [20,000, 3,000,000] is ignored, in OpenCode's answer and in the saved file. A cap on
+ * the prompt alone has a floor of its own, 1,024, and a row that has only such a cap counts too.
  * Retry startup warming when OpenCode's provider service is unavailable.
  *
  * Pi resolves its limit through `ctx.getModel().contextWindow`, not `getSdkContextLimit()`.
  * `getSdkContextLimit()` returns `undefined` for Pi.
  */
 
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import {
+    chmodSync,
+    lstatSync,
+    mkdirSync,
+    readdirSync,
+    renameSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { ContextLimitProvenance } from "./context-limit-provenance";
 import { getEidnaraStorageDir } from "./data-path";
 import { getHarness } from "./harness";
 import { modelRefLookupOrder } from "./harness-provider-map";
 import { sessionLog } from "./logger";
+import { readRegularFileSync } from "./regular-file";
 import {
     deriveWindowGeometry,
     getWindowOverlay,
     isSaneLimit,
+    isSanePromptCap,
     resolveWindowOverlayFacts,
     type WindowGeometryResult,
 } from "./window-geometry";
@@ -68,30 +81,98 @@ interface CachedModelMetadata {
 let outputReserveConfig: OutputReserveConfig | undefined;
 
 /**
- * `apiCache` is populated asynchronously from OpenCode's SDK.
- * `client.config.providers()` is the resolved OpenCode configuration source.
- * Ignore persisted values after `apiCache` has SDK data.
- * Pi does not populate apiCache because it resolves limits from contextWindow; it falls through to the file fallback.
+ * What OpenCode said of the models of one directory. A project's `opencode.json` can name models and
+ * limits that no other directory has, and OpenCode runs one plugin instance for each directory, all in
+ * one process. So each instance holds its own, and every reader is handed the one of its instance.
  */
-let apiCache: Map<string, CachedModelMetadata> | null = null;
-let apiLoadedAt = 0;
+export interface ModelLimits {
+    /** The directory as OpenCode names it. Without one nothing is saved, and nothing saved is read. */
+    readonly directory: string | undefined;
+    /**
+     * `client.config.providers()` fills it; `null` until that or the persisted seed did. The seed is not
+     * read once it is filled. Pi leaves it `null` and resolves limits from `contextWindow`.
+     */
+    table: Map<string, CachedModelMetadata> | null;
+    seedLoaded: boolean;
+    /** A result whose request started before the last applied request is discarded. */
+    refreshGeneration: number;
+    appliedGeneration: number;
+    authRewarmDone: boolean;
+    authRewarmTimeouts: number;
+    readonly readTimeoutMs: number;
+    /** Runs once OpenCode's answer has replaced `table`, whichever read brought it. */
+    onApplied?: () => void;
+}
 
-// The persisted OpenCode apiCache survives restarts, so cold starts use limits before SDK warm-up.
-// Only OpenCode warms and persists apiCache; Pi does not seed it.
-let persistSeedLoaded = false;
+export function createModelLimits(
+    directory?: string,
+    readTimeoutMs = HOST_SDK_READ_TIMEOUT_MS,
+): ModelLimits {
+    return {
+        directory,
+        table: null,
+        seedLoaded: false,
+        refreshGeneration: 0,
+        appliedGeneration: 0,
+        authRewarmDone: false,
+        authRewarmTimeouts: 0,
+        readTimeoutMs,
+    };
+}
 
-function persistFilePath(): string {
-    return join(getEidnaraStorageDir(), `model-context-limits-${getHarness()}.json`);
+/**
+ * For the end of an instance: an answer still under way changes and saves nothing then, since another
+ * instance of the directory can have saved a newer one, and no read is tried again.
+ */
+export function endModelLimits(limits: ModelLimits): void {
+    limits.refreshGeneration += 1;
+    limits.appliedGeneration = Number.POSITIVE_INFINITY;
+}
+
+/** The directories whose limits stay saved; the file with the oldest time goes first. */
+export const MAX_SAVED_DIRECTORIES = 32;
+/** The names that `savedLimitsPath` gives in OpenCode, which alone saves a table. */
+const SAVED_LIMITS_NAME = /^opencode-[0-9a-f]{16}\.json$/;
+/** Far above what a real table takes: a row has about 150 bytes, so this holds some 100,000 models. */
+const MAX_SAVED_LIMITS_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The saved table survives restarts, so a cold start has limits before OpenCode's first answer, which then
+ * replaces them. Each directory has a file of its own and none starts with the limits of another. Only
+ * OpenCode saves a table.
+ */
+export function savedLimitsPath(directory: string): string {
+    const name = createHash("sha256").update(directory).digest("hex").slice(0, 16);
+    return join(getEidnaraStorageDir(), "model-context-limits", `${getHarness()}-${name}.json`);
+}
+
+/**
+ * Leaves `justSaved` and the newest of the others by the time of the file. Best effort: other processes write
+ * and drop files in the folder at the same time.
+ */
+function dropOldestSavedLimits(justSaved: string): void {
+    const folder = dirname(justSaved);
+    const others = readdirSync(folder)
+        .filter((name) => SAVED_LIMITS_NAME.test(name) && name !== basename(justSaved))
+        .flatMap((name) => {
+            const path = join(folder, name);
+            const found = lstatSync(path, { throwIfNoEntry: false });
+            return found?.isFile() ? [{ path, savedAt: found.mtimeMs }] : [];
+        });
+    others.sort((a, b) => b.savedAt - a.savedAt);
+    for (const { path } of others.slice(MAX_SAVED_DIRECTORIES - 1)) rmSync(path, { force: true });
 }
 
 /** Seeding before SDK warm-up preserves last-known-good limits across restarts.
- * Invalid persisted metadata is discarded before it enters apiCache.
+ * Invalid persisted metadata is discarded before it enters the table.
  * */
-function loadPersistedApiCacheOnce(): void {
-    if (persistSeedLoaded || apiCache !== null) return;
-    persistSeedLoaded = true;
+function loadPersistedLimitsOnce(limits: ModelLimits): void {
+    if (limits.seedLoaded || limits.table !== null || limits.directory === undefined) return;
+    limits.seedLoaded = true;
     try {
-        const raw = readFileSync(persistFilePath(), "utf-8");
+        const raw = readRegularFileSync(savedLimitsPath(limits.directory), MAX_SAVED_LIMITS_BYTES, {
+            noFollow: true,
+        });
         const obj = JSON.parse(raw) as Record<
             string,
             | number
@@ -117,54 +198,54 @@ function loadPersistedApiCacheOnce(): void {
             const inputLimit = typeof persisted === "number" ? undefined : persisted.inputLimit;
             const outputLimit = typeof persisted === "number" ? undefined : persisted.outputLimit;
             const vision = typeof persisted === "number" ? false : persisted.vision === true;
-            if (isSaneLimit(contextLimit) || isSaneLimit(limit)) {
+            if (isSaneLimit(contextLimit) || isSaneLimit(limit) || isSanePromptCap(inputLimit)) {
                 map.set(key, {
                     limit: isSaneLimit(limit) ? limit : undefined,
                     contextLimit: isSaneLimit(contextLimit) ? contextLimit : undefined,
-                    inputLimit: isSaneLimit(inputLimit) ? inputLimit : undefined,
+                    inputLimit: isSanePromptCap(inputLimit) ? inputLimit : undefined,
                     outputLimit: isFinitePositive(outputLimit) ? outputLimit : undefined,
                     vision,
                 });
             }
         }
         if (map.size > 0) {
-            apiCache = map;
+            limits.table = map;
             sessionLog(
                 "global",
                 `models-dev-cache: seeded ${map.size} entries from persisted cache (cold start)`,
             );
         }
     } catch {
-        // Persisted-cache read failures leave apiCache unset.
+        // Persisted-cache read failures leave the table unset.
     }
 }
 
 /** Temp-write and rename prevent readers from observing a torn file.
  * */
-function persistApiCache(): void {
-    if (!apiCache) return;
+function persistLimits(directory: string, table: Map<string, CachedModelMetadata>): void {
     const obj: Record<string, CachedModelMetadata> = {};
-    for (const [key, value] of apiCache) {
-        if (isSaneLimit(value.limit)) {
+    for (const [key, value] of table) {
+        if (isSaneLimit(value.limit) || isSanePromptCap(value.inputLimit)) {
             obj[key] = {
                 limit: value.limit,
                 contextLimit: isSaneLimit(value.contextLimit) ? value.contextLimit : undefined,
-                inputLimit: isSaneLimit(value.inputLimit) ? value.inputLimit : undefined,
+                inputLimit: isSanePromptCap(value.inputLimit) ? value.inputLimit : undefined,
                 outputLimit: isFinitePositive(value.outputLimit) ? value.outputLimit : undefined,
                 vision: value.vision === true,
             };
         }
     }
-    const target = persistFilePath();
+    const target = savedLimitsPath(directory);
     const tmp = `${target}.${process.pid}.tmp`;
     try {
-        mkdirSync(getEidnaraStorageDir(), { recursive: true });
+        mkdirSync(dirname(target), { recursive: true });
         // `writeFileSync` applies `mode` only when it creates the file, so a stale
         // temp file from an interrupted write must go first or its mode survives.
         rmSync(tmp, { force: true });
         writeFileSync(tmp, JSON.stringify(obj), { encoding: "utf-8", mode: 0o600 });
         renameSync(tmp, target);
         chmodSync(target, 0o600);
+        dropOldestSavedLimits(target);
     } catch {
         // A failed persist loses only cold-start cache warmth, not correctness.
         try {
@@ -259,7 +340,7 @@ function setCachedModelMetadata(
     const outputLimit = model?.limit?.output;
     const rawLimit = isSaneLimit(contextLimit)
         ? contextLimit
-        : isSaneLimit(inputLimit)
+        : isSanePromptCap(inputLimit)
           ? inputLimit
           : undefined;
 
@@ -274,7 +355,7 @@ function setCachedModelMetadata(
         // The resolver resolves context, input, and output limits at use time so user overrides remain live.
         limit: rawLimit,
         contextLimit: isSaneLimit(contextLimit) ? contextLimit : undefined,
-        inputLimit: isSaneLimit(inputLimit) ? inputLimit : undefined,
+        inputLimit: isSanePromptCap(inputLimit) ? inputLimit : undefined,
         outputLimit: isFinitePositive(outputLimit) ? outputLimit : undefined,
         vision,
     };
@@ -292,10 +373,6 @@ function setCachedModelMetadata(
     }
 }
 
-/** A result whose request started before the last applied request is discarded. */
-let refreshGeneration = 0;
-let appliedGeneration = 0;
-
 /**
  *
  * Plugin startup and authentication recovery refresh model metadata.
@@ -307,29 +384,27 @@ let appliedGeneration = 0;
  *
  */
 export async function refreshModelLimitsFromApi(
+    limits: ModelLimits,
     client: OpencodeClientLike,
     options?: { retries?: number; retryDelayMs?: number },
 ): Promise<void> {
     const attempts = Math.max(1, (options?.retries ?? 0) + 1);
     const delayMs = options?.retryDelayMs ?? 1000;
     for (let attempt = 1; attempt <= attempts; attempt++) {
-        const ownGeneration = refreshGeneration + 1;
-        const outcome = await refreshModelLimitsOnce(client);
+        const ownGeneration = limits.refreshGeneration + 1;
+        const outcome = await refreshModelLimitsOnce(limits, client);
         if (outcome === "ok") return;
         if (attempt < attempts) {
             await new Promise((resolve) => setTimeout(resolve, delayMs));
-            if (refreshGeneration !== ownGeneration) return;
+            if (limits.refreshGeneration !== ownGeneration) return;
         }
     }
 }
 
-let authRewarmDone = false;
-let authRewarmTimeouts = 0;
-let providerReadTimeoutMs = HOST_SDK_READ_TIMEOUT_MS;
 const MAX_AUTH_REWARM_TIMEOUTS = 2;
 
 /**
- * After a successful warm, `authRewarmDone` prevents further `config.providers()` calls until reset.
+ * After a successful warm, `authRewarmDone` prevents further `config.providers()` calls of the instance.
  *
  * Authentication-specific limits can differ from unauthenticated catalog limits.
  * The startup cache can contain unauthenticated limits.
@@ -342,32 +417,31 @@ const MAX_AUTH_REWARM_TIMEOUTS = 2;
  * A startup refresh still in flight when this runs cannot overwrite the
  * authenticated result: `refreshModelLimitsOnce` applies results in request order.
  */
-export async function refreshModelLimitsAfterAuthOnce(client: OpencodeClientLike): Promise<void> {
-    if (authRewarmDone) return;
-    authRewarmDone = true;
-    const outcome = await refreshModelLimitsOnce(client);
+export async function refreshModelLimitsAfterAuthOnce(
+    limits: ModelLimits,
+    client: OpencodeClientLike,
+): Promise<void> {
+    if (limits.authRewarmDone) return;
+    limits.authRewarmDone = true;
+    const outcome = await refreshModelLimitsOnce(limits, client);
     if (outcome === "ok") return;
     if (outcome === "timed_out") {
-        authRewarmTimeouts += 1;
-        if (authRewarmTimeouts >= MAX_AUTH_REWARM_TIMEOUTS) return;
+        limits.authRewarmTimeouts += 1;
+        if (limits.authRewarmTimeouts >= MAX_AUTH_REWARM_TIMEOUTS) return;
     }
-    authRewarmDone = false;
+    limits.authRewarmDone = false;
 }
 
 /* */
-export function resetAuthRewarmLatchForTest(readTimeoutMs = HOST_SDK_READ_TIMEOUT_MS): void {
-    authRewarmDone = false;
-    authRewarmTimeouts = 0;
-    providerReadTimeoutMs = readTimeoutMs;
-}
-
-/* */
-async function refreshModelLimitsOnce(client: OpencodeClientLike): Promise<RefreshOutcome> {
-    const generation = ++refreshGeneration;
+async function refreshModelLimitsOnce(
+    limits: ModelLimits,
+    client: OpencodeClientLike,
+): Promise<RefreshOutcome> {
+    const generation = ++limits.refreshGeneration;
     try {
         const result = await withTimeout(
             client.config.providers(),
-            providerReadTimeoutMs,
+            limits.readTimeoutMs,
             "provider metadata read timed out",
         );
         const data = (result as { data?: { providers?: Array<unknown> } }).data;
@@ -404,20 +478,20 @@ async function refreshModelLimitsOnce(client: OpencodeClientLike): Promise<Refre
             );
             return "failed";
         }
-        if (generation < appliedGeneration) {
+        if (generation < limits.appliedGeneration) {
             sessionLog(
                 "global",
                 `models-dev-cache: discarded a stale API refresh of ${map.size} entries because a later refresh already applied`,
             );
             return "ok";
         }
-        appliedGeneration = generation;
+        limits.appliedGeneration = generation;
 
-        const previousSize = apiCache?.size ?? null;
-        apiCache = map;
-        apiLoadedAt = Date.now();
-        // `persistApiCache` preserves sane-filtered limits for the next cold start.
-        persistApiCache();
+        const previousSize = limits.table?.size ?? null;
+        limits.table = map;
+        limits.onApplied?.();
+        // `persistLimits` preserves sane-filtered limits for the next cold start.
+        if (limits.directory !== undefined) persistLimits(limits.directory, map);
 
         if (previousSize === null) {
             sessionLog(
@@ -447,11 +521,11 @@ async function refreshModelLimitsOnce(client: OpencodeClientLike): Promise<Refre
  * A read of that file during a write can produce invalid limits.
  *
  * Resolution:
- * Cold start seeds `apiCache` from the persisted last-known-good file once.
+ * Cold start seeds the table from the persisted last-known-good file once.
  * The resolver converts raw SDK metadata into an output-reserved usable limit.
  * `undefined` leaves fallback and retry behavior to the caller.
  *
- * Pi resolves limits from `ctx.model.contextWindow` instead of warming `apiCache`.
+ * Pi resolves limits from `ctx.model.contextWindow` instead of warming a table.
  * Pi uses `ctx.model.contextWindow` when this function returns `undefined`.
  */
 /**
@@ -485,6 +559,7 @@ function splitDetectedLimit(
 }
 
 export function getSdkWindowGeometry(
+    limits: ModelLimits,
     providerID: string,
     modelID: string,
     detectedContextLimit?: number,
@@ -494,8 +569,8 @@ export function getSdkWindowGeometry(
     },
 ): WindowGeometryResult | undefined {
     if (getHarness() === "pi") return undefined;
-    loadPersistedApiCacheOnce();
-    const metadata = lookupMetadataWithTagFallback(apiCache, providerID, modelID);
+    loadPersistedLimitsOnce(limits);
+    const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
     if (!metadata) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(
@@ -527,6 +602,7 @@ export function getSdkWindowGeometry(
 }
 
 export function getSdkContextLimit(
+    limits: ModelLimits,
     providerID: string,
     modelID: string,
     detectedContextLimit?: number,
@@ -537,12 +613,12 @@ export function getSdkContextLimit(
 ): number | undefined {
     if (getHarness() === "pi") return undefined;
     if (options?.reservation !== "none") {
-        return getSdkWindowGeometry(providerID, modelID, detectedContextLimit, {
+        return getSdkWindowGeometry(limits, providerID, modelID, detectedContextLimit, {
             detectedLimitProvenance: options?.detectedLimitProvenance,
         })?.usableSoft;
     }
-    loadPersistedApiCacheOnce();
-    const metadata = lookupMetadataWithTagFallback(apiCache, providerID, modelID);
+    loadPersistedLimitsOnce(limits);
+    const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
     if (!metadata) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(
@@ -571,16 +647,24 @@ export function getSdkContextLimit(
 /**
  */
 /** Image-input support uses the same models.dev metadata cache as limits. */
-export function modelSupportsVision(providerID: string, modelID: string): boolean {
-    loadPersistedApiCacheOnce();
-    return lookupMetadataWithTagFallback(apiCache, providerID, modelID)?.vision === true;
+export function modelSupportsVision(
+    limits: ModelLimits,
+    providerID: string,
+    modelID: string,
+): boolean {
+    loadPersistedLimitsOnce(limits);
+    return lookupMetadataWithTagFallback(limits.table, providerID, modelID)?.vision === true;
 }
 
-export function getSdkInputLimit(providerID: string, modelID: string): number | undefined {
+export function getSdkInputLimit(
+    limits: ModelLimits,
+    providerID: string,
+    modelID: string,
+): number | undefined {
     if (getHarness() === "pi") return undefined;
-    loadPersistedApiCacheOnce();
-    const direct = lookupMetadataWithTagFallback(apiCache, providerID, modelID)?.inputLimit;
-    return isSaneLimit(direct) ? direct : undefined;
+    loadPersistedLimitsOnce(limits);
+    const direct = lookupMetadataWithTagFallback(limits.table, providerID, modelID)?.inputLimit;
+    return isSanePromptCap(direct) ? direct : undefined;
 }
 
 /**
@@ -601,24 +685,4 @@ function lookupMetadataWithTagFallback(
         return cache.get(`${providerID}/${modelID.slice(0, colonIdx)}`);
     }
     return undefined;
-}
-
-/* */
-export function clearModelsDevCache(): void {
-    apiCache = null;
-    apiLoadedAt = 0;
-    persistSeedLoaded = false;
-}
-
-/* */
-export function getModelsDevCacheState(): {
-    apiLoaded: boolean;
-    apiCount: number;
-    apiAgeMs: number;
-} {
-    return {
-        apiLoaded: apiCache !== null,
-        apiCount: apiCache?.size ?? 0,
-        apiAgeMs: apiLoadedAt > 0 ? Date.now() - apiLoadedAt : -1,
-    };
 }

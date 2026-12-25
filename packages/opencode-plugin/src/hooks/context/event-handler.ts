@@ -3,7 +3,7 @@ import { clearWorkMetricsCarry, clearWorkMetricsCarryIfFolded } from "../../plug
 import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { log, sessionLog } from "../../shared/logger";
-import { refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
+import { type ModelLimits, refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
 import { isRecord } from "../../shared/record-type-guard";
 import { removeCompactionMarkerForSession } from "./compaction-marker-manager";
 import {
@@ -20,7 +20,7 @@ import {
     getSessionProperties,
     type MessageUpdatedAssistantInfo,
 } from "./event-payloads";
-import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
+import { resolveSessionId, shareOfWindow } from "./event-resolvers";
 import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
@@ -79,6 +79,8 @@ export interface EventHandlerDeps {
     onSessionDeleted?: (sessionId: string, directory?: string) => void;
     /** The in-process client OpenCode hands the plugin; the post-auth model-limit re-warm reads provider metadata through it. */
     client?: unknown;
+    /** This instance's model limits; without them every model counts with the default limit. */
+    modelLimits?: ModelLimits;
     /**
      * `internalChildSessions` tracks `eidnara-` child sessions so transform and system-prompt hooks exempt them from the Eidnara pipeline.
      */
@@ -88,6 +90,7 @@ export interface EventHandlerDeps {
     /** What the session events say of each session; see `recordSession`. */
     sessionOrigins?: LiveSessionState["sessionOrigins"];
     deletedSessions?: LiveSessionState["deletedSessions"];
+    namedDirectoryBySession?: Map<string, string>;
 }
 
 /** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */
@@ -148,7 +151,22 @@ function answers(info: { finish?: string | undefined; error?: unknown }): boolea
     return info.finish === "stop" || info.finish === "tool-calls";
 }
 
+/**
+ * Counts the share of each held usage anew, for limits that have just come: one that a poll recovered from
+ * OpenCode's database, and those of the other sessions, as well as the one whose answer asked for them.
+ */
+function countAnew(usages: BoundedSessionMap<ContextUsageEntry>, limits: ModelLimits): void {
+    for (const [, entry] of usages.entries()) {
+        if (!entry.model) continue;
+        const percentage = shareOfWindow(entry.usage.inputTokens, entry.model, limits);
+        // A pass can hold the usage object, so it is replaced and not changed.
+        entry.usage = { ...entry.usage, percentage };
+    }
+}
+
 export function createEventHandler(deps: EventHandlerDeps) {
+    const { modelLimits, contextUsageMap } = deps;
+    if (modelLimits) modelLimits.onApplied = () => countAnew(contextUsageMap, modelLimits);
     return async (input: { event: { type: string; properties?: unknown } }): Promise<void> => {
         const properties = getSessionProperties(input.event.properties);
 
@@ -307,23 +325,19 @@ export function createEventHandler(deps: EventHandlerDeps) {
                     (info.tokens?.input ?? 0) +
                     (info.tokens?.cache?.read ?? 0) +
                     (info.tokens?.cache?.write ?? 0);
-                // The model-limit cache re-warms once after the first usage-bearing response so authenticated limits replace the startup catalog values.
-                if (deps.client) {
-                    await refreshModelLimitsAfterAuthOnce(
-                        deps.client as Parameters<typeof refreshModelLimitsAfterAuthOnce>[0],
-                    );
-                }
-                const contextLimit = resolveContextLimit(info.providerID, info.modelID);
-                const percentage = contextLimit > 0 ? (totalInputTokens / contextLimit) * 100 : 0;
-
+                const model =
+                    info.providerID && info.modelID
+                        ? { providerID: info.providerID, modelID: info.modelID }
+                        : undefined;
+                const percentage = shareOfWindow(totalInputTokens, model, deps.modelLimits);
                 sessionLog.debug(
                     info.sessionID,
-                    `event message.updated: totalInputTokens=${totalInputTokens} contextLimit=${contextLimit} percentage=${percentage.toFixed(1)}%`,
+                    `event message.updated: totalInputTokens=${totalInputTokens} percentage=${percentage.toFixed(1)}%`,
                 );
 
                 const cacheRead = info.tokens?.cache?.read;
                 const cacheWrite = info.tokens?.cache?.write;
-                deps.contextUsageMap.set(info.sessionID, {
+                const entry: ContextUsageEntry = {
                     usage: {
                         percentage,
                         inputTokens: totalInputTokens,
@@ -334,12 +348,19 @@ export function createEventHandler(deps: EventHandlerDeps) {
                     updatedAt: now,
                     lastResponseTime: now,
                     hasUsageTokens: true,
-                    model:
-                        info.providerID && info.modelID
-                            ? { providerID: info.providerID, modelID: info.modelID }
-                            : undefined,
+                    model,
                     messageID: info.messageID,
-                });
+                };
+                deps.contextUsageMap.set(info.sessionID, entry);
+
+                // The model limits re-warm once after the instance's first usage-bearing response so authenticated limits replace the startup catalog values.
+                // The usage does not wait for them: `countAnew` runs over what is held once they are there.
+                if (deps.client && deps.modelLimits) {
+                    void refreshModelLimitsAfterAuthOnce(
+                        deps.modelLimits,
+                        deps.client as Parameters<typeof refreshModelLimitsAfterAuthOnce>[1],
+                    );
+                }
             } catch (error) {
                 sessionLog.warn(
                     info.sessionID,

@@ -23,7 +23,18 @@ export function isSaneLimit(limit: number | undefined): limit is number {
     return typeof limit === "number" && limit >= MIN_SANE_LIMIT && limit <= MAX_SANE_LIMIT;
 }
 
+/** The daemon judges no context limit below this one. */
 const MIN_PLAUSIBLE_CONTEXT_LIMIT = 1_024;
+
+/** For a provider's cap on the prompt alone. It claims no whole window, so it can lie below `MIN_SANE_LIMIT`. */
+export function isSanePromptCap(limit: number | undefined): limit is number {
+    return (
+        Number.isSafeInteger(limit) &&
+        (limit as number) >= MIN_PLAUSIBLE_CONTEXT_LIMIT &&
+        (limit as number) <= MAX_SANE_LIMIT
+    );
+}
+
 const OUTPUT_RESERVE_CAP_RATIO = 0.25;
 
 export type WindowGeometry = "shared_upfront" | "shared_truncating" | "separate";

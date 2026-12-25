@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
@@ -67,6 +67,9 @@ function register(
     liveSessionState = createLiveSessionState(),
     foldAuthority?: PluginFoldAuthority,
     lifetime?: AbortSignal,
+    directory = process.cwd(),
+    /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
+    named: (sessionId: string) => string | null = () => directory,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -85,18 +88,39 @@ function register(
         },
     };
     registerRpcHandlers(server, {
-        directory: process.cwd(),
+        directory,
         config: EidnaraConfigSchema.parse({
             host: { connection_file: MISSING_CONNECTION_FILE },
             ...configOverrides,
         }),
-        client: null,
+        client: naming(named),
         liveSessionState,
         rustModeModuleClient,
         foldAuthority,
         lifetime,
     });
     return { handlers, calls, roots };
+}
+
+/** OpenCode's client as the polls use it: it answers with the session's record, or fails where `named` gives `null`. */
+function naming(
+    named: (sessionId: string) => string | null,
+): NonNullable<Parameters<typeof registerRpcHandlers>[1]["client"]> {
+    return {
+        session: {
+            async get({ path: { id } }: { path: { id: string } }) {
+                const directory = named(id);
+                if (directory === null) throw new Error("the session is not named");
+                return { data: { id, directory } };
+            },
+        },
+    } as never;
+}
+
+/** An instance whose reads of a session fail, so that each root is the fallback. */
+function registerUnnamed(overrides: Record<string, unknown> = {}, status = DAEMON_STATUS) {
+    const live = createLiveSessionState();
+    return register(overrides, status, live, undefined, undefined, undefined, () => null);
 }
 
 function seedMemories(kernel: FakeKernel): void {
@@ -361,8 +385,175 @@ describe("registerRpcHandlers", () => {
         expect(published).toEqual([[undefined, sessionId]]);
     });
 
+    test("a poll shows a session by the live state of its own directory, whichever terminal asks", async () => {
+        const status = {
+            usage: { current_total_input_tokens: 16_000, context_limit_tokens: 40_000 },
+        };
+        const open = (directory: string, contextLimit: number) => {
+            const live = createLiveSessionState();
+            live.modelLimits.table = new Map([["local/m", { contextLimit }]]);
+            const lifetime = new AbortController();
+            const named = (sessionId: string) =>
+                sessionId === "ses-here" ? "/work/terminal" : "/work/other";
+            const signal = lifetime.signal;
+            const { handlers } = register({}, status, live, undefined, signal, directory, named);
+            const poll = async (sessionId: string, of: string) => {
+                const params = { sessionId, directory: of };
+                const sidebar = await handlers.get("sidebar-snapshot")?.(params);
+                const detail = await handlers.get("status-detail")?.(params);
+                const { contextLimit: limit, usagePercentage } =
+                    sidebar as never as SidebarSnapshot;
+                const { windowGeometry } = detail as never as StatusDetail;
+                return { limit, usagePercentage, window: windowGeometry?.usableSoft };
+            };
+            return { live, lifetime, poll };
+        };
+        const terminal = open("/work/terminal", 64_000);
+        const other = open("/work/other", 32_000);
+        const model = { providerID: "local", modelID: "m" };
+        terminal.live.liveModelBySession.set("ses-here", model);
+        other.live.liveModelBySession.set("ses-there", model);
+        // The terminal's instance finds the model of any session in OpenCode's database.
+        terminal.live.liveModelBySession.set("ses-there", model);
+        terminal.live.liveModelBySession.set("ses-later", model);
+        try {
+            const here = await terminal.poll("ses-here", "/work/terminal");
+            expect(here).toEqual({ limit: 40_000, usagePercentage: 40, window: 64_000 });
+            const usage = { percentage: 50, inputTokens: 16_000 };
+            other.live.contextUsageBySession.set("ses-there", { usage, updatedAt: 1, model });
+            const there = await terminal.poll("ses-there", "/work/other");
+            expect(there).toEqual({ limit: 32_000, usagePercentage: 50, window: 32_000 });
+        } finally {
+            other.lifetime.abort();
+        }
+        // No instance runs the directory any more: the daemon's own numbers, and not the terminal's.
+        const gone = await terminal.poll("ses-later", "/work/other");
+        expect(gone).toEqual({ limit: 40_000, usagePercentage: 40, window: undefined });
+        terminal.lifetime.abort();
+    });
+
+    describe("a session of another directory than the terminal's", () => {
+        const work = mkdtempSync(join(tmpdir(), "rpc-handlers-owner-"));
+        const [terminalAt, otherAt, link] = ["terminal", "other", "link"].map((name) =>
+            join(work, name),
+        ) as [string, string, string];
+        mkdirSync(terminalAt);
+        mkdirSync(otherAt);
+        symlinkSync(otherAt, link);
+        afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+        /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
+        function two(named: (sessionId: string) => string | null, summary = "") {
+            const ends = new AbortController();
+            const instance = (
+                directory: string,
+                percentage: number,
+                settings: Record<string, unknown>,
+            ) => {
+                const live = createLiveSessionState();
+                const { authority, published } = recordedAuthority();
+                const { handlers, calls } = register(
+                    { execute_threshold_percentage: percentage, ...settings },
+                    { ...DAEMON_STATUS, summary },
+                    live,
+                    authority,
+                    ends.signal,
+                    directory,
+                    named,
+                );
+                return { live, handlers, calls, published };
+            };
+            const chain = { history_summarizer: { model: "provider/summarizer" } };
+            const terminal = instance(terminalAt, 70, { memory: { enabled: false } });
+            const other = instance(otherAt, 40, { ...chain, cache_ttl: "10m" });
+            const poll = async (sessionId: string) => {
+                const params = { sessionId, directory: terminalAt };
+                const snapshot = await terminal.handlers.get("sidebar-snapshot")?.(params);
+                const detail = await terminal.handlers.get("status-detail")?.(params);
+                const { memoryState, fold_authority } = snapshot as never as SidebarSnapshot;
+                const shown = detail as never as StatusDetail;
+                return {
+                    threshold: shown.executeThreshold,
+                    ttl: shown.cacheTtl,
+                    memory: memoryState,
+                    notice: shown.memoryNotice,
+                    child: shown.isSubagent,
+                    authority: fold_authority !== undefined,
+                    compaction: shown.compaction_enabled,
+                };
+            };
+            return { terminal, other, poll, end: () => ends.abort() };
+        }
+        const OF_OTHER = {
+            threshold: 40,
+            ttl: "10m",
+            memory: "unavailable:daemon_absent",
+            notice: undefined,
+            child: false,
+            authority: true,
+            compaction: true,
+        };
+        const OF_NOBODY = { ...OF_OTHER, threshold: 65, ttl: "5m", authority: false };
+
+        test("is shown by the settings, the memory and the fold authority of its own, asked through a link too", async () => {
+            for (const at of [otherAt, `${otherAt}/`, link]) {
+                const { terminal, other, poll, end } = two(() => at);
+                try {
+                    const sessionId = `ses-owned-${at.length}`;
+                    expect(await poll(sessionId)).toEqual(OF_OTHER);
+                    expect([terminal.calls, other.calls]).toEqual([[], ["session.status"]]);
+                    expect(terminal.published).toEqual([]);
+                    expect(other.published).toEqual([[undefined, sessionId]]);
+                } finally {
+                    end();
+                }
+            }
+        });
+
+        test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
+            const elsewhere = two(() => join(work, "elsewhere"));
+            expect(await elsewhere.poll("ses-elsewhere")).toEqual(OF_NOBODY);
+            expect(elsewhere.terminal.calls).toEqual(["session.status"]);
+            expect(elsewhere.terminal.published).toEqual([]);
+            elsewhere.end();
+
+            // The read failed, so the directory that the terminal sent stands for the route alone.
+            const unnamed = two(() => null);
+            expect(await unnamed.poll("ses-unnamed")).toEqual(OF_NOBODY);
+            unnamed.end();
+
+            // The daemon says that it does not fold this session.
+            const native = two(
+                () => null,
+                "fold authority native; user config none; session ses: idle",
+            );
+            expect(await native.poll("ses-native")).toEqual({ ...OF_NOBODY, compaction: false });
+            native.end();
+        });
+
+        test("is found by what its own instance knows where the terminal's read failed", async () => {
+            const { other, poll, end } = two(() => null);
+            other.live.namedDirectoryBySession.set("ses-known-there", otherAt);
+            expect(await poll("ses-known-there")).toEqual(OF_OTHER);
+            end();
+        });
+
+        test("is a child wherever that is known", async () => {
+            const { terminal, other, poll, end } = two(() => otherAt);
+            terminal.live.subagentSessions.add("ses-child-here");
+            other.live.subagentSessions.add("ses-child-there");
+            for (const [sessionId, child] of [
+                ["ses-child-here", true],
+                ["ses-child-there", true],
+                ["ses-child-nowhere", false],
+            ] as const)
+                expect(await poll(sessionId)).toEqual({ ...OF_OTHER, child });
+            end();
+        });
+    });
+
     test("an empty requested directory falls back to the server's directory instead of pinning an empty root", async () => {
-        const { handlers, roots } = register({}, DAEMON_STATUS);
+        const { handlers, roots } = registerUnnamed();
         const sessionId = "ses-handler-empty-dir";
 
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: "" });
@@ -372,7 +563,7 @@ describe("registerRpcHandlers", () => {
     });
 
     test("a session keeps its first route root when a later poll supplies another directory", async () => {
-        const { handlers, calls, roots } = register({}, DAEMON_STATUS);
+        const { handlers, calls, roots } = registerUnnamed();
         const sessionId = "ses-handler-two-roots";
         const rootA = process.cwd();
         const rootB = join(process.cwd(), "src");
@@ -749,7 +940,7 @@ describe("registerRpcHandlers", () => {
                     host: { connection_file: MISSING_CONNECTION_FILE },
                     ...configOverrides,
                 }),
-                client: null,
+                client: naming(() => process.cwd()),
                 liveSessionState: createLiveSessionState(),
                 rustModeModuleClient: {
                     async call() {
@@ -990,6 +1181,26 @@ describe("buildSidebarSnapshot — daemon status", () => {
         expect(snapshot.inputTokens).toBe(32_000);
         expect(snapshot.contextLimit).toBe(128_000);
         expect(snapshot.usagePercentage).toBe(25);
+    });
+
+    test("the status divides by the limit that OpenCode gives the model in this directory", () => {
+        const sessionId = "ses-directory-limit";
+        const live = createLiveSessionState();
+        live.modelLimits.table = new Map([["local/m", { contextLimit: 32_000 }]]);
+        live.liveModelBySession.set(sessionId, { providerID: "local", modelID: "m" });
+        const detail = buildStatusDetail(
+            sessionId,
+            process.cwd(),
+            undefined,
+            undefined,
+            live,
+            undefined,
+            { usage: { current_total_input_tokens: 16_000 } },
+        );
+        expect(detail.contextLimit).toBe(32_000);
+        expect(detail.usagePercentage).toBe(50);
+        expect(detail.native_context_usage_percentage).toBe(50);
+        expect(detail.windowGeometry?.usableSoft).toBe(32_000);
     });
 
     test("without daemon usage the sidebar reports the live event usage", () => {
@@ -1522,6 +1733,34 @@ describe("clearWorkMetricsCarry", () => {
         // The recovered entry is cached, so the dialog's countdown starts from the persisted response time.
         const detail = buildStatusDetail(sessionId, process.cwd(), undefined, undefined, live);
         expect(detail.lastResponseTime).toBe(7);
+    });
+
+    test("without the state of its instance a session is shown by the newest answer in the database, against the limit that the daemon was told", () => {
+        const sessionId = "ses-usage-without-instance";
+        const db = openTempOpenCodeDb();
+        const usage = { current_total_input_tokens: 9_000, context_limit_tokens: 200_000 };
+        const shown = () => {
+            const detail = buildStatusDetail(
+                sessionId,
+                process.cwd(),
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { usage },
+            );
+            const { inputTokens, contextLimit, usagePercentage, windowGeometry } = detail;
+            const native = detail.native_context_usage_percentage;
+            return { inputTokens, contextLimit, usagePercentage, windowGeometry, native };
+        };
+        const unknown = { windowGeometry: undefined, native: undefined };
+        const limit = { contextLimit: 200_000, ...unknown };
+        insertAssistantRow(db, sessionId, "a", 1, 50_000);
+        expect(shown()).toEqual({ inputTokens: 50_000, usagePercentage: 25, ...limit });
+        // No event of the session comes here, so the next poll reads the database again.
+        insertAssistantRow(db, sessionId, "b", 2, 100_000);
+        closeQuietly(db);
+        expect(shown()).toEqual({ inputTokens: 100_000, usagePercentage: 50, ...limit });
     });
 
     test("recovery ignores responses at or before the newest compaction summary", () => {
