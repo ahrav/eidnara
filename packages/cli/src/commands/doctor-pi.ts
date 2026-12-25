@@ -10,6 +10,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
@@ -28,6 +29,7 @@ import {
 import {
     detectPiBinary,
     eidnaraPiPackageEntry,
+    getPiNodeVersion,
     getPiVersion,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
@@ -72,6 +74,7 @@ interface DoctorDeps {
     collectDiagnostics: typeof collectDiagnostics;
     detectPiBinary: () => PiBinaryInfo | null;
     getPiVersion: (piPath: string) => string | null;
+    getPiNodeVersion: (piPath: string) => string | null;
     selfVersion: () => string;
     now: () => Date;
     execFileSync: typeof execFileSync;
@@ -92,6 +95,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     collectDiagnostics,
     detectPiBinary,
     getPiVersion,
+    getPiNodeVersion,
     selfVersion,
     now: () => new Date(),
     execFileSync,
@@ -144,6 +148,34 @@ function readLastNonEmptyLine(path: string): string | undefined {
 
 function add(results: CheckResult[], status: CheckStatus, message: string): void {
     results.push({ status, message });
+}
+
+/**
+ * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from the Pi that starts
+ * it, so a daemon that another harness starts again in between has none. Behind a `connectionFile` Pi starts no daemon.
+ */
+function addPiNode(
+    results: CheckResult[],
+    node: string | null,
+    connectionFile: string | undefined,
+): void {
+    const pinned = productionInputs.harness_runtimes.node;
+    const need = `the daemon's own Pi calls need Node.js ${pinned} from nodejs.org`;
+    if (node === null)
+        add(results, "info", `The Node.js that runs this Pi could not be told; ${need}`);
+    else if (node === pinned)
+        add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
+    else {
+        const restart =
+            connectionFile === undefined
+                ? ", close every harness, run `eidnara daemon stop`, and start Pi first"
+                : "";
+        add(
+            results,
+            "warn",
+            `Pi runs on Node.js ${node}, and ${need}. A daemon that this Pi starts folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${restart}.`,
+        );
+    }
 }
 
 function printResult(prompts: PromptIO, result: CheckResult): void {
@@ -231,6 +263,11 @@ async function runHealthChecks(options: {
         } else {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+            addPiNode(
+                results,
+                options.deps.getPiNodeVersion(pi.path),
+                configuredConnectionFile(options.cwd),
+            );
         }
     }
 
