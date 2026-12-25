@@ -1030,7 +1030,7 @@ Open questions:
    `README.md:428` name the session's own folded history.
    Code side: `run_user_hint_lexical_search` (`transform.rs:8841-8955`) reads
    exactly one source, `store.load_history_segment_candidates` (`:8866`), and scores
-   it with a local inverse-document-frequency sum (`:8898-8946`). No note table
+   it with a local inverse-document-frequency sum (`:8885-8917`). No note table
    and no commit index is consulted, and it is not the `eidnara_search` code path at
    all. The comment at `:9111-9112` half-acknowledges this: "Native search
    returns memory and history_segment results only, so it does not emit commit
