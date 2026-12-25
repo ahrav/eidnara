@@ -1080,7 +1080,7 @@ pub struct HistorySummarizerDurableState {
     pub selected_range_identities: Vec<HistorySummarizerSelectedMessageIdentity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn_selected_mid: Option<String>,
-    /// The token budget the fired prompt was presented under, after any retry shrink; a reattachment presents the frozen range under it rather than under the current configuration.
+    /// The token budget the fired prompt was presented under, after any retry shrink, or twice the configured one for a chunk that holds a host summary message; a reattachment presents the frozen range under it rather than under the current configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presented_token_budget: Option<usize>,
     #[serde(default)]

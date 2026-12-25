@@ -138,7 +138,7 @@ fn created_at<E>(
 
 /// Decodes `(window position, message)` rows. With a sidecar, every message is remembered in it
 /// with its block metas and decoded blocks, and a message's ordinal is its position; the CK
-/// window alone carries no ordinal, as the plugin sends it.
+/// window alone carries no ordinal, as the plugin's parity encoder writes it.
 fn decode_rows<'a, E>(
     rows: impl Iterator<Item = (u64, &'a Arc<Value>)>,
     decode: Decode,

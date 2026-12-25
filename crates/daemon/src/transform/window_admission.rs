@@ -1411,7 +1411,7 @@ async fn an_answer_cut_at_the_summary_loses_nothing_behind_a_second_compaction()
     assert_eq!(native_served(&served), expected);
 
     let prompts = producer.prompts.lock().unwrap();
-    assert!(prompts[0].contains("text of m2"), "{}", prompts[0]);
+    assert!(prompts[0].contains("text of m2\n"), "{}", prompts[0]);
 
     let stored: Vec<_> = stored
         .iter()
@@ -1524,17 +1524,92 @@ async fn a_segment_whose_end_kept_its_ordinal_is_folded_behind_a_summary() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_kept_summary_that_shares_a_completed_call_with_a_later_message_fails_the_pass() {
-    let (handler, _store, _dir) = handler_for("shared-call");
-    let tool = json!({
-        "type": "tool", "tool": "read", "callID": "call-shared",
-        "state": { "status": "completed", "input": {}, "output": "done" }
+    let (handler, store, _dir) = handler_for("shared-call");
+    call(&handler, native_rows(&[native_user("t1")], Value::Null)).await;
+    let published = StoredHistorySegment {
+        end_message_id: "t1#0".to_string(),
+        ..segment(1, 1, 1)
+    };
+    store
+        .append_history_segments(session(), &[published])
+        .unwrap();
+    let rows = |later_call: &str| {
+        let tool = |call: &str| {
+            json!({
+                "type": "tool", "tool": "read", "callID": call,
+                "state": { "status": "completed", "input": {}, "output": "done" }
+            })
+        };
+        let mut summary = native_summary("s1");
+        let parts = summary["parts"].as_array_mut().unwrap();
+        parts.push(tool("call-shared"));
+        let info = json!({ "id": "a1", "role": "assistant" });
+        let later = json!({ "info": info, "parts": [tool(later_call)] });
+        [native_compaction("c1"), summary, later, native_user("t1")]
+    };
+    let before = durable(&store);
+    let refused = call(&handler, native_rows(&rows("call-shared"), Value::Null)).await;
+    assert_eq!(refused["code"], "transform_failed", "{refused}");
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("tool_result"), "{message}");
+    assert_eq!(durable(&store), before);
+    let served = call(&handler, native_rows(&rows("call-later"), Value::Null)).await;
+    assert_eq!(native_served(&served), ["c1", "s1", "a1", "t1"], "{served}");
+    assert!(store.load_history_segments(session()).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_window_that_meets_an_older_anchor_drops_no_rendered_segment() {
+    let (handler, store, _dir) = folded_as("older-anchor").await;
+    let served = call(&handler, body(&["m1", "m2", "m4", "m5"], Value::Null)).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_corrupt_stored_range_drops_no_segment() {
+    let (handler, store, _dir) = handler_for("corrupt-end");
+    let typed: Vec<Value> = (1..=6).map(|n| native_user(&format!("m{n}"))).collect();
+    call(&handler, native_rows(&typed, Value::Null)).await;
+    let published = [(1, 1, 2, "m2#0"), (2, 3, 4, "m4#0")].map(|(seq, start, end, id)| {
+        let end_message_id = id.to_string();
+        StoredHistorySegment {
+            end_message_id,
+            ..segment(seq, start, end)
+        }
     });
-    let mut summary = native_summary("s1");
-    summary["parts"].as_array_mut().unwrap().push(tool.clone());
-    let later = json!({ "info": { "id": "a1", "role": "assistant" }, "parts": [tool] });
-    let rows = [native_compaction("c1"), summary, later, native_user("t1")];
-    let served = call(&handler, native_rows(&rows, Value::Null)).await;
-    assert_eq!(served["code"], "transform_failed", "{served}");
+    store
+        .append_history_segments(session(), &published)
+        .unwrap();
+    store
+        .with_fenced_conn_for_test(|conn| {
+            conn.execute(
+                "UPDATE history_segments SET end_message = -1 WHERE sequence = 2",
+                [],
+            )
+        })
+        .unwrap();
+    let mut host = vec![native_compaction("c1"), native_summary("s1")];
+    host.extend((3..=6).map(|n| native_user(&format!("m{n}"))));
+    let refused = call(&handler, native_rows(&host, Value::Null)).await;
+    assert_eq!(refused["code"], "transform_failed", "{refused}");
+    let ends = store.history_segment_ends(session()).unwrap().unwrap();
+    assert_eq!((ends.0.sequence, ends.1.sequence), (1, 2));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_mid_turn_pass_keeps_the_identity_of_a_finished_summary() {
+    let (handler, store, _dir) = handler_for("mid-turn-summary");
+    let rows = [
+        native_compaction("c1"),
+        native_summary("s1"),
+        native_user("t1"),
+    ];
+    let mut request = native_rows(&rows, Value::Null);
+    request["mid_turn"] = json!(true);
+    let served = call(&handler, request).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    assert!(identity_mids(&store).contains(&"s1".to_string()));
 }
 
 #[test]

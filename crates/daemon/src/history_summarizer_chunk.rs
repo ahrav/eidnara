@@ -708,7 +708,7 @@ pub fn chunk_failures(
         .map_or(0, |retry| retry.failures)
 }
 
-/// The budget a firing on the chunk starting at `chunk_start` builds and presents its input under.
+/// The budget a firing on the chunk starting at `chunk_start` builds its input under and presents it under, but for a chunk that holds a host summary message, which is presented under twice the configured budget.
 /// A reattachment uses the same budget because an in-flight firing does not change the durable count.
 pub fn firing_token_budget(
     configured_budget: usize,
@@ -2884,6 +2884,16 @@ mod tests {
         );
 
         let shrunk = assemble_after_failures(SHRINK_CHUNK_AFTER_FAILURES);
+        let behind_summary = assemble_messages_after_failures(
+            vec![
+                host_summary("s0", 0),
+                msg("u1", 1, "user", vec![text("typed")]),
+                msg("a2", 2, "assistant", vec![text("answered")]),
+            ],
+            SHRINK_CHUNK_AFTER_FAILURES,
+        );
+        assert_eq!(behind_summary.chunk_failures, SHRINK_CHUNK_AFTER_FAILURES);
+        assert_eq!(behind_summary.token_budget, 16_000);
         assert_eq!(
             shrunk.prompt,
             assemble_after_failures(SHRINK_CHUNK_AFTER_FAILURES).prompt

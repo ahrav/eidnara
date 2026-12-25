@@ -2007,7 +2007,7 @@ pub enum TransformError {
     #[error("{0}")]
     CoverageGap(String),
     /// More rows landed above the folded sequence mid-pass than m1 reads, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
-    #[error("history_segment set moved under the pass")]
+    #[error("history_segment set moved under the pass: more new rows than the m1 row cap")]
     HistorySegmentSetMoved,
     #[error("search: {0}")]
     Search(String),
@@ -2484,8 +2484,8 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
 
 /// A `null` window that matches no segment while the session holds coverage is a revert before
 /// the first anchor (spec D10): the `session.recomp` reset, after which the same request
-/// resolves again as a first pass. The host already removed that history, or its own compaction
-/// summary moved the covered messages to other ordinals, and every segment writer appends at the
+/// resolves again as a first pass. The host already removed the segments' end messages, or its own
+/// compaction summary moved them to other ordinals, and every segment writer appends at the
 /// newest sequence or removes a suffix, so no anchor can return. A CAS
 /// conflict re-resolves like any other; the next resolution decides again. Unlike
 /// `session.recomp`, this leaves the handler caches alone: each per-session handler cache must
@@ -2508,12 +2508,15 @@ fn reset_no_survivor(
     Ok(reset.row_version)
 }
 
-/// Drops the segments that no pass has rendered where the newest one's end message stands at
+/// Drops the segments behind the rendered boundary where the newest one's end message stands at
 /// another ordinal in the window than the store holds, and fails with
-/// `HistorySegmentSetMoved`, so the pass resolves again as behind a CAS conflict. A host's own
-/// compaction moves it: ahead of the first render, or behind a rendered boundary, where a second
-/// compaction puts the first one's message. A fold by the stored ordinal would leave out messages
-/// that nothing covers, or serve the end message beside itself.
+/// `HistorySegmentSetMoved`, so the pass resolves again as behind a CAS conflict. A fold by the
+/// stored ordinal would leave out messages that nothing covers, or serve the end message beside
+/// itself. A host's own compaction moves it: ahead of the first render, or behind a rendered
+/// boundary, where a second compaction puts the first one's message. A first window that starts
+/// later moves it too. A first pass of a Claude Code session is left alone: its segments can be
+/// numbered from 0. The caller has checked the window, so a refused one drops nothing, and stored
+/// ranges out of order stay for the fold to refuse.
 fn drop_moved(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -2521,22 +2524,21 @@ fn drop_moved(
 ) -> Result<(), TransformError> {
     use crate::window_coverage::Resolution::Revert;
     let coverage = req.coverage.as_deref().expect("the request was resolved");
-    let rendered = coverage
-        .resolved
-        .anchor
-        .as_ref()
-        .map_or(-1, |row| row.sequence);
-    let compacted = !req.lineage_switched
-        && (rendered >= 0 || req.messages.iter().any(|message| message.ck.meta.summary));
-    let ends = store.history_segment_ends(&req.session_id)?;
-    let moved = ends.is_some_and(|(_, newest)| {
+    let summary = req.messages.iter().any(|message| message.ck.meta.summary);
+    let exempt = !summary && coverage.resolved.anchor.is_none();
+    if req.lineage_switched || matches!(coverage.resolved.resolution, Revert { .. }) || exempt {
+        return Ok(());
+    }
+    let newest = store.newest_history_segment(&req.session_id)?;
+    let moved = newest.filter(|newest| {
         let end = crate::wire::split_block_id(&newest.end_message_id).map(|(mid, _)| mid);
-        let is_end = |live: &&Arc<IngressMessage>| Some(live.mid.as_str()) == end;
-        let live = req.messages.iter().find(is_end).map(|live| live.ordinal);
-        newest.sequence > rendered && live.is_some_and(|at| at as i64 != newest.end_message)
+        let mut window = req.messages.iter();
+        window.any(|m| Some(m.mid.as_str()) == end && m.ordinal as i64 != newest.end_message)
     });
-    let drops = compacted && moved && !matches!(coverage.resolved.resolution, Revert { .. });
-    if drops {
+    let Some(newest) = moved else { return Ok(()) };
+    let rendered = rendered_boundary(store, &req.session_id)?.map_or(i64::MIN, |row| row.sequence);
+    let violation = store.history_segment_order_violation(&req.session_id)?;
+    if newest.sequence > rendered && violation.is_none() {
         #[cfg(test)]
         run_transform_attempt_hook(&req.session_id);
         store.truncate_history_segments_for_revert(&req.session_id, rendered, row_version)?;
@@ -3711,7 +3713,6 @@ fn apply_once(
     if !authority.eidnara_folds && !(req.lineage_switched && req.is_subagent) {
         return apply_additive_only(store, req, ctx, authority, estimate_tokens);
     }
-    drop_moved(store, req, coverage_row_version)?;
     let mut authority = *authority;
     let total_started_at = Instant::now();
     let mut froze_composition = false;
@@ -4200,6 +4201,7 @@ fn apply_once(
         lineage_anchor_mid,
     )?;
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
+    drop_moved(store, req, coverage_row_version)?;
     let mut pending_overlays = PendingOverlayDecisions::default();
     let terse_text_compression_tagging_requested =
         req.terse_text_compression_enabled && !req.is_subagent;
@@ -5895,6 +5897,7 @@ fn provisional_tail_mid<'a>(
     projection
         .live_messages()
         .filter(|message| message.ck.role == "assistant")
+        .filter(|message| !message.ck.meta.summary || message.ck.meta.finish.is_none())
         .max_by_key(|message| message.ordinal)
         .map(|message| message.mid.as_str())
 }
@@ -6181,10 +6184,15 @@ fn apply_ingress_identities(
     for re_adoption in &enforcement.tail_re_adoptions {
         identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
     }
+    let retry = meta.history_summarizer.chunk_retry.as_ref();
+    let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
+    let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
+    // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
     // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
-            (retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
+            ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
+                || Some(block.ordinal) == head)
                 && (enforcement
                     .tail_re_adoptions
                     .iter()
@@ -16656,6 +16664,23 @@ pub(crate) mod tests {
         let longer = project_messages(&longer.map(Arc::new)).unwrap();
         apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
+
+        let blockless = || {
+            let ck = json!({ "role": "user", "content": [], "meta": { "harness_id": "c" } });
+            IngressMessage {
+                mid: "c".to_string(),
+                ordinal: 1,
+                ck: serde_json::from_value(ck).unwrap(),
+            }
+        };
+        for (mid, kept) in [("new", None), ("tail", retry(1, 1))] {
+            let mut counted = before.meta.clone();
+            counted.history_summarizer.chunk_retry = retry(1, 1);
+            let pair = [blockless(), item(mid, 2, "before")];
+            let pair = project_messages(&pair.map(Arc::new)).unwrap();
+            apply_ingress_identities(&mut counted, &mut window(), &pair, None, None, &none);
+            assert_eq!(counted.history_summarizer.chunk_retry, kept, "{mid}");
+        }
     }
 
     fn replay_basis_covered_item(mid: &str, ordinal: u64) -> IngressMessage {

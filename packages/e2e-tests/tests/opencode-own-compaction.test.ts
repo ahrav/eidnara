@@ -21,9 +21,7 @@
  * disabled, the control, the same session's requests carry the summary.
  */
 
-import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
-import { join } from "node:path";
 
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
@@ -561,15 +559,15 @@ describe.skipIf(!rustPrereqs.ok)(
             expect(held(first)).toEqual({ fold: true, ownSummary: false, statement: false });
             expect(foldHeading(first)).toBe("1-7");
             // The fixture's summarizer repeats its input, so the stored text shows what it read.
-            const db = new Database(join(h.env.dataDir, "eidnara", "context", "store.db"), {
-                readonly: true,
+            const status = await h.host.primaryStatus(sessionId, h.env.workdir, "session.status", {
+                include_history_segments_after_seq: -1,
             });
-            const fold = db
-                .query(
-                    "SELECT p1 FROM history_segments WHERE start_message = 1 AND end_message = 7",
-                )
-                .get() as { p1: string } | null;
-            db.close();
+            const segments = status.history_segments as {
+                start_message: number;
+                end_message: number;
+                p1: string | null;
+            }[];
+            const fold = segments.find((row) => row.start_message === 1 && row.end_message === 7);
             expect(fold?.p1).toContain("OC-OWN-SUMMARY");
         }, 600_000);
     },

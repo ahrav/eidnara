@@ -2009,11 +2009,17 @@ full narrative
         let high = answer
             .replacen(r#" importance="50""#, r#" importance="10""#, 1)
             .replace(r#" importance="50""#, "");
-        for text in [low, high] {
+        let below = low.replacen(
+            r#"episode_type="feature""#,
+            r#"episode_type="feature" importance="20""#,
+            1,
+        );
+        let above = low.replace(r#" importance="10""#, r#" importance="90""#);
+        for (text, importance) in [(low, 50), (high, 50), (below, 20), (above, 90)] {
             let joined =
                 validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
                     .unwrap();
-            assert_eq!(joined.history_segments[0].importance, Some(50));
+            assert_eq!(joined.history_segments[0].importance, Some(importance));
             let p4 = text.contains("first cue").then_some("first cue");
             assert_eq!(
                 joined.history_segments[0].p4.as_deref(),

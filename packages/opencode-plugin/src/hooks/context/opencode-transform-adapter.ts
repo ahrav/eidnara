@@ -326,7 +326,8 @@ function buildTransformBody(
 /**
  * The CK window of an OpenCode message array, the oracle the daemon's OpenCode codec derives to
  * (`__fixtures__/opencode-codec-parity.json`); a pass sends the native window alone. A compaction
- * summary row stays in the window as its first or second message and leaves it at a later position.
+ * summary row stays in the window as its first or second message, where OpenCode's `filterCompacted`
+ * puts the newest compaction's, and leaves it at a later position.
  * Every kept message carries its unfiltered window position, which names its synthetic tool calls.
  */
 export function encodeOpenCodeWindowToCk(
@@ -433,8 +434,8 @@ export function createRustModeTransform(
                 return directory;
             },
             readWindow: (start, end) => copyWindow(target, start, end),
-            // A cold import narrows to the half-cap suffix only while Eidnara folds; under
-            // native authority the pass submits the whole array, so an additive output omits no
+            // A cold import narrows to the half-cap suffix only where `compactionOff` is unset. With
+            // it set, a pass without a boundary submits the whole array, so an additive output omits no
             // host message but an older compaction's summary, which the daemon's codec leaves out.
             ...(deps.compactionOff === true ? {} : { measure: () => openCodeSlotSizes(target) }),
             idOf: messageId,
