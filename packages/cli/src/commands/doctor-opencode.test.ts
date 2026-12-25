@@ -1181,7 +1181,7 @@ describe("doctor OpenCode read-only checks", () => {
 
             expect(code).toBe(1);
             expect(errors).toContain(
-                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`,
+                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${OPENCODE_VERSION} with npm, and open OpenCode again.`,
             );
         } finally {
             restore();

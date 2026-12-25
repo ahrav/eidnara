@@ -164,8 +164,9 @@ function add(results: CheckResult[], status: CheckStatus, message: string): void
 }
 
 /**
- * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from the Pi that starts
- * it, so a daemon that another harness starts again in between has none. Behind a `connectionFile` Pi starts no daemon.
+ * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from a Pi session on that
+ * version, whether the session starts the daemon or joins it, and keeps its copy. Behind a `connectionFile` no session
+ * brings it one.
  */
 function addPiNode(
     results: CheckResult[],
@@ -179,14 +180,11 @@ function addPiNode(
     else if (node === pinned)
         add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
     else {
-        const restart =
-            connectionFile === undefined
-                ? ", close every harness, run `eidnara daemon stop`, and start Pi first"
-                : "";
+        const again = connectionFile === undefined ? ", and open Pi again" : "";
         add(
             results,
             "warn",
-            `Pi runs on Node.js ${node}, and ${need}. A daemon that this Pi starts folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${restart}.`,
+            `Pi runs on Node.js ${node}, and ${need}. Without a copy from before the daemon folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${again}.`,
         );
     }
 }
