@@ -1,5 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { getDataDir } from "../../shared/data-path";
 import { log, sessionLog } from "../../shared/logger";
 import {
@@ -28,10 +28,10 @@ interface UserMessageCursorRow {
 }
 
 function getOpenCodeDbPath(): string {
-    // `OPENCODE_DB` is OpenCode's own override, so the plugin reads the database OpenCode selected.
+    // OpenCode resolves a relative override inside its own data directory, not the working directory.
     const override = process.env.OPENCODE_DB;
-    if (typeof override === "string" && override.length > 0) return override;
-    return join(getDataDir(), "opencode", "opencode.db");
+    if (override && (override === ":memory:" || isAbsolute(override))) return override;
+    return join(getDataDir(), "opencode", override || "opencode.db");
 }
 
 export function refreshOpenCodeDbPresence(): boolean {
