@@ -2421,3 +2421,80 @@ fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
     passes_on_a_real_build(&dir, 1);
 }
+
+/// RT1 and CF3 from the release's own install text, the README's section on the pinned build: its blocks behind the
+/// first run as written, in order, each as one shell command with `PATH` alone in the environment, in a directory laid
+/// out as the unpacked build. The seed prints its pair, the reference client is bound, finds that memory first and
+/// reads the statement's summary, and `host stop` stops the daemon that the client was answered by, which the reason
+/// tells from one that had ended before. This crate's build has no release file, so the daemon's start is the test's
+/// own: of the first block, the line that defines `host` is used here and the steps from `cd` on are compared. A text
+/// fails that has no `stop` or has it ahead of the client, that lays the marker elsewhere, whose statement is refused,
+/// whose query or client arguments do not reach that memory, or whose compared steps differ. No check here holds the
+/// first block's steps ahead of `cd`.
+#[test]
+fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
+    let readme = include_str!("../../../README.md");
+    let (_, section) = (readme.split_once("\n### The contract release's pinned build\n"))
+        .expect("the README holds the section");
+    let section = section.split("\n##").next().expect("the section's text");
+    let blocks: Vec<&str> = (section.split("```bash\n").skip(1))
+        .map(|block| block.split("\n```").next().expect("the block's text"))
+        .collect();
+    let [chain, seed, client, stop] = blocks.as_slice() else {
+        panic!("the section holds four bash blocks: {blocks:#?}");
+    };
+    let last_steps = r#"
+  cd -P ../contract && contract=$PWD && mkdir -m 700 data &&
+  digest=$(set -o pipefail; head -c -1 build/payload-manifest.json | sha256sum | cut -d ' ' -f 1) &&
+  host start --payload-dir "$contract/build" --payload-manifest-digest "$digest" < /dev/null"#;
+    assert!(chain.ends_with(last_steps), "{chain}");
+    let host = (chain.lines().find(|line| line.starts_with("host() {")))
+        .expect("the first block defines host");
+    let build = Build::new();
+    let contract = build.scratch.path();
+    std::fs::create_dir_all(contract.join("build/payload/bin")).expect("the unpacked build");
+    for (program, place) in [
+        (Path::new(BIN), "build/payload/bin/eidnara-host"),
+        (&example("reference_client"), "build/reference_client"),
+    ] {
+        std::os::unix::fs::symlink(program, contract.join(place)).expect("a program of the build");
+    }
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let shell = |block: &str| -> Vec<Value> {
+        let output = Command::new("bash")
+            .args(["-c", &format!("contract=$PWD\n{host}\n{block}")])
+            .current_dir(contract)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").expect("a PATH"))
+            .output()
+            .expect("bash runs");
+        assert!(output.status.success(), "{block}\n{output:?}");
+        let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
+        (printed.lines())
+            .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+            .collect()
+    };
+    let statement = seed.split('\'').nth(1).expect("a quoted statement");
+    let statement: Value = serde_json::from_str(statement).expect("the statement is JSON");
+    let summary = &statement["write"]["put"]["memory"]["summary"];
+    let written = shell(seed);
+    let answers = shell(client);
+    let [bound, found, read] = answers.as_slice() else {
+        panic!("three answers: {answers:?}");
+    };
+    assert!(bound["handle"].is_string(), "{bound}");
+    assert_eq!(
+        found["results"][0]["key"], written[0]["object_id"],
+        "{found}"
+    );
+    assert_eq!(
+        found["results"][0]["revision"], written[0]["revision"],
+        "{found}"
+    );
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(&read["content"]["summary"], summary, "{read}");
+    let stopped = &shell(stop)[0];
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert_eq!(stopped["reason"], "stopped", "{stopped}");
+}

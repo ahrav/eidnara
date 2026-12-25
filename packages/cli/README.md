@@ -139,7 +139,9 @@ the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
 starts it. A `start` with other API keys or another AWS profile answers
 `harness_unavailable`, and that session runs with the product off until the
-daemon is stopped.
+daemon is stopped. The root README's section
+[The contract release's pinned build](../../README.md#the-contract-releases-pinned-build)
+says how a gateway is started and what its log tells a host to do.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops
