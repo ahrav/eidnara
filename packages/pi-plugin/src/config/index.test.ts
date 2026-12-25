@@ -223,16 +223,22 @@ describe("loadPiConfig", () => {
         );
         expect(isCompactionEnabled(config)).toBe(false);
 
-        // A link that names itself fails the look at its target, for root as well.
+        // A link that names itself fails the look at its target, for root as well. One without a target is no missing
+        // file either.
         rmSync(join(cwd, ".eidnara"));
         const linked = writeProjectConfig(cwd, "", "json");
-        rmSync(linked);
-        symlinkSync("eidnara.json", linked);
-        const looped = loadPiConfig({ cwd });
-        expect(looped.admission.status === "unresolved" && looped.admission.reason).toStartWith(
-            `${linked}: failed to load config: ELOOP`,
-        );
-        expect(isCompactionEnabled(looped.config)).toBe(false);
+        for (const [target, fault] of [
+            ["eidnara.json", "ELOOP"],
+            ["gone", "ENOENT"],
+        ] as const) {
+            rmSync(linked);
+            symlinkSync(target, linked);
+            const loaded = loadPiConfig({ cwd });
+            expect(loaded.admission.status === "unresolved" && loaded.admission.reason).toStartWith(
+                `${linked}: failed to load config: ${fault}`,
+            );
+            expect(isCompactionEnabled(loaded.config)).toBe(false);
+        }
     });
 
     it("counts a file that goes between the look and the open as a missing one", () => {

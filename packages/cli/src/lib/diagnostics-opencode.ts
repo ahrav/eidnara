@@ -8,6 +8,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    findTierFile,
 } from "@eidnara/opencode/config/config-paths";
 import {
     describeFoldAuthority,
@@ -28,7 +29,6 @@ import {
     getDataDir,
     getProjectEidnaraHistorySummarizerDir,
 } from "@eidnara/opencode/shared/data-path";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { markdownCodeSpan } from "@eidnara/opencode/shared/markdown-code-span";
 import { resolveOpenCodeDatabaseCandidates } from "@eidnara/opencode/shared/opencode-database-path";
 import {
@@ -310,11 +310,12 @@ function readConfig(path: string): {
 }
 
 function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): EidnaraConfigTier {
-    const detected = detectConfigFile(basePath);
-    const { written, ...told } = readConfigurationTier(detected.path, tier);
+    const found = findTierFile(basePath);
+    const path = found ?? `${basePath}.jsonc`;
+    const { written, ...told } = readConfigurationTier(path, tier);
     return {
-        path: detected.path,
-        exists: detected.format !== "none",
+        path,
+        exists: found !== undefined,
         ...told,
         flags: (sanitizeValue(written) as Record<string, unknown>) ?? {},
     };

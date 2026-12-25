@@ -242,7 +242,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         user = takeUserConfig(configPath);
     } catch (error) {
         prompts.log.error(error instanceof Error ? error.message : String(error));
-        prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
+        prompts.outro(
+            "Setup stopped: put the user configuration right as said above and rerun setup.",
+        );
         return 1;
     }
 

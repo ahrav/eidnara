@@ -7,6 +7,7 @@ import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./confi
 import {
     type ConfigAdmission,
     findTierFile,
+    isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
     screenUserTier,
@@ -120,7 +121,7 @@ function loadConfigFileDetailed(
     try {
         ({ rawText, rejections: refusals } = readTierFile(configPath, source));
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        if (isMissingTier(error, configPath)) return null;
         return failedLoad(
             configPath,
             source,

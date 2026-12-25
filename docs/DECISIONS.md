@@ -615,17 +615,22 @@ repository, on the evaluation host.
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
   earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
   in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
-  the limit, one that cannot be opened, and a project's link, which the daemon does not follow. The daemon warns of it.
+  the limit, one that cannot be opened, a project's link, which the daemon does not follow, and a link without a target,
+  at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk
+  that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory
+  stays on.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
-  said again. Memory that has gone into a prompt cannot be taken back.
-- Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
-  stays on there. A file broken over another key means no memory either, until it is repaired. `review.accept`
-  asks nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with
-  another harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes
-  memory for on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client
-  that opens its route with `cli` still commits there, and the daemon checks nothing but that claim.
-- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
+  said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
+  a link in the place of the file or of its directory. While that repository is not there, the link says that there are
+  settings, and nobody can say which.
+- Known limits: a file broken over another key means no memory either, until it is repaired. `review.accept` asks
+  nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
+  harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
+  on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
+  route with `cli` still commits there, and the daemon checks nothing but that claim.
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
+  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
   `crates/daemon/tests/transform_canonical_memory.rs`.

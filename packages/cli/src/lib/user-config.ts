@@ -1,7 +1,8 @@
-import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { leadsNowhere, MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { stringify as stringifyJsonc } from "comment-json";
 import { writeFileAtomic } from "./atomic-write";
 import { parseJsoncObject, readJsoncTextForUpdate } from "./jsonc-config";
+import { NO_TARGET } from "./paths";
 
 /** The user's configuration file as setup takes it once: the settings, the questions and the proposal come from it. */
 export interface UserConfig {
@@ -14,8 +15,15 @@ export interface UserConfig {
 
 /** Throws where the writer would refuse the file, so that setup asks nothing that it cannot write. */
 export function takeUserConfig(path: string): UserConfig {
-    const { text, value } = readJsoncTextForUpdate(path);
+    const { text, value } = readUserConfig(path);
     return { path, text, document: value };
+}
+
+/** A link without a target is no missing file: its settings can be on a disk that is not mounted, and new ones would hide them. */
+function readUserConfig(path: string): ReturnType<typeof readJsoncTextForUpdate> {
+    const read = readJsoncTextForUpdate(path);
+    if (read.text === null && leadsNowhere(path)) throw new Error(`${path}: ${NO_TARGET}`);
+    return read;
 }
 
 /**
@@ -47,7 +55,7 @@ function changeSince(taken: UserConfig, path: string | undefined): string | unde
         return `${path ?? "no file"} became the user configuration in place of ${taken.path}`;
     }
     try {
-        if (readJsoncTextForUpdate(taken.path).text === taken.text) return undefined;
+        if (readUserConfig(taken.path).text === taken.text) return undefined;
     } catch {
         // The file was read as it was taken.
     }

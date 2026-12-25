@@ -809,13 +809,14 @@ Pi hold the folds too, and your backups. While the plugin is on, the next sessio
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link, as a tool that keeps your
-settings in a repository makes one. A link whose target is missing, there or in a project, counts as no file: what it
-said does not hold, and memory is on unless another file turns it off. The daemon refuses a link in the place of a
-project's `.eidnara/eidnara.jsonc`, and either file where it cannot be read, is not UTF-8, is over 1 MiB or does not
-parse. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. Setup turns
-OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right and
-OpenCode is started anew. OpenCode's terminal says so at the start, and so does Pi unless Eidnara is turned off there;
-`eidnara doctor` names the file and the reason.
+settings in a repository makes one. The daemon refuses a link in the place of a project's `.eidnara/eidnara.jsonc`, and
+either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. A link whose target is missing, at
+the file or at a directory above it, is refused as well and not taken for no file: an opt-out can be behind it, on a
+disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
+is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. Setup
+turns OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right
+and OpenCode is started anew. OpenCode's terminal says so at the start, and so does Pi unless Eidnara is turned off
+there; `eidnara doctor` names the file and the reason.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
