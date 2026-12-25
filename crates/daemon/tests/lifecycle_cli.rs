@@ -813,6 +813,15 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         "the daemon must open its store at {}",
         store_file.display()
     );
+    let sqlite_temporary = data.join("eidnara").join("sqlite-tmp");
+    assert_eq!(
+        std::fs::symlink_metadata(&sqlite_temporary)
+            .expect("the serve entry point makes SQLite's temporary directory")
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o700
+    );
 
     // Compatibility uses the version authenticated in the proof transcript.
     let out = run(&data, &["start"]);
@@ -3987,4 +3996,58 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     assert_eq!(answers(), before, "the store as the stop left it");
     end_and_wait(&data, stop);
     janitor.active = false;
+}
+
+/// `serve` ends at a temporary directory of SQLite's that it cannot secure. Its envelope names a harness that `serve`
+/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ]
+    .map(str::to_owned);
+    start_and_stop(&mut janitor, &start);
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let directory = data.join("eidnara").join("sqlite-tmp");
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o777))
+        .expect("a directory others can write");
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": data,
+        "payload_manifest_digest": digest,
+        "pi": {"state": "ready", "manifest_sha256": "a".repeat(64)},
+    });
+    let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+    assert_eq!(served.code, 1, "{}", served.stderr);
+    assert_eq!(
+        served.stderr,
+        format!(
+            "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
+             runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\
+             eidnara-host serve: SQLite temporary directory is unavailable\n",
+            directory.display()
+        )
+    );
+    let mode = std::fs::symlink_metadata(&directory)
+        .expect("the directory stands")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o777);
 }
