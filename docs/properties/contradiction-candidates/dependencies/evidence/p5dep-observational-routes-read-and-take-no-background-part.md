@@ -30,10 +30,7 @@ boundaries; lifecycle.
   the search maintenance roster."
 - `crates/daemon/src/kernel_routes/mod.rs:496-546`: `kernel_route_scope`
   carries `harness: binding.harness` but makes no decision on it; the project
-  check and store lookup are harness-independent. `kernel_memory_request`
-  (`:568-583`), through which `kernel.read` and `kernel.chain` bind, makes one:
-  it gives an observational route no scope where a configuration file could not
-  be read whole at its open and no document of it was held.
+  check and store lookup are harness-independent.
 - `crates/daemon/src/memory_reviewer/wire.rs`: no reference to harness; list
   and read depend on `ReviewScope { kernel, ledger, project }` only.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:260`
@@ -60,13 +57,8 @@ observers are filtered before that selection.
 
 ## What a test must construct
 
-- One participating route and one `cli` route on the same root; call
-  `review.list` and `review.read` for the same receipt on both; assert equal
-  answers.
-- The same two routes opened over a configuration file that cannot be read
-  whole, with no document of it held; assert that `kernel.read` and
-  `kernel.chain` answer the `cli` route alone as one whose memory is off
-  (`a_gateways_route_over_an_unread_file_asks_nothing_of_the_store`).
+- One participating route and one `cli` route on the same root; call the
+  read family on both; assert equal answers.
 - Open and close the `cli` route around a participating one; assert
   `participating()` unchanged at each step.
 - A `cli` route alone on a dormant project; assert no worker/scheduler/roster

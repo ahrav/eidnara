@@ -937,10 +937,7 @@ Exercised: yes - `memory_reviewer_wire.rs:260`
 `crates/daemon/src/lib.rs:39535` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
-read family with the same answers, except that `kernel.read` and `kernel.chain`
-answer it as a route whose memory is off also where, at its open, a
-configuration file could not be read whole and the daemon held no earlier
-document of it (`docs/host-wire-protocol.md`, Section 7.12); and is excluded from
+read family with the same answers, and is excluded from
 `RouteBindings::participating` so it enrolls no project in the MemoryReviewer
 worker, scheduler, or search maintenance roster and never displaces a
 participating binding for the same root.

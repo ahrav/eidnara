@@ -255,6 +255,26 @@ async fn a_plugins_route_opened_over_the_users_emptied_file_reads_memory_as_off(
     assert_eq!(page["rows"], serde_json::json!([]), "{page}");
 }
 
+/// The daemon holds an `eidnara.json` that leaves memory on, and an emptied `eidnara.jsonc` comes to stand beside it.
+/// The held document is no earlier version of that file, so it stands in for it on no route: neither a plugin's nor a
+/// gateway's reads the memory. The reads ahead of the fault are the control that the document is held and leaves it on.
+#[tokio::test]
+async fn a_plugins_route_over_an_unread_jsonc_beside_a_held_json_reads_memory_as_off() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let file = project_tier(&daemon, &project);
+    switch_memory(&daemon, &project, &file.with_extension("json"), ON).await;
+    let request = mapped("b-1", "ws-fault", &project);
+    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    Fault::Empty.begin(&file);
+    let tool = memory_tool(&daemon, &project).await;
+    assert!(tool.contains(TOOL_OFF), "{tool}");
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"], serde_json::json!([]), "{page}");
+    assert_none(&served(&daemon, &request, KEPT).await);
+}
+
 /// The daemon keeps the last whole document of a tier it read, and answers a file it cannot read or parse from
 /// that document. These two hold that fallback at the gateway: a loader that takes such a file for no file fails
 /// them.
