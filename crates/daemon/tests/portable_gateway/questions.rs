@@ -10,7 +10,8 @@ use super::matching::{Asker, key, memories};
 /// Each memory is one commit, in the set's order, and each question is one Find at the set's limit of 10. The bounds
 /// on places are the counts that the ranking by every term of a question reaches on this set: a rule on terms that
 /// puts fewer than 15 wanted memories among the first five, or fewer than 8 first, fails here. That ranking's scan is
-/// served 870 rows, 36 a Find, and the bound on rows is a third of it. It holds for this set's rows, one sentence and an
+/// served 870 rows, 36 a Find, and the bound on rows is a third of it. The scan here is asked for whole pages, so it is
+/// served each row that holds a term. The bound holds for this set's rows, one sentence and an
 /// empty rationale each: a longer row holds more of the terms.
 #[tokio::test]
 async fn a_developers_question_finds_its_memory_from_a_third_of_the_rows() {

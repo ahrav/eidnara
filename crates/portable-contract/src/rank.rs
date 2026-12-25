@@ -2,11 +2,13 @@
 //! provider's own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the
 //! gateway's scan call [`rank`]; the gateway counts the terms it takes from a query with a [`TermMatcher`] and orders
 //! with [`rank_counted`], and the conformance crate's test stub and the TypeScript plugins rank with their own code.
-//! The daemon's matching page of `kernel.read` asks a [`TermMatcher`], or of some payloads their stored bytes, only
-//! whether a decision's text holds a term, to choose the candidates it reads; it counts and ranks nothing. [`rank`]
-//! states its place.
+//! The daemon's matching page of `kernel.read` counts them with a [`TermMatcher`], or for some payloads in their
+//! stored bytes, to choose the candidates it reads, and a page asked for its best rows orders with [`rank_counted`]
+//! the rows [`ScannedRow`] says a scan counts. [`rank`] states its place.
 
 use std::cmp::Reverse;
+
+use crate::{MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES};
 
 /// One entry to rank: the text a query is matched against, the provider's recency ordinal (higher is newer) and
 /// the entry's id. The plugins match a memory's summary and rationale joined by a line feed. The derived `Debug`
@@ -166,6 +168,45 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
     });
     matched.truncate(limit);
     matched
+}
+
+/// A decision row that `kernel.read` serves, by the members that decide whether a scan of the portable gateway
+/// counts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScannedRow<'a> {
+    pub visibility: &'a str,
+    pub labeled: bool,
+    pub sensitivity: &'a str,
+    pub source_revision: i64,
+    pub source_kind: &'a str,
+    /// The lineage.
+    pub source_id: &'a str,
+    /// The bytes of the longest of the decision's kind, summary and rationale. A caller that knows only a bound none
+    /// of them passes can give that bound: a row that counts with it counts, and one that does not tells nothing of its
+    /// texts.
+    pub longest_text: usize,
+}
+
+impl ScannedRow<'_> {
+    /// Whether a scan of the portable gateway counts the row toward its scan bound: a row marked
+    /// `visible` with its `labeled` flag unset or `labeled` with it set, whose class is `normal` or `sensitive`, and
+    /// whose revision, source kind, lineage and texts are within the contract's bounds. The caller asks it of the
+    /// decisions of the scanned domain alone. The object's id is not tested: the contract bounds the key, a chain's
+    /// first id, and a corrected record's head has another id. Nor is its expiry: the scan counts an expired rejected
+    /// approach ([`expired`](crate::expired)) and leaves it out of the rows it ranks.
+    ///
+    /// The daemon's matching page of `kernel.read` and the gateway's scan both call it, so the two count alike. The
+    /// gateway also asks it of the head a Read serves and of the head that confirms a Find's result.
+    #[must_use]
+    pub fn counts(&self) -> bool {
+        matches!(self.visibility, "visible" | "labeled")
+            && self.labeled == (self.visibility == "labeled")
+            && matches!(self.sensitivity, "normal" | "sensitive")
+            && u64::try_from(self.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
+            && self.source_kind.len() <= MAX_SOURCE_KIND_BYTES
+            && self.source_id.len() <= MAX_LINEAGE_BYTES
+            && self.longest_text <= MAX_TEXT_FIELD_BYTES
+    }
 }
 
 /// The fewest terms a [`TermMatcher`] builds its automaton for. With fewer, searching the text for each term

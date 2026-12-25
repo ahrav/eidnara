@@ -29,7 +29,9 @@ canonical-read tests, are re-verified at the #1209 branch tip. #1513 adds
 its evidence file and the S2 passage of `system-model.md` name the route's
 third branch, and their references into `kernel_routes/read.rs` and
 `admission.rs`, with those the anchor check follows in `catalog.md`, are
-re-resolved at the #1513 branch tip. Records are
+re-resolved at the #1513 branch tip. #1601 ranks a matching page's rows: the
+same three passages say what holds of a page that answers a count, and their
+references are re-resolved at its branch tip. Records are
 claims under test, not proof.
 Tracker spec: `https://github.com/ahrav/eidnara/issues/1163`.
 Method: `docs/properties/METHOD.md`.
