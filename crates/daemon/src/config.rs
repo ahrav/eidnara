@@ -507,18 +507,21 @@ struct Admitted {
     /// The highest load number begun at the admission. A load of a higher number began behind it and so read behind it.
     at: u64,
     tier: Arc<TierConfig>,
+    /// The admission, or behind it the end of a route's last lookup that found the file of a document that turns memory off. A lookup that began by then may have looked ahead of that sighting.
+    seen: Instant,
 }
 
 impl Admitted {
-    /// Whether `tier`, as `load` read it, replaces this one. A document that stands in for its own missing file does not. Another does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, and no directory above the file was renamed; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
+    /// Whether `tier`, as `load` read it, replaces this one. A document that stands in for its own missing file does not, nor one found ahead of a miss of it. Another does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, and no directory above the file was renamed; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
     fn gives_way_to(&self, load: u64, tier: &TierConfig) -> bool {
         let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
         tier.missed.is_none()
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file forgets the earlier miss.
-    fn misses_file(&mut self, (_, read): &mut TierRead, looked: (Instant, Instant)) -> bool {
+    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
+    fn misses_file(&mut self, read: &mut Arc<TierConfig>, looked: (Instant, Instant)) -> bool {
+        let (began, ended) = looked;
         if self.tier.value.as_ref().and_then(memory_enabled_at) != Some(false) {
             return false;
         }
@@ -527,26 +530,36 @@ impl Admitted {
         // Discovery takes the `.json` only where it finds no `.jsonc`.
         let fell_through = read.path != *path && read.path == path.with_extension("json");
         if !absent && !fell_through {
-            if self.tier.missed.is_some() {
+            if let Some((missed, _)) = self.tier.missed {
+                if ended < missed {
+                    // It found the file ahead of the miss, so it leaves the miss and the document in place.
+                    let read = Arc::make_mut(read);
+                    (read.missed, read.settled) = (self.tier.missed, false);
+                    return false;
+                }
                 Arc::make_mut(&mut self.tier).missed = None;
             }
+            self.seen = self.seen.max(ended);
             return false;
         }
-        let (began, ended) = looked;
+        let mut stands_in = Arc::clone(&self.tier);
         let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
         let missed = (self.tier.missed)
             .filter(|(missed, _)| ended.saturating_duration_since(*missed) <= upper_age);
         match missed {
             Some((_, missed)) if began.saturating_duration_since(missed) < REMOVAL_WAIT => {}
-            Some(_) => return true,
+            Some(_) if began > self.seen => return true,
             _ => {
-                let held = Arc::make_mut(&mut self.tier);
+                let held = Arc::make_mut(&mut stands_in);
                 held.missed = Some(looked);
                 // The next load reads the file again, also one that is back under its old stamp.
                 held.settled = false;
+                if began > self.seen {
+                    self.tier = Arc::clone(&stands_in);
+                }
             }
         }
-        *read = Arc::clone(&self.tier);
+        *read = stands_in;
         true
     }
 }
@@ -791,7 +804,7 @@ impl ConfigCache {
         let looked = (began, Instant::now());
         let mut admitting = cache.lock().expect("config mutex");
         let mut missing = match (&mut admitting.admitted_user, &mut user) {
-            (Some(held), Some(user)) => held.misses_file(user, looked),
+            (Some(held), Some(user)) => held.misses_file(&mut user.1, looked),
             _ => false,
         };
         admitting.admit_user(load, user.as_ref());
@@ -802,7 +815,7 @@ impl ConfigCache {
         let mut cache = cache.lock().expect("config mutex");
         let mut admitted = cache.admitted_projects.iter_mut();
         if let Some((_, held)) = admitted.find(|(root, _)| root == project_root) {
-            missing |= held.misses_file(&mut project, looked);
+            missing |= held.misses_file(&mut project.1, looked);
         }
         let (mut effective, warnings, unread) = cache.merge_load(load, user, project, project_root);
         if missing || unread {
@@ -948,7 +961,13 @@ impl ConfigCache {
                 self.merged = None;
             }
             let at = self.loads;
-            self.admitted_user = Some(Admitted { load, at, tier });
+            let seen = Instant::now();
+            self.admitted_user = Some(Admitted {
+                load,
+                at,
+                tier,
+                seen,
+            });
         }
     }
 
@@ -1021,9 +1040,15 @@ impl ConfigCache {
         let mut admits = true;
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
+            let seen = Instant::now();
             admits = (retained.as_ref())
                 .map_or(self.evicted < load, |held| held.gives_way_to(load, &tier));
-            let own = admits.then_some(Admitted { load, at, tier });
+            let own = admits.then_some(Admitted {
+                load,
+                at,
+                tier,
+                seen,
+            });
             (project, own.or(retained))
         } else if let Some(retained) = retained {
             (retained.tier.value.clone(), Some(retained))
@@ -5504,30 +5529,30 @@ mod memory_switch {
     /// A second miss inside the wait leaves the document standing, one from the wait to the upper age gives it up, and one behind that age is a first miss again. The wait runs from the end of the first lookup to the beginning of the second, and the upper age from the beginning of the first to the end of the second. The lookups' times are given, so nothing here waits. A loader that takes any second miss for a removal fails the second row.
     #[test]
     fn a_second_miss_inside_the_wait_leaves_the_document_standing() {
-        let path = Path::new("eidnara.jsonc");
         let tier = |value| {
             Arc::new(TierConfig {
-                path: path.to_path_buf(),
+                path: "eidnara.jsonc".into(),
                 value,
                 ..TierConfig::default()
             })
         };
+        let start = Instant::now();
+        let instant = Duration::from_millis(1);
         let mut held = Admitted {
             load: 1,
             at: 1,
             tier: tier(Some(parse_tier(OFF).unwrap())),
+            seen: start - instant,
         };
         let mut stands = |looked| {
-            let mut read = (SourceIdentity::of(path), tier(None));
+            let mut read = tier(None);
             assert!(held.misses_file(&mut read, looked));
-            (read.1.value.is_some(), held.tier.missed.unwrap())
+            (read.value.is_some(), held.tier.missed.unwrap())
         };
-        let start = Instant::now();
         let lookup = |began, took| (start + began, start + began + took);
         let slow = Duration::from_secs(1);
         let first = lookup(Duration::ZERO, slow);
         assert_eq!(stands(first), (true, first));
-        let instant = Duration::from_millis(1);
         assert!(stands(lookup(slow + REMOVAL_WAIT - instant, slow)).0);
         assert!(!stands(lookup(slow + REMOVAL_WAIT, instant)).0);
         let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
@@ -5590,6 +5615,136 @@ mod memory_switch {
         };
         let config = ConfigCache::effective_for_project(&cache, &slow, project.path());
         assert!(!config.memory_enabled);
+    }
+
+    /// Loads take in what they looked up in an order of their own. A file found ahead of a newer miss leaves that miss standing, and its document replaces no admission, so the next look admits the removal. A miss counts where its look began behind the last sighting, and not where it may have looked ahead of it. The times are given.
+    #[test]
+    fn a_miss_and_a_sighting_count_in_the_order_of_their_looks() {
+        let tier = |value| {
+            Arc::new(TierConfig {
+                path: "eidnara.jsonc".into(),
+                value,
+                ..TierConfig::default()
+            })
+        };
+        let found = || tier(Some(parse_tier(OFF).unwrap()));
+        let start = Instant::now();
+        let look = |millis| [start + Duration::from_millis(millis); 2].into();
+        let admitted = || Admitted {
+            load: 1,
+            at: 1,
+            tier: found(),
+            seen: start,
+        };
+
+        let mut held = admitted();
+        assert!(held.misses_file(&mut tier(None), look(2)));
+        let mut late = found();
+        assert!(!held.misses_file(&mut late, look(1)));
+        assert!(!held.gives_way_to(2, &late));
+        let mut absent = tier(None);
+        let next = look(2 + u64::try_from(REMOVAL_WAIT.as_millis()).unwrap());
+        assert!(held.misses_file(&mut absent, next));
+        assert!(absent.value.is_none(), "the removal is admitted");
+
+        let mut held = admitted();
+        assert!(!held.misses_file(&mut found(), look(2)));
+        assert!(held.misses_file(&mut tier(None), look(1)));
+        assert!(held.tier.missed.is_none(), "the file was seen since");
+        assert!(held.misses_file(&mut tier(None), look(3)));
+        assert!(held.tier.missed.is_some(), "a first miss");
+    }
+
+    /// A load finds the file gone, and waits for its turn behind a load that began later and saw the file back, whole, broken, or replaced by one of an earlier change time that is rejected for a key. Its answer is the held document's, and what it found starts no wait: the next save's gap, behind the wait and inside the upper age, meets a first miss. In the last rows a third load has met that next gap already, and the first load's older look does not confirm it. A loader that takes misses in the order of their merges gives the opt-out up in each row. The directory is moved and each tier reads as settled, so the file is back under its old stamp, and the later load of a project's is answered from the memo. The test ages a miss by hand in place of waiting.
+    #[test]
+    fn a_lookup_older_than_a_sighting_of_the_file_is_no_miss() {
+        const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
+        for (user_tier, back, gone_again) in [
+            (true, OFF, false),
+            (true, "{", false),
+            (true, REJECTED, false),
+            (false, OFF, false),
+            (false, "{", false),
+            (false, REJECTED, false),
+            (true, OFF, true),
+            (false, OFF, true),
+        ] {
+            let row = format!("user tier: {user_tier}, back: {back}, gone again: {gone_again}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = if user_tier {
+                home.path().join("eidnara")
+            } else {
+                project.path().join(".eidnara")
+            };
+            let (aside, earlier) = (dir.with_file_name("aside"), dir.with_file_name("earlier"));
+            write_tier(earlier.clone(), Some(REJECTED), 1_000);
+            // A file system stamps change times from a coarse clock.
+            std::thread::sleep(Duration::from_millis(20));
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let cache = Arc::new(Mutex::new(ConfigCache::default()));
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let reader = Arc::new(move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                let (identity, mut tier) = read(root, held).unwrap();
+                if !tier.settled {
+                    Arc::make_mut(&mut tier).settled = true;
+                }
+                Some((identity, tier))
+            });
+            let load = {
+                let (cache, reader) = (Arc::clone(&cache), Arc::clone(&reader));
+                let project = project.path().to_path_buf();
+                move || ConfigCache::effective_for_project(&cache, &*reader, &project)
+            };
+            let age_the_miss = {
+                let cache = Arc::clone(&cache);
+                move || {
+                    let mut cache = cache.lock().unwrap();
+                    let held = if user_tier {
+                        cache.admitted_user.as_mut().unwrap()
+                    } else {
+                        &mut cache.admitted_projects[0].1
+                    };
+                    if held.tier.missed.is_some() {
+                        Arc::make_mut(&mut held.tier).missed = missed_ago(REMOVAL_WAIT);
+                    }
+                }
+            };
+            assert!(!load().memory_enabled, "{row}");
+            assert!(!load().memory_enabled, "{row}");
+            std::fs::rename(&dir, &aside).unwrap();
+            let late = {
+                let (load, age_the_miss) = (load.clone(), age_the_miss.clone());
+                let (dir, aside) = (dir.clone(), aside.clone());
+                move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                    let read = reader(root, held);
+                    if root.is_none() == user_tier {
+                        let source = if back == REJECTED { &earlier } else { &aside };
+                        std::fs::rename(source, &dir).unwrap();
+                        if back == "{" {
+                            std::fs::write(dir.join("eidnara.jsonc"), back).unwrap();
+                        }
+                        assert!(!load().memory_enabled);
+                        if gone_again {
+                            std::fs::rename(&dir, &aside).unwrap();
+                            assert!(!load().memory_enabled);
+                            age_the_miss();
+                        }
+                    }
+                    read
+                }
+            };
+            let config = ConfigCache::effective_for_project(&cache, &late, project.path());
+            assert!(!config.memory_enabled, "{row}: the late load");
+            assert!(config.opt_out_missing, "{row}: its open looks once more");
+            if !gone_again {
+                age_the_miss();
+                std::fs::remove_dir_all(&dir).unwrap();
+                assert!(!load().memory_enabled, "{row}: the next gap");
+            }
+            age_the_miss();
+            assert!(load().memory_enabled, "{row}: a removal is admitted");
+        }
     }
 
     /// The document that stands in for an unread file is its own last version alone. An `eidnara.json` that leaves memory on is held when an `eidnara.jsonc` that cannot be read comes to stand beside it: the settings stay the held document's, and the route is flagged. The same holds where the `eidnara.jsonc` was held as an opt-out, an old miss let a load admit the `eidnara.json` in its place, and the next lookup finds the `eidnara.jsonc` back and broken.
@@ -7141,6 +7296,7 @@ mod interleaved_loads {
                 load: 2,
                 at: 3,
                 tier: Arc::new(tier(held)),
+                seen: Instant::now(),
             };
             assert_eq!(
                 admitted.gives_way_to(load, &tier(read)),
