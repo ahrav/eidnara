@@ -842,14 +842,29 @@ fn whole(body: Option<Value>) -> Step {
 /// page that
 /// holds one row, the expired approach, left no row out, so it is counted by its row, though it answers four, and leaves
 /// room for a count of 8 and one row more. It is not asked again. A later page
-/// is asked again whole behind the position it was asked behind.
+/// is asked again whole behind the position it was asked behind, also where the scan holds its limit of rows already,
+/// since a row that page left out can outrank them. And an upper bound marks the count on a later page as on a first one:
+/// behind a count of 3, an upper bound of 4 and a count of 4 the scan starts again, and does not ask that page whole.
 #[tokio::test]
 async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() {
     let best = || vec![memory(80, "m-80", "alpha"), memory(79, "m-79", "alpha")];
     let first = |member, count| read(0, counting(page_to(best(), 70, ""), member, count));
-    let second = |count| {
+    let second_as = |member, count| {
         let rows = vec![memory(69, "m-69", "alpha"), memory(68, "m-68", "alpha")];
-        read(0, counting(page_to(rows, 60, ""), "ranked", count))
+        read(0, counting(page_to(rows, 60, ""), member, count))
+    };
+    let second = |count| second_as("ranked", count);
+    let oldest = || {
+        let rows = vec![memory(59, "m-59", "alpha"), memory(58, "m-58", "alpha")];
+        read(0, counting(page(rows, false), "ranked", 4))
+    };
+    let older = |last: &[i64]| {
+        let mut rows = vec![rejected(69, "x-69", "alpha beta", NOW_MS)];
+        rows.extend(
+            last.iter()
+                .map(|seq| memory(*seq, &format!("m-{seq}"), "alpha")),
+        );
+        page(rows, false)
     };
     let last = || read(0, page(vec![memory(50, "m-50", "alpha")], false));
     let lapsed = || rejected(85, "x-85", "alpha beta", NOW_MS);
@@ -943,6 +958,36 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
                 (None, behind(86, "")),
             ],
         ),
+        (
+            vec![
+                first("ranked", 2),
+                read(0, counting(older(&[68]), "ranked", 3)),
+                whole(older(&[68, 67])),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(8), behind(70, "")),
+                (None, behind(70, "")),
+            ],
+        ),
+        (
+            vec![
+                first("ranked", 3),
+                second_as(at_most, 4),
+                oldest(),
+                first("ranked", 3),
+                second(3),
+                oldest(),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(7), behind(70, "")),
+                (Some(3), behind(60, "")),
+                (Some(0), ahead()),
+                (Some(0), behind(70, "")),
+                (Some(0), behind(60, "")),
+            ],
+        ),
     ];
     for (at, (mut script, asked)) in cases.into_iter().enumerate() {
         let (fixture, handle) = Fixture::bound(10).await;
@@ -976,7 +1021,10 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
 /// room of 10 it was told or where it ends, and one with rows out of order, an id twice, or a count
 /// and a row that no scan counts, one whose two marks disagree, with no second call. A first
 /// page that was read, counts past the bound and fails when
-/// asked again whole is `unavailable` too, but `partial` with `deadline` where the budget ended that call.
+/// asked again whole is `unavailable` too, but `partial` with `deadline` where the budget ended that call. A later page
+/// that was read, counts past the bound and fails when asked again whole is `read_interrupted` over the rows read before
+/// it, and not `complete`. A page asked again whole is held to the state of its ranked one: one that answers a newer
+/// state is no page, a first one as a later one.
 #[tokio::test]
 async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let rows = || vec![memory(60, "m-60", "alpha"), memory(59, "m-59", "alpha")];
@@ -988,6 +1036,9 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let interrupted = || partial("read_interrupted");
     let state = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
     let counted = |member, count| counting(page(rows(), false), member, count);
+    let four = || [60, 59, 58, 57].map(|seq| memory(seq, &format!("m-{seq}"), "alpha"));
+    let past_bound = || read(0, counting(page_to(four().to_vec(), 50, ""), "ranked", 11));
+    let newer = |rows| edited(rows, |body| body["known_as_of"] = json!(91));
     let mut cases = vec![
         (vec![failed(), good()], &all[1..], complete()),
         (vec![first(), failed(), good()], &all[..], complete()),
@@ -1004,6 +1055,16 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
         (vec![failed(), whole(None)], &[], unavailable()),
         (
             vec![first(), failed(), whole(None)],
+            &all[..1],
+            interrupted(),
+        ),
+        (
+            vec![first(), past_bound(), whole(None)],
+            &all[..1],
+            interrupted(),
+        ),
+        (
+            vec![first(), past_bound(), whole(newer(four().to_vec()))],
             &all[..1],
             interrupted(),
         ),
@@ -1066,6 +1127,7 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let request = find_request(&handle, "alpha", 2, 500);
     for (again, report) in [
         (whole(None), unavailable()),
+        (whole(newer(rows())), unavailable()),
         (late(whole(page(rows(), false))), partial("deadline")),
     ] {
         let ranked = read(300, counting(page(rows(), false), "ranked", 11));
@@ -1092,7 +1154,11 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
 /// the budget no row, with `deadline`. A connection
 /// lost there leaves none, `unavailable`. Where a later page of the second pass fails for both asks, or a page of it says
 /// that rows follow with no position to read on from, the best rows of both passes answer: a row only the first pass
-/// holds, one of both, once, and one only the second holds. A page that reaches the bound and says rows follow with no position to
+/// holds, one of both, once, and one only the second holds. So they do where a page of the second pass still counts past
+/// the bound and fails when asked again whole. And two rows of one commit are two rows: where the second pass is served a
+/// page whole behind a failed call, which ends at the first of them, and the page behind it fails, the other, which the
+/// first pass alone holds, is kept beside it. A page
+/// that reaches the bound and says rows follow with no position to
 /// read on from ends a scan with an exact count alone: this one starts again and holds the row the upper bound left out.
 /// A page that answers 4 for its count and holds one row, less than its limit, is counted by that row, so behind a page
 /// that counts 9 the next row ends the scan with `scan_bound` and it does not start again.
@@ -1122,6 +1188,8 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
     let behind = |seq| Some((90, seq, String::new()));
     let interrupted = || partial("read_interrupted");
     let (p70, p60) = (behind(70), behind(60));
+    let twins = || vec![both(69, "m-69x"), memory(69, "m-69y", "alpha")];
+    let twin = Some((90, 69, "m-69x".to_owned()));
     let cases = [
         (
             vec![first(), read(0, page(two(), false))],
@@ -1199,6 +1267,40 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
             vec!["m-69", "m-80"],
             interrupted(),
             vec![behind(91), p70.clone(), p60.clone()],
+        ),
+        (
+            vec![
+                counted(newest("alpha beta"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 8),
+                counted(newest("alpha beta"), 70, "ranked", 3),
+                counted(one(), 60, "ranked", 8),
+                whole(None),
+            ],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91), p70.clone(), p70.clone()],
+        ),
+        (
+            vec![
+                read(0, page_to(vec![], 70, "")),
+                counted(twins(), 60, "ranked_at_most", 4),
+                counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 7),
+                read(0, page_to(vec![], 70, "")),
+                read(0, None),
+                whole(page(vec![both(69, "m-69x")], true)),
+                read(0, None),
+                whole(None),
+            ],
+            vec!["m-69x", "m-69y"],
+            interrupted(),
+            vec![
+                p60.clone(),
+                behind(91),
+                p70.clone(),
+                p70.clone(),
+                twin.clone(),
+                twin,
+            ],
         ),
         (
             vec![
