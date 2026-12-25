@@ -484,8 +484,8 @@ source.
   provider's budget starts. A summary that fails any of these never counts as expired. The rule applies
   before the results are cut at the limit, so an expired memory never takes a place a live one would hold. Read
   answers a stored key as it is, expired or not.
-- **Scan bound.** A provider may bound the records of the binding's memory that one Find reads, and the bound
-  counts only records the binding may see. The bound's value is the provider's launch setting and no promise
+- **Scan bound.** A provider may bound the records of the binding's memory that one Find reads or counts, and the
+  bound counts only records the binding may see. The bound's value is the provider's launch setting and no promise
   about time; a provider that reaches its scan bound and cannot vouch for its results answers `partial` with
   `scan_bound`, unless an earlier cause already set the source's gap.
 - **Deadline.** Work stops at the deadline with exactly one answer. The deadline alone changes no report of a
@@ -854,19 +854,26 @@ Release 1 pins one build of this product. That build's gateway serves:
   joined by single spaces take at most 4,096 bytes. A query that is a record's key
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
-- a scan that tests the visible records newest first for the query's terms and counts, page by page, the records that
-  hold one, of which it reads at least each page's best `limit`. It counts at most as many of them as its scan bound,
-  ranks those it counted that have not expired and whose summary or answered rationale holds a term, and stops at the
-  next one it would count; looking for that one, it may read further pages once it has counted that many. A record that
-  holds no term, and a record the binding may not see, is not counted. A record that holds one counts, read or not,
-  where the binding may see it and its revision, its source kind, its lineage
-  and its text fields as stored are each within their bound, whatever its key, whether or not it has expired and
-  whether or not its answered text holds a term; any other record is passed over, counts for nothing and
-  stops nothing. For a memory whose stored rationale is a JSON object whose member `source` is the string
-  `memory_capture`, the form of the record that the product's capture writes, the texts this scan tests are the
-  summary, the answered rationale and that object as stored, which can hold words the answered rationale does not;
-  such a memory is counted where only those words hold a term, stands behind every record of its page whose summary or
-  answered rationale holds one, and is no result.
+- a scan that tests the visible records newest first for the query's terms and counts, page by page, the records
+  that hold one, of which it reads at least each page's best `limit`, or all of them where a page has fewer. It
+  counts at most as many of them as its scan bound, ranks those it counted that have not expired and whose summary
+  or answered rationale holds a term, and stops at the next one it would count; looking for that one, it may read
+  further pages once it has counted that many. A record that holds no term, and a record the binding may not see, is
+  not counted. A record that holds one and that the scan reaches before it stops counts, read or not, where the
+  binding may see it and its revision, its source kind, its lineage and its text fields as stored are each within
+  their bound, whatever its key, whether or not it has expired and whether or not its answered text holds a term;
+  any other record is passed over, counts for nothing and stops nothing. For a memory whose stored rationale is a
+  JSON object whose member `source` is the string `memory_capture`, the form of the record that the product's
+  capture writes, the texts this scan tests are the summary, the answered rationale and that object as stored, which
+  can hold words the answered rationale does not; such a memory is counted where only those words hold a term, and
+  it is no result; in the order by which a page takes its best `limit`, it stands behind every record the page
+  counts whose summary or answered rationale holds one. A record that a page counts and leaves out is not read: the
+  page alone ranks it, behind its best `limit`, by an order that does not ask whether a record has expired. Where
+  one of a page's best `limit` is no result and the page may have left a record out, and where the scan bound falls
+  among the records of a page that left some out, the scan asks that page again for every record that holds a term
+  and goes by that answer in place of the first. So the scan bound bounds the records the scan counts, each once,
+  and not its reads: the scan may read a record more than once, and may read records past its bound that it does not
+  count.
   The scan reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the one it stopped at. No record it has not ranked
