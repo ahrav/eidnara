@@ -536,9 +536,11 @@ impl<'a> Budget<'a> {
 /// A Find answers as a scan of whole pages does, pages asked without `top`. So a page is asked again whole, once,
 /// where its rows do not settle what the scan would do with the whole page, at the snapshot it was read at, and where
 /// its call failed, as [`page`] asks it.
-/// A page can answer an upper bound in place of its count, with records the binding may not see
-/// among it; a scan that would stop at its bound by such a count starts again at its snapshot and counts, so no answer
-/// is made from one.
+/// A page can answer an upper bound in place of its count, with records the binding may not see among it. It puts the
+/// first row past the scan bound no later than the count does, so rows that are settled against it are settled. A scan
+/// whose rows are not starts again at its snapshot and counts, so no `scan_bound` is answered from an upper bound. A
+/// record the binding may not see can then be the one reason for the second pass, and where a read of that pass fails
+/// with time left, the Find answers the best rows of both passes with `read_interrupted`.
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
 /// with the first cause met otherwise; a first page the scan does not use, unless the budget ends behind one that was
@@ -636,9 +638,9 @@ pub(crate) async fn search<D: Daemon>(
             }
         }
         let over = cut.is_some_and(|count| count > left);
-        // The rows a cut page left out are not at hand. Where the bound falls among those it counted, or the scan leaves
-        // out one of its best, whose place one of them can take, the page is asked again whole, and the answer stands
-        // in this one's place.
+        // The rows a cut page left out are not at hand. Where the bound falls among those it counted, by a count that is
+        // exact so far, or the scan leaves out one of its best, whose place one of them can take, the page is asked again
+        // whole, and the answer stands in this one's place.
         if over && !pass.inexact || !over && cut.is_some() && memories.len() < limit {
             whole = true;
             cursor.get_or_insert_with(|| NextPage::first_of(page.known_as_of));
@@ -649,6 +651,7 @@ pub(crate) async fn search<D: Daemon>(
         if !over {
             snapshot.get_or_insert(page.known_as_of);
             pass.counted += cut.unwrap_or(counted);
+            // A page that sets this counted no more than `left`, so it holds no row past the bound.
             pass.inexact |= cut.is_some() && page.ranked.is_none();
             pass.read_ids.extend(ids);
             pass.kept.extend(memories);
@@ -669,7 +672,8 @@ pub(crate) async fn search<D: Daemon>(
                 break None;
             }
         }
-        // The scan stops at the bound by an exact count alone. One that has none starts again at its snapshot.
+        // Rows that are not settled stop at the bound by an exact count alone. A scan that has none starts again at its
+        // snapshot, as it does behind every page that is `over` here: by an exact count, such a page is asked again above.
         if over || past_bound.is_some() {
             if !pass.inexact {
                 break Some(Gap::ScanBound);
