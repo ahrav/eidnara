@@ -185,6 +185,11 @@ export function managedSubtreePath(dataRoot: string): string {
     return path.join(dataRoot, hostRelease.layout.managed_subtree);
 }
 
+/** The directory of the daemon's lifecycle record; the host's `lifecycle.rs` holds the name. */
+export function lifecycleDirPath(dataRoot: string): string {
+    return path.join(managedSubtreePath(dataRoot), "lifecycle");
+}
+
 export function runtimeDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), hostRelease.layout.runtime_directory);
 }

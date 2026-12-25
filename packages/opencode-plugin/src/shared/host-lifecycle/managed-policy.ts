@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import hostRelease from "../../../../../release/host-release.json";
 import {
     type AuthenticatedPeer,
     AwsSourceError,
@@ -20,6 +21,7 @@ import {
     evaluateModuleCompatibility,
     observedEpochsFromContextMetrics,
 } from "./compatibility";
+import type { DaemonReason } from "./contract";
 import type { NativeStartupEnvelope } from "./native-launcher";
 import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
 import {
@@ -444,7 +446,10 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
 }
 
 export interface ManagedLifecyclePolicyOptions
-    extends Omit<LifecyclePolicyOptions, "launchTarget" | "payloadDir" | "bootstrapFailure"> {
+    extends Omit<
+        LifecyclePolicyOptions,
+        "launchTarget" | "payloadDir" | "bootstrapFailure" | "stagingFault"
+    > {
     mode: "mutating" | "observational";
     declaringModuleUrl: string;
     parentPackageName: string;
@@ -638,6 +643,27 @@ function findDeclaringParentRoot(moduleUrl: string, packageName: string): string
     );
 }
 
+/**
+ * Why a plugin installed at `pluginRoot` cannot use the payload package that it finds. `undefined` where it can, and for
+ * a plugin of another release, whose package the contract of this build does not judge; a missing one is missing in each.
+ */
+export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
+    const platform = checkPlatform();
+    if (!platform.ok) return undefined;
+    let version: unknown;
+    try {
+        const root = realpathSync(pluginRoot);
+        version = parseJsonRecordOrNull(readFileSync(join(root, "package.json"), "utf8"))?.version;
+        resolveManagedPayloadDir({ target: platform.target, declaringParentRoot: root });
+        return undefined;
+    } catch (error) {
+        if (!(error instanceof BootstrapError)) return undefined;
+        const { reason } = error;
+        const judged = version === hostRelease.release.version;
+        return judged || reason === "native_payload_missing" ? reason : undefined;
+    }
+}
+
 /** A JSON object body, or `null` for unparsable text or any non-object document. */
 function parseJsonRecordOrNull(text: string): Record<string, unknown> | null {
     try {
@@ -722,6 +748,7 @@ export function createManagedLifecyclePolicy(
             ...policyOptions,
             launchTarget: null,
             bootstrapFailure: error instanceof BootstrapError ? error.reason : "internal_error",
+            stagingFault: error instanceof BootstrapError ? error.staging : undefined,
         });
     }
 }

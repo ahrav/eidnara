@@ -19,7 +19,7 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { BootstrapError, checkPlatform } from "./bootstrap";
-import { createManagedLifecyclePolicy } from "./managed-policy";
+import { createManagedLifecyclePolicy, payloadRefusal } from "./managed-policy";
 import * as nativeLauncher from "./native-launcher";
 import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
 import { type AdmissionIo, resolveLifecycleDataRoot } from "./paths";
@@ -294,8 +294,9 @@ describe("managed lifecycle owner", () => {
         mkdirSync(unsafeDirectory, { recursive: true, mode: 0o700 });
         chmodSync(unsafeDirectory, 0o775);
         const policy = managedPolicy(f, f.dataRoot, "observational");
+        // Doctor answers as a start does, and status by what it sees of a daemon.
         expect(await policy.status()).toMatchObject({ ok: false, ...observe });
-        expect(await policy.doctor()).toMatchObject({ ok: false, ...observe });
+        expect(await policy.doctor()).toMatchObject({ ok: false, ...start });
         expect(await managedPolicy(f, f.dataRoot).start()).toMatchObject({ ok: false, ...start });
         expect(fs.lstatSync(unsafeDirectory).mode & 0o777).toBe(0o775);
         expect(readdirSync(unsafeDirectory)).toEqual([]);
@@ -528,6 +529,294 @@ describe("managed lifecycle owner", () => {
             "not_running",
         );
         expect(existsSync(f.dataRoot)).toBe(false);
+    });
+
+    test("a launcher that its directory keeps out names that directory and what is wrong with it, also where nothing is staged", () => {
+        const f = fixture();
+        const refusal = (allowStaging: boolean): BootstrapError => {
+            try {
+                prepare(f, allowStaging);
+            } catch (error) {
+                if (error instanceof BootstrapError) return error;
+                throw error;
+            }
+            throw new Error("the directory was not refused");
+        };
+        const directory = join(f.dataRoot, "eidnara", "host-bootstrap", "0.1.0");
+        const own = process.geteuid?.() ?? 0;
+        // Before the first start the staging directory is absent, and an absent directory is no refusal.
+        expect(prepare(f, false)).toBeNull();
+        mkdirSync(directory, { recursive: true, mode: 0o700 });
+        expect(prepare(f, false)).toBeNull();
+
+        for (const mode of [0o750, 0o770]) {
+            chmodSync(directory, mode);
+            for (const staging of [true, false]) {
+                const { reason, staging: fault } = refusal(staging);
+                expect([reason, fault]).toEqual([
+                    "native_payload_invalid",
+                    { directory, fault: "it is open to other users" },
+                ]);
+            }
+        }
+        chmodSync(directory, 0o700);
+
+        // A directory of ours above it is named itself.
+        const above = join(f.dataRoot, "eidnara");
+        chmodSync(above, 0o770);
+        for (const staging of [true, false]) {
+            const { reason, staging: fault } = refusal(staging);
+            expect([reason, fault]).toEqual([
+                "wedged",
+                { directory: above, fault: "other users can write it" },
+            ]);
+        }
+        chmodSync(above, 0o700);
+
+        const geteuid = spyOn(process, "geteuid");
+        try {
+            const fault = `it belongs to user id ${own}`;
+            // The walk asks once for the owner of the directory, and then for each one above it.
+            geteuid.mockReturnValueOnce(own + 1);
+            expect(refusal(false).staging).toEqual({ directory, fault });
+            if (own !== 0) {
+                geteuid.mockReturnValueOnce(0);
+                expect(refusal(true).staging).toEqual({ directory, fault });
+            }
+        } finally {
+            geteuid.mockRestore();
+        }
+
+        rmSync(above, { recursive: true });
+        if (own !== 0) {
+            chmodSync(f.dataRoot, 0o500);
+            // The root denies it, so the root is named and not the directory that is not there. A look asks the same.
+            const fault = "EACCES: permission denied, and it has to be open and writable for you";
+            for (const staging of [true, false]) {
+                const { reason, staging: found } = refusal(staging);
+                expect([reason, found]).toEqual([
+                    "data_dir_insecure",
+                    { directory: f.dataRoot, fault },
+                ]);
+            }
+            expect(readdirSync(f.dataRoot)).toEqual([]);
+            chmodSync(f.dataRoot, 0o700);
+        }
+        writeFileSync(above, "a file in the place of the directory");
+        for (const staging of [true, false]) {
+            const fault = refusal(staging).staging;
+            expect(fault?.directory).toBe(above);
+            // The words of the system call, without the path that follows them.
+            expect(fault?.fault).toMatch(/^E[A-Z]+: [^,/]+$/);
+        }
+        rmSync(above);
+
+        // A launcher that differs from the listed one is a fault of the package, so the result names no directory.
+        const launcher = join(f.packageDir, "payload", "bin", "eidnara-host");
+        writeFileSync(launcher, Buffer.from("\x7fELF qualified launchex\n"));
+        expect(refusal(true).staging).toBeUndefined();
+    });
+
+    test("a step of the staging names what it worked on, and a failure of the package or of the process names no directory", () => {
+        const f = fixture();
+        const directory = join(f.dataRoot, "eidnara", "host-bootstrap", "0.1.0");
+        const place = join(directory, f.launcherDigest);
+        mkdirSync(place, { recursive: true, mode: 0o700 });
+        const refusal = (): BootstrapError => {
+            try {
+                prepare(f, true);
+            } catch (error) {
+                if (error instanceof BootstrapError) return error;
+                throw error;
+            }
+            throw new Error("the launcher was staged");
+        };
+        const taken = refusal().staging;
+        expect(taken?.directory).toBe(place);
+        expect(taken?.fault).toStartWith("EISDIR: ");
+        rmSync(place, { recursive: true });
+
+        const failure = (code: string) =>
+            Object.assign(new Error(`${code}: made up, step '/a/path'`), { code });
+        const launcher = join(f.packageDir, "payload", "bin", "eidnara-host");
+        const size = fs.statSync(launcher).size;
+        const real = { read: fs.readSync, fsync: fs.fsyncSync, open: fs.openSync };
+        const read = spyOn(fs, "readSync").mockImplementation(((fd: number, ...rest: never[]) => {
+            if (fs.fstatSync(fd).size === size) throw failure("ESTALE");
+            return (real.read as (...all: unknown[]) => number)(fd, ...rest);
+        }) as typeof fs.readSync);
+        try {
+            expect([refusal().reason, refusal().staging]).toEqual([
+                "native_payload_invalid",
+                undefined,
+            ]);
+        } finally {
+            read.mockRestore();
+        }
+        const sync = spyOn(fs, "fsyncSync").mockImplementation(() => {
+            throw failure("EIO");
+        });
+        try {
+            expect(refusal().staging).toEqual({ directory, fault: "EIO: made up" });
+        } finally {
+            sync.mockRestore();
+        }
+        const open = spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+            if (String(file).includes(".staging-")) throw failure("EMFILE");
+            return real.open(file, flags, mode);
+        });
+        try {
+            expect([refusal().reason, refusal().staging]).toEqual([
+                "native_payload_invalid",
+                undefined,
+            ]);
+        } finally {
+            open.mockRestore();
+        }
+        expect(readdirSync(directory)).toEqual([]);
+        expect(prepare(f, true)?.retained.path).toBe(place);
+    });
+
+    test("a directory that its owner cannot write is refused where no launcher is in it, also where nothing is staged", () => {
+        if (process.geteuid?.() === 0) return;
+        const f = fixture();
+        const directory = join(f.dataRoot, "eidnara", "host-bootstrap", "0.1.0");
+        const staged = prepare(f, true);
+        chmodSync(directory, 0o500);
+        try {
+            expect(prepare(f, false)?.retained.path).toBe(staged?.retained.path as string);
+            chmodSync(directory, 0o700);
+            rmSync(join(directory, f.launcherDigest));
+            expect(prepare(f, false)).toBeNull();
+            chmodSync(directory, 0o500);
+            for (const staging of [true, false]) {
+                let staged: unknown;
+                try {
+                    staged = prepare(f, staging);
+                } catch (error) {
+                    staged = (error as BootstrapError).staging;
+                }
+                expect(staged).toEqual({ directory, fault: "EACCES: permission denied" });
+            }
+            expect(readdirSync(directory)).toEqual([]);
+        } finally {
+            chmodSync(directory, 0o700);
+        }
+    });
+
+    test("the policy tells what its step knew of a refused directory, for a start and for doctor", async () => {
+        const f = fixture();
+        const directory = join(f.dataRoot, "eidnara", "host-bootstrap", "0.1.0");
+        mkdirSync(directory, { recursive: true, mode: 0o700 });
+        const open = "it is open to other users";
+        const writable = "other users can write it";
+        for (const [at, mode, reason, text] of [
+            [
+                directory,
+                0o750,
+                "native_payload_invalid",
+                `put its launcher into '${directory}': ${open}`,
+            ],
+            [
+                dirname(directory),
+                0o770,
+                "data_dir_insecure",
+                `use '${dirname(directory)}': ${writable}`,
+            ],
+            [
+                join(f.dataRoot, "eidnara"),
+                0o770,
+                "wedged",
+                `use '${f.dataRoot}/eidnara': ${writable}`,
+            ],
+        ] as const) {
+            chmodSync(at, mode);
+            const starting = managedPolicy(f, f.dataRoot);
+            const looking = managedPolicy(f, f.dataRoot, "observational");
+            for (const [policy, result] of [
+                [starting, await starting.start()],
+                [looking, await looking.doctor()],
+            ] as const) {
+                expect(result.reason).toBe(reason);
+                expect(policy.obstacle(result)).toStartWith(`Eidnara cannot ${text}.`);
+            }
+            chmodSync(at, 0o700);
+        }
+    });
+
+    test("doctor refuses the root that a start refuses, with no launcher in place", async () => {
+        const f = fixture();
+        const doctor = async (root: string) =>
+            (await managedPolicy(f, root, "observational").doctor()).reason;
+        expect(await doctor(f.dataRoot)).toBe("not_running");
+        mkdirSync(f.dataRoot, { mode: 0o700 });
+        expect(await doctor(f.dataRoot)).toBe("not_running");
+        if (process.geteuid?.() !== 0) {
+            chmodSync(f.dataRoot, 0o500);
+            const looked = await doctor(f.dataRoot);
+            const started = (await managedPolicy(f, f.dataRoot).start()).reason;
+            chmodSync(f.dataRoot, 0o700);
+            expect([looked, started]).toEqual(["data_dir_insecure", "data_dir_insecure"]);
+            expect(readdirSync(f.dataRoot)).toEqual([]);
+        }
+        const open = join(f.root, "open");
+        mkdirSync(open);
+        chmodSync(open, 0o775);
+        expect(await doctor(open)).toBe("data_dir_insecure");
+        expect(await doctor(join(open, "below"))).toBe("data_dir_insecure");
+        // The setup socket below the root bounds its length, and the bound counts bytes.
+        const longest = join(f.root, "a".repeat(84 - f.root.length - 1));
+        expect(Buffer.byteLength(longest)).toBe(84);
+        expect(await doctor(longest)).toBe("not_running");
+        expect(await doctor(`${longest}a`)).toBe("data_dir_too_long");
+        expect(readdirSync(open)).toEqual([]);
+        expect(existsSync(longest)).toBe(false);
+    });
+
+    test("a plugin is asked for the payload that it finds itself", () => {
+        const f = fixture();
+        const plugin = join(f.parentRoot, "node_modules", "@eidnara", "opencode");
+        const nested = join(plugin, "node_modules", "@eidnara", "host-linux-x64-gnu");
+        mkdirSync(plugin, { recursive: true });
+        const link = join(f.root, "plugin-link");
+        symlinkSync(plugin, link);
+        writeFileSync(
+            join(plugin, "package.json"),
+            JSON.stringify({ name: "@eidnara/opencode", version: "0.1.0" }),
+        );
+        for (const root of [plugin, link]) expect(payloadRefusal(root)).toBeUndefined();
+
+        mkdirSync(join(plugin, "node_modules", "@eidnara"), { recursive: true });
+        fs.cpSync(f.packageDir, nested, { recursive: true });
+        writeFileSync(join(f.packageDir, "payload", "model", "model.onnx"), "of another size");
+        expect(payloadRefusal(plugin)).toBeUndefined();
+        rmSync(nested, { recursive: true });
+        expect(payloadRefusal(plugin)).toBe("native_payload_invalid");
+        rmSync(f.packageDir, { recursive: true });
+        expect(payloadRefusal(plugin)).toBe("native_payload_missing");
+        expect(payloadRefusal(join(f.root, "nowhere"))).toBeUndefined();
+    });
+
+    test("a plugin of another release is not judged by this build's contract, and a missing package is missing in each", () => {
+        const f = fixture();
+        const plugin = join(f.parentRoot, "node_modules", "@eidnara", "opencode");
+        mkdirSync(plugin, { recursive: true });
+        const release = (version: string) =>
+            writeFileSync(
+                join(plugin, "package.json"),
+                JSON.stringify({ name: "@eidnara/opencode", version }),
+            );
+        const descriptor = join(f.packageDir, "package.json");
+        const payload = JSON.parse(fs.readFileSync(descriptor, "utf8"));
+        writeFileSync(descriptor, JSON.stringify({ ...payload, version: "0.2.0" }));
+
+        // The plugin of this release refuses that package itself.
+        release("0.1.0");
+        expect(payloadRefusal(plugin)).toBe("native_payload_invalid");
+        release("0.2.0");
+        expect(payloadRefusal(plugin)).toBeUndefined();
+        rmSync(f.packageDir, { recursive: true });
+        expect(payloadRefusal(plugin)).toBe("native_payload_missing");
     });
 
     test("an absent package is missing, not invalid", () => {

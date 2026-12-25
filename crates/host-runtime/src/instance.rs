@@ -975,6 +975,15 @@ pub(crate) fn is_owner_only_dir(stat: &rustix::fs::Stat) -> bool {
         && mode & 0o077 == 0
 }
 
+/// A directory that `secure_runtime_dir` takes: the caller's own and writable for nobody else. A wider read or
+/// search mode is tightened there.
+pub(crate) fn is_tightened_dir(stat: &rustix::fs::Stat) -> bool {
+    let mode = mode_bits(stat);
+    (mode & S_IFMT) == S_IFDIR
+        && stat.st_uid == rustix::process::geteuid().as_raw()
+        && mode & 0o022 == 0
+}
+
 fn is_own_socket(stat: &rustix::fs::Stat) -> bool {
     (mode_bits(stat) & S_IFMT) == S_IFSOCK && stat.st_uid == rustix::process::geteuid().as_raw()
 }

@@ -100,12 +100,13 @@ export interface HostModuleTransportOptions {
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
     parentPackageName: string;
-    /** Receives the reason, remediation, and shared attempt of every refused start, and the daemon's state behind it. */
+    /** Receives the reason, remediation, and shared attempt of every refused start, the daemon's state behind it, and what the policy's `obstacle` says of it. */
     onRefusal?: (
         reason: string,
         remediation: string | null,
         attempt?: object,
         state?: string,
+        obstacle?: string,
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
@@ -399,6 +400,7 @@ export function createLazyManagedDemandStart(
                 outcome.result.remediation ?? null,
                 outcome.attempt,
                 outcome.result.state,
+                attempt.obstacle(outcome.result),
             );
         } else if (outcome.storage === "unavailable" && outcome.storageReported === true) {
             options.onStorageUnavailable?.();

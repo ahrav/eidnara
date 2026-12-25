@@ -120,6 +120,13 @@ old path does not bring them back. To take the memory to another machine, run `e
 `$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
 like. A file of the former store that stays beside the copy can damage it.
 
+Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
+sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
+the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new place is a directory of your own on a
+local disk; a link in its path must belong to you or to root, and lie in a directory that nobody else can write. Make it
+and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
+neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
+
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the

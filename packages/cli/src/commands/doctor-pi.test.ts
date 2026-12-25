@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -22,7 +23,11 @@ import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
-import { type RunDoctorOptions, runDoctor } from "./doctor-pi";
+import { type RunDoctorOptions, runDoctor as runDoctorHere } from "./doctor-pi";
+
+/** Reads no daemon, so no test depends on the install of this machine. A test of the daemon's line passes its own `daemonStorage`. */
+const runDoctor: typeof runDoctorHere = (options) =>
+    runDoctorHere({ daemonStorage: async () => undefined, ...options });
 
 setDefaultTimeout(30_000);
 
@@ -188,7 +193,8 @@ describe("Pi doctor", () => {
     it("prints a running daemon's storage check and exits 1 when it fails", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
-        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
         const run = (daemon: unknown) => {
             const prompts = new MockPrompts();
             return runCapturing({
@@ -198,12 +204,64 @@ describe("Pi doctor", () => {
             });
         };
 
-        const stopped = await run({ state: "stopped", checks: [] });
+        const stopped = await run({
+            state: "stopped",
+            reason: "not_running",
+            remediation: "run_daemon_start",
+            checks: [],
+        });
+        const refused = await run({
+            state: "unavailable",
+            reason: "data_dir_insecure",
+            remediation: "secure_data_directory",
+            obstacle: "What its step knew.",
+            checks: [],
+        });
         const healthy = await run(storageResult("pass", "healthy", null));
+        // The package beside this command is the plugin's too, unless the plugin finds another that is whole.
+        const refusal = spyOn(hostLifecycle, "payloadRefusal");
+        const damaged = async (ofPlugin: "native_payload_missing" | undefined) => {
+            refusal.mockReturnValue(ofPlugin);
+            return await run({
+                state: "stopped",
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+                checks: [],
+            });
+        };
+        try {
+            const shared = await damaged("native_payload_missing");
+            expect(shared.code).toBe(1);
+            expect(shared.output).toContain(
+                "FAIL The daemon package that the plugin needs is missing or damaged",
+            );
+            const own = await damaged(undefined);
+            expect(own.code).toBe(0);
+            expect(own.output).toContain("WARN The package beside this command cannot be used");
+            const plugin = join(agentDir, INSTALLED_ENTRY);
+            // Pi can leave the extension of an entry with a filter off, so that entry is not asked.
+            writeFileSync(
+                join(agentDir, "settings.json"),
+                JSON.stringify({ packages: [{ source: INSTALLED_ENTRY, extensions: [] }] }),
+            );
+            const filtered = await damaged("native_payload_missing");
+            expect(filtered.code).toBe(0);
+            expect(filtered.output).toContain(
+                "WARN The package beside this command cannot be used",
+            );
+            expect(refusal.mock.calls).toEqual([[plugin], [plugin]]);
+        } finally {
+            refusal.mockRestore();
+            writeHealthyFiles(agentDir, cwd);
+        }
         const failing = await run(storageResult("fail", "storage_unavailable", "inspect_storage"));
 
         expect(stopped.code).toBe(0);
-        expect(stopped.output).not.toContain("Daemon check");
+        expect(stopped.output).toContain("INFO Daemon stopped (not_running).");
+        expect(refused.code).toBe(1);
+        expect(refused.output).toContain(
+            "FAIL No daemon can start (data_dir_insecure). What its step knew. Remediation: secure_data_directory.",
+        );
         expect(healthy.code).toBe(0);
         expect(healthy.output).toContain("PASS Daemon check readiness.storage: pass (healthy)");
         const passes = (summary: string | undefined) => Number(summary?.match(/PASS (\d+)/)?.[1]);
@@ -238,6 +296,47 @@ describe("Pi doctor", () => {
         expect(run.output.split(FAILING_STORAGE_LINE)).toHaveLength(3);
         expect(run.summary).toEndWith("FAIL 1");
         expect(run.code).toBe(1);
+    });
+
+    it("asks the plugin that --force registered for its daemon package", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
+        const refusal = spyOn(hostLifecycle, "payloadRefusal").mockReturnValue(
+            "native_payload_invalid",
+        );
+        let reads = 0;
+        const prompts = new MockPrompts();
+        try {
+            const run = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+                daemonStorage: observeDaemonStorage(async () => {
+                    reads += 1;
+                    return {
+                        state: "stopped",
+                        reason: "native_payload_invalid",
+                        remediation: "reinstall_eidnara",
+                        checks: [],
+                    } as never;
+                }),
+            });
+
+            expect(reads).toBe(1);
+            // Ahead of the repair no plugin is registered, so nobody can say which package it finds.
+            expect(refusal.mock.calls).toEqual([[installedPiPackage()]]);
+            expect(run.output).toContain("WARN The package beside this command cannot be used");
+            expect(run.output).toContain(
+                "FAIL The daemon package that the plugin needs is missing or damaged (native_payload_invalid)",
+            );
+            expect(run.summary).toEndWith("FAIL 1");
+            expect(run.code).toBe(1);
+        } finally {
+            refusal.mockRestore();
+        }
     });
 
     it("plans the --force repair from a Pi version read after the daemon observation", async () => {

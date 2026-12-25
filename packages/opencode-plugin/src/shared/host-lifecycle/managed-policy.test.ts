@@ -373,7 +373,7 @@ describe("managed payload discovery", () => {
     // Compiled Bun binaries load declaring modules from an embedded filesystem, so `orphanModuleUrl` has no ancestor `package.json`.
     const orphanModuleUrl = "file:///nonexistent-compiled-root/bin/main.js";
 
-    // Only mutating commands surface the bootstrap failure; observation answers from the pre-native classifier instead.
+    // Mutating commands and `doctor` surface the bootstrap failure; `status` answers from the pre-native classifier instead.
     test("an explicit external root is examined without the declaring parent walk", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-data-"));
         const external = mkdtempSync(join(tmpdir(), "eidnara-managed-external-"));
@@ -450,16 +450,20 @@ describe("managed payload discovery", () => {
             const nested = join(install, "dist");
             mkdirSync(nested, { recursive: true });
             writeFileSync(join(nested, "package.json"), JSON.stringify({ type: "module" }));
-            const policy = createManagedLifecyclePolicy({
-                mode: "mutating",
-                declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
-                parentPackageName: "@eidnara/cli",
-                env: { XDG_DATA_HOME: root },
-                platformReaders: supportedLinux,
-                admissionIo,
-            });
+            const policyIn = (mode: "mutating" | "observational") =>
+                createManagedLifecyclePolicy({
+                    mode,
+                    declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
+                    parentPackageName: "@eidnara/cli",
+                    env: { XDG_DATA_HOME: root },
+                    platformReaders: supportedLinux,
+                    admissionIo,
+                });
+            const observing = policyIn("observational");
+            expect((await observing.doctor()).reason).toBe("native_payload_missing");
+            expect((await observing.status()).reason).toBe("not_running");
             // The walk found the declaring package; the failure is the payload lookup beneath it.
-            expect((await policy.start()).reason).toBe("native_payload_missing");
+            expect((await policyIn("mutating").start()).reason).toBe("native_payload_missing");
         } finally {
             rmSync(root, { recursive: true, force: true });
             rmSync(install, { recursive: true, force: true });

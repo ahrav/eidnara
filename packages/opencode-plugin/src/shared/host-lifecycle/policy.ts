@@ -15,8 +15,10 @@
  * path, stderr text, or native error chain rides on any result.
  */
 
+import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
 import {
@@ -24,6 +26,7 @@ import {
     type LifecycleFailureReason,
     type PlatformGate,
     type PlatformReaders,
+    type StagingFault,
 } from "./bootstrap";
 import {
     COMPATIBILITY_STAGES,
@@ -60,8 +63,11 @@ import { type ConnectionOrigin, mayDemandStart } from "./ownership";
 import {
     type AdmissionIo,
     admitLifecycleFilesystem,
+    coordinationDirPath,
     type DataRootResolution,
+    lifecycleDirPath,
     resolveLifecycleDataRoot,
+    runtimeDirPath,
 } from "./paths";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
@@ -195,8 +201,10 @@ export interface LifecyclePolicyOptions {
      * the package-path reason.
      */
     launchTarget?: NativeLaunchTarget | null;
-    /** Pre-resolve failure for mutating commands, already reduced to a closed reason. */
+    /** Pre-resolve failure for mutating commands and `doctor`, already reduced to a closed reason. */
     bootstrapFailure?: LifecycleFailureReason;
+    /** What `bootstrapFailure` knew of the directory that takes the launcher. */
+    stagingFault?: StagingFault;
     platformReaders?: PlatformReaders;
     admissionIo?: AdmissionIo;
     /**
@@ -414,11 +422,46 @@ function configLocationEnv(env: Record<string, string | undefined>): Record<stri
     return forwarded;
 }
 
+/**
+ * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a
+ * command that shows where one is not. This function reads no file. The text holds paths as they are, so
+ * whoever shows the text escapes it.
+ */
+export function startObstacle(
+    reason: string,
+    dataRoot: string,
+    staging?: StagingFault,
+): string | undefined {
+    const look = (...paths: string[]): string =>
+        paths.some((at) => DISPLAY_UNSAFE.test(at))
+            ? "A path in question holds characters that cannot be shown, so no command stands here."
+            : `\`namei -l ${paths.map(shellQuote).join(" ")}\` shows owners, modes and links.`;
+    if (staging !== undefined && (reason === "native_payload_invalid" || reason === "wedged")) {
+        const cannot = reason === "wedged" ? "use" : "put its launcher into";
+        return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
+    }
+    if (reason === "data_dir_insecure" && staging !== undefined)
+        return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is.`;
+    if (reason === "data_dir_insecure")
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Each must belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that nobody else can write, so not in /tmp itself.`;
+    if (reason === "wedged") {
+        const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
+        const three = own.map((at) => at(dataRoot));
+        // The command names them. Without it the text does, and the root once.
+        const names = three.map((at) => relative(dataRoot, at)).join(", ");
+        const unsafe = DISPLAY_UNSAFE.test(dataRoot);
+        const below = unsafe ? ` Look at ${names} below ${shellQuote(dataRoot)}.` : "";
+        return `A daemon hangs, or one of Eidnara's own directories is not as it has to be.${below} ${look(...three)} Each of the three that exists is right where it belongs to you and nobody else can open or write it.`;
+    }
+    return undefined;
+}
+
 export class HostLifecyclePolicy {
     private readonly env: Record<string, string | undefined>;
     private readonly resolvedRoot: DataRootResolution | undefined;
     private readonly launchTarget: NativeLaunchTarget | null;
     private readonly bootstrapFailure: LifecycleFailureReason | undefined;
+    private readonly stagingFault: StagingFault | undefined;
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -453,6 +496,7 @@ export class HostLifecyclePolicy {
         this.resolvedRoot = options.resolvedRoot;
         this.launchTarget = options.launchTarget ?? null;
         this.bootstrapFailure = options.bootstrapFailure;
+        this.stagingFault = options.stagingFault;
         this.platformReaders = options.platformReaders;
         this.admissionIo = options.admissionIo;
         // Fail closed: an unwired probe must not assert readiness.
@@ -510,6 +554,13 @@ export class HostLifecyclePolicy {
 
     async doctor(): Promise<DaemonResultV1> {
         return this.observationalCommand("doctor");
+    }
+
+    /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
+    obstacle(result: DaemonResultV1): string | undefined {
+        const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
+        if (result.ok || !data.ok) return undefined;
+        return startObstacle(result.reason, data.root, this.stagingFault);
     }
 
     /**
@@ -895,6 +946,10 @@ export class HostLifecyclePolicy {
             // committed effects rather than unknown ones.
             return { ok: false, result: timeoutResult(command, root, true) };
         }
+        if (this.bootstrapFailure !== undefined && command !== "status") {
+            const state = preNativeState(classifyPreNativeRoots(root));
+            return { ok: false, result: localResult(command, false, state, this.bootstrapFailure) };
+        }
         return { ok: true, root, deadlineMs };
     }
 
@@ -904,10 +959,6 @@ export class HostLifecyclePolicy {
     ): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
-        if (this.bootstrapFailure !== undefined) {
-            const state = preNativeState(classifyPreNativeRoots(preflight.root));
-            return localResult(command, false, state, this.bootstrapFailure);
-        }
         if (this.launchTarget === null) {
             const state = preNativeState(classifyPreNativeRoots(preflight.root));
             return localResult(command, false, state, "native_payload_missing");

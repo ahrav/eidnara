@@ -357,6 +357,35 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
         }
     });
 
+    test("doctor names the package that cannot be used, and what its step knew; status does not", async () => {
+        const root = tempDir("eidnara-policy-package-");
+        try {
+            const directory = path.join(root, "eidnara", "host-bootstrap", "0.1.0");
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                bootstrapFailure: "native_payload_invalid",
+                stagingFault: { directory, fault: "it is open to other users" },
+            });
+            const doctor = await policy.doctor();
+            expect(doctor).toMatchObject({
+                command: "doctor",
+                ok: false,
+                state: "stopped",
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+            });
+            expect(policy.obstacle(doctor)).toContain(`into '${directory}': it is open to other`);
+            // The result is what `--json` prints, and it holds no path.
+            expect(JSON.stringify(doctor)).not.toContain(root);
+            const status = await policy.status();
+            expect(status.reason).toBe("not_running");
+            expect(policy.obstacle(status)).toBeUndefined();
+            expect(policy.obstacle({ ...doctor, ok: true })).toBeUndefined();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("residual roots are wedged/native_probe_unavailable and untouched", async () => {
         const root = tempDir("eidnara-policy-residual-");
         try {

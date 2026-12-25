@@ -38,6 +38,7 @@ import {
     collectDiagnostics,
     pluginRegisteredInLoadedLayers,
     readProjectOpenCodeConfigs,
+    registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
 import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
@@ -327,6 +328,7 @@ export async function runDoctor(
     const storage = await harnessStorageCheck(
         options.daemonStorage ?? observeDaemonStorage(),
         configuredConnectionFile(cwd),
+        () => registeredPluginRoot(cwd),
     );
 
     let fixed = 0;
