@@ -2062,10 +2062,6 @@ pub enum TransformError {
     DuplicateBlockId(String),
     #[error("synthetic todo anchor mid {0} is missing from the live tail")]
     SyntheticTodoAnchorMissing(String),
-    #[error("frozen reduction target vanished while its message is live: {0}")]
-    FrozenRedTargetVanish(String),
-    #[error("block identity changed for mid {0}, which a frozen unit targets")]
-    FrozenTargetDrift(String),
     #[error("minted boundary not present: {0}")]
     BoundaryNotPresent(String),
     /// The submitted window is not admissible: the answer is `invalid_params`.
@@ -4490,7 +4486,7 @@ fn apply_once(
         &loaded.core,
         provisional_tail_mid,
         lineage_anchor_mid,
-    )?;
+    );
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
     // An edited message is found under a fold by its number, so the folds that moved go first.
     if authority.eidnara_folds
@@ -4499,6 +4495,9 @@ fn apply_once(
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
         return Err(TransformError::HistorySegmentSetMoved);
     }
+    // Ahead of the plan, so that the pass composes, compares and commits as if they had never been frozen.
+    let outdated_units = &identity_enforcement.outdated_units;
+    (loaded.core.frozen_units).retain(|unit| !outdated_units.contains(&unit.key));
     if let Some(keep_through_seq) = newest_fold_below_an_edit(
         store,
         &req.session_id,
@@ -6119,6 +6118,7 @@ fn apply_once(
     let state_changed = core != loaded.core
         || meta != loaded.meta
         || !window_identities.delta.is_empty()
+        || !identity_enforcement.outdated_units.is_empty()
         || !covered_system_delta.is_empty();
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
@@ -6183,6 +6183,13 @@ fn apply_once(
             "daemon: identity re-adopted for tail mid {} old_hash={} new_hash={}",
             re_adoption.mid, re_adoption.old_hash_prefix, re_adoption.new_hash_prefix
         }
+    }
+    if !identity_enforcement.outdated_units.is_empty() {
+        reportln!(
+            "daemon: let go of {} frozen units of edited messages of {}",
+            identity_enforcement.outdated_units.len(),
+            req.session_id
+        );
     }
     if let Some(first_divergence) = &first_divergence {
         let detail = serde_json::to_string(first_divergence).expect("divergence is serializable");
@@ -6296,6 +6303,8 @@ struct IdentityEnforcement {
     tail_re_adoptions: Vec<TailIdentityReAdoption>,
     /// `None` when enforcement did not run, so the stored basis stamp is left alone.
     basis_re_adoptions: Option<Vec<String>>,
+    /// The keys of the frozen units that were made of what a message held before it was edited.
+    outdated_units: HashSet<String>,
 }
 
 /// A fingerprint basis change never alters a vector's length or block tags.
@@ -6434,7 +6443,8 @@ fn enforce_block_identity(
     core: &CoreState,
     provisional_tail_mid: Option<&str>,
     lineage_anchor_mid: Option<&str>,
-) -> Result<IdentityEnforcement, TransformError> {
+) -> IdentityEnforcement {
+    let mut outdated_units = HashSet::new();
     let mut re_adoptions = Vec::new();
     let mut basis_re_adoptions = Vec::new();
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
@@ -6469,9 +6479,19 @@ fn enforce_block_identity(
             continue;
         }
         // A frozen payload is derived from its target's earlier content; rendering it over the
-        // changed message would serve that earlier content.
-        if frozen_unit_targets_mid(core, mid) && is_tail_mid(meta, req, mid) {
-            return Err(TransformError::FrozenTargetDrift(mid.clone()));
+        // changed target would serve that earlier content. The target goes out as it is now, and
+        // a later pass decides about it anew. A block that is the same still keeps what was made of
+        // it: OpenCode holds a call and its output in one message, and an edit of the output is none
+        // of the call.
+        if is_tail_mid(meta, req, mid) {
+            let is_outdated = |unit: &&FrozenUnit| {
+                frozen_unit_target(unit).is_some_and(|(unit_mid, block)| {
+                    unit_mid == mid
+                        && block.is_none_or(|index| stored.get(index) != vector.get(index))
+                })
+            };
+            let outdated = core.frozen_units.iter().filter(is_outdated);
+            outdated_units.extend(outdated.map(|unit| unit.key.clone()));
         }
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
@@ -6499,14 +6519,16 @@ fn enforce_block_identity(
         if provisional_tail_mid == Some(mid) || lineage_anchor_mid == Some(mid) {
             continue;
         }
+        // The block that this unit reduced is gone from its message, so nothing is left to reduce.
         if live_mids.contains(mid) && !live_ids.contains(target.as_str()) {
-            return Err(TransformError::FrozenRedTargetVanish(target));
+            outdated_units.insert(format!("{RED_KEY_PREFIX}{target}"));
         }
     }
-    Ok(IdentityEnforcement {
+    IdentityEnforcement {
         tail_re_adoptions: re_adoptions,
         basis_re_adoptions: Some(basis_re_adoptions),
-    })
+        outdated_units,
+    }
 }
 
 fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool {
@@ -6516,21 +6538,15 @@ fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool
         .is_some_and(|message| is_tail(message.ordinal, meta.coverage_ordinal))
 }
 
-fn frozen_unit_targets_mid(core: &CoreState, mid: &str) -> bool {
-    let strip_suffix = format!(":{mid}");
-    core.frozen_units.iter().any(|unit| {
-        let target = unit
-            .key
-            .strip_prefix(RED_KEY_PREFIX)
-            .or_else(|| unit.key.strip_prefix(CAV_KEY_PREFIX));
-        if target.is_some_and(|target| {
-            split_block_id(target).is_some_and(|(unit_mid, _)| unit_mid == mid)
-        }) {
-            return true;
-        }
-        unit.key
-            .strip_prefix("strip:")
-            .is_some_and(|key| key.ends_with(&strip_suffix))
+/// The message that `unit` reduces, compresses or strips, and the index of the block where it is one block of it.
+fn frozen_unit_target(unit: &FrozenUnit) -> Option<(&str, Option<usize>)> {
+    let strip = || unit.key.strip_prefix("strip:")?.split_once(':');
+    let target = (unit.key.strip_prefix(RED_KEY_PREFIX))
+        .or_else(|| unit.key.strip_prefix(CAV_KEY_PREFIX))
+        .or_else(|| strip().map(|(_, target)| target))?;
+    Some(match split_block_id(target) {
+        Some((mid, index)) => (mid, Some(index)),
+        None => (target, None),
     })
 }
 
@@ -17050,8 +17066,7 @@ pub(crate) mod tests {
             &before.core,
             None,
             None,
-        )
-        .unwrap();
+        );
         let mut speculative_meta = before.meta.clone();
         apply_ingress_identities(
             &mut speculative_meta,
@@ -17135,8 +17150,7 @@ pub(crate) mod tests {
             &before.core,
             None,
             None,
-        )
-        .unwrap();
+        );
         assert_eq!(enforcement.tail_re_adoptions.len(), 1);
         let retry = |chunk_start, chunk_end| {
             Some(memory_store::HistorySummarizerChunkRetry {
@@ -17361,7 +17375,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn enforcement_rejects_duplicates_and_vanished_reduction_targets() {
+    fn enforcement_rejects_duplicates_and_lets_go_of_a_vanished_reduction_target() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let dup = transform(
@@ -17400,47 +17414,35 @@ pub(crate) mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        let one_block = vec![item("live", 1, "only block")];
-        let projection = project_messages(
-            &one_block
-                .clone()
-                .into_iter()
-                .collect::<wire::IngressMessages>(),
-        )
-        .unwrap();
-        let core = CoreState {
-            frozen_units: vec![
-                synth_region("m0", "BASE".into()),
-                synth_region("m1", M1_PLACEHOLDER.into()),
-                red_unit("live#1", "drop", "[dropped 1]"),
-            ],
-            ..CoreState::empty()
+        let served = || {
+            let window = vec![
+                item("live", 1, "only block"),
+                item("reduced", 2, "what was dropped"),
+                item("next", 3, "what comes next"),
+            ];
+            let response = run(&s, &req("vanish", "cfg0", window), &spine());
+            assert_eq!(tail_bytes(&response, "live"), "only block");
+            let text = serde_json::to_string(&response.messages).unwrap();
+            let loaded = s.load("vanish").unwrap();
+            (text.contains("what was dropped"), loaded)
         };
-        let meta = ModuleMeta {
-            initialized: true,
-            ..Default::default()
-        };
-        s.commit_with_block_identities_for_test(
-            "vanish",
-            None,
-            &core,
-            &meta,
-            &BlockIdentityDelta {
-                upserts: projection.identity_by_mid,
-                ..BlockIdentityDelta::default()
-            },
-        )
-        .unwrap();
-        let vanished = transform(
-            &s,
-            &req("vanish", "cfg0", one_block),
-            &pctx("git:proj", "/nonexistent-docs", 0),
-        )
-        .unwrap_err();
-        assert!(matches!(
-            vanished,
-            TransformError::FrozenRedTargetVanish(id) if id == "live#1"
-        ));
+        let (_, first) = served();
+        let (_, again) = served();
+        assert_eq!(
+            again.row_version, first.row_version,
+            "enabling state: the same window again rebuilds and commits nothing"
+        );
+        // The first unit reduced a second block, which its message does not hold any more. Nothing that is served shows
+        // it, so it has to leave the row by itself. The other one stays as it is.
+        let units = ["live#1", "reduced#0"].map(|block| red_unit(block, "drop", "[dropped]"));
+        append_historical_frozen_reductions(&s, "vanish", &units);
+        let (is_whole, after) = served();
+        assert!(!is_whole, "enabling state: the pass keeps what was frozen");
+        let keys: Vec<_> = (after.core.frozen_units.iter())
+            .filter_map(|unit| unit.key.strip_prefix(RED_KEY_PREFIX))
+            .collect();
+        assert_eq!(keys, ["reduced#0"]);
+        assert_eq!(served().1.row_version, after.row_version);
     }
 
     #[test]
@@ -17776,25 +17778,28 @@ pub(crate) mod tests {
         .unwrap();
         let folded = ring(&s, "drift").len();
         assert!(folded > before);
-        // A frozen reduction whose target block is gone from a live message refuses the pass.
+        // A reduction that comes again with other bytes than the frozen ones refuses the pass.
         let loaded = s.load("drift").unwrap();
         let mut core = loaded.core.clone();
         core.frozen_units
-            .push(red_unit("tail#1", "drop", "[dropped]"));
+            .push(red_unit("tail#0", "drop", "[dropped]"));
         s.commit("drift", loaded.row_version, &core, &loaded.meta)
             .unwrap();
+        let mut conflicting = pctx("git:proj", "/nonexistent-docs", 0);
+        conflicting.injected_reductions =
+            with_reductions(vec![reduce("tail", "drop", "[dropped DIFFERENT]")]);
         let rejected = transform(
             &s,
             &req(
                 "drift",
                 "cfg0",
-                vec![item("anchor", 1, "stable"), item("tail", 2, "two")],
+                vec![item("anchor", 1, "stable"), item("tail", 2, "one")],
             ),
-            &ctx,
+            &conflicting,
         )
         .unwrap_err();
         assert!(
-            matches!(rejected, TransformError::FrozenRedTargetVanish(_)),
+            matches!(rejected, TransformError::ReductionConflict),
             "{rejected:?}"
         );
         assert_eq!(
@@ -17857,8 +17862,10 @@ pub(crate) mod tests {
         assert_eq!(after.meta.revert_epoch, before.meta.revert_epoch);
     }
 
+    /// A frozen unit holds what was made of a message. Where that message was edited since, the unit would hide the new
+    /// text, so the message goes out as it is now, on this pass and on each later one.
     #[test]
-    fn an_edited_tail_message_that_a_frozen_unit_targets_refuses_the_pass() {
+    fn an_edited_message_goes_out_as_it_is_and_not_as_a_frozen_unit_had_it() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let ctx = pctx("git:proj", "/nonexistent-docs", 0);
@@ -17869,14 +17876,19 @@ pub(crate) mod tests {
                 terse_text_compression_unit("tail#0", 1, "compressed"),
             ),
             ("strip", strip_unit("placeholder", "tail", "[dropped]")),
+            (
+                "block-strip",
+                strip_unit("system_injected_block", "tail#0", "cleaned"),
+            ),
         ] {
-            let session = format!("frozen-tail-drift-{name}");
+            let session = format!("frozen-tail-edit-{name}");
             let request = |tail: &str| {
-                let mut request = req(
-                    &session,
-                    "cfg0",
-                    vec![item("anchor", 1, "stable"), item("tail", 2, tail)],
-                );
+                let window = vec![
+                    item("anchor", 1, "stable"),
+                    item("tail", 2, tail),
+                    item("next", 3, "what comes next"),
+                ];
+                let mut request = req(&session, "cfg0", window);
                 request.terse_text_compression_enabled = true;
                 request
             };
@@ -17890,37 +17902,125 @@ pub(crate) mod tests {
                 Some(1),
                 "enabling state: {name}"
             );
-            assert!(
-                s.all_block_identities_for_test(&session)
-                    .contains_key("tail"),
-                "enabling state: {name}"
-            );
-            let payload = frozen_unit.frozen_payload.clone();
+            let (key, payload) = (frozen_unit.key.clone(), frozen_unit.frozen_payload.clone());
             let mut core = loaded.core.clone();
             core.frozen_units.push(frozen_unit);
             s.commit(&session, loaded.row_version, &core, &loaded.meta)
                 .unwrap();
-            let committed = s.load(&session).unwrap();
 
-            let edited = transform(&s, &request("after the edit"), &ctx);
-            if let Ok(served) = &edited {
-                let texts: Vec<&str> = served
-                    .messages()
-                    .iter()
+            let served = |tail: &str| {
+                let response = transform(&s, &request(tail), &ctx).unwrap();
+                let texts = response.messages().iter();
+                let texts: Vec<_> = texts
                     .filter_map(|message| wire::text_from_message(message))
                     .collect();
-                assert!(
-                    !texts.contains(&payload.as_str()),
-                    "{name}: the frozen payload replaced the edited tail: {texts:?}"
-                );
+                texts.join("\n")
+            };
+            let is_frozen = || {
+                let units = s.load(&session).unwrap().core.frozen_units;
+                units.iter().any(|unit| unit.key == key)
+            };
+            let unedited = served("before the edit");
+            assert!(!unedited.contains("before the edit"), "{name}: {unedited}");
+            assert!(is_frozen(), "{name}");
+            for _ in 0..2 {
+                let edited = served("after the edit");
+                assert!(edited.contains("after the edit"), "{name}: {edited}");
+                assert!(!edited.contains(&payload), "{name}: {edited}");
+                assert!(!is_frozen(), "{name}");
             }
-            assert!(
-                matches!(edited, Err(TransformError::FrozenTargetDrift(ref mid)) if mid == "tail"),
-                "{name}: {edited:?}"
-            );
-            let after = s.load(&session).unwrap();
-            assert_eq!(after.row_version, committed.row_version, "{name}");
-            assert_eq!(after.core, committed.core, "{name}");
+        }
+    }
+
+    /// OpenCode keeps a call and its output in one message. What was frozen of a block goes where that block was edited
+    /// and stays where another block of the message was. The two of a call go out together, or neither does.
+    #[test]
+    fn an_edit_lets_go_of_what_was_made_of_the_edited_block_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let answer = |(note, path, output): (&str, &str, &str)| {
+            let state =
+                json!({ "status": "completed", "input": { "path": path }, "output": output });
+            let native = json!({
+                "info": { "id": "answer", "role": "assistant" },
+                "parts": [
+                    { "type": "text", "text": note },
+                    { "type": "tool", "tool": "read", "callID": "call-1", "state": state },
+                ],
+            });
+            let decoded = crate::codec::decode_opencode(&[native]);
+            let mut message = decoded.messages.into_iter().next().unwrap();
+            message.ordinal = 2;
+            message
+        };
+        let before = ("a note", "old.txt", "old output");
+        for (after, kept, is_served) in [
+            (before, vec![1, 2], false),
+            (("another note", "old.txt", "old output"), vec![1, 2], false),
+            (("a note", "old.txt", "new output"), vec![1], false),
+            (("a note", "new.txt", "old output"), vec![2], false),
+            (("a note", "new.txt", "new output"), vec![], true),
+        ] {
+            let session = [after.0, after.1, after.2].join("-");
+            let request = |parts| {
+                let window = vec![
+                    item("ask", 1, "read it"),
+                    answer(parts),
+                    item("next", 3, "what comes next"),
+                ];
+                req(&session, "cfg0", window)
+            };
+            run(&s, &request(before), &spine());
+            let units =
+                [1, 2].map(|block| red_unit(&format!("answer#{block}"), "drop", "[dropped]"));
+            append_historical_frozen_reductions(&s, &session, &units);
+            for _ in 0..2 {
+                let response = run(&s, &request(after), &spine());
+                let served = serde_json::to_string(&response.messages).unwrap();
+                assert!(served.contains(after.0), "{after:?}: {served}");
+                for part in ["call-1", after.1, after.2] {
+                    assert_eq!(served.contains(part), is_served, "{after:?}: {served}");
+                }
+                let stored = s.load(&session).unwrap().core.frozen_units;
+                let has = |block: &usize| {
+                    let key = format!("red:answer#{block}");
+                    stored.iter().any(|unit| unit.key == key)
+                };
+                let left: Vec<usize> = [1, 2].into_iter().filter(has).collect();
+                assert_eq!(left, kept, "{after:?}");
+            }
+        }
+    }
+
+    /// A text that was cleaned of what a tool put into it stays cleaned where the text beside it was edited, since a pass
+    /// that rebuilds nothing would not clean it again. An edit of the text itself goes out.
+    #[test]
+    fn an_edit_beside_a_cleaned_text_leaves_that_one_cleaned() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        for (first, beside, is_cleaned) in [
+            ("a reminder", "before", true),
+            ("a reminder", "after", true),
+            ("an edit", "before", false),
+        ] {
+            let session = format!("cleaned-{first}-{beside}");
+            let request = |first: &str, beside: &str| {
+                let window = vec![
+                    wire_item("user", "tail", 1, &[first, beside]),
+                    item("next", 2, "what comes next"),
+                ];
+                req(&session, "cfg0", window)
+            };
+            run(&s, &request("a reminder", "before"), &spine());
+            let unit = strip_unit("system_injected_block", "tail#0", "cleaned");
+            append_historical_frozen_reductions(&s, &session, &[unit]);
+            for _ in 0..2 {
+                let response = run(&s, &request(first, beside), &spine());
+                let served = serde_json::to_string(&response.messages).unwrap();
+                assert!(served.contains(beside), "{first} {beside}: {served}");
+                assert_eq!(served.contains("cleaned"), is_cleaned, "{served}");
+                assert_eq!(served.contains(first), !is_cleaned, "{served}");
+            }
         }
     }
 
@@ -22911,6 +23011,7 @@ pub(crate) mod tests {
                     new_hash_prefix: String::new(),
                 }],
                 basis_re_adoptions: Some(vec!["a".to_string()]),
+                outdated_units: HashSet::new(),
             };
             let window = window_projection(&request);
             newest_fold_below_an_edit(&s, "ses", 0, &window, &enforcement).unwrap()
@@ -26441,21 +26542,24 @@ pub(crate) mod tests {
             let mut frozen_core = loaded.core.clone();
             frozen_core
                 .frozen_units
-                .push(red_unit("m1#1", "drop", "[dropped]"));
+                .push(red_unit("m1#0", "drop", "[dropped]"));
             store_c
                 .commit("reject", loaded.row_version, &frozen_core, &loaded.meta)
                 .unwrap();
+            let mut conflicting = pctx("git:proj", "/nonexistent-docs", 0);
+            conflicting.injected_reductions =
+                with_reductions(vec![reduce("m1", "drop", "[dropped DIFFERENT]")]);
             let err = transform(
                 &store_c,
                 &active_cc_req(
                     "reject",
                     "cfg0",
-                    vec![item("m1", 1, "changed identity"), item("m2", 2, "new")],
+                    vec![item("m1", 1, "old"), item("m2", 2, "new")],
                 ),
-                &pctx("git:proj", "/nonexistent-docs", 0),
+                &conflicting,
             )
             .unwrap_err();
-            assert!(matches!(err, TransformError::FrozenTargetDrift(ref mid) if mid == "m1"));
+            assert!(matches!(err, TransformError::ReductionConflict));
             let tags = store_c.load_tags_for_session("reject").unwrap();
             assert_eq!(
                 tags.iter()
