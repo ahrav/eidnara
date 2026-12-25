@@ -316,7 +316,7 @@ function hostIdentity(): { home: string; username: string } {
     let home = "";
     let username = "";
     try {
-        home = homedir();
+        home = homedir().replace(/[\\/]+$/, "");
     } catch {}
     try {
         username = userInfo().username;
@@ -326,11 +326,12 @@ function hostIdentity(): { home: string; username: string } {
 
 /** Whether `home` names a directory below a filesystem or drive root, such as `/home/x` or `C:\Users\x`. */
 function isRedactableHome(home: string): boolean {
-    return /^(?:[A-Za-z]:)?[\\/][^\\/]+/.test(home.replace(/[\\/]+$/, ""));
+    return /^(?:[A-Za-z]:)?[\\/][^\\/]+/.test(home);
 }
 
 const IDENTIFIER_CHAR = "[A-Za-z0-9_]";
-const PATH_END = String.raw`(?=$|[\\/\s"'\`,;:)\]])`;
+/** The end of a path segment. A letter, a digit, `_` or `-` continues the segment, alone or behind dots. */
+const PATH_END = String.raw`(?![\w-]|\.+[\w-])`;
 /** A home-directory segment: everything up to a separator, without trailing punctuation. */
 const HOME_SEGMENT = String.raw`[^/\\\s"'\`]*[^/\\\s"'\`.,;:)\]]`;
 /** A home-directory name that may hold spaces (`John Doe`), read only when a separator follows its last word; the words exclude the characters Windows forbids in a name so a run cannot cross into a second path. */

@@ -13,7 +13,7 @@ behind a flag.
 eidnara setup                # interactive setup; add --dry-run to preview
 eidnara doctor               # check configuration
 eidnara doctor --force       # repair configuration conflicts
-eidnara doctor --issue       # write a redacted diagnostics bundle
+eidnara doctor --issue       # write a report for a public issue
 eidnara daemon <action>      # start | stop | restart | status | doctor
 eidnara review <action>      # list | show <causal-identity> | outcome <decision-object-id> | status
 eidnara --version
@@ -147,21 +147,33 @@ It writes nothing.
   no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-system's directory for temporary files and prints its path. Secrets and personal
-paths are redacted in it. A secret in a text is told by its form, and one in a
-form that the report does not know stays, in whole or in part: two words behind
-`Pwd=`, a passphrase in several pieces, or a list of PINs. `[project]`,
-`[project 2]` stand for the projects that the report knows by its own fields: the
-one you run it in and those of the sessions and summarizer dumps it lists, and
-for Pi those whose start its log holds. A directory that only another line of the
-log names can stay, and so can one inside a `file://` address with encoded signs,
-such as `%20` for a blank. Of your other Pi packages it names the kind alone.
+system's directory for temporary files and prints its path. It holds the title and
+the description that you type, and below them numbers, switches and names from
+Eidnara's own lists: the versions, which keys of `eidnara.jsonc` are set, what is
+registered, the state of the daemon's storage, and, in a report on all sessions,
+why the last summary failed. It shows the value of a key where that is a switch, a
+number or a choice that the key takes, and says of any other key only that it is
+set. A model is named where its provider and every part of its name are on those
+lists. A report on one session tells of that session's project in each part. Where
+it grows too long for GitHub, the end of your description is cut. It holds no path,
+no session, no error text and no line of the log, of which it gives the number.
+
+In the title and the description, secrets and personal paths are redacted. A
+secret is told by its form, and one in a form that the report does not know
+stays, in whole or in part: two words behind `Pwd=`, a passphrase in several
+pieces, or a list of PINs. `[project]`, `[project 2]` stand for the project that
+you run it in and those of your last sessions. The directory of another project
+can stay, and so can one inside a `file://` address with encoded signs, such as
+`%20` for a blank.
 
 It then offers to post the report as a GitHub issue through `gh` when it is
 installed and authenticated. The issue is public, and you may not be able to
-delete it yourself, so read the file before you post it. Enter means no. For
-OpenCode without such a `gh`, a yes opens GitHub's form in the browser and posts
-nothing by itself.
+delete it yourself, so read the file before you post it. You can change it while
+the question stands: doctor then asks once more, and posts what the file held at
+your last yes. The title of the issue is the line below `## Title` in the file, so
+change it there. A file without one is not posted, and doctor asks again. Enter
+means no. For OpenCode without such a `gh`, a yes opens GitHub's form in the
+browser and posts nothing by itself.
 
 ## Daemon lifecycle
 

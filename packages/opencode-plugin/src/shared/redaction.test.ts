@@ -871,6 +871,16 @@ describe("sanitizeDiagnosticText — host identity", () => {
         expect(sanitizeDiagnosticText("HOME=/home/zed")).toBe("HOME=~");
     });
 
+    test("a home outside of `/home` ends at each sign that continues no name", () => {
+        for (const home of ["/srv/zed", "/srv/zed/"]) {
+            mockHost({ homedir: () => home, userInfo: () => withUsername("another") });
+            for (const end of ["", "/x", ".", "...", "!", "?", ">", "|", ","])
+                expect(sanitizeDiagnosticText(`in /srv/zed${end}`)).toBe(`in ~${end}`);
+            for (const other of ["/srv/zedd", "/srv/zed-old", "/srv/zed.old", "/srv/zed_x"])
+                expect(sanitizeDiagnosticText(`in ${other}`)).toBe(`in ${other}`);
+        }
+    });
+
     test("the username is replaced only as a whole word", () => {
         mockHost({ homedir: () => "/home/zed", userInfo: () => withUsername("zed") });
         expect(sanitizeDiagnosticText("zed ran it; zedd did not; zed's log")).toBe(

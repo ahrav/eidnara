@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
-    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -12,6 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { plain } from "@eidnara/opencode/testing/plain";
+import { NO_SETTINGS } from "./configuration-tier";
 import { type DiagnosticReport, renderDiagnosticsMarkdown } from "./diagnostics-opencode";
 import { EXCLUDE_SESSION_RECORDS } from "./log-records";
 import { readLogTailLines, TRUNCATED_RECORD_MARKER } from "./log-tail";
@@ -59,16 +60,19 @@ function makeReport(root: string, overrides: Partial<DiagnosticReport> = {}): Di
         eidnaraConfig: {
             path: join(root, ".config", "eidnara", "eidnara.jsonc"),
             exists: false,
+            shown: NO_SETTINGS,
             flags: {},
         },
         projectConfig: {
             path: join(root, ".eidnara", "eidnara.jsonc"),
             exists: false,
+            shown: NO_SETTINGS,
             flags: {},
         },
         conflicts: {
             disposition: "none",
             reasons: [],
+            found: [],
             eidnaraEnabled: true,
             compactionEnabled: true,
             foldAuthority: { kind: "eidnara", reason: "summarizer chain: test/model" },
@@ -85,21 +89,18 @@ function makeReport(root: string, overrides: Partial<DiagnosticReport> = {}): Di
     };
 }
 
+/** What a report on `sessionFilter` tells, with a daemon that tells nothing. */
 async function bundleBody(
     root: string,
     report: DiagnosticReport,
     sessionFilter: string | null = null,
-    summarizerFailure?: string,
 ): Promise<string> {
-    const bundled = await bundleIssueReport(
-        report,
-        "description",
-        "title",
+    const { path } = await bundleIssueReport(report, "description", "title", {
+        daemon: { chain: [] },
         sessionFilter,
-        summarizerFailure,
-        root,
-    );
-    return readFileSync(bundled.path, "utf-8");
+        directory: root,
+    });
+    return readFileSync(path, "utf-8");
 }
 
 describe("readLogTailLines", () => {
@@ -203,101 +204,36 @@ describe("readLogTailLines", () => {
     });
 });
 
-describe("bundleIssueReport code fences", () => {
-    it("chooses a fence longer than any backtick run in the log so content cannot close it", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-fence-"));
-        tempDirs.push(root);
-        const logPath = join(root, "eidnara.log");
-        writeFileSync(
-            logPath,
-            [
-                "[2026-05-11T12:00:00.000Z] error payload follows",
-                "```",
-                "# not a heading, still log content",
-                "```",
-                "[2026-05-11T12:00:01.000Z] done",
-                "",
-            ].join("\n"),
-        );
-        const body = await bundleBody(
-            root,
-            makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
-        );
-        const logSection = body.slice(body.indexOf("## Log (last"));
-        const fenceLines = logSection.split("\n").filter((line) => /^`{3,}$/.test(line));
-        // Opener and closer are the same four-backtick run; the three-backtick lines are log content.
-        expect(fenceLines).toEqual(["````", "```", "```", "````"]);
-        expect(logSection).toContain("# not a heading, still log content");
-    });
-});
-
-describe("bundleIssueReport configuration section", () => {
-    it("renders each config tier's flags once, under Diagnostics", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-config-once-"));
-        tempDirs.push(root);
-        const body = await bundleBody(
-            root,
-            makeReport(root, {
-                eidnaraConfig: {
-                    path: join(root, ".config", "eidnara", "eidnara.jsonc"),
-                    exists: true,
-                    flags: {
-                        history_summarizer: { disable: true },
-                        marker_value_once: "unique-marker",
-                    },
-                },
-            }),
-        );
-        expect(body.split("unique-marker").length - 1).toBe(1);
-        expect(body).toContain("### User config flags");
-        expect(body).toContain("Sanitized flags for both tiers are listed under Diagnostics.");
-    });
-});
-
 describe("bundleIssueReport output path", () => {
     it.if(process.platform !== "win32")("creates the bundle owner-only", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-mode-"));
         tempDirs.push(root);
-        const report = makeReport(root);
-        const { path } = await bundleIssueReport(
-            report,
-            "description",
-            "title",
-            null,
-            undefined,
-            root,
-        );
+        const { path } = await bundleIssueReport(makeReport(root), "description", "title", {
+            daemon: { chain: [] },
+            directory: root,
+        });
         expect(statSync(path).mode & 0o777).toBe(0o600);
     });
 
     it("does not overwrite a bundle written in the same second", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-collide-"));
         tempDirs.push(root);
-        const first = await bundleIssueReport(
-            makeReport(root),
-            "first",
-            "title",
-            null,
-            undefined,
-            root,
-        );
-        const second = await bundleIssueReport(
-            makeReport(root),
-            "second",
-            "title",
-            null,
-            undefined,
-            root,
-        );
-        expect(second.path).not.toBe(first.path);
+        const options = {
+            daemon: { chain: [] },
+            directory: root,
+            now: new Date(2026, 6, 7, 12, 0, 0),
+        };
+        const first = await bundleIssueReport(makeReport(root), "first", "title", options);
+        const second = await bundleIssueReport(makeReport(root), "second", "title", options);
+        expect(first.path).toBe(join(root, "eidnara-issue-20260707-120000.md"));
+        expect(second.path).toBe(join(root, "eidnara-issue-20260707-120000-2.md"));
         expect(readFileSync(first.path, "utf-8")).toContain("first");
         expect(readFileSync(second.path, "utf-8")).toContain("second");
-        expect(second.path).toMatch(/eidnara-issue-\d{8}-\d{6}(-\d+)?\.md$/);
     });
 });
 
 describe("bundleIssueReport log read failures", () => {
-    it("still writes the bundle and records a sanitized read error when the log vanished", async () => {
+    it("still writes the bundle when the log vanished", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-logread-"));
         tempDirs.push(root);
         const missing = join(root, "home", "alice", "eidnara.log");
@@ -305,287 +241,57 @@ describe("bundleIssueReport log read failures", () => {
             root,
             makeReport(root, { logFile: { path: missing, exists: true, sizeKb: 12 } }),
         );
-        expect(body).toContain("## Diagnostics");
-        expect(body).toContain("_Log could not be read: ENOENT");
-        expect(body).toContain("<no log output>");
-        expect(body).toContain("/home/<USER>/eidnara.log");
-        expect(body).not.toContain("alice");
+        expect(body).toContain("## Log\n- a file that cannot be read\n");
+        expect(await bundleBody(root, makeReport(root))).toContain("## Log\n- no file\n");
     });
 });
 
 describe("bundleIssueReport environment line", () => {
-    it("reports a Desktop-only install as installed with an unknown version", async () => {
+    it("reports a Desktop-only install as installed with an unknown version, and a missing one as such", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-desktop-"));
         tempDirs.push(root);
-        const body = await bundleBody(
-            root,
-            makeReport(root, {
-                opencodeInstalled: true,
-                opencodeInstallKind: "desktop",
-                opencodeVersion: null,
-            }),
+        const desktop = makeReport(root, { opencodeInstallKind: "desktop", opencodeVersion: null });
+        expect(await bundleBody(root, desktop)).toContain(
+            "- OpenCode: unknown version [desktop]\n",
         );
-        expect(body).toContain("- OpenCode: unknown version [desktop]");
-        expect(body).not.toContain("- OpenCode: not installed");
-    });
-
-    it("reports a missing install as not installed", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-none-"));
-        tempDirs.push(root);
-        const body = await bundleBody(
-            root,
-            makeReport(root, {
-                opencodeInstalled: false,
-                opencodeInstallKind: "none",
-                opencodeVersion: null,
-                opencodeInstallations: [],
-            }),
-        );
-        expect(body).toContain("- OpenCode: not installed");
-    });
-});
-
-describe("bundleIssueReport summarizer", () => {
-    it("holds what the doctor says of the summarizer in a report on all sessions alone", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-summarizer-"));
-        tempDirs.push(root);
-        const said =
-            "The last try to summarize a session of OpenCode failed. The call to `openai/gpt-6` was refused.";
-        const failed = await bundleBody(root, makeReport(root), null, said);
-        expect(failed).toContain(`## Summarizer\n${said}\n`);
-        expect(await bundleBody(root, makeReport(root))).toContain(
-            "## Summarizer\n_Nothing to tell: the daemon names no failed model or gave no report, `host.connection_file` names a daemon that the doctor does not ask, or the configuration names no model to summarize with._\n",
-        );
-        for (const filter of ["ses_0123456789ab", EXCLUDE_SESSION_RECORDS]) {
-            const scoped = await bundleBody(root, makeReport(root), filter, said);
-            expect(scoped).toContain("## Summarizer\n_Left out: ");
-            expect(scoped).not.toContain("openai/gpt-6");
-        }
+        const none = makeReport(root, {
+            opencodeInstalled: false,
+            opencodeInstallKind: "none",
+            opencodeVersion: null,
+            opencodeInstallations: [],
+        });
+        expect(await bundleBody(root, none)).toContain("- OpenCode: not installed\n");
     });
 });
 
 describe("bundleIssueReport session filter", () => {
-    it("drops the stack frames that follow another session's Error record", async () => {
+    const LOG = [
+        "    at leadingFrame (/srv/app/x.ts:1:1)",
+        "[2026-05-11T12:00:00.000Z] [eidnara][ses_keepme0001] history_summarizer ran",
+        "[2026-05-11T12:00:01.000Z] [eidnara][ses_other00002] history_summarizer failure: boom",
+        "Error: boom",
+        "    at otherFrame (/srv/app/other.ts:1:1)",
+        "[2026-05-11T12:00:02.000Z] [eidnara] daemon connect failed: ECONNREFUSED",
+        "[2026-05-11T12:00:03.000Z] [eidnara][ses_keepme0001] Error: mine",
+        "    at mineFrame (/srv/app/mine.ts:2:2)",
+        "",
+    ];
+
+    it.each([
+        // Its two records and the frame behind the second. An untagged record belongs to nobody, and so does what stands ahead of the first.
+        ["ses_keepme0001", 3],
+        ["ses_other00002", 3],
+        [EXCLUDE_SESSION_RECORDS, 0],
+        [null, 8],
+    ] as const)("counts the lines that a report on %s is on", async (sessionFilter, count) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-session-"));
         tempDirs.push(root);
         const logPath = join(root, "eidnara.log");
-        writeFileSync(
-            logPath,
-            [
-                "[2026-05-11T12:00:00.000Z] [eidnara][ses_keepme0001] history_summarizer ran",
-                "[2026-05-11T12:00:01.000Z] [eidnara][ses_other00002] history_summarizer failure: boom",
-                "Error: boom",
-                "    at otherFrame (/srv/app/other.ts:1:1)",
-                "[2026-05-11T12:00:02.000Z] [eidnara][ses_keepme0001] Error: mine",
-                "    at mineFrame (/srv/app/mine.ts:2:2)",
-                "",
-            ].join("\n"),
-        );
-        const body = await bundleBody(
-            root,
-            makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
-            "ses_keepme0001",
-        );
-        expect(body).toContain("ses_keepme0001");
-        expect(body).toContain("mineFrame");
-        expect(body).not.toContain("ses_other00002");
-        expect(body).not.toContain("otherFrame");
-        expect(body).not.toContain("Error: boom");
-    });
-
-    it("drops continuation lines that precede the first record start", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-orphan-"));
-        tempDirs.push(root);
-        const logPath = join(root, "eidnara.log");
-        writeFileSync(
-            logPath,
-            [
-                "    at orphanFrame (/srv/app/orphan.ts:9:9)",
-                "    at orphanFrame2 (/srv/app/orphan.ts:10:10)",
-                "[2026-05-11T12:00:02.000Z] [eidnara][ses_keepme0001] kept line",
-                "",
-            ].join("\n"),
-        );
-        const body = await bundleBody(
-            root,
-            makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
-            "ses_keepme0001",
-        );
-        expect(body).toContain("kept line");
-        expect(body).not.toContain("orphanFrame");
-    });
-
-    it("excludes untagged records from a session-scoped bundle", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-untagged-"));
-        tempDirs.push(root);
-        const logPath = join(root, "eidnara.log");
-        writeFileSync(
-            logPath,
-            [
-                "[2026-05-11T12:00:00.000Z] [eidnara] plugin loaded from /srv/other-project",
-                "[2026-05-11T12:00:01.000Z] [eidnara][ses_keepme0001] kept line",
-                "[2026-05-11T12:00:02.000Z] [eidnara] daemon connect failed: ECONNREFUSED",
-                "    at untaggedFrame (/srv/app/global.ts:3:3)",
-                "",
-            ].join("\n"),
-        );
-        const body = await bundleBody(
-            root,
-            makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
-            "ses_keepme0001",
-        );
-        expect(body).toContain("kept line");
-        expect(body).not.toContain("other-project");
-        expect(body).not.toContain("ECONNREFUSED");
-        expect(body).not.toContain("untaggedFrame");
-    });
-
-    it("keeps leading untagged lines when no session filter is set", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-nofilter-"));
-        tempDirs.push(root);
-        const logPath = join(root, "eidnara.log");
-        writeFileSync(
-            logPath,
-            "    at leadingFrame (/srv/app/x.ts:1:1)\n[2026-05-11T12:00:02.000Z] line\n",
-        );
-        const body = await bundleBody(
-            root,
-            makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } }),
-        );
-        expect(body).toContain("leadingFrame");
-    });
-
-    it("scopes recent sessions and history_summarizer buckets to the selected session", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-scope-"));
-        tempDirs.push(root);
-        const body = await bundleBody(
-            root,
-            makeReport(root, {
-                recentSessions: [
-                    {
-                        sessionId: "ses_keepme0001",
-                        title: "Selected session title",
-                        directory: join(root, "project-a"),
-                        lastActiveAt: "2026-05-11T12:00:00.000Z",
-                    },
-                    {
-                        sessionId: "ses_other00002",
-                        title: "Unrelated session title",
-                        directory: join(root, "project-b"),
-                        lastActiveAt: "2026-05-11T11:00:00.000Z",
-                    },
-                ],
-                history_summarizerDumps: {
-                    byProject: [
-                        {
-                            directory: join(root, "project-a"),
-                            primarySessionId: "ses_other00003",
-                            sessionIds: ["ses_other00003", "ses_keepme0001"],
-                            count: 1,
-                            recent: [],
-                        },
-                        {
-                            directory: join(root, "project-b"),
-                            primarySessionId: "ses_other00002",
-                            sessionIds: ["ses_other00002"],
-                            count: 1,
-                            recent: [],
-                        },
-                    ],
-                    legacyDumps: { dir: join(root, "dumps"), count: 0, recent: [] },
-                },
-            }),
-            "ses_keepme0001",
-        );
-        expect(body).toContain("<REDACTED 22 chars>");
-        expect(body).toContain('"directory": "[project 2]"');
-        expect(body).not.toContain("project-a");
-        expect(body).not.toContain("Unrelated session title");
-        expect(body).not.toContain("Selected session title");
-        expect(body).not.toContain("project-b");
-        expect(body).not.toContain("ses_other00002");
-        expect(body).not.toContain("ses_other00003");
-    });
-
-    it("leaves the report unscoped when no session filter is set", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-unscoped-"));
-        tempDirs.push(root);
-        const body = await bundleBody(
-            root,
-            makeReport(root, {
-                recentSessions: [
-                    {
-                        sessionId: "ses_other00002",
-                        title: "Unrelated session title",
-                        directory: join(root, "project-b"),
-                        lastActiveAt: "2026-05-11T11:00:00.000Z",
-                    },
-                ],
-            }),
-        );
-        expect(body).toContain("<REDACTED 23 chars>");
-        expect(body).toContain('"directory": "[project 2]"');
-        expect(body).not.toContain("project-b");
-        expect(body).not.toContain("Unrelated session title");
-    });
-});
-
-describe("bundleIssueReport session filter fail-closed records", () => {
-    it("drops an untagged record and a leading fragment when a session is selected", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-session-records-"));
-        tempDirs.push(root);
-        const logPath = join(root, "eidnara.log");
-        writeFileSync(
-            logPath,
-            [
-                "    at leading-fragment-frame (/work/x.ts:1:1)",
-                "[2026-05-11T12:00:00.000Z] [eidnara][ses_other000] other failed: boom",
-                "Error: boom",
-                "    at other-session-frame (/work/b.ts:1:1)",
-                "[2026-05-11T12:00:01.000Z] [eidnara][ses_selected0] selected failed: mine",
-                "Error: mine",
-                "    at selected-session-frame (/work/a.ts:1:1)",
-                "[2026-05-11T12:00:02.000Z] untagged record",
-            ].join("\n"),
-        );
+        writeFileSync(logPath, LOG.join("\n"));
         const report = makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } });
-
-        const body = await bundleBody(root, report, "ses_selected0");
-
-        expect(body).not.toContain("leading-fragment-frame");
-        expect(body).not.toContain("boom");
-        expect(body).not.toContain("other-session-frame");
-        expect(body).toContain("Error: mine");
-        expect(body).toContain("selected-session-frame");
-        // An untagged record cannot be attributed, so it fails closed.
-        expect(body).not.toContain("untagged record");
-    });
-});
-
-describe("bundleIssueReport URL redaction in config values", () => {
-    it("redacts URL userinfo and query strings in config values", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-url-"));
-        tempDirs.push(root);
-        const report = makeReport(root, {
-            eidnaraConfig: {
-                path: join(root, ".config", "eidnara", "eidnara.jsonc"),
-                exists: true,
-                flags: {
-                    embedding: {
-                        endpoint: "https://svc-user:s3cr3t-pass@embed.example.com/v1?access=abc123",
-                    },
-                },
-            },
-        });
-
-        const body = await bundleBody(root, report);
-
-        // The account name stays to identify the endpoint; the password and the query go.
-        expect(body).toContain(
-            "https://svc-user:<REDACTED:password>@embed.example.com/v1?<REDACTED:query>",
-        );
-        expect(body).not.toContain("s3cr3t-pass");
-        expect(body).not.toContain("abc123");
+        const body = await bundleBody(root, report, sessionFilter);
+        expect(body).toContain("- lines read from its end: 8\n");
+        expect(body).toContain(`- lines of the sessions that this report is on: ${count}. `);
     });
 });
 
@@ -598,6 +304,7 @@ describe("renderDiagnosticsMarkdown conflict detection failure", () => {
                 conflicts: {
                     disposition: "none",
                     reasons: [],
+                    found: [],
                     eidnaraEnabled: true,
                     compactionEnabled: true,
                     foldAuthority: { kind: "eidnara", reason: "summarizer chain: test/model" },
@@ -774,229 +481,43 @@ describe("sanitizeLogContent — secret token redaction (council finding #9)", (
     });
 });
 
-describe("bundleIssueReport secret redaction", () => {
-    it("redacts secret-looking config keys before writing the issue bundle", async () => {
+describe("bundleIssueReport title and description", () => {
+    it("masks a secret, a user's name and the directory of a project in what the user typed", async () => {
         const digits = ["4815", "1623"].join("");
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-redaction-"));
+        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-typed-"));
         tempDirs.push(root);
-        const originalCwd = process.cwd();
-        process.chdir(root);
-        try {
-            const report: DiagnosticReport = {
-                timestamp: "2026-05-11T12:00:00.000Z",
-                platform: "darwin",
-                arch: "arm64",
-                nodeVersion: "v24.0.0",
-                pluginVersion: "0.18.0",
-                opencodeInstalled: true,
-                opencodeVersion: "1.0.0",
-                opencodeInstallKind: "cli",
-                opencodeInstallations: [
-                    {
-                        path: join(root, "opencode"),
-                        source: "PATH",
-                        kind: "cli",
-                        version: "1.0.0",
-                        active: true,
-                    },
-                ],
-                configPaths: {
-                    configDir: join(root, ".config", "opencode"),
-                    opencodeConfig: join(root, ".config", "opencode", "opencode.jsonc"),
-                    opencodeConfigFormat: "jsonc",
-                    eidnaraConfig: join(root, ".config", "eidnara", "eidnara.jsonc"),
-                    tuiConfig: join(root, ".config", "opencode", "tui.jsonc"),
-                    tuiConfigFormat: "jsonc",
-                    omoConfig: null,
+        const report = makeReport(root, {
+            recentSessions: [
+                {
+                    sessionId: "ses_1",
+                    title: "Problem",
+                    directory: "/srv/acme/redwing",
+                    lastActiveAt: "2026-05-11T12:00:00.000Z",
                 },
-                opencodeConfigHasPlugin: true,
-                tuiConfigHasPlugin: true,
-                projectDirectory: root,
-                projectOpencodeConfig: { paths: [], hasPlugin: false, parseErrors: [] },
-                eidnaraConfig: {
-                    path: join(root, ".config", "eidnara", "eidnara.jsonc"),
-                    exists: true,
-                    flags: {
-                        embedding: {
-                            provider: "openai-compatible",
-                            api_key: "emb-secret-value",
-                            headers: {
-                                Authorization: "Bearer header-secret-value",
-                                "X-Api-Key": "custom-header-secret",
-                            },
-                        },
-                        history_summarizer: { api_key: "history_summarizer-secret-value" },
-                        dashboard: { password: Number(digits), pin: digits, max_tokens: 4096 },
-                    },
-                },
-                projectConfig: {
-                    path: join(root, ".eidnara", "eidnara.jsonc"),
-                    exists: false,
-                    flags: {},
-                },
-                conflicts: {
-                    disposition: "none",
-                    reasons: [],
-                    eidnaraEnabled: true,
-                    compactionEnabled: true,
-                    foldAuthority: { kind: "eidnara", reason: "summarizer chain: test/model" },
-                    nativeCompaction: { auto: false, prune: false },
-                },
-                logFile: { path: join(root, "missing.log"), exists: false, sizeKb: 0 },
-                recentSessions: [],
-                sessionDiscovery: "ok",
-                history_summarizerDumps: {
-                    byProject: [],
-                    legacyDumps: { dir: join(root, "dumps"), count: 0, recent: [] },
-                },
-            };
+            ],
+        });
 
-            const bundled = await bundleIssueReport(
-                report,
-                `It says "login failed: password=${digits}" for password:hunter2`,
-                `unlock --pin ${digits} fails`,
-                null,
-                undefined,
-                root,
-            );
-            expect(existsSync(bundled.path)).toBe(true);
-            const body = readFileSync(bundled.path, "utf-8");
+        const bundled = await bundleIssueReport(
+            report,
+            plain(
+                `In /Users/alice/private it says "login failed: password¦=${digits}" for password¦:hunter2`,
+            ),
+            plain(` unlock --pin ${digits} fails in /srv/acme/redwing with token¦=abc123 `),
+            { daemon: { chain: [] }, directory: root },
+        );
 
-            expect(body).toContain('"password": "<REDACTED:password>"');
-            expect(body).toContain('"pin": "<REDACTED:number>"');
-            expect(body).toContain('"max_tokens": 4096');
-            expect(body).toContain("login failed: password=<REDACTED:password>");
-            expect(body).toContain("for password:<REDACTED:password>");
-            expect(`${bundled.title}\n${body}`).not.toContain(digits);
-            expect(body).toContain('"api_key": "<REDACTED:api_key>"');
-            expect(body).toContain('"Authorization": "<REDACTED:authorization>"');
-            expect(body).toContain('"X-Api-Key": "<REDACTED:x_api_key>"');
-            expect(body).not.toContain("emb-secret-value");
-            expect(body).not.toContain("history_summarizer-secret-value");
-            expect(body).not.toContain("header-secret-value");
-            expect(body).not.toContain("custom-header-secret");
-            expect(body).not.toContain("### OpenCode installations");
-            expect(body).toContain("- OpenCode installed: true [cli] (1.0.0)");
-        } finally {
-            process.chdir(originalCwd);
-        }
-    });
-
-    it("sanitizes title, description, config paths, and recent session titles", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-issue-sanitize-"));
-        tempDirs.push(root);
-        const originalCwd = process.cwd();
-        process.chdir(root);
-        try {
-            const report: DiagnosticReport = {
-                timestamp: "2026-05-11T12:00:00.000Z",
-                platform: "darwin",
-                arch: "arm64",
-                nodeVersion: "v24.0.0",
-                pluginVersion: "0.18.0",
-                opencodeInstalled: true,
-                opencodeVersion: "1.0.0",
-                opencodeInstallKind: "cli",
-                opencodeInstallations: [
-                    {
-                        path: "/Users/alice/.opencode/bin/opencode",
-                        source: "PATH",
-                        kind: "cli",
-                        version: "1.18.0",
-                        active: true,
-                    },
-                    {
-                        path: "/Users/alice/Applications/OpenCode.app",
-                        source: "app",
-                        kind: "desktop",
-                        version: "unknown",
-                        active: false,
-                    },
-                ],
-                configPaths: {
-                    configDir: "/Users/alice/.config/opencode",
-                    opencodeConfig: "/Users/alice/.config/opencode/opencode.jsonc",
-                    opencodeConfigFormat: "jsonc",
-                    eidnaraConfig: "/Users/alice/.config/eidnara/eidnara.jsonc",
-                    tuiConfig: "/Users/alice/.config/opencode/tui.jsonc",
-                    tuiConfigFormat: "jsonc",
-                    omoConfig: null,
-                },
-                opencodeConfigHasPlugin: true,
-                tuiConfigHasPlugin: true,
-                projectDirectory: root,
-                projectOpencodeConfig: { paths: [], hasPlugin: false, parseErrors: [] },
-                eidnaraConfig: {
-                    path: "/Users/alice/.config/eidnara/eidnara.jsonc",
-                    exists: true,
-                    flags: {},
-                },
-                projectConfig: {
-                    path: "/Users/alice/project/.eidnara/eidnara.json",
-                    exists: true,
-                    parseError:
-                        "EACCES: permission denied, open '/Users/alice/project/.eidnara/eidnara.json'",
-                    flags: {},
-                },
-                conflicts: {
-                    disposition: "none",
-                    reasons: [],
-                    eidnaraEnabled: true,
-                    compactionEnabled: true,
-                    foldAuthority: { kind: "eidnara", reason: "summarizer chain: test/model" },
-                    nativeCompaction: { auto: false, prune: false },
-                },
-                logFile: { path: join(root, "missing.log"), exists: false, sizeKb: 0 },
-                recentSessions: [
-                    {
-                        sessionId: "ses_1",
-                        title: "Problem at /Users/alice/private token=abc123",
-                        directory: "/Users/alice/project",
-                        lastActiveAt: "2026-05-11T12:00:00.000Z",
-                    },
-                ],
-                history_summarizerDumps: {
-                    byProject: [],
-                    legacyDumps: { dir: join(root, "dumps"), count: 0, recent: [] },
-                },
-            };
-
-            const bundled = await bundleIssueReport(
-                report,
-                "Description with /Users/alice/private and token=abc123",
-                "Title with /Users/alice/private and token=abc123",
-                null,
-                undefined,
-                root,
-            );
-            const body = readFileSync(bundled.path, "utf-8");
-
-            expect(body).toContain("## Title");
-            expect(body).toContain("Title with /Users/<USER>/private and token=<REDACTED:token>");
-            expect(body).toContain(
-                "Description with /Users/<USER>/private and token=<REDACTED:token>",
-            );
-            expect(body).toContain(
-                "User config from `/Users/<USER>/.config/eidnara/eidnara.jsonc`",
-            );
-            expect(body).toContain("Project config from `[project 2]/.eidnara/eidnara.json`");
-            expect(body).toContain(
-                "- Project config parse error: EACCES: permission denied, open '[project 2]/.eidnara/eidnara.json'",
-            );
-            // Session titles are user prose; only their length is shared.
-            expect(body).toContain('"title": "<REDACTED 44 chars>"');
-            expect(body).not.toContain("Problem at");
-            expect(body).toContain("### OpenCode installations");
-            expect(body).toContain(
-                "| [active] | `/Users/<USER>/.opencode/bin/opencode` | 1.18.0 | PATH |",
-            );
-            expect(body).toContain(
-                "|  | `/Users/<USER>/Applications/OpenCode.app` | unknown | app |",
-            );
-            expect(body).not.toContain("alice");
-            expect(body).not.toContain("abc123");
-        } finally {
-            process.chdir(originalCwd);
-        }
+        expect(bundled.bodyMarkdown).toStartWith(
+            plain(
+                "## Title\nunlock --pin <REDACTED:number> fails in [project 2] with token¦=<REDACTED:token>\n",
+            ),
+        );
+        expect(bundled.bodyMarkdown).toContain(
+            plain(
+                '\n## Description\nIn /Users/<USER>/private it says "login failed: password¦=<REDACTED:password>',
+            ),
+        );
+        expect(bundled.bodyMarkdown).toContain(plain("for password¦:<REDACTED:password>"));
+        for (const secret of [digits, "alice", "hunter2", "abc123", "acme"])
+            expect(bundled.bodyMarkdown).not.toContain(secret);
     });
 });

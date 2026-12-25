@@ -1,4 +1,12 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import {
+    closeSync,
+    existsSync,
+    lstatSync,
+    openSync,
+    readdirSync,
+    readSync,
+    statSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, parse } from "node:path";
 
@@ -6,6 +14,7 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { getProjectEidnaraHistorySummarizerDir } from "@eidnara/opencode/shared/data-path";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
@@ -16,12 +25,12 @@ import {
     sanitizePathString,
 } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig } from "@eidnara/pi/config";
+import { readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import {
     type HistorySummarizerDumpMeta,
     type HistorySummarizerDumpSummary,
     listDumpsInDir,
 } from "./history_summarizer-dumps";
-import { readJsoncLenient } from "./jsonc-config";
 import {
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
@@ -42,6 +51,10 @@ export interface PiConfigDiagnostic {
     path: string;
     exists: boolean;
     parseError?: string;
+    refusal?: TierRefusal;
+    /** What the file sets, by the keys of the schema: what a public report can tell. */
+    shown: ShownSettings;
+    /** What the file holds, masked. */
     flags: Record<string, unknown>;
 }
 
@@ -376,13 +389,14 @@ function loadPiConfigUnlessBlocking(cwd: string): {
 }
 
 /** Parse errors carry the absolute config path, so they are sanitized like any other path. */
-function readConfigDiagnostic(path: string): PiConfigDiagnostic {
-    const parsed = readJsoncLenient(path);
+function readConfigDiagnostic(path: string, tier: "user" | "project"): PiConfigDiagnostic {
+    const { written, parseError, ...told } = readConfigurationTier(path, tier);
     return {
         path,
         exists: existsSync(path),
-        ...(parsed.parseError ? { parseError: sanitizeString(parsed.parseError) } : {}),
-        flags: sanitizeValue(parsed.value) as Record<string, unknown>,
+        ...(parseError ? { parseError: sanitizeString(parseError) } : {}),
+        ...told,
+        flags: sanitizeValue(written) as Record<string, unknown>,
     };
 }
 
@@ -582,12 +596,13 @@ export function collectPiHistorySummarizerDumps(
 }
 
 /**
- * One `stat` decides both fields, so a file removed or made unreadable between
- * two probes cannot abort the report; it reads as absent.
+ * One `lstat` decides both fields, so a file removed or made unreadable between
+ * two probes cannot abort the report; it reads as absent. So does a link: nothing reads the log
+ * through one, and what it points to is no log of ours.
  */
 function statLogFile(path: string): PiDiagnosticReport["logFile"] {
     try {
-        const stat = statSync(path);
+        const stat = lstatSync(path);
         // Opening a FIFO with no writer blocks, so only a regular file counts as readable.
         if (!stat.isFile()) return { path, exists: false, sizeKb: 0 };
         return { path, exists: true, sizeKb: Math.round(stat.size / 1024) };
@@ -645,8 +660,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
             userConfig: userConfigPath,
             projectConfig: projectConfigPath,
         },
-        userConfig: userConfigPath === null ? null : readConfigDiagnostic(userConfigPath),
-        projectConfig: readConfigDiagnostic(projectConfigPath),
+        userConfig: userConfigPath === null ? null : readConfigDiagnostic(userConfigPath, "user"),
+        projectConfig: readConfigDiagnostic(projectConfigPath, "project"),
         loadedConfigPaths: loaded.loadedFromPaths.map(sanitizeString),
         loadWarnings: loaded.warnings.map(sanitizeString),
         conflicts: {
