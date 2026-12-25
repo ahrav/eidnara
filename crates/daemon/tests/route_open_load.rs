@@ -528,13 +528,18 @@ async fn an_open_that_waits_on_two_loads_has_one_bound() {
     daemon.handler().shutdown().await.unwrap();
 }
 
-/// The open's first load found no file under a held document that turns memory off, so a second one is due. Where the first answered at half the bound, the second one's read is held until the bound has passed; where it answered with less than the wait left, no second one begins. Either way the open is refused at the one bound from its arrival. An open that gives its second load a bound of its own, or the wait on top of the one bound, binds with it, and one that binds with its first load where the wait does not fit is not refused.
+/// The open's first load found no file under a held document that turns memory off, so a second one is due. Where the first answered at half the bound, the second one's read is held until the bound has passed; where it answered with less than the wait left, no second one begins. Either way the open is refused at the one bound from its arrival. An open that gives its second load a bound of its own, or the wait on top of the one bound, binds with it, and one that binds with its first load where the wait does not fit is not refused. In the last row a quarter of the wait is left behind the first answer: an open that sleeps its whole wait there is refused three quarters of the wait behind the bound, and the row takes a refusal up to half the wait behind it.
 ///
-/// A last answer that comes much later than its row means is refused by those opens too, so such a row runs again.
+/// A last answer that comes much later than its row means is refused by those opens too, so such a row runs again. So does the last row where its refusal came later than that half.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
-    // Each time is taken behind the open's arrival. So the wait does not fit behind the later answer, however soon it comes, and the first load has the whole wait to give it in.
-    for (answers, looks_twice) in [(BOUND / 2, true), (BOUND - daemon::REMOVAL_WAIT, false)] {
+    let wait = daemon::REMOVAL_WAIT;
+    // Each time is taken behind the open's arrival. So the wait does not fit behind the later answers, however soon they come, and the first load has the whole wait to give it in.
+    for (answers, looks_twice) in [
+        (BOUND / 2, true),
+        (BOUND - wait, false),
+        (BOUND - wait / 4, false),
+    ] {
         for attempt in 1.. {
             let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
             let held = project(&daemon, "held");
@@ -569,12 +574,14 @@ async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
             gate.release();
             daemon.handler().shutdown().await.unwrap();
             let due = if looks_twice { BOUND } else { answers };
-            if answered < due + daemon::REMOVAL_WAIT / 2 {
+            // Only the last row leaves less than the wait and ends ahead of the bound.
+            let slept_on = answers + wait > BOUND && took >= BOUND + wait / 2;
+            if answered < due + wait / 2 && !slept_on {
                 break;
             }
             assert!(
                 attempt < 5,
-                "due at {due:?}, the answer came at {answered:?}"
+                "due at {due:?}, the answer came at {answered:?}, refused after {took:?}"
             );
         }
     }
