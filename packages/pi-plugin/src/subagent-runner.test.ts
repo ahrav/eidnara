@@ -2251,10 +2251,11 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             ...baseOptions,
             model: "anthropic/primary",
             fallbackModels: ["anthropic/fallback"],
-            timeoutMs: 120,
+            timeoutMs: 1_200,
         });
-        // The primary spends most of the budget before failing; the fallback never answers.
-        await new Promise((resolve) => setTimeout(resolve, 70));
+        // The primary spends most of the budget before failing; the fallback never answers. A timer can
+        // fire late on a loaded machine, so either side of each bound has half a second.
+        await new Promise((resolve) => setTimeout(resolve, 700));
         first.writeStdoutLine(
             agentEnd([
                 {
@@ -2271,11 +2272,11 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(result.ok).toBe(false);
         if (!result.ok) {
             expect(result.reason).toBe("timeout");
-            expect(result.error).toContain("120ms");
+            expect(result.error).toContain("1200ms");
         }
         expect(spawnImpl).toHaveBeenCalledTimes(2);
-        // A fresh per-attempt budget would run to at least 70 + 120 ms.
-        expect(result.durationMs).toBeLessThan(170);
+        // A fresh per-attempt budget would run to at least 700 + 1,200 ms.
+        expect(result.durationMs).toBeLessThan(1_700);
         expect(second.kill).toHaveBeenCalledWith("SIGTERM");
     });
 
