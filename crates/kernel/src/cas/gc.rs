@@ -214,9 +214,8 @@ impl KernelStore {
         hook: Option<&mut dyn FnMut()>,
         faults: GcFaults,
     ) -> Result<ArtifactGcResult, KernelError> {
-        // Ahead of the snapshot, for a pass that finds no candidate.
-        self.remove_owed_reservations(&mut *self.lock_writer()?)
-            .map_err(|(error, _)| error)?;
+        // For a pass that finds no candidate. Each candidate asks again, and a refusal counts there.
+        let _ = self.remove_owed_reservations(&mut *self.lock_writer()?);
         let candidates = self.snapshot_gc_candidates()?;
         if let Some(hook) = hook {
             hook();
@@ -246,8 +245,7 @@ impl KernelStore {
         faults: GcFaults,
     ) -> Result<Reclaim, KernelError> {
         let mut writer = self.lock_writer()?;
-        self.remove_owed_reservations(&mut writer)
-            .map_err(|(error, _)| error)?;
+        let removed = self.remove_owed_reservations(&mut writer);
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
@@ -259,6 +257,10 @@ impl KernelStore {
                 |row| row.get(0),
             )
             .map_err(|_| KernelError::Io)?;
+        // The bytes of a committed purge wait for no other artifact's reservation.
+        if !resuming_purge {
+            removed.map_err(|(error, _)| error)?;
+        }
         // Retained bytes cancel reclamation; absent bytes still require metadata cleanup.
         if let Some(withheld) = prepare_reclaim(&tx, candidate, now, self.lease_epoch())?
             && self.artifact_object_presence(&candidate.digest) != ObjectPresence::Absent

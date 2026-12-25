@@ -284,6 +284,8 @@ impl KernelStore {
             let receipt = load_deletion_receipt(&writer, &intent)?
                 .map(|receipt| receipt.bind(&state.digest, request.kind))
                 .transpose()?;
+            // The bytes of a committed purge wait for no other artifact's reservation.
+            let _ = self.remove_owed_reservations(&mut writer);
             let repair =
                 crate::slice::rebuild_alignment_with_writer(&mut writer, self.lease_epoch());
             if state.pending_unlink {
@@ -310,15 +312,22 @@ impl KernelStore {
                 // receipt bound to what it found. Without one, a retry after the
                 // response was lost and the bytes re-ingested would reach the
                 // committing path and delete references this request never saw.
-                None => self.record_noop_deletion(&mut writer, &intent, &state)?,
+                None => {
+                    self.remove_owed_reservations(&mut writer)
+                        .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+                    self.record_noop_deletion(&mut writer, &intent, &state)?
+                }
             };
             // Do not report a durable deletion as failed when alignment rebuild fails.
             let _ = crate::slice::rebuild_alignment_with_writer(&mut writer, self.lease_epoch());
             return Ok(receipt.into_result());
         }
 
-        self.remove_owed_reservations(&mut writer)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        // A deletion that is already recorded replays its receipt below, which writes nothing.
+        if load_deletion_receipt(&writer, &intent)?.is_none() {
+            self.remove_owed_reservations(&mut writer)
+                .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        }
         if request.kind == ArtifactDeletionKind::Purge {
             if matches!(
                 fault,
