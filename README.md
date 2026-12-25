@@ -99,8 +99,9 @@ sessions, and a long session keeps working inside its context window.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
-  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. The
-  harness's own transcripts and any backup of yours are outside the store.
+  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. All of
+  it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
+  transcripts and any backup of yours are outside the store.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it: after `/eidnara-memory-mark list` that is how each listed
@@ -330,9 +331,23 @@ starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply.
 managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
 oh-my-opencode's own config files, which that command does not read.
 
-`enabled: false` leaves a running daemon up. `eidnara daemon stop` stops the managed daemon of the data root it
-resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA_HOME`; a daemon reached through
-`host.connection_file` is stopped where it was started.
+### Removing what Eidnara stored
+
+Turning Eidnara off deletes nothing. To delete all that it stored, close every harness, run `eidnara daemon stop` with
+the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the daemon stopped. Then run
+`eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`: a daemon that still
+runs writes on. A daemon that `host.connection_file` names is stopped where it was started, and what it stored is
+there. Then delete what follows. There is no way back, and none to do it for one project.
+
+- `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
+- `~/.local/share/.eidnara-coordination`: the daemon's log.
+- In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, the reports of
+  `eidnara doctor --issue`, and what a run that was cut off left there.
+
+Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
+the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
+`$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
+Pi hold the folds too, and your backups. While the plugin is on, the next session begins to store again.
 
 ## Configuration
 
@@ -496,3 +511,4 @@ changes are made and reviewed. `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/R
 ## License
 
 MIT. Third-party notices for the native payload are in `packages/host-linux-x64-gnu/NOTICE`.
+
