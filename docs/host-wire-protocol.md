@@ -3943,8 +3943,12 @@ body is refused with `invalid_params`, before any row is read, where it holds
 without `matching`; `room` without `top`; any of the five beside `object_ids` or
 `gated: true`; a member out of its bound or of another type; or a query with no
 term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members is served byte for byte as it was
-before them.
+`before` do. A body without the members gets an
+answer of the shape, and by the page rules, that stood before them. The bytes of
+a decision's `summary` and `rationale` can differ from one build to another,
+since each page masks these two texts by the secret scanner of the running
+build; the length of an encoded page, and the row at which its byte budget ends
+it, can differ with them.
 
 Asked without `top` and read at one snapshot (`as_of`) from the first page to
 the one that says
@@ -4100,8 +4104,9 @@ holds. Any other failure is
 answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
-change unless it sends one: with `matching`, it reads truncated pages that can
-hold no row. The TypeScript client sends none of the members. The TypeScript
+change of shape or of page rules unless it sends one: with `matching`, it reads
+truncated pages that can hold no row. The TypeScript client sends none of the
+members. The TypeScript
 fake kernel serves no matching page and refuses with `invalid_params` each of
 the members that a body holds and that is not `null`.
 
@@ -4488,3 +4493,4 @@ The ModelExecution application protocol remains normative in its owning componen
 `host-runtime` source and conformance tests are current authority. Historical package sources established the numeric values, authentication proof order, and control JSON shapes; they enable no compatibility path.
 
 Any disagreement with old published or private behavior is migration history, not permission to add a compatibility branch.
+
