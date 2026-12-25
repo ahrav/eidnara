@@ -31,11 +31,13 @@ import {
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
+import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
+import { REFUSED_ELSEWHERE_NOTICE, REFUSED_FOR_LENGTH_NOTICE } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
@@ -52,6 +54,7 @@ import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
+import { SUMMARY_WAIT_NOTICES } from "./request-ahead";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
@@ -2674,8 +2677,8 @@ describe("eidnara hook", () => {
             createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
         );
         const sessionId = "ses-byte-budget";
-        // Forty two-MiB parts charge more than the 64 MiB owner can grant. They share one
-        // message, which a cold import sends whole although it passes half the window cap.
+        // Forty two-MiB parts charge more than the 64 MiB owner can grant. They share one message,
+        // the newest, and a window that ends at the host's end sends that whatever its size.
         const messages = [
             {
                 info: { id: "m-0", role: "user", sessionID: sessionId },
@@ -2727,10 +2730,10 @@ describe("eidnara hook", () => {
         }
         expect(fake.calls.map((call) => call.method)).toEqual(["transform"]);
         expect(messages[0]).toBe(approved);
-        // One slot copy for the cold-import measure, one window copy and one member slot at
-        // capture, then one window copy per recheck (wire build and publication); the source
-        // itself is taped once.
-        expect(memberSlotDefinitions).toBe(5);
+        // One window copy and one member slot at capture, then one window copy per recheck (wire
+        // build and publication); the source itself is taped once, and the newest slot is not
+        // measured for the end of the window.
+        expect(memberSlotDefinitions).toBe(4);
     });
 
     it("rejects source mutation during hook directory lookup before direct transform", async () => {
@@ -2959,6 +2962,443 @@ describe("eidnara hook", () => {
         } finally {
             limit.mockRestore();
         }
+    });
+
+    it("waits for a running summary at the limit of the model, says so, and stops with the turn", async () => {
+        useTempDataHome("hook-summary-wait-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const aborted = { error: { name: "MessageAbortedError", data: { message: "Aborted" } } };
+        try {
+            for (const [type, properties] of [
+                ["session.idle", {}],
+                ["session.error", aborted],
+            ] as const) {
+                const sessionID = `ses-wait-${type}`;
+                const fake = createFakeModuleClient(({ method, body }) => {
+                    if (method === "session.status") {
+                        // The user stops the turn while the run is waited for.
+                        setTimeout(() => {
+                            const event = { type, properties: { sessionID, ...properties } };
+                            void hook.event({ event } as never);
+                        }, 0);
+                        return { ok: true, history_summarizer: { run_alive: true } };
+                    }
+                    if (method !== "transform") return { ok: true };
+                    const { native_messages: window } = body as { native_messages: unknown[] };
+                    return recipeResponse(body, window, {
+                        history_summarizer: { fired: false, no_fire: "busy" },
+                    });
+                });
+                const client = createClientMock();
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const messages: unknown[] = [
+                    ...installOneRawMessage(sessionID),
+                    {
+                        info: {
+                            id: "m-answer",
+                            role: "assistant",
+                            sessionID,
+                            ...model,
+                            finish: "stop",
+                            time: { created: 1, completed: 2 },
+                            tokens: { input: 100, output: 7, cache: { read: 49_000, write: 500 } },
+                        },
+                        parts: [{ type: "text", text: "an answer" }],
+                    },
+                    {
+                        info: { id: "m-next", role: "user", sessionID, model },
+                        parts: [{ type: "text", text: "x y ".repeat(875) }],
+                    },
+                ];
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                expect(output.messages).toEqual(messages);
+                const asked = fake.calls.map(({ method }) => method);
+                expect(asked.slice(0, 2)).toEqual(["transform", "session.status"]);
+                expect(asked.filter((method) => method === "transform")).toHaveLength(1);
+                const toasts = client.tui.showToast.mock.calls.map(
+                    ([toast]) => (toast as { body: { message: string; duration?: number } }).body,
+                );
+                expect(toasts).toContainEqual(
+                    expect.objectContaining({
+                        message: SUMMARY_WAIT_NOTICES.begins,
+                        duration: 20_000,
+                    }),
+                );
+                expect(toasts.map(({ message }) => message)).not.toContain(
+                    SUMMARY_WAIT_NOTICES.without,
+                );
+            }
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    it("sends the next prompt while the request that the user stopped still gives up its wait", async () => {
+        useTempDataHome("hook-summary-next-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const sessionID = "ses-wait-next";
+        const row = (id: string, info: Record<string, unknown>, text: string) => ({
+            info: { id, sessionID, ...info },
+            parts: [{ type: "text", text }],
+        });
+        const answer = {
+            ...model,
+            role: "assistant",
+            finish: "stop",
+            time: { created: 1, completed: 2 },
+            tokens: { input: 49_600, output: 7, cache: { read: 0, write: 0 } },
+        };
+        const long = "x y ".repeat(875);
+        const messages: unknown[] = [
+            ...installOneRawMessage(sessionID),
+            row("m-answer", answer, "an answer"),
+            row("m-next", { role: "user", model }, long),
+        ];
+        const later = { messages: [...messages, row("m-later", { role: "user", model }, "stop")] };
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        let next: Promise<void> | undefined;
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method === "session.status") {
+                setTimeout(() => {
+                    void hook.event({
+                        event: { type: "session.idle", properties: { sessionID } },
+                    } as never);
+                    next = hook["experimental.chat.messages.transform"]({}, later as never);
+                }, 0);
+                return { ok: true, history_summarizer: { run_alive: true } };
+            }
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            return recipeResponse(body, [front, ...window], {
+                history_summarizer: { fired: false, no_fire: next ? "trigger_false" : "busy" },
+            });
+        });
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        try {
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output as never);
+            expect(output.messages).toEqual(messages);
+            await next;
+            expect(later.messages).toHaveLength(messages.length + 2);
+            expect(later.messages[0]).toEqual(front);
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    it("holds no prompt up behind a stopped pass that does not wait", async () => {
+        useTempDataHome("hook-stopped-pass-");
+        const sessionID = "ses-stopped-pass";
+        let answer = (_reply: unknown): void => {};
+        const fake = createFakeModuleClient(({ method }) =>
+            method === "transform"
+                ? new Promise((resolve) => {
+                      answer = resolve;
+                  })
+                : { ok: true },
+        );
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        const messages = installOneRawMessage(sessionID);
+        const send = () => {
+            const output = { messages: [...messages] };
+            const over = hook["experimental.chat.messages.transform"]({}, output as never);
+            return { output, over };
+        };
+        const stopped = send();
+        while (!fake.calls.some(({ method }) => method === "transform")) await Bun.sleep(1);
+        await hook.event({
+            event: { type: "session.idle", properties: { sessionID } },
+        } as never);
+        const next = send();
+        // The first pass is still with the daemon, and the array of the next prompt stays as it is.
+        await next.over;
+        expect(next.output.messages).toEqual(messages);
+        answer({ status: "session_busy" });
+        await stopped.over;
+    });
+
+    it("counts a request by a complete answer of its own model alone", async () => {
+        useTempDataHome("hook-summary-count-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const complete = { ...model, finish: "stop", time: { created: 1, completed: 2 } };
+        try {
+            for (const [name, info, asks] of [
+                ["complete", complete, 2],
+                ["unfinished", { ...model, time: complete.time }, 1],
+                ["running", { ...complete, time: { created: 1 } }, 1],
+                ["failed", { ...complete, error: { name: "APIError", data: {} } }, 1],
+                ["another model", { ...complete, modelID: "other" }, 1],
+                ["another provider", { ...complete, providerID: "other" }, 1],
+                ["a summary", { ...complete, summary: true }, 1],
+            ] as const) {
+                const sessionID = `ses-count-${name.replaceAll(" ", "-")}`;
+                const fake = createFakeModuleClient(({ method, body }) =>
+                    method === "transform"
+                        ? recipeResponse(
+                              body,
+                              (body as { native_messages: unknown[] }).native_messages,
+                          )
+                        : { ok: true },
+                );
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+                );
+                const answer = {
+                    id: "m-answer",
+                    role: "assistant",
+                    sessionID,
+                    tokens: { input: 49_600, output: 7, cache: { read: 0, write: 0 } },
+                    ...info,
+                };
+                const next = { id: "m-next", role: "user", sessionID, model };
+                const messages = [
+                    ...installOneRawMessage(sessionID),
+                    { info: answer, parts: [{ type: "text", text: "an answer" }] },
+                    { info: next, parts: [{ type: "text", text: "x y ".repeat(875) }] },
+                ];
+                await hook["experimental.chat.messages.transform"]({}, { messages } as never);
+                const sent = fake.calls.filter(({ method }) => method === "transform");
+                expect([name, sent.length]).toEqual([name, asks]);
+                if (asks === 1) continue;
+                const { usage } = sent[1]?.body as {
+                    usage: { current_total_input_tokens: number };
+                };
+                // 49,600 counted, and the answer and the next message since.
+                expect(usage.current_total_input_tokens).toBeGreaterThan(50_600);
+                expect(usage.current_total_input_tokens).toBeLessThan(50_620);
+            }
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    describe("a request that the provider refuses as too long", () => {
+        const refusal = {
+            name: "ContextOverflowError",
+            data: { message: "prompt is too long: 210000 tokens > 200000 maximum" },
+        };
+        const TOAST = {
+            body: {
+                title: "Eidnara",
+                message: REFUSED_ELSEWHERE_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
+        };
+
+        function refusing(config: Partial<EidnaraDeps["config"]> = {}) {
+            useTempDataHome("hook-refused-");
+            const client = createClientMock();
+            const liveSessionState = createLiveSessionState();
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "session.status" ? { pending_drop_count: 0 } : { armed: true },
+            );
+            const deps = createDeps({
+                client,
+                liveSessionState,
+                rustModeModuleClient: fake.client,
+            });
+            Object.assign(deps.config, config);
+            const hook = requireHook(createEidnaraHook(deps));
+            const send = (type: string, properties: Record<string, unknown>) =>
+                hook.event({ event: { type, properties } } as never);
+            const updated = (sessionID: string, id: string, fields: Record<string, unknown>) =>
+                send("message.updated", {
+                    info: { id, role: "assistant", sessionID, ...fields },
+                });
+            return {
+                toasts: client.tui.showToast,
+                /** The host toasts that tell of a refusal: a command's answer and a failed capture bring their own. */
+                notices: () =>
+                    (client.tui.showToast.mock.calls as unknown[][]).filter(([call]) =>
+                        (call as typeof TOAST).body.message.startsWith("The model refused"),
+                    ).length,
+                liveSessionState,
+                compacting: (sessionID: string) =>
+                    hook["experimental.session.compacting"]({ sessionID }),
+                send,
+                updated,
+                /** The answer names no usage, as a provider's can. */
+                answer: (sessionID: string, id: string) =>
+                    updated(sessionID, id, { finish: "stop", time: { created: 1, completed: 2 } }),
+                /** OpenCode tells of one refusal in both events. */
+                refuse: async (sessionID: string, id: string) => {
+                    await send("session.error", { sessionID, error: refusal });
+                    await updated(sessionID, id, { error: refusal });
+                },
+                flush: (sessionID: string) =>
+                    answerOf(
+                        hook["command.execute.before"](
+                            { command: "eidnara-flush", sessionID, arguments: "" },
+                            { parts: [] },
+                        ),
+                    ),
+            };
+        }
+
+        it("is answered once in a session, by the way out", async () => {
+            const { toasts, refuse, answer } = refusing();
+            await refuse("ses-refused", "m-1");
+            expect(toasts.mock.calls).toEqual([[TOAST]]);
+            await refuse("ses-refused", "m-2");
+            await answer("ses-refused", "m-3");
+            await refuse("ses-refused", "m-4");
+            expect(toasts).toHaveBeenCalledTimes(1);
+            await refuse("ses-refused-too", "m-1");
+            expect(toasts).toHaveBeenCalledTimes(2);
+        });
+
+        it("is said at the next refusal where OpenCode did not take the notice", async () => {
+            const { toasts, send } = refusing();
+            const properties = { sessionID: "ses-refused-untold", error: refusal };
+            toasts.mockImplementationOnce(async () => {
+                throw new Error("no terminal");
+            });
+            await send("session.error", properties);
+            await Bun.sleep(0);
+            expect(toasts).toHaveBeenCalledTimes(1);
+            await send("session.error", properties);
+            await Bun.sleep(0);
+            await send("session.error", properties);
+            expect(toasts).toHaveBeenCalledTimes(2);
+        });
+
+        it("is told to the terminals that show the session, and to all where none does", async () => {
+            const { toasts, refuse } = refusing();
+            const received: unknown[] = [];
+            const disconnects = ["ses-refused-shown", "ses-beside"].map((sessionId) =>
+                registerNotificationSink({
+                    sessionId,
+                    protocol: 2,
+                    send: ({ type, payload }) => received.push([sessionId, type, payload]),
+                }),
+            );
+            try {
+                await refuse("ses-refused-shown", "m-1");
+                const own = { ...TOAST.body, message: REFUSED_FOR_LENGTH_NOTICE };
+                expect(received).toEqual([["ses-refused-shown", "toast", own]]);
+                expect(toasts).not.toHaveBeenCalled();
+                await refuse("ses-refused-hidden", "m-1");
+                expect(received).toHaveLength(1);
+                expect(toasts.mock.calls).toEqual([[TOAST]]);
+            } finally {
+                for (const disconnect of disconnects) disconnect();
+            }
+        });
+
+        it("is known by OpenCode's name for the error, and by its words where it has none", async () => {
+            const { toasts, notices, send, updated, flush } = refusing();
+            const words = { message: "prompt is too long" };
+            for (const [label, error, refused] of [
+                [
+                    "named",
+                    { name: "ContextOverflowError", data: { message: "Too many tokens" } },
+                    true,
+                ],
+                [
+                    "busy",
+                    {
+                        name: "ContextOverflowError",
+                        data: { message: "Too many tokens, please wait before trying again." },
+                    },
+                    false,
+                ],
+                ["quota", { name: "ContextOverflowError", data: QUOTA_REFUSAL }, false],
+                ["other", { name: "APIError", data: words }, false],
+                ["unknown", { name: "UnknownError", data: words }, false],
+                ["nameless", words, true],
+            ] as const) {
+                for (const event of ["error", "row"]) {
+                    const sessionID = `ses-refused-${label}-${event}`;
+                    toasts.mockClear();
+                    if (event === "error") await send("session.error", { sessionID, error });
+                    else await updated(sessionID, "m-1", { error });
+                    expect([sessionID, notices()]).toEqual([sessionID, refused ? 1 : 0]);
+                    expect((await flush(sessionID)).includes("too long")).toBe(refused);
+                }
+            }
+        });
+
+        it("is no refusal where a compaction's own summary was refused", async () => {
+            const { notices, compacting, send, updated, flush } = refusing();
+            const sessionID = "ses-refused-summary";
+            await compacting(sessionID);
+            await send("session.error", { sessionID, error: refusal });
+            await updated(sessionID, "m-1", { summary: true, error: refusal });
+            expect(notices()).toBe(0);
+            expect(await flush(sessionID)).not.toContain("too long");
+            await send("session.idle", { sessionID });
+            await updated(sessionID, "m-1", { summary: true, error: refusal });
+            expect(notices()).toBe(0);
+            expect(await flush(sessionID)).not.toContain("too long");
+            // OpenCode 1.15 tells of a refusal in this event alone.
+            await send("session.error", { sessionID, error: refusal });
+            expect(notices()).toBe(1);
+            // A refused summary has made no room, so the refusal ahead of it stands.
+            await compacting(sessionID);
+            await send("session.error", { sessionID, error: refusal });
+            await send("session.idle", { sessionID });
+            expect(await flush(sessionID)).toContain("too long");
+        });
+
+        it("is no refusal of a fork that copied it", async () => {
+            const { notices, send, updated, flush } = refusing();
+            const id = "ses-refused-fork";
+            const time = { created: 2_000, updated: 2_000 };
+            const session = { id, projectID: "p", directory: "/tmp", title: "A fork", time };
+            await send("session.created", { info: session });
+            await updated(id, "m-1", { time: { created: 1_000 }, error: refusal });
+            expect(await flush(id)).not.toContain("too long");
+            await updated(id, "m-2", {
+                finish: "stop",
+                time: { created: 1_100, completed: 1_200 },
+            });
+            expect(notices()).toBe(0);
+            await updated(id, "m-3", { time: { created: 3_000 }, error: refusal });
+            expect(notices()).toBe(1);
+        });
+
+        it("brings no notice for a subagent, for another error, or where OpenCode compacts by itself", async () => {
+            const folding = refusing();
+            folding.liveSessionState.subagentSessions.add("ses-refused-child");
+            await folding.refuse("ses-refused-child", "m-1");
+            const error = { name: "APIError", data: { message: "Overloaded" } };
+            await folding.send("session.error", { sessionID: "ses-overloaded", error });
+            expect(folding.toasts).not.toHaveBeenCalled();
+            const native = refusing({ compaction: { enabled: false } });
+            await native.refuse("ses-refused-native", "m-1");
+            expect(native.toasts).not.toHaveBeenCalled();
+        });
+
+        it("is named by /eidnara-flush until an answer or a compaction", async () => {
+            const { refuse, answer, send, updated, flush } = refusing();
+            const sessionID = "ses-refused-flush";
+            const named = "The model refused a recent request as too long.";
+            expect(await flush(sessionID)).not.toContain(named);
+            await refuse(sessionID, "m-1");
+            expect(await flush(sessionID)).toContain(named);
+            await answer(sessionID, "m-2");
+            expect(await flush(sessionID)).not.toContain(named);
+            // OpenCode updates the messages of both older requests again.
+            await updated(sessionID, "m-1", { error: refusal });
+            expect(await flush(sessionID)).not.toContain(named);
+            // The refusal of m-4 comes ahead of the answer to m-3.
+            await updated(sessionID, "m-4", { error: refusal });
+            await answer(sessionID, "m-3");
+            expect(await flush(sessionID)).toContain(named);
+            await send("session.compacted", { sessionID });
+            expect(await flush(sessionID)).not.toContain(named);
+        });
     });
 
     /** A session whose window is 50,000 tokens, with a daemon that adds one small block. */
@@ -4317,6 +4757,12 @@ describe("eidnara hook", () => {
             {
                 sessionId: "ses-flush",
                 projectRoot: "/tmp",
+                method: "session.status",
+                body: { method: "session.status", session_id: "ses-flush" },
+            },
+            {
+                sessionId: "ses-flush",
+                projectRoot: "/tmp",
                 method: "session.flush",
                 body: { method: "session.flush", session_id: "ses-flush" },
             },
@@ -4380,6 +4826,7 @@ describe("eidnara hook", () => {
         expect(answer).toStartWith("Eidnara Flush: ");
 
         expect(fake.calls.map((call) => [call.method, call.projectRoot])).toEqual([
+            ["session.status", "/other/repo"],
             ["session.flush", "/other/repo"],
         ]);
         expect(liveSessionState.sessionDirectoryBySession.get("ses-routed-cmd")).toBe(

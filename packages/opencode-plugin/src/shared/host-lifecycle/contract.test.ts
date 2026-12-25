@@ -90,6 +90,27 @@ describe("parseDaemonResult", () => {
         }
     });
 
+    test("accepts the daemon's summarizer failures and refuses any other shape", () => {
+        const failures = {
+            pi: {
+                model_chain_digest: "0a".repeat(32),
+                models: [{ position: 1, cause: "refused" }],
+            },
+        };
+        expect(
+            parseDaemonResult(JSON.stringify(validResult({ summarizer_failures: failures })))
+                .summarizer_failures,
+        ).toEqual(failures);
+        expect(
+            parseDaemonResult(JSON.stringify(validResult())).summarizer_failures,
+        ).toBeUndefined();
+        for (const bad of [null, {}, [failures.pi], { pi: { models: failures.pi.models } }]) {
+            expect(() =>
+                parseDaemonResult(JSON.stringify(validResult({ summarizer_failures: bad }))),
+            ).toThrow(ContractViolation);
+        }
+    });
+
     test("normalizes the native shared-memory readiness name", () => {
         const parsed = parseDaemonResult(
             JSON.stringify(

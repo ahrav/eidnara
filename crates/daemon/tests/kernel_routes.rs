@@ -9964,8 +9964,8 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
 
 /// A gateway's route opened over a configuration file that could not be read whole answers as one whose memory is
 /// off, and asks nothing of the store: it submits no unit and takes no reader, and it answers the same where the
-/// store did not open. A gate that reads the store and drops the rows gives a gateway the same answers. A plugin's
-/// route opened over that file is the control that the row is there to read.
+/// store did not open. A gate that reads the store and drops the rows gives a gateway the same answers. The
+/// route opened ahead of the fault is the control that the row is there to read.
 #[tokio::test]
 async fn a_gateways_route_over_an_unread_file_asks_nothing_of_the_store() {
     fn empty_the_file(root: &Path) {
@@ -9988,9 +9988,8 @@ async fn a_gateways_route_over_an_unread_file_asks_nothing_of_the_store() {
     let gateway = daemon.bind_as(21, "cli").await;
     daemon.assert_serves_no_memory(gateway).await;
     assert_eq!(readers(), before, "a reader was taken over the unread file");
-    let plugin = daemon.bind_as(22, "pi").await;
     let request = read_with(&daemon.project, &json!({}));
-    let (read, units) = daemon.call_counting_units(plugin, request).await;
+    let (read, units) = daemon.call_counting_units(daemon.route, request).await;
     assert_eq!(
         (object_ids(&read), units),
         (vec!["decision-object-1".to_owned()], 1)

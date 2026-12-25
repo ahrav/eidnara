@@ -1,0 +1,76 @@
+import { describe, expect, test } from "bun:test";
+import { buildSidebarSnapshot } from "../plugin/rpc-handlers";
+import { sidebarValues, summarizerState } from "./sidebar-values";
+
+const snapshot = (moduleStatus: Record<string, unknown>) =>
+    buildSidebarSnapshot(
+        "ses-sidebar-values",
+        process.cwd(),
+        undefined,
+        { state: { kind: "available" }, rows: [], knownAsOf: null },
+        undefined,
+        moduleStatus,
+    );
+
+describe("the sidebar's values", () => {
+    test("say that nothing is known without an answer, and a zero only where one was counted", () => {
+        expect(Object.values(sidebarValues(null))).toEqual(Array(4).fill("unknown"));
+        expect(sidebarValues(snapshot({}))).toEqual({
+            summarizer: "idle",
+            segments: "0",
+            memories: "0",
+            status: "C:0 Q:0",
+        });
+    });
+
+    test("count the memories only where a read did", () => {
+        const counted = { ...snapshot({}), memoryCount: 4 };
+        for (const [memoryState, memories] of [
+            [null, "unknown"],
+            ["", "unknown"],
+            ["available", "4"],
+            ["stale", "4 (stale)"],
+            ["unavailable:no_required_consumer", "4 (unavailable:no_required_consumer)"],
+            ["unavailable:daemon_absent", "unavailable:daemon_absent"],
+            ["disabled", "disabled"],
+        ] as const) {
+            expect(sidebarValues({ ...counted, memoryState }).memories).toBe(memories);
+        }
+        const cut = { ...counted, memoryTruncated: true };
+        const stale = { ...cut, memoryState: "stale" };
+        expect(sidebarValues(stale).memories).toBe("4+ (stale)");
+        expect(sidebarValues(cut).memories).toBe("4+");
+    });
+
+    test("name a summary that the daemon makes behind a turn", () => {
+        const firing = { clock: "daemon_wall_ms", fired_at_ms: Date.now() - 1_000 };
+        const status = { history_segment_count: 3, pending_drop_count: 2 };
+        const running = { ...status, history_summarizer: { recent_firings: [firing] } };
+        expect(sidebarValues(snapshot(running))).toMatchObject({
+            summarizer: "comparting ⟳",
+            status: "C:3 Q:2",
+        });
+    });
+
+    test("say that the last try to summarize failed, but not while the next one runs", () => {
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const summarizer = (recent_firings: unknown[]) =>
+            sidebarValues(snapshot({ history_summarizer: { model_failures, recent_firings } }))
+                .summarizer;
+        expect(summarizer([])).toBe("last try failed");
+        const firing = { clock: "daemon_wall_ms", fired_at_ms: Date.now() - 1_000 };
+        expect(summarizer([firing])).toBe("comparting ⟳");
+    });
+
+    test("leave open what the summarizer does in a remembered answer, whatever the last try gave", () => {
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const failed = snapshot({
+            history_segment_count: 3,
+            history_summarizer: { model_failures },
+        });
+        expect(summarizerState(failed)).toEqual({ label: "last try failed", warns: true });
+        const remembered = { ...failed, history_summarizerRunning: undefined };
+        expect(summarizerState(remembered)).toEqual({ label: "unknown", warns: false });
+        expect(sidebarValues(remembered)).toMatchObject({ summarizer: "unknown", segments: "3" });
+    });
+});

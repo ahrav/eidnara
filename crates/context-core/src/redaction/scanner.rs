@@ -30,6 +30,12 @@ fn form_label(rule_id: &str) -> Option<(&'static str, &'static str)> {
         "magic-value-basic-authorization" => ("basic", "<REDACTED:basic>"),
         "magic-value-url-userinfo" => ("url_password", "<REDACTED:url_password>"),
         "magic-value-password-assignment"
+        | "magic-value-passphrase-assignment"
+        | "magic-value-passphrase-digits"
+        | "magic-value-passphrase-field"
+        | "magic-value-passphrase-option"
+        | "magic-value-passphrase-quoted"
+        | "magic-value-pwd-assignment"
         | "magic-value-client-attached"
         | "magic-value-client-option" => ("password", "<REDACTED:password>"),
         "magic-value-private-key-body" => ("private_key", "<REDACTED:private_key>"),
@@ -428,7 +434,7 @@ mod tests {
         }
         assert_eq!(
             names.len(),
-            30,
+            36,
             "overlay rule count changed; update the classifier table"
         );
     }
@@ -457,7 +463,7 @@ mod tests {
             .into_iter()
             .filter_map(form_label)
             .collect();
-        assert_eq!(forms.len(), 6);
+        assert_eq!(forms.len(), 12);
         for (secret_type, _) in forms {
             assert_persistable_label(secret_type);
         }

@@ -99,6 +99,15 @@ export function readOwnDataProperty(value: unknown, key: PropertyKey): unknown {
     return descriptor && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined;
 }
 
+/** Whether `value` hides none of `keys` from `readOwnDataProperty`: one that reads as absent is absent. */
+export function hidesNone(value: unknown, keys: readonly string[]): boolean {
+    if (value === null || typeof value !== "object" || types.isProxy(value)) return false;
+    return keys.every((key) => {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        return !descriptor || Object.hasOwn(descriptor, "value");
+    });
+}
+
 /** The id the daemon's decoder names a message by: `info.id`, else the top-level `id`. Each hop is an own data read, so a planted proxy, revoked proxy, or accessor reads as no id and none of its traps or getters runs. */
 export function messageId(message: unknown): string | undefined {
     const nested = readOwnDataProperty(readOwnDataProperty(message, "info"), "id");

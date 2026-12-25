@@ -139,7 +139,10 @@ export function resolveHistoryBudgetTokens(
     );
 }
 
-export function passUsage(usage: ContextUsage, limit: number): Record<string, number> {
+export function passUsage(
+    usage: Pick<ContextUsage, "inputTokens">,
+    limit: number,
+): Record<string, number> {
     return {
         current_total_input_tokens: usage.inputTokens,
         context_limit_tokens: limit,

@@ -6,6 +6,7 @@ import {
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
+import { summarizerNotice } from "@eidnara/opencode/shared/summarizer-failure";
 import type { CtxStatusLevel } from "./pi-command-utils";
 
 export const COMPACTION_OFF_COMMAND_UNAVAILABLE = `Unavailable: eidnara is in compaction-off mode (${COMPACTION_ENABLED_PATH}=false).`;
@@ -104,6 +105,7 @@ export function formatRustStatusText(value: Record<string, unknown>): string {
     const boundary = value.boundary_present === true ? "present" : "absent";
     const history_segments =
         typeof value.history_segment_count === "number" ? value.history_segment_count : 0;
+    const notice = summarizerNotice(value.history_summarizer, "Pi");
     return [
         "### Module Cache",
         `- Usage: ${tokens.toLocaleString()}${limit === undefined ? " tokens" : ` / ${limit.toLocaleString()} tokens`}`,
@@ -111,6 +113,7 @@ export function formatRustStatusText(value: Record<string, unknown>): string {
         `- Coverage ordinal: ${coverage}`,
         `- HistorySegments: ${history_segments}`,
         `- AWS credentials: ${formatAwsCredentialsHealth(awsCredentialsHealth(value.aws_credentials))}`,
+        ...(notice === undefined ? [] : [`- ⚠ HistorySummarizer: ${notice.text}`]),
     ].join("\n");
 }
 

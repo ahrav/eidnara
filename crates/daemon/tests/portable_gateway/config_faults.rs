@@ -13,7 +13,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use super::memory_off::{
-    KEPT, ON, TOOL_ON, answers, assert_none, assert_served, checkout, end, memory_tool,
+    KEPT, ON, TOOL_OFF, answers, assert_none, assert_served, checkout, end, memory_tool,
     project_tier, served, switch_memory, user_tier,
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
@@ -239,18 +239,20 @@ async fn an_unmapped_binding_made_at_the_first_reading_of_the_users_emptied_file
     assert_none(&served(&daemon, &request, KEPT).await);
 }
 
-/// The load's flag closes a gateway's route alone: over the file that leaves a gateway's binding with no memory, a
-/// plugin's route reads it, through the memory tool and through `kernel.read`.
+/// The file that leaves a gateway's binding with no memory closes a plugin's route too, through the memory tool and
+/// through `kernel.read`. The read ahead of the fault is the control that the memory is there to read.
 #[tokio::test]
-async fn a_plugins_route_opened_over_the_users_emptied_file_reads_memory_as_on() {
+async fn a_plugins_route_opened_over_the_users_emptied_file_reads_memory_as_off() {
     let daemon = Daemon::start().await;
     let project = checkout(&daemon, "checkout");
     daemon.plugin_put(&project, KEPT).await;
-    Fault::Empty.begin(&user_tier(&daemon, &project));
-    let tool = memory_tool(&daemon, &project).await;
-    assert!(tool.contains(TOOL_ON), "{tool}");
     let page = daemon.read(&project, None).await;
     assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
+    Fault::Empty.begin(&user_tier(&daemon, &project));
+    let tool = memory_tool(&daemon, &project).await;
+    assert!(tool.contains(TOOL_OFF), "{tool}");
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"], serde_json::json!([]), "{page}");
 }
 
 /// The daemon keeps the last whole document of a tier it read, and answers a file it cannot read or parse from

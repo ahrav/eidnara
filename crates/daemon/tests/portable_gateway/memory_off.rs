@@ -20,8 +20,8 @@ pub(super) const KEPT: &str = "kept-before-the-switch";
 const QUERY: &str = "plugin";
 
 /// The memory tool's answers on a route whose memory is on and on one whose memory is off.
-pub(super) const TOOL_ON: &str = "memory reads are served";
-const TOOL_OFF: &str = "memory is disabled for this project";
+const TOOL_ON: &str = "memory reads are served";
+pub(super) const TOOL_OFF: &str = "memory is disabled for this project";
 
 /// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
 /// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.

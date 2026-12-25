@@ -15,6 +15,7 @@ import {
     sourceBinding,
 } from "../host-client";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
+import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
 import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap";
 import {
     evaluateDaemonCompatibility,
@@ -157,6 +158,13 @@ export function awsCredentialsObservation(
         parseAwsCredentialsBlock(componentMetrics(metrics, "model_execution")?.aws_credentials) ??
         undefined
     );
+}
+
+/** The daemon's `summarizer_failures`, or `undefined` when it knows of none or they are malformed. */
+export function summarizerFailuresObservation(
+    metrics: Record<string, unknown>,
+): FailedRuns | undefined {
+    return parseFailedRuns(componentMetrics(metrics, "context")?.summarizer_failures);
 }
 
 export function kernelReadiness(metrics: Record<string, unknown>): KernelReadiness {
@@ -425,9 +433,11 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const kernel = kernelReadiness(status.metrics);
     const local_embeddings = local_embeddingsReadiness(status.metrics);
     const aws_credentials = awsCredentialsObservation(status.metrics);
+    const summarizer_failures = summarizerFailuresObservation(status.metrics);
     return {
         ...compatibility,
         ...(aws_credentials === undefined ? {} : { aws_credentials }),
+        ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
         readiness: {
             transport: { state: "ready", reason: "healthy" },
             storage: {

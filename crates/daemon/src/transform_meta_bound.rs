@@ -317,6 +317,19 @@ fn history_summarizer_bound() -> usize {
             ReservationSettled,
             HandoffFailed,
         }),
+        longest_variant!(timeline::ModelFailureCause {
+            CredentialMissing,
+            CredentialRefused,
+            AwsLogin,
+            AwsCredentials,
+            ProviderUnsupported,
+            Unavailable,
+            Refused,
+            HarnessUnavailable,
+            TooLong,
+            UnusableAnswer,
+            Unknown,
+        }),
         longest_variant!(memory_store::ExtractionFailure {
             UnknownAlias,
             InvalidSpan,
@@ -396,6 +409,7 @@ fn history_summarizer_bound() -> usize {
         activated_at_ms => INT;
         activated_by_first_fold => BOOLEAN;
         outcome => outcome;
+        refused_answer => ascii(timeline::REFUSED_ANSWER_MAX_BYTES);
     }));
     let recent_firings = timeline::RECENT_FIRINGS_CAPACITY * (recent_firing + 1) + 2;
     let counters = object(&inventory!(timeline::FiringCounters {
@@ -442,6 +456,14 @@ fn history_summarizer_bound() -> usize {
         model_chain_digest => digest;
         token_budget => INT;
     }));
+    let model_failure = object(&inventory!(timeline::ModelFailure {
+        model => ascii(timeline::FAILED_MODEL_MAX_BYTES);
+        cause => IDENT;
+    }));
+    let model_failures = object(&inventory!(timeline::ModelFailures {
+        model_chain_digest => digest;
+        models => timeline::MODEL_FAILURES_CAPACITY * (model_failure + 1) + 2;
+    }));
     let _selected_identity = inventory!(memory_store::HistorySummarizerSelectedMessageIdentity {
         mid => SELECTED_IDENTITY_BUDGET_BYTES;
         block_identities => SELECTED_IDENTITY_BUDGET_BYTES;
@@ -480,6 +502,7 @@ fn history_summarizer_bound() -> usize {
             reason => IDENT;
             abandoned_at_ms => INT;
         }));
+        model_failures => model_failures;
     }))
 }
 
@@ -515,6 +538,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         outcome: Some(timeline::FiringOutcome::Abandoned {
             class: timeline::AbandonClass::CallerFenceRejected,
         }),
+        refused_answer: Some("\"".repeat(timeline::REFUSED_ANSWER_MAX_BYTES / 2)),
     };
     memory_store::HistorySummarizerDurableState {
         state: memory_store::HistorySummarizerPhase::AwaitingProducer,
@@ -582,6 +606,16 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
             firing_seq: u64::MAX,
             reason: memory_store::HistorySummarizerAbandonReason::WindowArchived,
             abandoned_at_ms: i64::MIN,
+        }),
+        model_failures: Some(timeline::ModelFailures {
+            model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
+            models: vec![
+                timeline::ModelFailure::new(
+                    &"\"".repeat(timeline::FAILED_MODEL_MAX_BYTES),
+                    timeline::ModelFailureCause::ProviderUnsupported,
+                );
+                timeline::MODEL_FAILURES_CAPACITY
+            ],
         }),
     }
 }

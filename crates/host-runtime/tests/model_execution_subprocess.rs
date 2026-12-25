@@ -238,6 +238,10 @@ fn main() {
             hostile_retry_delays_are_clamped,
         ),
         (
+            "an_error_before_exit_1_is_the_runs_end",
+            an_error_before_exit_1_is_the_runs_end,
+        ),
+        (
             "opencode_oversized_inline_config_rejected_before_spawn",
             opencode_oversized_inline_config_rejected_before_spawn,
         ),
@@ -347,6 +351,18 @@ fn main() {
         (
             "crash_orphaned_run_dirs_swept_only_for_dead_owners",
             crash_orphaned_run_dirs_swept_only_for_dead_owners,
+        ),
+        (
+            "the_sweep_removes_an_empty_run_directory_it_cannot_read",
+            the_sweep_removes_an_empty_run_directory_it_cannot_read,
+        ),
+        (
+            "the_sweep_keeps_a_directory_that_is_no_run_directory",
+            the_sweep_keeps_a_directory_that_is_no_run_directory,
+        ),
+        (
+            "the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied",
+            the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied,
         ),
         (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
@@ -506,6 +522,7 @@ mod fixture {
             "harness" => harness(),
             "grandchild" => grandchild(),
             "record_group" => record_group(),
+            "sweep_run_dirs" => sweep_run_dirs(),
             "thread_shortage" => {
                 // The child's own bound, past its three runs' time limits: its parent waits for its end.
                 std::thread::spawn(|| {
@@ -544,6 +561,15 @@ mod fixture {
             .expect("record leader group");
         drop(record);
         std::process::exit(0);
+    }
+
+    /// The startup sweep of run directories in a process of its own, so that a test can run it under `strace`. It prints the sweep's answer.
+    fn sweep_run_dirs() {
+        use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+        match sweep_orphaned_run_dirs(&state_root()) {
+            Ok(removed) => println!("removed {removed}"),
+            Err(err) => println!("{:?}", err.kind()),
+        }
     }
 
     fn out_dir() -> Option<PathBuf> {
@@ -2880,11 +2906,31 @@ fn success_transcripts_align_across_harnesses() {
 }
 
 fn run_opencode_transcript(lines: &[serde_json::Value]) -> (BackendTerminal, Vec<BackendEvent>) {
+    run_opencode_exiting(lines, "0")
+}
+
+/// OpenCode writes the error of a session to its output, nothing to stderr, and exits with 1.
+fn run_opencode_error(error: serde_json::Value) -> (BackendTerminal, Vec<BackendEvent>) {
+    run_opencode_exiting(
+        &[
+            serde_json::json!({"type": "error", "timestamp": 1, "sessionID": "ses_x", "error": error}),
+        ],
+        "1",
+    )
+}
+
+fn run_opencode_exiting(
+    lines: &[serde_json::Value],
+    exit: &str,
+) -> (BackendTerminal, Vec<BackendEvent>) {
     let setup = RunSetup::new();
     let transcript = write_transcript(setup.scratch.path(), "t.ndjson", lines);
     let backend = opencode_backend(
         &setup,
-        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (EXIT_ENV, exit),
+        ],
     );
     execute(
         &backend,
@@ -2919,12 +2965,9 @@ fn run_pi_transcript(lines: &[serde_json::Value]) -> (BackendTerminal, Vec<Backe
 
 fn provider_error_metadata_preserved() {
     // A transient rate limit includes an explicit retry delay.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "timestamp": 1,
-        "sessionID": "ses_x",
-        "error": {"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 120, "isRetryable": true}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 120, "isRetryable": true}}),
+    );
     let error = failed(&terminal);
     assert_eq!(error.class, ErrorClass::Transient);
     assert_eq!(error.retry_after_secs, Some(120));
@@ -2936,23 +2979,54 @@ fn provider_error_metadata_preserved() {
         "provider text must not be forwarded: {:?}",
         error.message
     );
-    assert!(error.message.contains("status 429"));
+    assert_eq!(
+        error.message,
+        "opencode provider reported an error (status 429) before it exited with status 1"
+    );
 
-    // The parser classifies the response status as an authentication failure.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "Invalid credentials", "statusCode": 401}},
-    })]);
-    assert_eq!(failed(&terminal).class, ErrorClass::AuthRequired);
-
-    // The parser classifies the response as a permanent provider rejection.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "BadRequestError", "data": {"message": "model does not exist"}},
-    })]);
-    let error = failed(&terminal);
-    assert_eq!(error.class, ErrorClass::Permanent);
-    assert_eq!(error.retry_after_secs, None);
+    for (error, class, message) in [
+        // The response status names an authentication failure.
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "Invalid credentials", "statusCode": 401}}),
+            ErrorClass::AuthRequired,
+            "opencode provider reported an error (status 401)",
+        ),
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "Forbidden", "statusCode": 403}}),
+            ErrorClass::AuthRequired,
+            "opencode provider reported an error (status 403)",
+        ),
+        // Bedrock names in a header that it denies the model and not the credential.
+        (
+            serde_json::json!({"name": "APIError", "data": {
+                "message": "You don't have access to the model with the specified model ID.",
+                "statusCode": 403,
+                "responseHeaders": {"x-amzn-errortype": "AccessDeniedException"},
+            }}),
+            ErrorClass::Permanent,
+            "opencode provider reported an error (status 403)",
+        ),
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "model does not exist"}}),
+            ErrorClass::Permanent,
+            "opencode provider reported an error",
+        ),
+        // What 1.19.6 writes for a fault of its own.
+        (
+            serde_json::json!({"name": "UnknownError", "data": {"message": "Unexpected server error. Check server logs for details.", "ref": "err_1"}}),
+            ErrorClass::Permanent,
+            "opencode reported a fault of its own without a reason; it can end so for a model name that it does not know",
+        ),
+    ] {
+        let (terminal, _) = run_opencode_error(error);
+        let error = failed(&terminal);
+        assert_eq!(error.class, class, "{message}");
+        assert_eq!(
+            error.message,
+            format!("{message} before it exited with status 1")
+        );
+        assert_eq!(error.retry_after_secs, None);
+    }
 
     // The parser treats a `length` finish reason as `FinishReason::Length`, not an error.
     let (terminal, events) = run_opencode_transcript(&[
@@ -3020,18 +3094,110 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
 }
 
+/// The error of a run that exits with 1 is taken where the whole output is well formed and the whole prompt went in, and never with a part of an answer.
+fn an_error_before_exit_1_is_the_runs_end() {
+    let error = |message: &str, status: u64| {
+        serde_json::json!({
+            "type": "error",
+            "error": {"name": "APIError", "data": {"message": message, "statusCode": status}},
+        })
+    };
+    let text =
+        serde_json::json!({"type": "text", "part": {"type": "text", "text": "HALF-AN-ANSWER"}});
+    let no_text = |events: &[BackendEvent]| {
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, BackendEvent::AssistantText { .. })),
+            "{events:?}"
+        );
+    };
+
+    // OpenCode can write one failure twice: as it was, or without what the provider said.
+    let bare = serde_json::json!({
+        "type": "error",
+        "error": {"name": "UnknownError", "data": {"message": "prompt failed"}},
+    });
+    for again in [error("no such model", 404), bare.clone()] {
+        let lines = [text.clone(), error("no such model", 404), again];
+        let (terminal, events) = run_opencode_exiting(&lines, "1");
+        assert_eq!(
+            failed(&terminal).message,
+            "opencode provider reported an error (status 404) before it exited with status 1"
+        );
+        no_text(&events);
+
+        // Behind a clean exit a second error stays a contradiction.
+        let (terminal, events) = run_opencode_exiting(&lines, "0");
+        assert_eq!(
+            failed(&terminal).message,
+            "opencode backend output rejected: contradictory terminal at line 3"
+        );
+        no_text(&events);
+    }
+
+    let mut answered_then_failed = opencode_success_lines("HALF-AN-ANSWER");
+    answered_then_failed.push(error("late failure", 500));
+    let without_a_name = serde_json::json!({"type": "error", "error": "no such model"});
+    let without_data = serde_json::json!({"type": "error", "error": {"name": "UnknownError"}});
+    for (lines, exit) in [
+        // An answer is worth nothing behind a failed exit.
+        (opencode_success_lines("HALF-AN-ANSWER"), "1"),
+        (answered_then_failed, "1"),
+        (vec![without_a_name.clone()], "1"),
+        // A second line is read as the first is, and may not say something else.
+        (vec![error("no", 404), without_a_name], "1"),
+        (vec![error("no", 404), without_data], "1"),
+        (vec![error("no", 404), error("no", 403)], "1"),
+        (vec![bare, error("no", 404)], "1"),
+        // The run went on behind its error.
+        (
+            vec![error("no", 404), serde_json::json!({"type": "step_start"})],
+            "1",
+        ),
+        (vec![text], "1"),
+        (Vec::new(), "1"),
+        (vec![error("no", 404)], "3"),
+    ] {
+        let (terminal, events) = run_opencode_exiting(&lines, exit);
+        assert_eq!(
+            failed(&terminal).message,
+            format!("opencode backend exited with status {exit}"),
+            "{lines:?}"
+        );
+        no_text(&events);
+    }
+
+    // A run that never read its whole prompt says nothing of it.
+    let setup = RunSetup::new();
+    let transcript = write_transcript(setup.scratch.path(), "unread.ndjson", &[error("no", 404)]);
+    let backend = opencode_backend(
+        &setup,
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (BEHAVIOR_ENV, "ignore_stdin_print_transcript"),
+            (EXIT_ENV, "1"),
+        ],
+    );
+    let mut request = request(setup.project.path(), Harness::OpenCode, "anthropic/m", None);
+    request.prompt = "p".repeat(1024 * 1024);
+    let (terminal, _) = execute(&backend, request);
+    assert_eq!(
+        failed(&terminal).message,
+        "opencode backend exited with status 1"
+    );
+}
+
 /// Provider-supplied retry delays from text and `retryAfter` clamp to 3600 seconds.
 fn hostile_retry_delays_are_clamped() {
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 99_999_999_999u64, "isRetryable": true}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 99_999_999_999u64, "isRetryable": true}}),
+    );
     assert_eq!(failed(&terminal).retry_after_secs, Some(3600));
 
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "overloaded, retrying after 99999999999 seconds"}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "overloaded, retrying after 99999999999 seconds"}}),
+    );
     assert_eq!(failed(&terminal).retry_after_secs, Some(3600));
 
     let (terminal, _) = run_pi_transcript(&pi_error_lines(
@@ -4739,7 +4905,6 @@ fn pi_retry_announcement_without_a_new_terminal_fails_as_missing() {
 }
 
 /// A crash bypasses `PrivateDir::cleanup` and `Drop`; startup removes only directories whose recorded owner is provably gone.
-/// host's.
 fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
 
@@ -4747,21 +4912,194 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     let mine = PrivateDir::create(&state_root(), "model_execution-test-live").expect("create live");
     let mine_path = mine.path().to_path_buf();
 
-    let root = state_root().run_root().expect("run root");
-    let orphan = root.join("model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead");
-    fs::create_dir(&orphan).expect("create orphan dir");
-    fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
+    let name = mine_path.file_name().and_then(|name| name.to_str());
+    let fields: Vec<_> = name.expect("run dir name").rsplitn(5, '-').collect();
+    let [nonce, start, pid, boot, prefix] = fields[..] else {
+        panic!("a run directory's name has five fields: {fields:?}");
+    };
+    let later = start.parse::<u64>().expect("start") + 1;
+    // Every build wrote this tag. A reader and a writer that changed it together would sweep an earlier build's live directory as another boot's.
+    let boot_id = fs::read_to_string("/proc/sys/kernel/random/boot_id").expect("boot id");
+    assert_eq!(boot, &boot_id.trim().replace('-', "")[..16]);
+    // Each orphan differs from the live directory in one field: the boot, the owner's start time, or a process id above the kernel's limit, which no process has.
+    let orphans = [
+        format!("{prefix}-x{}-{pid}-{start}-{nonce}", &boot[1..]),
+        format!("{prefix}-{boot}-{pid}-{later}-{nonce}"),
+        format!("{prefix}-{boot}-999999999-{start}-{nonce}"),
+    ]
+    .map(|name| mine_path.with_file_name(name));
+    for orphan in &orphans {
+        fs::create_dir(orphan).expect("create orphan dir");
+        fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
+    }
+    // Another host of this boot: a child of this test, named by its own process id and the start time its stat line gives.
+    let mut other = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("another owner");
+    let other_pid = other.id();
+    let other_stat = || {
+        let stat = fs::read_to_string(format!("/proc/{other_pid}/stat")).expect("its stat");
+        let fields = stat.rsplit_once(')').expect("behind the command").1;
+        let mut fields = fields.split_ascii_whitespace().map(str::to_owned);
+        // The state is the stat line's third field and the start time its twenty-second.
+        let state = fields.next().expect("state");
+        (state, fields.nth(18).expect("start time"))
+    };
+    let (_, other_start) = other_stat();
+    let theirs = format!("{prefix}-{boot}-{other_pid}-{other_start}-{nonce}");
+    let theirs = mine_path.with_file_name(theirs);
+    fs::create_dir(&theirs).expect("create another owner's dir");
+    fs::write(theirs.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed it");
 
     assert!(
-        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 1,
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= orphans.len(),
         "a dead owner's run directory must be removed"
     );
-    assert!(!orphan.exists(), "the orphaned run directory must be gone");
+    for orphan in &orphans {
+        assert!(!orphan.exists(), "{} must be gone", orphan.display());
+    }
     assert!(
         mine_path.exists(),
         "a live host's run directory must survive the sweep"
     );
+    assert!(
+        theirs.join("prompt.txt").exists(),
+        "another live host's run directory must survive the sweep"
+    );
+
+    // A crashed host can stay a zombie until it is reaped, and it can no longer use its files.
+    other.kill().expect("end the other owner");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while other_stat() != ("Z".to_owned(), other_start.clone()) {
+        assert!(Instant::now() < deadline, "the owner never became a zombie");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 1,
+        "a zombie owner's run directory must be removed"
+    );
+    assert!(!theirs.exists(), "{} must be gone", theirs.display());
+    other.wait().expect("reap the other owner");
+    assert!(mine_path.exists(), "mine must survive the second sweep");
     mine.cleanup().expect("cleanup");
+}
+
+/// A crash between `mkdir` and the mode change can leave this directory under a restrictive umask. One that holds a file still blocks the sweep.
+fn the_sweep_removes_an_empty_run_directory_it_cannot_read() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    // File modes do not bind root, so the case shows nothing there.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let unreadable = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+    let deny = || {
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).expect("mode 000");
+        let denied = fs::read_dir(&unreadable).expect_err("the directory must deny a read");
+        assert_eq!(denied.kind(), std::io::ErrorKind::PermissionDenied);
+    };
+    fs::create_dir(&unreadable).expect("create orphan dir");
+    deny();
+
+    assert_eq!(sweep_orphaned_run_dirs(&state).expect("sweep completes"), 1);
+    assert!(!unreadable.exists(), "the orphaned run directory stands");
+
+    fs::create_dir(&unreadable).expect("create orphan dir");
+    fs::write(unreadable.join("prompt.txt"), b"KEPT").expect("seed orphan");
+    deny();
+    let refused = sweep_orphaned_run_dirs(&state).map_err(|err| err.kind());
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o700)).expect("mode 700");
+    assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+    let kept = fs::read(unreadable.join("prompt.txt")).expect("its file stands");
+    assert_eq!(kept, b"KEPT");
+}
+
+/// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
+fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let foreign = ["backup-2025-12-24", "my-backup-2025-12-24"]
+        .map(|name| state.run_root().expect("run root").join(name));
+    for dir in &foreign {
+        fs::create_dir(dir).expect("create foreign dir");
+        fs::write(dir.join("notes.txt"), b"KEPT").expect("seed foreign dir");
+    }
+
+    let removed = sweep_orphaned_run_dirs(&state).expect("sweep completes");
+    let deleted: Vec<_> = foreign
+        .iter()
+        .filter(|dir| fs::read(dir.join("notes.txt")).ok().as_deref() != Some(b"KEPT"))
+        .map(|dir| dir.display().to_string())
+        .collect();
+    assert!(
+        deleted.is_empty(),
+        "the sweep deleted {} (it reported {removed} removed directories)",
+        deleted.join(" and ")
+    );
+    assert_eq!(removed, 0, "the sweep counts no directory it kept");
+}
+
+/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something or is no directory, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
+///
+/// The C library removes a directory with `rmdir` on x86-64 and with `unlinkat` on aarch64, where the recursive removal calls `unlinkat` too, so the answer is given to the first such call alone. A run of this case stands on aarch64, with the sweep's removal as the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
+fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
+    let call = if cfg!(target_arch = "aarch64") {
+        "unlinkat"
+    } else {
+        "rmdir"
+    };
+    let sweep_behind = |answer: Option<&str>| {
+        let data = tempfile::tempdir().expect("data root");
+        let state = StateRoot::resolve(Some(data.path())).expect("state root");
+        let root = state.run_root().expect("run root");
+        let orphan = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+        fs::create_dir(&orphan).expect("create orphan dir");
+        fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+        let this = std::env::current_exe().expect("current exe");
+        let mut sweep = match answer {
+            None => std::process::Command::new(this),
+            Some(errno) => {
+                let mut traced = std::process::Command::new("strace");
+                traced
+                    .args(["-f", "-qq", "-o", "/dev/null", "-e"])
+                    .arg(format!("trace={call}"))
+                    .arg("-e")
+                    .arg(format!("inject={call}:error={errno}:when=1"))
+                    .arg(this);
+                traced
+            }
+        };
+        let output = sweep
+            .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
+            .env(STATE_ROOT_ENV, data.path())
+            .output()
+            .expect("the sweep's process starts; under an answer it needs `strace` on the PATH");
+        assert!(output.status.success(), "the sweep's process: {output:?}");
+        let answered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (answered, fs::read(orphan.join("prompt.txt")).ok())
+    };
+
+    assert_eq!(sweep_behind(None), ("removed 1".to_owned(), None));
+    for (errno, answered) in [
+        ("EBUSY", "ResourceBusy"),
+        ("ENOENT", "removed 0"),
+        ("EACCES", "PermissionDenied"),
+    ] {
+        assert_eq!(
+            sweep_behind(Some(errno)),
+            (answered.to_owned(), Some(b"KEPT".to_vec())),
+            "the first call answered {errno}"
+        );
+    }
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.
@@ -5593,15 +5931,26 @@ fn model_permission_denial_stays_model_scoped() {
     );
     let (aws, script) = scripted_dispatch(
         &setup,
-        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (EXIT_ENV, "1"),
+        ],
         vec![Ok(3_600)],
     );
     let opencode = opencode_backend(&setup, &[]).with_aws_source(Some(aws));
     for _ in 0..2 {
         let (terminal, _) = execute(&opencode, bedrock(&setup, Harness::OpenCode));
-        assert!(
-            matches!(terminal, BackendTerminal::Failed(_)),
-            "a model denial is a model failure, not a source failure: {terminal:?}"
+        let BackendTerminal::Failed(error) = terminal else {
+            panic!("a model denial is a model failure, not a source failure: {terminal:?}");
+        };
+        assert_eq!(
+            error.class,
+            ErrorClass::Permanent,
+            "a model denial blocks no other model of the provider"
+        );
+        assert_eq!(
+            error.message,
+            "opencode provider reported an error (status 403) before it exited with status 1"
         );
     }
     assert_eq!(

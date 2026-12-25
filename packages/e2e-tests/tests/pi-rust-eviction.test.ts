@@ -372,7 +372,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         }
     }, 300_000);
 
-    it("manages a cold 1M-message Pi session on its first pass with one half-cap upload", async () => {
+    it("manages a cold 1M-message Pi session from its first message with one upload at the cap", async () => {
         const f = await startFixture([]);
         const project = join(f.root, "cold");
         mkdirSync(project, { recursive: true });
@@ -392,7 +392,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             contextWindow: 1_000_000,
         })) as Harness;
         const { piRowSize } = await import(join(PI_PLUGIN_ROOT, "src/transform/pi-ck.ts"));
-        const { HALF_CAP_BLOCKS, HALF_CAP_BYTES } = await import(
+        const { isAtCap } = await import(
             join(REPO_ROOT, "packages/opencode-plugin/src/hooks/context/window-cap.ts")
         );
         const sizeOf = (rows: unknown[]) =>
@@ -408,38 +408,24 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             expect(recorded.calls).toHaveLength(1);
             const [first] = recorded.calls;
             expect(first?.body.boundary).toBeNull();
+            expect(first?.body.suffix_follows).toBe(true);
             const rows = first?.body.native_messages as { id: string }[];
-            // The suffix is the contiguous newest run of the conversation, ending at the prompt;
-            // the system message entries Pi 1.8 records stay out of the context event.
+            // The window is the start of the conversation, up to the cap; the system message entries
+            // Pi 1.8 records stay out of the context event.
             const conversation = harness.sessionManager
                 .getBranch()
                 .filter((entry) => entry.type === "message" && entry.message?.role !== "system");
-            const branchIds = conversation.map((entry) => entry.id);
-            // The prompt is the newest user message, found apart from the submitted rows.
-            const promptAt = conversation.map((entry) => entry.message?.role).lastIndexOf("user");
-            expect(promptAt).toBeGreaterThan(branchIds.length - 4);
-            expect(rows.at(-1)?.id).toBe(branchIds[promptAt] as string);
             expect(rows.map((row) => row.id)).toEqual(
-                branchIds.slice(promptAt - rows.length + 1, promptAt + 1),
+                conversation.slice(0, rows.length).map((entry) => entry.id),
             );
-            const size = sizeOf(rows);
-            expect(size.blocks).toBeLessThanOrEqual(HALF_CAP_BLOCKS);
-            expect(size.bytes).toBeLessThanOrEqual(HALF_CAP_BYTES);
+            expect(isAtCap(sizeOf(rows))).toBe(true);
             expect(rows.length).toBeLessThan(COLD_MESSAGES / 1_000);
             expect(first?.answer.status).toBe("ok");
-            // A suffix short of half the cap reaches it with the turn's new messages; the pass
-            // that reaches it, still headed by the pinned message, is the cold import.
-            const firstReason = (first?.answer.history_summarizer as Json | undefined)?.reason;
-            expect(firstReason === "cold_import").toBe(size.blocks === HALF_CAP_BLOCKS);
-            if (size.blocks < HALF_CAP_BLOCKS) {
-                await harness.session.prompt("cold again");
-                const second = recorded.calls[1];
-                const secondRows = second?.body.native_messages as { id: string }[];
-                expect(second?.body.boundary).toBeNull();
-                expect(secondRows[0]?.id).toBe(rows[0]?.id);
-                expect(sizeOf(secondRows).blocks).toBeGreaterThanOrEqual(HALF_CAP_BLOCKS);
-                expect((second?.answer.history_summarizer as Json).reason).toBe("cold_import");
-            }
+            expect((first?.answer.history_summarizer as Json).reason).toBe("window_cap");
+            // What stands behind the window goes out with it: here only a request over the model's
+            // window, which goes out as Pi made it, could tell more than the newest prompt.
+            const served = (harness.requests.at(-1)?.messages ?? []).map(textOf);
+            expect(served.at(-1)).toContain("cold");
         } finally {
             recorded.restore();
             await harness.dispose();
@@ -449,7 +435,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         }
     }, 600_000);
 
-    it("manages a cold 1M-message OpenCode session on its first pass with one half-cap upload", async () => {
+    it("manages a cold 1M-message OpenCode session from its first message with one upload at the cap", async () => {
         const f = await startFixture([]);
         const project = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-cold-oc-")));
         roots.push(project);
@@ -498,11 +484,13 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             expect(calls).toHaveLength(1);
             const [pass] = calls;
             expect(pass?.body.boundary).toBeNull();
-            // Each message is one text block, so the suffix is exactly half the cap.
+            expect(pass?.body.suffix_follows).toBe(true);
+            // Each message is one text block, so the window is exactly the cap.
             const rows = pass?.body.native_messages as { info: { id: string } }[];
-            expect(rows).toHaveLength(400);
-            expect(rows[0]?.info.id).toBe(`m${COLD_MESSAGES - 399}`);
-            expect((pass?.answer.history_summarizer as Json).reason).toBe("cold_import");
+            expect(rows).toHaveLength(800);
+            expect(rows[0]?.info.id).toBe("m1");
+            expect((pass?.answer.history_summarizer as Json).reason).toBe("window_cap");
+            expect(messages.at(-1)?.info.id).toBe(`m${COLD_MESSAGES}`);
         } finally {
             client.disconnect();
             await f.stack.stop();

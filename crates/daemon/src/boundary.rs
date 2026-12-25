@@ -315,8 +315,8 @@ pub enum TriggerReason {
     /// `WindowCap` fires when the messages after the last history segment reach the block or
     /// byte cap.
     WindowCap,
-    /// `ColdImport` fires on a first pass whose window reaches half the cap: a session with no
-    /// coverage submitted its newest half-cap suffix, and its oldest span folds at once.
+    /// `ColdImport` fires on a first pass whose window reaches half the cap: the oldest span of a
+    /// session with no coverage folds at once.
     ColdImport,
 }
 

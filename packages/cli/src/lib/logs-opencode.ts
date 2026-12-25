@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
@@ -8,6 +9,7 @@ import {
 import { writeNewFile } from "./fs-utils";
 import { scopeDumpBucketsToSession } from "./history_summarizer-dumps";
 import { capBodyToGithubLimit, codeFenceFor, extractRecentErrors } from "./issue-body";
+import { hideProjectDirectories } from "./issue-projects";
 import { filterLogRecords } from "./log-records";
 import { readLogTailLines } from "./log-tail";
 
@@ -44,36 +46,9 @@ function formatTimestamp(date: Date): string {
 
 export interface BundledIssueReport {
     path: string;
+    /** The title for the public issue. */
+    title: string;
     bodyMarkdown: string;
-}
-
-/**
- */
-const HISTORY_SUMMARIZER_LOG_PATTERNS = [
-    /history_summarizer failure:/,
-    /history_summarizer failure recorded:/,
-    /history_summarizer prompt failed:/,
-    /## HistorySummarizer alert/,
-    /history_summarizer alert suppressed/,
-    /EMERGENCY: aborting session/,
-    /history_summarizer: prompt attempt \d+ failed:/,
-];
-
-function isHistorySummarizerLogLine(line: string): boolean {
-    return HISTORY_SUMMARIZER_LOG_PATTERNS.some((rx) => rx.test(line));
-}
-
-/**
- */
-function extractHistorySummarizerFailureLines(sanitized: string, limit = 30): string[] {
-    const matches: string[] = [];
-    const lines = sanitized.split(/\r?\n/);
-    for (let i = lines.length - 1; i >= 0 && matches.length < limit; i -= 1) {
-        if (isHistorySummarizerLogLine(lines[i])) {
-            matches.push(lines[i]);
-        }
-    }
-    return matches.reverse();
 }
 
 /**
@@ -112,13 +87,30 @@ function scopeReportToSession(
     };
 }
 
+/**
+ * `summarizerFailure` is what `eidnara doctor` says of the summarizer's models; `undefined` where the daemon named none.
+ * The daemon tells it of all sessions together, so only a report on all of them holds it.
+ */
 export async function bundleIssueReport(
     report: DiagnosticReport,
     description: string,
     title: string,
     sessionFilter: string | null = null,
+    summarizerFailure?: string,
+    // Not the project, where the next `git add -A` would take the report along.
+    directory: string = tmpdir(),
 ): Promise<BundledIssueReport> {
     const LOG_TAIL_LINES = 400;
+    const hideProjects = (text: string) =>
+        hideProjectDirectories(
+            text,
+            [
+                report.projectDirectory,
+                ...report.recentSessions.map((session) => session.directory),
+                ...report.history_summarizerDumps.byProject.map((bucket) => bucket.directory),
+            ],
+            sanitizeDiagnosticText,
+        );
     const scopedReport = scopeReportToSession(report, sessionFilter);
     // A log statted during diagnostics can become unreadable before bundling.
     let allLogLines: string[] = [];
@@ -135,13 +127,6 @@ export async function bundleIssueReport(
     const logLines = filterLogLinesBySession(allLogLines, sessionFilter);
     const recentLog = sanitizeLogContent(logLines.slice(-LOG_TAIL_LINES).join("\n")).trim();
 
-    // The 4,000-line window includes history_summarizer failures outside the 400-line log tail.
-    const history_summarizerScanWindow = sanitizeLogContent(logLines.slice(-4000).join("\n"));
-    const history_summarizerFailureLines = extractHistorySummarizerFailureLines(
-        history_summarizerScanWindow,
-        30,
-    );
-
     // The 4,000-line window includes errors outside the 400-line log tail.
     const errorScanWindow = sanitizeLogContent(logLines.slice(-4000).join("\n"));
     const recentErrorLines = extractRecentErrors(errorScanWindow, 20);
@@ -150,9 +135,8 @@ export async function bundleIssueReport(
     const sanitizedProjectConfigPath = sanitizeDiagnosticText(report.projectConfig.path);
     const sanitizedDescription = sanitizeDiagnosticText(description);
     const sanitizedTitle = sanitizeDiagnosticText(title).trim();
-    const history_summarizerBlock = history_summarizerFailureLines.join("\n");
     const errorBlock = recentErrorLines.join("\n");
-    const fence = codeFenceFor(history_summarizerBlock, errorBlock, recentLog);
+    const fence = codeFenceFor(errorBlock, recentLog);
 
     const rawBodyMarkdown = [
         ...(sanitizedTitle ? ["## Title", sanitizedTitle, ""] : []),
@@ -173,10 +157,12 @@ export async function bundleIssueReport(
         "## Diagnostics",
         renderDiagnosticsMarkdown(scopedReport),
         "",
-        "## HistorySummarizer failure signals (log, sanitized)",
-        history_summarizerFailureLines.length === 0
-            ? "_No history_summarizer failure log lines found in recent history._"
-            : [fence, history_summarizerBlock, fence].join("\n"),
+        "## Summarizer",
+        sessionFilter !== null
+            ? "_Left out: the daemon's report covers every session, and this one does not. `/eidnara-status` in a session says why it has no summary._"
+            : summarizerFailure === undefined
+              ? "_Nothing to tell: the daemon names no failed model or gave no report, `host.connection_file` names a daemon that the doctor does not ask, or the configuration names no model to summarize with._"
+              : sanitizeDiagnosticText(summarizerFailure),
         "",
         "## Recent errors (last 20, sanitized)",
         recentErrorLines.length === 0
@@ -190,11 +176,11 @@ export async function bundleIssueReport(
         fence,
     ].join("\n");
 
-    const bodyMarkdown = capBodyToGithubLimit(rawBodyMarkdown);
+    const bodyMarkdown = capBodyToGithubLimit(hideProjects(rawBodyMarkdown));
 
     const path = writeNewFile(
-        join(process.cwd(), `eidnara-issue-${formatTimestamp(new Date())}`),
+        join(directory, `eidnara-issue-${formatTimestamp(new Date())}`),
         `${bodyMarkdown}\n`,
     );
-    return { path, bodyMarkdown };
+    return { path, title: hideProjects(sanitizedTitle), bodyMarkdown };
 }

@@ -9,6 +9,7 @@ import { promptSurfaceConfigIdentity } from "../../shared/prompt-surface";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
 import { deriveWindowGeometry } from "../../shared/window-geometry";
+import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import * as editRecipe from "./edit-recipe";
 import * as eventResolvers from "./event-resolvers";
 import {
@@ -644,7 +645,7 @@ describe("Rust mode transform request", () => {
         expect(bodies[0]?.tool_present).toBe(false);
     });
 
-    it("omits usage when the host holds no context-usage sample", async () => {
+    it("brings a count of 0 for a session without a request, and the host's sample where there is one", async () => {
         const sessionId = `rust-usage-absent-${Date.now()}`;
         installAvailabilityDb(sessionId, {});
         installRawRows(sessionId, rawRows(1));
@@ -654,7 +655,10 @@ describe("Rust mode transform request", () => {
 
         const first = makeMessages(sessionId);
         await transform.run(sessionId, { messages: [...first] });
-        expect("usage" in bodies[0]!).toBe(false);
+        expect(bodies[0]?.usage).toEqual({
+            current_total_input_tokens: 0,
+            context_limit_tokens: 128_000,
+        });
         expect("prev_response_cache_usage" in bodies[0]!).toBe(false);
 
         deps.contextUsageMap.set(sessionId, {
@@ -670,6 +674,335 @@ describe("Rust mode transform request", () => {
             context_limit_tokens: 128_000,
         });
         expect("prev_response_cache_usage" in bodies[1]!).toBe(false);
+    });
+
+    /**
+     * Passes over rows as OpenCode keeps them, each by a transform of its own: `sent` gives the tokens that a pass
+     * brings. All are of one session, since the file of a session's database is what costs a test its time.
+     */
+    function countsByRows() {
+        const [A, B] = ["model-a", "model-b"].map((modelID) => ({
+            providerID: "eidnara-test",
+            modelID,
+        })) as [Record<string, string>, Record<string, string>];
+        const at = (created: number) => ({ time: { created, completed: created + 1 } });
+        const answer = (input: number, model = A) => ({
+            ...model,
+            ...at(1),
+            finish: "stop",
+            tokens: { input },
+        });
+        const named = (data: Record<string, string>) => ({
+            ...A,
+            ...at(1),
+            error: { name: "ContextOverflowError", data },
+        });
+        const refused = (model = A) => ({ ...named({ message: "too long" }), ...model });
+        const failed = { ...A, ...at(1), error: { name: "APIError", data: { message: "500" } } };
+        const open = { ...answer(0), time: { created: 3 } };
+        const summary = { ...answer(90_000), summary: true };
+        let reads = 0;
+        const unread = { get: () => (reads += 1), enumerable: true, configurable: true };
+        const hiding = <T extends object>(row: T, key: string): T =>
+            Object.defineProperty({ ...row }, key, unread);
+        const anchors = [{ mid: "m-9", sequence: 1 }];
+        const trusted = spyOn(eventResolvers, "resolveTrustedContextLimit");
+        trusted.mockReturnValue(200_000);
+        const geometry = spyOn(eventResolvers, "resolveContextWindowGeometry");
+        geometry.mockReturnValue(undefined);
+        const sessionId = `rust-usage-rows-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const sent = async (
+            rows: Record<string, unknown>[],
+            {
+                model = A,
+                compacting = false,
+                deps = makeDeps(),
+                /** The window begins at the last prompt, and no row ahead of it can be captured. */
+                isAhead = false,
+                hidesFirst = isAhead,
+            } = {},
+        ) => {
+            const { client, bodies } = recordingClient(
+                (request) => recipeResponse(request, []),
+                undefined,
+                () => ({ anchors: isAhead ? anchors : [] }),
+            );
+            const transform = createRustModeTransform(deps, { moduleClient: client });
+            const user = { id: "m-1", role: "user", sessionID: sessionId };
+            const messages = [
+                { info: user, parts: [{ type: "text", text: "first" }] },
+                ...rows.map((row, index) => ({
+                    info: Object.defineProperties(
+                        { id: `m-2${index}`, role: "assistant", sessionID: sessionId },
+                        Object.getOwnPropertyDescriptors(row),
+                    ),
+                    parts: [{ type: "text", text: "a row" }],
+                })),
+                { info: { ...user, id: "m-9", model }, parts: [{ type: "text", text: "next" }] },
+            ];
+            if (compacting) transform.compacting(sessionId);
+            if (hidesFirst) Object.defineProperty(messages, 0, unread);
+            if (isAhead)
+                for (const row of messages.slice(1, -1))
+                    Object.defineProperty(row, "parts", unread);
+            await transform.run(sessionId, { messages });
+            const body = bodies.at(-1);
+            // A pass that was declined sends none, and that is no answer to what a pass brings.
+            expect(body).toBeDefined();
+            if (isAhead) expect(body?.native_messages).toHaveLength(1);
+            const usage = body?.usage as Record<string, number> | undefined;
+            return usage?.current_total_input_tokens;
+        };
+        const restore = () => {
+            trusted.mockRestore();
+            geometry.mockRestore();
+        };
+        const rows = { A, B, at, answer, named, refused, failed, open, summary, hiding };
+        return { ...rows, sent, geometry, reads: () => reads, restore };
+    }
+
+    it("counts by OpenCode's rows: a refused request as more than the hard limit, else the last answer", async () => {
+        const { B, answer, refused, failed, sent, geometry, restore } = countsByRows();
+        try {
+            // With every row read and no request that has ended, the count that the daemon saved is void.
+            expect(await sent([])).toBe(0);
+            expect(await sent([failed])).toBe(0);
+            expect(await sent([answer(31_000)])).toBe(31_000);
+            // The id of the refused row makes the number, so each refusal brings another one.
+            expect(await sent([answer(31_000), refused()])).toBe(200_291);
+            expect(await sent([answer(31_000), refused(), refused()])).toBe(200_672);
+            expect(await sent([refused(), answer(31_000), refused()])).toBe(200_672);
+            // Another model ends it.
+            expect(await sent([answer(31_000), refused()], { model: B })).toBe(31_000);
+            expect(await sent([refused()], { model: B })).toBe(0);
+            // The head that OpenCode summarizes counts by its answers, and as 0 without one: the daemon
+            // would go on with the full window that the pass ahead of it brought.
+            expect(await sent([answer(31_000), refused()], { compacting: true })).toBe(31_000);
+            expect(await sent([refused()], { compacting: true })).toBe(0);
+            expect(await sent([], { compacting: true })).toBe(0);
+            // A session that OpenCode compacts goes by the usage alone.
+            const native = { ...makeDeps(), compactionOff: true };
+            expect(await sent([refused()], { deps: native })).toBeUndefined();
+            geometry.mockReturnValue(
+                deriveWindowGeometry(
+                    "openai-codex",
+                    "gpt-5.6-sol",
+                    { context: 400_000, input: 272_000, output: 128_000 },
+                    { outputReserveOverride: 16_384, harness: "opencode" },
+                ),
+            );
+            expect(await sent([answer(31_000), refused()])).toBe(368_291);
+        } finally {
+            restore();
+        }
+    });
+
+    it("tells which row ended a refusal, and which row is the newest", async () => {
+        const { A, at, answer, named, refused, failed, open, summary, sent, restore } =
+            countsByRows();
+        try {
+            // A request that failed for another reason, or that never ended, ends no refusal, and
+            // neither does the row of the user's own shell command, which has no `finish`.
+            const shell = { ...A, ...at(1), tokens: { input: 0 } };
+            for (const row of [failed, { ...failed, finish: "stop" }, open, shell])
+                expect(await sent([refused(), row])).toBe(200_910);
+            // A throttle has the name of a refusal, and its text or its body tells it apart.
+            for (const throttle of [
+                { message: "Too many tokens, please wait before trying again." },
+                { message: "Too many tokens", responseBody: '{"type":"ThrottlingException"}' },
+                QUOTA_REFUSAL,
+                // Each of its three signs by itself.
+                { message: "Too many tokens", responseBody: '{"code":"token_quota_exceeded"}' },
+                { message: "Tokens per hour limit exceeded - too many tokens processed." },
+                { message: "Too many tokens per day" },
+            ]) {
+                expect(await sent([answer(31_000), named(throttle)])).toBe(31_000);
+                expect(await sent([refused(), named(throttle)])).toBe(200_910);
+            }
+            // One request that is larger than a quota is too long, whatever the quota is called.
+            const larger =
+                "Request too large for model `m` on tokens per minute (TPM): Limit 7000, Requested 7362, please reduce your message size and try again.";
+            const responseBody = '{"error":{"type":"tokens","code":"rate_limit_exceeded"}}';
+            for (const refusal of [
+                { message: "Too many tokens" },
+                { message: larger, responseBody },
+            ])
+                expect(await sent([answer(31_000), named(refusal)])).toBe(200_291);
+            // An answer ends it, and so does a summary. A refused summary does not.
+            expect(await sent([refused(), answer(31_000)])).toBe(31_000);
+            expect(await sent([refused(), answer(0)])).toBe(0);
+            expect(await sent([answer(31_000), refused(), answer(0)])).toBe(31_000);
+            expect(await sent([answer(31_000), refused(), summary])).toBe(0);
+            expect(await sent([answer(31_000), refused(), { ...refused(), summary: true }])).toBe(
+                200_291,
+            );
+            expect(await sent([answer(31_000), { ...refused(), summary: true }])).toBe(31_000);
+            // OpenCode puts what it keeps from ahead of a summary behind it. The time tells which row is
+            // newer, and between equal times the id.
+            for (const later of [{ id: "m-25" }, { id: "m-0", ...at(5) }])
+                expect(await sent([{ ...summary, ...later }, answer(31_000), refused()])).toBe(0);
+            // So a refusal or an answer with an older id is the newest where its time is.
+            const newest = { id: "m-10", ...at(7) };
+            expect(
+                await sent([
+                    { ...summary, ...at(5) },
+                    { ...refused(), ...newest },
+                ]),
+            ).toBe(200_719);
+            expect(await sent([refused(), { ...answer(31_000), ...newest }])).toBe(31_000);
+        } finally {
+            restore();
+        }
+    });
+
+    it("counts the rows ahead of the window, by the first and the last of any number, and runs no getter", async () => {
+        const { B, at, answer, refused, failed, open, summary, hiding, sent, reads, restore } =
+            countsByRows();
+        const ahead = { isAhead: true };
+        try {
+            // A slot that cannot be read can hold an answer, and so can a row that hides whether it ended.
+            expect(await sent([failed], ahead)).toBeUndefined();
+            const readable = { isAhead: true, hidesFirst: false };
+            for (const row of [open, hiding(open, "cost")])
+                expect(await sent([row], readable)).toBe(0);
+            for (const row of [
+                hiding(open, "time"),
+                hiding(open, "finish"),
+                hiding(failed, "error"),
+                { ...open, time: hiding(open.time, "completed") },
+                { ...failed, error: hiding(failed.error, "name") },
+            ])
+                expect(await sent([row], readable)).toBeUndefined();
+            // A slot that cannot be read hides no other.
+            const long = Array.from({ length: 5_000 }, (_, n) => ({ ...answer(n), ...at(n) }));
+            expect(await sent([answer(31_000), refused()], ahead)).toBe(200_291);
+            expect(await sent(long, ahead)).toBe(4_999);
+            // An array of any length costs the same reads: its first slots, where OpenCode puts a
+            // summary, and its last 64. A newer row between the two is not seen.
+            const last = { id: "m-10", ...at(5_000) };
+            const refusedAhead = (of: number) => {
+                const row = { ...refused(), ...last };
+                return sent([...long.slice(0, 99), row, ...long.slice(100, 100 + of)], ahead);
+            };
+            expect(await sent([{ ...summary, ...last }, ...long], ahead)).toBe(0);
+            expect(await refusedAhead(62)).toBe(200_719);
+            expect(await refusedAhead(63)).toBe(162);
+            // The first slots say one thing alone, that a row at the end is older than a summary. Without
+            // such a row nothing is known, whatever they hold, since an answer can stand between.
+            const failing = Array.from({ length: 64 }, (_, n) => ({ ...failed, ...at(200 + n) }));
+            for (const first of [refused(), answer(31_000), summary])
+                expect(
+                    await sent([first, ...long.slice(100, 200), ...failing], ahead),
+                ).toBeUndefined();
+            expect(await sent([...long.slice(100, 200), ...failing], { compacting: true })).toBe(0);
+            const other = { ...refused(), ...at(300) };
+            expect(await sent([answer(31_000), ...failing, other], { ...ahead, model: B })).toBe(0);
+            expect(reads()).toBe(0);
+        } finally {
+            restore();
+        }
+    });
+
+    it("makes room once for one refusal, by the pass that was published", async () => {
+        const sessionId = `rust-refusal-once-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        let fails = true;
+        const { client, bodies } = recordingClient((request) => {
+            if (fails) throw new Error("the daemon is away");
+            return recipeResponse(request, []);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const model = { providerID: "eidnara-test", modelID: "model-a" };
+        const user = { role: "user", sessionID: sessionId, model };
+        const row = (id: string, fields: Record<string, unknown>) => ({
+            info: { id, role: "assistant", sessionID: sessionId, ...model, ...fields },
+            parts: [{ type: "text", text: "a row" }],
+        });
+        const time = { created: 1, completed: 2 };
+        const refused = {
+            time,
+            error: { name: "ContextOverflowError", data: { message: "long" } },
+        };
+        const cancelled = { time, error: { name: "MessageAbortedError", data: { message: "" } } };
+        const answer = { time, finish: "stop", tokens: { input: 31_000 } };
+        const sent = async (...rows: unknown[]) => {
+            const messages = [
+                { info: { ...user, id: "m-10" }, parts: [{ type: "text", text: "first" }] },
+                ...rows,
+                { info: { ...user, id: "m-90" }, parts: [{ type: "text", text: "next" }] },
+            ];
+            const outcome = await transform.run(sessionId, { messages });
+            const usage = bodies.at(-1)?.usage as Record<string, number> | undefined;
+            return [outcome?.kind, usage?.current_total_input_tokens];
+        };
+        const rows = [row("m-20", answer), row("m-21", refused)];
+        // The last answer was under the limit of 128,000, which stands for a model without a name.
+        expect(await sent(...rows)).toEqual(["declined", 128_291]);
+        fails = false;
+        expect(await sent(...rows)).toEqual(["applied", 128_291]);
+        rows.push(row("m-22", cancelled));
+        expect(await sent(...rows)).toEqual(["applied", 31_000]);
+        expect(await sent(...rows)).toEqual(["applied", 31_000]);
+        rows.push(row("m-23", refused));
+        expect(await sent(...rows)).toEqual(["applied", 128_053]);
+        expect(await sent(...rows)).toEqual(["applied", 31_000]);
+        // An undo makes the refusal ahead of it the newest again, and that one has had its room.
+        const undone = rows.slice(0, 3);
+        expect(await sent(...undone)).toEqual(["applied", 31_000]);
+        // The notes of the last sixteen are kept, so the seventeenth takes the place of the first.
+        const more = [...rows];
+        for (let n = 30; n < 45; n += 1) {
+            more.push(row(`m-${n}`, refused));
+            expect((await sent(...more))[1]).toBeGreaterThan(128_000);
+        }
+        expect(await sent(...rows)).toEqual(["applied", 31_000]);
+        expect(await sent(...undone)).toEqual(["applied", 128_291]);
+        // The user takes the turns back, and nothing is left that has ended.
+        expect(await sent()).toEqual(["applied", 0]);
+        // The notes go with the session, the one that was made last as well.
+        transform.clearSession(sessionId);
+        expect(await sent(...undone)).toEqual(["applied", 128_291]);
+    });
+
+    it("uses no refusal up on a pass that OpenCode's own compaction answers for", async () => {
+        const sessionId = `rust-refusal-native-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const reports = ["native_authority", "below_threshold", "below_threshold"];
+        const { client, bodies } = recordingClient((request, index) =>
+            recipeResponse(request, [], { history_summarizer: { no_fire: reports[index] } }),
+        );
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const model = { providerID: "eidnara-test", modelID: "model-a" };
+        const time = { created: 1, completed: 2 };
+        const row = (id: string, role: string, fields: Record<string, unknown>) => ({
+            info: { id, role, sessionID: sessionId, ...fields },
+            parts: [{ type: "text", text: "a row" }],
+        });
+        const error = { name: "ContextOverflowError", data: { message: "too long" } };
+        for (let pass = 0; pass < reports.length; pass += 1) {
+            const outcome = await transform.run(sessionId, {
+                messages: [
+                    row("m-10", "user", { model }),
+                    row("m-20", "assistant", {
+                        ...model,
+                        time,
+                        finish: "stop",
+                        tokens: { input: 31_000 },
+                    }),
+                    row("m-21", "assistant", { ...model, time, error }),
+                    row("m-90", "user", { model }),
+                ],
+            });
+            expect(outcome?.kind).toBe("applied");
+        }
+        const counts = bodies.map(
+            ({ usage }) => (usage as Record<string, number>).current_total_input_tokens,
+        );
+        expect(counts).toEqual([128_291, 128_291, 31_000]);
     });
 
     it("sends the previous response's cache counts beside its pressure usage from one snapshot", async () => {
@@ -2346,8 +2679,12 @@ describe("bounded transform ownership", () => {
         }
     });
 
-    it("admits a full pass over 1,000 realistic messages under the default budget with room for a second session", async () => {
-        const sessionId = "rust-admission-thousand";
+    // Three blocks a message, so the 267th reaches the window cap of 800 where Eidnara folds.
+    it.each([
+        ["to their end", true, 1_000],
+        ["to the window cap", false, 267],
+    ] as const)("admits a pass over 1,000 realistic messages %s under the default budget with room for a second session", async (_end, compactionOff, count) => {
+        const sessionId = `rust-admission-thousand-${count}`;
         const rows = rawRows(1000);
         installRawRows(sessionId, rows);
         // Two parts per message, about 2 KiB of JSON each, approximates a long OpenCode session.
@@ -2380,24 +2717,24 @@ describe("bounded transform ownership", () => {
         expect(jsonBytes).toBeGreaterThan(2 * 1024 * 1024);
         const admission = new TransformCaptureAdmission();
         let peakCharge = 0;
-        const { client, bodies } = recordingClient((page) => {
+        const { client, bodies } = recordingClient((body) => {
             peakCharge = Math.max(peakCharge, admission.chargedBytes);
-            // The request pages; the complete page carries the response for the whole array.
-            return page.transform_page_complete === false
-                ? { staged: true }
-                : recipeResponse(page, messages);
+            return recipeResponse(body, body.native_messages as unknown[]);
         });
-        const transform = createRustModeTransform(makeDeps(), {
-            moduleClient: client,
-            captureAdmission: admission,
-        });
+        const transform = createRustModeTransform(
+            { ...makeDeps(), compactionOff },
+            { moduleClient: client, captureAdmission: admission },
+        );
         const output = { messages: [...messages] as unknown[] };
-        await transform.run(sessionId, output);
-        expect(bodies.length).toBeGreaterThan(0);
-        expect(output.messages).toHaveLength(messages.length);
+        expect((await transform.run(sessionId, output))?.kind).toBe("applied");
+        expect(bodies).toHaveLength(1);
+        const sent = bodies[0]?.native_messages as unknown[];
+        expect(sent).toHaveLength(count);
+        // What stands behind the window goes out behind the answer to it, once.
+        expect(output.messages).toEqual(messages);
         expect(transform.getState(sessionId).failureCount).toBe(0);
         // The held charge is a bounded multiple of the JSON size, and two such sessions fit the 64 MiB owner.
-        expect(peakCharge).toBeGreaterThan(jsonBytes);
+        expect(peakCharge).toBeGreaterThan(Buffer.byteLength(JSON.stringify(sent)));
         expect(peakCharge).toBeLessThan(admission.remainingBytes / 2);
         expect(admission.chargedBytes).toBe(0);
     });

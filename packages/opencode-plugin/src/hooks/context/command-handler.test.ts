@@ -178,9 +178,9 @@ describe("createEidnaraCommandHandler", () => {
         ["eidnara-status", STATUS_RESPONSE, "Eidnara Status", "- Usage: 42,000 / 100,000 tokens"],
         [
             "eidnara-flush",
-            { armed: true },
+            { armed: true, pending_drop_count: 2 },
             "Eidnara Flush: Done",
-            "Flushed: Changes take effect on next message.",
+            "Flushed: 2 dropped parts waited. Your next message takes in what it can of that.",
         ],
         ["eidnara-recomp", undefined, "Eidnara Recomp: Off", "/eidnara-recomp is off for now."],
         [
@@ -439,25 +439,103 @@ describe("createEidnaraCommandHandler", () => {
     });
 
     describe("eidnara-flush", () => {
-        it("sends session.flush, reports the armed wording, and calls onFlush", async () => {
+        it("reads what waits ahead of session.flush, names it, and calls onFlush", async () => {
             const onFlush = mock(() => {});
-            const { run, calls } = setup(() => ({ ok: true, armed: true }), {
-                onFlush,
-            });
+            const { run, calls } = setup(
+                ({ method }) =>
+                    method === "session.flush"
+                        ? { ok: true, armed: true }
+                        : { ...STATUS_RESPONSE, pending_drop_count: 1 },
+                { onFlush },
+            );
 
             const text = await answerOf(run("eidnara-flush", "ses-flush"));
 
-            expect(calls).toEqual([
-                {
-                    method: "session.flush",
+            expect(calls).toEqual(
+                (["session.status", "session.flush"] as const).map((method) => ({
+                    method,
                     projectRoot: process.cwd(),
-                    body: { method: "session.flush", session_id: "ses-flush" },
-                    timeoutMs: undefined,
-                },
-            ]);
+                    body: { method, session_id: "ses-flush" },
+                    timeoutMs: method === "session.status" ? 2_000 : undefined,
+                })),
+            );
             expect(onFlush).toHaveBeenCalledWith("ses-flush");
             expect(text).toBe(
-                "Eidnara Flush: Done\n\nFlushed: Changes take effect on next message.",
+                "Eidnara Flush: Done\n\nFlushed: 1 dropped part waited. Your next message takes in what it can of that.",
+            );
+        });
+
+        const published = (sequence: number | undefined, activated_at_ms?: number) => ({
+            outcome: { kind: "published", sequence },
+            activated_at_ms,
+        });
+        const NOTHING = "Nothing Pending\n\nNo pending operations to flush.";
+        for (const [what, status, answer] of [
+            [
+                "summaries and drops",
+                {
+                    pending_drop_count: 3,
+                    pending_m1_delta: true,
+                    history_summarizer: {
+                        recent_firings: [
+                            published(1, 5),
+                            published(2),
+                            published(undefined),
+                            { outcome: { kind: "abandoned", class: "producer_failed" } },
+                            {},
+                        ],
+                    },
+                },
+                "Done\n\nFlushed: newer summaries of older turns and 3 dropped parts waited. Your next message takes in what it can of that.",
+            ],
+            [
+                "a summary alone",
+                { pending_drop_count: 0, history_summarizer: { recent_firings: [published(1)] } },
+                "Done\n\nFlushed: newer summaries of older turns waited. Your next message takes in what it can of that.",
+            ],
+            [
+                "a change that no summary explains",
+                { pending_drop_count: 0, pending_m1_delta: true },
+                "Done\n\nFlushed: an update of its summaries, memory or notes waited. Your next message takes in what it can of that.",
+            ],
+            ["nothing", { ...STATUS_RESPONSE, pending_drop_count: 0 }, NOTHING],
+            [
+                "nothing behind summaries that a request holds",
+                {
+                    pending_drop_count: 0,
+                    history_summarizer: { recent_firings: [published(1, 5), published(undefined)] },
+                },
+                NOTHING,
+            ],
+            [
+                "a status without a count",
+                {},
+                "Done\n\nFlushed: your next message takes in what it can of whatever was waiting. It could not be counted.",
+            ],
+        ] as const) {
+            it(`says what waits: ${what}`, async () => {
+                const { run } = setup(({ method }) =>
+                    method === "session.flush" ? { armed: true } : status,
+                );
+                expect(await answerOf(run("eidnara-flush", "ses-flush-waits"))).toBe(
+                    `Eidnara Flush: ${answer}`,
+                );
+            });
+        }
+
+        it("flushes and says so when the status read fails, and names /compact behind a refusal", async () => {
+            const { run } = setup(
+                ({ method }) => {
+                    if (method === "session.status") throw new Error("socket closed");
+                    return { armed: true };
+                },
+                { refusedForLength: (sessionId) => sessionId === "ses-flush-refused" },
+            );
+            const counted =
+                "Eidnara Flush: Done\n\nFlushed: your next message takes in what it can of whatever was waiting. It could not be counted.";
+            expect(await answerOf(run("eidnara-flush", "ses-flush-unread"))).toBe(counted);
+            expect(await answerOf(run("eidnara-flush", "ses-flush-refused"))).toBe(
+                `${counted}\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.`,
             );
         });
 
@@ -574,6 +652,23 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("### Tail Hygiene");
             expect(text).not.toContain("**Compaction:** disabled");
             expect(text).not.toContain("### Compaction Timing");
+        });
+
+        it("says why there are no summaries in place of the publish health", async () => {
+            const { run } = setup(() => ({
+                ...STATUS_RESPONSE,
+                history_summarizer: {
+                    consecutive_publish_failures: 0,
+                    model_failures: [{ model: "openai/gpt-6", cause: "credential_refused" }],
+                },
+            }));
+
+            const text = await answerOf(run("eidnara-status", "ses-status-failed"));
+
+            expect(text).toContain(
+                "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized",
+            );
+            expect(text).not.toContain("publish health");
         });
 
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {

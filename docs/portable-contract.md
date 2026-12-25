@@ -188,7 +188,9 @@ operations `find` and `read`.
   the daemon holds none, as after its start, the binding reaches
   none of the project's memory until it ends, also where the file never turned memory off, and it answers as a
   binding made while memory was off. A file whose absence the daemon cannot establish, because its path or its
-  link's target cannot be looked up, counts as one that the daemon cannot read whole. Where a file is absent whose
+  link's target cannot be looked up, counts as one that the daemon cannot read whole. A file of that configuration
+  that is there and gives no JSON object counts as one that sets the key to `false`, unless the daemon holds an
+  object that it read there earlier. Where a file is absent whose
   last whole version, as the daemon holds it, turned memory off, the daemon looks for it once more after a short
   wait, so that a save that replaces the file is not taken for its removal; a file that is still absent then counts
   as removed and sets nothing, unless the daemon cannot yet tell its removal from such a save, in which case that

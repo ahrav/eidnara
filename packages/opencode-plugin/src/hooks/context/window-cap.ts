@@ -2,7 +2,7 @@ import cap from "./__fixtures__/window-cap.json";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
 import { copyWindow, inspectReferenceableMessages } from "./transform-capture";
 
-/** Half the daemon's window cap in CK blocks: the most a cold import's suffix sends. */
+/** Half the daemon's window cap in CK blocks. */
 export const HALF_CAP_BLOCKS: number = cap.half_cap_blocks;
 /** Half the daemon's window cap in canonical CK block bytes. */
 export const HALF_CAP_BYTES: number = cap.half_cap_bytes;
@@ -18,9 +18,9 @@ export interface TransformWindowSize {
     bytes: number;
 }
 
-/** Whether `size` is within half the window cap in both blocks and bytes. */
-export function withinHalfCap(size: TransformWindowSize): boolean {
-    return size.blocks <= HALF_CAP_BLOCKS && size.bytes <= HALF_CAP_BYTES;
+/** Whether a window of `size` has reached the daemon's window cap, where it is folded. */
+export function isAtCap(size: TransformWindowSize): boolean {
+    return size.blocks >= 2 * HALF_CAP_BLOCKS || size.bytes >= 2 * HALF_CAP_BYTES;
 }
 
 /**
@@ -46,7 +46,8 @@ const MEASURED_RUN_SLOTS = 32;
 
 /**
  * The sizes it returns hold until the caller awaits, since the host array can change across an
- * await. A slot that its own inspection refuses, or throws on, does so when it is asked for.
+ * await. A slot that its own inspection refuses, or throws on, does so when it is asked for. Slots
+ * are measured in runs that begin at the one asked for, so a walk goes from the oldest to the newest.
  */
 export function openCodeSlotSizes(
     host: readonly unknown[],
@@ -62,8 +63,9 @@ export function openCodeSlotSizes(
     return (index) => {
         const known = sizes.get(index);
         if (known || !runs) return known ?? alone(index);
-        const start = Math.max(0, index + 1 - MEASURED_RUN_SLOTS);
-        const run = copyWindow(host, start, index + 1);
+        // The newest slot is measured only where it is asked for, since it can still grow.
+        const end = Math.max(index + 1, Math.min(host.length - 1, index + MEASURED_RUN_SLOTS));
+        const run = copyWindow(host, index, end);
         let inspection: ReturnType<typeof inspectReferenceableMessages> | undefined;
         try {
             inspection = run && inspectReferenceableMessages(run);
@@ -74,8 +76,8 @@ export function openCodeSlotSizes(
             runs = false;
             return alone(index);
         }
-        for (let slot = start; slot <= index; slot += 1)
-            sizes.set(slot, openCodeMessageSize(run[slot - start]));
+        for (let slot = index; slot < end; slot += 1)
+            sizes.set(slot, openCodeMessageSize(run[slot - index]));
         return sizes.get(index);
     };
 }

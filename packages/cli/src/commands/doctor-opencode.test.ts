@@ -676,6 +676,118 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(message);
+        });
+        const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const run = async (model: string | undefined) => {
+            writeJsonc(userConfig, { history_summarizer: { model: model ?? "" } });
+            if (model === undefined)
+                writeFileSync(userConfig, '{ "history_summarizer": { "model": ');
+            warnings.length = 0;
+            const code = await runDoctor({
+                cwd,
+                daemonStorage: observeDaemonStorage(
+                    async () =>
+                        ({
+                            state: "running",
+                            checks: [
+                                {
+                                    id: "readiness.storage",
+                                    status: "pass",
+                                    reason: "healthy",
+                                    remediation: null,
+                                },
+                            ],
+                            summarizer_failures: {
+                                opencode: {
+                                    // SHA-256 of ["openai/gpt-6"].
+                                    model_chain_digest:
+                                        "e4708b8fe36353b965837d65e33d47fea0197e1adaa7e4cb13399c806f8c7a9f",
+                                    models: [{ position: 1, cause: "credential_refused" }],
+                                },
+                            },
+                        }) as never,
+                ),
+            });
+            return { code, said: warnings.filter((line) => line.includes("last try")) };
+        };
+        try {
+            const failed = await run("openai/gpt-6");
+            expect(failed.code).toBe(0);
+            expect(failed.said).toEqual([
+                expect.stringContaining(
+                    "The last try to summarize a session of OpenCode failed. The call to `openai/gpt-6` was not authorized",
+                ),
+            ]);
+            const [said] = (await run("anthropic/claude-haiku-4-5")).said;
+            expect(said).toContain(
+                "The call to the first model of your summarizer's chain was not authorized",
+            );
+            expect(said).not.toContain("claude-haiku");
+            const [broken] = (await run(undefined)).said;
+            expect(broken).toContain("Your configuration cannot be read");
+            expect(broken).toContain("The call to the first model of your summarizer's chain");
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("asks the daemon why summaries fail for an issue on all sessions alone", async () => {
+        installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-issue-");
+        const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+        mkdirSync(userConfig, { recursive: true });
+        // The configuration is broken, as by a user who tries to mend what the doctor told.
+        writeFileSync(join(userConfig, "eidnara.jsonc"), '{ "history_summarizer": { "model": ');
+        let asked = 0;
+        const daemonStorage = async () => {
+            asked += 1;
+            const models = [{ position: 1, cause: "refused" }];
+            const opencode = { model_chain_digest: "0a".repeat(32), models };
+            return { status: "pass" as const, message: "", summarizerFailures: { opencode } };
+        };
+        const { restore } = captureDoctorLog();
+        const textSpy = spyOn(prompts, "text").mockImplementation(async () => "no summaries");
+        const answers: boolean[] = [];
+        let path = "";
+        const confirmSpy = spyOn(prompts, "confirm").mockImplementation(async (message) => {
+            path = message.match(/the report at (.+?) as a public/)?.[1] ?? path;
+            return answers.shift() ?? false;
+        });
+        const originalCwd = process.cwd();
+        process.chdir(cwd);
+        const report = async (allSessions: boolean) => {
+            // No session is found here, so the flow asks whether to take them all, and then whether to submit.
+            answers.splice(0, answers.length, allSessions, false);
+            expect(await runDoctor({ cwd, issue: true, daemonStorage })).toBe(0);
+            const body = readFileSync(path, "utf8");
+            rmSync(path);
+            return body;
+        };
+        try {
+            expect(await report(false)).toContain("## Summarizer\n_Left out: ");
+            expect(asked).toBe(0);
+            expect(await report(true)).toContain(
+                "The call to the first model of your summarizer's chain was refused",
+            );
+            expect(asked).toBe(1);
+        } finally {
+            process.chdir(originalCwd);
+            confirmSpy.mockRestore();
+            textSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("prints a running daemon's storage check and exits 1 when it fails", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -1223,8 +1335,12 @@ describe("doctor OpenCode --issue", () => {
         try {
             expect(await runDoctor({ cwd, issue: true })).toBe(0);
             expect(existsSync(posted)).toBe(false);
-            expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toHaveLength(1);
+            // Not in the project, where it could be committed.
+            expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toEqual([]);
             expect(asked).toHaveLength(1);
+            const [, declined = ""] = asked[0]?.match(/the report at (.+?) as a public/) ?? [];
+            tempDirs.push(declined);
+            expect(readFileSync(declined, "utf-8")).toContain("- Project directory: [project]");
             expect(asked[0]).toContain("as a public issue on GitHub under your name.");
             expect(asked[0]).toContain("you may not be able to delete it yourself.");
 
@@ -1232,6 +1348,7 @@ describe("doctor OpenCode --issue", () => {
             expect(await runDoctor({ cwd, issue: true })).toBe(0);
             const call = readFileSync(posted, "utf-8").trim();
             const [title, report = ""] = call.split(" --body-file ");
+            tempDirs.push(report);
             expect(title).toStartWith(
                 "issue create -R github.com/ahrav/eidnara --title Crash token=",
             );

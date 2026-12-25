@@ -135,15 +135,8 @@ describe("Pi status dialog", () => {
         ).toBe(42_000);
         // The daemon reports none of the storage-backed counters, so they stay at their neutral value.
         expect(detail).toMatchObject({
-            memoryBlockCount: 0,
-            sessionNoteCount: 0,
-            readyConditionalNoteCount: 0,
             lastTransformError: null,
             isSubagent: false,
-            activeTags: 0,
-            droppedTags: 0,
-            totalTags: 0,
-            activeBytes: 0,
             factTokens: 0,
             memoryTokens: 0,
             docsTokens: 0,
@@ -159,11 +152,37 @@ describe("Pi status dialog", () => {
         const { ctx, text } = renderingContext(sessionId, 90);
         await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(DAEMON_STATUS));
         expect(text()).toContain("Hygiene 65.1% · 65,100 / 100,000 tok");
-        expect(text()).toContain("Conversation includes model Reasoning; hygiene excludes it");
+        expect(text()).toContain("Conversation and tool calls*");
+        expect(text()).toContain("not counted apart; hygiene excludes reasoning ");
         expect(text()).toContain("Counts: 4 history_segments");
         expect(text()).toContain("Pending drops: 2");
         expect(text()).toContain("HistorySummarizer: running");
         expect(text()).not.toContain("Context:");
+    });
+
+    it("says why there are no summaries, with the first model's step, in place of idle", async () => {
+        const { ctx, text } = renderingContext("ses-status-failed", 78);
+        const history_summarizer = {
+            model_failures: [
+                { model: "openai/gpt-6", cause: "credential_missing" },
+                { model: "anthropic/claude-haiku-4-5", cause: "unavailable" },
+            ],
+        };
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({ ...DAEMON_STATUS, wrapup_active: false, history_summarizer }),
+        );
+        const shown = text().replace(/[\s│]+/g, " ");
+        expect(shown).toContain(
+            "HistorySummarizer: last try failed The last try to summarize this session failed.",
+        );
+        expect(shown).toContain("in the environment that Pi starts from");
+        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        // This window cannot scroll, so each other model has a phrase and no step.
+        expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
+        expect(shown).not.toContain("doctor");
     });
 
     it("renders the daemon's AWS credential observation and unknown when it is absent or malformed", async () => {
@@ -187,7 +206,40 @@ describe("Pi status dialog", () => {
         }
     });
 
-    it("re-reads the daemon status on each refresh and keeps the last answer when a read fails", async () => {
+    it("says running for a summary that the daemon makes behind a turn", async () => {
+        const { ctx, text } = renderingContext("ses-status-behind", 90);
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { recent_firings: [{ fired_at_ms: Date.now() - 1_000 }] },
+        };
+        await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
+        expect(text()).toContain("HistorySummarizer: running");
+    });
+
+    it("leaves open whether a summary runs when a read fails, whatever the last answer said", async () => {
+        const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
+        const failed = { wrapup_active: false, history_summarizer: { model_failures } };
+        for (const [last, said] of [
+            [DAEMON_STATUS, "running"],
+            [{ ...DAEMON_STATUS, ...failed }, "last try failed"],
+        ] as const) {
+            const { ctx, text, reset, refresh, dispose } = renderingContext("ses-open", 90, true);
+            const refuse = () => Promise.reject(new Error("socket closed"));
+            try {
+                await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(last, refuse));
+                expect(text()).toContain(`HistorySummarizer: ${said}`);
+                reset();
+                await refresh();
+                expect(text()).toContain("HistorySummarizer: unknown");
+                expect(text()).toContain("Counts: 4 history_segments");
+            } finally {
+                dispose();
+            }
+        }
+    });
+
+    it("re-reads the daemon status on each refresh and keeps the counts of the last answer when a read fails", async () => {
         const sessionId = "ses-status-refresh";
         const settled: RustSessionStatus = {
             ...DAEMON_STATUS,
@@ -220,7 +272,7 @@ describe("Pi status dialog", () => {
             reset();
             await refresh();
             expect(text()).toContain("Counts: 5 history_segments");
-            expect(text()).toContain("HistorySummarizer: idle");
+            expect(text()).toContain("HistorySummarizer: unknown");
         } finally {
             dispose();
         }
@@ -411,7 +463,7 @@ describe("Pi status dialog", () => {
         const { ctx, text, reset } = renderingContext(sessionId, 90);
 
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("1 memories (available)");
+        expect(text()).toContain("· memories 1 ");
         expect(fake.transport.calls[0]?.body).toMatchObject({
             surface: "explicit_search",
             gated: true,
@@ -420,7 +472,7 @@ describe("Pi status dialog", () => {
         fake.transport.fileExists = false;
         reset();
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("0 memories (unavailable:daemon_absent)");
+        expect(text()).toContain("· memories unavailable:daemon_absent ");
     });
 
     it("counts the memories explicit search serves while the freshness gate withholds the read", async () => {
@@ -440,7 +492,7 @@ describe("Pi status dialog", () => {
 
             await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
             const label = state.kind === "stale" ? "stale" : "unavailable:no_required_consumer";
-            expect(text()).toContain(`1 memories (${label})`);
+            expect(text()).toContain(`· memories 1 (${label})`);
             expect(
                 fake.transport.calls.map((call) => (call.body as { gated: boolean }).gated),
             ).toEqual([true, false]);
@@ -470,7 +522,7 @@ describe("Pi status dialog", () => {
         fake.kernel.readTruncated = true;
         const { ctx, text } = renderingContext(sessionId, 90);
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("1+ memories (available)");
+        expect(text()).toContain("· memories 1+ ");
     });
 
     it("an expired anti-memory stays out of the memory count", () => {

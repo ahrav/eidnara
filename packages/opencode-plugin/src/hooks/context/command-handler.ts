@@ -10,6 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
+import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
     formatFoldAuthorityLines,
@@ -35,6 +36,7 @@ import {
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
+import { summarizerNotice } from "../../shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -310,6 +312,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
+    const notice = summarizerNotice(history_summarizer, "OpenCode");
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -323,7 +326,9 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         `- HistorySegments: ${history_segments}`,
         `- Pending: ${plural(pendingDrops, "drop")}, ${plural(tags, "tag")}, m1 delta ${pendingM1}`,
         `- Wrapup: ${wrapup}`,
-        `- HistorySummarizer publish health: ${publishHealth}`,
+        notice === undefined
+            ? `- HistorySummarizer publish health: ${publishHealth}`
+            : `- ⚠ HistorySummarizer: ${notice.text}`,
         `- AWS credentials: ${formatAwsCredentialsHealth(awsCredentialsHealth(value.aws_credentials))}`,
     ];
     const searchAdmission = formatSearchAdmission(value.search_admission);
@@ -521,6 +526,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
+    /** Whether the provider refused a request of the session as too long and has answered none since. */
+    refusedForLength?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -624,15 +631,27 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             }
 
             if (isFlush) {
+                // Read ahead of the flush, which names nothing that waits; a failed read is said so.
+                let status: Record<string, unknown> | undefined;
+                try {
+                    status = await callRust(
+                        "session.status",
+                        { method: "session.status", session_id: sessionId },
+                        FLUSH_STATUS_TIMEOUT_MS,
+                    );
+                } catch (error) {
+                    rethrowDeletedCommand(error, input.command);
+                }
                 try {
                     const value = await callRust("session.flush", {
                         method: "session.flush",
                         session_id: sessionId,
                     });
-                    result =
-                        value.armed === false
-                            ? "## Eidnara Flush: Nothing Pending\n\nNo pending operations to flush."
-                            : "## Eidnara Flush: Done\n\nFlushed: Changes take effect on next message.";
+                    const { waited, text } = flushAnswer(value, status);
+                    result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
+                    if (deps.refusedForLength?.(sessionId))
+                        result +=
+                            '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;

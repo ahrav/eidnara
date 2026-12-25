@@ -113,21 +113,38 @@ function count(value: unknown): number {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
+/** The usage that an assistant message reports, where it ended by itself. */
+function usageOf(message: Json | undefined): Json | undefined {
+    if (message?.role !== "assistant") return undefined;
+    if (message.stopReason === "error" || message.stopReason === "aborted") return undefined;
+    const usage = message.usage;
+    if (usage === null || typeof usage !== "object") return undefined;
+    const counts = usage as Json;
+    const tokens = count(counts.totalTokens) || inputTokensOf(counts) + count(counts.output);
+    return tokens > 0 ? counts : undefined;
+}
+
+function inputTokensOf(usage: Json | undefined): number {
+    return count(usage?.input) + count(usage?.cacheRead) + count(usage?.cacheWrite);
+}
+
+/**
+ * The input tokens that the provider counted for the request which `message` answered, where it is
+ * an answer of `model`. Another model counts the same text otherwise.
+ */
+export function piRequestTokens(
+    message: Json | undefined,
+    model: { provider: string; id: string } | undefined,
+): number | undefined {
+    if (!model || message?.provider !== model.provider || message.model !== model.id)
+        return undefined;
+    return inputTokensOf(usageOf(message)) || undefined;
+}
+
 function lastAssistantUsage(messages: readonly Json[]): Json | undefined {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
-        const message = messages[index];
-        if (message?.role !== "assistant") continue;
-        if (message.stopReason === "error" || message.stopReason === "aborted") continue;
-        const usage = message.usage;
-        if (usage === null || typeof usage !== "object") continue;
-        const counts = usage as Json;
-        const tokens =
-            count(counts.totalTokens) ||
-            count(counts.input) +
-                count(counts.output) +
-                count(counts.cacheRead) +
-                count(counts.cacheWrite);
-        if (tokens > 0) return counts;
+        const usage = usageOf(messages[index]);
+        if (usage) return usage;
     }
     return undefined;
 }
@@ -149,7 +166,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
     const latest = lastAssistantUsage(args.messages);
     const cacheRead = count(latest?.cacheRead);
     const cacheWrite = count(latest?.cacheWrite);
-    const inputTokens = count(latest?.input) + cacheRead + cacheWrite;
+    const inputTokens = inputTokensOf(latest);
     const usage =
         latest && contextLimit
             ? {

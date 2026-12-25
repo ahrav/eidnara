@@ -251,6 +251,28 @@ describe("daemon command contract", () => {
         ).toContain("AWS credentials: profile login_required, 1 consecutive failure");
     });
 
+    test("human output tells the summarizer's failed models by their place", () => {
+        const readiness = { transport: { state: "ready" as const, reason: "healthy" as const } };
+        const rendered = renderDaemonHuman(
+            result("doctor", {
+                readiness,
+                summarizer_failures: {
+                    pi: {
+                        model_chain_digest: "0a".repeat(32),
+                        models: [
+                            { position: 1, cause: "credential_refused" },
+                            { position: 3, cause: "unavailable" },
+                        ],
+                    },
+                },
+            }),
+        );
+        expect(rendered.split("\n")).toContain(
+            "Summarizer: last try failed for pi, by the place in the model chain: model 1 (credential_refused), model 3 (unavailable)",
+        );
+        expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("Summarizer:");
+    });
+
     test("human output always renders a kernel readiness line", () => {
         const withoutKernel = renderDaemonHuman(
             result("status", {

@@ -12,6 +12,7 @@ import {
     type FoldAuthority,
     findTierFile,
     foldAuthorityOf,
+    normalizeSummarizerChain,
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
@@ -26,8 +27,8 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
 import {
     isDevPathPluginEntry,
@@ -171,7 +172,21 @@ function openBrowser(url: string): void {
     }
 }
 
-async function runIssueFlow(cwd: string): Promise<number> {
+/** Why the last try to summarize a session of OpenCode failed, by the daemon's report, under the model chain that `loaded` configures. A configuration that does not load or is refused has a chain that nobody knows, which is not one without models. */
+function summarizerFailureText(
+    storage: Awaited<ReturnType<DaemonStorageObservation>>,
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined,
+): string | undefined {
+    return summarizerDoctorText(
+        storage?.summarizerFailures,
+        "OpenCode",
+        loaded === undefined || loaded.admission.status === "unresolved"
+            ? undefined
+            : normalizeSummarizerChain(loaded.config.history_summarizer),
+    );
+}
+
+async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Promise<number> {
     intro("Eidnara Issue Report");
 
     const title = await text("Issue title", {
@@ -234,9 +249,23 @@ async function runIssueFlow(cwd: string): Promise<number> {
         }
 
         s.start("Bundling issue report");
-        const bundled = await bundleIssueReport(report, description, title, sessionFilter);
-        // The bundle already sanitizes its copy; the same text goes to `gh` and the browser URL.
-        const publicTitle = sanitizeDiagnosticText(title);
+        // The daemon speaks of all sessions together, so only a report on all of them asks it, which can take seconds.
+        const summarizerFailure =
+            sessionFilter === null
+                ? summarizerFailureText(
+                      await harnessStorageCheck(observe, configuredConnectionFile(cwd), () =>
+                          registeredPluginRoot(cwd),
+                      ),
+                      resolveFoldAuthorityForDoctor(cwd).loaded,
+                  )
+                : undefined;
+        const bundled = await bundleIssueReport(
+            report,
+            description,
+            title,
+            sessionFilter,
+            summarizerFailure,
+        );
         s.stop(`Report written to ${bundled.path}`);
 
         const shouldSubmit = await confirmPublicIssue({ confirm }, bundled.path);
@@ -249,7 +278,7 @@ async function runIssueFlow(cwd: string): Promise<number> {
                     "-R",
                     PUBLIC_ISSUE_REPOSITORY,
                     "--title",
-                    publicTitle,
+                    bundled.title,
                     "--body-file",
                     bundled.path,
                 ],
@@ -267,7 +296,7 @@ async function runIssueFlow(cwd: string): Promise<number> {
             log.warn("gh CLI not found — falling back to browser");
         }
 
-        const url = `https://github.com/ahrav/eidnara/issues/new?title=${encodeURIComponent(publicTitle)}&template=bug_report.yml`;
+        const url = `https://github.com/ahrav/eidnara/issues/new?title=${encodeURIComponent(bundled.title)}&template=bug_report.yml`;
         log.info(
             `Open this URL and paste the contents of ${bundled.path} into the Diagnostics field:`,
         );
@@ -321,7 +350,7 @@ export async function runDoctor(
 ): Promise<number> {
     const cwd = options.cwd ?? process.cwd();
     if (options.issue) {
-        return runIssueFlow(cwd);
+        return runIssueFlow(cwd, options.daemonStorage ?? observeDaemonStorage());
     }
 
     intro("Eidnara Doctor");
@@ -748,6 +777,8 @@ export async function runDoctor(
     else if (storage?.status === "warn") warn(storage.message);
     else if (storage?.status === "fail") fail(storage.message);
     else if (storage !== undefined) log.info(storage.message);
+    const noSummaries = summarizerFailureText(storage, loaded);
+    if (noSummaries !== undefined) warn(noSummaries);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

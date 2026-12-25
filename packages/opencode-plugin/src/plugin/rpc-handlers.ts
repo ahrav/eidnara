@@ -38,6 +38,7 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
+    summarizerRunning,
 } from "../shared/compaction-timing";
 import {
     type FoldAuthorityStatus,
@@ -59,6 +60,7 @@ import { memoryExtractionNotice } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
+import { summarizerNotice } from "../shared/summarizer-failure";
 import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
@@ -455,8 +457,7 @@ export function buildSidebarSnapshot(
             typeof moduleStatus?.pending_drop_count === "number"
                 ? moduleStatus.pending_drop_count
                 : 0;
-        // `wrapup_active` is the daemon's only in-flight signal, so `history_summarizerRunning` and `history_segmentInProgress` share it.
-        const wrapupActive = moduleStatus?.wrapup_active === true;
+        const summarizing = summarizerRunning(moduleStatus);
 
         // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
         const memoryNowMs = Date.now();
@@ -519,6 +520,7 @@ export function buildSidebarSnapshot(
 
         const calibration = resolveModelCalibration(activeProviderID, activeModelID);
         const tailHygiene = resolveTailHygieneStatus(moduleStatus?.tail_hygiene);
+        const notice = summarizerNotice(moduleStatus?.history_summarizer, "OpenCode");
         const lastRejectError = moduleStatus?.pass_trace?.last_reject_error;
         const lastTransformError =
             typeof lastRejectError === "string" && lastRejectError !== "" ? lastRejectError : null;
@@ -560,15 +562,12 @@ export function buildSidebarSnapshot(
             memoryCount,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
-            memoryBlockCount: 0,
             pendingOpsCount,
-            history_summarizerRunning: wrapupActive,
-            history_segmentInProgress: wrapupActive,
-            sessionNoteCount: 0,
-            readyConditionalNoteCount: 0,
+            history_summarizerRunning: summarizing,
+            ...(notice === undefined ? {} : { summarizerNotice: notice }),
+            history_segmentInProgress: summarizing,
             cacheTtl,
             lastTransformError,
-            lastMemoryClassifierRunAt: null,
             projectIdentity,
             history_segmentTokens: calibrated.history_segmentTokens,
             factTokens: calibrated.factTokens,
@@ -585,7 +584,6 @@ export function buildSidebarSnapshot(
             coverageOrdinal: moduleStatus?.coverage_ordinal,
             newWorkTokens,
             totalInputTokens,
-            recompProgress: null,
         };
         // The breakdown retains its last nonzero value when inputTokens is 0 to prevent bar flicker.
         return applyStickySnapshotCache({ sessionId, directory, modelKey }, fresh);
@@ -651,15 +649,9 @@ export function buildStatusDetail(
             ?.lastResponseTime ?? 0;
     const detail: StatusDetail = {
         ...base,
-        tagCounter: 0,
-        activeTags: 0,
-        droppedTags: 0,
         totalTags,
-        activeBytes: 0,
         lastResponseTime,
-        lastNudgeTokens: 0,
         isSubagent: liveSessionState?.subagentSessions.has(sessionId) ?? false,
-        pendingOps: [],
         contextLimit: 0,
         cacheTtlMs: 0,
         cacheRemainingMs: 0,
