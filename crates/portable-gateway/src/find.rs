@@ -538,9 +538,12 @@ impl<'a> Budget<'a> {
 /// its call failed, as [`page`] asks it.
 /// A page can answer an upper bound in place of its count, with records the binding may not see among it. It puts the
 /// first row past the scan bound no later than the count does, so rows that are settled against it are settled. A scan
-/// whose rows are not starts again at its snapshot and counts, so no `scan_bound` is answered from an upper bound. A
-/// record the binding may not see can then be the one reason for the second pass, and where a read of that pass fails
-/// with time left, the Find answers the best rows of both passes with `read_interrupted`.
+/// whose rows are not starts again at its snapshot and counts, so no `scan_bound` is answered from an upper bound.
+///
+/// The calls of that second pass, and the one for a page asked again whole behind its answer, are calls that a scan of
+/// whole pages does not make, and an upper bound that counts a record the binding may not see can be the reason for
+/// them: where one fails with time left, the Find answers `partial` with the best rows of its passes, or `unavailable`
+/// for the first page of the first pass, though a scan of whole pages may be done and `complete`.
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
 /// with the first cause met otherwise; a first page the scan does not use, unless the budget ends behind one that was

@@ -539,7 +539,7 @@ provider compares, and answers `content` or `changed`:
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
-| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a scope or record whose stored form does not load failed the Read, whether or not the binding may see that scope or record, as the sixth exception under what no answer reveals gives |
+| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a scope or record whose stored form does not load failed the Read, whether or not the binding may see that scope or record, as the sixth exception under what no answer reveals gives, or a read of the store failed for another cause, whether or not the binding may see the record, as the seventh exception there gives |
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
@@ -785,7 +785,7 @@ hidden from it in both states changes no word. A record or a key that the bindin
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
-are six exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
+are seven exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
 shed for its wait, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
@@ -802,7 +802,15 @@ or hinted at in the results. The sixth is a damaged store: a scope or record who
 or record the binding may not see among them, may fail a Find that scans with `unavailable`, or with `partial` and
 `read_interrupted`, or a Read with `unavailable`, and records the binding may not see may decide whether or on which
 page the scan reaches that damage. A Read of a key the binding may not see, of memory it does not reach or of a record
-hidden from it, may then answer `unavailable` where a key never written answers `missing`.
+hidden from it, may then answer `unavailable` where a key never written answers `missing`. The seventh is a failed
+read: a read of the store that fails before the deadline for another cause than such damage, and that the provider
+does not make good by asking again, may fail a Find with `unavailable`, or with `partial` and `read_interrupted`,
+or a Read with `unavailable`, and records the binding may not see may decide whether the Find or the Read makes
+that read, and which visible records the Find still answers behind it. Behind such a read a Find never reports
+`complete` for the source it was searching, and its results may lack visible records that a complete answer holds,
+the best among them; a record the binding may not see is still never returned or counted in the results, and takes
+no place in them. A Read of a key whose record is hidden from the binding may then answer `unavailable` where a key
+never written answers `missing`.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
