@@ -80,8 +80,8 @@ that Eidnara has not finished with. When you set the key to `false` later, a sav
 that is under way can still finish. Setup does not ask where the key is in that file
 already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
-with a key that they do not know, or where it is above 1 MiB, and it mentions
-neither; where no block would be kept, as with memory or capture turned off; or
+with a key that they do not know, or where it is above 1 MiB, and it says nothing
+of that at this point; where no block would be kept, as with memory or capture turned off; or
 without a terminal, which it says ahead of its first question. It leaves the key as
 it is then.
 
@@ -92,7 +92,9 @@ the file again ahead of its first write, and once more right before it writes th
 file, since it registers the plugin in between. If the text of the file has changed,
 or a file of another name is your user configuration now, it stops, keeps your edit,
 and takes back what it had written elsewhere. A save in the moment between that last
-look and the write is lost.
+look and the write is lost. It also stops, ahead of any write, where the file with
+your answers would hold more than 1 MiB (1,048,576 bytes), since the plugins and the
+daemon do not read such a file.
 
 Setup reads local files and makes no network request itself. It asks the harness
 for its models, in a dry run too. Pi is started offline for that, so it installs

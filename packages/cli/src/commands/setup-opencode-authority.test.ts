@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { parse as parseJsonc } from "comment-json";
@@ -571,6 +572,46 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await run(["keep"], [false, false])).toEqual({ pasted_text: { enabled: true } });
         expect(await run(["keep"], [false, false], false)).toBeUndefined();
         expect(await run(["remove"], [false, false, true])).toBeUndefined();
+    });
+
+    it("stops ahead of any write where the answer puts the file above what is read, and not at that size", async () => {
+        const chain = { history_summarizer: { model: MODEL } };
+        const hostFiles = [opencodeConfig, join(root, ".config", "opencode", "tui.jsonc")];
+        // Each run is a first setup: a host file that an earlier one left would bring the question on conflicts.
+        const save = (padding: number): string => {
+            const text = `// ${"x".repeat(padding)}\n${JSON.stringify(chain, null, 2)}\n`;
+            writeFileSync(eidnaraConfig, text);
+            for (const file of hostFiles) rmSync(file, { force: true });
+            return text;
+        };
+        const run = async (dryRun: boolean) => {
+            const prompts = new ScriptedPrompts([false, false], ["keep"]);
+            prompts.keepPasted = true;
+            const code = await runSetup(dryRun, { io: prompts });
+            const question: [string, boolean] = ["Keep pasted blocks for later search?", false];
+            expect(prompts.confirmDefaults).toContainEqual(question);
+            return { code, said: prompts.transcript() };
+        };
+
+        save(0);
+        expect((await run(false)).code).toBe(0);
+        const fits = MAX_CONFIG_TIER_BYTES - statSync(eidnaraConfig).size;
+        save(fits);
+        expect((await run(true)).code).toBe(0);
+        expect((await run(false)).code).toBe(0);
+        expect(statSync(eidnaraConfig).size).toBe(MAX_CONFIG_TIER_BYTES);
+        expect(hostFiles.map((file) => existsSync(file))).toEqual([true, true]);
+
+        const text = save(fits + 1);
+        for (const dryRun of [true, false]) {
+            const { code, said } = await run(dryRun);
+            expect(code).toBe(1);
+            expect(said).toContain(
+                `Setup edits no host setting because ${eidnaraConfig} would hold ${MAX_CONFIG_TIER_BYTES + 1} bytes`,
+            );
+            expect(readFileSync(eidnaraConfig, "utf-8") === text).toBe(true);
+            expect(hostFiles.map((file) => existsSync(file))).toEqual([false, false]);
+        }
     });
 
     it("an edit made behind the question on pasted blocks stops setup before any write", async () => {
