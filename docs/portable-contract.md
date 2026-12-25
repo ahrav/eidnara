@@ -896,8 +896,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   their bound, whatever its key, whether or not it has expired and whether or not its answered text holds a term;
   any other record is passed over, counts for nothing and stops nothing. For a memory whose stored rationale is a
   JSON object whose member `source` is the string `memory_capture`, the form of the record that the product's
-  capture writes, the texts this scan tests are the summary, the answered rationale and that object as stored, which
-  can hold words the answered rationale does not; such a memory is counted where only those words hold a term, and
+  capture writes, the texts this scan tests are the summary, the answered rationale and that object as the
+  daemon serves it, which can hold words the answered rationale does not; such a memory is counted where only those words hold a term, and
   it is no result; in the order by which a page takes its best `limit`, it stands behind every record the page
   counts whose summary or answered rationale holds one. A record that a page counts and leaves out is not read: the
   page alone ranks it, behind its best `limit`, by an order that does not ask whether a record has expired. Where
@@ -917,7 +917,7 @@ Release 1 pins one build of this product. That build's gateway serves:
   provider. It vouches so for a store whose records its own writer wrote. The report follows the coverage rule and
   the rule of the first cause under what Find promises, which the build applies after it has resolved the results'
   keys and checked their visibility for the answer;
-- a record whose text holds no term of the query, neither as stored nor as answered, is tested and not read, and a
+- a record whose text holds no term of the query, neither as the daemon serves it nor as answered, is tested and not read, and a
   memory whose text the store no longer holds is tested by no Find: neither is a result, and neither fails a Find. On
   a damaged store, a scope whose terms or project set do not load, or a record of the binding's project whose stored
   form does not load, a scope or record the binding may not see among them, may fail a Find that scans (`unavailable`

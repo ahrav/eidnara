@@ -63,7 +63,10 @@ enum SearchCandidate {
 /// Verification skips non-matches until the limit is filled or candidates run out.
 /// Snippets contain the match and at most 200 Unicode scalar values around it, plus truncation ellipses.
 /// A text is masked by the scanner of this build before it is matched and cut, since a build before it
-/// stored what its own scanner did not know. A match inside such a secret is no hit.
+/// stored what its own scanner did not know. A match inside such a secret is no hit, and it gives no rank
+/// either: the titles are masked ahead of the sort.
+/// The store hands over at most 100 history_segments and 100 notes, chosen by the stored text. Where that
+/// many rows match inside a secret alone, a match in a row behind them is not found.
 ///
 /// # Errors
 ///
@@ -83,9 +86,12 @@ pub fn search_history_segments_and_notes_for_session(
     let mut candidates: Vec<_> = store
         .search_history_segments_like(session_id, query)?
         .into_iter()
-        .map(|row| SearchCandidate::History {
-            title_match: first_match(&row.title, query),
-            row,
+        .filter_map(|mut row| {
+            row.title = masked(&row.title)?;
+            Some(SearchCandidate::History {
+                title_match: first_match(&row.title, query),
+                row,
+            })
         })
         .collect();
     candidates.extend(
@@ -117,12 +123,11 @@ impl SearchCandidate {
 
     fn into_result(self, query: &str) -> Option<MemorySearchResult> {
         match self {
-            Self::History { row, .. } => {
-                let title = masked(&row.title)?;
-                let (source_kind, snippet) = if let Some(hit) = first_match(&title, query) {
+            Self::History { row, title_match } => {
+                let (source_kind, snippet) = if let Some(hit) = title_match {
                     (
                         MemorySearchSourceKind::HistorySegmentTitle,
-                        snippet_around_match(&title, hit, SEARCH_SNIPPET_CONTEXT),
+                        snippet_around_match(&row.title, hit, SEARCH_SNIPPET_CONTEXT),
                     )
                 } else {
                     let body = masked(&history_segment_body_text(&row))?;
@@ -138,7 +143,7 @@ impl SearchCandidate {
                     snippet,
                     category: None,
                     sequence: Some(row.sequence),
-                    title: Some(title),
+                    title: Some(row.title),
                     note_status: None,
                     surface_condition: None,
                 })
@@ -379,6 +384,53 @@ mod tests {
             ["sign with GPG_PASSPHRASE=<REDACTED:password> set"]
         );
         assert_eq!(find(&secret), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_title_that_matches_inside_a_secret_alone_goes_behind_one_that_shows_the_match() {
+        use memory_store::{CoreState, ModuleMeta, StoredHistorySegment};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "memory-tool-rank");
+        store
+            .commit("session", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        let segments = [1, 2].map(|sequence| StoredHistorySegment {
+            sequence,
+            start_message: sequence,
+            end_message: sequence,
+            start_message_id: format!("start-{sequence}"),
+            end_message_id: format!("end-{sequence}"),
+            title: "Release".into(),
+            content: "a body".into(),
+            ..Default::default()
+        });
+        store
+            .replace_history_segments("session", &segments)
+            .unwrap();
+        // The older title shows the word. The newer one has it inside a secret, and its body shows it.
+        let secret = ["harbor9", "!kq7"].concat();
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET title='the harbor plan' WHERE sequence=1;
+                 UPDATE history_segments SET title='GPG_PASSPHRASE={secret}',
+                     content='we met at the harbor' WHERE sequence=2;"
+            ))
+            .unwrap();
+        let find = |limit: usize| {
+            let search = search_history_segments_and_notes_for_session(
+                &store, "project", "session", "harbor", limit,
+            );
+            search
+                .unwrap()
+                .into_iter()
+                .map(|hit| (hit.source_kind, hit.id))
+                .collect::<Vec<_>>()
+        };
+        let title = (MemorySearchSourceKind::HistorySegmentTitle, 1);
+        let body = (MemorySearchSourceKind::HistorySegmentBody, 2);
+        assert_eq!(find(1), [title]);
+        assert_eq!(find(2), [title, body]);
     }
 
     #[test]
