@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { SummaryWait } from "@eidnara/opencode/hooks/context/request-ahead";
 import {
     defaultTransformCaptureAdmission,
     ReferenceableAllowance,
@@ -16,6 +17,7 @@ import { piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capt
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck";
+import { piRequestTokens } from "./pi-pass-inputs";
 
 type Json = Record<string, unknown>;
 
@@ -211,6 +213,12 @@ export interface PiPassInputs {
      * limit is then no measure of what may be added to a request that is over it.
      */
     routed?: boolean;
+    /** The model that the request goes to. */
+    model?: { provider: string; id: string } | undefined;
+    /** Called when the request begins to wait for a running summary, and when that wait ended without it. */
+    waits?: (wait: SummaryWait) => void;
+    /** Pi's own signal of the turn, aborted when the user stops it. */
+    turn?: AbortSignal | undefined;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -404,7 +412,12 @@ export function createPiTransform(options: PiTransformOptions) {
                               ? Buffer.byteLength(piMessageText(message))
                               : undefined;
                       },
+                      requestTokensAt: (index: number) =>
+                          piRequestTokens(inputs.messages[index], inputs.model),
                   }),
+            isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
+            waits: (wait) => inputs.waits?.(wait),
+            turn: inputs.turn,
             prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];
                 const writtenAt = (index: number): number | undefined => {

@@ -6028,6 +6028,19 @@ fn provisional_tail_mid<'a>(
         .map(|message| message.mid.as_str())
 }
 
+/// The number of the message that the turn can still be writing: the newest assistant message of a
+/// window whose turn is under way. A pass keeps no identity of it, and a summary is stored only while
+/// each message that it was made of has the identity that it had then. So no run may select it, also
+/// where it is complete and a long message of the user stands behind it.
+pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
+    let ingress = normalize_synthetic_todo_ingress(req);
+    let mid = provisional_tail_mid(&ingress.projection, req.mid_turn && !req.suffix_follows)?;
+    req.messages
+        .iter()
+        .find(|message| message.mid == mid)
+        .map(|message| message.ordinal)
+}
+
 #[derive(Debug, Clone)]
 struct TailIdentityReAdoption {
     mid: String,

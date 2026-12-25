@@ -52,6 +52,7 @@ import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
+import { SUMMARY_WAIT_NOTICES } from "./request-ahead";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
@@ -2956,6 +2957,215 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: { title: "Eidnara memory", message: OVER_LIMIT_NOTICE, variant: "warning" },
             });
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    it("waits for a running summary at the limit of the model, says so, and stops with the turn", async () => {
+        useTempDataHome("hook-summary-wait-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const aborted = { error: { name: "MessageAbortedError", data: { message: "Aborted" } } };
+        try {
+            for (const [type, properties] of [
+                ["session.idle", {}],
+                ["session.error", aborted],
+            ] as const) {
+                const sessionID = `ses-wait-${type}`;
+                const fake = createFakeModuleClient(({ method, body }) => {
+                    if (method === "session.status") {
+                        // The user stops the turn while the run is waited for.
+                        setTimeout(() => {
+                            const event = { type, properties: { sessionID, ...properties } };
+                            void hook.event({ event } as never);
+                        }, 0);
+                        return { ok: true, history_summarizer: { run_alive: true } };
+                    }
+                    if (method !== "transform") return { ok: true };
+                    const { native_messages: window } = body as { native_messages: unknown[] };
+                    return recipeResponse(body, window, {
+                        history_summarizer: { fired: false, no_fire: "busy" },
+                    });
+                });
+                const client = createClientMock();
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const messages: unknown[] = [
+                    ...installOneRawMessage(sessionID),
+                    {
+                        info: {
+                            id: "m-answer",
+                            role: "assistant",
+                            sessionID,
+                            ...model,
+                            finish: "stop",
+                            time: { created: 1, completed: 2 },
+                            tokens: { input: 100, output: 7, cache: { read: 49_000, write: 500 } },
+                        },
+                        parts: [{ type: "text", text: "an answer" }],
+                    },
+                    {
+                        info: { id: "m-next", role: "user", sessionID, model },
+                        parts: [{ type: "text", text: "x y ".repeat(875) }],
+                    },
+                ];
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                expect(output.messages).toEqual(messages);
+                const asked = fake.calls.map(({ method }) => method);
+                expect(asked.slice(0, 2)).toEqual(["transform", "session.status"]);
+                expect(asked.filter((method) => method === "transform")).toHaveLength(1);
+                const toasts = JSON.stringify(client.tui.showToast.mock.calls);
+                expect(toasts).toContain(SUMMARY_WAIT_NOTICES.begins);
+                expect(toasts).not.toContain(SUMMARY_WAIT_NOTICES.without);
+            }
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    it("sends the next prompt while the request that the user stopped still gives up its wait", async () => {
+        useTempDataHome("hook-summary-next-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const sessionID = "ses-wait-next";
+        const row = (id: string, info: Record<string, unknown>, text: string) => ({
+            info: { id, sessionID, ...info },
+            parts: [{ type: "text", text }],
+        });
+        const answer = {
+            ...model,
+            role: "assistant",
+            finish: "stop",
+            time: { created: 1, completed: 2 },
+            tokens: { input: 49_600, output: 7, cache: { read: 0, write: 0 } },
+        };
+        const long = "x y ".repeat(875);
+        const messages: unknown[] = [
+            ...installOneRawMessage(sessionID),
+            row("m-answer", answer, "an answer"),
+            row("m-next", { role: "user", model }, long),
+        ];
+        const later = { messages: [...messages, row("m-later", { role: "user", model }, "stop")] };
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        let next: Promise<void> | undefined;
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method === "session.status") {
+                setTimeout(() => {
+                    void hook.event({
+                        event: { type: "session.idle", properties: { sessionID } },
+                    } as never);
+                    next = hook["experimental.chat.messages.transform"]({}, later as never);
+                }, 0);
+                return { ok: true, history_summarizer: { run_alive: true } };
+            }
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            return recipeResponse(body, [front, ...window], {
+                history_summarizer: { fired: false, no_fire: next ? "trigger_false" : "busy" },
+            });
+        });
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        try {
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output as never);
+            expect(output.messages).toEqual(messages);
+            await next;
+            expect(later.messages).toHaveLength(messages.length + 2);
+            expect(later.messages[0]).toEqual(front);
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    it("holds no prompt up behind a stopped pass that does not wait", async () => {
+        useTempDataHome("hook-stopped-pass-");
+        const sessionID = "ses-stopped-pass";
+        let answer = (_reply: unknown): void => {};
+        const fake = createFakeModuleClient(({ method }) =>
+            method === "transform"
+                ? new Promise((resolve) => {
+                      answer = resolve;
+                  })
+                : { ok: true },
+        );
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        const messages = installOneRawMessage(sessionID);
+        const send = () => {
+            const output = { messages: [...messages] };
+            const over = hook["experimental.chat.messages.transform"]({}, output as never);
+            return { output, over };
+        };
+        const stopped = send();
+        while (!fake.calls.some(({ method }) => method === "transform")) await Bun.sleep(1);
+        await hook.event({
+            event: { type: "session.idle", properties: { sessionID } },
+        } as never);
+        const next = send();
+        // The first pass is still with the daemon, and the array of the next prompt stays as it is.
+        await next.over;
+        expect(next.output.messages).toEqual(messages);
+        answer({ status: "session_busy" });
+        await stopped.over;
+    });
+
+    it("counts a request by a complete answer of its own model alone", async () => {
+        useTempDataHome("hook-summary-count-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const complete = { ...model, finish: "stop", time: { created: 1, completed: 2 } };
+        try {
+            for (const [name, info, asks] of [
+                ["complete", complete, 2],
+                ["unfinished", { ...model, time: complete.time }, 1],
+                ["running", { ...complete, time: { created: 1 } }, 1],
+                ["failed", { ...complete, error: { name: "APIError", data: {} } }, 1],
+                ["another model", { ...complete, modelID: "other" }, 1],
+                ["another provider", { ...complete, providerID: "other" }, 1],
+                ["a summary", { ...complete, summary: true }, 1],
+            ] as const) {
+                const sessionID = `ses-count-${name.replaceAll(" ", "-")}`;
+                const fake = createFakeModuleClient(({ method, body }) =>
+                    method === "transform"
+                        ? recipeResponse(
+                              body,
+                              (body as { native_messages: unknown[] }).native_messages,
+                          )
+                        : { ok: true },
+                );
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+                );
+                const answer = {
+                    id: "m-answer",
+                    role: "assistant",
+                    sessionID,
+                    tokens: { input: 49_600, output: 7, cache: { read: 0, write: 0 } },
+                    ...info,
+                };
+                const next = { id: "m-next", role: "user", sessionID, model };
+                const messages = [
+                    ...installOneRawMessage(sessionID),
+                    { info: answer, parts: [{ type: "text", text: "an answer" }] },
+                    { info: next, parts: [{ type: "text", text: "x y ".repeat(875) }] },
+                ];
+                await hook["experimental.chat.messages.transform"]({}, { messages } as never);
+                const sent = fake.calls.filter(({ method }) => method === "transform");
+                expect([name, sent.length]).toEqual([name, asks]);
+                if (asks === 1) continue;
+                const { usage } = sent[1]?.body as {
+                    usage: { current_total_input_tokens: number };
+                };
+                // 49,600 counted, and the answer and the next message since.
+                expect(usage.current_total_input_tokens).toBeGreaterThan(50_600);
+                expect(usage.current_total_input_tokens).toBeLessThan(50_620);
+            }
         } finally {
             limit.mockRestore();
         }

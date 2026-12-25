@@ -34,6 +34,7 @@ import {
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
 import { findLastAssistantModelFromOpenCodeDb, isMidTurn } from "./read-session-db";
 import { isRawCompactionSummaryInfo } from "./read-session-raw";
+import type { SummaryWait } from "./request-ahead";
 import {
     knownSessionDirectory,
     resolveSessionDirectory,
@@ -92,6 +93,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     autoSearch?: { enabled: boolean; scoreThreshold: number; minPromptChars: number };
     cacheTtl: string | Record<string, string>;
     compactionOff?: boolean;
+    /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
+    onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
     isSubagentSession: (sessionId: string) => boolean;
     systemPromptHashFor: (sessionId: string) => string;
     /** A session deleted while its directory resolved declines without dispatch. */
@@ -186,6 +189,39 @@ function isSyntheticUserMessage(message: MessageLike | undefined): boolean {
             (part) => isRecord(part) && (part.synthetic === true || part.ignored === true),
         )
     );
+}
+
+/**
+ * The input tokens that the provider counted for the request which `row` answered, where the row is
+ * a complete answer of `model`. Another model counts the same text otherwise.
+ */
+function openCodeRequestTokens(
+    row: unknown,
+    model: { providerID: string; modelID: string } | undefined,
+): number | undefined {
+    const info = readOwnDataProperty(row, "info");
+    // The summary of a compaction answers a request for that summary.
+    if (
+        readOwnDataProperty(info, "role") !== "assistant" ||
+        readOwnDataProperty(info, "summary") === true ||
+        typeof readOwnDataProperty(info, "finish") !== "string" ||
+        typeof readOwnDataProperty(readOwnDataProperty(info, "time"), "completed") !== "number" ||
+        (readOwnDataProperty(info, "error") ?? undefined) !== undefined ||
+        !model ||
+        readOwnDataProperty(info, "providerID") !== model.providerID ||
+        readOwnDataProperty(info, "modelID") !== model.modelID
+    )
+        return undefined;
+    const tokens = readOwnDataProperty(info, "tokens");
+    const cache = readOwnDataProperty(tokens, "cache");
+    let counted = 0;
+    for (const part of [
+        readOwnDataProperty(tokens, "input"),
+        readOwnDataProperty(cache, "read"),
+        readOwnDataProperty(cache, "write"),
+    ])
+        if (typeof part === "number" && part > 0) counted += part;
+    return counted > 0 ? counted : undefined;
 }
 
 /**
@@ -371,6 +407,8 @@ export function createRustModeTransform(
     compacting: (sessionId: string) => void;
     /** No compaction is under way, so a mark that no array has taken is void. */
     compactionOver: (sessionId: string) => void;
+    /** The session's turn is over, or the user stopped it: its request waits for no summary. */
+    turnOver: (sessionId: string) => void;
     clearSession: (sessionId: string) => void;
     getState: (sessionId: string) => Readonly<RustSessionState>;
 } {
@@ -383,6 +421,11 @@ export function createRustModeTransform(
     const turns = new Map<string, SyntheticTurnState>();
     /** Sessions whose next array is the head that OpenCode is about to summarize. */
     const summarizing = new Set<string>();
+    /** The pass of each session that is under way. */
+    const running = new Map<
+        string,
+        { turn: AbortController; over: Promise<void>; waits: boolean }
+    >();
     const captureAdmission = options.captureAdmission ?? defaultTransformCaptureAdmission;
     const turnState = (sessionId: string): SyntheticTurnState => {
         let state = turns.get(sessionId);
@@ -403,6 +446,7 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
         target: unknown[],
         summarizes: boolean,
+        pass: { readonly turn: AbortController; waits: boolean },
     ): TransformPassSource => {
         let model: { providerID: string; modelID: string } | undefined;
         let preflightError: unknown;
@@ -452,6 +496,22 @@ export function createRustModeTransform(
                     ? copyWindow(target, start, end)
                     : undefined,
             userBytesAt: (index) => openCodeUserBytes(readOwnDataProperty(target, index)),
+            requestTokensAt: (index) =>
+                openCodeRequestTokens(readOwnDataProperty(target, index), model),
+            // The row of a compaction and its summary stand ahead of the messages that it keeps.
+            isCompacted: () =>
+                [0, 1].some(
+                    (index) =>
+                        readOwnDataProperty(
+                            readOwnDataProperty(readOwnDataProperty(target, index), "info"),
+                            "summary",
+                        ) === true,
+                ),
+            waits(wait) {
+                pass.waits = true;
+                deps.onSummaryWait?.(sessionId, wait);
+            },
+            turn: pass.turn.signal,
             contextLimit(members, end) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -612,6 +672,11 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
         const summarizes = summarizing.delete(sessionId);
+        // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
+        // prompt can come while the stopped request still gives up its wait and its place. A pass that
+        // does not wait goes on to its answer, and nothing is held up behind it.
+        const stopped = running.get(sessionId);
+        if (stopped?.waits && stopped.turn.signal.aborted) await stopped.over;
         const admission = captureAdmission.admit(sessionId);
         if ("declined" in admission) {
             // Global count exhaustion is a saturation signal; a same-session supersession is routine.
@@ -632,7 +697,20 @@ export function createRustModeTransform(
             lease.release();
             return undefined;
         }
-        return client.run(sessionId, lease, passSource(sessionId, output, target, summarizes));
+        const turn = new AbortController();
+        const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
+        const pass = { turn, over, waits: false };
+        running.set(sessionId, pass);
+        try {
+            return await client.run(
+                sessionId,
+                lease,
+                passSource(sessionId, output, target, summarizes, pass),
+            );
+        } finally {
+            if (running.get(sessionId) === pass) running.delete(sessionId);
+            isOver();
+        }
     };
 
     return {
@@ -643,6 +721,9 @@ export function createRustModeTransform(
         },
         compactionOver(sessionId) {
             summarizing.delete(sessionId);
+        },
+        turnOver(sessionId) {
+            running.get(sessionId)?.turn.abort();
         },
         clearSession(sessionId: string): void {
             // Without a `routeRoot`, the fallback is the root `run` would have used, so the daemon's durable state is still addressed.

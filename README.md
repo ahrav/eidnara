@@ -81,6 +81,8 @@ sessions, and a long session keeps working inside its context window.
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
+  seconds at most. A notice says so, and Escape ends the wait.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),

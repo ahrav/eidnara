@@ -647,6 +647,86 @@ async function firstWindow(messages: Json[]): Promise<{ id: string; role: unknow
     }));
 }
 
+describe("a Pi request that would pass the limit of the model", () => {
+    const model = { provider: "faux", id: "faux-model" };
+    const counted = { ...assistant("an answer").usage, cacheRead: 9_000, cacheWrite: 790 };
+    const failed = assistant("", "error");
+    const messages: Json[] = [
+        user("first"),
+        { ...assistant("an answer"), usage: counted },
+        { ...failed, usage: { ...failed.usage, input: 5 } },
+        user("x y ".repeat(875)),
+    ];
+
+    it("is counted by the last complete answer of its own model", async () => {
+        const compacted = SessionManager.inMemory("/project");
+        const kept = compacted.appendMessage(user("early"));
+        compacted.appendCompaction("pi summary", kept, 100);
+        for (const message of messages) compacted.appendMessage(message as never);
+        const plain = branchOver(messages);
+        for (const [name, reader, context, target, asks] of [
+            ["its own model", plain, messages, model, 2],
+            // Behind a compaction by Pi the count can be that of the longer request before it.
+            ["a compaction", compacted, agentMessages(compacted), model, 1],
+            // Another model counts the same text otherwise.
+            ["another model", plain, messages, { ...model, id: "other" }, 1],
+            ["no model", plain, messages, undefined, 1],
+        ] as const) {
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [rawReply, rawReply],
+            });
+            const pass = { ...passOver(reader, context), contextLimit: 10_000, model: target };
+            const { outcome } = await transformOver(transport.client, pass.branch).run(pass);
+            const sent = transport.calls.filter(({ method }) => method === "transform");
+            expect([name, outcome?.kind, sent.length]).toEqual([name, "applied", asks]);
+            if (asks === 1) continue;
+            // 9,800 counted, and the messages since.
+            const usage = sent[1]?.body.usage as Record<string, number>;
+            expect(usage.context_limit_tokens).toBe(10_000);
+            expect(usage.current_total_input_tokens).toBeGreaterThan(10_800);
+            expect(usage.current_total_input_tokens).toBeLessThan(10_900);
+        }
+    });
+
+    it("waits for a running summary until Pi's own signal ends the turn", async () => {
+        const turn = new AbortController();
+        const told: string[] = [];
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body: Json) => ({
+                    ...rawReply(body),
+                    history_summarizer: { fired: false, no_fire: "busy" },
+                }),
+            ],
+            "session.status": [
+                () => {
+                    setTimeout(() => turn.abort(), 0);
+                    return { ok: true, history_summarizer: { run_alive: true } };
+                },
+            ],
+        });
+        const reader = branchOver(messages);
+        const pass = {
+            ...passOver(reader, messages),
+            contextLimit: 10_000,
+            model,
+            turn: turn.signal,
+            waits: (wait: string) => told.push(wait),
+        };
+        const result = await transformOver(transport.client, pass.branch).run(pass);
+        expect(result.outcome?.kind).toBe("declined");
+        expect(result.messages).toBeUndefined();
+        expect(told).toEqual(["begins"]);
+        expect(transport.calls.map(({ method }) => method)).toEqual([
+            "transform.boundary",
+            "transform",
+            "session.status",
+        ]);
+    });
+});
+
 describe("Pi native entry identity", () => {
     it("sends each row with its session entry's type and parentId", async () => {
         const messages: Json[] = [user("first"), toolCall("call-1"), toolResult("call-1")];

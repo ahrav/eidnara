@@ -64,6 +64,8 @@ export interface EventHandlerDeps {
     onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
+    /** The session's turn is over, or the user stopped it. */
+    onTurnOver?: (sessionId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
         sessionId: string,
@@ -129,6 +131,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
         if (input.event.type === "session.compacted" || input.event.type === "session.idle") {
             const sessionId = resolveSessionId(properties);
             if (sessionId) deps.onCompactionOver?.(sessionId);
+            if (sessionId && input.event.type === "session.idle") deps.onTurnOver?.(sessionId);
         }
 
         if (input.event.type === "session.updated") {
@@ -157,6 +160,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (!errInfo) {
                 return;
             }
+            if (isRecord(errInfo.error) && errInfo.error.name === "MessageAbortedError")
+                deps.onTurnOver?.(errInfo.sessionID);
             try {
                 invalidateOnOverflow(deps, errInfo.sessionID, errInfo.error, "session.error");
             } catch (error) {

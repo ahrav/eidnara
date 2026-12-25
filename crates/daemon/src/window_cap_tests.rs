@@ -719,6 +719,63 @@ async fn a_cold_first_pass_at_half_the_cap_fires_for_its_oldest_span() {
     assert_eq!(small["history_summarizer"]["fired"], false, "{small}");
 }
 
+/// A consumer that waits for a summary asks the status, which begins no pass. `run_alive` follows the
+/// work of this process and not the stored phase, which stands behind a crash too.
+#[tokio::test(flavor = "current_thread")]
+async fn the_status_says_whether_a_run_of_the_session_is_alive() {
+    let is_alive = |handler: &Handler| {
+        let status = tool_body(handler.handle_session_status_value(
+            test_route(7),
+            &json!({ "method": "session.status", "session_id": "ses" }),
+        ));
+        status["history_summarizer"]["run_alive"].as_bool().unwrap()
+    };
+    for of_earlier_process in [false, true] {
+        let producer = Arc::new(ProducerState::default());
+        producer
+            .outputs
+            .lock()
+            .unwrap()
+            .push_back(history_summarizer_output(1, 3, "a run"));
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        if of_earlier_process {
+            let messages = big_messages();
+            seed_awaiting(&store, &messages);
+            assert!(!is_alive(&handler), "a stored phase alone is no run");
+            let response = call_transform(&handler, messages).await;
+            assert_eq!(
+                response["history_summarizer"]["no_fire"], "reattaching",
+                "{response}"
+            );
+        } else {
+            assert!(!is_alive(&handler));
+            let response = pass(&handler, &window(WINDOW_CAP_BLOCKS as u64)).await;
+            assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        }
+        wait_for_count(&producer.await_outputs, 1).await;
+        assert!(is_alive(&handler));
+
+        producer.block_output.store(false, Ordering::SeqCst);
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while is_alive(&handler) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the run is still alive"
+            );
+            producer.notify.notify_waiters();
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        let stored = store.load_history_segments("ses").unwrap();
+        assert_eq!(
+            stored.len(),
+            1,
+            "no look took the summary away from the run"
+        );
+    }
+}
+
 /// Within one turn, the harness adds an assistant tool call and its result to the window for
 /// each request.
 mod request_loop {

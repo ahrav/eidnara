@@ -59,6 +59,7 @@ import {
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
+import { SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
@@ -780,9 +781,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             variant: "warning",
         });
     };
+    const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
+        if (subagentSessions.has(sessionId)) return;
+        void showHostToast(deps.client, {
+            title: "Eidnara memory",
+            message: SUMMARY_WAIT_NOTICES[wait],
+            variant: wait === "begins" ? "info" : "warning",
+        });
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
+            onSummaryWait: noticeSummaryWait,
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
@@ -855,6 +865,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onRequestOver: rustTransform.settle,
         onCompactionOver: rustTransform.compactionOver,
+        onTurnOver: rustTransform.turnOver,
         onNewestResponseRemoved: (sessionId: string, model) => {
             if (model) liveModelBySession.set(sessionId, model);
             else liveModelBySession.delete(sessionId);

@@ -140,3 +140,59 @@ describe.skipIf(!rustPrereqs.ok)("rust invariant: a limit that the user corrects
         }
     }, 300_000);
 });
+
+describe.skipIf(!rustPrereqs.ok)(
+    "rust invariant: a request that would pass the model's limit",
+    () => {
+        it("waits for the summary that makes room, and the provider refuses none", async () => {
+            const modelContextLimit = 60_000;
+            // What the model's context holds beside the answer that OpenCode asks for.
+            const window = modelContextLimit - 8_192;
+            // Longer than the daemon holds a pass for a run by itself.
+            const latencyMs = 6_000;
+            const h = await RustTestHarness.create({
+                modelContextLimit,
+                eidnaraConfig: {
+                    execute_threshold_percentage: 65,
+                    history_summarizer: { model: "fixture/deterministic" },
+                },
+                daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_LATENCY_MS: String(latencyMs) },
+            });
+            try {
+                /** The size of each request of the conversation, as the provider counts it. */
+                const sizes: number[] = [];
+                h.mock.addMatcher(({ system, tools, messages }) => {
+                    if (!JSON.stringify(system ?? "").includes("## Eidnara")) return null;
+                    const bytes = Buffer.byteLength(JSON.stringify({ system, tools, messages }));
+                    const tokens = Math.ceil(bytes / 4);
+                    sizes.push(tokens);
+                    if (tokens <= window)
+                        return { text: "ok", usage: { input_tokens: tokens, output_tokens: 10 } };
+                    const message = `prompt is too long: ${tokens} tokens > ${window} maximum`;
+                    return { error: { status: 400, type: "invalid_request_error", message } };
+                });
+                await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
+                const sessionId = await h.createSession();
+                const size = () => sizes.at(-1) ?? 0;
+                for (let turn = 1; turn <= 40 && size() < window * 0.5; turn += 1)
+                    await h.sendPrompt(sessionId, `turn ${turn}: ${h.ballast(2_000)}`);
+                const { length } = sizes;
+                // Below the threshold, so no summary was begun, and one step from the end of the window.
+                expect(size()).toBeGreaterThanOrEqual(window * 0.5);
+                expect(size()).toBeLessThan(window * 0.6);
+                expect(JSON.stringify(h.lastMainMessages()[0])).not.toContain("Fixture-authored");
+
+                const startedAt = performance.now();
+                // As much as is left by the count of the provider, and 2,000 tokens more.
+                const step = h.ballast(window).slice(0, (window - size() + 2_000) * 4);
+                await h.sendPrompt(sessionId, `Go on: ${step}`);
+                expect(sizes.slice(length).every((tokens) => tokens <= window)).toBe(true);
+                expect(sizes).toHaveLength(length + 1);
+                expect(performance.now() - startedAt).toBeGreaterThan(latencyMs);
+                expect(JSON.stringify(h.lastMainMessages()[0])).toContain("Fixture-authored");
+            } finally {
+                await h.dispose();
+            }
+        }, 300_000);
+    },
+);
