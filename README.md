@@ -162,9 +162,6 @@ model's window.
   Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
   an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
   `credential_process`.
-- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
-  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
-  `opencode.json`, or open that project in an OpenCode of its own.
 
 ## Install
 
