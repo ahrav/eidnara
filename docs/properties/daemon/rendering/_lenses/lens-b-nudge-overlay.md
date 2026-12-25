@@ -1032,9 +1032,9 @@ Open questions:
    exactly one source, `store.load_history_segment_candidates` (`:9096`), and scores
    it with a local inverse-document-frequency sum (`:9115-9148`). No note table
    and no commit index is consulted, and it is not the `eidnara_search` code path at
-   all. The comment at `:9111-9112` half-acknowledges this: "Native search
-   returns memory and history_segment results only, so it does not emit commit
-   SHA/age metadata." That sentence describes a different search than the one
+   all. No comment says so any more: `0f86c5cf5` removed the one that
+   half-acknowledged it, "Native search returns only memory and history_segment
+   results." That sentence described a different search than the one
    the function performs. Not itself a safety defect, but the configuration doc
    overstates the feature's reach, and a user disabling it to stop notes from
    leaking into prompts is solving the wrong problem.
