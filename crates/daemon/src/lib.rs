@@ -6485,18 +6485,37 @@ impl HandlerCore {
             .as_ref()
             .filter(|_| at_cap)
             .and_then(|durable| {
-                history_summarizer_archive::archive_cut(
-                    projection,
-                    last_history_segment_end_ordinal,
-                    |mid| durable.contains(mid),
-                )
+                let newest_end = last_history_segment_end_ordinal;
+                let is_persisted = |mid: &str| durable.contains(mid);
+                let may_end_on_last = parsed.suffix_follows
+                    && parsed.coverage.as_deref().is_some_and(|coverage| {
+                        let found = &coverage.resolved;
+                        history_summarizer_archive::begins_behind_newest(
+                            found.resolution,
+                            found.anchor.as_ref().map(|row| row.end_message),
+                            newest_end,
+                        )
+                    });
+                if may_end_on_last {
+                    history_summarizer_archive::archive_cut_through_last(
+                        projection,
+                        newest_end,
+                        is_persisted,
+                    )
+                } else {
+                    history_summarizer_archive::archive_cut(projection, newest_end, is_persisted)
+                }
             })
             .map(|cut| cut.end);
         let cold_import_cut = durable
             .as_ref()
             .filter(|_| cold)
             .and_then(|durable| {
-                history_summarizer_archive::cold_import_cut(projection, |mid| durable.contains(mid))
+                history_summarizer_archive::cold_import_cut(
+                    projection,
+                    parsed.suffix_follows,
+                    |mid| durable.contains(mid),
+                )
             })
             .map(|cut| cut.end);
         let trigger = {

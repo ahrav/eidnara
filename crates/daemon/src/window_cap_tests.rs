@@ -1156,8 +1156,23 @@ mod request_loop {
         rows: &[Value],
         boundary: &Value,
     ) -> Value {
+        pass_over(handler, store, rows, boundary, false).await
+    }
+
+    /// [`pass`], and with `more_behind` over a window that ends ahead of the harness's array.
+    async fn pass_over(
+        handler: &Handler,
+        store: &MemoryStore,
+        rows: &[Value],
+        boundary: &Value,
+        more_behind: bool,
+    ) -> Value {
+        let mut sent = request(rows, boundary);
+        if more_behind {
+            sent["suffix_follows"] = json!(true);
+        }
         let published = store.max_history_segment_end_ordinal("ses").unwrap();
-        let response = call_transform_request(handler, request(rows, boundary)).await;
+        let response = call_transform_request(handler, sent).await;
         assert_eq!(response["status"], "ok", "{response}");
         if response["history_summarizer"]["fired"] == true {
             let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
@@ -1242,6 +1257,39 @@ mod request_loop {
                 assert_eq!(served, sent, "each row stands in the answer, in its order");
             }
         }
+    }
+
+    /// A message that reaches the cap alone is its whole window. No later message is in there to keep, so the run
+    /// ends on it, and the window behind its fold takes what followed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_message_that_reaches_the_cap_alone_is_folded_and_the_window_goes_on_behind_it() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let mut long = user_row();
+        long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .collect();
+        let rows = [
+            long,
+            call_row(0, "user-row"),
+            result_row(0, "The file is empty."),
+        ];
+        let ids_in = |response: &Value| -> Vec<Value> {
+            let served = response["native_messages"].as_array().unwrap().iter();
+            served
+                .map(|row| row["id"].clone())
+                .filter(|id| rows.iter().any(|row| row["id"] == *id))
+                .collect()
+        };
+        let first = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+        assert_eq!(ids_in(&first), ["user-row"]);
+        let folded = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        assert_eq!(folded["boundary"]["mid"], "user-row", "{folded}");
+        assert!(ids_in(&folded).is_empty(), "{folded}");
+
+        let next = pass(&handler, &store, &rows, &folded["boundary"]).await;
+        assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
     }
 
     #[tokio::test(flavor = "current_thread")]

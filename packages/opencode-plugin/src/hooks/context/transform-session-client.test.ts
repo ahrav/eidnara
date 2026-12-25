@@ -2939,14 +2939,15 @@ describe("transform session client over a host longer than the window cap", () =
     }
 
     it("sends the host from its first message to the cap and leaves the rest behind it, fold by fold", async () => {
-        const host = plainHost(CAP_BLOCKS + HALF_CAP_BLOCKS);
+        const host = plainHost(CAP_BLOCKS + HALF_CAP_BLOCKS + 10);
         const first = { mid: `m${HALF_CAP_BLOCKS}`, sequence: 1 };
         const second = { mid: `m${CAP_BLOCKS}`, sequence: 2 };
         const { send } = walk([null, first, second, second]);
         for (const [boundary, from, to] of [
             [null, 0, CAP_BLOCKS],
             [null, 0, CAP_BLOCKS],
-            [first, HALF_CAP_BLOCKS - 1, HALF_CAP_BLOCKS - 1 + CAP_BLOCKS],
+            // The message that a boundary names is folded, so it stands beside a whole cap of others.
+            [first, HALF_CAP_BLOCKS - 1, HALF_CAP_BLOCKS + CAP_BLOCKS],
             [second, CAP_BLOCKS - 1, host.values.length],
         ] as const) {
             const sent = await send(sizedSource(host));
@@ -2982,6 +2983,28 @@ describe("transform session client over a host longer than the window cap", () =
         const sent = await walk([null]).send(sizedSource(host));
         expect(sent.native_messages).toHaveLength(CAP_BLOCKS);
         expect(sent.suffix_follows).toBeUndefined();
+    });
+
+    it("goes on behind a message that reaches the cap alone, once that one is folded", async () => {
+        const host = plainHost(5);
+        const boundary = { mid: "m1", sequence: 1 };
+        const { send } = walk([null, boundary, boundary]);
+        const heavy = {
+            ...source(host),
+            measure: () => (index: number) => ({
+                blocks: index === 0 ? CAP_BLOCKS : 1,
+                bytes: 10,
+            }),
+        };
+        for (const [through, suffixFollows] of [
+            [1, true],
+            [1, true],
+            [5, undefined],
+        ] as const) {
+            const sent = await send(heavy);
+            expect(ids(sent.native_messages)).toEqual(ids(host.values.slice(0, through)));
+            expect(sent.suffix_follows).toBe(suffixFollows);
+        }
     });
 
     it("ends the window at the cap in bytes as well", async () => {

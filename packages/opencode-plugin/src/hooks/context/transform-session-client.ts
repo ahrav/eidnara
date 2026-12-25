@@ -1155,9 +1155,10 @@ export function hostIdFilter(
 
 /**
  * Where the window that starts at `start` ends: behind the slot that carries it to the daemon's window
- * cap, or at the end of the host. What stands behind it goes out as the harness made it, and each
- * fold moves the next window on, so a host of any length is folded from its first message and no
- * message is left out. The end moves on past slots that answer a tool call of the window. A source
+ * cap, or at the end of the host. The message that a boundary names is folded and does not count towards the
+ * cap, or one that reaches it alone would fill the window behind its own fold. What stands behind the window
+ * goes out as the harness made it, and each fold moves the next window on, so a host of any length is folded
+ * from its first message and no message is left out. The end moves on past slots that answer a tool call of the window. A source
  * that measures nothing has its window whole, and so has one with a slot that `measure` cannot size,
  * which is a slot the source's capture refuses.
  *
@@ -1167,6 +1168,7 @@ export function hostIdFilter(
 function windowEnd(
     source: TransformPassSource,
     start: number,
+    isAnchored: boolean,
     known: MeasuredSlots | undefined,
 ): { readonly end: number; readonly measured?: MeasuredSlots } {
     const { host } = source;
@@ -1179,7 +1181,9 @@ function windowEnd(
     while (next < length - 1 && !isAtCap(size)) {
         const slot = sizeOf(next);
         if (!slot) return { end: length };
-        size = { blocks: size.blocks + slot.blocks, bytes: size.bytes + slot.bytes };
+        // The cap bounds what is still to be folded.
+        if (!isAnchored || next > start)
+            size = { blocks: size.blocks + slot.blocks, bytes: size.bytes + slot.bytes };
         next += 1;
     }
     const measured = { count: next - start, size };
@@ -2104,7 +2108,7 @@ export function createTransformSessionClient(
             if (reused && boundaryIndex + reused.count >= hostLength) reused = undefined;
             const extent: ReturnType<typeof windowEnd> = isWhole
                 ? { end: hostLength }
-                : windowEnd(source, boundaryIndex, reused);
+                : windowEnd(source, boundaryIndex, boundary !== null, reused);
             const { end } = extent;
             let { measured } = extent;
             const behindWindow = (from: number, needed: number): number => {
@@ -2184,7 +2188,7 @@ export function createTransformSessionClient(
             if (reused && !isProven) {
                 // Ahead of the full capture: messages that have grown can be more than the pass may reserve, up to
                 // an end that was found by what they were.
-                const anew = windowEnd(source, boundaryIndex, undefined);
+                const anew = windowEnd(source, boundaryIndex, boundary !== null, undefined);
                 if (anew.end !== end) {
                     // As behind `boundary_unknown`, the rerun pays for its own capture alone.
                     lease.refund();
