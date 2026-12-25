@@ -85,6 +85,9 @@ sessions, and a long session keeps working inside its context window.
   seconds at most. A notice says so, and Escape ends the wait.
   Where eight tries bring no usable summary of the same part of a session, a note takes its place in the history and
   says which messages were not summarized. A try that fails for an outage, a key or the name of a model is not counted.
+  Memory and summaries stop in a conversation that holds more than about five megabytes of pictures, and no notice says
+  so. Eidnara counts pictures by their size in bytes, and past its limit each request goes out as the harness made it.
+  Start a new session to have both back.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
@@ -291,9 +294,9 @@ What a fresh install does:
    the user config when its process loads the plugin.
 2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
    `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
-   `$HOME/.config` otherwise. A user config that does not parse loads with `enabled` on. Once the setting loads,
-   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi,
-   `eidnara doctor` reports whether the user config parses and loads.
+   `$HOME/.config` otherwise. A user config that does not parse loads with `enabled` on, but with memory off, and no
+   new session is folded. Once the setting loads, `eidnara doctor --harness opencode` prints
+   `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
