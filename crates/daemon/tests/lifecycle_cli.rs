@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761";
+    "5250bf1377e5536e202e8a94865c533e248d3913a494c9ae0d6c1080752999f4";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "c2a363d9aee7bde3b0e1332dac85cf389c9f37069ea2a46b0c1c75920429d12a";
+    "63326430961555a1b5b4e4a4e4209843abbc59e4d641a1f3e1c85b4007b2f165";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;

@@ -240,6 +240,9 @@ pub struct ClientError {
     message: &'static str,
 }
 
+/// The message of the `setup_failed` that a full daemon gives.
+const DAEMON_FULL: &str = "the daemon serves as many connections as it can";
+
 impl ClientError {
     fn new(code: &'static str, message: &'static str) -> Self {
         Self { code, message }
@@ -248,6 +251,12 @@ impl ClientError {
     /// The failure code is stable.
     pub const fn code(&self) -> &'static str {
         self.code
+    }
+
+    /// Whether the daemon authenticated this connect and answered that each of its connections is taken. The code is
+    /// `setup_failed` then, as for every other setup that fails behind the authentication.
+    pub fn is_daemon_full(&self) -> bool {
+        self.message == DAEMON_FULL
     }
 }
 
@@ -449,6 +458,7 @@ impl Client {
             crate::setup_socket::SetupError::Timeout => {
                 ClientError::new("handshake_timeout", "client handshake timed out")
             }
+            crate::setup_socket::SetupError::Full => ClientError::new("setup_failed", DAEMON_FULL),
             _ => setup_failed(),
         };
         let (descriptor, descriptors) = crate::setup_socket::activate_client(&mut stream, deadline)

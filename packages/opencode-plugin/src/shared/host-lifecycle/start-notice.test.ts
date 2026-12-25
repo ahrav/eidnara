@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import connections from "./__fixtures__/connections.json";
+import { remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
 import { startObstacle } from "./policy";
 import {
+    CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     credentialProcessProfile,
     isPersistentStartRefusal,
@@ -206,6 +209,26 @@ describe("managed start notice", () => {
                 expect(notice).not.toContain("daemon stop");
             }
         }
+    });
+
+    it("says that the daemon serves as many terminals as it can, once", () => {
+        const seen: string[] = [];
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        announcer.listen((notice) => seen.push(notice));
+        const remediation = remediationForReason("connections_full");
+        for (let i = 0; i < 2; i++)
+            announcer.refused("connections_full", remediation, {}, "running");
+        expect(seen).toEqual([
+            "Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). " +
+                "Close another terminal, wait half a minute, and send your next message here.",
+        ]);
+        // The daemon's test holds the fixture to its limit.
+        const readme = readFileSync(join(import.meta.dir, "../../../../cli/README.md"), "utf8");
+        const { in_words } = connections;
+        expect(CONNECTIONS_FULL_NOTICE).toContain(`already serves ${in_words} terminals,`);
+        expect(readme.replace(/\s+/g, " ")).toContain(
+            `clients hold all ${in_words} of its connections`,
+        );
     });
 
     it("prefers the native harness remediation over the AWS profile hint", () => {

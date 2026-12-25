@@ -151,6 +151,8 @@ fn publication_deadline(outer: Instant, cap: Duration, stop_committed: bool) -> 
 const SCHEMA: &str = "eidnara.daemon/v1";
 /// Reason for a running incarnation whose credential did not authenticate; `finish` also fails the publication check on it.
 const AUTHENTICATION_FAILED: &str = "authentication_failed";
+/// Reason of a command that a running daemon gave no connection, since each one is taken. The daemon proved the published credential ahead of that answer, so the publication check passes.
+const CONNECTIONS_FULL: &str = "connections_full";
 /// Reason of a command whose stop did not complete; with no stop committed it names a daemon that gave the handshake no answer, so no shutdown request was sent.
 const SHUTDOWN_TIMEOUT: &str = "shutdown_timeout";
 
@@ -174,6 +176,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         | "authentication_failed"
         | "shutdown_timeout"
         | "startup_timeout" => Some("inspect_daemon_process"),
+        CONNECTIONS_FULL => Some("close_a_terminal"),
         "unsupported_proof_version"
         | "incompatible_control"
         | "incompatible_daemon"
@@ -486,8 +489,13 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             .map_err(|error| error.to_string())?;
         runtime.inner.block_on(async move {
             tokio::time::timeout(SEARCH_DEADLINE, async move {
-                let client = Client::connect(&publication).await.map_err(|_| {
-                    "the daemon is not running or refused authentication".to_owned()
+                let client = Client::connect(&publication).await.map_err(|error| {
+                    if error.is_daemon_full() {
+                        "the daemon serves as many terminals as it can: close one"
+                    } else {
+                        "the daemon is not running or refused authentication"
+                    }
+                    .to_owned()
                 })?;
                 let answer = async {
                     let route = client
@@ -1019,14 +1027,26 @@ const SHUTDOWN_UNANSWERED: &str = "shutdown_unanswered";
 const SHUTDOWN_OUTCOME_UNKNOWN: &str = "shutdown_outcome_unknown";
 const SHUTDOWN_FAILED: &str = "shutdown_failed";
 
-/// Connects to and authenticates against `path` before `deadline`. `Err(true)` where the connect got no answer inside
-/// its bound, the client's single handshake deadline or the caller's own; `Err(false)` for every other failed connect.
-async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, bool> {
+/// Why a connect to a published daemon gave no client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unconnected {
+    /// No answer came inside the bound, the client's single handshake deadline or the caller's own.
+    Unanswered,
+    /// The daemon authenticated the connect and has no connection left.
+    Full,
+    /// Every other failure, a wrong proof among them.
+    Failed,
+}
+
+/// Connects to and authenticates against `path` before `deadline`.
+async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, Unconnected> {
     let deadline = tokio::time::Instant::from_std(deadline);
     match tokio::time::timeout_at(deadline, Client::connect(path)).await {
         Ok(Ok(client)) => Ok(client),
-        Ok(Err(error)) => Err(error.code() == "handshake_timeout"),
-        Err(_) => Err(true),
+        Ok(Err(error)) if error.code() == "handshake_timeout" => Err(Unconnected::Unanswered),
+        Ok(Err(error)) if error.is_daemon_full() => Err(Unconnected::Full),
+        Ok(Err(_)) => Err(Unconnected::Failed),
+        Err(_) => Err(Unconnected::Unanswered),
     }
 }
 
@@ -1074,10 +1094,10 @@ impl Runtime {
         }
     }
 
-    /// Authenticates against `publication` before `deadline`, with [`connect_by`]'s error and `Err(false)` for a spent budget.
-    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, bool> {
+    /// Authenticates against `publication` before `deadline`, with [`connect_by`]'s error and [`Unconnected::Failed`] for a spent budget.
+    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, Unconnected> {
         if deadline <= Instant::now() {
-            return Err(false);
+            return Err(Unconnected::Failed);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
@@ -1104,12 +1124,10 @@ impl Runtime {
         self.inner.block_on(async move {
             // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
-            let client = connect_by(&path, deadline).await.map_err(|unanswered| {
-                if unanswered {
-                    SHUTDOWN_UNANSWERED
-                } else {
-                    SHUTDOWN_AUTHENTICATION_FAILED
-                }
+            let client = connect_by(&path, deadline).await.map_err(|why| match why {
+                Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
+                Unconnected::Full => CONNECTIONS_FULL,
+                Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
             })?;
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_SHUTDOWN_CALL_GATE");
@@ -1416,6 +1434,8 @@ fn start_phase(
         }
     };
 
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_START_CONNECT_GATE");
     // The loop waits for publication and authentication evidence, not the child PID.
     let deadline = publication_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH), stop_committed);
     let publication = match publication_path() {
@@ -1426,12 +1446,19 @@ fn start_phase(
         // `runtime.authenticate` can authenticate a stale publication for another endpoint, so authentication alone cannot identify this root's daemon.
         // `probe()` returning `LifecycleState::Running` proves that a lock-held incarnation exists at this root.
         // The daemon publishes only after taking its fences.
-        if let Some(daemon_ver) = publication
+        // A daemon whose connections others took ahead of this command has proved itself as well: it says so behind a proof that holds, for the version that its publication names.
+        let answer = publication
             .exists()
-            .then(|| runtime.authenticate(&publication, deadline).ok())
-            .flatten()
+            .then(|| runtime.authenticate(&publication, deadline));
+        let proven = match answer {
+            Some(Ok(daemon_ver)) => Some(Some(daemon_ver)),
+            Some(Err(Unconnected::Full)) => Some(None),
+            _ => None,
+        };
+        if let Some(named) = proven
             && let Ok(observed) = probe()
             && observed.state == LifecycleState::Running
+            && let Some(daemon_ver) = named.or_else(|| publication_daemon_ver(&observed))
         {
             // A predecessor launcher's orphaned child can win the instance lock, with any generation or harness envelope; `started` is claimed only for the incarnation this command spawned, identified by its unreaped child's PID in the lifecycle record.
             let own_incarnation = observed
@@ -1477,8 +1504,14 @@ fn start_phase(
             if launcher_envelope.commit_selection(&publication).is_err() {
                 // Publication may legitimately complete after `outer` once a stop is committed, so this teardown gets its own bounded window instead of an already-expired one.
                 let cleanup_outer = outer.max(Instant::now() + phase_cap(STOP_TEARDOWN));
-                return match stop_phase(runtime, cleanup_outer) {
-                    (_, Ok(())) => StartOutcome {
+                let mut stopped = stop_phase(runtime, cleanup_outer).1;
+                if let Err((_, CONNECTIONS_FULL)) = stopped {
+                    // No request reaches a daemon without a free connection, and this one is the command's own child.
+                    child.terminate(phase_cap(STOP_TEARDOWN));
+                    stopped = Ok(());
+                }
+                return match stopped {
+                    Ok(()) => StartOutcome {
                         ok: false,
                         start_committed: true,
                         state: "stopped",
@@ -1486,7 +1519,7 @@ fn start_phase(
                         daemon_ver: Some(daemon_ver),
                         generation_check: Some(("pass", "healthy")),
                     },
-                    (_, Err((state, reason))) => StartOutcome {
+                    Err((state, reason)) => StartOutcome {
                         ok: false,
                         start_committed: true,
                         state,
@@ -2269,13 +2302,15 @@ fn cmd_start(
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
             let daemon_ver = match runtime.authenticate(&publication, auth_deadline) {
                 Ok(daemon_ver) => daemon_ver,
-                Err(unanswered) => {
-                    return match probe() {
-                        Ok(fresh) if fresh.state == LifecycleState::Stopped => {
-                            start_from_stopped(launcher_envelope)
-                        }
-                        Ok(fresh) if unanswered && fresh.state == LifecycleState::Running => {
+                Err(why) => {
+                    let fresh = probe().ok().map(|fresh| fresh.state);
+                    return match (fresh, why) {
+                        (Some(LifecycleState::Stopped), _) => start_from_stopped(launcher_envelope),
+                        (Some(LifecycleState::Running), Unconnected::Unanswered) => {
                             DaemonResult::unanswered(command, "startup_timeout")
+                        }
+                        (Some(LifecycleState::Running), Unconnected::Full) => {
+                            DaemonResult::new(command, false, "running", CONNECTIONS_FULL)
                         }
                         _ => DaemonResult::new(command, false, "running", "authentication_failed"),
                     };
@@ -2392,12 +2427,17 @@ fn stop_phase(
                 _ => (false, Err(("running", "authentication_failed"))),
             };
         }
-        // A daemon that gave the handshake no answer got no request: nothing is committed.
-        Err(SHUTDOWN_UNANSWERED) => {
+        // A daemon that gave the handshake no answer, or no connection, got no request: nothing is committed.
+        Err(unsent @ (SHUTDOWN_UNANSWERED | CONNECTIONS_FULL)) => {
+            let reason = if unsent == CONNECTIONS_FULL {
+                CONNECTIONS_FULL
+            } else {
+                SHUTDOWN_TIMEOUT
+            };
             return match probe() {
                 Ok(observed) if observed.state == LifecycleState::Stopped => (true, Ok(())),
                 Ok(observed) if observed.state == LifecycleState::Running => {
-                    (false, Err(("running", SHUTDOWN_TIMEOUT)))
+                    (false, Err(("running", reason)))
                 }
                 _ => (false, Err(("running", "authentication_failed"))),
             };
@@ -2583,18 +2623,24 @@ fn cmd_restart(
                 }
             },
             // The incumbent can exit between the settle probe and this attempt; a stopped observation continues on the stopped path so the command restores service instead of reporting a daemon that is gone.
-            Err(unanswered) => match probe() {
+            Err(why) => match probe() {
                 Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                     observed = fresh;
                     None
                 }
-                Ok(fresh) if unanswered && fresh.state == LifecycleState::Running => {
-                    return DaemonResult::unanswered(command, SHUTDOWN_TIMEOUT)
-                        .with_effects(effects(false, false));
-                }
-                _ => {
-                    return DaemonResult::new(command, false, "running", "authentication_failed")
-                        .with_effects(effects(false, false));
+                fresh => {
+                    let is_running =
+                        fresh.is_ok_and(|fresh| fresh.state == LifecycleState::Running);
+                    let result = match why {
+                        Unconnected::Unanswered if is_running => {
+                            DaemonResult::unanswered(command, SHUTDOWN_TIMEOUT)
+                        }
+                        Unconnected::Full if is_running => {
+                            DaemonResult::new(command, false, "running", CONNECTIONS_FULL)
+                        }
+                        _ => DaemonResult::new(command, false, "running", "authentication_failed"),
+                    };
+                    return result.with_effects(effects(false, false));
                 }
             },
         }
@@ -3318,6 +3364,7 @@ mod tests {
             "publication_stale",
             "publication_missing",
             "authentication_failed",
+            CONNECTIONS_FULL,
             "shutdown_timeout",
             "startup_timeout",
             "unsupported_proof_version",
@@ -4152,7 +4199,10 @@ mod tests {
         let own = Duration::from_millis(200);
 
         let asked = Instant::now();
-        assert_eq!(runtime.authenticate(&publication, asked + own), Err(true));
+        assert_eq!(
+            runtime.authenticate(&publication, asked + own),
+            Err(Unconnected::Unanswered)
+        );
         assert_eq!(
             runtime.shutdown(&publication, Instant::now() + own),
             Err(SHUTDOWN_UNANSWERED)
@@ -4165,7 +4215,7 @@ mod tests {
 
         assert_eq!(
             runtime.authenticate(&publication, Instant::now()),
-            Err(false)
+            Err(Unconnected::Failed)
         );
         assert_eq!(
             runtime.shutdown(&publication, Instant::now()),
@@ -4174,7 +4224,10 @@ mod tests {
         drop(silent);
         std::fs::remove_file(&socket).expect("the setup socket is removed");
         let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
-        assert_eq!(runtime.authenticate(&publication, ample()), Err(false));
+        assert_eq!(
+            runtime.authenticate(&publication, ample()),
+            Err(Unconnected::Failed)
+        );
         assert_eq!(
             runtime.shutdown(&publication, ample()),
             Err(SHUTDOWN_AUTHENTICATION_FAILED)

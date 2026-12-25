@@ -146,6 +146,15 @@ export const STORAGE_UNAVAILABLE_NOTICE =
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md applies to a store created under " +
     "an earlier baseline and discards the Memory Store's stored memories for every project.";
 
+/**
+ * The notice of a terminal for which the running daemon has no connection. The number is
+ * `HostLimits::default().max_connections`; `__fixtures__/connections.json` ties this text to it. The wait covers the pause
+ * that the transport makes behind failed connects, thirty seconds at most.
+ */
+export const CONNECTIONS_FULL_NOTICE =
+    "Eidnara already serves sixteen terminals, as many as it can, so it is off in this one (connections_full). " +
+    "Close another terminal, wait half a minute, and send your next message here.";
+
 export const KERNEL_UNSUPPORTED_NOTICE =
     "Eidnara's project memory is off: the daemon runs, but this build cannot use the Kernel store that holds " +
     "stored statements (kernel_unavailable: store_unsupported), so this session starts without them. " +
@@ -178,6 +187,7 @@ export function managedStartNotice(
     state?: string,
     obstacle = "",
 ): string {
+    if (reason === "connections_full") return CONNECTIONS_FULL_NOTICE;
     const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const unconfirmed = unconfirmedDaemon(state, reason);
     if (unconfirmed)

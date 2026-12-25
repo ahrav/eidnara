@@ -914,6 +914,119 @@ async fn start_and_restart_keep_authentication_failed_for_a_connect_that_fails_f
     }
 }
 
+/// A client on each connection that the daemon at the data root `root` has.
+async fn take_each_connection(root: &Path) -> Vec<host_runtime::Client> {
+    let mut clients = Vec::new();
+    for index in 0..host_runtime::HostLimits::default().max_connections {
+        let client = host_runtime::Client::connect(publication_at(root)).await;
+        clients.push(client.unwrap_or_else(|error| panic!("connection {index}: {error}")));
+    }
+    clients
+}
+
+/// Checks the answer of a command that found each connection of a running daemon taken: its reason, what the user can
+/// do, and a publication check that passes, since the daemon proved its credential.
+fn assert_full((code, result, elapsed): (i32, Value, Duration)) -> Value {
+    assert!(elapsed < ANSWER_BOUND, "{elapsed:?}: {result}");
+    assert_eq!(code, 1, "{result}");
+    assert_eq!(result["state"], "running", "{result}");
+    assert_eq!(result["reason"], "connections_full", "{result}");
+    assert_eq!(result["remediation"], "close_a_terminal", "{result}");
+    let publication = check(&result, "lifecycle.publication").expect("the publication check");
+    assert_eq!(publication["status"], "pass", "{result}");
+    result
+}
+
+/// A `stop` at a daemon whose connections are all taken says so and stops nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_says_that_each_connection_of_the_daemon_is_taken() {
+    let mut host = TestHost::start("healthy").await;
+    let clients = take_each_connection(host.root.path()).await;
+    assert_full(host.run("stop"));
+    assert_standing(&mut host);
+    drop(clients);
+}
+
+/// So do `start`, which a terminal runs ahead of its first message, and `restart`, with both effects false. Gated as
+/// the other tests of the two.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_and_restart_say_that_each_connection_of_the_daemon_is_taken() {
+    let mut host = TestHost::start("healthy").await;
+    let clients = take_each_connection(host.root.path()).await;
+    assert_full(host.run("start"));
+    assert_no_effects(&assert_full(restart_with_dev_payload(&host)));
+    assert_standing(&mut host);
+    drop(clients);
+}
+
+/// A `start` whose own daemon has no connection left by the time that it asks leaves that daemon to those who took
+/// them and answers `started`: the daemon said so behind a proof that holds. A gate holds the command between the spawn
+/// and its first connect, while a client takes each connection. Where its selection cannot be stored either, it ends
+/// what it started, which it can ask for nothing. A wait that reads a full daemon as one that has not published ends it
+/// at its deadline, under every session that it serves.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahead_of_it() {
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    for (selection_fails, expected) in [
+        (false, (0, "running", "started")),
+        (true, (1, "stopped", "internal_error")),
+    ] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+        let gate = gate_in(root.path());
+        let mut env = vec![
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
+            (
+                "EIDNARA_START_CONNECT_GATE",
+                gate.to_str().expect("gate path"),
+            ),
+        ];
+        if selection_fails {
+            env.push(("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"));
+        }
+        let daemon = || {
+            Some(
+                host_runtime::read_connection_file(publication_at(&data))
+                    .ok()?
+                    .pid,
+            )
+        };
+        let _started = Killed(daemon);
+        let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start starts");
+        let held = hold_at(&gate, &mut start);
+        let spawned = Instant::now();
+        while daemon().is_none() {
+            assert!(spawned.elapsed() < HOST_READY, "the daemon did not publish");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let clients = take_each_connection(&data).await;
+        drop(held);
+        let (code, result) = answer_of(start);
+        let (exit, state, reason) = expected;
+        assert_eq!(
+            (code, &result["state"], &result["reason"]),
+            (exit, &Value::from(state), &Value::from(reason)),
+            "{result}"
+        );
+        if !selection_fails {
+            for (index, client) in clients.iter().enumerate() {
+                client.host_status().await.unwrap_or_else(|error| {
+                    panic!("connection {index} ended with the start: {error}")
+                });
+            }
+        }
+        drop(clients);
+    }
+}
+
 /// Z1 for `start`, at the release's target as the other start tests: against a daemon stopped by a signal `start`
 /// answers `startup_timeout` with the state `running` and the publication check failed, and the daemon still stands.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]

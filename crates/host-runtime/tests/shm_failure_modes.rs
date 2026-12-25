@@ -366,9 +366,12 @@ async fn sixteen_connections_serve_side_by_side_and_one_more_is_refused() {
         let route = echo_route(&client, &format!("side-by-side-{index}")).await;
         clients.push((client, route));
     }
-    assert!(
-        Client::connect(&host.publication).await.is_err(),
-        "a seventeenth connection is refused"
+    let refused = Client::connect(&host.publication)
+        .await
+        .expect_err("a seventeenth connection is refused");
+    assert_eq!(
+        (refused.code(), refused.is_daemon_full()),
+        ("setup_failed", true)
     );
     for (index, (client, route)) in clients.iter().enumerate() {
         let body = support::mode_body(serde_json::json!({"mode": "echo", "index": index}));

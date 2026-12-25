@@ -278,9 +278,11 @@ async fn saturated_connection_capacity_closes_after_authentication() {
     let mut second = raw_client::RawClient::connect_setup_only(&host.info)
         .await
         .expect("the proof exchange completes before promotion is refused");
-    assert!(
-        second.closed_within(Duration::from_secs(3)).await,
-        "a connection beyond capacity must be closed"
+    let said = second.bytes_until_close(Duration::from_secs(3)).await;
+    assert_eq!(
+        said.expect("a connection beyond capacity must be closed"),
+        b"\x0f\0\0\0{\"type\":\"full\"}",
+        "the host says why, in one setup message"
     );
 
     // Releasing the first connection frees its capacity class.

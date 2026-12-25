@@ -107,7 +107,8 @@ pub struct GenerationCore {
 /// fixed ring descriptors, commit activation, then retain the socket only as
 /// peer-lifetime evidence while application frames use the ring.
 ///
-/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes.
+/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity is
+/// left, the peer gets the message that says so in place of the descriptors.
 ///
 /// This task owns the setup socket and ring candidate together. Any setup
 /// failure or unexpected socket closure retires that exact ring generation.
@@ -132,6 +133,9 @@ pub async fn run_connection<H: HostHandler>(
 
     // Authenticated capacity is acquired before the generation is published.
     let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
+        // The peer proved the key, so it is told why it gets no connection. The write holds the handshake permit.
+        let deadline = Instant::now() + shared.timing.transport_setup_deadline;
+        let _ = crate::setup_socket::send_full(&mut stream, deadline).await;
         return;
     };
     drop(handshake_permit);

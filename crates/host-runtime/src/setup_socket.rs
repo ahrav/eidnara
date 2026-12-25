@@ -103,6 +103,14 @@ enum ServerMessage {
     Committed,
 }
 
+/// What the host sends in place of a grant where each of its connections is taken, behind an authentication that
+/// succeeded and with no descriptor. The host closes the socket behind it.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum RefusalMessage {
+    Full {},
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PeerClose {
     Goodbye,
@@ -120,6 +128,8 @@ pub enum SetupError {
     MissingDescriptors,
     DuplicateDescriptors,
     TruncatedAncillary,
+    /// The host answered that each of its connections is taken.
+    Full,
 }
 
 impl From<io::Error> for SetupError {
@@ -139,6 +149,7 @@ impl std::fmt::Display for SetupError {
             Self::MissingDescriptors => "setup socket descriptor transfer is incomplete",
             Self::DuplicateDescriptors => "setup socket transferred unexpected descriptors",
             Self::TruncatedAncillary => "setup socket ancillary data was truncated",
+            Self::Full => "the daemon serves as many connections as it can",
         })
     }
 }
@@ -198,7 +209,16 @@ pub async fn send_grant(
     Ok(())
 }
 
-/// Receives one grant and exactly six close-on-exec descriptors.
+/// Tells an authenticated peer that each connection of the host is taken.
+pub(crate) async fn send_full(
+    stream: &mut UnixStream,
+    deadline: Instant,
+) -> Result<(), SetupError> {
+    write_message(stream, &RefusalMessage::Full {}, deadline).await
+}
+
+/// Receives one grant and exactly six close-on-exec descriptors. A message without a descriptor is no grant; the one
+/// that says that the host is full answers [`SetupError::Full`].
 pub async fn receive_grant(
     stream: &mut UnixStream,
     deadline: Instant,
@@ -240,6 +260,13 @@ pub async fn receive_grant(
             RecvAncillaryMessage::ScmRights(rights) => descriptors.extend(rights),
             _ => return Err(SetupError::DuplicateDescriptors),
         }
+    }
+    if descriptors.is_empty() {
+        let refusal = read_message_from_prefix(stream, bytes, deadline).await;
+        return Err(match refusal {
+            Ok(RefusalMessage::Full {}) => SetupError::Full,
+            _ => SetupError::MissingDescriptors,
+        });
     }
     if descriptors.len() < RING_DESCRIPTOR_COUNT {
         return Err(SetupError::MissingDescriptors);
@@ -484,6 +511,47 @@ mod tests {
         for descriptor in received {
             let flags = rustix::io::fcntl_getfd(&descriptor).expect("descriptor flags");
             assert!(flags.contains(FdFlags::CLOEXEC));
+        }
+    }
+
+    /// A full host is told from every other setup that ends ahead of its grant: a message of another type without a
+    /// descriptor, one with a member that the message does not have, and a socket that closes.
+    #[tokio::test]
+    async fn a_full_host_is_told_from_a_grant_without_descriptors() {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (mut server, mut client) = UnixStream::pair().expect("socket pair");
+        send_full(&mut server, deadline).await.expect("the refusal");
+        drop(server);
+        assert!(matches!(
+            receive_grant(&mut client, deadline).await,
+            Err(SetupError::Full)
+        ));
+
+        // The bytes on the wire, as the document and the addon name them.
+        let sent = encode_message(&RefusalMessage::Full {}).expect("encodes");
+        assert_eq!(sent[..4], 15u32.to_le_bytes());
+        assert_eq!(&sent[4..], br#"{"type":"full"}"#);
+
+        for other in [
+            Some(serde_json::json!({"type": "grant", "activation_token": "t", "descriptor": {}})),
+            Some(serde_json::json!({"type": "full", "connections": 16})),
+            Some(serde_json::json!({"type": "activated"})),
+            None,
+        ] {
+            let (mut server, mut client) = UnixStream::pair().expect("socket pair");
+            if let Some(message) = &other {
+                write_message(&mut server, message, deadline)
+                    .await
+                    .expect("the message");
+            }
+            drop(server);
+            assert!(
+                matches!(
+                    receive_grant(&mut client, deadline).await,
+                    Err(SetupError::MissingDescriptors)
+                ),
+                "{other:?}"
+            );
         }
     }
 

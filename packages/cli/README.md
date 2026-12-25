@@ -235,7 +235,9 @@ A script that needs the daemon's own report looks in `checks` for
 A daemon that works can miss the question too, when it is busy or when its
 clients hold all sixteen of its connections. Run the command again, and check
 whether your sessions still get answers from Eidnara. If they do, close one
-harness and try once more.
+harness and try once more. `start`, `stop` and `restart` name the second case:
+they answer `connections_full` with remediation `close_a_terminal`, and change
+nothing.
 
 At its start the daemon raises its own limit on open files to what sixteen
 connections need. Where the hard limit of the shell that started it is lower,
