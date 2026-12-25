@@ -1433,18 +1433,25 @@ impl PrivateDir {
                     // `create` counts a `MadeDir::read` failure as a removal error before the guard exists. On success, the guard tracks the directory that occupied `candidate` at the read, including a replacement.
                     let made = MadeDir::read(&candidate)
                         .inspect_err(|_| count_removal_error(&candidate))?;
-                    // Constructing the guard before `set_permissions` lets `Drop` attempt cleanup if `set_permissions` or `check` fails.
-                    let dir = Self { made: Some(made) };
-                    // The umask can restrict the `mkdir(2)` mode, so `set_permissions` sets `0700`. Because `set_permissions` follows symlinks, `check` runs after the mode change.
-                    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
-                    dir.made.as_ref().expect("live until cleanup").check()?;
-                    return Ok(dir);
+                    return Self::finish(made);
                 }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(err) => return Err(err),
             }
         }
         Err(io::Error::other("could not allocate a fresh private dir"))
+    }
+
+    /// The steps of `create` behind the identity read. A step that fails removes the directory here, so a refused removal is counted before the caller sees the error.
+    fn finish(made: MadeDir) -> io::Result<Self> {
+        // The umask can restrict the `mkdir(2)` mode, so `set_permissions` sets `0700`. It follows a link, so `check` comes after it. `check` finds an entry that still stands there and undoes no mode change made through a link.
+        let ready = fs::set_permissions(&made.path, fs::Permissions::from_mode(0o700))
+            .and_then(|()| made.check());
+        if let Err(err) = ready {
+            let _ = made.remove();
+            return Err(err);
+        }
+        Ok(Self { made: Some(made) })
     }
 
     pub fn path(&self) -> &Path {
@@ -3365,6 +3372,49 @@ mod tests {
     #[test]
     fn a_drop_leaves_a_link_put_under_its_name() {
         a_guard_removes_only_what_it_made(Under::ALink, true);
+    }
+
+    /// `create` settles a directory it cannot hand out before it answers: no job is left to a thread, and a refusal is counted. The swap stands ahead of the mode change here, so the test shows that the check is made and not that it comes last.
+    #[test]
+    fn a_creation_that_fails_is_settled_when_it_returns() {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+        for link in [false, true] {
+            let data = tempfile::tempdir().expect("a data root");
+            let root =
+                super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+            let path = root.run_root().expect("a run root").join("made");
+            let aside = data.path().join("aside");
+            std::fs::create_dir(&path).expect("a directory");
+            std::fs::write(path.join("file"), "made").expect("its file");
+            let made = super::MadeDir::read(&path).expect("its identity");
+            std::fs::rename(&path, &aside).expect("moved aside");
+            if link {
+                std::os::unix::fs::symlink(&aside, &path).expect("a link");
+            } else {
+                std::fs::create_dir(&path).expect("another directory");
+                std::fs::write(path.join("file"), "put there").expect("its file");
+            }
+
+            let refused = super::PrivateDir::finish(made).map(drop);
+            assert_eq!(root.removal_errors(), 1, "counted once, on return");
+            let refused = refused.expect_err("another entry is not handed out");
+            assert_eq!(refused.kind(), std::io::ErrorKind::Other);
+            let stands = std::fs::read_to_string(path.join("file")).expect("what was put there");
+            assert_eq!(stands, if link { "made" } else { "put there" });
+            assert!(aside.join("file").exists(), "the directory moved aside");
+        }
+
+        let data = tempfile::tempdir().expect("a data root");
+        let path = data.path().join("made");
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(0o000).create(&path).expect("a directory");
+        let made = super::MadeDir::read(&path).expect("its identity");
+        let dir = super::PrivateDir::finish(made).expect("its own directory");
+        let mode = std::fs::metadata(dir.path())
+            .expect("it stands")
+            .permissions();
+        assert_eq!(mode.mode() & 0o777, 0o700);
     }
 
     /// `MadeDir::remove` requires the path itself to identify a directory with the recorded device and inode.
