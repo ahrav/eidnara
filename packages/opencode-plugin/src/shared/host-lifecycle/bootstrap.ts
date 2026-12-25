@@ -31,9 +31,8 @@ import {
 import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
-import { isHeldStrictly } from "../safe-ancestor";
 import type { InstallLayout } from "./contract-vocabulary";
-import { isSafeAncestor } from "./paths";
+import { ancestorFault, faultOf, isSafeAncestor } from "./paths";
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -53,6 +52,8 @@ export interface StagingFault {
     /** The directory that the failing step worked on, or the entry in it. */
     directory: string;
     fault: string;
+    /** The command that takes the fault away once `directory` stands behind it, where a change of the mode does. */
+    cure?: string;
 }
 
 export class BootstrapError extends Error {
@@ -506,11 +507,6 @@ function invalid(detail: string, staging?: StagingFault): BootstrapError {
     return new BootstrapError("native_payload_invalid", detail, staging);
 }
 
-/** The words of a failed system call, such as `EACCES: permission denied`, without its path. */
-function faultOf(error: unknown): string {
-    return String((error as Error | null)?.message).split(",", 1)[0] as string;
-}
-
 /** Errors of the process and of no file. */
 const PROCESS_LIMITS: ReadonlySet<string> = new Set(["EMFILE", "ENFILE", "ENOMEM"]);
 
@@ -814,9 +810,12 @@ export function openBootstrapDirectory(
             const managed = index === rootDepth && name === hostRelease.layout.managed_subtree;
             const opened = `/${parts.slice(0, index + 1).join("/")}`;
             /** `parentDenies`: the directory that holds this one is at fault, and is the one to name. */
-            const refused = (fault: string, parentDenies = false): BootstrapError => {
+            const refused = (
+                fault: string | StagingFault,
+                parentDenies = false,
+            ): BootstrapError => {
                 const directory = parentDenies ? path.dirname(opened) : opened;
-                const staging = { directory, fault };
+                const staging = typeof fault === "string" ? { directory, fault } : fault;
                 if (managed && !parentDenies)
                     return new BootstrapError("wedged", "the eidnara directory is unsafe", staging);
                 return leaf
@@ -847,14 +846,15 @@ export function openBootstrapDirectory(
             fd = child;
             closeSync(parent);
             const stat = fstatSync(fd);
-            const forbidden = purpose === "lookup" ? 0o022 : 0o077;
-            const safe = leaf
-                ? stat.uid === uid && (stat.mode & forbidden) === 0
-                : isSafeAncestor(stat, isHeldStrictly(opened));
-            if (!safe) {
-                const owned = stat.uid === uid || (!leaf && stat.uid === 0);
-                if (!owned) throw refused(`it belongs to user id ${stat.uid}`);
-                throw refused(leaf ? "it is open to other users" : "other users can write it");
+            if (!leaf) {
+                const fault = ancestorFault(opened, stat);
+                if (fault !== undefined) throw refused(fault);
+                continue;
+            }
+            if (stat.uid !== uid) throw refused(`it belongs to user id ${stat.uid}`);
+            if ((stat.mode & (purpose === "lookup" ? 0o022 : 0o077)) !== 0) {
+                const cure = (stat.mode & 0o077) === 0o020 ? "chmod g-w" : "chmod go-rwx";
+                throw refused({ directory: opened, fault: "it is open to other users", cure });
             }
         }
         const destination = fd;

@@ -549,27 +549,44 @@ describe("managed lifecycle owner", () => {
         mkdirSync(directory, { recursive: true, mode: 0o700 });
         expect(prepare(f, false)).toBeNull();
 
-        for (const mode of [0o750, 0o770]) {
+        // The command itself, as the shell takes it, ends the refusal.
+        const cured = (cure: string, at: string): void => {
+            execFileSync("sh", ["-c", `${cure} "$0"`, at]);
+            expect(prepare(f, false)).toBeNull();
+        };
+        for (const [mode, cure] of [
+            [0o750, "chmod go-rwx"],
+            [0o770, "chmod go-rwx"],
+            [0o720, "chmod g-w"],
+        ] as const) {
             chmodSync(directory, mode);
             for (const staging of [true, false]) {
                 const { reason, staging: fault } = refusal(staging);
                 expect([reason, fault]).toEqual([
                     "native_payload_invalid",
-                    { directory, fault: "it is open to other users" },
+                    { directory, fault: "it is open to other users", cure },
                 ]);
             }
+            cured(cure, directory);
         }
         chmodSync(directory, 0o700);
 
         // A directory of ours above it is named itself.
         const above = join(f.dataRoot, "eidnara");
-        chmodSync(above, 0o770);
-        for (const staging of [true, false]) {
-            const { reason, staging: fault } = refusal(staging);
-            expect([reason, fault]).toEqual([
-                "wedged",
-                { directory: above, fault: "other users can write it" },
-            ]);
+        for (const [mode, cure] of [
+            [0o770, "chmod g-w"],
+            [0o757, "chmod o-w"],
+            [0o777, "chmod go-w"],
+        ] as const) {
+            chmodSync(above, mode);
+            for (const staging of [true, false]) {
+                const { reason, staging: fault } = refusal(staging);
+                expect([reason, fault]).toEqual([
+                    "wedged",
+                    { directory: above, fault: "other users can write it", cure },
+                ]);
+            }
+            cured(cure, above);
         }
         chmodSync(above, 0o700);
 
@@ -710,26 +727,15 @@ describe("managed lifecycle owner", () => {
         mkdirSync(directory, { recursive: true, mode: 0o700 });
         const open = "it is open to other users";
         const writable = "other users can write it";
-        for (const [at, mode, reason, text] of [
-            [
-                directory,
-                0o750,
-                "native_payload_invalid",
-                `put its launcher into '${directory}': ${open}`,
-            ],
-            [
-                dirname(directory),
-                0o770,
-                "data_dir_insecure",
-                `use '${dirname(directory)}': ${writable}`,
-            ],
-            [
-                join(f.dataRoot, "eidnara"),
-                0o770,
-                "wedged",
-                `use '${f.dataRoot}/eidnara': ${writable}`,
-            ],
+        // The data root and what lies above it are refused by an earlier step, which staging never follows.
+        for (const [at, mode, reason, text, cure] of [
+            [directory, 0o750, "native_payload_invalid", "put its launcher into", "chmod go-rwx"],
+            [dirname(directory), 0o770, "data_dir_insecure", "use", "chmod g-w"],
+            [join(f.dataRoot, "eidnara"), 0o770, "wedged", "use", "chmod g-w"],
+            [f.dataRoot, 0o757, "data_dir_insecure", "use", "chmod o-w"],
+            [f.root, 0o777, "data_dir_insecure", "use", "chmod go-w"],
         ] as const) {
+            const fault = at === directory ? open : writable;
             chmodSync(at, mode);
             const starting = managedPolicy(f, f.dataRoot);
             const looking = managedPolicy(f, f.dataRoot, "observational");
@@ -738,10 +744,47 @@ describe("managed lifecycle owner", () => {
                 [looking, await looking.doctor()],
             ] as const) {
                 expect(result.reason).toBe(reason);
-                expect(policy.obstacle(result)).toStartWith(`Eidnara cannot ${text}.`);
+                expect(policy.obstacle(result)).toStartWith(
+                    `Eidnara cannot ${text} '${at}': ${fault}. \`${cure} '${at}'\` takes that away. `,
+                );
             }
             chmodSync(at, 0o700);
         }
+    });
+
+    test("each refusal of one policy names the directory that its own look refused", async () => {
+        const f = fixture();
+        mkdirSync(f.dataRoot, { mode: 0o700 });
+        let writable = f.root;
+        const policy = managedPolicy(f, f.dataRoot, "observational", {
+            platform: "linux",
+            readMounts: () => "/dev/root / ext4 rw 0 0\n",
+            lstat: (name) => {
+                const stat = fs.lstatSync(name);
+                if (name === writable) {
+                    // The group is not the private one of any account that runs the test.
+                    stat.mode |= 0o020;
+                    stat.gid = 1 + (process.getegid?.() ?? 0);
+                }
+                return stat;
+            },
+        });
+        const first = await policy.status();
+        writable = f.dataRoot;
+        const second = await policy.doctor();
+        writable = "";
+        const third = await policy.status();
+        expect([first.reason, second.reason]).toEqual(["data_dir_insecure", "data_dir_insecure"]);
+        expect(third.reason).toBe("not_running");
+        // Asked last to first, behind a look that refused nothing.
+        expect(policy.obstacle(third)).toBeUndefined();
+        for (const [result, at] of [
+            [second, f.dataRoot],
+            [first, f.root],
+        ] as const)
+            expect(policy.obstacle(result)).toStartWith(
+                `Eidnara cannot use '${at}': other users can write it. \`chmod g-w '${at}'\` `,
+            );
     });
 
     test("doctor refuses the root that a start refuses, with no launcher in place", async () => {

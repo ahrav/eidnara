@@ -12,6 +12,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
+import type { StagingFault } from "./bootstrap";
 import type { FailingReason, Remediation } from "./contract-vocabulary";
 
 /** Canonical publication filename (version-2 literal). */
@@ -92,6 +93,26 @@ export function isSafeAncestor(
     const uid = process.geteuid?.();
     if (uid !== undefined && stat.uid !== uid && stat.uid !== 0) return false;
     return !othersCanRename(stat, { uid, gid: process.getegid?.() }, strict);
+}
+
+/**
+ * What keeps the walk of a start from passing `directory`, and the command against it where a change of the mode ends it.
+ * `undefined` where the walk passes: a safe ancestor by {@link isSafeAncestor}.
+ */
+export function ancestorFault(
+    directory: string,
+    stat: { uid: number; gid: number; mode: number },
+): StagingFault | undefined {
+    if (isSafeAncestor(stat, isHeldStrictly(directory))) return undefined;
+    if (stat.uid !== process.geteuid?.() && stat.uid !== 0)
+        return { directory, fault: `it belongs to user id ${stat.uid}` };
+    const writers = `${stat.mode & 0o020 ? "g" : ""}${stat.mode & 0o002 ? "o" : ""}`;
+    return { directory, fault: "other users can write it", cure: `chmod ${writers}-w` };
+}
+
+/** The words of a failed system call, such as `EACCES: permission denied`, without its path. */
+export function faultOf(error: unknown): string {
+    return String((error as Error | null)?.message).split(",", 1)[0] as string;
 }
 
 /** A path with more links than this is taken for a loop, as Linux takes it. */
@@ -290,6 +311,8 @@ export type FilesystemAdmission =
           reason: Extract<FailingReason, "data_dir_insecure">;
           remediation: Extract<Remediation, "secure_data_directory">;
           detail: string;
+          /** The first directory that the walk refused. It names a path, so it stays inside the process. */
+          refused: StagingFault;
       };
 
 /**
@@ -400,7 +423,7 @@ type DirectoryStat = (name: string) => Pick<Stats, "isDirectory" | "uid" | "gid"
 function inspectSettledDirectory(
     directory: string,
     inspect: DirectoryStat = lstatSync,
-): "directory" | "missing" | "refused" {
+): "directory" | "missing" | StagingFault {
     const absolute = path.resolve(directory);
     let current = path.parse(absolute).root;
     const names = path.relative(current, absolute).split(path.sep).filter(Boolean);
@@ -408,10 +431,13 @@ function inspectSettledDirectory(
         current = path.join(current, child);
         try {
             const stat = inspect(current);
-            if (!stat.isDirectory() || !isSafeAncestor(stat, isHeldStrictly(current)))
-                return "refused";
+            if (!stat.isDirectory())
+                return { directory: current, fault: "it is a link or no directory" };
+            const fault = ancestorFault(current, stat);
+            if (fault !== undefined) return fault;
         } catch (error) {
-            return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "refused";
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+            return { directory: current, fault: faultOf(error) };
         }
     }
     return "directory";
@@ -513,12 +539,14 @@ export function admitLifecycleFilesystem(
     }
     // Inspect before reading the mount table so it includes any mounts triggered by visiting the path.
     const lookupRoot = path.resolve(dataRoot);
-    if (inspectSettledDirectory(lookupRoot, io.lstat) === "refused") {
+    const looked = inspectSettledDirectory(lookupRoot, io.lstat);
+    if (typeof looked !== "string") {
         return {
             ok: false,
             reason: "data_dir_insecure",
             remediation: "secure_data_directory",
             detail: "data root or ancestor is not a safe directory",
+            refused: looked,
         };
     }
     let mounts: MountEntry[];

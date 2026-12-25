@@ -614,12 +614,16 @@ describe("filesystem admission (KTD11)", () => {
                 return admitLifecycleFilesystem(root, mounts("/dev/root / ext4 rw 0 0\n", shared));
             };
             expect(admitted("/home/user/.local/share", 1000)).toEqual({ ok: true });
-            for (const refused of [
-                admitted("/home/user/.local/share", 100),
-                admitted("/home/user/.local/share", 1000, (at) => at === "/"),
-                admitted("/home/eidnara/.local/share", 1000),
-            ])
-                expect(refused).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+            for (const [verdict, directory] of [
+                [admitted("/home/user/.local/share", 100), "/home"],
+                [admitted("/home/user/.local/share", 1000, (at) => at === "/"), "/"],
+                [admitted("/home/eidnara/.local/share", 1000), "/home/eidnara"],
+            ] as const)
+                expect(verdict).toMatchObject({
+                    ok: false,
+                    reason: "data_dir_insecure",
+                    refused: { directory, fault: "other users can write it", cure: "chmod g-w" },
+                });
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
@@ -640,7 +644,11 @@ describe("filesystem admission (KTD11)", () => {
                 throw new Error("the mount table must not be read");
             },
         });
-        expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+        expect(verdict).toMatchObject({
+            ok: false,
+            reason: "data_dir_insecure",
+            refused: { directory: "/local/nondirectory", fault: "it is a link or no directory" },
+        });
         expect(visited).toEqual(["/", "/local", "/local/nondirectory"]);
     });
 
@@ -687,8 +695,11 @@ describe("filesystem admission (KTD11)", () => {
                 throw error;
             }),
         );
-        expect(verdict.ok).toBe(false);
-        expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+        expect(verdict).toMatchObject({
+            ok: false,
+            reason: "data_dir_insecure",
+            refused: { directory: "/", fault: "EACCES" },
+        });
     });
 
     test("the latest mount at a shared point governs, shadowing earlier entries", () => {
