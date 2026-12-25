@@ -103,8 +103,8 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9777-9823`). The request owner runs the
-`AfterResponse` after `settle_prepared` (`lib.rs:14183-14187`;
+(`crates/daemon/src/lib.rs:9863-9909`). The request owner runs the
+`AfterResponse` after `settle_prepared` (`lib.rs:14276-14280`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
@@ -149,12 +149,12 @@ S7 routed reads. `docs/host-wire-protocol.md:834-838` and `:858-866`
 (`:33-60`, `deny_unknown_fields`); `bind_review` (`:203-220`) calls
 `kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:551-560`) which
 binds scope (`kernel_route_scope` `:496-503`, project check at `:518-522`)
-before `parse_request_body` (`:591-602`, removes `ENVELOPE_KEYS` `:589`:
+before `parse_request_body` (`:588-599`, removes `ENVELOPE_KEYS` `:586`:
 `method`, `kind`, `session_id`, `project_root`). `authority_project`
 (`wire.rs:131-139`) maps NotModule to `disabled`, store error to
 `store_unavailable`. Observational harness `cli`
-(`crates/daemon/src/lib.rs:281-296`), excluded from background views
-(`:442-448`). `kernel.read` header `read.rs:1-4`.
+(`crates/daemon/src/lib.rs:282-297`), excluded from background views
+(`:443-449`). `kernel.read` header `read.rs:1-4`.
 
 S8 tool surface (re-verified at the #1164 branch tip; #1161 added
 `dispute`). `EIDNARA_MEMORY_ACTIONS =

@@ -6,22 +6,22 @@ HEAD `3a3b916b7`. Surface S7.
 
 Plan R6: "An owner observational read lists candidates per decision." P3
 #1145 U4 uses the observational route family. The doc's
-search-lifecycle paragraph (`host-wire-protocol.md:899`, "sends them
+search-lifecycle paragraph (`host-wire-protocol.md:932`, "sends them
 over a route bound with harness `cli`") and the `review.*` tests describe
 routes bound with harness `cli`. Lens: security
 boundaries; lifecycle.
 
 ## Evidence trail
 
-- `crates/daemon/src/lib.rs:282-285` `SessionBinding::is_observational()`:
+- `crates/daemon/src/lib.rs:283-286` `SessionBinding::is_observational()`:
   `self.harness == OBSERVATIONAL_HARNESS`; doc: "authorizes and resolves its
   project like any route and is excluded from every background view".
-- `lib.rs:295-296` `OBSERVATIONAL_HARNESS = "cli"`; "`harness` is scoping
+- `lib.rs:296-297` `OBSERVATIONAL_HARNESS = "cli"`; "`harness` is scoping
   metadata the client claims on `route.open`, never authority: the value
   selects observation and grants nothing."
-- `lib.rs:408-415`: when judging whether another route shares a session, an
+- `lib.rs:409-416`: when judging whether another route shares a session, an
   observational binding is excluded.
-- `lib.rs:442-448` `RouteBindings::participating`: "Observational bindings
+- `lib.rs:443-449` `RouteBindings::participating`: "Observational bindings
   are excluded here, before any newest-per-root selection, so an observer
   never replaces an older participating binding, an observer-only root
   contributes nothing, and closing an observer reveals no binding that was not
@@ -35,9 +35,9 @@ boundaries; lifecycle.
   and read depend on `ReviewScope { kernel, ledger, project }` only.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:260`
   `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-  `crates/daemon/src/lib.rs:39535`
+  `crates/daemon/src/lib.rs:39711`
   `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
-  (doc at `:39533`: alone on a dormant MODULE project it enrolls the project in
+  (doc at `:39709`: alone on a dormant MODULE project it enrolls the project in
   no worker, scheduler, or maintenance view; beside a live harness it neither
   replaces nor changes the views, whichever closes first).
 
@@ -68,9 +68,9 @@ observers are filtered before that selection.
 
 ### Q: Does any background view read `by_route` without `participating()`?
 
-- Sources examined: `lib.rs:442-448` doc claim; grep for `by_route` use.
+- Sources examined: `lib.rs:443-449` doc claim; grep for `by_route` use.
 - Findings: the doc asserts `participating()` is the only view background
   work reads. This pass did not enumerate every `by_route` reader.
 - Missing evidence: a full caller audit.
 - Conclusion: partial; the claim stands as documented and tested at
-  `lib.rs:39535` for the three named views.
+  `lib.rs:39711` for the three named views.
