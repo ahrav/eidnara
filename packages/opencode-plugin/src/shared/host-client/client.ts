@@ -515,6 +515,7 @@ export class HostClient {
 
     /**
      * routeOpen makes one attempt under one bounded deadline and returns a connection-bound immutable handle.
+     * `sendBy` is an end for its connecting and writing alone, and can shorten the time for these and never lengthen it: an attempt that is written is answered or given up at its own deadline, which began with it.
      * Retry policy belongs to callers; managed call() owns an allowlisted retry loop.
      * `credentialSource` fixes the environment used to derive credential fingerprints; absent, the
      * client's own source is read at bind time.
@@ -522,15 +523,17 @@ export class HostClient {
     async routeOpen(
         target: RouteTarget,
         identity: BindIdentity,
-        options: Pick<RequestOptions, "expectedDaemonId"> & {
+        options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
     ): Promise<RouteHandle> {
+        // Cut ahead of the start of the deadline, so that it does not end behind it.
+        const sendBy = options.sendBy?.stage(this.routeOpenDeadlineMs);
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
-        const active = await this.ensureConnection(deadline, options.expectedDaemonId);
+        const active = await this.ensureConnection(sendBy ?? deadline, options.expectedDaemonId);
         return this.controlRouteOpen(
             active,
             target,
@@ -542,6 +545,7 @@ export class HostClient {
             ),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
+            sendBy,
         );
     }
 
@@ -1075,6 +1079,7 @@ export class HostClient {
             epoch: params.epoch,
             body: params.body,
             deadline: params.deadline,
+            ...(params.options.sendBy === undefined ? {} : { sendBy: params.options.sendBy }),
             mode: params.mode ?? "unary",
             ...(params.maxStreamItems === undefined
                 ? {}
@@ -1099,12 +1104,8 @@ export class HostClient {
             }
             return terminal;
         } catch (error) {
-            if (cleanup !== null && error instanceof HostCallError) {
-                if (error.kind === "outcome_unknown" && params.channel !== 0) {
-                    generation.enqueueCancel(params.channel, params.epoch, pending.correlation);
-                }
-                error.cleanup = cleanup;
-            }
+            // The abort itself has sent the `Cancel` of a request that can be with the daemon.
+            if (cleanup !== null && error instanceof HostCallError) error.cleanup = cleanup;
             throw error;
         } finally {
             signal?.removeEventListener("abort", onAbort);
@@ -1117,7 +1118,7 @@ export class HostClient {
         bodyText: string,
         expectedOp: string,
         deadline: Deadline,
-        options: Pick<RequestOptions, "expectedDaemonId" | "exactIntegers"> = {},
+        options: Pick<RequestOptions, "expectedDaemonId" | "exactIntegers" | "sendBy"> = {},
     ): Promise<Record<string, unknown>> {
         const body = Buffer.from(bodyText, "utf8");
         if (body.length > MAX_CONTROL_BODY_LEN) {
@@ -1166,8 +1167,9 @@ export class HostClient {
         identity: BindIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        sendBy?: Deadline,
     ): Promise<RouteHandle> {
-        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline);
+        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline, sendBy);
         const tracked = run.then(
             () => undefined,
             () => undefined,
@@ -1187,11 +1189,13 @@ export class HostClient {
         identity: BindIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        sendBy: Deadline | undefined,
     ): Promise<RouteHandle> {
         const bodyText = routeOpenBody(target, identity, consumerIdentity);
+        const options = sendBy === undefined ? {} : { sendBy };
         let parsed: Record<string, unknown>;
         try {
-            parsed = await this.controlRequest(active, bodyText, "route.open", deadline);
+            parsed = await this.controlRequest(active, bodyText, "route.open", deadline, options);
         } catch (error) {
             // KTD9: an ambiguous channel-0 route.open (possible send, no
             // terminal) has no handle and Cancel is illegal on channel 0,

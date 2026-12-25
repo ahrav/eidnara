@@ -65,6 +65,10 @@ const SERIAL_LANE_MIN_REMAINING_MS = 25;
 const CANONICAL_ROOT_CACHE_MAX_ENTRIES = 256;
 const ROUTE_OPEN_RETRY_BASE_MS = 100;
 const ROUTE_OPEN_RETRY_CAP_MS = 2_000;
+/** How long an opening of a route waits and begins tries, whoever waits for it. A try that is written goes on past it, to the end of the time that the client gives each try from its start. */
+const ROUTE_OPENING_BUDGET_MS = 30_000;
+/** The client's own timer for a request stands this far behind the call's deadline, so that the deadline decides. */
+const REQUEST_TIMER_MARGIN_MS = 1_000;
 
 function getDefaultConnectionFile(): string {
     // Dial the lifecycle resolver's path exactly; otherwise a ready demand can target a different daemon. Use application storage only when no lifecycle root resolves.
@@ -425,7 +429,12 @@ const LOCAL_NOT_SENT_CODES = new Set([
     "invalid_max_stream_items",
 ]);
 
+/** The code of a {@link refusedRoute}. */
+const ROUTE_REFUSED_CODE = "route_refused";
+
 function isConnectionFailure(error: unknown): boolean {
+    // The daemon said this over a connection that works, and its words can still read like a lost one.
+    if (isHostCallError(error) && error.code === ROUTE_REFUSED_CODE) return false;
     // One caller's own deadline or abort is not a connection failure. It carries ETIMEDOUT so
     // callers classifying retryability on `code` see a timeout, but treating it as a
     // connection failure would invalidate the shared connection and bump the generation,
@@ -498,15 +507,6 @@ function isStaleRouteHandleFailure(error: unknown): boolean {
 /** The facade answers `client_closed` when it refuses work on a closed client, before it writes any byte of the request. */
 function isClosedClientRefusal(error: unknown): boolean {
     return isRecord(error) && error.name === "HostClientError" && error.code === "client_closed";
-}
-
-/** A request that may be with the daemon still ran out of time, by this transport's clock or by the client's. */
-function isRequestExpiry(error: unknown): boolean {
-    const code = errorCodeOf(error);
-    return (
-        hostCallErrorKind(error) === "outcome_unknown" &&
-        (code === "request_deadline" || code === "deadline_expired")
-    );
 }
 
 /** Attach a bounded cleanup ticket when caller abort can race a possible send. */
@@ -599,8 +599,6 @@ interface OpeningRoute {
     state: {
         /** `closeSession` sets `closed` during an in-flight open; the open then skips caching its route. */
         closed: boolean;
-        /** The caller that opened ran out of its own time, which says nothing of the route. */
-        openerLeft: boolean;
     };
     promise: Promise<EnsuredRoute>;
 }
@@ -626,6 +624,16 @@ type LetGo = "release" | "disown" | "retire";
 
 function detached(stage: string): WaiterDetachedError {
     return new WaiterDetachedError("deadline", `module transport deadline expired ${stage}`);
+}
+
+/** What the callers of an opening are told when its time is over: `last`, with which the daemon refused the route until then. A route that the host took back says nothing of the connection. */
+function refusedRoute(last: HostCallError): HostCallError {
+    if (!isConnectionFailure(last)) return last;
+    return new HostCallError(
+        "terminal",
+        `the daemon took the module route back each time: ${last.message}`,
+        ROUTE_REFUSED_CODE,
+    );
 }
 
 export class HostModuleTransport {
@@ -912,8 +920,8 @@ export class HostModuleTransport {
             finishWrapupTracking();
             throw error;
         }
-        // A post-write abort creates a bounded cleanup ticket.
-        // A post-write abort settles the caller promptly while the session lane remains fenced until the cleanup ticket resolves; the facade retires the generation on expiry.
+        // An abort or an expiry behind the write creates a bounded cleanup ticket.
+        // Either settles the caller promptly while the session lane remains fenced until the cleanup ticket resolves; the facade retires the generation when the ticket expires.
         let cleanupTicket: Promise<void> | null = null;
         try {
             // This layer uses the facade's replay-free routeOpen/request primitives and solely decides whether to resend a body.
@@ -924,6 +932,8 @@ export class HostModuleTransport {
             for (;;) {
                 let ensuredRoute: EnsuredRoute | null = null;
                 let requestInvoked = false;
+                // Another holder can have closed the client, or it can have left the daemon that this transport met over it. The attempt begins without it then, and does not spend the replay on hearing of it. A body that belongs to a connection has to hear of the new one.
+                if (!args.generationSensitive) this.letGoOfEnded();
                 // The connection generation at the start of this attempt, and what the attempt runs on once it has it.
                 const attemptGeneration = this.connectionGeneration;
                 const connected: Partial<CertifiedConnection> = {};
@@ -970,25 +980,11 @@ export class HostModuleTransport {
                         !ensuredRoute.projectRoot.includes("\ufffd")
                             ? { ...args.body, project_root: ensuredRoute.projectRoot }
                             : args.body;
-                    const response = await this.beforeDeadline(
-                        ensuredRoute.client.request(ensuredRoute.route, body, {
-                            priority: Priority.Background,
-                            admissionClass: AdmissionClass.Normal,
-                            timeoutMs: Math.max(1, deadline.remainingMs()),
-                            signal: args.signal,
-                            ...(ensuredRoute.expectedDaemonId === undefined
-                                ? {}
-                                : { expectedDaemonId: ensuredRoute.expectedDaemonId }),
-                        }),
+                    const response = await this.requestUntil(
+                        ensuredRoute,
+                        body,
                         deadline,
-                        "waiting for the module response",
-                        // A local deadline after `request` invocation means the body may be on the wire, never `not_sent`.
-                        () =>
-                            new HostCallError(
-                                "outcome_unknown",
-                                "module transport deadline expired waiting for the module response",
-                                "request_deadline",
-                            ),
+                        args.signal,
                     );
                     if (
                         this.client !== ensuredRoute.client ||
@@ -1003,9 +999,14 @@ export class HostModuleTransport {
                     }
                     return response;
                 } catch (error) {
+                    const callerAborted = args.signal?.aborted === true;
+                    // The caller's own reason comes ahead of the write. Whatever it looks like, it says nothing of the route or the connection.
+                    if (callerAborted && error === args.signal?.reason) {
+                        assertSessionOpen();
+                        throw error;
+                    }
                     cleanupTicket = cleanupTicketOf(error);
                     const kind = hostCallErrorKind(error);
-                    const callerAborted = args.signal?.aborted === true;
                     // The retry path evicts the route and retries once when the host proves no dispatch.
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
@@ -1026,9 +1027,8 @@ export class HostModuleTransport {
                             turnedOver = true;
                         }
                     } else if (cleanupTicket === null && isConnectionFailure(error)) {
-                        // A possible send invalidates the route without resending the body.
-                        // A post-write abort relies on the bounded cleanup ticket instead of resending a possibly sent body.
-                        // After a possible send, a post-write abort uses Cancel and the cleanup ticket rather than resending the body.
+                        // A lost connection invalidates the route without resending a possibly sent body.
+                        // An abort or an expiry behind the write has its cleanup ticket instead and leaves the connection to its other requests.
                         if (ensuredRoute) this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                         const teardown = this.letGoAfter(error, ensuredRoute ?? connected);
                         failed = error;
@@ -1070,6 +1070,46 @@ export class HostModuleTransport {
             } else {
                 releaseLane();
             }
+        }
+    }
+
+    /**
+     * Sends `body` once, ahead of `deadline` or not at all. A request whose call runs out of time behind that ends as one
+     * that the caller aborts: the client cancels this request alone, and the error carries the ticket that settles with
+     * the daemon's answer to the `Cancel`. The session's next call waits for that, and the connection stays open for the
+     * requests of others. The answer does not say that the work has ended: a memory write can still be stored behind it.
+     * Without an answer the client gives the connection up when the ticket runs out.
+     */
+    private async requestUntil(
+        { client, route, expectedDaemonId }: EnsuredRoute,
+        body: unknown,
+        deadline: Deadline,
+        signal: AbortSignal | undefined,
+    ): Promise<unknown> {
+        const expiry = new AbortController();
+        const cancelTimer = armExpiryTimer(deadline, () => expiry.abort());
+        try {
+            return await client.request(route, body, {
+                priority: Priority.Background,
+                admissionClass: AdmissionClass.Normal,
+                timeoutMs: deadline.remainingMs() + REQUEST_TIMER_MARGIN_MS,
+                sendBy: deadline,
+                signal: signal ? AbortSignal.any([signal, expiry.signal]) : expiry.signal,
+                ...(expectedDaemonId === undefined ? {} : { expectedDaemonId }),
+            });
+        } catch (error) {
+            if (!expiry.signal.aborted || !isHostCallError(error) || error.code !== "aborted")
+                throw error;
+            const sent = error.kind !== "not_sent";
+            const expired = new HostCallError(
+                error.kind,
+                `module transport deadline expired ${sent ? "waiting for the module response" : "before the request was written"}`,
+                sent ? "request_deadline" : "deadline_expired",
+            );
+            expired.cleanup = error.cleanup;
+            throw expired;
+        } finally {
+            cancelTimer();
         }
     }
 
@@ -1154,29 +1194,7 @@ export class HostModuleTransport {
         const opening = this.routeOpenings.get(routeKey);
         if (opening?.client === client && opening.generation === generation) {
             if ((opening.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")) {
-                // A joiner keeps its own deadline and signal; the shared open runs on. Its expiry is a waiter detach, not a connection failure.
-                try {
-                    return await this.beforeDeadline(
-                        untilAborted(opening.promise, signal),
-                        deadline,
-                        "opening the module route",
-                        () => detached("while its route opened"),
-                    );
-                } catch (error) {
-                    const { openerLeft } = opening.state;
-                    if (!openerLeft || signal?.aborted || deadline.isExpired()) throw error;
-                }
-                // The caller that opened ran out of its own time, and this one has some left.
-                if (this.routeOpenings.get(routeKey) === opening)
-                    this.routeOpenings.delete(routeKey);
-                return await this.ensureRoute(
-                    sessionId,
-                    rawProjectRoot,
-                    deadline,
-                    signal,
-                    assertSessionOpen,
-                    connected,
-                );
+                return await this.waitForRoute(opening.promise, deadline, signal);
             }
             // An open bound under older credentials must not be reused; its late success closes the route instead of caching it.
             opening.state.closed = true;
@@ -1184,7 +1202,7 @@ export class HostModuleTransport {
         }
         this.detachExpired(deadline, "before its route was opened");
 
-        const state = { closed: false, openerLeft: false };
+        const state = { closed: false };
         const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
             // A local close and a turnover can each come while the route opens. Neither is a failure of the connection.
@@ -1194,18 +1212,16 @@ export class HostModuleTransport {
                 }
                 this.assertGoesOn(generation);
             };
-            const left = (stage: string): WaiterDetachedError => {
-                state.openerLeft = true;
-                return detached(stage);
-            };
             const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
             const identity: BindIdentity = {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
             };
-            // Momentary target unavailability retries with the facade's managed-route backoff, all inside the caller's deadline.
+            // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
+            const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
+            let refused: HostCallError | undefined;
             let route: RouteHandle;
             let bindVersion: string;
             for (;;) {
@@ -1213,41 +1229,50 @@ export class HostModuleTransport {
                 const credentialSource = snapshotCredentialSource(process.env);
                 bindVersion = managedCredentialSourceVersion(credentialSource);
                 routeOpening.credentialSourceVersion = bindVersion;
-                const open = client.routeOpen(target, identity, {
+                // The facade gives the connection up behind a try that it wrote and that is never answered.
+                const trying = client.routeOpen(target, identity, {
                     ...fence,
+                    sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
                 });
+                const last = refused;
                 try {
-                    // The end of this caller's time says nothing of the connection: a bind that hangs is given up at the facade's own deadline.
-                    route = await this.beforeDeadline(
-                        open,
-                        deadline,
-                        "opening the module route",
-                        () => left("while its route opened"),
-                    );
+                    // Behind a refusal nobody waits for the next answer past the budget.
+                    route = last
+                        ? await this.beforeDeadline(
+                              trying,
+                              budget,
+                              "opening the module route",
+                              () => last,
+                          )
+                        : await trying;
                     break;
                 } catch (error) {
-                    // The facade's own route-open deadline outlives this wait; a bind that succeeds after it would install a handle nobody owns.
-                    void open.then(
-                        (late) => void client.closeRoute(late).catch(() => undefined),
-                        () => undefined,
-                    );
-                    const retryable =
+                    // The try can find the time over by itself, ahead of the timer that ends the wait for it.
+                    const unsent =
                         isHostCallError(error) &&
-                        error.kind === "terminal" &&
-                        isRetryableRouteOpenCode(error.code);
-                    if (!retryable) throw error;
+                        error.kind === "not_sent" &&
+                        error.code === "deadline_expired" &&
+                        budget.isExpired();
+                    if (last && (error === last || unsent)) {
+                        // A route that comes later is nobody's.
+                        void trying.then((late) => client.closeRoute(late)).catch(() => undefined);
+                        throw last;
+                    }
+                    if (
+                        !isHostCallError(error) ||
+                        error.kind !== "terminal" ||
+                        !isRetryableRouteOpenCode(error.code)
+                    )
+                        throw error;
+                    refused = refusedRoute(error);
                     assertWanted();
                     await new Promise<void>((resolve) =>
-                        setTimeout(resolve, deadline.stageBudgetMs(delayMs)),
+                        setTimeout(resolve, budget.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
-                    if (deadline.isExpired()) {
-                        const expired = left("while its route opened again");
-                        // A route that the host took back says nothing of the connection either.
-                        throw isConnectionFailure(error) ? expired : error;
-                    }
+                    if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     assertWanted();
                 }
@@ -1273,7 +1298,21 @@ export class HostModuleTransport {
                     this.routeOpenings.delete(routeKey);
                 }
             });
-        return await untilAborted(routeOpening.promise, signal);
+        return await this.waitForRoute(promise, deadline, signal);
+    }
+
+    /** A caller waits for a route until its own deadline or abort. The opening goes on, and the session's next call finds the route. */
+    private waitForRoute(
+        opening: Promise<EnsuredRoute>,
+        deadline: Deadline,
+        signal: AbortSignal | undefined,
+    ): Promise<EnsuredRoute> {
+        return this.beforeDeadline(
+            untilAborted(opening, signal),
+            deadline,
+            "opening the module route",
+            () => detached("while its route opened"),
+        );
     }
 
     /** The connection file the transport dials; its absence means no daemon can be reached. */
@@ -1283,7 +1322,7 @@ export class HostModuleTransport {
 
     /** Advances each time this transport lets go of its connection. A mutation token's `known_as_of` is a position in the event sequence of the daemon that minted it, so an owner caching tokens across calls must discard them when this changes: the daemon behind the same connection file may have been replaced, and a cache that only advances cannot otherwise recover from a token ahead of the new daemon's sequence. Reading it lets go of a client that was closed or left its daemon meanwhile (`letGoOfEnded`), so a generation read before a call names the connection which that call uses. */
     get generation(): number {
-        // The transports of one file share a client, and each holds its own part in it. The client closes for all of them where its connection is lost, where a request ran out of time, where no start check has named its daemon, and at the end of the last runtime. It serves no request then, so this transport lets go of its part: its generation advances, its routes are dropped, and its next call takes a connection anew.
+        // The transports of one file share a client, and each holds its own part in it. The client closes for all of them where its connection is lost, where no start check has named its daemon, and at the end of the last runtime. It serves no request then, so this transport lets go of its part: its generation advances, its routes are dropped, and its next call takes a connection anew.
         this.letGoOfEnded();
         return this.connectionGeneration;
     }
@@ -1641,19 +1680,17 @@ export class HostModuleTransport {
     /**
      * An attempt over `connection` failed with `error`. No error of a call says that the connection is lost: its client
      * says so, and is closed for every holder then. Otherwise this transport lets go of its own part, and the others use
-     * the connection on. A request that ran out of time closes it for all as well, since nothing else tells the daemon to
-     * end that request. Answers with the teardown that the session's next call waits for.
+     * the connection on. Answers with the teardown that the session's next call waits for.
      */
     private letGoAfter(error: unknown, connection: Partial<CertifiedConnection>): Promise<void> {
         const { client, lease, generation } = connection;
         // The transport has let go of the connection before, or it never was the attempt's: what it holds now stands.
         if (!client || error instanceof ConnectionTurnoverError) return Promise.resolve();
-        const how: LetGo =
-            isLost(client) || isRequestExpiry(error)
-                ? "retire"
-                : errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
-                  ? "disown"
-                  : "release";
+        const how: LetGo = isLost(client)
+            ? "retire"
+            : errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
+              ? "disown"
+              : "release";
         if (generation === this.connectionGeneration) return this.letGo(how);
         return lease?.[how]() ?? Promise.resolve();
     }

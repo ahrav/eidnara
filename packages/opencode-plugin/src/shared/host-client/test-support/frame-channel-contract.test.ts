@@ -40,6 +40,7 @@ const NOT_EXERCISED_CHANNEL: FrameChannel = {
     flush: notExercised,
     close: notExercised,
     isClosed: () => false,
+    hasRoom: notExercised,
     stats: notExercised,
 };
 

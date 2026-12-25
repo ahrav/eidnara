@@ -493,6 +493,8 @@ export interface FrameChannelStats {
     activeReceiveLeases: number;
     quarantinedBytes: number;
     ownedAdapterCopies: number;
+    /** How many frames the ring has taken. */
+    publishedFrames: number;
 }
 
 export interface FrameChannel {
@@ -512,6 +514,12 @@ export interface FrameChannel {
     flush(deadline: Deadline): Promise<void>;
     close(error?: unknown): void;
     isClosed(): boolean;
+    /**
+     * Whether the ring has room for the smallest request. It has none while 32 frames wait unread, or while the host holds
+     * every small block. Where it has some, a larger frame can wait all the same: a host that holds every large block alone
+     * is not seen here.
+     */
+    hasRoom(): boolean;
     stats(): FrameChannelStats;
 }
 
