@@ -10,13 +10,13 @@ passes and the existing-catalog assessment. They are not independent evidence.
 
 1. An outbox retention checkpoint is not an artifact pin. Artifact GC consults
    evidence references, capture pins, and reservations
-   (`crates/kernel/src/cas/gc.rs:448-545`). The proposed export fence must prove
+   (`crates/kernel/src/cas/gc.rs:501-637`). The proposed export fence must prove
    coverage or abort when source bytes disappear, including an explicit purge.
 2. A complete canonical commit can have no outbox rows. Existing tests ack an
    empty commit (`crates/kernel/tests/kernel_outbox.rs:114-121`). Exhausting a
    row page cannot identify the full commit-log tip by itself.
 3. Deletion barriers capture the consumer set when recorded
-   (`crates/kernel/src/cas/deletion.rs:1024-1039`). A replacement consumer
+   (`crates/kernel/src/cas/deletion.rs:1029-1044`). A replacement consumer
    registered later is not automatically the old consumer's obligation owner.
 4. The current history reader masks invalidation after S
    (`crates/kernel/src/envelope.rs:699-711`), whereas the live-only reader omits
@@ -62,6 +62,6 @@ passes and the existing-catalog assessment. They are not independent evidence.
   (`crates/kernel/src/envelope.rs:395-438`), not an established RP2.1 field
   dependency. Mutable required S bytes must remain valid or cause abort.
 - Central G3 reuses the existing CAS child/barrier/kill/reap pattern at
-  `crates/kernel/tests/cas_fault_injection.rs:1052-1100`; concrete search hooks
+  `crates/kernel/tests/cas_fault_injection.rs:1121-1169`; concrete search hooks
   remain missing. Central R2 names the absent live decoded-heap observer and
   preserves the kernel unsafe-code boundary.
