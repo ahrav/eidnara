@@ -47,5 +47,11 @@
         "operation": "find"
       }
     }
-  ]
+  ],
+  "build": {
+    "path": "release/contract-build-linux-x64-gnu.tar.xz.b32",
+    "sha256": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+    "launcher": "build/payload/bin/eidnara-host",
+    "payload_dir": "build"
+  }
 }
