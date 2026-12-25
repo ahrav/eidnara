@@ -17,6 +17,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
@@ -130,6 +131,7 @@ function baseOptions(root: string, cwd: string, prompts: MockPrompts): RunDoctor
                 source: "home",
             }),
             getPiVersion: () => "1.10.0",
+            getPiNodeVersion: () => productionInputs.harness_runtimes.node,
             now: () => new Date("2026-04-28T12:34:56Z"),
             execFileSync: () => {
                 throw new Error("gh unavailable");
@@ -1395,6 +1397,81 @@ describe("Pi doctor", () => {
         expect(prompts.messages.join("\n")).toContain("PASS Pi 0.70.0 detected");
         expect(stderr.join("\n")).toContain("Pi 0.70.0 is older than required 1.8.0");
     });
+
+    it("names the Node.js that runs Pi beside the one that the daemon's own Pi calls need", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const run = (node: string | null) => {
+            const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
+            return runCapturing({
+                ...options,
+                prompts,
+                deps: { ...options.deps, getPiNodeVersion: () => node },
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+        };
+        const need = productionInputs.harness_runtimes.node;
+        const lost = "A daemon that this Pi starts folds no history of Pi sessions.";
+
+        const same = await run(need);
+        expect(same.output).toContain(
+            `PASS Pi runs on Node.js ${need}, as the daemon's own Pi calls need it`,
+        );
+        expect(same.output).not.toContain(lost);
+
+        const other = await run("22.19.0");
+        const warning =
+            `WARN Pi runs on Node.js 22.19.0, and the daemon's own Pi calls need Node.js ${need} from nodejs.org. ${lost} ` +
+            `Let Pi's launcher run Node.js ${need} (where it finds node on PATH, put that one first)`;
+        expect(other.output).toContain(
+            `${warning}, close every harness, run \`eidnara daemon stop\`, and start Pi first.\n`,
+        );
+        expect(other.code).toBe(same.code);
+
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ enabled: true, host: { connection_file: "/srv/x/connection.json" } }),
+        );
+        expect((await run("22.19.0")).output).toContain(`${warning}.\n`);
+
+        const untold = await run(null);
+        expect(untold.output).toContain(
+            `INFO The Node.js that runs this Pi could not be told; the daemon's own Pi calls need Node.js ${need} from nodejs.org`,
+        );
+        expect(untold.output).not.toContain(lost);
+    });
+
+    it.if(process.platform !== "win32")(
+        "asks the Node.js that Pi's launcher names for its version",
+        async () => {
+            const root = makeTempRoot();
+            const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+            writeHealthyFiles(setEnv(root, cwd), cwd);
+            const node = join(root, "node");
+            writeFileSync(node, "#!/bin/sh\necho v22.19.0\n");
+            chmodSync(node, 0o755);
+            const pi = join(root, "pi");
+            writeFileSync(pi, `#!${node}\n`);
+            const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
+            const { getPiNodeVersion: _stub, ...deps } = options.deps ?? {};
+
+            const run = await runCapturing({
+                ...options,
+                prompts,
+                deps: { ...deps, detectPiBinary: () => ({ path: pi, source: "path" }) },
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+
+            expect(run.output).toContain("WARN Pi runs on Node.js 22.19.0, and ");
+        },
+    );
 
     it("treats a prerelease of the minimum as older than the minimum", async () => {
         const root = makeTempRoot();

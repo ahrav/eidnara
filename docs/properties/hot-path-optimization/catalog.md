@@ -471,7 +471,7 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:539-550](../../../crates/daemon/src/kernel_routes/mod.rs#L539-L550))
+  ([mod.rs:612-623](../../../crates/daemon/src/kernel_routes/mod.rs#L612-L623))
   spawns on the process tracker `STORE_JOBS`, which the daemon's shutdown waits
   for. Request cancel and route close do not join it: an aborted handler drops
   its result unread, so
@@ -888,13 +888,13 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9949-L9958
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9957-L9966
 [memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
 [memory-default]: ../../../crates/daemon/src/config.rs#L304
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
-[read-callback]: ../../../crates/storage/src/lib.rs#L346
-[write-callback]: ../../../crates/storage/src/lib.rs#L439
+[read-callback]: ../../../crates/storage/src/lib.rs#L355
+[write-callback]: ../../../crates/storage/src/lib.rs#L448
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
 [hard-compose]: ../../../crates/daemon/src/transform.rs#L4530-L4563
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
@@ -902,8 +902,8 @@ them without creating implementation tickets.
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
-[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L433
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L4080-L4683
+[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L434
+[admission-reference]: ../../../crates/kernel/src/admission.rs#L4563-L5181
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180

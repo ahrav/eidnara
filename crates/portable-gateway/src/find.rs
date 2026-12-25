@@ -1,12 +1,13 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows that hold a term it takes from the query ([`scan_query`]) and stops once the rows it holds are settled,
-//! the expiry rule, the reference ranking over those terms, the cut at the limit, a chain lookup that maps
+//! memory rows whose stored or answered text holds a term it takes from the query ([`scan_query`]) and stops once the
+//! rows it holds are settled, the expiry rule, the reference ranking over those terms, the cut at the limit, a chain
+//! lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
-//! budgeted calls.
+//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves, the
+//! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,13 +18,14 @@ use portable_contract::{
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::value::RawValue;
 
 use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
-/// The scan bound a gateway has unless it is given another: a scan ranks at most this many rows of the binding's
-/// memory that hold a term it takes from its query, and stops at the next one, with `scan_bound` unless the rows it
-/// holds are settled against that row.
+/// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
+/// memory whose stored or answered text holds a term it takes from its query, and stops at the next one, with
+/// `scan_bound` unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -147,10 +149,43 @@ pub(crate) struct Decision {
     pub(crate) payload: Payload,
 }
 
+/// The texts of a decision as stored, which no code outside this module reads: [`Payload::answered`] gives the texts
+/// a caller gets.
 #[derive(Deserialize)]
 pub(crate) struct Payload {
-    pub(crate) summary: String,
-    pub(crate) rationale: String,
+    summary: String,
+    rationale: String,
+}
+
+impl Payload {
+    /// The summary, and the rationale that Read answers and Find matches: what was said ([`said`]) for a rationale
+    /// that is a capture's record, and every other one as stored, a record that is no whole JSON object any more
+    /// among them.
+    pub(crate) fn answered(self) -> (String, String) {
+        let rationale = said(&self.rationale).unwrap_or(self.rationale);
+        (self.summary, rationale)
+    }
+}
+
+/// What was said, for a `stored` rationale that is the record the product's capture keeps of a memory: a JSON object
+/// whose member `source` is the string `memory_capture`. It is the record's `lead` and `quote`, each where it decodes
+/// as a string, joined by ` […] `, the mark the daemon delivers the two with (its `SPAN_BREAK`), and the empty string
+/// where neither does. `None` for every other rationale.
+///
+/// The record alone decides, not the row's lineage or source kind: the daemon's matching page is handed a decision's
+/// payload alone and tests this text beside the stored one (`Matching::holds` in the daemon's
+/// `kernel_routes/read.rs`), so one rule that reads nothing else serves the page and Read. Section 7.13 of
+/// `docs/host-wire-protocol.md` states the rule for that page and changes with it. Each of the
+/// three members is decoded from its own JSON text and the others are not, so no other member's value decides
+/// whether the record is one.
+pub fn said(stored: &str) -> Option<String> {
+    let record: BTreeMap<String, &RawValue> = serde_json::from_str(stored).ok()?;
+    let text = |member: &str| serde_json::from_str::<String>(record.get(member)?.get()).ok();
+    if text("source")? != "memory_capture" {
+        return None;
+    }
+    let said: Vec<String> = ["lead", "quote"].into_iter().filter_map(text).collect();
+    Some(said.join(" [\u{2026}] "))
 }
 
 #[derive(Deserialize)]
@@ -215,7 +250,8 @@ impl Page {
 }
 
 impl Row {
-    /// Whether the scan ranks the row: a memory-domain decision that the surface marks `visible` with its `labeled`
+    /// Whether the row counts against the scan bound and the scan may rank it: a memory-domain decision that the
+    /// surface marks `visible` with its `labeled`
     /// flag unset or `labeled` with it set, whose class is `normal` or `sensitive`, with a revision in
     /// `0..=MAX_REVISION`, a source kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most
     /// `MAX_LINEAGE_BYTES`, and decision text fields of at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is
@@ -305,7 +341,8 @@ fn partial(gap: Gap) -> Coverage {
 
 /// A memory the scan keeps: what ranks it, and what its result carries.
 struct Memory {
-    /// How many of the scan's terms its summary, a line feed and its rationale contain.
+    /// How many of the scan's terms its summary, a line feed and the rationale that Read answers
+    /// ([`Payload::answered`]) contain.
     matched: usize,
     recency: u64,
     object_id: String,
@@ -313,17 +350,15 @@ struct Memory {
 }
 
 impl Memory {
-    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and holds a term of `terms`.
+    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text holds a
+    /// term of `terms`.
     fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let decision = row.decision?;
-        let Payload {
-            summary: mut text,
-            rationale,
-        } = decision.payload;
-        if expired(&decision.decision_kind, &text, unix_ms) {
+        if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
             return None;
         }
+        let (mut text, rationale) = decision.payload.answered();
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
@@ -363,7 +398,7 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
 /// of the rows ranked so far for a query of `terms` terms: `kept` holds `limit` memories, each holds every term, and
 /// each is of a newer commit than `unranked_from`.
 ///
-/// The read serves a surface newest commit first, so every row of a term that a scan has not ranked is of the commit
+/// The read serves a surface newest commit first, so every row still to be counted is of the commit
 /// of the first such row on its page, of the position it would read on from, or of an older one. Such a row holds at
 /// most every term and is older than each kept memory, so the
 /// ranking puts it behind each of them on its first key or on its second, and the order inside one commit never
@@ -423,13 +458,14 @@ impl<'a> Budget<'a> {
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
 /// coverage. The query's terms are those of [`scan_query`].
-/// The scan asks each page for the memory rows that hold a term of the query, and reads on from the position
+/// The scan asks each page for the memory rows whose stored or answered text holds a term of the query, and reads on
+/// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
 /// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
 /// position to read on from ([`Page::read_on_from`]), or an untruncated one that answers a position, ends it with
 /// `read_interrupted`. Where the bound stops the scan inside a page, the
-/// row that is compared is the first one the bound leaves unranked, and rows that are settled against it set no
+/// row that is compared is the first one the bound leaves uncounted, and rows that are settled against it set no
 /// `scan_bound` gap.
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
@@ -524,7 +560,7 @@ pub(crate) async fn search<D: Daemon>(
         if next.is_none() && page.truncated || page.next.is_some() && !page.truncated {
             break Some(Gap::ReadInterrupted);
         }
-        // Every row of a term the scan has not ranked, on this page or behind it, is of this commit or an older one.
+        // Every row still to be counted, on this page or behind it, is of this commit or an older one.
         let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
         if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
             break None;

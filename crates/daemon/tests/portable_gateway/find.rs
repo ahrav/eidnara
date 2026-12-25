@@ -85,7 +85,7 @@ impl Daemon {
     }
 }
 
-fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
+pub(super) fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
     FindRequest {
         request_id: "f-1".to_owned(),
         handle: handle.to_owned(),

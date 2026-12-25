@@ -205,9 +205,11 @@ and reports `harness_unavailable` when the new release does not qualify it. [The
 describes every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
-stays up after the last session has ended, with the embedding model in memory once that is loaded;
-`eidnara daemon stop` ends it. It keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding
-model, and a verified copy of the harness it runs model calls with.
+stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
+the two admission records of the search index, or when a client asks for the model itself. A standard installation has
+neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The daemon keeps about
+1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the harness it runs
+model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
@@ -216,6 +218,10 @@ starts one, holds none. A later session of a harness the daemon does not hold, w
 profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
 stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
 with `harness_unavailable` and runs with the product off until the daemon is stopped.
+The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
+started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
+memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
+calls the daemon.
 
 What a fresh install does:
 

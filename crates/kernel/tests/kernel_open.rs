@@ -392,6 +392,739 @@ fn kernel_with_uncheckpointed_wal_opens_and_preserves_rows() {
     );
 }
 
+/// Copies `from` to `to`, a directory tree with its directories' modes, leaving out the wal-index, which holds
+/// nothing durable and which no later process trusts.
+fn copy_family(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    fs::set_permissions(to, fs::metadata(from).unwrap().permissions()).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_family(&entry.path(), &target);
+        } else if !entry.file_name().to_string_lossy().ends_with("-shm") {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A commit whose pages stand in the write-ahead log alone is the store's commit, and SQLite reads a WAL-mode
+/// main file whose log is gone, holds no header or ends inside a frame as the older checkpointed state, with no
+/// error. So an open behind such a log refuses the family or still holds the commit; it never hands out the store
+/// without it. The restore path refuses the same state of a source (`assert_self_contained`), and the open
+/// refuses an empty main file beside a log (`classify_empty_family`).
+///
+/// The commit goes through the store's own `commit`, and the root is copied while the store is open, which is
+/// the family a writer that ends with no close leaves. The copy with its log whole is the control: it opens and
+/// holds the commit.
+#[test]
+fn a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_state() {
+    let mut lost = Vec::new();
+    for damage in ["none", "absent", "empty", "cut in half"] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("written")).unwrap();
+        let committed = store
+            .commit(
+                kernel::CommitIntent {
+                    producer: "kernel-open-test".to_string(),
+                    operation_key: "one-domain".to_string(),
+                    request_digest: "a".repeat(64),
+                    actor: "test".to_string(),
+                    cause: "proof".to_string(),
+                },
+                |envelope| {
+                    envelope.insert_domain(kernel::DomainSpec {
+                        domain_id: "domain".to_string(),
+                        object_id: "object".to_string(),
+                        name: "name".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "source".to_string(),
+                        source_revision: 1,
+                        sensitivity: kernel::Sensitivity::Normal,
+                    })?;
+                    Ok("domain".to_string())
+                },
+            )
+            .unwrap()
+            .commit_seq;
+        let root = dir.path().join("left");
+        copy_family(&dir.path().join("written"), &root);
+        drop(store);
+
+        let wal = wal_path(&root);
+        let length = fs::metadata(&wal)
+            .expect("the commit stands in the WAL")
+            .len();
+        match damage {
+            "none" => {}
+            "absent" => fs::remove_file(&wal).unwrap(),
+            "empty" => fs::File::create(&wal).unwrap().set_len(0).unwrap(),
+            _ => fs::OpenOptions::new()
+                .write(true)
+                .open(&wal)
+                .unwrap()
+                .set_len(length / 2)
+                .unwrap(),
+        }
+
+        let opened = KernelStore::open(&root);
+        assert!(
+            damage != "none" || opened.is_ok(),
+            "the copy of an open store's root is a family the open takes: {:?}",
+            opened.as_ref().err()
+        );
+        let Ok(_store) = opened else {
+            continue;
+        };
+        let rows = inspect(&root, |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM commit_log WHERE commit_seq=?1",
+                [committed],
+                |row| row.get::<_, i64>(0),
+            )
+        })
+        .unwrap();
+        if rows != 1 {
+            lost.push(damage);
+        }
+    }
+    assert_eq!(
+        lost,
+        Vec::<&str>::new(),
+        "the open handed out a store without the commit behind each of these states of its WAL"
+    );
+}
+
+/// Commits the domain `key` names and answers its receipt.
+fn commit_domain(store: &KernelStore, key: &str) -> Result<kernel::CommitReceipt, KernelError> {
+    store.commit(domain_intent(key), |envelope| {
+        envelope.insert_domain(kernel::DomainSpec {
+            domain_id: format!("domain-{key}"),
+            object_id: format!("object-{key}"),
+            name: format!("name-{key}"),
+            source_kind: "fixture".to_string(),
+            source_id: format!("source-{key}"),
+            source_revision: 1,
+            sensitivity: kernel::Sensitivity::Normal,
+        })?;
+        Ok(key.to_string())
+    })
+}
+
+fn domain_intent(key: &str) -> kernel::CommitIntent {
+    kernel::CommitIntent {
+        producer: "kernel-open-test".to_string(),
+        operation_key: key.to_string(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    }
+}
+
+fn highest_commit(root: &Path) -> i64 {
+    let sql = "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log";
+    inspect(root, |conn| conn.query_row(sql, [], |row| row.get(0))).unwrap()
+}
+
+fn record_path(root: &Path) -> PathBuf {
+    root.join("acknowledged-commits")
+}
+
+/// The record's bytes for the positions of its two slots, each a little-endian number and then its complement.
+fn record_bytes(slots: [i64; 2]) -> Vec<u8> {
+    slots
+        .iter()
+        .flat_map(|slot| [slot.to_le_bytes(), (-slot - 1).to_le_bytes()].concat())
+        .collect()
+}
+
+/// The higher of the two positions the record holds.
+fn recorded(root: &Path) -> i64 {
+    let bytes = fs::read(record_path(root)).unwrap();
+    assert_eq!(bytes.len(), 32, "the record is a file of fixed size");
+    let slot = |at: usize| i64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    slot(0).max(slot(16))
+}
+
+/// The byte ranges of the log's transactions by SQLite's file format: a 32-byte header with the page size at byte 8
+/// and two salts at byte 16, then frames of a 24-byte header and a page. A frame that ends a transaction holds the
+/// database's size at byte 4, and a frame left from before the log last started over holds other salts at byte 8.
+fn log_transactions(log: &[u8]) -> Vec<std::ops::Range<usize>> {
+    let page = u32::from_be_bytes(log[8..12].try_into().unwrap()) as usize;
+    let (mut start, mut transactions) = (32, Vec::new());
+    for (index, frame) in log[32..].chunks_exact(24 + page).enumerate() {
+        if frame[8..16] != log[16..24] {
+            break;
+        }
+        if frame[4..8] != [0; 4] {
+            let end = 32 + (index + 1) * (24 + page);
+            transactions.push(start..end);
+            start = end;
+        }
+    }
+    transactions
+}
+
+/// A2 and A3: behind a writer that ended with no close, a store that lost an acknowledged commit with a part of its
+/// log is refused and left as it is, and the store with its log whole opens. Once on a store whose log was never
+/// checkpointed, and once on one whose log started over behind a checkpoint, so that frames of the log before stand
+/// behind its last commit. The way back: with the record removed the store opens as it stands, which is also what a
+/// record lost with its log leaves, and the record made anew names the store's highest commit.
+#[test]
+fn a_store_that_lost_an_acknowledged_commit_with_its_log_is_refused_and_a_whole_one_opens() {
+    for checkpointed in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let written = dir.path().join("written");
+        let store = KernelStore::open(&written).unwrap();
+        if checkpointed {
+            for key in ["c-0", "c-1", "c-2", "c-3", "c-4", "c-5"] {
+                commit_domain(&store, key).unwrap();
+            }
+            let conn = Connection::open(core_path(&written)).unwrap();
+            let pages =
+                |row: &rusqlite::Row<'_>| Ok((row.get::<_, i64>(1)?, row.get::<_, i64>(2)?));
+            let (log, moved) = conn.query_row("PRAGMA wal_checkpoint", [], pages).unwrap();
+            assert!(log > 0 && log == moved, "the checkpoint moved the log");
+        }
+        for key in ["a", "b", "c"] {
+            commit_domain(&store, key).unwrap();
+        }
+        let acknowledged = highest_commit(&written);
+        let log = fs::read(wal_path(&written)).unwrap();
+        let transactions = log_transactions(&log);
+        let end = transactions.last().unwrap().end;
+        assert_eq!(end < log.len(), checkpointed, "frames of an earlier log");
+        let inverted = |at: usize| {
+            let mut damaged = log.clone();
+            damaged[at] ^= 0xff;
+            Some(damaged)
+        };
+        let later = &transactions[transactions.len() - 2];
+        for (damage, left) in [
+            ("none", Some(log.clone())),
+            ("absent", None),
+            ("empty", Some(Vec::new())),
+            ("cut to half", Some(log[..end / 2].to_vec())),
+            ("cut inside a frame", Some(log[..end - 100].to_vec())),
+            ("a byte of the first transaction", inverted(32 + 24 + 100)),
+            ("a byte of a later one", inverted(later.start + 24 + 100)),
+        ] {
+            let case = format!("{damage}, checkpointed: {checkpointed}");
+            let root = dir.path().join(&case);
+            copy_family(&written, &root);
+            match &left {
+                Some(bytes) => fs::write(wal_path(&root), bytes).unwrap(),
+                None => fs::remove_file(wal_path(&root)).unwrap(),
+            }
+            if damage == "none" {
+                drop(KernelStore::open(&root).unwrap());
+                assert_eq!(highest_commit(&root), acknowledged, "{case}");
+                continue;
+            }
+            let files = [core_path(&root), record_path(&root)];
+            let before = files.clone().map(|path| fs::read(path).unwrap());
+            let opened = KernelStore::open(&root).map(drop);
+            assert_eq!(opened, Err(KernelError::Inconclusive), "{case}");
+            let behind = files.clone().map(|path| fs::read(path).unwrap());
+            assert!(behind == before, "{case}: the refusal wrote to the store");
+            // Where no log stood, the read that classifies the store makes one of no bytes, which reads as none.
+            let log_behind = fs::read(wal_path(&root)).unwrap_or_default();
+            assert!(log_behind == left.unwrap_or_default(), "{case}: the log");
+            assert_eq!(
+                kernel::store_refused_by_its_record(&root),
+                Some(files),
+                "{case}"
+            );
+
+            fs::remove_file(record_path(&root)).unwrap();
+            drop(KernelStore::open(&root).unwrap());
+            let stands_at = highest_commit(&root);
+            assert!(stands_at < acknowledged, "{case}: the older store");
+            assert_eq!(recorded(&root), stands_at, "{case}: made anew");
+        }
+        drop(store);
+    }
+}
+
+/// A1: behind a close that follows a read on each pooled reader, `kernel.sqlite` alone holds every acknowledged
+/// commit, no log stands beside it, and the record names the last. A reader that has read nothing holds no lock, so
+/// without the reads a writer closed ahead of the readers would leave no log either.
+#[test]
+fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    commit_domain(&store, "a").unwrap();
+    let committed = commit_domain(&store, "b").unwrap().commit_seq;
+    for _ in store.reader_mmap_sizes_for_test() {
+        assert_eq!(store.tip().unwrap(), committed);
+    }
+    drop(store);
+    assert!(
+        !wal_path(dir.path()).exists(),
+        "a log stands behind the close"
+    );
+    assert_eq!(recorded(dir.path()), committed);
+    let alone = tempfile::tempdir().unwrap();
+    fs::copy(core_path(dir.path()), core_path(alone.path())).unwrap();
+    assert_eq!(highest_commit(alone.path()), committed);
+}
+
+/// The record's form: two slots written in turn, so that the bytes behind each of three commits are these; a slot cut
+/// inside its write leaves the other, which still refuses a store further behind; no whole slot refuses the store; a
+/// record of no bytes and none at all are made whole at the store's highest commit, and one below it is raised to it.
+#[test]
+fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_the_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join("written");
+    let store = KernelStore::open(&written).unwrap();
+    let record = |root: &Path| fs::read(record_path(root)).unwrap();
+    assert_eq!(record(&written), record_bytes([0, 0]));
+    for (key, slots) in [("a", [1, 0]), ("b", [1, 2]), ("c", [3, 2])] {
+        commit_domain(&store, key).unwrap();
+        assert_eq!(record(&written), record_bytes(slots));
+    }
+    // A slot whose write of the position 4 was cut behind its first half: its complement is the position's before.
+    let cut = |slots: &[usize]| {
+        let mut bytes = record_bytes([3, 2]);
+        for slot in slots {
+            bytes[16 * slot..][..8].copy_from_slice(&4_i64.to_le_bytes());
+        }
+        bytes
+    };
+    let (opens, refused) = (Ok(()), Err(KernelError::Inconclusive));
+    let above = record_bytes([3, 4]);
+    let (eight, one_slot) = (cut(&[])[..8].to_vec(), record_bytes([3, 2])[..16].to_vec());
+    // A slot with its complement in place and a number below any position is not whole.
+    let negative = record_bytes([-4, -3]);
+    for (case, bytes, opened, left) in [
+        ("the older slot cut", Some(cut(&[1])), opens, cut(&[1])),
+        (
+            "the newer slot cut",
+            Some(cut(&[0])),
+            opens,
+            record_bytes([3, 2]),
+        ),
+        ("both slots cut", Some(cut(&[0, 1])), refused, cut(&[0, 1])),
+        ("above the store", Some(above.clone()), refused, above),
+        ("of eight bytes", Some(eight.clone()), refused, eight),
+        ("negative", Some(negative.clone()), refused, negative),
+        ("of one slot", Some(one_slot.clone()), opens, one_slot),
+        (
+            "below the store",
+            Some(record_bytes([1, 2])),
+            opens,
+            record_bytes([3, 2]),
+        ),
+        // Both slots, as the absent one gets by its publication: a record of no bytes is made whole where it stands.
+        // Left to the raise it held one slot, the 16 bytes this row took before, and no sync covered that slot.
+        ("of no bytes", Some(Vec::new()), opens, record_bytes([3, 3])),
+        ("absent", None, opens, record_bytes([3, 3])),
+    ] {
+        let root = dir.path().join(case);
+        copy_family(&written, &root);
+        match bytes {
+            Some(bytes) => fs::write(record_path(&root), bytes).unwrap(),
+            None => fs::remove_file(record_path(&root)).unwrap(),
+        }
+        assert_eq!(
+            kernel::store_refused_by_its_record(&root).is_some(),
+            opened.is_err(),
+            "{case}"
+        );
+        assert_eq!(KernelStore::open(&root).map(drop), opened, "{case}");
+        assert_eq!(record(&root), left, "{case}");
+        assert!(!root.join(".acknowledged-commits.tmp").exists(), "{case}");
+    }
+    // The newest commit's slot cut and the log gone: the slot before it still stands above the older store.
+    let root = dir.path().join("further behind");
+    copy_family(&written, &root);
+    fs::write(record_path(&root), cut(&[0])).unwrap();
+    fs::remove_file(wal_path(&root)).unwrap();
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(kernel::store_refused_by_its_record(&root).is_some());
+    // A record that is there and cannot be read is no absent one: a link at its name is not followed.
+    let root = dir.path().join("a link");
+    copy_family(&written, &root);
+    fs::rename(record_path(&root), root.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(root.join("elsewhere"), record_path(&root)).unwrap();
+    let log = fs::read(wal_path(&root)).unwrap();
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(kernel::store_refused_by_its_record(&root).is_some());
+    assert!(fs::read(wal_path(&root)).unwrap() == log);
+    // A record whose publication a kill cut stands under another name, which the next open clears.
+    let root = dir.path().join("unpublished");
+    copy_family(&written, &root);
+    fs::remove_file(record_path(&root)).unwrap();
+    let unpublished = root.join(".acknowledged-commits.tmp");
+    fs::write(&unpublished, [7; 9]).unwrap();
+    assert_eq!(KernelStore::open(&root).map(drop), opens);
+    assert_eq!(record(&root), record_bytes([3, 3]));
+    assert!(!unpublished.exists());
+    // A record whose store file is gone refuses the root, and no empty store takes that file's place.
+    let root = dir.path().join("alone");
+    copy_family(&written, &root);
+    fs::remove_file(wal_path(&root)).unwrap();
+    fs::remove_file(core_path(&root)).unwrap();
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(!core_path(&root).exists());
+    let named = kernel::store_refused_by_its_record(&root);
+    assert_eq!(named, Some([core_path(&root), record_path(&root)]));
+    // So does a record with no whole slot beside a store file that is gone. A record that names no commit, at zero
+    // or of no bytes, refuses no such root: a store of no commit is made there, beside a whole record at zero.
+    let damaged = cut(&[0, 1]);
+    for (case, bytes, opened, left) in [
+        ("alone, no whole slot", damaged.clone(), refused, damaged),
+        (
+            "alone, at zero",
+            record_bytes([0, 0]),
+            opens,
+            record_bytes([0, 0]),
+        ),
+        (
+            "alone, of no bytes",
+            Vec::new(),
+            opens,
+            record_bytes([0, 0]),
+        ),
+    ] {
+        let root = dir.path().join(case);
+        copy_family(&written, &root);
+        fs::remove_file(wal_path(&root)).unwrap();
+        fs::remove_file(core_path(&root)).unwrap();
+        fs::write(record_path(&root), bytes).unwrap();
+        let named = kernel::store_refused_by_its_record(&root);
+        assert_eq!(named.is_some(), opened.is_err(), "{case}");
+        assert_eq!(KernelStore::open(&root).map(drop), opened, "{case}");
+        assert_eq!(core_path(&root).exists(), opened.is_ok(), "{case}");
+        assert_eq!(record(&root), left, "{case}");
+        assert!(opened.is_err() || highest_commit(&root) == 0, "{case}");
+    }
+    // A store file of junk is refused for itself, and the record is not blamed for it.
+    fs::write(core_path(&root), [0x5a; 8192]).unwrap();
+    assert_eq!(
+        KernelStore::open(&root).map(drop),
+        Err(KernelError::Foreign)
+    );
+    assert_eq!(kernel::store_refused_by_its_record(&root), None);
+    // Nor is it where the record is damaged beside a store of another schema: that store's own refusal stands.
+    let root = dir.path().join("another baseline");
+    let conn = seed_kernel(&root);
+    replace_marker(&conn, DIRECT_FORMAT_EPOCH, &"0".repeat(64));
+    drop(conn);
+    fs::write(record_path(&root), cut(&[0, 1])).unwrap();
+    // Private, as the store makes its record: one open to its group is refused for its mode, ahead of its slots.
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(record_path(&root), fs::Permissions::from_mode(0o600)).unwrap();
+    let opened = KernelStore::open(&root).map(drop);
+    assert_eq!(opened, Err(KernelError::IdentityMismatch));
+    assert_eq!(kernel::store_refused_by_its_record(&root), None);
+}
+
+/// A file system that takes no rename without replacement publishes the record by a link and an unlink. A cut between
+/// the two, or an unlink that failed, leaves the publication's name as a second link of the record, and a record of
+/// two links is one that no open reads. The open removes that one name, and the store, which lost nothing, opens with
+/// its commits. Nothing else is removed: a second link under another name still refuses the store, and a file of its
+/// own under the publication's name stays beside a record that stands.
+#[test]
+fn a_cut_publication_that_left_its_name_as_a_second_link_of_the_record_refuses_no_whole_store() {
+    use std::os::unix::fs::MetadataExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join("written");
+    commit_domain(&KernelStore::open(&written).unwrap(), "a").unwrap();
+    let unpublished = |root: &Path| root.join(".acknowledged-commits.tmp");
+    let links = |root: &Path| fs::metadata(record_path(root)).unwrap().nlink();
+
+    // The cut between the link and the unlink: the record of a closed store under both names.
+    let root = dir.path().join("cut");
+    copy_family(&written, &root);
+    fs::hard_link(record_path(&root), unpublished(&root)).unwrap();
+    let store = KernelStore::open(&root).unwrap();
+    assert!(!unpublished(&root).exists());
+    assert_eq!(links(&root), 1);
+    assert_eq!(highest_commit(&root), 1);
+    commit_domain(&store, "b").unwrap();
+    assert_eq!(recorded(&root), 2);
+    drop(store);
+
+    // The name that stays: it stands through a commit and a close of the store that made it, and the next open ends it.
+    let root = dir.path().join("stays");
+    copy_family(&written, &root);
+    let store = KernelStore::open(&root).unwrap();
+    fs::hard_link(record_path(&root), unpublished(&root)).unwrap();
+    commit_domain(&store, "b").unwrap();
+    drop(store);
+    assert_eq!(links(&root), 2);
+    drop(KernelStore::open(&root).unwrap());
+    assert!(!unpublished(&root).exists());
+    assert_eq!((links(&root), recorded(&root)), (1, 2));
+    assert_eq!(highest_commit(&root), 2);
+
+    // A second link under another name is no leftover of a publication: the store is refused and the link stays.
+    let root = dir.path().join("elsewhere");
+    copy_family(&written, &root);
+    fs::hard_link(record_path(&root), root.join("another-name")).unwrap();
+    let refused = Err(KernelError::Inconclusive);
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(kernel::store_refused_by_its_record(&root).is_some());
+    assert_eq!(links(&root), 2);
+    // Nor is it one beside the publication's name where that name is a link of it too: only that name goes.
+    fs::hard_link(record_path(&root), unpublished(&root)).unwrap();
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(!unpublished(&root).exists() && root.join("another-name").exists());
+
+    // A file of its own under the publication's name is not the record's link, and no open removes it by its name.
+    let root = dir.path().join("its own file");
+    copy_family(&written, &root);
+    fs::write(unpublished(&root), [7; 9]).unwrap();
+    drop(KernelStore::open(&root).unwrap());
+    assert_eq!(fs::read(unpublished(&root)).unwrap(), [7_u8; 9]);
+}
+
+/// I4: a commit that is durable and whose record's write failed is answered as a failed write, by the commit, by a
+/// repeat of it and by a preview that would replay its receipt; once the write passes, the repeat replays the one
+/// commit and has recorded it. An answer that proves no commit waits for no record and writes none: a preview that
+/// finds no receipt stored, and a count over keys that hold no commit.
+#[test]
+fn a_commit_whose_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    commit_domain(&store, "a").unwrap();
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let stored = |preview: &mut kernel::Preview<'_>| preview.stored_receipt(domain_intent("b"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    store.fail_commit_record_writes_for_test(true);
+    let failed = Err(KernelError::Io);
+    for attempt in ["the commit", "its repeat", "a repeat of that"] {
+        assert_eq!(commit_domain(&store, "b").map(drop), failed, "{attempt}");
+        assert_eq!(highest_commit(dir.path()), 2, "{attempt}: it is durable");
+        assert_eq!(recorded(dir.path()), 1, "{attempt}");
+    }
+    // Another commit is refused ahead of its rows, and the count of its producer's keys, which a caller takes as a
+    // receipt, is not answered.
+    assert_eq!(commit_domain(&store, "c").map(drop), failed);
+    assert_eq!(highest_commit(dir.path()), 2, "no second durable commit");
+    let count = |keys: (&str, &str)| {
+        let producer = "kernel-open-test";
+        store.commit_count_in_key_range_within_budget(&budget, producer, keys, 1)
+    };
+    assert_eq!(count(("b", "c")), Err(KernelError::Io));
+    let reused = |preview: &mut kernel::Preview<'_>| {
+        let digest = "b".repeat(64);
+        preview.stored_receipt(kernel::CommitIntent {
+            request_digest: digest,
+            ..domain_intent("b")
+        })
+    };
+    assert_eq!(store.preview(deadline, reused).map(drop), failed);
+    // A preview that reads no receipt acknowledges nothing: it answers, and writes nothing.
+    let read = |preview: &mut kernel::Preview<'_>| preview.object_state("object-a");
+    assert!(store.preview(deadline, read).unwrap().1.is_some());
+    assert!(store.preview_within_budget(&budget, read).is_ok());
+    // Nor does a preview that asks for a receipt where none is stored, or a count over keys that none was committed
+    // under: neither proves a commit, so each answers while the record takes no write.
+    let absent = |preview: &mut kernel::Preview<'_>| preview.stored_receipt(domain_intent("d"));
+    assert_eq!(store.preview(deadline, absent), Ok((2, None)));
+    assert_eq!(count(("d", "e")), Ok(0));
+    assert_eq!(store.preview(deadline, stored).map(drop), failed);
+    assert_eq!(
+        store.preview_within_budget(&budget, stored).map(drop),
+        failed
+    );
+
+    store.fail_commit_record_writes_for_test(false);
+    // The first answer behind the fault that acknowledges the commit writes the record itself: none of the three that
+    // prove no commit has raised it.
+    assert!(store.preview(deadline, read).is_ok());
+    assert_eq!(store.preview(deadline, absent), Ok((2, None)));
+    assert_eq!(count(("d", "e")), Ok(0));
+    assert_eq!(recorded(dir.path()), 1);
+    let (_, receipt) = store.preview_within_budget(&budget, stored).unwrap();
+    assert_eq!(receipt.unwrap().commit_seq, 2);
+    let record = fs::read(record_path(dir.path())).unwrap();
+    assert_eq!(record, record_bytes([1, 2]), "the older slot is written");
+    assert_eq!(count(("b", "c")), Ok(1));
+    let repeat = commit_domain(&store, "b").unwrap();
+    assert_eq!((repeat.replayed, repeat.commit_seq), (true, 2));
+    assert_eq!(highest_commit(dir.path()), 2, "it took effect once");
+}
+
+/// A handle that lost the writer's fence cannot lower the record under its successor: here its preview read its
+/// snapshot ahead of two commits of the successor, and answers a receipt behind them. The lease directory is moved
+/// aside, as `a_swapped_lease_directory_cannot_seat_a_second_writer_beside_the_first` does.
+#[test]
+fn a_handle_that_lost_the_fence_cannot_lower_its_successors_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = KernelStore::open(dir.path()).unwrap();
+    first.fail_commit_record_writes_for_test(true);
+    assert!(commit_domain(&first, "a").is_err());
+    first.fail_commit_record_writes_for_test(false);
+    fs::rename(dir.path().join("leases"), dir.path().join("moved")).unwrap();
+    let second = KernelStore::open(dir.path()).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let answered = first.preview(deadline, |preview| {
+        commit_domain(&second, "b")?;
+        commit_domain(&second, "c")?;
+        preview.stored_receipt(domain_intent("a"))
+    });
+    let (tip, receipt) = answered.unwrap();
+    assert_eq!((tip, receipt.unwrap().commit_seq), (1, 1));
+    let record = fs::read(record_path(dir.path())).unwrap();
+    assert_eq!(record, record_bytes([3, 2]), "as the successor left it");
+}
+
+/// Takes the lock on the record of `root` and keeps it until the store there holds its first commit and for `past`
+/// more. A commit's record is written behind the commit, so the lock is held when that write first asks for it.
+fn hold_the_records_lock_past_the_first_commit(
+    root: &Path,
+    past: std::time::Duration,
+) -> std::thread::JoinHandle<()> {
+    use std::time::{Duration, Instant};
+    let held = fs::File::open(record_path(root)).unwrap();
+    held.lock().unwrap();
+    let root = root.to_path_buf();
+    std::thread::spawn(move || {
+        let gives_up = Instant::now() + Duration::from_secs(20);
+        let commits = |conn: &Connection| {
+            conn.query_row("SELECT COUNT(*) FROM commit_log", [], |row| row.get(0))
+        };
+        while inspect(&root, commits) != Ok(1) && Instant::now() < gives_up {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(past);
+        drop(held);
+    })
+}
+
+/// Another holder of the record's lock that keeps it past the quarter second fails the write, as a device that refuses
+/// it does: the commit is durable and unacknowledged, and its retry is answered once the lock is free. The holder lets
+/// go a second behind the commit: a write that waited that long would take the lock and answer the commit, and one
+/// that gave up at its first try would answer inside the quarter second.
+#[test]
+fn a_lock_on_the_record_kept_past_the_quarter_second_fails_the_commit_and_does_not_hold_it() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    let holder = hold_the_records_lock_past_the_first_commit(dir.path(), Duration::from_secs(1));
+    let started = Instant::now();
+    assert_eq!(commit_domain(&store, "a").map(drop), Err(KernelError::Io));
+    let waited = started.elapsed();
+    assert!(
+        waited >= Duration::from_millis(250),
+        "the commit waited {waited:?} for the record's lock"
+    );
+    holder.join().unwrap();
+    let repeat = commit_domain(&store, "a").unwrap();
+    assert_eq!((repeat.replayed, repeat.commit_seq), (true, 1));
+    assert_eq!(recorded(dir.path()), 1);
+}
+
+/// A lock on the record that its holder lets go inside the quarter second fails nothing: the write tries again until
+/// it has the lock, and the commit is answered and recorded. The holder lets go once it reads the commit in the store,
+/// so a write that gave up at its first try would fail here.
+#[test]
+fn a_lock_on_the_record_that_is_let_go_inside_the_wait_fails_no_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    let past = std::time::Duration::from_millis(10);
+    let holder = hold_the_records_lock_past_the_first_commit(dir.path(), past);
+    let committed = commit_domain(&store, "a").unwrap();
+    holder.join().unwrap();
+    assert_eq!((committed.replayed, committed.commit_seq), (false, 1));
+    assert_eq!(recorded(dir.path()), 1);
+}
+
+/// A record whose slots are damaged under an open store is not written over: the next commit is durable and
+/// unacknowledged, the one behind it is refused ahead of its rows, and the store is refused at its next open.
+#[test]
+fn a_record_damaged_under_an_open_store_acknowledges_no_further_commit_and_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    commit_domain(&store, "a").unwrap();
+    let damaged = vec![7; 32];
+    fs::write(record_path(dir.path()), &damaged).unwrap();
+    for key in ["b", "c"] {
+        assert_eq!(commit_domain(&store, key).map(drop), Err(KernelError::Io));
+        assert_eq!(store.tip().unwrap(), 2, "{key}");
+    }
+    drop(store);
+    assert_eq!(fs::read(record_path(dir.path())).unwrap(), damaged);
+    let opened = KernelStore::open(dir.path()).map(drop);
+    assert_eq!(opened, Err(KernelError::Inconclusive));
+}
+
+/// `AUTOINCREMENT` gives no negative key and the schema refuses none. A store that holds one alone opens as one of no
+/// commit does, with no record and beside the record that open made.
+#[test]
+fn a_store_whose_only_commit_has_a_negative_key_opens_again_beside_the_record_it_was_given() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    fs::remove_file(record_path(dir.path())).unwrap();
+    Connection::open(core_path(dir.path()))
+        .unwrap()
+        .execute_batch("INSERT INTO commit_log VALUES(-3,'t',1,'p','k','d',0,'a','c')")
+        .unwrap();
+    for record in ["none", "its own"] {
+        let opened = KernelStore::open(dir.path()).map(drop);
+        assert_eq!(opened, Ok(()), "beside {record}");
+        assert_eq!(recorded(dir.path()), 0);
+    }
+}
+
+/// A restore puts the record of the family it installs in place of the displaced one's: behind a restore of an older
+/// backup the store opens again and its later commits are guarded, and a restore that ends between the displacement
+/// and the installation is rolled back to the displaced family with that family's record.
+#[test]
+fn a_restore_installs_a_record_of_its_own_and_a_rolled_back_one_keeps_the_displaced_record() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, backups) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::set_permissions(backups.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let root = dir.path().join("root");
+    let store = KernelStore::open(&root).unwrap();
+    commit_domain(&store, "a").unwrap();
+    let request = kernel::BackupRequest {
+        destination_directory: backups.path().to_path_buf(),
+        deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+        capture_pin_expires_at: None,
+    };
+    let backup = store.backup(request).unwrap().destination_path;
+    for key in ["b", "c"] {
+        commit_domain(&store, key).unwrap();
+    }
+    let cut = dir.path().join("cut");
+    let restored = store.restore_with_hook_for_test(&backup, || copy_family(&root, &cut));
+    assert_eq!((restored, recorded(&root)), (Ok(1), 1));
+    commit_domain(&store, "d").unwrap();
+    assert_eq!(recorded(&root), 2);
+    let lost = dir.path().join("lost");
+    copy_family(&root, &lost);
+    fs::remove_file(wal_path(&lost)).unwrap();
+    let opened = KernelStore::open(&lost).map(drop);
+    assert_eq!(opened, Err(KernelError::Inconclusive));
+    assert!(kernel::store_refused_by_its_record(&lost).is_some());
+    drop(store);
+    drop(KernelStore::open(&root).unwrap());
+    assert_eq!(highest_commit(&root), 2);
+
+    // The restore's marker names the root by path, so the copy taken inside the restore takes that root's place: once
+    // as it was cut, and once as a cut behind the installation leaves it, with the backup and a record of its own in
+    // the root. That record stands above the displaced family here, as a newer backup's would.
+    fs::rename(&root, dir.path().join("restored")).unwrap();
+    for installed in [false, true] {
+        copy_family(&cut, &root);
+        assert!(!record_path(&root).exists(), "the record is displaced");
+        if installed {
+            fs::copy(&backup, core_path(&root)).unwrap();
+            fs::write(record_path(&root), record_bytes([9, 9])).unwrap();
+        }
+        drop(KernelStore::open(&root).unwrap());
+        assert_eq!(highest_commit(&root), 3);
+        // Its slots as its three commits left them: one made anew would hold 3 twice.
+        let record = fs::read(record_path(&root)).unwrap();
+        assert_eq!(record, record_bytes([3, 2]), "installed: {installed}");
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
+
 #[cfg(unix)]
 fn assert_owner_only(path: &Path, expected: u32) {
     use std::os::unix::fs::PermissionsExt;

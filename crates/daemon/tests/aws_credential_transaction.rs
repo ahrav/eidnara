@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use host_runtime::CancellationToken;
-use host_runtime::model_execution::aws_helper::HelperFailure;
+use host_runtime::model_execution::aws_helper::{HelperFailure, HelperReport, Renewal};
 use host_runtime::model_execution::aws_refresh::{
     SourceError, SourceOwner, SystemClock, TransactionRefresh,
 };
@@ -583,6 +583,67 @@ async fn a_helper_killed_after_saving_has_its_successor_salvaged() {
     assert!(next.row.is_some());
     assert_eq!(fake.seen().last().unwrap().1, "r2");
     assert_no_helper_processes(&owner);
+}
+
+/// The successor is read from the helper's own scratch directory, where no link is followed: the token that a helper
+/// saves behind a linked directory is not taken, and the same token without the link is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_successor_behind_a_link_in_the_scratch_directory_is_not_taken() {
+    let _serial = SERIAL.lock().await;
+    let report = serde_json::to_string(&HelperReport::Failed {
+        failure: HelperFailure::ProviderError,
+        renewal: Renewal::Started,
+    })
+    .unwrap();
+    let cache = Path::new(".aws/sso/cache");
+    for linked in [None, Some(".aws"), Some(".aws/sso"), Some(".aws/sso/cache")] {
+        let owner = Owner::new(SSO_CONFIG, "dev");
+        owner.write_token(&token_json("r1", Duration::from_secs(3600)));
+        let kept = owner.source.config_file.with_file_name("kept");
+        let link = linked.map(|dir| {
+            let kept = kept.display();
+            format!("mv \"$HOME/{dir}\" '{kept}'\nln -s '{kept}' \"$HOME/{dir}\"\n")
+        });
+        let link = link.unwrap_or_default();
+        let token = token_json("r2", Duration::from_secs(3600));
+        let helper = owner.source.config_file.with_file_name("helper");
+        write_private(
+            &helper,
+            &format!(
+                "#!/bin/sh\nset -e\nPATH=/usr/bin:/bin\numask 077\ncat >/dev/null\n{link}\
+                 printf %s '{token}' >\"$HOME/.aws/sso/cache/{TOKEN_FILE}\"\nprintf %s '{report}'\n"
+            ),
+        );
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let input = TransactionInput {
+            source: &owner.source,
+            admitted: None,
+            predecessor: None,
+            superseded: None,
+            executable: &helper,
+            state_root: &owner.state,
+            budget: Duration::from_secs(30),
+            limits: HelperLimits::default(),
+            test_origin: None,
+        };
+        let outcome = TransactionSlot::default()
+            .run(input, &CancellationToken::new())
+            .await;
+        // The report is read and the scratch directory is gone, so neither is why there is no successor.
+        assert_eq!(
+            outcome.failure,
+            Some(TransactionFailure::Helper(HelperFailure::ProviderError)),
+            "{linked:?}"
+        );
+        assert_eq!(owner.scratch_dirs(), 0, "{linked:?}");
+        assert_eq!(outcome.successor.is_none(), linked.is_some(), "{linked:?}");
+        assert_eq!(outcome.lost_succession, linked.is_some(), "{linked:?}");
+        if let Some(dir) = linked {
+            let behind = kept.join(cache.strip_prefix(dir).unwrap());
+            let saved = std::fs::read_to_string(behind.join(TOKEN_FILE)).unwrap();
+            assert_eq!(saved, token, "the helper saved it behind the link at {dir}");
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

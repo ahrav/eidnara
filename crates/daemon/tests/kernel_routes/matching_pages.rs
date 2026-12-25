@@ -4,18 +4,9 @@
 
 use super::*;
 
-/// A read of the project's `explicit_search` surface at the tip with `members` beside today's members.
-fn with_members(daemon: &Daemon, members: &Value) -> Value {
-    let mut request = read_request(&daemon.project, SESSION, "explicit_search", None);
-    for (key, value) in members.as_object().unwrap() {
-        request[key] = value.clone();
-    }
-    request
-}
-
 /// The code a read with `members` beside today's members answers: `Some(code)` for an error, `None` for an answer.
 async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
-    let request = with_members(daemon, &members);
+    let request = read_with(&daemon.project, &members);
     match daemon
         .handler
         .dispatch_value_for_test(daemon.route, request)
@@ -164,13 +155,13 @@ async fn a_read_with_the_matching_members_at_their_bounds_is_served() {
         }),
     ] {
         let page = daemon
-            .call(daemon.route, with_members(&daemon, &members))
+            .call(daemon.route, read_with(&daemon.project, &members))
             .await;
         assert_state(&page, "available", None);
     }
     let absent = json!({"matching": null, "decisions_of": null, "max_rows": null});
     let page = daemon
-        .call(daemon.route, with_members(&daemon, &absent))
+        .call(daemon.route, read_with(&daemon.project, &absent))
         .await;
     assert_eq!(page, plain);
     daemon.handler.shutdown().await.unwrap();

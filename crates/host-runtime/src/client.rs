@@ -471,6 +471,8 @@ impl Client {
             deadline,
         )
         .await?;
+        #[cfg(feature = "test-support")]
+        activation_gate();
         crate::setup_socket::commit_activation(&mut stream, deadline)
             .await
             .map_err(setup_error)?;
@@ -2519,6 +2521,15 @@ fn signal_eventfd(fd: &OwnedFd) {
 fn drain_eventfd(fd: &OwnedFd) {
     let mut value = [0u8; size_of::<u64>()];
     let _ = rustix::io::read(fd, &mut value);
+}
+
+/// Holds the client between the grant of its rings and their activation until the file that
+/// `EIDNARA_ACTIVATION_GATE` names is read to its end.
+#[cfg(feature = "test-support")]
+fn activation_gate() {
+    if let Some(gate) = std::env::var_os("EIDNARA_ACTIVATION_GATE") {
+        let _ = std::fs::read(gate);
+    }
 }
 
 /// One attached ring bridge. The thread is parked until `setup` delivers the

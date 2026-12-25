@@ -5882,6 +5882,7 @@ fn recorded_statements(
         statement_read_caps(),
         false,
         Some(&budget),
+        None,
     )?;
     records.truncated = read.truncated;
     for row in read

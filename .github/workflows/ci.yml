@@ -814,7 +814,7 @@ jobs:
   stable:
     name: lint and test (stable)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.result != 'success' ||
