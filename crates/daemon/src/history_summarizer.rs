@@ -206,6 +206,9 @@ pub enum HistorySummarizerStateError {
         bytes: usize,
         limit: usize,
     },
+    /// A write found no session row: a delete removed it, or no pass has committed one.
+    #[error("history_summarizer state has no session row to stand on")]
+    SessionRowMissing,
     #[error("store: {0}")]
     Store(MemoryStoreError),
     #[error("publish: {0}")]
@@ -511,12 +514,16 @@ pub fn publish_predicate(
     })
 }
 
+/// Writes a firing's state onto the session's row and never creates it: a firing can outlive the commit of its session's delete, and a row made behind that commit would hold content of the deleted session.
 pub fn persist_history_summarizer_state(
     store: &MemoryStore,
     session_id: &str,
     next_state: HistorySummarizerDurableState,
 ) -> Result<u64, HistorySummarizerStateError> {
     let loaded = store.load(session_id)?;
+    let row_version = loaded
+        .row_version
+        .ok_or(HistorySummarizerStateError::SessionRowMissing)?;
     let mut meta = loaded.meta.clone();
     let current = &meta.history_summarizer;
     if current.state == HistorySummarizerPhase::Idle
@@ -531,9 +538,9 @@ pub fn persist_history_summarizer_state(
     let durable = std::mem::replace(&mut meta.history_summarizer, next_state);
     keep_fields_other_writers_own(&durable, &mut meta.history_summarizer);
     if meta == loaded.meta {
-        return Ok(loaded.row_version.unwrap_or(0));
+        return Ok(row_version);
     }
-    Ok(store.commit(session_id, loaded.row_version, &loaded.core, &meta)?)
+    Ok(store.commit(session_id, Some(row_version), &loaded.core, &meta)?)
 }
 
 /// A firing advances from an in-memory state while other writers commit: a transform pass records eligibility, withdraws a selected message its window omits, stamps activations, and clears a chunk's retry count when it re-adopts one of its messages; publish and revert transactions count and settle earlier entries; the failed-firing path counts the chunk. Their fields are taken from the stored row: the eligibility and the withdrawal unless a fire, which advances the sequence, consumed them, the retry count, and every entry but the in-flight firing's own.
@@ -1283,7 +1290,7 @@ pub enum HistorySummarizerDriveError {
     Producer(HistorySummarizerProducerError),
     ProducerConnect {
         source: Box<HistorySummarizerProducerError>,
-        backoff_error: Option<Box<MemoryStoreError>>,
+        backoff_error: Option<Box<HistorySummarizerStateError>>,
     },
     Validation(HistorySummarizerValidationError),
     /// The MemoryReviewer reservation exists but staging or sealing failed; nothing was published and the reservation is retained.

@@ -38,7 +38,7 @@ const BUDGET: Duration = Duration::from_secs(30);
 const RELEASE_CONTRACT_SHA256: &str =
     "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0";
+    "c2a363d9aee7bde3b0e1332dac85cf389c9f37069ea2a46b0c1c75920429d12a";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -813,6 +813,15 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         "the daemon must open its store at {}",
         store_file.display()
     );
+    let sqlite_temporary = data.join("eidnara").join("sqlite-tmp");
+    assert_eq!(
+        std::fs::symlink_metadata(&sqlite_temporary)
+            .expect("the serve entry point makes SQLite's temporary directory")
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o700
+    );
 
     // Compatibility uses the version authenticated in the proof transcript.
     let out = run(&data, &["start"]);
@@ -1056,6 +1065,25 @@ fn locked_closure_digest(harness: &str) -> String {
         .to_owned()
 }
 
+/// The lock's entries for the Pi releases it qualifies: that of the release installed at `install`, and another one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn locked_pi_and_another(install: &Path) -> (Value, Value) {
+    let package = install.join("node_modules/@earendil-works/pi-coding-agent/package.json");
+    let package: Value = serde_json::from_slice(&std::fs::read(package).expect("installed Pi"))
+        .expect("the installed package.json");
+    let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+        .expect("production inputs lock");
+    let first = &lock["harnesses"]["pi"];
+    let (installed, others): (Vec<&Value>, Vec<&Value>) = std::iter::once(first)
+        .chain(first["also_qualified"].as_array().into_iter().flatten())
+        .partition(|entry| entry["version"] == package["version"]);
+    let installed = installed
+        .first()
+        .unwrap_or_else(|| panic!("the lock qualifies no Pi {}", package["version"]));
+    let other = others.first().expect("the lock qualifies a second Pi");
+    ((*installed).clone(), (*other).clone())
+}
+
 /// A running daemon whose selection lacks a harness answers a start that supplies a candidate for it with
 /// `already_running`, and keeps its daemon and its selection: the join withholds the candidate before any copy. Each
 /// candidate names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run
@@ -1136,7 +1164,9 @@ fn a_join_withholds_a_harness_the_running_selection_lacks() {
 
 /// Pi and OpenCode share one daemon in either start order. The first harness's start selects its closure; the other
 /// harness's start joins with `already_running`, copies nothing, and leaves the selection as it stands, and a
-/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure.
+/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure, and
+/// a session of the other qualified Pi release joins that daemon in the same way. The daemon's log names the release
+/// that it runs.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
@@ -1151,7 +1181,13 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     let pi_install = root_of("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let pi_runtime = root_of("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let opencode_runtime = root_of("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
-    let pi_digest = locked_closure_digest("pi");
+    let (pi, other_pi) = locked_pi_and_another(&pi_install);
+    let digest_of = |entry: &Value| {
+        let digest = entry["closure"]["sha256"].as_str();
+        digest.expect("locked closure digest").to_owned()
+    };
+    let pi_digest = digest_of(&pi);
+    let other_pi_digest = digest_of(&other_pi);
     let opencode_digest = locked_closure_digest("opencode");
     let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
     let with_pi = serde_json::json!({
@@ -1162,6 +1198,12 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
         },
         "credentials": credentials
     });
+    // Its sources hold the installed release, so a copy of it fails.
+    let with_other_pi = {
+        let mut envelope = with_pi.clone();
+        envelope["pi"]["manifest_sha256"] = serde_json::json!(other_pi_digest);
+        envelope
+    };
     let with_opencode = serde_json::json!({
         "schema": 2,
         "opencode": {
@@ -1226,8 +1268,8 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
         );
         assert!(committed.get(second_name).is_none(), "{committed}");
         let before = std::fs::read(selection_path(&data)).expect("active selection");
-        let join = |data: &Path| {
-            let joined = run_with_envelope(data, &["start"], Some(second));
+        let join = |data: &Path, offer: &Value| {
+            let joined = run_with_envelope(data, &["start"], Some(offer));
             assert_eq!(
                 joined.code, 0,
                 "join failed: {} {}",
@@ -1245,16 +1287,17 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
                 "a join keeps the running selection"
             );
         };
-        join(&data);
+        join(&data, second);
         assert!(
             !tree(&data, second_digest),
             "the join copies no closure for {second_name}"
         );
         if second_name == "pi" {
             // A copy of the withheld digest that the store already holds stays through the join's prune.
-            let manifest_path = format!(
-                "{}/../../release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json",
-                env!("CARGO_MANIFEST_DIR")
+            let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(
+                pi["closure"]["manifest_path"]
+                    .as_str()
+                    .expect("locked Pi manifest"),
             );
             let manifest: ClosureManifest = serde_json::from_str(
                 &std::fs::read_to_string(manifest_path).expect("Pi closure manifest"),
@@ -1273,11 +1316,24 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
                     &BTreeSet::new(),
                 )
                 .expect("retain a copy of the Pi closure");
-            join(&data);
+            join(&data, second);
             assert!(
                 tree(&data, second_digest),
                 "the join keeps a retained copy of the withheld digest"
             );
+        } else {
+            join(&data, &with_other_pi);
+            assert!(
+                !tree(&data, &other_pi_digest),
+                "the join copies nothing of the other Pi release"
+            );
+            let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log"))
+                .expect("daemon log");
+            let version = pi["version"].as_str().expect("Pi release");
+            let runs = format!(
+                "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
+            );
+            assert_eq!(log.matches(&runs).count(), 1, "{log}");
         }
         let stopped = run(&data, &["stop"]);
         assert_eq!(stopped.code, 0);
@@ -3589,20 +3645,12 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(file_snapshot(&selection), selection_before);
     observer.close().await.expect("the observer closes");
 
-    let published = host_runtime::read_connection_file(&publication).expect("connection file");
-    let process = format!("/proc/{}/stat", published.pid);
-    let out = run(&data, &["stop"]);
-    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
-    assert_result(&out.json(), "stop", true, "stopped", "stopped");
-    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits until the
-    // published process is gone or is a zombie, the state behind the last `) ` of its stat line.
-    let deadline = Instant::now() + BUDGET;
-    while let Ok(stat) = std::fs::read_to_string(&process)
-        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
-    {
-        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits for its end.
+    end_and_wait(&data, |_| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    });
 
     // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
     let tree_before = tree_snapshot(&data);
@@ -3848,4 +3896,205 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
         "behind a clean start and stop the context store's directory still holds the killed daemon's copy of the \
          store, as (name, bytes)"
     );
+}
+
+/// Ends the daemon under `data` by `end`, which is given its process id, and waits until that process is gone or is a
+/// zombie, the state behind the last `) ` of its stat line, so that no write of it follows the return.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let published = host_runtime::read_connection_file(&publication).expect("connection file");
+    let process = format!("/proc/{}/stat", published.pid);
+    end(&published.pid.to_string());
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A daemon answers over the commits its kernel store acknowledged, or `unavailable`. Behind `stop` every one stands
+/// in `kernel.sqlite` and no log is left to lose, so the next start answers each record as before. Behind a kill they
+/// stand in the log, and with the log removed a Find and a Read answer `unavailable`, where SQLite reads the older
+/// store with no error; the daemon's log names the store's file and the record that refused it, and no text of a
+/// memory or a workspace. With that record removed the next start serves the store as it stands, which is the way back
+/// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
+/// interface campaign.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before() {
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read, text};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let start = |args: &[&str]| {
+        let out = run(&data, &[&["start"], args].concat());
+        assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "start", true, "running", "started");
+    };
+    let stop = |_: &str| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    };
+    start(&["--payload-dir", payload.to_str().expect("path")]);
+    janitor.active = true;
+    wait_for_storage(&data, root.path()).await;
+
+    let kernel = data.join("eidnara/context/kernel");
+    let (store, log) = (
+        kernel.join("kernel.sqlite"),
+        kernel.join("kernel.sqlite-wal"),
+    );
+    let record = kernel.join("acknowledged-commits");
+    let workspace = "ws-lost-log";
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seed = |write: &str| {
+        let seeded = run(&data, &["gateway", "--seed", write]);
+        assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+        seeded.json()
+    };
+    let correct = |predecessor: &Value, summary: &str| {
+        let write =
+            serde_json::json!({"correct": {"predecessor": predecessor, "memory": text(summary)}});
+        seed(&serde_json::json!({"workspace": workspace, "write": write}).to_string())
+    };
+    let first = seed(&put(
+        workspace,
+        "ledger",
+        "the ledger sits under the north window",
+    ));
+    let key = first["object_id"].as_str().expect("an id").to_owned();
+    let second = correct(&first, "the ledger sits under the south window");
+    // One session's answers to a Find and to a Read of the second revision.
+    let answers = || {
+        let mut session = GatewayProcess::start(&data, &[]);
+        let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
+        let found = session.exchange(&find("f-1", &handle, "ledger window"));
+        let content = session.exchange(&read("r-1", &handle, &key, 2));
+        let (status, left, stderr) = session.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+        (found, content)
+    };
+    let before = answers();
+    assert_eq!(before.0["results"][0]["revision"], 2, "{before:?}");
+    assert_eq!(before.1["outcome"], "content", "{before:?}");
+
+    end_and_wait(&data, stop);
+    assert!(!log.exists(), "stop left a log beside the store");
+    start(&[]);
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(answers(), before, "behind stop");
+
+    correct(&second, "the ledger sits under the west window");
+    end_and_wait(&data, |pid| {
+        let killed = Command::new("kill").args(["-KILL", pid]).status();
+        assert!(killed.expect("kill runs").success());
+    });
+    std::fs::remove_file(&log).expect("the killed daemon's log is removed");
+    start(&[]);
+    let logged = coordination_dir(&data).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    let line = loop {
+        let text = std::fs::read_to_string(&logged).expect("the daemon's log");
+        let mut lines = text.lines();
+        if let Some(line) = lines.find(|line| line.contains("kernel store open failed after ")) {
+            break line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no failed open is logged: {text}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    for path in [&store, &record] {
+        assert!(line.contains(path.to_str().expect("path")), "{line}");
+    }
+    for text in [workspace, key.as_str(), "window"] {
+        assert!(!line.contains(text), "{line}");
+    }
+    let (found, content) = answers();
+    let unavailable = serde_json::json!([{"source": "memory", "outcome": "unavailable"}]);
+    assert_eq!(
+        (&found["results"], &found["sources"]),
+        (&serde_json::json!([]), &unavailable)
+    );
+    assert_eq!(
+        content,
+        serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
+    );
+
+    end_and_wait(&data, stop);
+    std::fs::remove_file(&record).expect("the record is removed");
+    start(&[]);
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(answers(), before, "the store as the stop left it");
+    end_and_wait(&data, stop);
+    janitor.active = false;
+}
+
+/// `serve` ends at a temporary directory of SQLite's that it cannot secure. Its envelope names a harness that `serve`
+/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ]
+    .map(str::to_owned);
+    start_and_stop(&mut janitor, &start);
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let directory = data.join("eidnara").join("sqlite-tmp");
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o777))
+        .expect("a directory others can write");
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": data,
+        "payload_manifest_digest": digest,
+        "pi": {"state": "ready", "manifest_sha256": "a".repeat(64)},
+    });
+    let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+    assert_eq!(served.code, 1, "{}", served.stderr);
+    assert_eq!(
+        served.stderr,
+        format!(
+            "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
+             runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\
+             eidnara-host serve: SQLite temporary directory is unavailable\n",
+            directory.display()
+        )
+    );
+    let mode = std::fs::symlink_metadata(&directory)
+        .expect("the directory stands")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o777);
 }

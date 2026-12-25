@@ -882,7 +882,7 @@ A **context** is `{"context_revision": string, "representation": string, "spans"
 
 `retrieval.confirm` carries `preparation_id`, `forwarded_identity`, `applied_identity` (string or null; omitting the field is `invalid_params`), and `outcome`. `outcome` is exactly one of `keep`, `append`, `applied_replacement`, `preparation_failure`; `unknown` is a receipt state and is never accepted as an outcome. A confirm whose `applied_identity` equals the recorded forwarded identity completes the receipt; a confirm without an applied identity leaves it `unknown` with the forwarded identity still recorded; a `forwarded_identity` other than the recorded one, an applied identity other than the recorded one, a confirm of a preparation that was never forwarded, or a second acknowledgment with another outcome is `conflict`. A `preparation_id` of this incarnation that this project holds no receipt for is `receipt_unavailable`. For a key of another daemon incarnation the daemon holds no record: a confirm whose `preparation_id` has the minted shape and whose `forwarded_identity` and `applied_identity` are equal 64-character lowercase hex identities completes and is recorded under the bound project; a read-back the project cannot record because every receipt is in flight or unknown is `receipt_unavailable` and records nothing; anything else leaves `unknown`. A later confirm of a recorded read-back is judged like any recorded receipt: the same forwarded identity, applied identity, and outcome answer `complete`, anything else `conflict`. An empty replacement is `applied_replacement`. A daemon receipt alone never yields a complete state: only a confirm carrying the applied identity does.
 
-**Review operations.** `review.list` and `review.read` are local reads of the bound project's completed MemoryReviewer review outcomes and the proposals they select. Neither contacts a model, mutates a receipt, or accepts anything; `review.accept` below is the only review operation that writes. They do not depend on the receipt limit set: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state and an unready Kernel its kernel state, as every kernel route does; an uninstalled Memory Store, or a root whose memories authority is not MODULE, answers `{"kind":"terminal","terminal":"disabled"}`; a Memory Store that cannot be read, during the authority lookup or the read itself, answers `{"kind":"terminal","terminal":"store_unavailable"}`. A closed activation gate does not disable them, because an outcome already recorded is readable whether or not new disclosure is admitted. Bodies are parsed strictly after the envelope keys are removed; any other unknown field is `invalid_params`.
+**Review operations.** `review.list` and `review.read` are local reads of the bound project's completed MemoryReviewer review outcomes and the proposals they select. Neither contacts a model, mutates a receipt, or accepts anything; `review.accept` below is the only review operation that writes. They do not depend on the receipt limit set: a route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state and an unready Kernel its kernel state, as the kernel routes do, but for the exception of Section 7.12; an uninstalled Memory Store, or a root whose memories authority is not MODULE, answers `{"kind":"terminal","terminal":"disabled"}`; a Memory Store that cannot be read, during the authority lookup or the read itself, answers `{"kind":"terminal","terminal":"store_unavailable"}`. A closed activation gate does not disable them, because an outcome already recorded is readable whether or not new disclosure is admitted. Bodies are parsed strictly after the envelope keys are removed; any other unknown field is `invalid_params`.
 
 `review.list` carries an optional `after` (a causal identity, hex64, the page starts after it; absent or `null` starts at the first identity, as a response's `next: null` spells the end of a walk; any other spelling is `invalid_params`) and an optional `limit` (1–64; absent, `null`, zero, or larger is clamped into that range). It answers `{"kind":"page","items":[...],"next": string | null}`, the completed receipts in causal-identity order, `next` the last identity when the page is full and `null` otherwise; a page exactly filling the limit yields a `next` whose follow-up may be empty. The walk is live, not a snapshot: a receipt that completes while a walk is under way is listed on that walk only if its identity orders after the cursor, and otherwise on the next walk from the start. A receipt still in progress is not an outcome and is not listed. Each item is `{"causal_identity": hex64, "generation": u64, "outcome": "complete" | "abstained" | "failed" | "cancelled" | "unknown" | "expired", "selected": bool}` with `"reason"` present only under `abstained`, one of `owner_sensitive`, `wrong_scope`, `secret`, `expectation_changed`, `undisclosed_citation`, `partial_disclosure`, `model_declined`, `budget_exhausted`, `invalid_proposal`. An item lists from the receipt row alone; no Kernel row is read and no payload, evidence, or project text appears.
 
@@ -896,7 +896,7 @@ A **context** is `{"context_revision": string, "representation": string, "spans"
 
 Receipt state is in memory and cleared by a daemon restart or by uninstalling the limit set; either retires the incarnation, so the earlier keys are `unknown`. It is bounded per project by a key count enforced when a key is minted or a read-back is recorded, and store-wide by a retention measured from creation that MUST be at least twice the 30 s request deadline of Section 11 so one request plus one full-length retry never meets an expired key. The key count has a fixed ceiling; a limit set above it or below the retention floor is refused at installation. A limits change keeps the receipts and applies the new bounds to them at the next access: a narrower count evicts the excess settled receipts at the next mint, and a shorter retention expires the receipts already past it.
 
-**Search lifecycle operations.** `search.lifecycle.status`, `search.lifecycle.rebuild`, `search.lifecycle.disable`, `search.lifecycle.recover`, and `search.lifecycle.abandon` are the operator surface for the search projection's lifecycle record. `eidnara-host search` sends them over a route bound with harness `cli`. The connection key is the operator's authority, as for `host.shutdown` (Section 2), so any route holding it may call them; the harness grants nothing. Bodies are parsed strictly after the envelope keys are removed; any unknown field is `invalid_params`. A route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel its kernel state, as every kernel route does. A daemon with no search lifecycle owner, and a `search.lifecycle.status` whose progress read ended abnormally, answer `{"kind":"terminal","terminal":"unavailable"}`. A request the owner refuses answers `{"kind":"terminal","terminal":"refused","reason": string}`, the reason bounded to 512 characters.
+**Search lifecycle operations.** `search.lifecycle.status`, `search.lifecycle.rebuild`, `search.lifecycle.disable`, `search.lifecycle.recover`, and `search.lifecycle.abandon` are the operator surface for the search projection's lifecycle record. `eidnara-host search` sends them over a route bound with harness `cli`. The connection key is the operator's authority, as for `host.shutdown` (Section 2), so any route holding it may call them; the harness grants nothing. Bodies are parsed strictly after the envelope keys are removed; any unknown field is `invalid_params`. A route bound to a root the binding does not accept answers the kernel routes' `invalid`/`project_mismatch` state, and an unready Kernel its kernel state, as the kernel routes do, but for the exception of Section 7.12. A daemon with no search lifecycle owner, and a `search.lifecycle.status` whose progress read ended abnormally, answer `{"kind":"terminal","terminal":"unavailable"}`. A request the owner refuses answers `{"kind":"terminal","terminal":"refused","reason": string}`, the reason bounded to 512 characters.
 
 | Method | Body | Answer |
 | --- | --- | --- |
@@ -996,7 +996,7 @@ refused at its submit. The line of a subtask command, above, asks for no name, s
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. A deletion that fails adds no id, and the session is captured as before; one that fails in the memory store has already retired the session's sources in the Kernel. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
+a saved memory. Exact replay is idempotent. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open and also a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
@@ -1179,9 +1179,7 @@ quotation widens to a sentence that holds any of them. A read statement or a
 change dropped for sharing words with such a quotation is evidence the same
 way: the speakers of the source's proposals are settled again with it,
 before sentence runs are joined, until a round drops no statement. They
-are stored nowhere. In a user message that is not one block (below) every
-statement a reading names, and every held change the extraction carries
-(below), is such evidence, whatever its `speaker`, and none joins. A statement of the user joins unless one of two rules
+are stored nowhere. A statement of the user joins unless one of two rules
 holds, each applied to every statement in the order above, so the order of
 the answer decides nothing among the quotations the daemon keeps. A
 statement that quotes words a quotation attributed to another speaker or to
@@ -1251,7 +1249,7 @@ a replaceable statement served on `auto_inject` that is no work in progress;
 a change that names any other memory is left out whole, its link and its
 words, so those words are what the statement reading and the extractor make
 of them. When a held change of one source of an extraction replaces a delivered
-statement, and that source's message is one block (below), every change an
+statement, and its words are the user's statement (below), every change an
 earlier source of that extraction makes to the
 statement, a replacement or a narrowing, is left out the same way: a
 statement has one successor, the latest. The choice reads the held changes,
@@ -1391,7 +1389,7 @@ route whose `memory.enabled`, `memory.auto_promote`, and
 
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
-Pi resolves native auth, headers, and registered custom APIs in process, and answers a lease that names a Pi virtual model, or a model that neither the session's selected model nor its registry holds, with `provider_unavailable` before any provider request.
+Pi resolves native auth, headers, and registered custom APIs in process, and answers a lease that names a Pi virtual model, or a model that neither the session's selected model nor its registry holds, with `provider_unavailable` before any model request. A registry entry that names another provider or model than the one looked up counts as not held. Pi lists OpenAI's models under `openai-codex` and `openai`; as Pi ships them each takes a ChatGPT login and `openai` a key as well, and they can be two accounts. An `openai/...` lease goes to the first of the two, in this order, that lists the model and has a credential when the lease runs, and to the first that lists it where neither has one. A login that Pi cannot read or refresh keeps the lease, which ends with `provider_unavailable`, and a refused request does not move to the other account.
 OpenCode creates a private project with a tool-denied agent and an output-cap
 model override, inheriting user-level providers rather than the source
 repository's provider overrides. Only process-registered private projects skip
@@ -1457,11 +1455,14 @@ prefixed with `User stated:` for a user source whose quotation's speaker, once
 the message's speakers are settled, is the user (`speaker`, below),
 `Relayed text:` for a user source whose settled speaker is another source or
 absent, and `Assistant reported:` for any other; the label follows the
-speaker alone, never the approval. A Pi row under the reserved `eidnara:` id
+speaker alone, never the approval. A quotation of a user source has no
+speaker, whatever a model answers, where no copy of it lies whole in text the
+user wrote (below): outside every code fence, tag block and markup element, and
+before the first line that holds a line break beside its own ending. A Pi row under the reserved `eidnara:` id
 space is an assistant source whatever role it carries.
 The model's paraphrase is not published. A cut quotation of a user source that
 reaches capture under its own message id, carries `speaker` `user` (below), and lies inside one plain-prose
-paragraph of a message of one block (below) is first widened to the whole sentence of that paragraph that
+paragraph is first widened to the whole sentence of that paragraph that
 contains it, or the sentences when the quotation itself spans more than one,
 when the widened text meets the statement rule below and fits one
 memory's 2,048 bytes: a quotation that leaves out a lead-in clause, a
@@ -1862,8 +1863,11 @@ role and reaches capture under its own message id (a source id of the form
 and hashed ids, never qualifies, and neither does a `pi` source whose id is
 in the `eidnara:` space Pi reserves for the rows it derives or whose text has
 the form Pi gives a bash execution: `Ran`, the command between backticks, and
-on the next line a fence of three backticks or `(no output)`); that message is
-one block: one run of non-blank lines, with no code fence, none of the tag
+on the next line a fence of three backticks or `(no output)`); its quotation
+stands inside one plain-prose paragraph of that message (below), whatever other
+blocks the message holds, or, where a statement reading or a change reading
+judged it to stand alone, anywhere but on a quoted line in a message of one block: one run of
+non-blank lines, with no code fence, none of the tag
 blocks, tag lines, and markup elements described below, and no line that holds
 a line break beside its own ending, where a heading, a
 list, a block quote, and indented code each count as a run as a paragraph does;
@@ -1910,9 +1914,9 @@ joins no run of sentences (above), so one read statement is one fact. The checks
 what each can decide. Who is speaking in a stretch of a user's message, the
 user or a source the user passes on, is a matter of reading the message, so
 the models that read it answer that, and the daemon takes a quotation
-as the user's only on the answer `user`, and only in a message of one block,
-since beside a second block nothing in the text tells the user's words from
-text the user pasted. Where the quotation stands in the
+as the user's only on the answer `user`. That answer alone tells a paragraph
+of the user's from prose the user pasted without a fence, so pasted prose a
+model reads as the user's is the user's statement (`docs/DECISIONS.md`, D61). Where the quotation stands in the
 message is a matter of structure, so the daemon checks that deterministically
 and approves no quotation that fails it, whatever speaker a model names.
 A quotation mark, an apostrophe, and a mark of measure are characters of a
@@ -1921,7 +1925,7 @@ literal (`Prefix every test name with 'it_'.`), in a possessive, and after a
 number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
-(closed by a run of the opener's character at least as long), each block a
+(closed by a run of the opener's character at least as long, and not by one that stands four columns or more further in than the opening run), each block a
 tag line opens through the last line closing that tag (such as
 `<context_researcher-augmentation>`), each ending first at a line that
 joins a block opening like a tag to its closing run or closing tag line
@@ -1937,7 +1941,9 @@ ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every pa
 after such a line, every paragraph after one that holds an unclosed inline code span (a line
 these blocks leave out is no such line and holds no such span, though a
 backtick ahead of the `<` of a line opening like a tag closes a span of the
-paragraph above it), and
+paragraph above it, and neither is a line of a run of non-blank lines that are
+all quoted, or all indented code with no list item above them in the message),
+every line that is one markup element (above), though not the lines around it, and
 every paragraph that a line these blocks leave out or a closing tag line
 outside them borders without a blank
 line. An inline code span runs from a run of backticks through the next run
@@ -2015,16 +2021,16 @@ decoded as every member of a proposal is: of a member a proposal writes
 twice the last value stands, so each proposal has at most one speaker, and an answer
 whose JSON a generic reader cannot hold, such as a number out of range, is
 a malformed document and fails whole. Only the value
-`user` attributes a quotation to the user, and only in a message of one block
-(above): in any other user message a quotation that names `user` is read as
-`other` before speakers are settled. A quotation with `speaker` `other`
+`user` attributes a quotation to the user. A quotation with `speaker` `other`
 or with none is stored as a labeled memory for explicit search under the
 rules of every labeled memory, has no statement record, carries no
 `replaces`, `also_replaces`, or `contests`, so it retires and contests no
 fact, is left as proposed by the
 widening rule, and takes no place in a run of joined sentences. A quotation of
 a user source that reaches capture under a hashed id carries none of the three
-either, whatever its `speaker`. The daemon drops these links before it checks
+either, whatever its `speaker`, and neither does one that stands outside the
+plain-prose paragraphs of its message, such as a list item, unless a reading
+gives it standing in a message of one block (above). The daemon drops these links before it checks
 any link of the source, and again when it publishes a frozen plan, so a plan
 an earlier build froze is published without them, under the speaker and the
 text it was frozen with. The
@@ -2077,12 +2083,13 @@ can be wrong in either direction: a quotation of the user's own read as
 `other` stays on explicit search, and words the user passed on read as
 `user` are approved when they also pass the structure check and the lifetime
 check. For the user this means that a rule or a correction counts as the
-user's only from a message of one block: typed beside another paragraph, a
-list behind a blank line, a fence, or text a harness puts into the
-message (a file Pi wraps), it is
-read as a quotation with `speaker` `other`, which is kept for explicit search
+user's from a paragraph of plain prose, whatever other paragraphs, lists or
+fences stand beside it. As a list item, a quoted line or a heading, inside a
+fence or text a harness puts into the message (a file Pi wraps), or on a line
+that touches such a fence or text, it is kept for explicit search
 unless it repeats a fact the store holds, is not delivered as a statement of
-its own, and corrects nothing. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block with the label
+its own, and corrects nothing; a reading (above) can judge otherwise of a list
+that is the whole message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block with the label
 `User stated:` and its exact words, and a later statement of the user
 replaces it (below). A proposal of a user source may carry `lifetime`, the extractor's class of
 how long the statement holds: `lasting`, a rule, preference, convention,
@@ -2757,7 +2764,7 @@ contradicts without the user changing the fact, each sharing at least one
 content word with the quotation. Proposals that capture stores as one fact
 contest the first four targets they name between them. A `contests` or `also_replaces` array given
 as `null` names no target. A user quotation that keeps its links under the
-speaker and one-block rules (above) and does not meet the
+speaker and place rules (above) and does not meet the
 statement rule replaces no fact served on `auto_inject` and takes no
 replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
@@ -2801,7 +2808,7 @@ ended with no statement of the user ending it under this rule: a request the use
 finished in the session that made it, in a statement that keeps its `replaces` or `also_replaces` link to that work, reaches no later session, and a
 `request` reaches none either. A
 user source's contests are kept when the source reaches capture under its
-own message id, its message is one block (above), the quotation's speaker is
+own message id, the quotation's speaker is
 the user, and the quotation is one or more whole sentences of a
 plain-prose paragraph of the message, wherever a colon stands before them,
 such as a question or a correcting sentence quoted alone after a colon,
@@ -3565,8 +3572,8 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `render_config` | required | string; a change is a render-configuration change |
 | `native_messages` | the window of `pi` and `opencode-aisdk`, empty when absent; absent for the other profiles | the window in the harness's native form, one value per host message in host order: an OpenCode message, or for `pi` a row `{"id": string, "type": string, "parentId": string \| null, "message": AgentMessage}` whose `type` and `parentId` are those of the session entry the row was built from; the row of a message entry whose message has the role `user` MAY also carry `"userTyped": false` beside `message`, never inside it, the plugin's record about the entry: the plugin's read of the entry, in the order its memory capture reads it (what this process paired with the entry, a typed line or nothing, else the latest `eidnara-typed` record on the branch that names the entry with another text than the stored text, else the stored text), offers something other than the stored text, a typed line that differs or nothing, so the plugin does not offer the stored text as the user's, whether or not the user typed it. `false` is the member's only value; the plugin never sends `true` or the typed line, and a row that carries `type` and no member is one for which the plugin holds no such record. The member enters no source-unit digest, memo key, cache key or model input; the client's whole-row history digest and the transform page digest cover it as they cover every key of a row. A row whose entry the plugin cannot read, and a row of a message entry whose message differs from the message the entry holds (a `context` handler that ran before the plugin's changed it), is `{"id", "message"}` alone. Pi 1.8 entries that contribute no message to the `context` event contribute no row: a system message entry, and an entry whose latest context edit on the branch has a `null` replacement. A message entry whose latest context edit replaces its content gives a row of the replaced message, compared with the message the entry holds by the rule below, so a replacement that changes the message gives `{"id", "message"}` alone; a custom message entry whose latest edit replaces its content is named by the replacement content. The plugin reads the two messages as equal when they serialize to the same JSON text. It serializes a message only after a walk has admitted that message and the entry's as plain JSON data: the walk reads own data properties, so the comparison calls no code of either message, and it refuses a message that holds, for example, a cycle, more than 256 levels, an array hole or an `undefined` item, an accessor, a proxy, a `toJSON`, a class instance, or a value JSON cannot hold. A message the walk refuses reads as changed, and so does a message whose walk, together with its entry's, does not fit in what the comparisons of the pass's attempt have left of 128 MiB, charged as a capture charges a window. A pass that reads its window again after `boundary_unknown` (section 7.10.4) is on its second attempt and compares that read within its own 128 MiB. An attempt compares the newest rows of its window first, so the rows that lose `type` in a window past that charge are its oldest. A live entry that holds a value the walk refuses, such as a class instance in a tool result's `details`, reads as changed until the session is loaded again from its file, although no handler changed it. The comparison alone gives these guarantees: the plugin names a row's entry by the message's `role`, `timestamp`, and `toolCallId`, and for a custom message or a branch summary by its content fields, which it reads as ordinary properties. A row holds the message the handler returned. The pass records each row's content in the synchronous step that compares it and checks that record again before it serializes the request, before it serializes a page series again, and before it publishes the response, so a message of any row that changes in place while the pass awaits, and a `toJSON` that appears on `Object.prototype` or `Array.prototype`, decline the pass. The daemon reads `type`, `parentId`, and `userTyped` for source capture, `userTyped` for the summarizer's lift evidence, which takes no text of a row that carries the member, with any value, as the user's, and `type` for failed-command facts (section 7.9): a row without `type` or whose `type` is not `"message"` contributes no source, is counted as an adapter refusal, and names no execution of a command; a row whose `userTyped` holds a value other than `false`, or stands beside a message whose role is not `user`, contributes no source and is counted as an adapter refusal, and the text of a row with `"userTyped": false` is admitted as untrusted repository text. None of the three members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member, and the daemon serializes no such mark); a recipe matches whole rows, so a row's `type`, `parentId`, and `userTyped` can decide whether an unchanged message keeps from the previous output or from the input |
 | `messages` | the window of `owned-llmrunner` and `claude-code-anthropic`, empty when absent; absent for `pi` and `opencode-aisdk` | the window in CK form, in canonical order: `[{"mid": string, "ck": CK message}]` |
-| `usage` | optional | `{"current_total_input_tokens", "context_limit_tokens", "final_wire_input_tokens", "final_wire_trusted"}` |
-| `geometry` | optional | `{"usable_soft": integer, "usable_hard": integer, "derivation": string}` |
+| `usage` | optional | `{"current_total_input_tokens", "context_limit_tokens", "final_wire_input_tokens", "final_wire_trusted"}`; a pass counts its input tokens against a soft limit. A usage whose first two members are not both zero gives both: its `context_limit_tokens` where that is at least 1,024, else the `usable_soft` of the request's `geometry` where that is at least 1,024, else 200,000. Where the usage is absent or both are zero, the input is the session's saved `current_total_input_tokens`, or 0 where none is saved, and the soft limit is that `usable_soft`, else the saved limit where that is at least 1,024, else 200,000 |
+| `geometry` | optional | `{"usable_soft": integer, "usable_hard": integer, "derivation": string}`; the emergency threshold of 95 percent alone counts against `usable_hard` where that is at least 1,024, and against the soft limit of the `usage` row where it is smaller or no geometry comes |
 | `prev_response_cache_usage` | optional | `{"cache_read_tokens", "cache_write_tokens"}`; a malformed value is dropped |
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
@@ -3775,7 +3782,13 @@ strings, each an object id. A body without `ids`, with an `ids` that is not an
 array of strings, with no id or more than 64, or with any other member is
 refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
-`invalid`/`project_mismatch` state, and an unready Kernel `unavailable`.
+`invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
+route whose memory is off, one opened under a configuration that sets
+`memory.enabled` to `false`, neither the Kernel's state nor its store is read:
+once the `project_root`, the body and its members have passed the checks that
+ask nothing of the store, `kernel.chain` answers `available` with `absent` at
+each position of `ids`, and `kernel.read` answers `available` with an
+untruncated page of no row and no `next`, its `known_as_of` and `tip` 0.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -3788,7 +3801,7 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -3838,13 +3851,24 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. One other Kernel
-read can fail and the request go on: to settle an id that the project's own
-scope does not hold, the route lists, once a request, the scopes whose project
-term can name the bound project, and seeks the id under them; where a stored
-set that the listing tests is no JSON text that SQLite can parse, or the
-listing passes SQLite's length limit, the route reads each such id's row
-without that seek. Every other failure of a Kernel read, on any id, fails the
+entry carries `disputed`, above, and the request goes on. Two other Kernel
+reads can fail and the request go on. The first is a listing of scopes: to
+settle an id that the project's own scope does not hold, the route seeks it
+under the scopes whose project term can name the bound project, from a list
+that the route makes at its first request to need one, keeps, and makes again
+at the next such request once the store has gained a scope or a restore has
+installed another history. Where the listing meets a stored set that is no
+JSON text that SQLite can parse, it fails and the route keeps no list. The
+route keeps none either, though no read has failed, where the listing finds
+more than 512 scopes that can name the project or hold no project term,
+or where their list passes 65,536 bytes. While the route keeps no list,
+each request that needs one lists anew, once, and reads the row of each
+such id without that seek. The second is a test of scopes ahead of a replay:
+before the route replays a walk that the daemon remembers for the project, it
+tests again the scopes that walk tested, and where one of them does not load
+it walks in the replay's place; that scope then fails the request only where
+the walk itself meets it, and the walk can end before it does, as `unresolved`
+at a bound above. Every other failure of a Kernel read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 
@@ -3864,14 +3888,13 @@ The request members stand together:
 | `decisions_of` | A string: the domain whose decisions the page serves. |
 | `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
 
-Behind the route's state, which is answered first as for every kernel route
-(Section 7.12), a body is refused with `invalid_params`, before any row is
-read, where it holds `matching` without `decisions_of`; `decisions_of` or
-`max_rows` without `matching`; any of the three beside `object_ids` or
-`gated: true`; a member out of its bound or of another type; or a query with
-no term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members is served byte for byte as it was
-before them.
+Behind the route's state, which is answered first as Section 7.12 gives, a
+body is refused with `invalid_params`, before any row is read, where it holds
+`matching` without `decisions_of`; `decisions_of` or `max_rows` without
+`matching`; any of the three beside `object_ids` or `gated: true`; a member out
+of its bound or of another type; or a query with no term. A member that is
+`null` reads as absent, as `as_of`, `object_ids` and `before` do. A body
+without the members is served byte for byte as it was before them.
 
 Read at one snapshot (`as_of`) from the first page to the one that says
 `truncated: false`, each page sending the `next` of the page before it as
@@ -4135,6 +4158,8 @@ Managed Rust and TypeScript client defaults:
 | TypeScript pure-header `Cancel` and `Goodbye` frames waiting for pool capacity | 32 frames, at most 16 of them `Cancel`, each holding its byte charge |
 | TypeScript binary unary responses held by the caller | one maximum body plus 1 MiB, and 64 leases, charged until the caller releases each lease |
 
+The managed TypeScript transport writes the `route.open` attempts of one opening within 30 s of its start. Where the host refused an earlier attempt, the opening ends with that time, and its callers get the last refusal, also where the last attempt finds the time over before it is sent. That end is where the opening's timer runs, which can be one turn of the event loop behind the 30 s: a route that arrives ahead of the timer in that turn is used. In an opening whose attempts met no refusal, an attempt that finds the time over before it is sent lets a call that has time of its own left open once more. An attempt that was written goes on past it and has 30 s from its own start, a wait for pool capacity included: a route that is bound after the opening has ended is closed, and an attempt without an answer retires the connection. A connection that is lost while its route opens, by such a retirement or otherwise, gives a call one new opening over the next connection, with a budget of its own and within the call's own time.
+
 Data and reserved-control frames share one queued-byte budget; reserved admission is not a byte-budget bypass. Data traffic cannot consume control slots. Exhausting control reserve retires the generation and deterministically settles pending work. Backoff counts the first attempt, and retry delay or a later stage never resets the owning deadline.
 
 Both managed clients publish without waiting on the pool. A frame whose inventory is exhausted waits in admission order, the TypeScript client copying its body at admission so the caller may reuse its buffer, and the client parks on the host's capacity doorbell, so a host consumption or block return resumes publication without inbound data or a timer. The park follows the arm-and-recheck rule of the payload-pool protocol: a reservation is retried after the arm, because a return that lands before the park is recorded rings no doorbell. A pure-header `Pong` publishes from the control reserve past waiting data and is never refused by the client's aggregate memory cap, which waiting data may fill; `Cancel` and `Goodbye` publish after the frames queued ahead of them. A waiting frame that reaches its deadline is dropped unpublished and settles `not_sent`. A data frame past the TypeScript data queue bound is refused as `not_sent` with code `ring_full`. A `Cancel` past its bound is dropped as `not_sent` and counted, and the generation stays open; a `Goodbye` past the control bound retires the generation as `control_exhausted`. A binary unary response past either retained-response ceiling is released unread and fails with `retained_response_limit`; the host's work completed, so the outcome is a terminal, not a retry.
@@ -4207,7 +4232,7 @@ For `session.send`, the producer freezes exact request bytes, authenticated daem
 
 ### 13.5 Timeout after write
 
-Client completes or may partially complete a request write, then deadline expires before terminal. It closes or invalidates pending state and returns `outcome_unknown`. It does not resend generically. Application may later reconcile by operation-specific durable identity; transport cannot infer safety.
+Client completes or may partially complete a request write, then deadline expires before terminal. It closes or invalidates pending state and returns `outcome_unknown`. It does not resend generically. Application may later reconcile by operation-specific durable identity; transport cannot infer safety. The managed TypeScript transport ends such a routed request as an aborted one: it sends `Cancel` for that correlation, keeps the connection for its other requests, and sends the next request of that session over the same transport only behind the matching terminal. That terminal answers the `Cancel` and does not say that the work has ended: a commit can still be stored behind it. Without a terminal within five seconds the transport retires the connection. A request that ended before its write has no terminal to wait for. Five seconds behind such an end the transport asks for room for the smallest request. With room the watch ends; without room it waits five seconds more if the pool has taken a frame of the client since, and else it retires the connection. It sees what the client wrote and not what the host read: a host that reads one or two frames in that time while more than 32 wait can be given up as one that stands still, where there is still no room and the client has written nothing meanwhile, and one that holds every large block is found at the end of the requests that hold them.
 
 ### 13.6 Host restart
 
@@ -4219,7 +4244,7 @@ The owner selects the model credential source once per client process. A nonempt
 
 The launcher envelope (schema 2), the serve envelope (schema 3), and the active selection carry the selector as optional `aws_source`. Absence is environment mode, and `null` is invalid. Profile mode removes `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` from the environment credential map, and both native hops reject an envelope that carries both. The launcher captures and admits the selected profile graph before it starts a host; an inadmissible graph fails the start with `harness_unavailable`. A profile-mode host always verifies route claims, including when its environment credential map is empty. A running host keeps its selector: an owner that supplies a different one is refused.
 
-The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks is admitted without it: the launcher copies no closure for that harness, the selection keeps it out, and the running host serves no model calls for it until a fresh start selects it. A join that names another digest for a selected harness, or changes `credential_identities` or `aws_source`, is refused with `harness_unavailable`.
+The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks is admitted without it: the launcher copies no closure for that harness, the selection keeps it out, and the running host serves no model calls for it until a fresh start selects it. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A join that changes `credential_identities` or `aws_source` is refused with `harness_unavailable`.
 
 ## 14. Conformance scenario matrix
 

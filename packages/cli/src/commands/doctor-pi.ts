@@ -6,15 +6,23 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import { findTierFile, readTierFile } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
-import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
+import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
+import {
+    ConfigParseError,
+    parseJsoncObject,
+    readJsoncLenient,
+    writeEmptyUserConfig,
+} from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
@@ -28,6 +36,7 @@ import {
 import {
     detectPiBinary,
     eidnaraPiPackageEntry,
+    getPiNodeVersion,
     getPiVersion,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
@@ -72,6 +81,7 @@ interface DoctorDeps {
     collectDiagnostics: typeof collectDiagnostics;
     detectPiBinary: () => PiBinaryInfo | null;
     getPiVersion: (piPath: string) => string | null;
+    getPiNodeVersion: (piPath: string) => string | null;
     selfVersion: () => string;
     now: () => Date;
     execFileSync: typeof execFileSync;
@@ -92,6 +102,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     collectDiagnostics,
     detectPiBinary,
     getPiVersion,
+    getPiNodeVersion,
     selfVersion,
     now: () => new Date(),
     execFileSync,
@@ -144,6 +155,34 @@ function readLastNonEmptyLine(path: string): string | undefined {
 
 function add(results: CheckResult[], status: CheckStatus, message: string): void {
     results.push({ status, message });
+}
+
+/**
+ * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from the Pi that starts
+ * it, so a daemon that another harness starts again in between has none. Behind a `connectionFile` Pi starts no daemon.
+ */
+function addPiNode(
+    results: CheckResult[],
+    node: string | null,
+    connectionFile: string | undefined,
+): void {
+    const pinned = productionInputs.harness_runtimes.node;
+    const need = `the daemon's own Pi calls need Node.js ${pinned} from nodejs.org`;
+    if (node === null)
+        add(results, "info", `The Node.js that runs this Pi could not be told; ${need}`);
+    else if (node === pinned)
+        add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
+    else {
+        const restart =
+            connectionFile === undefined
+                ? ", close every harness, run `eidnara daemon stop`, and start Pi first"
+                : "";
+        add(
+            results,
+            "warn",
+            `Pi runs on Node.js ${node}, and ${need}. A daemon that this Pi starts folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${restart}.`,
+        );
+    }
 }
 
 function printResult(prompts: PromptIO, result: CheckResult): void {
@@ -231,6 +270,11 @@ async function runHealthChecks(options: {
         } else {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+            addPiNode(
+                results,
+                options.deps.getPiNodeVersion(pi.path),
+                configuredConnectionFile(options.cwd),
+            );
         }
     }
 
@@ -289,7 +333,6 @@ async function runHealthChecks(options: {
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
     const userConfigBase = eidnaraUserConfigBasePath();
-    const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
         add(
@@ -298,26 +341,36 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
-    for (const [label, detected, required] of [
-        ...(userConfigBase === undefined
-            ? []
-            : [["user", detectConfigFile(userConfigBase), true] as const]),
-        ["project", projectConfig, false] as const,
+    for (const [label, base, required] of [
+        ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
+        ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
     ]) {
-        if (detected.format === "none") {
+        const path = findTierFile(base);
+        if (path === undefined) {
             if (required) {
-                add(results, "warn", `No ${label} eidnara.jsonc found at ${detected.path}`);
+                add(results, "warn", `No ${label} eidnara.jsonc found at ${base}.jsonc`);
                 repairPlan.writeUserConfig = true;
             } else {
-                add(results, "info", `No project Eidnara config found at ${detected.path}`);
+                add(results, "info", `No project Eidnara config found at ${base}.jsonc`);
             }
             continue;
         }
-        const fileName = basename(detected.path);
-        const parsed = readJsoncLenient(detected.path);
-        if (parsed.parseError)
-            add(results, "fail", `${label} ${fileName} is invalid JSONC: ${parsed.parseError}`);
-        else add(results, "pass", `${label} ${fileName} is valid JSONC: ${detected.path}`);
+        // The daemon counts a file that it refuses as no missing one, so `--force` writes none beside it.
+        const fileName = basename(path);
+        let text: string | undefined;
+        try {
+            const { rawText, rejections } = readTierFile(path, label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
+            text = rawText;
+            parseJsoncObject(text);
+            add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
+        } catch (error) {
+            const reason =
+                text === undefined
+                    ? `cannot be read: ${error instanceof Error ? error.message : String(error)}`
+                    : `is invalid JSONC: ${new ConfigParseError(path, text, error).message}`;
+            add(results, "fail", `${label} ${fileName} ${reason}`);
+        }
     }
 
     let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;
@@ -493,7 +546,7 @@ function ghAvailableAndAuthed(deps: DoctorDeps): boolean {
         deps.execFileSync("gh", ["--version"], {
             stdio: ["ignore", "pipe", "ignore"],
         });
-        deps.execFileSync("gh", ["auth", "status"], {
+        deps.execFileSync("gh", ["auth", "status", "--hostname", "github.com"], {
             stdio: ["ignore", "pipe", "ignore"],
         });
         return true;
@@ -592,10 +645,7 @@ async function runIssueFlow(options: {
         spinner.stop(`Report written to ${bundled.path}`);
 
         if (ghAvailableAndAuthed(options.deps)) {
-            const shouldSubmit = await options.prompts.confirm(
-                "Submit this issue on GitHub now?",
-                false,
-            );
+            const shouldSubmit = await confirmPublicIssue(options.prompts, bundled.path);
             if (shouldSubmit) {
                 const result = options.deps.spawnSync(
                     "gh",
@@ -603,7 +653,7 @@ async function runIssueFlow(options: {
                         "issue",
                         "create",
                         "-R",
-                        "ahrav/eidnara",
+                        PUBLIC_ISSUE_REPOSITORY,
                         "--title",
                         `[pi] ${sanitizeString(title)}`,
                         "--body-file",

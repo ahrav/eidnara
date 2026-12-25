@@ -27,6 +27,7 @@ import {
     DEFAULT_MOCK_RESPONSE,
     type SdkClientCore,
     type SharedHarnessOptions,
+    waitFor,
 } from "./harness-primitives";
 import type { ForwardConfig } from "./mock-provider/forward";
 import { type CapturedRequest, MockProvider } from "./mock-provider/server";
@@ -390,8 +391,12 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
     /**
      * Restarts `opencode serve` against the same data directory.
      * OpenCode's database, the module store, and the direct host persist across restarts.
+     * `modelContextLimit` is written into opencode.json from here on.
      */
-    async restart(opts: { eidnaraConfig?: Record<string, unknown> } = {}): Promise<void> {
+    async restart(
+        opts: { eidnaraConfig?: Record<string, unknown>; modelContextLimit?: number } = {},
+    ): Promise<void> {
+        this.modelContextLimit = opts.modelContextLimit ?? this.modelContextLimit;
         await this.opencodeInstance.kill();
         this.opencodeInstance = await RustTestHarness.spawnServe({
             env: this.env,
@@ -413,6 +418,32 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             baseUrl: this.opencodeInstance.url,
             headers: this.serveAuth?.headers,
         }) as unknown as SdkClient;
+    }
+
+    /**
+     * Starts the project behind a `restart()` without a request to the model, and waits until the
+     * plugin has saved `contextLimit` for the model. The plugin reads the limits beside the first
+     * prompt, which can go by those of the server before.
+     */
+    async waitForSavedLimit(sessionId: string, contextLimit: number): Promise<void> {
+        await this.clientInstance.session.messages({ path: { id: sessionId } });
+        const files = new Bun.Glob("**/*.json");
+        const saved = (): (number | undefined)[] =>
+            [...files.scanSync(this.env.dataDir)]
+                .filter((path) => path.includes("model-context-limits"))
+                .flatMap((path) => {
+                    const text = readFileSync(join(this.env.dataDir, path), "utf8");
+                    const limits = JSON.parse(text) as Record<string, { contextLimit?: number }>;
+                    return Object.entries(limits)
+                        .filter(([model]) => model.endsWith(`/${this.modelId}`))
+                        .map(([, limit]) => limit.contextLimit);
+                });
+        await waitFor(
+            `the plugin's saved limit of ${contextLimit}`,
+            () => saved().includes(contextLimit) || undefined,
+            30_000,
+            () => `saved for ${this.modelId}: ${JSON.stringify(saved())}`,
+        );
     }
 
     /** Creates a session in `directory`, the isolated workdir by default. */

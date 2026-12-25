@@ -1112,7 +1112,237 @@ it("refuses a lease whose model neither the session nor the registry holds befor
     await expect(
         executor({ ...CAPTURE_WORK, model: "openai/missing" }, new AbortController().signal),
     ).rejects.toMatchObject({ code: "provider_unavailable" });
-    expect([asked, auths]).toEqual([["openai-codex/missing"], 0]);
+    expect([asked, auths]).toEqual([["openai-codex/missing", "openai/missing"], 0]);
+});
+
+/**
+ * OpenAI as Pi has it, under `openai-codex` and `openai`, each with an account of its own. `configured` names the
+ * providers with a credential. `listed` names those that list the model, `virtual` those whose entry is a virtual model,
+ * and `named` changes the entry of one. Pi cannot tell the credential of an `untold` provider and cannot refresh that of
+ * a `denied` one. `failure` is what a request on a credential ends with.
+ */
+function twoOpenAis(
+    configured: string[],
+    {
+        listed = ["openai-codex", "openai"],
+        virtual = [],
+        named = {},
+        untold = [],
+        denied = [],
+        failure,
+    }: {
+        listed?: string[];
+        virtual?: string[];
+        named?: Record<string, Partial<Model<Api>>>;
+        untold?: string[];
+        denied?: string[];
+        failure?: string;
+    } = {},
+) {
+    const authorized: string[] = [];
+    const streamed: string[] = [];
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string, id: string) =>
+                listed.includes(provider)
+                    ? {
+                          ...captureModel,
+                          provider,
+                          id,
+                          ...(virtual.includes(provider) ? { api: "pi-virtual" } : {}),
+                          ...named[provider],
+                      }
+                    : undefined,
+            getProviderAuth: async (provider: string) => {
+                if (untold.includes(provider)) throw new Error("the store cannot be read");
+                return configured.includes(provider) ? { auth: {} } : undefined;
+            },
+            // Pi answers `ok` for a provider without a credential as well, and its request then fails.
+            getApiKeyAndHeaders: async (model: Model<Api>) => {
+                authorized.push(model.provider);
+                return denied.includes(model.provider)
+                    ? { ok: false, error: `OAuth refresh failed for ${model.provider}` }
+                    : { ok: true, headers: {} };
+            },
+            streamSimple: (model: Model<Api>) => {
+                streamed.push(`${model.provider}/${model.id}`);
+                const events = createAssistantMessageEventStream();
+                const { provider, id } = model;
+                const message = { ...captureResult("ok"), provider, model: id };
+                const errorMessage = configured.includes(model.provider)
+                    ? failure
+                    : `Provider is not configured: ${model.provider}`;
+                if (errorMessage === undefined) {
+                    const delta = "ok";
+                    events.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
+                    events.push({ type: "done", reason: "stop", message });
+                } else {
+                    const error = { ...message, stopReason: "error" as const, errorMessage };
+                    events.push({ type: "error", reason: "error", error });
+                }
+                return events;
+            },
+        },
+    } as never);
+    const capture = (lease = "openai/m") =>
+        executor({ ...CAPTURE_WORK, model: lease }, new AbortController().signal);
+    return { capture, authorized, streamed };
+}
+
+const BOTH = ["openai-codex", "openai"];
+const UNAVAILABLE = { code: "provider_unavailable" };
+
+it("runs an openai lease on Pi's `openai` where `openai-codex` has no credential", async () => {
+    const { capture, streamed } = twoOpenAis(["openai"]);
+    expect(await capture()).toEqual({ model: "openai/m", text: "ok" });
+    expect(streamed).toEqual(["openai/m"]);
+});
+
+it("runs an openai lease on `openai-codex` where that has a credential, also beside one of `openai`", async () => {
+    for (const configured of [["openai-codex"], BOTH]) {
+        const { capture, streamed } = twoOpenAis(configured);
+        expect(await capture()).toEqual({ model: "openai/m", text: "ok" });
+        expect(streamed).toEqual(["openai-codex/m"]);
+    }
+});
+
+it("does not turn to `openai` when a request on the ChatGPT login is refused", async () => {
+    for (const failure of ["401 Unauthorized", "429 Too Many Requests"]) {
+        const { capture, streamed } = twoOpenAis(BOTH, { failure });
+        await expect(capture()).rejects.toMatchObject(UNAVAILABLE);
+        expect(streamed).toEqual(["openai-codex/m"]);
+    }
+});
+
+it("does not turn to `openai` when the ChatGPT login fails ahead of the request", async () => {
+    const refreshed = twoOpenAis(BOTH, { denied: ["openai-codex"] });
+    await expect(refreshed.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect([refreshed.authorized, refreshed.streamed]).toEqual([["openai-codex"], []]);
+
+    const unread = twoOpenAis(BOTH, { untold: ["openai-codex"] });
+    await expect(unread.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect([unread.authorized, unread.streamed]).toEqual([[], []]);
+});
+
+it("runs an openai lease on the provider that lists the model, and fails as before with no credential", async () => {
+    const other = twoOpenAis(BOTH, { listed: ["openai"] });
+    expect(await other.capture()).toEqual({ model: "openai/m", text: "ok" });
+    expect(other.streamed).toEqual(["openai/m"]);
+
+    const none = twoOpenAis([]);
+    await expect(none.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect(none.streamed).toEqual(["openai-codex/m"]);
+});
+
+it("refuses the lease that goes to a virtual model of `openai-codex`, and passes over an unused one", async () => {
+    const chosen = twoOpenAis(BOTH, { virtual: ["openai-codex"] });
+    await expect(chosen.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect([chosen.authorized, chosen.streamed]).toEqual([[], []]);
+
+    for (const [configured, virtual, runs] of [
+        [["openai"], ["openai-codex"], "openai/m"],
+        [BOTH, ["openai"], "openai-codex/m"],
+    ] as const) {
+        const { capture, streamed } = twoOpenAis([...configured], { virtual: [...virtual] });
+        expect(await capture()).toEqual({ model: "openai/m", text: "ok" });
+        expect(streamed).toEqual([runs]);
+    }
+});
+
+it("takes no registry entry that names another provider or model than the one looked up", async () => {
+    const all = ["openai-codex", "openai", "anthropic", "custom-native"];
+    for (const entry of [{ provider: "custom-native" }, { id: "other" }]) {
+        const alone = twoOpenAis(all, { listed: ["anthropic"], named: { anthropic: entry } });
+        await expect(alone.capture("anthropic/m")).rejects.toMatchObject(UNAVAILABLE);
+        expect([alone.authorized, alone.streamed]).toEqual([[], []]);
+
+        const beside = twoOpenAis(all, { named: { "openai-codex": entry } });
+        expect(await beside.capture()).toEqual({ model: "openai/m", text: "ok" });
+        expect(beside.streamed).toEqual(["openai/m"]);
+    }
+});
+
+it("ends a capture as cancelled while Pi still looks for the credential", async () => {
+    let asked = 0;
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string, id: string) => ({ ...captureModel, provider, id }),
+            getProviderAuth: () => {
+                asked += 1;
+                return new Promise(() => {});
+            },
+        },
+    } as never);
+    const caller = new AbortController();
+    const running = executor({ ...CAPTURE_WORK, model: "openai/m" }, caller.signal);
+    caller.abort();
+    await expect(running).rejects.toMatchObject({ code: "cancelled" });
+    expect(asked).toBe(1);
+});
+
+it("asks for no credential once the capture has ended behind the choice of the model", async () => {
+    let authorized = 0;
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => {
+                authorized += 1;
+                return { ok: true, apiKey: "key", headers: {} };
+            },
+        },
+    } as never);
+    const caller = new AbortController();
+    // One provider lists the model, so the choice waits for nothing and the call returns behind it.
+    const running = executor({ ...CAPTURE_WORK, model: "custom-native/m" }, caller.signal);
+    caller.abort();
+    await expect(running).rejects.toMatchObject({ code: "cancelled" });
+    expect(authorized).toBe(0);
+});
+
+it("asks Pi for the credential as it is, after a login and a logout in another Pi", async () => {
+    const credentials = new InMemoryCredentialStore();
+    const runtime = await ModelRuntime.create({
+        credentials,
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    const registry = new ModelRegistry(runtime);
+    const codex = runtime
+        .getModels()
+        .find(({ provider, id }) => provider === "openai-codex" && registry.find("openai", id));
+    if (!codex) throw new Error("Pi lists no model under both of its OpenAI providers");
+    const streamed: string[] = [];
+    const streams = spyOn(registry, "streamSimple").mockImplementation(({ provider, id }) => {
+        streamed.push(provider);
+        const events = createAssistantMessageEventStream();
+        const message = { ...captureResult("ok"), provider, model: id };
+        events.push({ type: "done", reason: "stop", message });
+        return events;
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: registry,
+    } as unknown as ExtensionContext);
+    const capture = () =>
+        executor({ ...CAPTURE_WORK, model: `openai/${codex.id}` }, new AbortController().signal);
+    try {
+        await credentials.modify("openai", async () => ({ type: "api_key", key: "key" }));
+        await runtime.getAvailable();
+        await capture();
+        // The other Pi writes the store that both read. What this one saw at its last look stays as it was.
+        await credentials.modify("openai-codex", async () => ({
+            type: "oauth",
+            access: "access",
+            refresh: "refresh",
+            expires: Date.now() + 86_400_000,
+        }));
+        expect(registry.hasConfiguredAuth(codex)).toBe(false);
+        await capture();
+        await credentials.delete("openai-codex");
+        await capture();
+        expect(streamed).toEqual(["openai", "openai-codex", "openai"]);
+    } finally {
+        streams.mockRestore();
+    }
 });
 
 it("matches setup diagnostics against the host provider a canonical lease resolves to", async () => {

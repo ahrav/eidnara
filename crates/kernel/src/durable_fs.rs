@@ -380,11 +380,19 @@ pub(super) fn append_and_sync(file: &mut File, bytes: &[u8]) -> Result<(), Stora
 }
 
 pub(super) fn open_regular_nofollow(directory: &File, name: &str) -> Result<File, StorageError> {
+    open_regular_nofollow_with(directory, name, OFlags::RDONLY)
+}
+
+pub(super) fn open_regular_nofollow_with(
+    directory: &File,
+    name: &str,
+    access: OFlags,
+) -> Result<File, StorageError> {
     validate_name(name)?;
     let descriptor = rfs::openat(
         directory,
         name,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(classify_open)?;

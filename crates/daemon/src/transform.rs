@@ -2200,8 +2200,8 @@ fn pass_scheduler_observation(
         .as_ref()
         .filter(|usage| usage.is_non_zero())
         .or(persisted_usage);
-    let pressure = reported.map(|reported| {
-        let usage = effective_usage(Some(reported), None);
+    let pressure = reported.map(|_| {
+        let usage = effective_usage(req.usage.as_ref(), persisted_usage, req.geometry.as_ref());
         let soft_limit_tokens =
             effective_context_limit_tokens(&usage, req.geometry.as_ref()) as u64;
         let percent =
@@ -3205,7 +3205,11 @@ fn apply_additive_only(
     // m1 refresh.
     let m1_revision = m1_signal.in_session_revision(frozen_memory_revision);
 
-    let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
@@ -4211,7 +4215,11 @@ fn apply_once(
         Some(&mut m1_revision_read_timings),
         ctx,
     )?;
-    let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
@@ -4435,6 +4443,8 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    let ceiling_tokens =
+        context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
     if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
         let excluded_arcs =
             crate::selection::reasoning_ineligible_arc_ids(&tail_for_selection).len();
@@ -4468,9 +4478,7 @@ fn apply_once(
             &SelectionContext {
                 pass_class: selection_class,
                 current_total_input_tokens: usage_input_tokens,
-                ceiling_tokens: context_limit_tokens
-                    * ctx.execute_threshold_percentage.clamp(1.0, 100.0)
-                    / 100.0,
+                ceiling_tokens,
                 protected_cutoff_ordinal: protected_tail_cutoff_ordinal(
                     &projection,
                     &protected_block_ids,
@@ -4483,6 +4491,7 @@ fn apply_once(
                 scheduler_pressure_execute: scheduler_outcome.pressure_execute,
                 prior_input_sample: loaded.meta.last_emergency_input_sample,
                 has_prior_drop: loaded.meta.has_prior_emergency_drop,
+                prior_ceiling_tokens: loaded.meta.last_emergency_ceiling_tokens,
                 agent_drop_ids,
                 agent_drop_command_ids,
                 first_applied_agent_drop_ids,
@@ -4618,8 +4627,7 @@ fn apply_once(
         scheduler_outcome.pass,
         scheduler::PassDecision::Force85 | scheduler::PassDecision::Emergency95
     ) {
-        meta.last_emergency_input_sample = usage_input_tokens;
-        meta.has_prior_emergency_drop = true;
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
     let mut commit_expected = loaded.row_version;
     if clear_pending_rewrite_on_present {
@@ -5393,8 +5401,7 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
     if is_bust_pass && selection_class == PassClass::EmergencyForce {
-        meta.last_emergency_input_sample = usage_input_tokens;
-        meta.has_prior_emergency_drop = true;
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
 
     if tail_reclaim_enabled {
@@ -6173,15 +6180,23 @@ fn apply_ingress_identities(
     }
 }
 
+/// The usage a pass counts with: the one it brings, else the session's saved one. A saved limit is
+/// that of the model and the configuration of its time, so the pass's own geometry replaces it.
 pub(crate) fn effective_usage(
     request: Option<&ModuleUsage>,
     persisted: Option<&ModuleUsage>,
+    geometry: Option<&TransformGeometry>,
 ) -> ModuleUsage {
-    request
-        .filter(|usage| usage.is_non_zero())
-        .or(persisted)
-        .cloned()
-        .unwrap_or_default()
+    if let Some(usage) = request.filter(|usage| usage.is_non_zero()) {
+        return usage.clone();
+    }
+    let mut usage = persisted.cloned().unwrap_or_default();
+    if let Some(geometry) = geometry
+        .filter(|geometry| geometry.usable_soft >= crate::scheduler::MIN_PLAUSIBLE_CONTEXT_LIMIT)
+    {
+        usage.context_limit_tokens = geometry.usable_soft;
+    }
+    usage
 }
 
 pub(crate) fn effective_context_limit_tokens(
@@ -6389,6 +6404,23 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
     !matches!(pass, scheduler::PassDecision::Defer) || hard_advisory
+}
+
+/// Saves what an emergency pass counted with, for the repeat guard of the emergency selection. Behind
+/// the same count the lowest ceiling stays, or two limits in turn would open the selection each time.
+/// The ceiling is saved as a whole number: a long fraction can read back one step higher, and the same
+/// limit would then open the selection at every pass.
+fn record_emergency_sample(meta: &mut ModuleMeta, input_tokens: f64, ceiling_tokens: f64) {
+    let ceiling_tokens = ceiling_tokens.floor();
+    let same_sample =
+        meta.has_prior_emergency_drop && meta.last_emergency_input_sample == input_tokens;
+    let lowest = meta
+        .last_emergency_ceiling_tokens
+        .filter(|_| same_sample)
+        .map_or(ceiling_tokens, |prior| prior.min(ceiling_tokens));
+    meta.last_emergency_input_sample = input_tokens;
+    meta.last_emergency_ceiling_tokens = Some(lowest);
+    meta.has_prior_emergency_drop = true;
 }
 
 fn selection_pass_class(pass: scheduler::PassDecision) -> PassClass {
@@ -16859,8 +16891,8 @@ pub(crate) mod tests {
             assert_eq!(parsed.usage, pressure, "{cache:?}");
             for fallback in [None, Some(&persisted)] {
                 assert_eq!(
-                    effective_usage(parsed.usage.as_ref(), fallback),
-                    effective_usage(without.usage.as_ref(), fallback),
+                    effective_usage(parsed.usage.as_ref(), fallback, None),
+                    effective_usage(without.usage.as_ref(), fallback, None),
                     "{cache:?}"
                 );
             }
@@ -17610,6 +17642,70 @@ pub(crate) mod tests {
         );
     }
 
+    /// A start of OpenCode behind a changed limit brings the new geometry and no usage, and a request
+    /// that the provider refuses brings none either, so no answer would ever replace the saved limit.
+    #[test]
+    fn a_saved_usage_is_counted_against_the_limit_that_the_pass_brings() {
+        let of = |tokens, limit| ModuleUsage {
+            current_total_input_tokens: tokens,
+            context_limit_tokens: limit,
+            ..ModuleUsage::default()
+        };
+        let soft = |usable_soft| TransformGeometry {
+            usable_soft,
+            usable_hard: usable_soft,
+            derivation: String::new(),
+        };
+        let saved = of(31_000, 128_000);
+        for (request, geometry, counted) in [
+            (None, Some(soft(24_000)), (31_000, 24_000.0)),
+            (Some(of(0, 0)), Some(soft(24_000)), (31_000, 24_000.0)),
+            (None, Some(soft(500_000)), (31_000, 500_000.0)),
+            (None, None, (31_000, 128_000.0)),
+            (None, Some(soft(12)), (31_000, 128_000.0)),
+            (
+                Some(of(9_000, 32_000)),
+                Some(soft(24_000)),
+                (9_000, 32_000.0),
+            ),
+        ] {
+            let usage = effective_usage(request.as_ref(), Some(&saved), geometry.as_ref());
+            assert_eq!(
+                (
+                    usage.current_total_input_tokens,
+                    effective_context_limit_tokens(&usage, geometry.as_ref())
+                ),
+                counted,
+                "{request:?} {geometry:?}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let mut answered = req("limit", "cfg0", vec![item("a", 1, "x")]);
+        answered.usage = Some(saved);
+        run(&s, &answered, &spine());
+        let mut restarted = req("limit", "cfg0", vec![item("a", 1, "x")]);
+        restarted.geometry = Some(TransformGeometry {
+            usable_hard: 40_000,
+            ..soft(24_000)
+        });
+        let pass =
+            transform_with_projection(&s, &restarted, &pctx("git:proj", "/nonexistent-docs", 0))
+                .unwrap();
+        assert_eq!(pass.pass_observation.usage_soft_limit_tokens, Some(24_000));
+        assert_eq!(
+            pass.scheduler_pass,
+            scheduler::PassDecision::Force85,
+            "31,000 tokens are past a limit of 24,000"
+        );
+        assert_eq!(
+            s.load("limit").unwrap().meta.last_usage,
+            Some(of(31_000, 128_000)),
+            "the saved usage stays as the answer reported it"
+        );
+    }
+
     #[test]
     fn trusted_final_wire_disarms_only_an_existing_emergency_latch() {
         let dir = tempfile::tempdir().unwrap();
@@ -18049,6 +18145,84 @@ pub(crate) mod tests {
             .collect::<Vec<_>>();
         assert_eq!(second_red, first_red);
         assert_eq!(serde_json::to_vec(&second.messages).unwrap(), first_bytes);
+    }
+
+    /// A start of OpenCode with a corrected limit brings no usage, so the count is the saved one again.
+    #[test]
+    fn a_lower_limit_opens_the_emergency_selection_once_behind_the_same_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let output = "x".repeat(900);
+        let mut messages = vec![item("head", 1, "raw")];
+        for n in 0..12 {
+            let call_id = format!("call_{n}");
+            messages.push(assistant_tool_call(
+                &format!("arc_{n}"),
+                2 * n + 2,
+                &call_id,
+            ));
+            messages.push(tool_result(
+                &format!("result_{n}"),
+                2 * n + 3,
+                &call_id,
+                &output,
+            ));
+        }
+        let mut request = with_usage(req("subagent", "cfg0", messages), 2_400, 2_800);
+        request.is_subagent = true;
+        let context = pctx("git:proj", "/nonexistent-docs", 0);
+        let mut reductions_under = |usable_soft, usable_hard| {
+            request.geometry = Some(TransformGeometry {
+                usable_soft,
+                usable_hard,
+                derivation: String::new(),
+            });
+            transform(&s, &request, &context).unwrap();
+            request.usage = None;
+            let loaded = s.load("subagent").unwrap();
+            // Without a watermark the age selector takes no arc, so the emergency selection acts alone.
+            let mut meta = loaded.meta.clone();
+            meta.last_execute_ordinal = 0;
+            s.commit("subagent", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            loaded
+                .core
+                .frozen_units
+                .iter()
+                .filter(|unit| unit.key.starts_with("red:"))
+                .count()
+        };
+
+        assert_eq!(
+            reductions_under(2_800, 3_200),
+            0,
+            "1,854 tokens are under the least that a selection reclaims"
+        );
+        let dropped = reductions_under(1_600, 1_600);
+        assert!(dropped > 0, "the lower limit asks for 2,088 tokens");
+        for (soft, hard) in [(1_600, 1_600), (2_800, 3_200), (1_600, 1_600)] {
+            assert_eq!(
+                reductions_under(soft, hard),
+                dropped,
+                "a limit of {soft} is handled"
+            );
+        }
+    }
+
+    /// The ceiling is stored as text, and a long fraction can come back from it one step higher.
+    #[test]
+    fn a_saved_emergency_ceiling_reads_back_no_higher_than_it_was() {
+        for n in 1..20_000_u32 {
+            let ceiling = 1_024.0 + f64::from(n) / 7.0;
+            let mut meta = ModuleMeta::default();
+            record_emergency_sample(&mut meta, 2_400.0, ceiling);
+            let stored = serde_json::to_string(&meta.last_emergency_ceiling_tokens).unwrap();
+            let read: Option<f64> = serde_json::from_str(&stored).unwrap();
+            assert!(
+                read.unwrap() <= ceiling,
+                "{ceiling} was read back as {read:?}"
+            );
+        }
     }
 
     #[test]
@@ -29729,6 +29903,7 @@ pub(crate) mod tests {
                 scheduler_pressure_execute: true,
                 prior_input_sample: 0.0,
                 has_prior_drop: false,
+                prior_ceiling_tokens: None,
                 agent_drop_ids: Vec::new(),
                 agent_drop_command_ids: HashMap::new(),
                 first_applied_agent_drop_ids: HashSet::new(),

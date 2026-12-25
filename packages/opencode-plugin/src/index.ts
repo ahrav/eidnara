@@ -13,6 +13,7 @@ import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/s
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
@@ -214,12 +215,15 @@ const server: Plugin = async (ctx) => {
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
     );
+    // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
+    const lifetime = new AbortController();
 
     const hooks = await createSessionHooksAsync({
         ctx,
         pluginConfig,
         liveSessionState,
         rustModeModuleClient: moduleClient,
+        lifetime: lifetime.signal,
         promptSurfaceRuntime,
         foldAuthority,
         pluginUrl: import.meta.url,
@@ -229,6 +233,7 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
+        lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
@@ -250,6 +255,7 @@ const server: Plugin = async (ctx) => {
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,
+            lifetime: lifetime.signal,
             foldAuthority,
         });
         rpcServer.start().catch((err) => {
@@ -334,14 +340,16 @@ const server: Plugin = async (ctx) => {
             });
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder.
-            moduleClient.disconnect();
+            moduleClient.end();
+            lifetime.abort();
             liveInstances -= 1;
             // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
-                // The memory tools have a transport of their own, which no instance ends. Left
-                // open, its socket, channel poller, route handles, and ring mappings would stay
-                // for the process lifetime.
+                // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
+                // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
+                // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
+                disconnectKernelTransports();
                 const closed = closeProcessHostClients();
                 try {
                     // A reloaded instance prepares fresh private projects on demand.

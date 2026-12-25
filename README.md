@@ -24,14 +24,14 @@ sessions, and a long session keeps working inside its context window.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
   line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
-  `pi @notes.txt "..."`, a plain sentence typed beside a second paragraph or a code fence, or a rule put as a question,
+  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
   convention you agreed to. The cure is the same each time: state the rule in a message of its own, as a plain sentence
   that starts with an ordinary word and holds no question mark. `memory.statement_reading.enabled` in the user
-  configuration can bring a rule into the block from a list, after a colon or out of such a question, where the message
-  is one block of text and the reading finds it to be your statement; a rule typed behind a file stays out with it on
-  as well. It normally adds one
+  configuration can bring a rule into the block out of such a question, and from a list or after a colon where the
+  message holds no other block of text, if the reading finds it to be your statement; a rule typed behind a file stays
+  out with it on as well. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
   when we compared the capture readings together, the agent followed 66 % of the rules typed in long projects with them
   on and 74 % with them off, and a review of their code left findings open (`docs/DECISIONS.md`, D11).
@@ -187,8 +187,8 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
-`npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
+`npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0; a Pi session from another
 install reaches the daemon without that copy, and the plugin log names the reason.
 
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
@@ -218,11 +218,23 @@ starts one, holds none. A later session of a harness the daemon does not hold, w
 profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
 stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
 with `harness_unavailable` and runs with the product off until the daemon is stopped.
+Behind an upgrade of Pi the daemon goes on with the release that it started with, also through
+`eidnara daemon restart`, until it is stopped and a Pi session starts it.
+The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
+started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
+memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
+calls the daemon.
+
+The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
+set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
+organizations, a shared project, a revoked membership and identical names), with each answer that is not yet
+isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings.tsv):
+`cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). Capture waits for a summarizer model. A statement typed beside another block of text (a second paragraph, a code fence, or a file that Pi puts into the prompt from its command line) is kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. It is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  [takes it](#what-it-does). Capture waits for a summarizer model. A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -286,7 +298,14 @@ resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA
 ## Configuration
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
-[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
+[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link, as a tool that keeps your
+settings in a repository makes one. The daemon refuses a link in the place of a project's `.eidnara/eidnara.jsonc`, and
+either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. While a file is refused, Eidnara
+folds no new session, and one that it already folds can go on. Setup turns OpenCode's own auto-compaction off, so a new
+session there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal
+says so at the start, and so does Pi unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
+
+The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
 may set some keys alone, and a few of them in one direction. A file that `eidnara doctor --force` of an earlier release
 wrote sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is most likely to

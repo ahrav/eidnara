@@ -2,8 +2,8 @@
 //! A pooled connection that met wrong bytes once is replaced once (W1 to W4 of MD2), whichever read of a pooled
 //! reader met them (WR1 of MD4).
 //!
-//! The fault is the outside seat's: a store dropped behind a read leaves its log as it is, so a store opened
-//! again over it holds none of the log's pages in its pooled readers; zeros are then written over the log's frames
+//! The fault is the outside seat's: a store closed while another opener reads leaves its log as it is, so a store
+//! opened again over it holds none of the log's pages in its pooled readers; zeros are then written over the log's frames
 //! on disk, and the log is written back byte for byte. A connection that read a page of zeros keeps it after the
 //! log is whole again, until the store changes or the page leaves its cache. Each test first asserts that the use
 //! inside the fault failed, so a run in which no use met the zeros fails.
@@ -25,6 +25,9 @@ use kernel::{
     Sensitivity,
 };
 use rusqlite::Connection;
+
+#[path = "support/retained_log.rs"]
+mod retained_log;
 
 /// The domains the store holds before its cold start.
 const RECORDS: i64 = 24;
@@ -112,14 +115,13 @@ impl Cold {
     fn start() -> Self {
         let parent = tempfile::tempdir().unwrap();
         let root = parent.path().join("store");
-        {
-            let store = KernelStore::open(&root).unwrap();
-            for index in 0..RECORDS {
-                insert_domain(&store, index).unwrap();
-            }
-            // A read-only reader that has read keeps the closes from checkpointing or removing the log.
-            store.object_states(&objects()).unwrap();
+        let written = KernelStore::open(&root).unwrap();
+        for index in 0..RECORDS {
+            insert_domain(&written, index).unwrap();
         }
+        let reader = retained_log::reader_across_a_close(written.db_path_for_test());
+        drop(written);
+        drop(reader);
         let store = KernelStore::open(&root).unwrap();
         assert_eq!(store.reader_mmap_sizes_for_test().len(), POOLED_READERS);
         let mut log = store.db_path_for_test().as_os_str().to_owned();

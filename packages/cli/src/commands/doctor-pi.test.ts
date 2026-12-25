@@ -17,6 +17,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
@@ -40,6 +41,7 @@ function makeTempRoot(prefix = "eidnara-pi-doctor-"): string {
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
+    readonly asked: Array<{ message: string; defaultYes: boolean | undefined }> = [];
     private readonly texts: string[];
     private readonly confirms: boolean[];
 
@@ -74,7 +76,8 @@ class MockPrompts implements PromptIO {
         };
     }
 
-    async confirm(): Promise<boolean> {
+    async confirm(message: string, defaultYes?: boolean): Promise<boolean> {
+        this.asked.push({ message, defaultYes });
         return this.confirms.shift() ?? false;
     }
 
@@ -130,6 +133,7 @@ function baseOptions(root: string, cwd: string, prompts: MockPrompts): RunDoctor
                 source: "home",
             }),
             getPiVersion: () => "1.10.0",
+            getPiNodeVersion: () => productionInputs.harness_runtimes.node,
             now: () => new Date("2026-04-28T12:34:56Z"),
             execFileSync: () => {
                 throw new Error("gh unavailable");
@@ -1180,12 +1184,13 @@ describe("Pi doctor", () => {
         expect(hostile).toContain("forged");
     });
 
-    it("sanitizes the issue title before passing it to gh issue create", async () => {
+    it("sanitizes the issue title before passing it to gh issue create, and asks for a public issue with no as the default", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeHealthyFiles(agentDir, cwd);
         const ghCalls: Array<{ command: string; args: readonly string[] }> = [];
+        const probes: string[][] = [];
         const originalConsoleLog = console.log;
         console.log = () => {};
         const prompts = new MockPrompts({
@@ -1242,7 +1247,10 @@ describe("Pi doctor", () => {
                 deps: {
                     ...options.deps,
                     collectDiagnostics: async () => diagnosticReport,
-                    execFileSync: (() => "") as never,
+                    execFileSync: ((_command: string, args: readonly string[]) => {
+                        probes.push([...args]);
+                        return "";
+                    }) as never,
                     spawnSync: ((command: string, args: readonly string[]) => {
                         ghCalls.push({ command, args });
                         return { status: 0, stdout: "https://github.com/x/1", stderr: "" };
@@ -1255,10 +1263,28 @@ describe("Pi doctor", () => {
         }
 
         expect(ghCalls).toHaveLength(1);
+        // Both calls name the host: `GH_HOST`, or a login at one other host alone, would choose another.
+        expect(probes).toContainEqual(["auth", "status", "--hostname", "github.com"]);
+        expect(ghCalls[0]?.args.slice(0, 4)).toEqual([
+            "issue",
+            "create",
+            "-R",
+            "github.com/ahrav/eidnara",
+        ]);
         const titleArg = ghCalls[0]?.args[ghCalls[0].args.indexOf("--title") + 1] ?? "";
         expect(titleArg).toStartWith("[pi] Crash in ");
         expect(titleArg).not.toContain(root);
         expect(titleArg).not.toContain("abc123");
+        const question = prompts.asked.at(-1);
+        expect(question?.defaultYes).toBe(false);
+        expect(question?.message).toContain("as a public issue on GitHub under your name.");
+        expect(question?.message).toContain("you may not be able to delete it yourself.");
+        // The file that the question names is the one that is posted, and it is masked.
+        const report = String(ghCalls[0]?.args.at(-1));
+        expect(question?.message).toContain(`the report at ${report} as`);
+        const body = readFileSync(report, "utf-8");
+        expect(body).toContain("[pi] Crash in ");
+        expect(body).not.toContain("abc123");
     });
 
     it("reports user-level Pi paths as unavailable without a home and still checks the project", async () => {
@@ -1395,6 +1421,81 @@ describe("Pi doctor", () => {
         expect(prompts.messages.join("\n")).toContain("PASS Pi 0.70.0 detected");
         expect(stderr.join("\n")).toContain("Pi 0.70.0 is older than required 1.8.0");
     });
+
+    it("names the Node.js that runs Pi beside the one that the daemon's own Pi calls need", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const run = (node: string | null) => {
+            const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
+            return runCapturing({
+                ...options,
+                prompts,
+                deps: { ...options.deps, getPiNodeVersion: () => node },
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+        };
+        const need = productionInputs.harness_runtimes.node;
+        const lost = "A daemon that this Pi starts folds no history of Pi sessions.";
+
+        const same = await run(need);
+        expect(same.output).toContain(
+            `PASS Pi runs on Node.js ${need}, as the daemon's own Pi calls need it`,
+        );
+        expect(same.output).not.toContain(lost);
+
+        const other = await run("22.19.0");
+        const warning =
+            `WARN Pi runs on Node.js 22.19.0, and the daemon's own Pi calls need Node.js ${need} from nodejs.org. ${lost} ` +
+            `Let Pi's launcher run Node.js ${need} (where it finds node on PATH, put that one first)`;
+        expect(other.output).toContain(
+            `${warning}, close every harness, run \`eidnara daemon stop\`, and start Pi first.\n`,
+        );
+        expect(other.code).toBe(same.code);
+
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ enabled: true, host: { connection_file: "/srv/x/connection.json" } }),
+        );
+        expect((await run("22.19.0")).output).toContain(`${warning}.\n`);
+
+        const untold = await run(null);
+        expect(untold.output).toContain(
+            `INFO The Node.js that runs this Pi could not be told; the daemon's own Pi calls need Node.js ${need} from nodejs.org`,
+        );
+        expect(untold.output).not.toContain(lost);
+    });
+
+    it.if(process.platform !== "win32")(
+        "asks the Node.js that Pi's launcher names for its version",
+        async () => {
+            const root = makeTempRoot();
+            const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+            writeHealthyFiles(setEnv(root, cwd), cwd);
+            const node = join(root, "node");
+            writeFileSync(node, "#!/bin/sh\necho v22.19.0\n");
+            chmodSync(node, 0o755);
+            const pi = join(root, "pi");
+            writeFileSync(pi, `#!${node}\n`);
+            const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
+            const { getPiNodeVersion: _stub, ...deps } = options.deps ?? {};
+
+            const run = await runCapturing({
+                ...options,
+                prompts,
+                deps: { ...deps, detectPiBinary: () => ({ path: pi, source: "path" }) },
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+
+            expect(run.output).toContain("WARN Pi runs on Node.js 22.19.0, and ");
+        },
+    );
 
     it("treats a prerelease of the minimum as older than the minimum", async () => {
         const root = makeTempRoot();
@@ -1646,7 +1747,8 @@ describe("Pi doctor", () => {
         expect(stderr.join("\n")).toContain("pi remove <path>");
     });
 
-    it("exits non-zero when --force cannot write the default user config", async () => {
+    /** `doctor --force` on a healthy setup in which `replace` puts something else where the user config's directory was. */
+    async function forcedBeside(replace: (configDir: string, root: string) => void) {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1656,27 +1758,107 @@ describe("Pi doctor", () => {
         );
         installPiPackage(agentDir);
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
-        // A regular file where the config directory belongs makes `mkdirSync` fail.
         const configDir = join(root, ".config", "eidnara");
         rmSync(configDir, { recursive: true });
-        writeFileSync(configDir, "not a directory");
+        replace(configDir, root);
         const prompts = new MockPrompts();
         const stderr: string[] = [];
         const originalConsoleError = console.error;
         console.error = (...args: unknown[]) => {
             stderr.push(args.map(String).join(" "));
         };
-
-        let code: number;
         try {
-            code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const output = prompts.messages.join("\n");
+            return { code, output, errors: stderr.join("\n"), configDir };
         } finally {
             console.error = originalConsoleError;
         }
+    }
 
+    it("names a user config that cannot be read, and --force writes none", async () => {
+        const { code, output, errors, configDir } = await forcedBeside((configDir) =>
+            writeFileSync(configDir, "not a directory"),
+        );
         expect(code).toBe(1);
-        expect(stderr.join("\n")).toContain("FAIL Could not write");
-        const output = prompts.messages.join("\n");
+        expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOTDIR");
+        expect(errors).not.toContain("Could not write");
+        expect(output).not.toContain("No user eidnara.jsonc found");
+        expect(output).toContain("Repair attempted; 0 item(s) changed. ");
+        expect(readFileSync(configDir, "utf8")).toBe("not a directory");
+    });
+
+    it("judges each file by the daemon's verdict on it, and keeps invalid JSONC for a document that does not parse", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const settings = join(root, "settings.jsonc");
+        writeFileSync(settings, JSON.stringify({ enabled: true }));
+        const run = async () => {
+            const prompts = new MockPrompts();
+            const { code, output } = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+            return { code, output };
+        };
+
+        rmSync(user);
+        symlinkSync(settings, user);
+        const linkedUser = await run();
+        expect(linkedUser.code).toBe(0);
+        expect(linkedUser.output).toContain(`PASS user eidnara.jsonc is valid JSONC: ${user}`);
+        expect(linkedUser.output).toContain("PASS project eidnara.jsonc is valid JSONC: ");
+
+        rmSync(project);
+        symlinkSync(settings, project);
+        const linkedProject = await run();
+        expect(linkedProject.code).toBe(1);
+        expect(linkedProject.output).toContain(
+            "FAIL project eidnara.jsonc cannot be read: a symbolic link in the place of a project's file",
+        );
+        expect(linkedProject.output).not.toContain("PASS project eidnara.jsonc");
+        rmSync(project);
+
+        const latin1 = Buffer.from('{ /* r\u00e9glages */ "enabled": true }', "latin1");
+        writeFileSync(settings, latin1);
+        const undecodable = await run();
+        expect(undecodable.code).toBe(1);
+        expect(undecodable.output).toContain(
+            "FAIL user eidnara.jsonc cannot be read: not valid UTF-8",
+        );
+        expect(undecodable.output).not.toContain("invalid JSONC");
+        expect(undecodable.output).not.toContain("PASS user eidnara.jsonc");
+        expect(readFileSync(settings)).toEqual(latin1);
+
+        for (const [text, where] of [
+            ['{\n  "enabled": tru\n}', " at line 2, "],
+            ["[]", "expected a JSON object at the document root"],
+            ['{ "__proto__": {} }', "unsafe prototype-pollution key at __proto__"],
+        ]) {
+            writeFileSync(settings, text);
+            const unparsed = await run();
+            expect(unparsed.code).toBe(1);
+            const line = unparsed.output
+                .split("\n")
+                .find((shown) => shown.startsWith("FAIL user eidnara.jsonc is invalid JSONC: "));
+            expect(line).toContain(where);
+        }
+    });
+
+    it("exits non-zero when --force cannot write the default user config", async () => {
+        // Behind a link that leads nowhere no file is there, and none can be made.
+        const { code, output, errors } = await forcedBeside((configDir, root) =>
+            symlinkSync(join(root, "gone"), configDir),
+        );
+        expect(code).toBe(1);
+        expect(errors).toContain("FAIL Could not write");
         expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
         expect(output).toContain("outro:Doctor could not complete the requested repair");
         expect(output).not.toContain("Doctor repair complete");

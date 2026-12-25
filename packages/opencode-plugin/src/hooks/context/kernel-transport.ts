@@ -4,6 +4,7 @@
  */
 
 import { existsSync } from "node:fs";
+import { HostCallError, isHostCallError } from "../../shared/host-client";
 import {
     ConnectionIdentityChangedError,
     KernelClient,
@@ -318,6 +319,42 @@ interface KernelClientIdentity {
     sessionId: string;
     projectRoot: string;
     config: KernelClientConfig;
+    /** Aborted at the end of the plugin instance or Pi runtime that the client works for. */
+    lifetime?: AbortSignal;
+}
+
+/**
+ * `transport` for the clients of one plugin instance or Pi runtime. Once `lifetime` is aborted, none of their calls
+ * begins, one that waits sends nothing, and one that was sent is cancelled as by its caller. An operation that was under
+ * way asks a second time by itself, and would dial behind the sweep over the connections, or go on over the connection of
+ * another instance. The transport stays open for that instance.
+ */
+function within(lifetime: AbortSignal, transport: KernelTransport): KernelTransport {
+    const run = async <Args extends { signal?: AbortSignal }, Answer>(
+        begin: (args: Args) => Promise<Answer>,
+        args: Args,
+    ): Promise<Answer> => {
+        try {
+            lifetime.throwIfAborted();
+            const signal = AbortSignal.any(args.signal ? [lifetime, args.signal] : [lifetime]);
+            return await begin({ ...args, signal });
+        } catch (error) {
+            // A `HostCallError` says whether the request was sent. Behind any other failure the daemon has not run it.
+            if (!lifetime.aborted || isHostCallError(error)) throw error;
+            throw new HostCallError(
+                "not_sent",
+                "the plugin instance of this call has ended",
+                "session_closed",
+            );
+        }
+    };
+    const connectionIdentity = transport.connectionIdentity?.bind(transport);
+    return {
+        connectionFileExists: () => !lifetime.aborted && transport.connectionFileExists(),
+        ...(connectionIdentity && { connectionIdentity }),
+        call: (args) => run((bounded) => transport.call(bounded), args),
+        ensureRoute: (args) => run((bounded) => transport.ensureRoute(bounded), args),
+    };
 }
 
 /** A client either shares the process-wide transport for its connection file, or brings its own transport. A token's `known_as_of` is a position in one daemon's event sequence, so a cache must not outlive the daemon its tokens came from: on the shared transport, explicit `tokens` are a caller-owned cache the client keeps apart from the shared one (a forked session that must not inherit its parent's positions), and the factory fences it to the live connection exactly as it fences the shared cache. On a custom transport the caller owns the fencing; without `tokens` each client gets a fresh cache, and passing `tokens` keeps mutation-token continuity across clients on that transport. */
@@ -329,8 +366,11 @@ export type CreateKernelClientArgs = KernelClientIdentity & {
 /** Applies `memory.enabled` to every client. Enabled clients for the same connection file share a transport (one dial, one route cache) and a token cache (tokens are keyed by project, not session), and take the root the transport canonicalizes, so a symlinked and a resolved spelling of one project derive the same operation keys and token bucket as the route they are bound to. */
 export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
     const enabled = args.config.memory?.enabled !== false;
+    // The state of an ended instance's client would take the place of one that a live instance has.
     const shared =
-        args.transport || !enabled ? null : sharedState(args.config.host?.connection_file);
+        args.transport || !enabled || args.lifetime?.aborted
+            ? null
+            : sharedState(args.config.host?.connection_file);
     const projectRoot = shared ? shared.module.canonicalRoot(args.projectRoot) : args.projectRoot;
     if (shared) {
         currentTokens(shared);
@@ -340,8 +380,9 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         shared && args.tokens
             ? fencedTokenStore(args.config.host?.connection_file, args.tokens)
             : (args.tokens ?? shared?.tokenStore ?? new TokenCache());
+    const transport = args.transport ?? shared?.transport ?? DISABLED_TRANSPORT;
     return new KernelClient({
-        transport: args.transport ?? shared?.transport ?? DISABLED_TRANSPORT,
+        transport: args.lifetime ? within(args.lifetime, transport) : transport,
         tokens,
         enabled,
         sessionId: args.sessionId,
@@ -350,8 +391,12 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
 }
 
 /** Binds one configuration so consumers resolve clients by session and project root alone. */
-export function kernelClientResolver(config: KernelClientConfig): KernelClientResolver {
-    return ({ sessionId, projectRoot }) => createKernelClient({ sessionId, projectRoot, config });
+export function kernelClientResolver(
+    config: KernelClientConfig,
+    lifetime?: AbortSignal,
+): KernelClientResolver {
+    return ({ sessionId, projectRoot }) =>
+        createKernelClient({ sessionId, projectRoot, config, lifetime });
 }
 
 /** Releases every route the shared transport for `config` holds for `sessionId`. Each session's first call opens a host route per project root, and the host's route capacity is finite and shared across connections, so a long-lived process that serves many sessions must release them at session end rather than at connection teardown. A connection file with no live shared state has no routes to release. */
@@ -359,6 +404,11 @@ export function closeKernelSession(config: KernelClientConfig, sessionId: string
     sharedByConnectionFile
         .get(connectionFileKey(config.host?.connection_file))
         ?.module.closeSession(sessionId);
+}
+
+/** Ends the calls that run or wait over the kernel transports of the process, and lets go of their connections. The end of the last plugin instance calls it ahead of the sweep over the connections, which knows nothing of a call that has none yet. The transports stay for the clients of the next instance. That a client of an ended instance begins no other call is up to its `lifetime`. */
+export function disconnectKernelTransports(): void {
+    for (const { module } of sharedByConnectionFile.values()) module.disconnect();
 }
 
 /** Disconnects every shared transport and drops the shared token caches between test cases; a test that dialed would otherwise leave its socket and route cache to the next one. */

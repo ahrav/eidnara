@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeDaemon, writeConnectionFile } from "./__tests__/fake-daemon";
 import { HostClient, type HostClientOptions } from "./client";
-import { checkedProcessDaemon, closeProcessHostClients, leaseProcessHostClient } from "./owner";
+import {
+    checkedProcessDaemon,
+    closeProcessHostClients,
+    closingProcessClients,
+    leaseProcessHostClient,
+} from "./owner";
 
 /** The client that one more holder is given. */
 const processHostClient = (options: HostClientOptions): Promise<HostClient> =>
@@ -227,6 +232,77 @@ describe("leaseProcessHostClient", () => {
             expect(closeAsync).toHaveBeenCalledTimes(checked ? 0 : 1);
             await holder.release();
             expect(closeAsync).toHaveBeenCalledTimes(1);
+            connect.mockRestore();
+        }
+    });
+
+    test("a disowned client stays also where another check named its daemon beside the lease's own", async () => {
+        const [named, behind] = [Uint8Array.of(1, 2), Uint8Array.of(3, 4)];
+        const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+        const closeAsync = mock(async () => {});
+        const client = { isClosed: false, authenticated: { daemonId: behind }, closeAsync };
+        const connect = spyOn(HostClient, "connect").mockResolvedValue(
+            client as unknown as HostClient,
+        );
+        const [holder, late] = [1, 2].map(() => leaseProcessHostClient({ connectionFile }, named));
+        await holder?.client;
+        late?.alsoChecked(behind);
+        await late?.disown();
+        expect(closeAsync).not.toHaveBeenCalled();
+        await holder?.release();
+        expect(closeAsync).toHaveBeenCalledTimes(1);
+        connect.mockRestore();
+    });
+
+    test("a disowned client stays for a holder without a start check, and closes for all as the last such holder lets go", async () => {
+        const [named, behind] = [Uint8Array.of(1, 2), Uint8Array.of(3, 4)];
+        for (const daemon of ["that no check named", "that a check named since", "not known now"]) {
+            const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+            const options = { connectionFile };
+            const closed = Promise.withResolvers<void>();
+            const closeAsync = mock(() => closed.promise);
+            const client = {
+                isClosed: false,
+                authenticated: { daemonId: behind } as { daemonId: Uint8Array } | null,
+                closeAsync,
+            };
+            const connect = spyOn(HostClient, "connect").mockResolvedValue(
+                client as unknown as HostClient,
+            );
+            const [free, other] = [1, 2].map(() => leaseProcessHostClient(options));
+            const [first, second, idle] = [1, 2, 3].map(() =>
+                leaseProcessHostClient(options, named),
+            );
+            await free?.client;
+            await first?.disown();
+            await first?.disown();
+            await free?.release();
+            // A second release of one lease does not count for the other.
+            await free?.release();
+            await second?.disown();
+            expect(checkedProcessDaemon(connectionFile, () => options)).toBeUndefined();
+            expect(closeAsync).not.toHaveBeenCalled();
+
+            if (daemon === "that a check named since") idle?.alsoChecked(behind);
+            if (daemon === "not known now") client.authenticated = null;
+            const left = other?.release();
+            await Bun.sleep(1);
+            const closes = daemon === "that no check named";
+            expect(closeAsync).toHaveBeenCalledTimes(closes ? 1 : 0);
+            if (closes) {
+                // The next start check waits for this close to its end, also where it could join another client.
+                const next = leaseProcessHostClient(options);
+                expect(closingProcessClients(connectionFile, () => options)).toBeDefined();
+                closed.resolve();
+                await left;
+                expect(closeAsync).toHaveBeenCalledTimes(1);
+                await next.release();
+            } else {
+                closed.resolve();
+                await left;
+                await idle?.release();
+                expect(closeAsync).toHaveBeenCalledTimes(1);
+            }
             connect.mockRestore();
         }
     });

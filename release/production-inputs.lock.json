@@ -58,6 +58,39 @@
       "version": "1.19.6"
     },
     "pi": {
+      "also_qualified": [
+        {
+          "closure": {
+            "anchors": {
+              "pi-install": {
+                "from": "entrypoint",
+                "packages": {
+                  "node_modules/@earendil-works/pi-coding-agent": "1.11.0",
+                  "node_modules/@earendil-works/pi-coding-agent/node_modules/@silvia-odwyer/photon-node": "0.3.4",
+                  "node_modules/@earendil-works/pi-coding-agent/node_modules/jiti": "2.7.0",
+                  "node_modules/@earendil-works/pi-coding-agent/node_modules/typebox": "1.3.27"
+                },
+                "source_path": "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+              },
+              "runtime": {
+                "from": "interpreter",
+                "source_path": "node"
+              }
+            },
+            "manifest_path": "release/harness-closures/pi-linux-x64-1.11.0-node-24.24.0.json",
+            "platforms": [
+              "linux-x64-gnu"
+            ],
+            "qualified": true,
+            "sha256": "e7863d2655eec9c876afb9a67e9f99c272df71f5217d3440c15ed30976775a29",
+            "source_roots": [
+              "pi-install",
+              "runtime"
+            ]
+          },
+          "version": "1.11.0"
+        }
+      ],
       "closure": {
         "anchors": {
           "pi-install": {

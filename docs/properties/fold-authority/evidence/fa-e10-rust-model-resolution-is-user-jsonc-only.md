@@ -18,7 +18,7 @@ All references are verified at HEAD `0ff62b29a` unless another tree is named.
 Clauses and their disposition at HEAD:
 
 - "Discovers `.jsonc` tiers only": replaced. `discover_tier`
-  (`crates/daemon/src/config.rs:401-408` at `0ff62b29a`) returns `.jsonc`, then `.json`,
+  (lines 401-408 of `crates/daemon/src/config.rs` at `0ff62b29a`) returns `.jsonc`, then `.json`,
   then the `.jsonc` path for a missing tier. Negative control:
   `jsonc_only_discovery_fails_the_fixture` (`:2588`).
 - "Parses without variable substitution": preserved. `read_tier_cached`
@@ -94,7 +94,20 @@ is a symlink to a valid file.
   (`:1420`) covers the byte bound and a FIFO, not a symlink. The plugin
   follows symlinks, so a symlinked tier is outside the parity contract.
 - Missing evidence: A symlinked-tier test through `effective_for_env`.
-- Conclusion: unresolved, needs a symlink witness.
+- Conclusion: unresolved, needs a symlink witness. Superseded by the entry below.
+
+### Q: Is a final symlink rejected in both tiers?
+
+- Sources examined: `FinalLink`, `discover_user_tier`, `discover_tier` and `read_bounded_file` in `config.rs`;
+  `readTierFile` in `packages/opencode-plugin/src/config/fold-authority.ts`.
+- Findings: In a project alone. The daemon follows a link in the place of the user's file, as both plugins do. Each
+  plugin counts a link in the place of a project's file, and a file of either tier that is not UTF-8, as an authority
+  rejection, so it folds nothing where the daemon refuses the file. Witnesses:
+  `a_user_file_behind_a_link_is_read_and_memoized_by_the_file_it_names`,
+  `a_tier_whose_entry_is_a_final_symlink_is_never_memoized`, and "a link is refused in the place of a project's file
+  alone" in `packages/opencode-plugin/src/config/index.test.ts`.
+- Missing evidence: None.
+- Conclusion: resolved with answer.
 
 ### Q: Is FA-E10 replaced or preserved?
 
