@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { getEidnaraLogPath, getEidnaraTempRoot } from "./data-path";
+import { getEidnaraLogPath, getEidnaraTempRoot, getOlderLogPath } from "./data-path";
 import { writeAllSync } from "./write-all";
 
 const isTestEnv = process.env.NODE_ENV === "test";
@@ -10,6 +10,11 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 export const FLUSH_INTERVAL_MS = 500;
 const BUFFER_SIZE_LIMIT = 50;
 const MAX_FIELD_CHARS = 2048;
+/**
+ * A log of this size is set aside, in the place of the one before it, so two of them are the most that a harness
+ * keeps. A temporary directory can be memory. By a pass's lines of some 1.4 KB that is about twenty thousand passes.
+ */
+export const MAX_LOG_BYTES = 16 * 1024 * 1024;
 
 function isControlChar(code: number): boolean {
     return code <= 0x08 || (code >= 0x0b && code <= 0x1f) || code === 0x7f;
@@ -44,8 +49,12 @@ let lastErrorMessage: string | null = null;
 let lastErrorTime: string | null = null;
 
 function recordSwallowedWrite(error: unknown): void {
+    swallowedWriteCount++;
+    recordError(error);
+}
+
+function recordError(error: unknown): void {
     try {
-        swallowedWriteCount++;
         lastErrorMessage = error instanceof Error ? error.message : String(error);
         lastErrorTime = new Date().toISOString();
     } catch {
@@ -113,8 +122,11 @@ function ensureLogDir(dir: string): boolean {
  * redirecting the append; the requested create mode grants access only to the owner.
  * `O_NONBLOCK` turns a FIFO with no reader into `ENXIO` instead of a hang, and
  * the descriptor is rejected unless it names a regular file.
+ *
+ * A managed log that is full is set aside first. One at a path that the caller chose keeps growing:
+ * whoever named it reads it whole or has a way of their own to cut it.
  */
-function appendPrivate(logFile: string, data: string, managed: boolean): void {
+function appendPrivate(logFile: string, data: string, managed: boolean, isFresh = false): void {
     const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
     const flags = O_WRONLY | O_APPEND | O_CREAT | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0);
     const fd = fs.openSync(logFile, flags, PRIVATE_FILE_MODE);
@@ -127,9 +139,30 @@ function appendPrivate(logFile: string, data: string, managed: boolean): void {
         if (managed && (stat.mode & GROUP_OTHER_BITS) !== 0) {
             fs.fchmodSync(fd, PRIVATE_FILE_MODE);
         }
-        writeAllSync(fd, data);
+        if (!managed || isFresh || stat.size < MAX_LOG_BYTES) {
+            writeAllSync(fd, data);
+            return;
+        }
     } finally {
         fs.closeSync(fd);
+    }
+    setAside(logFile);
+    appendPrivate(logFile, data, managed, true);
+}
+
+/**
+ * Two processes of one harness can both find the log full. The size is read again right ahead of the
+ * rename, so the second one mostly meets the new log and leaves it. Between these two calls it can still
+ * come too late: then the new log's few lines take the place of the older ones, and those are lost.
+ * Where the log cannot be moved the lines go on into it, since a full log is better than none.
+ */
+function setAside(logFile: string): void {
+    try {
+        if (fs.lstatSync(logFile).size < MAX_LOG_BYTES) return;
+        fs.renameSync(logFile, getOlderLogPath(logFile));
+    } catch (error) {
+        // No line is lost by it, so none is counted.
+        recordError(error);
     }
 }
 
