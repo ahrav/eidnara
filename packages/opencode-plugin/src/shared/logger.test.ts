@@ -47,6 +47,20 @@ if (process.env.LOGGER_SCENARIO === "sanitize") {
     logger.flushLogger();
 }
 
+if (process.env.LOGGER_SCENARIO === "causes") {
+    const refused = Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" });
+    const lost = new Error("the daemon is lost", { cause: refused });
+    logger.log("1:", new Error("the pass failed", { cause: lost }));
+    logger.log("2:", new AggregateError([refused, new Error("b"), "c", "d", "e"], "5 receipts failed"));
+    logger.log("3:", Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" }));
+    logger.log("4:", new Error("the call failed: disk is full", { cause: new Error("disk is full") }));
+    const round = new Error("round");
+    round.cause = round;
+    logger.log("5:", round);
+    logger.log("6:", new Error("odd", { cause: { toString() { throw new Error("no text"); } } }));
+    logger.flushLogger();
+}
+
 // A directory used as the file target makes append fail deterministically on every platform.
 const failedPath = path.join(root, "unwritable-log-target");
 const { mkdirSync } = await import("node:fs");
@@ -76,7 +90,9 @@ afterEach(() => {
     }
 });
 
-async function runLoggerScenario(scenario: "recovery" | "sanitize"): Promise<LoggerScenarioResult> {
+async function runLoggerScenario(
+    scenario: "recovery" | "sanitize" | "causes",
+): Promise<LoggerScenarioResult> {
     const root = mkdtempSync(path.join(os.tmpdir(), "eidnara-logger-test-"));
     scenarioRoots.push(root);
     const stdout = await spawnScenario(loggerScenario, scenario, root);
@@ -658,6 +674,23 @@ describe.each([undefined, "info"])("logger hardening (minimum=%s)", (minimum) =>
         expect(payload).toBe(
             `oversized: ${"x".repeat(2048 - "oversized: ".length)}… {"detail":"${"y".repeat(2048 - '{"detail":"'.length)}…`,
         );
+    });
+
+    test("keeps the code of an error, its causes, and the errors that it stands for", async () => {
+        const { content } = await runLoggerScenario("causes");
+        const written = [...content.matchAll(/^\[[^\]]+\] (\d: .*?)(?: \| .*)?$/gm)].map(
+            ([, text]) => text,
+        );
+        expect(written).toEqual([
+            "1: the pass failed <- the daemon is lost <- connect failed (ECONNREFUSED)",
+            "2: 5 receipts failed [connect failed (ECONNREFUSED); b; c; 2 more]",
+            // What the words hold already is not said again.
+            "3: ENOENT: no such file",
+            "4: the call failed: disk is full",
+            "5: round",
+            // A cause that cannot be read takes nothing from the line.
+            "6: odd",
+        ]);
     });
 
     test.skipIf(process.platform === "win32")(

@@ -161,6 +161,41 @@ function scheduleFlush(): void {
     flushTimer.unref?.();
 }
 
+/** An error, its causes and the errors that it stands for go this deep into a line, and as many of the latter. */
+const MAX_ERROR_LINKS = 3;
+
+/**
+ * The words of `error` with what a stack leaves out: its code where the words do not have it, the errors
+ * that an `AggregateError` stands for, and behind `<-` its cause in the same form.
+ */
+function errorText(error: Error, depth = 1): string {
+    const { code, errors, cause } = error as { code?: unknown; errors?: unknown; cause?: unknown };
+    let text = error.message;
+    if (typeof code === "string" && !text.includes(code)) text += ` (${code})`;
+    if (depth > MAX_ERROR_LINKS) return text;
+    const inner = (link: unknown) =>
+        link instanceof Error ? errorText(link, depth + 1) : String(link);
+    if (error instanceof AggregateError && Array.isArray(errors)) {
+        const more = errors.length - MAX_ERROR_LINKS;
+        const shown = errors.slice(0, MAX_ERROR_LINKS).map(inner);
+        text += ` [${[...shown, ...(more > 0 ? [`${more} more`] : [])].join("; ")}]`;
+    }
+    if (cause !== undefined && cause !== null) {
+        const behind = inner(cause);
+        if (!text.includes(behind)) text += ` <- ${behind}`;
+    }
+    return text;
+}
+
+/** An error whose members cannot be read keeps its message, which is the most of what it says. */
+function safeErrorText(error: Error): string {
+    try {
+        return errorText(error);
+    } catch {
+        return error.message;
+    }
+}
+
 /**
  * `JSON.stringify` throws on a bigint, a cycle, or a throwing `toJSON`.
  * Those cases yield a marker so `message` is still recorded.
@@ -169,7 +204,7 @@ function scheduleFlush(): void {
 function serializeData(data: unknown): string {
     if (data === undefined) return "";
     if (data instanceof Error) {
-        return ` ${sanitizeField(data.message)}${data.stack ? ` | ${sanitizeField(data.stack)}` : ""}`;
+        return ` ${sanitizeField(safeErrorText(data))}${data.stack ? ` | ${sanitizeField(data.stack)}` : ""}`;
     }
     try {
         // `JSON.stringify` returns `undefined` for a function or symbol; `sanitizeField` needs a string.
