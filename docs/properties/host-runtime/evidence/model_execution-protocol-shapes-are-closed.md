@@ -56,7 +56,7 @@ before any `supervisor` call. The only allocation before the parse is a
 resident scratch reservation (`:314`), an RAII local that drops on return.
 
 Existing checks, verified, all in `tests/model_execution_protocol.rs`, a default-harness
-binary that a shard of CI's `test-shards` job runs via `cargo nextest run
+binary that one of CI's workspace nextest jobs runs via `cargo nextest run
 --profile ci --workspace` (`.github/workflows/ci.yml`), Linux-gated at
 `tests/model_execution_protocol.rs:4`:
 

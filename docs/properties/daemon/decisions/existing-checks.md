@@ -162,8 +162,10 @@ integration test that transitively reaches a decision unit.
 
 ## CI execution
 
-The workspace nextest job `test-shards` in `.github/workflows/ci.yml` selects all
-features and splits the test binaries across two shards.
+The workspace nextest jobs `test-shards` and `eval-campaign` in
+`.github/workflows/ci.yml` select all features. The two shards and the second job
+split the test binaries among them. The second job runs the four campaign binaries
+once more, with their ignored tests.
 The statement that no config check runs in CI is false.
 
 For pull requests, Rust test execution is path-filtered. The `test` filter includes
@@ -178,8 +180,8 @@ Rust changes.
 module paths (`selection::`, `boundary::`, `scheduler::`, `codec::`,
 `terse_text_compression::`, `config::`, `wire::`, `session_resolver::`) and for the named codec
 and wire items. Four reach a 4f unit directly; the rest are name false positives
-or belong to other parts. All 17 are selected by the workspace nextest job
-described under [CI execution](#ci-execution). Locations in this section are
+or belong to other parts. Each of the 17 is selected by one of the workspace nextest
+jobs described under [CI execution](#ci-execution). Locations in this section are
 relative to `crates/daemon/tests/`.
 
 | Binary | Tests | 4f reach | Assertion scope | Status |
@@ -194,7 +196,7 @@ relative to `crates/daemon/tests/`.
 | `direct_host.rs`, `transform_canonical_memory.rs`, and the moved `../src/transform_meta_bound.rs` unit test | JSON string `"render_config"` (`direct_host.rs:96`, `direct_host.rs:162`, `../src/transform_meta_bound.rs:31`, `transform_canonical_memory.rs:127`) | A config-identity field on the request, not `config.rs`. Out of scope |
 | `boundary_counter_durability.rs` | 0 | Name false positive. Its one test, `competing_pass_counter_survives_direct_primary_lifecycle_and_reopen` (`boundary_counter_durability.rs:12`), exercises `boundary_divergence_pending_count` across a store reopen (`boundary_counter_durability.rs:20`, `boundary_counter_durability.rs:30`). It never touches `boundary.rs` |
 | `model_execution_roundtrip.rs` | 0 | Name false positive. `real_model_execution_success_block_release_failure_and_counters` (`model_execution_roundtrip.rs:60`) and `real_model_execution_cancel_shutdown_and_full_route_handle_cleanup` (`model_execution_roundtrip.rs:146`) drive a `host_runtime` request-and-stream round trip, not a codec round trip |
-| `release_contract_conformance.rs` | 0 | Five tests, `credential_constants_match_the_release_contract` (`release_contract_conformance.rs:30`), `provider_credential_matrix_matches_the_published_doc` (`release_contract_conformance.rs:56`), `rust_canonical_encoding_reproduces_every_qualified_closure_digest` (`release_contract_conformance.rs:150`), `lock_platform_blocks_match_the_release_contract` (`release_contract_conformance.rs:230`), and `published_closure_manifest_schema_matches_the_runtime_types` (`release_contract_conformance.rs:284`), over `host_runtime` credential and closure-digest constants and `daemon::release_contract` (`release_contract_conformance.rs:19-32`). It runs under the workspace job and reaches no 4f file |
+| `release_contract_conformance.rs` | 0 | Five tests, `credential_constants_match_the_release_contract` (`release_contract_conformance.rs:30`), `provider_credential_matrix_matches_the_published_doc` (`release_contract_conformance.rs:56`), `rust_canonical_encoding_reproduces_every_qualified_closure_digest` (`release_contract_conformance.rs:150`), `lock_platform_blocks_match_the_release_contract` (`release_contract_conformance.rs:230`), and `published_closure_manifest_schema_matches_the_runtime_types` (`release_contract_conformance.rs:284`), over `host_runtime` credential and closure-digest constants and `daemon::release_contract` (`release_contract_conformance.rs:19-32`). It runs in one of the workspace nextest jobs and reaches no 4f file |
 | `base64_differential.rs`, `history_summarizer_truncate_differential.rs`, `host_adapter.rs`, `kernel_routes.rs`, `lifecycle_cli.rs`, `prepared_output.rs`, `stage1_eligibility.rs`, `stage1_routes.rs` | 0 | Other parts |
 
 Only `terse_text_compression::compress`, `selection::select_reductions_with_outcome`, and the

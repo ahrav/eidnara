@@ -37,7 +37,7 @@ pub(super) const SEEDS: u64 = 100;
 /// own range, [`SEQUENCES`].
 pub(super) const FAULT_SEEDS: u64 = 40;
 
-/// How many of `whole` seeds this run takes, from 0: each of them under nextest, which CI's sharded jobs run, and one
+/// How many of `whole` seeds this run takes, from 0: each of them under nextest, which CI's workspace test jobs run, and one
 /// in seven where the tests of the binary share one process, as in CI's stable job, whose time bound is near. A lane
 /// of 100 seeds then takes 14, and the 13th is the first at which a restart is reached.
 pub(super) fn taken(whole: u64) -> u64 {

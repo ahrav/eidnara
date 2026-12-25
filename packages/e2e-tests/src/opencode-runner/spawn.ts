@@ -557,6 +557,9 @@ export function openCodeChildEnv(
     childEnv.XDG_CONFIG_HOME = env.configDir;
     childEnv.XDG_DATA_HOME = env.dataDir;
     childEnv.XDG_CACHE_HOME = env.cacheDir;
+    // OpenCode's start waits for its npm install of `@opencode-ai/plugin`. The audit of that install computes for
+    // about two minutes where npm's cache holds no earlier result, and OpenCode drops its report.
+    childEnv.npm_config_audit = "false";
     if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
     return { ...childEnv, ...options.extraEnv };
 }

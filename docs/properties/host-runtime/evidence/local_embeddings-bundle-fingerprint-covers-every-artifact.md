@@ -83,7 +83,7 @@ fingerprint string's shape is validated at `:297`. The production caller is
 generation's committed digest passed as `bundle_manifest_sha256`.
 
 Existing checks, verified, in `tests/local_embeddings_bundle.rs`, a default-harness
-binary that a shard of CI's `test-shards` job runs
+binary that one of CI's workspace nextest jobs runs
 (`.github/workflows/ci.yml`):
 
 - `the_committed_fixture_carries_its_canonical_fingerprint` (`:375-389`)
