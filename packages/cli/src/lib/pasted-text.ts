@@ -20,23 +20,20 @@ const BY_THE_FILES = "Pasted blocks, by the files that doctor reads:";
 type Settings = Pick<EidnaraPluginConfig, "enabled" | "memory" | "history_summarizer">;
 
 /**
- * The user's word on the key as the daemon reads it: from the user's own file, which it opens through
- * no link, and as it is written, since it expands no `{env:}` and no `{file:}`. A missing file says no.
+ * The user's word on the key as the daemon reads it: from the user's own file, and as it is written,
+ * since it expands no `{env:}` and no `{file:}`. A missing file says no.
  */
 function writtenConsent(): { readonly on: boolean } | { readonly unreadable: string } {
     const base = eidnaraUserConfigBasePath();
     const found = base === undefined ? undefined : detectConfigFile(base);
     if (found === undefined || found.format === "none") return { on: false };
     try {
-        const written = parseConfigJsonc(
-            readRegularFileSync(found.path, MAX_CONFIG_TIER_BYTES, { noFollow: true }),
-        );
+        const written = parseConfigJsonc(readRegularFileSync(found.path, MAX_CONFIG_TIER_BYTES));
         const memory = isRecord(written) ? written.memory : undefined;
         const key = isRecord(memory) ? memory.pasted_text : undefined;
         return { on: isRecord(key) && key.enabled === true };
-    } catch (error) {
-        const link = (error as NodeJS.ErrnoException).code === "ELOOP";
-        return { unreadable: `${shownFilePath(found.path)}${link ? ", which is a link" : ""}` };
+    } catch {
+        return { unreadable: shownFilePath(found.path) };
     }
 }
 

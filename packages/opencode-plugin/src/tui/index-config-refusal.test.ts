@@ -388,8 +388,8 @@ describe("TUI entry config warnings", () => {
                 [
                     "Eidnara config warning:",
                     REMEDY,
-                    `- [user config] ${configPath}: Environment variable ${escapedName} is not set (referenced via {env:${escapedName}}); using empty string`,
                     expect.stringContaining("not valid JSONC before variable substitution"),
+                    `- [user config] ${configPath}: Environment variable ${escapedName} is not set (referenced via {env:${escapedName}}); using empty string`,
                 ],
             ]);
         } finally {

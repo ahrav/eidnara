@@ -14,11 +14,12 @@ ran green in a recorded run (#859 PR A at `fd0b52aa5` for Rust; #904's
 
 Package references are verified at `d7b330113`, the package tree of #859
 PR C's head; Rust references are verified at `0ff62b29a`. A reference into the
-OpenCode or Pi loader or the CLI mode reader also names its line in the tree of
-#1308, with a full repository path and the label "in the current tree".
+OpenCode or Pi loader also names the function that holds it in the current tree, and
+one into the CLI mode reader its line in the tree of #1308, with a full repository
+path and the label "in the current tree".
 
 - Daemon predicate: `DaemonConfig::eidnara_folds`
-  (`crates/daemon/src/config.rs:181-185`) is `admission == Admitted &&
+  (lines 181-185 of `crates/daemon/src/config.rs`) is `admission == Admitted &&
   compaction_enabled && !model_chain.is_empty()`. The default config has an
   empty chain and `compaction_enabled: true` (`:142-144`).
 - Daemon resolution: `ConfigCache::effective_with_warnings` (`:310-380`)
@@ -35,30 +36,30 @@ OpenCode or Pi loader or the CLI mode reader also names its line in the tree of
   (`packages/opencode-plugin/src/config/agent-disable.ts:21-29`) is
   `compaction.enabled !== false && normalizeSummarizerChain(...).length > 0`.
   The chain normalizer is `normalizeSummarizerChain`
-  (`packages/opencode-plugin/src/config/fold-authority.ts:22-32`).
+  (`packages/opencode-plugin/src/config/fold-authority.ts`).
 - TypeScript resolution: the user tier is screened before substitution
-  (`screenUserTier`, `fold-authority.ts:159-181`, called at line 139 of
-  `config/index.ts`; `packages/opencode-plugin/src/config/index.ts:143` in the
+  (`screenUserTier` in `fold-authority.ts`, called at line 139 of
+  `config/index.ts`, and in `loadConfigTextDetailed` there in the
   current tree); excluded chain literals are blanked at their token span
-  (`excludedModelValues`, `fold-authority.ts:97-157`). Admission is
-  `admissionOf` (lines 602-607 of `config/index.ts`;
-  `packages/opencode-plugin/src/config/index.ts:637-642` in the current tree); an
+  (`excludedModelValues` in `fold-authority.ts`). Admission is
+  `admissionOf` (lines 602-607 of `config/index.ts`); an
   unresolved admission sets `compaction.enabled = false`
-  (`withdrawUnresolvedFoldAuthority`, `fold-authority.ts:197-206`, called at
-  lines 561-564 of `config/index.ts`;
-  `packages/opencode-plugin/src/config/index.ts:595-598` in the current tree).
+  (`withdrawUnresolvedFoldAuthority` in `fold-authority.ts`, called at
+  lines 561-564 of `config/index.ts`, and in `inspectPluginConfig` and
+  `parseUserTier` there in the current tree).
   Pi uses the same screen and withdrawal (lines 94 and 480-485 of
-  `pi-plugin/src/config/index.ts`; `packages/pi-plugin/src/config/index.ts:98`
-  and `:553-558` in the current tree).
+  `pi-plugin/src/config/index.ts`; `loadConfigFile` and
+  `loadPiConfigDetailed` there in the current tree).
 - The fixture's `contract` field defines the supported-input limit (regular
-  UTF-8 files of at most 1 MiB, final component not a symlink, valid JSONC
-  before substitution) and says an unresolved row "leaves folding to the
+  UTF-8 files of at most 1 MiB, a project file no symlink at its final component,
+  valid JSONC before substitution), says that both sides withhold fold authority
+  outside it, and says an unresolved row "leaves folding to the
   host's native compaction, so expected_eidnara_folds is false". CI's `test`
   filter names the fixture (`.github/workflows/ci.yml:94`).
 - Negative controls: `the_pre_parsed_merge_seam_fails_the_fixture`
   (`config.rs:2573`), `jsonc_only_discovery_fails_the_fixture` (`:2588`), and
   "rejects a raw lenient read that skips the loader pipeline"
-  (`packages/opencode-plugin/src/config/index.test.ts:1179`).
+  (`packages/opencode-plugin/src/config/index.test.ts`).
 
 Gate results of the runs cited, as recorded:
 
@@ -99,11 +100,11 @@ path and must fail.
 
 ### Q: Does returning `false` for an unresolved configuration satisfy D1a?
 
-- Sources examined: D1a in #834; `config.rs:181-185`; `fold-authority.ts:197-206`;
+- Sources examined: D1a in #834; `eidnara_folds`; `withdrawUnresolvedFoldAuthority`;
   the fixture contract; `fold_authority::plan`
   (`crates/daemon/src/fold_authority.rs:105-113`); setup
   (`packages/cli/src/commands/setup-opencode.ts:618-628`); doctor
-  (`packages/cli/src/commands/doctor-opencode.ts:539-542`).
+  (`resolveFoldAuthorityForDoctor` in `packages/cli/src/commands/doctor-opencode.ts`).
 - Findings: D1a says a rejected admission is "never `false`". Both loaders
   return `false` and carry `Unresolved` beside it. The consumers found read
   the admission first: the daemon plan adopts nothing and changes nothing
