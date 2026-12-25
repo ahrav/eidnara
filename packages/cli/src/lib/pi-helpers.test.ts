@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -10,7 +11,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { childPathWithLauncherDir } from "./command-invocation";
 import {
@@ -18,6 +19,7 @@ import {
     getAvailableModels,
     getPiCommandInvocation,
     getPiFallbackCandidates,
+    getPiNodeVersion,
     getPiVersion,
     installedPiPackage,
     PI_MINIMUM_VERSION,
@@ -45,6 +47,10 @@ function fakePi(body: string): string {
 }
 
 const HEADER = "provider      model                context  max-out  thinking  images";
+
+/** The body of a program that ignores SIGTERM. Left alone for three seconds it writes `<itself>.ended` and tells a version. */
+const STUBBORN =
+    "trap '' TERM\ni=0\nwhile [ $i -lt 30 ]; do /bin/sleep 0.1; i=$((i + 1)); done\n: > \"$0.ended\"\necho 99.1.2";
 
 describe("parseModelListOutput", () => {
     it("parses validated rows below the models table header", () => {
@@ -197,9 +203,128 @@ describe.if(isPosix)("getPiVersion", () => {
         expect(performance.now() - started).toBeLessThan(3_000);
     });
 
+    it("kills a probe that ignores SIGTERM when its time is over", () => {
+        const pi = fakePi(STUBBORN);
+        expect(getPiVersion(pi, 300)).toBeNull();
+        expect(existsSync(`${pi}.ended`)).toBeFalse();
+    });
+
     it("accepts stderr output after a clean exit", () => {
         const pi = fakePi('echo "0.80.0" >&2');
         expect(getPiVersion(pi)).toBe("0.80.0");
+    });
+});
+
+describe.if(isPosix)("getPiNodeVersion", () => {
+    const originalPath = process.env.PATH;
+    afterEach(() => {
+        if (originalPath === undefined) delete process.env.PATH;
+        else process.env.PATH = originalPath;
+    });
+
+    /** A program in `directory` that tells `version`. */
+    function program(directory: string, name: string, version: string): string {
+        const path = join(directory, name);
+        writeFileSync(path, `#!/bin/sh\n[ "$1" = --version ] && echo ${version}\n`);
+        chmodSync(path, 0o755);
+        return path;
+    }
+
+    /** A Pi that begins with `first` beside a `node` and a `bun`, for a user whose `PATH` is one empty directory. */
+    function piBeginning(first: string): string {
+        const pi = fakePi("");
+        writeFileSync(pi, `${first}\nprocess.exit(1);\n`);
+        program(dirname(pi), "node", "v99.1.2");
+        program(dirname(pi), "bun", "1.3.14");
+        process.env.PATH = mkdtempSync(join(tmpdir(), "eidnara-pi-path-"));
+        tempDirs.push(process.env.PATH);
+        return pi;
+    }
+
+    it("asks the node that the user's PATH finds, and never the one beside the launcher", () => {
+        const pi = piBeginning("#!/usr/bin/env node");
+        expect(getPiNodeVersion(pi)).toBeNull();
+        program(process.env.PATH ?? "", "node", "v99.3.4");
+        expect(getPiNodeVersion(pi)).toBe("99.3.4");
+    });
+
+    it("asks the node that the launcher names by its path, whatever PATH finds", () => {
+        const pi = piBeginning("");
+        writeFileSync(pi, `#!${join(dirname(pi), "node")}\n`);
+        program(process.env.PATH ?? "", "node", "v99.3.4");
+        expect(getPiNodeVersion(pi)).toBe("99.1.2");
+    });
+
+    it("asks the node alone, without what stands behind it in the first line", () => {
+        const pi = piBeginning("");
+        const node = join(dirname(pi), "node");
+        for (const first of [
+            `${node} --`,
+            `/usr/bin/env -S ${node} --`,
+            `/usr/bin/env -S A=1 ${node} --no-warnings --`,
+        ]) {
+            writeFileSync(pi, `#!${first}\n`);
+            expect(getPiNodeVersion(pi)).toBe("99.1.2");
+        }
+    });
+
+    it("hands the node the user's PATH as it is, an empty one and none at all too", () => {
+        const pi = piBeginning("");
+        const node = join(dirname(pi), "node");
+        writeFileSync(pi, `#!${node}\n`);
+        writeFileSync(
+            node,
+            '#!/bin/sh\n/usr/bin/env | while read -r line; do case $line in PATH=*) echo "$line";; esac; done > "$0.path"\necho v99.1.2\n',
+        );
+        for (const path of ["/nowhere", "", undefined]) {
+            if (path === undefined) delete process.env.PATH;
+            else process.env.PATH = path;
+            expect(getPiNodeVersion(pi)).toBe("99.1.2");
+            expect(readFileSync(`${node}.path`, "utf8")).toBe(
+                path === undefined ? "" : `PATH=${path}\n`,
+            );
+        }
+    });
+
+    it("tells none for a first line that runs another program, and does not run a node behind it", () => {
+        const pi = piBeginning("");
+        const node = program(process.env.PATH ?? "", "node", "");
+        writeFileSync(node, `#!/bin/sh\n: > '${node}.ran'\necho v99.1.2\n`);
+        for (const first of [
+            "",
+            "\u007fELF node",
+            "#!/bin/sh",
+            "#!/bin/sh node",
+            `#!/bin/sh ${node}`,
+            "#!/usr/bin/env",
+            "#!/usr/bin/env bun",
+            `#!/usr/bin/env -S /bin/sh ${node}`,
+        ]) {
+            writeFileSync(pi, `${first}\n`);
+            expect(getPiNodeVersion(pi)).toBeNull();
+        }
+        expect(existsSync(`${node}.ran`)).toBeFalse();
+        writeFileSync(pi, "#!/usr/bin/env node\n");
+        expect(getPiNodeVersion(pi)).toBe("99.1.2");
+        expect(existsSync(`${node}.ran`)).toBeTrue();
+    });
+
+    it("tells none for a node that fails behind its version, and for a launcher that is not there", () => {
+        const pi = piBeginning("#!/usr/bin/env node");
+        const node = program(process.env.PATH ?? "", "node", "v99.1.2");
+        expect(getPiNodeVersion(pi)).toBe("99.1.2");
+        writeFileSync(node, "#!/bin/sh\necho v99.1.2\nexit 1\n");
+        expect(getPiNodeVersion(pi)).toBeNull();
+        expect(getPiNodeVersion(join(dirname(pi), "absent"))).toBeNull();
+    });
+
+    it("kills a node that ignores SIGTERM when its time is over", () => {
+        const pi = piBeginning("");
+        const node = join(dirname(pi), "node");
+        writeFileSync(pi, `#!${node}\n`);
+        writeFileSync(node, `#!/bin/sh\n${STUBBORN}\n`);
+        expect(getPiNodeVersion(pi, 300)).toBeNull();
+        expect(existsSync(`${node}.ended`)).toBeFalse();
     });
 });
 

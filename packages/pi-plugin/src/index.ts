@@ -31,7 +31,10 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { setEidnaraReduceRegisteredGlobally } from "@eidnara/opencode/hooks/context/eidnara-reduce-availability";
-import { closeKernelSession } from "@eidnara/opencode/hooks/context/kernel-transport";
+import {
+    closeKernelSession,
+    disconnectKernelTransports,
+} from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
     configureManagedDemandStart,
     createHostModuleClient,
@@ -564,8 +567,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // One resolver serves every memory surface; it reads the configuration of the
     // project root it is asked about, so a `/cd` into another project dials with
     // that project's settings.
+    const lifetime = new AbortController();
     const kernelClient = createPiKernelClientResolver(
         (projectRoot) => resolveProjectDepsForDir(projectRoot).config,
+        lifetime.signal,
     );
 
     function buildProjectDeps(
@@ -1849,10 +1854,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // best-effort cleanup
         }
         // `session_shutdown` ends this runtime: the next runtime builds its own client from its own configuration, so the transport this one dialed is torn down here or its socket, poller, and ring mappings stay cached for the process lifetime.
-        moduleClient.disconnect();
-        // The memory tools have a transport of their own on the same connection, which would hold it open.
+        moduleClient.end();
+        lifetime.abort();
+        // The memory tools have a transport of their own on the same connection, which would hold it open, and a call of
+        // theirs that waits for a start check would dial behind the close.
         // The next runtime can need the place that this one has at the daemon, so it begins behind the close,
         // which has bounds of its own and does not fail.
+        disconnectKernelTransports();
         await closeProcessHostClients();
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();

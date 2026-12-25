@@ -374,7 +374,7 @@ attachment; that mechanism is unavailable on the tested Bun and Node runtimes.
 
 [serialized-writer]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L55
 [serialized-transport]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L97
-[serialized-client]: ../../../../packages/opencode-plugin/src/shared/host-client/client.test.ts#L110-L177
+[serialized-client]: ../../../../packages/opencode-plugin/src/shared/host-client/client.test.ts#L115-L252
 [serialized-unpaged]: https://github.com/ahrav/eidnara/blob/fe1d267b5e2dd254631d27c2cb3535c71082582a/packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1509-L1526
 [serialized-pager]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1427
 [serialized-hook]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L4443

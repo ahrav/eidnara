@@ -76,6 +76,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_ROUTE_OPEN_DEADLINE_MS = 30_000;
 /** `shutdown()` uses a separate deadline for route and connection Goodbye. */
 const DEFAULT_SHUTDOWN_DEADLINE_MS = 5_000;
+/** The pause before a route Goodbye that had no place among the waiting frames is tried again. */
+const GOODBYE_LOOK_AGAIN_MS = 100;
 /** Channel-0 control bodies are capped below the frame limit (wire doc 7.1). */
 const MAX_CONTROL_BODY_LEN = 65_536;
 /**
@@ -154,8 +156,15 @@ interface ActiveConnection {
      * the route handle; one drain can deliver both frames before the opener's continuation runs.
      */
     readonly earlyRouteGoodbyes: Map<number, number>;
-    /** Settles once each `closeRoute` so far has sent its Goodbye or run out of time. */
-    routeGoodbyes: Promise<void>;
+    /** The routes that are closed here and whose Goodbye is not in the ring yet, in the order of their closes. */
+    readonly goodbyes: WaitingGoodbye[];
+}
+
+interface WaitingGoodbye {
+    readonly handle: RouteHandle;
+    /** Settles when the Goodbye is in the ring, when the ring refused it, or when the connection has ended. */
+    readonly over: Promise<void>;
+    readonly end: () => void;
 }
 
 interface CachedManagedRoute {
@@ -515,6 +524,7 @@ export class HostClient {
 
     /**
      * routeOpen makes one attempt under one bounded deadline and returns a connection-bound immutable handle.
+     * `sendBy` is an end for its connecting and writing alone, and can shorten the time for these and never lengthen it: an attempt that is written is answered or given up at its own deadline, which began with it.
      * Retry policy belongs to callers; managed call() owns an allowlisted retry loop.
      * `credentialSource` fixes the environment used to derive credential fingerprints; absent, the
      * client's own source is read at bind time.
@@ -522,15 +532,17 @@ export class HostClient {
     async routeOpen(
         target: RouteTarget,
         identity: BindIdentity,
-        options: Pick<RequestOptions, "expectedDaemonId"> & {
+        options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
     ): Promise<RouteHandle> {
+        // Cut ahead of the start of the deadline, so that it does not end behind it.
+        const sendBy = options.sendBy?.stage(this.routeOpenDeadlineMs);
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
-        const active = await this.ensureConnection(deadline, options.expectedDaemonId);
+        const active = await this.ensureConnection(sendBy ?? deadline, options.expectedDaemonId);
         return this.controlRouteOpen(
             active,
             target,
@@ -542,6 +554,7 @@ export class HostClient {
             ),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
+            sendBy,
         );
     }
 
@@ -745,9 +758,11 @@ export class HostClient {
     /**
      * Route teardown removes exactly the supplied route generation.
      * Route teardown evicts caches at once, sends route Goodbye, and awaits the write within the shutdown deadline.
-     * The Goodbyes of all closes go one behind the other, each once the queue of the channel was seen empty: it has 32
-     * places for control frames that wait for capacity, and one more retires the connection for everybody. A Goodbye that
-     * finds no empty queue in its time is not sent, and the host keeps that route until the connection ends.
+     * The connection sends its route Goodbyes one at a time, each behind the frames that already wait for capacity: the queue
+     * takes 32 control frames, and a 33rd retires the connection for every holder. A Goodbye has a place among those frames
+     * only from when the one before it is in the ring, and later requests can pass it until then. The caller waits until its
+     * deadline at most. A Goodbye that is not in the ring by then stays in the list and is sent when the ring has room, so
+     * the host does not keep the route for the rest of the connection.
      */
     async closeRoute(handle: RouteHandle): Promise<void> {
         const conn = this.requireLiveHandle(handle);
@@ -757,13 +772,41 @@ export class HostClient {
             this.routes.delete(key);
         }
         const deadline = Deadline.start(this.shutdownDeadlineMs, this.clock);
-        conn.routeGoodbyes = conn.routeGoodbyes.then(async () => {
-            await conn.generation.flushWrites(deadline);
-            if (this.closeStarted || deadline.isExpired()) return;
-            conn.generation.enqueueRouteGoodbye(handle.channel, handle.epoch);
-            await conn.generation.flushWrites(deadline);
+        let end = (): void => {};
+        const over = new Promise<void>((resolve) => {
+            end = resolve;
         });
-        await conn.routeGoodbyes;
+        conn.goodbyes.push({ handle, over, end });
+        if (conn.goodbyes.length === 1) void this.sendGoodbyes(conn);
+        await settleWithinDeadline(over, deadline);
+    }
+
+    /**
+     * Sends the Goodbyes of `goodbyes` in order, each after the ring has taken the one before it. Only this method removes a
+     * Goodbye from the list, and it does so after `over` has settled. So it runs while the list holds a Goodbye, and
+     * `closeRoute` starts it only for a list that was empty: a second run would send the first Goodbye twice.
+     */
+    private async sendGoodbyes({ generation, goodbyes }: ActiveConnection): Promise<void> {
+        const ended = (): boolean => this.closeStarted || generation.isRetired();
+        for (let first = goodbyes[0]; first !== undefined; first = goodbyes[0]) {
+            if (ended()) {
+                // The end of the connection ends its routes.
+                first.end();
+            } else if (!generation.takesControl()) {
+                // Waiting data can hold all the memory, or waiting control frames all 32 places. An empty queue holds neither, and
+                // a newer frame could take the room during a pause. The pause is for bytes that are held outside the queue: with
+                // an empty queue the flush ends at once.
+                await generation.flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock));
+                if (!ended() && !generation.takesControl()) await this.sleep(GOODBYE_LOOK_AGAIN_MS);
+                continue;
+            } else {
+                const { channel, epoch } = first.handle;
+                // A frame that the ring itself refused is lost, as any other control frame is, and does not hold up the ones behind it.
+                if (!generation.enqueueRouteGoodbye(channel, epoch, first.end)) first.end();
+                await first.over;
+            }
+            goodbyes.shift();
+        }
     }
 
     /**
@@ -903,7 +946,7 @@ export class HostClient {
             snapshot,
             liveRoutes: new Map(),
             earlyRouteGoodbyes: new Map(),
-            routeGoodbyes: Promise.resolve(),
+            goodbyes: [],
         };
         try {
             await generation.start(stage);
@@ -925,6 +968,8 @@ export class HostClient {
     }
 
     private onGenerationRetired(conn: ActiveConnection, info: RetirementInfo): void {
+        // The channel drops the Goodbyes that wait, so nobody has to wait for them.
+        for (const { end } of conn.goodbyes) end();
         if (this.active === conn) {
             this.active = null;
             for (const [key, cached] of this.routes) {
@@ -1075,6 +1120,7 @@ export class HostClient {
             epoch: params.epoch,
             body: params.body,
             deadline: params.deadline,
+            ...(params.options.sendBy === undefined ? {} : { sendBy: params.options.sendBy }),
             mode: params.mode ?? "unary",
             ...(params.maxStreamItems === undefined
                 ? {}
@@ -1099,12 +1145,8 @@ export class HostClient {
             }
             return terminal;
         } catch (error) {
-            if (cleanup !== null && error instanceof HostCallError) {
-                if (error.kind === "outcome_unknown" && params.channel !== 0) {
-                    generation.enqueueCancel(params.channel, params.epoch, pending.correlation);
-                }
-                error.cleanup = cleanup;
-            }
+            // The abort itself has sent the `Cancel` of a request that can be with the daemon.
+            if (cleanup !== null && error instanceof HostCallError) error.cleanup = cleanup;
             throw error;
         } finally {
             signal?.removeEventListener("abort", onAbort);
@@ -1117,7 +1159,7 @@ export class HostClient {
         bodyText: string,
         expectedOp: string,
         deadline: Deadline,
-        options: Pick<RequestOptions, "expectedDaemonId" | "exactIntegers"> = {},
+        options: Pick<RequestOptions, "expectedDaemonId" | "exactIntegers" | "sendBy"> = {},
     ): Promise<Record<string, unknown>> {
         const body = Buffer.from(bodyText, "utf8");
         if (body.length > MAX_CONTROL_BODY_LEN) {
@@ -1166,8 +1208,9 @@ export class HostClient {
         identity: BindIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        sendBy?: Deadline,
     ): Promise<RouteHandle> {
-        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline);
+        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline, sendBy);
         const tracked = run.then(
             () => undefined,
             () => undefined,
@@ -1187,11 +1230,13 @@ export class HostClient {
         identity: BindIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        sendBy: Deadline | undefined,
     ): Promise<RouteHandle> {
         const bodyText = routeOpenBody(target, identity, consumerIdentity);
+        const options = sendBy === undefined ? {} : { sendBy };
         let parsed: Record<string, unknown>;
         try {
-            parsed = await this.controlRequest(active, bodyText, "route.open", deadline);
+            parsed = await this.controlRequest(active, bodyText, "route.open", deadline, options);
         } catch (error) {
             // KTD9: an ambiguous channel-0 route.open (possible send, no
             // terminal) has no handle and Cancel is illegal on channel 0,

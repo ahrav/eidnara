@@ -91,11 +91,14 @@ export function clearWorkMetricsCarryIfFolded(sessionId: string, messageId: stri
 
 /**
  * The module transport routes by `(sessionId, projectRoot)`, so every per-poll cache keys by both:
- * one session id polled under two project roots must not share a daemon answer.
+ * one session id polled under two project roots must not share a daemon answer. `owner` numbers the
+ * registration that polls: one whose instance has ended reads no daemon, and no other may show that.
  */
-function pollCacheKey(sessionId: string, directory: string): string {
-    return `${sessionId}\u001f${directory}`;
+function pollCacheKey(sessionId: string, directory: string, owner: number): string {
+    return `${sessionId}\u001f${directory}\u001f${owner}`;
 }
+
+let registrations = 0;
 
 /** Every `get` and `set` sweeps expired entries, and a full cache evicts its oldest entry before inserting, so a long-lived RPC server polling many sessions never accumulates dead snapshots. */
 export class BoundedTtlCache<V> {
@@ -220,7 +223,7 @@ const memorySnapshotCache = new CoalescedTtlCache<KernelMemorySnapshot>(
  * turn's transform and tool calls changed.
  */
 export function clearSessionPollCaches(sessionId: string): void {
-    const prefix = pollCacheKey(sessionId, "");
+    const prefix = `${sessionId}\u001f`;
     rustStatusCache.invalidate(prefix);
     memorySnapshotCache.invalidate(prefix);
 }
@@ -252,9 +255,10 @@ async function loadRustSessionStatus(
     client: RustModeModuleClient | undefined,
     sessionId: string,
     directory: string,
+    owner: number,
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
-    return rustStatusCache.getOrLoad(pollCacheKey(sessionId, directory), () =>
+    return rustStatusCache.getOrLoad(pollCacheKey(sessionId, directory, owner), () =>
         fetchRustSessionStatus(client, sessionId, directory),
     );
 }
@@ -790,12 +794,16 @@ export function registerRpcHandlers(
         client: PluginContext["client"] | null;
         liveSessionState: LiveSessionState;
         rustModeModuleClient?: RustModeModuleClient;
+        /** Aborted when the instance ends; a sidebar read begins no daemon call behind that. */
+        lifetime?: AbortSignal;
         /** OpenCode's resolved compaction settings from boot conflict detection. */
         nativeCompaction?: { auto: boolean; prune: boolean };
         foldAuthority?: PluginFoldAuthority;
     },
 ): void {
     const { directory, config, liveSessionState, rustModeModuleClient } = args;
+    registrations += 1;
+    const owner = registrations;
     const ownership: CompactionOwnership = {
         enabled: isCompactionEnabled(config),
         nativeActive: args.nativeCompaction?.auto,
@@ -829,12 +837,12 @@ export function registerRpcHandlers(
 
     // The status surface reports what an explicit search would see, lag included,
     // so the sidebar shows `stale` when the projector is behind.
-    const kernelClient = kernelClientResolver(config);
+    const kernelClient = kernelClientResolver(config, args.lifetime);
     const readMemory = async (sessionId: string, dir: string): Promise<KernelMemorySnapshot> => {
         if (config.memory?.enabled === false) {
             return { state: disabled(), rows: [], knownAsOf: null };
         }
-        return memorySnapshotCache.getOrLoad(pollCacheKey(sessionId, dir), async () => {
+        return memorySnapshotCache.getOrLoad(pollCacheKey(sessionId, dir, owner), async () => {
             const client = kernelClient({
                 sessionId,
                 projectRoot: resolveProjectRootDirectory(dir),
@@ -859,7 +867,7 @@ export function registerRpcHandlers(
     > => {
         try {
             const [moduleStatus, memory] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir),
+                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, owner),
                 readMemory(sessionId, dir),
             ]);
             if (!args.foldAuthority) return { moduleStatus, memory, ownership };
