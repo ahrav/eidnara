@@ -183,7 +183,8 @@ mod tests {
         assert_eq!(loaded.meta.ordinal_continuation_base, Some(4));
         assert_eq!(loaded.core.boundary_id, "m6#0");
         assert_eq!(loaded.meta.coverage_ordinal, Some(6));
-        let anchors: Vec<(i64, String)> = store.coverage_anchor_page("ses", 0..=10, 8).unwrap();
+        let page = store.coverage_anchor_page("ses", 0..=10, 8).unwrap();
+        let anchors: Vec<(i64, String)> = page.anchors;
         assert_eq!(anchors.first(), Some(&(3, "m6#0".to_string())));
         assert!(run_seed(args(&["--state-root", path, "--session", "ses"])).is_err());
     }

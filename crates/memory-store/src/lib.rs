@@ -2895,6 +2895,15 @@ pub struct HistorySegmentEdge {
     pub end_message_id: String,
 }
 
+/// A message of a window that is not synthetic, as [`MemoryStore::coverage_snapshot`] takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowMid<'a> {
+    pub mid: &'a str,
+    /// Whether the message has a block that the model sees. One without, such as the row that marks a
+    /// compaction of the host, has no stored identity and is never taken for unknown.
+    pub has_block: bool,
+}
+
 /// What anchor resolution reads for one pass, in one read transaction, by
 /// [`MemoryStore::coverage_snapshot`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -2910,9 +2919,21 @@ pub struct CoverageSnapshot {
     pub rendered: Option<HistorySegmentEdge>,
     /// The row at the declared sequence, when one was declared.
     pub declared: Option<HistorySegmentEdge>,
-    /// With no declared sequence and a rendered boundary: the newest row at or below the rendered
-    /// one ending at one of the window's messages (see [`MemoryStore::coverage_snapshot`]).
-    pub newest_window_end: Option<HistorySegmentEdge>,
+    /// The newest row at or below the rendered one that stands in the window (see
+    /// [`MemoryStore::coverage_snapshot`]). Read with no declared sequence, or one below the rendered row.
+    pub newest_standing: Option<HistorySegmentEdge>,
+    /// How many of the window's messages stand ahead of the first one that the session has never held:
+    /// all of them where there is none. Read with `newest_standing`.
+    pub known_messages: usize,
+}
+
+/// One page of the anchors that a consumer can declare, by [`MemoryStore::coverage_anchor_page`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CoverageAnchorPage {
+    /// `meta.revert_epoch`, which each removal of a history_segment moves; `None` when the session has no row.
+    pub cut_epoch: Option<u64>,
+    /// `(sequence, end_message_id)` pairs, newest first.
+    pub anchors: Vec<(i64, String)>,
 }
 
 /// The rows a decay fold renders plus the set's two ends, read in one snapshot by
@@ -7360,12 +7381,15 @@ struct RowMemo {
     fold: Option<FoldMetaScalars>,
 }
 
-/// The `cache_state` fields [`rendered_coverage_tx`] reads.
+/// The `cache_state` fields [`rendered_coverage_tx`] and [`unknown_messages_tx`] read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoverageScalars {
     boundary_id: Option<String>,
     coverage: Option<i64>,
     continuation_base: Option<u64>,
+    cut_epoch: u64,
+    /// The message of `meta.anchor_block_id`, the anchor of a lineage.
+    anchor_mid: Option<String>,
     reconcile_pending: bool,
 }
 
@@ -13050,23 +13074,34 @@ impl MemoryStore {
     }
 
     /// Reads the rows anchor resolution needs in one read transaction: the session row's
-    /// version and coverage, the newest and rendered rows, the row at `declared_sequence`, and,
-    /// when nothing is declared and a rendered row exists, the newest row at or below it whose end block
-    /// belongs to one of `live_mids` and whose end id is an anchor as
-    /// [`Self::coverage_anchor_page`] defines it. `live_mids` are the window's non-synthetic message ids
-    /// in order; the k-th (0-based) is matched at ordinal continuation base + k + 1, the
-    /// ordinal it receives with no anchor, through one end-message index seek per mid.
+    /// version and coverage, the newest and rendered rows, the row at `declared_sequence`, and the
+    /// newest row at or below the rendered one that stands in the window. `window` holds the window's
+    /// messages that are not synthetic, in order.
+    ///
+    /// A row stands where its end block belongs to a message of the window under the row's own number,
+    /// and no message ahead of that one is unknown to the session. The k-th message (0-based) has the
+    /// number of the declared row's end plus k, or, with none declared, continuation base + k + 1. A
+    /// message with a block is unknown while it has no stored identity: a run stores a history_segment
+    /// only where each message that it read has one, so no row tells of an unknown message. The anchor of
+    /// a lineage has none by design and is known. So is the first message of a window behind a declared
+    /// row, which names it as its end: the passes of the session can have begun behind that row. Only end
+    /// ids that are an anchor as [`Self::coverage_anchor_page`] defines it count, through one end-message
+    /// index seek per message.
+    ///
+    /// With no rendered row, or with that row declared, the window is not asked.
     pub fn coverage_snapshot(
         &self,
         session_id: &str,
         declared_sequence: Option<i64>,
-        live_mids: &[&str],
+        window: &[WindowMid<'_>],
     ) -> Result<CoverageSnapshot, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
             let RenderedCoverage {
                 row_version,
                 continuation_base,
+                anchor_mid,
                 rendered,
+                ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
             #[cfg(any(test, feature = "test-support"))]
@@ -13084,16 +13119,33 @@ impl MemoryStore {
                 }
                 None => None,
             };
-            // Only rows the rendered boundary covers can be a stale slice: a newer row was published
-            // after the host's view, and cutting at it would drop the messages it summarizes. The
-            // unary `+` keeps the planner on the end-message seek, so the work stays independent of H.
-            let newest_window_end = match (declared_sequence, &rendered) {
-                (None, Some(rendered)) => conn
+            // The number of the window's first message where the window has to show which row stands.
+            let first_number = match (&rendered, declared_sequence, &declared) {
+                (Some(_), None, _) => Some(continuation_base.unwrap_or(0) as i64 + 1),
+                (Some(rendered), Some(_), Some(declared))
+                    if declared.sequence < rendered.sequence =>
+                {
+                    Some(declared.end_message)
+                }
+                _ => None,
+            };
+            let known_messages = match first_number {
+                Some(_) => unknown_messages_tx(conn, session_id, anchor_mid.as_deref(), window)?
+                    .into_iter()
+                    .find(|&at| at > 0 || declared.is_none())
+                    .unwrap_or(window.len()),
+                None => window.len(),
+            };
+            // Only rows that the rendered boundary covers are asked: a newer row was published after the
+            // host's view, and cutting at it would drop the messages it summarizes. The unary `+` keeps
+            // the planner on the end-message seek, so the work stays independent of H.
+            let newest_standing = match (first_number, &rendered) {
+                (Some(first_number), Some(rendered)) => conn
                     .prepare_cached(
                         "SELECT h.sequence, h.start_message, h.end_message, h.start_message_id,
                                 h.end_message_id
                            FROM json_each(?2) AS j CROSS JOIN history_segments AS h
-                          WHERE h.session_id = ?1 AND h.end_message = ?3 + j.key + 1
+                          WHERE h.session_id = ?1 AND h.end_message = ?3 + j.key
                             AND substr(h.end_message_id, 1, length(j.value) + 1) = j.value || '#'
                             AND h.end_message_id GLOB '?*#[0-9]*'
                             AND h.end_message_id NOT GLOB '*#*[^0-9]*'
@@ -13103,8 +13155,14 @@ impl MemoryStore {
                     .query_row(
                         params![
                             session_id,
-                            serde_json::to_string(live_mids).expect("strings serialize"),
-                            continuation_base.unwrap_or(0) as i64,
+                            serde_json::to_string(
+                                &window[..known_messages]
+                                    .iter()
+                                    .map(|message| message.mid)
+                                    .collect::<Vec<_>>()
+                            )
+                            .expect("strings serialize"),
+                            first_number,
                             rendered.sequence
                         ],
                         history_segment_edge_from_row,
@@ -13118,38 +13176,62 @@ impl MemoryStore {
                 newest,
                 rendered,
                 declared,
-                newest_window_end,
+                newest_standing,
+                known_messages,
             })
         })?)
     }
 
+    /// The places in `window` of the messages that the session has never held, ascending, as
+    /// [`Self::coverage_snapshot`] asks it.
+    pub fn unknown_messages(
+        &self,
+        session_id: &str,
+        window: &[WindowMid<'_>],
+    ) -> Result<Vec<usize>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            let scalars = coverage_scalars_tx(conn, session_id, &self.row_memo)?;
+            let anchor_mid = scalars.and_then(|(_, scalars)| scalars.anchor_mid);
+            unknown_messages_tx(conn, session_id, anchor_mid.as_deref(), window)
+        })?)
+    }
+
     /// At most `limit` `(sequence, end_message_id)` pairs of rows at or below the rendered
-    /// boundary and within `sequences`, newest first, in one read transaction; empty when the
-    /// daemon holds no coverage. Only rows whose end id is `<mid>#<digits>` with no other `#`
+    /// boundary and within `sequences`, newest first, with the session's cut epoch, in one read
+    /// transaction; empty when the daemon holds no coverage. Only rows whose end id is `<mid>#<digits>` with no other `#`
     /// count toward `limit`, so a run of rows without a message id cannot end a walk early.
     pub fn coverage_anchor_page(
         &self,
         session_id: &str,
         sequences: std::ops::RangeInclusive<i64>,
         limit: usize,
-    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
+    ) -> Result<CoverageAnchorPage, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
-            let Some(rendered) = rendered_coverage_tx(conn, session_id, &self.row_memo)?.rendered
-            else {
-                return Ok(Vec::new());
+            let RenderedCoverage {
+                cut_epoch,
+                rendered,
+                ..
+            } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
+            let Some(rendered) = rendered else {
+                return Ok(CoverageAnchorPage {
+                    cut_epoch,
+                    anchors: Vec::new(),
+                });
             };
             let through = rendered.sequence.min(*sequences.end());
-            conn.prepare_cached(
-                "SELECT sequence, end_message_id FROM history_segments
+            let anchors = conn
+                .prepare_cached(
+                    "SELECT sequence, end_message_id FROM history_segments
                   WHERE session_id = ?1 AND sequence BETWEEN ?4 AND ?2
                     AND end_message_id GLOB '?*#[0-9]*' AND end_message_id NOT GLOB '*#*[^0-9]*'
                   ORDER BY sequence DESC LIMIT ?3",
-            )?
-            .query_map(
-                params![session_id, through, sql_limit(limit), sequences.start()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?
-            .collect()
+                )?
+                .query_map(
+                    params![session_id, through, sql_limit(limit), sequences.start()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(CoverageAnchorPage { cut_epoch, anchors })
         })?)
     }
 
@@ -14594,7 +14676,8 @@ impl MemoryStore {
     }
 
     /// Delete every history_segment after `keep_through_seq` and bump the session revert
-    /// epoch under the same row-version CAS. A no-op truncation returns the current
+    /// epoch under the same row-version CAS. Where the rendered row is among them, the same write
+    /// sets `core.reconcile_pending`. A no-op truncation returns the current
     /// epoch/version without rewriting the meta blob.
     pub fn truncate_history_segments_for_revert(
         &self,
@@ -14645,6 +14728,18 @@ impl MemoryStore {
                 })));
             }
 
+            // The core keeps the text and the boundary of the row that it was folded from until the next fold.
+            // Where that row goes, the flag that makes the next pass fold goes into the same write.
+            let removes_rendered: bool = tx.query_row(
+                "SELECT EXISTS(
+                     SELECT 1 FROM cache_state AS c JOIN history_segments AS h
+                         ON h.session_id = c.session_id
+                        AND h.end_message = json_extract(c.meta, '$.coverage_ordinal')
+                        AND h.end_message_id = json_extract(c.core_state, '$.boundary_id')
+                      WHERE c.session_id = ?1 AND h.sequence > ?2)",
+                params![session_id, keep_through_seq],
+                |r| r.get(0),
+            )?;
             let surviving_tail = tx
                 .query_row(
                     "SELECT sequence, end_message_id FROM history_segments
@@ -14763,9 +14858,11 @@ impl MemoryStore {
             )?;
             let next = next_row_version(current)?;
             tx.execute(
-                "UPDATE cache_state SET row_version = ?2, meta = ?3
+                "UPDATE cache_state SET row_version = ?2, meta = ?3,
+                        core_state = CASE WHEN ?5 THEN json_set(core_state, '$.reconcile_pending', json('true'))
+                                          ELSE core_state END
                  WHERE session_id = ?1 AND row_version = ?4",
-                params![session_id, next as i64, meta_json, current],
+                params![session_id, next as i64, meta_json, current, removes_rendered],
             )?;
 
             Ok(TruncateTxnOutcome::Committed(Box::new(TruncateOutcome {
@@ -15297,7 +15394,7 @@ impl MemoryStore {
                 }
                 if let Some(mid) = &meta.history_summarizer.withdrawn_selected_mid {
                     return Ok(PublishTxnOutcome::FenceRejected(format!(
-                        "selected history_summarizer message {mid} left the window after firing"
+                        "selected history_summarizer message {mid} left its place in the window after firing"
                     )));
                 }
                 {
@@ -18948,7 +19045,10 @@ fn history_segment_edge_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Hi
 #[derive(Default)]
 struct RenderedCoverage {
     row_version: Option<u64>,
+    /// `meta.revert_epoch`; `None` when the session has no row.
+    cut_epoch: Option<u64>,
     continuation_base: Option<u64>,
+    anchor_mid: Option<String>,
     rendered: Option<HistorySegmentEdge>,
 }
 
@@ -18986,7 +19086,9 @@ fn coverage_scalars_tx(
             "SELECT row_version, json_extract(core_state, '$.boundary_id'),
                     json_extract(meta, '$.coverage_ordinal'),
                     json_extract(meta, '$.ordinal_continuation_base'),
-                    json_extract(core_state, '$.reconcile_pending')
+                    json_extract(core_state, '$.reconcile_pending'),
+                    json_extract(meta, '$.revert_epoch'),
+                    json_extract(meta, '$.anchor_block_id')
                FROM cache_state WHERE session_id = ?1",
         )?
         .query_row(params![session_id], |row| {
@@ -19004,6 +19106,11 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
+                    cut_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
+                    anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
+                        let (mid, _) = block.rsplit_once('#')?;
+                        Some(mid.to_string())
+                    }),
                 },
             ))
         })
@@ -19028,6 +19135,8 @@ fn rendered_coverage_tx(
         boundary_id,
         coverage,
         continuation_base: base,
+        cut_epoch,
+        anchor_mid,
         reconcile_pending,
     } = scalars;
     let rendered = match (boundary_id, coverage) {
@@ -19036,8 +19145,8 @@ fn rendered_coverage_tx(
                 .filter(|row| row.end_message_id == boundary_id)
             {
                 // Only `truncate_history_segments_for_revert` removes the `core.boundary_id`
-                // row while the flag is set; `lineage_anchor_failure` also sets the flag but
-                // leaves the row. The truncate bumps `revert_epoch`, which rejects every
+                // row, and it sets the flag in the same write; `lineage_anchor_failure` also sets
+                // the flag but leaves the row. The truncate bumps `revert_epoch`, which rejects every
                 // publication fired before it, and the next committing pass is the fold itself,
                 // so no row lands above the kept anchor before the fold.
                 None if reconcile_pending => {
@@ -19050,9 +19159,43 @@ fn rendered_coverage_tx(
     };
     Ok(RenderedCoverage {
         row_version: Some(row_version),
+        cut_epoch: Some(cut_epoch),
         continuation_base: base,
+        anchor_mid,
         rendered,
     })
+}
+
+/// The places in `window` of the messages with a block that have no stored identity, ascending. The
+/// anchor of a lineage, `anchor_mid`, is stored without one, and counts as known. So does each message of a
+/// session that holds no identity at all, since there is nothing to tell a new one by.
+fn unknown_messages_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    anchor_mid: Option<&str>,
+    window: &[WindowMid<'_>],
+) -> rusqlite::Result<Vec<usize>> {
+    let asked: Vec<Option<&str>> = window
+        .iter()
+        .map(|message| message.has_block.then_some(message.mid))
+        .map(|mid| mid.filter(|mid| Some(*mid) != anchor_mid))
+        .collect();
+    conn.prepare_cached(
+        "SELECT j.key FROM json_each(?2) AS j
+              WHERE j.type = 'text'
+                AND EXISTS (SELECT 1 FROM block_identities AS held WHERE held.session_id = ?1)
+                AND NOT EXISTS (SELECT 1 FROM block_identities AS b
+                                 WHERE b.session_id = ?1 AND b.mid = j.value)
+              ORDER BY j.key",
+    )?
+    .query_map(
+        params![
+            session_id,
+            serde_json::to_string(&asked).expect("strings serialize")
+        ],
+        |row| Ok(row.get::<_, i64>(0)? as usize),
+    )?
+    .collect()
 }
 
 /// The ordinals of the JSON array `?2` no history_segment of session `?1` covers.
@@ -20711,6 +20854,8 @@ mod tests {
             boundary_id: Some("m2#0".to_string()),
             coverage: Some(2),
             continuation_base: None,
+            cut_epoch: 0,
+            anchor_mid: None,
             reconcile_pending: false,
         };
         let mut memo = RowMemo::default();

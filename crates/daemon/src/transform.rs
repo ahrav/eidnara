@@ -1710,6 +1710,10 @@ pub struct TransformResponse {
         deserialize_with = "crate::deserialize_nullable"
     )]
     pub boundary: Option<Option<BoundaryAnchor>>,
+    /// The session's revert epoch at the commit that made this output, which each removal of a segment
+    /// moves. A page of `transform.boundary` with the same one says that no segment has gone since.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub cut_epoch: Option<u64>,
     /// The project-memory composition the served m0 was frozen with; while that read is withheld,
     /// the verdict of the latest pass. Absent until the first HARD and when memory is disabled.
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -1788,6 +1792,7 @@ impl TransformResponse {
             surface_state: SurfaceState::Inactive,
             committed: false,
             boundary: None,
+            cut_epoch: None,
             project_memory: None,
             project_memory_epoch: None,
             lineage_switch_consumed_id: None,
@@ -2432,6 +2437,9 @@ fn apply_once_with_estimator(
             return Err(TransformError::BoundaryUnknown);
         }
         if authority.eidnara_folds && !req.lineage_switched && resolution == Some(NO_SURVIVOR) {
+            // A window that is refused removes nothing.
+            let ingress = normalize_synthetic_todo_ingress(&attempt_req);
+            check_window_form(&ingress, &ingress.projection.project()?)?;
             let cause = "revert before the first anchor";
             // A committed reset leaves no coverage, so it does not consume a retry. Only another
             // writer's segments bring a second no-survivor resolution; the pass fails on it.
@@ -2488,6 +2496,7 @@ fn apply_once_with_estimator(
                 // once and declares its retained anchor, which resolves against the new state.
                 #[cfg(test)]
                 run_transform_attempt_hook(&format!("rendered_boundary:{}", req.session_id));
+                output.response.cut_epoch = Some(output.revert_epoch);
                 match rendered_boundary(store, &req.session_id) {
                     Ok(boundary) => output.response.boundary = Some(boundary),
                     Err(error) => output.boundary_read_error = Some(error),
@@ -2556,10 +2565,37 @@ fn reset_coverage(
     Ok(reset.row_version)
 }
 
-/// Whether the pass would have to take a message for gone that can stand behind its window, where a
-/// suffix follows: the end of the rendered fold on a revert, or the end of the newest stored one.
-/// A window that goes to the end of the array shows whether the message is there, so the consumer
-/// is asked for that one.
+/// What each pass asks of the form of its window, behind the projection and ahead of every removal.
+fn check_window_form(
+    req: &TransformIngress<'_>,
+    projection: &FlatProjection,
+) -> Result<(), TransformError> {
+    if let Some(id) = duplicate_ids(&projection.blocks) {
+        return Err(TransformError::DuplicateBlockId(id));
+    }
+    let mut live = projection.blocks.iter().filter(|block| !block.synthetic());
+    if live.any(|block| block.id().starts_with(RESERVED_ID_PREFIX)) {
+        return Err(TransformError::ReservedId);
+    }
+    let mut prev: Option<u64> = None;
+    for msg in req.projection.live_messages() {
+        if let Some(p) = prev
+            && msg.ordinal <= p
+        {
+            return Err(TransformError::OrdinalViolation);
+        }
+        if i64::try_from(msg.ordinal).is_err() {
+            return Err(TransformError::OrdinalOutOfRange);
+        }
+        prev = Some(msg.ordinal);
+    }
+    Ok(())
+}
+
+/// Whether a suffix behind the window leaves open if a stored fold stands: its last number lies behind
+/// the window, and nothing in the window speaks against it. A window that goes to the end of the array
+/// shows whether the message is there, so the consumer is asked for that one. Where the rendered fold is
+/// disproved by what the window shows, the later ones go with it and nothing is asked about them.
 fn leaves_absence_open(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -2571,20 +2607,47 @@ fn leaves_absence_open(
         coverage.resolved.resolution,
         crate::window_coverage::Resolution::Revert { .. }
     ) {
-        return Ok(true);
+        return Ok(coverage.resolved.leaves_open);
     }
-    let Some((_, newest)) = store.history_segment_ends(&req.session_id)? else {
-        return Ok(false);
-    };
-    let Some((end_mid, _)) = wire::split_block_id(&newest.end_message_id) else {
-        return Ok(false);
-    };
-    let mut window = coverage.cut_prefix.iter().chain(&req.messages);
-    Ok(!window.any(|message| message.mid == end_mid))
+    Ok(later_folds(store, req)? == LaterFolds::Open)
+}
+
+/// The sequence of the last fold that stays where `req`'s window disproves a stored one, `None` inside where
+/// none stays; nothing where each fold stands, and for a request that says that its session was switched,
+/// whose array can be another conversation's.
+///
+/// Stored ranges out of order fail the pass in place of a removal by sequence: a fold that goes could be the
+/// only one that tells of messages ahead of the one that stays.
+fn disproved_folds(
+    store: &MemoryStore,
+    req: &TransformRequest,
+) -> Result<Option<Option<i64>>, TransformError> {
+    if req.lineage_switched {
+        return Ok(None);
+    }
+    let resolution = req
+        .coverage
+        .as_deref()
+        .map(|coverage| coverage.resolved.resolution);
+    if let Some(crate::window_coverage::Resolution::Revert {
+        keep_through_seq: Some(keep),
+    }) = resolution
+    {
+        return match store.history_segment_order_violation(&req.session_id)? {
+            Some(violation) => Err(TransformError::CoverageGap(violation)),
+            None => Ok(Some(Some(keep))),
+        };
+    }
+    Ok(match later_folds(store, req)? {
+        LaterFolds::Moved(keep) => Some(keep),
+        LaterFolds::Stand | LaterFolds::Open | LaterFolds::Disordered => None,
+    })
 }
 
 /// Removes the folds behind `keep`, or each one where nothing is left to keep, for which the session
-/// has no fold in use. A write that the pass has not seen refuses it, as it refuses a commit.
+/// has no fold in use. A write that the pass has not seen refuses it, as it refuses a commit. Where the
+/// fold in use goes, the same write leaves a reconcile pending, so the pass that begins anew, or the
+/// next one where this one ends here, folds from what is left.
 fn remove_moved_folds(
     store: &MemoryStore,
     session_id: &str,
@@ -2606,39 +2669,50 @@ fn remove_moved_folds(
     Ok(())
 }
 
-/// Which of the stored folds that no pass has rendered do not stand in this window any more: `None`
-/// where each stands, else the sequence of the last fold ahead of the first that does not. That is
-/// the rendered one where no later fold is left, and nothing where none is rendered either.
+/// Whether the stored folds that no pass has rendered stand in a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LaterFolds {
+    /// Each of them does, or there is none.
+    Stand,
+    /// The first that does not goes with each one behind it. This is the sequence of the last fold that
+    /// stays: the rendered one where no later fold does, and nothing where none is rendered either.
+    Moved(Option<i64>),
+    /// Nothing in the window speaks against them, but one ends behind it, where messages follow.
+    Open,
+    /// One does not, and the stored ranges are out of order, so none goes and nothing starts behind them.
+    Disordered,
+}
+
+/// Asks whether the stored folds that no pass has rendered still stand in `req`'s window.
 ///
-/// A fold is found by the id of its last message and covers by number, so in use it takes the
-/// messages of this window that have its numbers. Each message that a fold names, up to the newest
-/// fold whose end is here, therefore has to stand in the window under the fold's number. The numbers
-/// go on from the rendered fold; without one they begin at the window's first message, or go on from
-/// the conversation that it continues, whose folds end below its first number and say nothing here.
+/// A fold covers by number: in use it takes the messages of this window that have its numbers. So a
+/// fold stands where the messages that it starts and ends on are under their own numbers, where none up
+/// to its end is one that the session has never held, since no run has read that one, and where no
+/// message stands between it and the fold ahead of it. The numbers go on from the rendered fold;
+/// without one they begin at the window's first message, or go on from the conversation that it
+/// continues, whose folds end below its first number and say nothing here.
 ///
-/// What moves a fold is an edit of the array: a message that is left out, or a compaction of the
-/// host, which can put as many messages in front as it takes away. The first of its own, in OpenCode,
-/// has no text, so a fold that starts on it names no message there. The store then has no identity of
-/// the summary, which no pass has seen. A message that left a fold while another came into it moves
-/// neither of the two that the fold names, and is not seen here.
+/// What moves a fold is an edit of the array: a message that is left out or comes in, or a compaction of
+/// the host, which can put as many messages in front as it takes away. The first of its own, in OpenCode,
+/// has no text, so a fold that starts on it names no message there, and it is never taken for unknown.
+/// A message that the session has held and that took the place of a covered one is not seen here.
+///
+/// A number inside the window is shown, whatever follows the window. One behind it is not: a window that
+/// goes to the end of the array shows then that the message is gone, and any other leaves it open.
 ///
 /// It is asked once in each pass, behind the checks of its window, so that a window which is refused
 /// removes nothing. Where a fold goes, the pass begins anew: every road that puts a fold to use reads
-/// the folds that this leaves. The recut on a revert keeps a fold by its id alone, and that one is the
-/// fold that the consumer found and declared, from whose stored number the window counts. A run that
-/// began earlier can still publish behind the question, so it is asked once more ahead of the start of
-/// the next one.
+/// the folds that this leaves. A run that began earlier can still publish behind the question, so it is
+/// asked once more ahead of the start of the next one and of a wrapup.
 ///
-/// Stored ranges out of order are for the fold to refuse, wherever they stand, and nothing goes then.
+/// Stored ranges out of order are for the fold to refuse, wherever they stand, and nothing goes then
+/// ([`LaterFolds::Disordered`]).
 /// A session of Claude Code with none rendered is not asked. Its folds can be numbered from 0, or
 /// without the system message that heads the window.
-pub(crate) fn folds_that_moved(
+pub(crate) fn later_folds(
     store: &MemoryStore,
     req: &TransformRequest,
-) -> Result<Option<Option<i64>>, TransformError> {
-    fn mid_of(block_id: &str) -> Option<&str> {
-        wire::split_block_id(block_id).map(|(mid, _)| mid)
-    }
+) -> Result<LaterFolds, TransformError> {
     let resolved = req.coverage.as_deref().map(|coverage| &coverage.resolved);
     let is_revert = resolved.is_some_and(|resolved| {
         matches!(
@@ -2647,98 +2721,121 @@ pub(crate) fn folds_that_moved(
         )
     });
     if req.lineage_switched || is_revert {
-        return Ok(None);
+        return Ok(LaterFolds::Stand);
     }
-    // A window without a boundary can start at an older fold than the rendered one, which stays in use.
-    let anchor = resolved.and_then(|resolved| resolved.anchor.clone());
-    let is_sliced = resolved.is_some_and(|resolved| {
-        matches!(
-            resolved.resolution,
-            crate::window_coverage::Resolution::StaleSlice { .. }
-        )
-    });
-    let rendered = if is_sliced {
-        let snapshot = store.coverage_snapshot(&req.session_id, None, &[])?;
-        snapshot.rendered.or(anchor)
-    } else {
-        anchor
-    };
+    let rendered = resolved.and_then(|resolved| resolved.anchor.as_ref());
     let is_claude_code = SerializerProfile::parse(&req.serializer_profile)
         == Some(SerializerProfile::ClaudeCodeAnthropic);
-    let first = match &rendered {
+    let numbered: Vec<(i64, &IngressMessage)> = req
+        .messages
+        .iter()
+        .filter(|message| shows_a_number(message))
+        .filter_map(|message| Some((i64::try_from(message.ordinal).ok()?, &**message)))
+        .collect();
+    let first = match rendered {
         Some(rendered) => Some(rendered.end_message.saturating_add(1)),
         None if is_claude_code => None,
-        None => req
-            .messages
-            .iter()
-            .find(|message| !message.ck.meta.synthetic && !carries_synthetic_todo(message))
-            .and_then(|message| i64::try_from(message.ordinal).ok()),
+        None => numbered.first().map(|(number, _)| *number),
     };
     let Some(first) = first else {
-        return Ok(None);
+        return Ok(LaterFolds::Stand);
     };
-    let limit = req.messages.len() + 1;
+    // Each fold holds a message at least, so the last of these ends behind the window.
+    let limit = req.messages.len().saturating_add(1);
     let folds = store.history_segment_edges(&req.session_id, first, limit)?;
     let are_in_order = folds.windows(2).all(|pair| {
         pair[0].sequence < pair[1].sequence && pair[0].end_message < pair[1].start_message
     });
-    if folds.is_empty() || !are_in_order {
-        return Ok(None);
+    if folds.is_empty() {
+        return Ok(LaterFolds::Stand);
     }
-    let rendered = rendered.map(|rendered| rendered.sequence);
-    let is_ordered = || -> Result<bool, TransformError> {
-        let violation = store.history_segment_order_violation(&req.session_id)?;
-        Ok(violation.is_none())
-    };
-    // Each fold holds a message at least, so one of these holds none of the window.
-    if folds.len() == limit {
-        return Ok(is_ordered()?.then_some(rendered));
+    if !are_in_order {
+        return Ok(LaterFolds::Disordered);
     }
-    let ordinals: HashMap<&str, i64> = req
-        .messages
+    let numbered = &numbered[numbered.partition_point(|(number, _)| *number < first)..];
+    let asked: Vec<memory_store::WindowMid<'_>> = numbered
         .iter()
-        .filter_map(|message| Some((message.mid.as_str(), i64::try_from(message.ordinal).ok()?)))
-        .collect();
-    let ends_here = |fold: &memory_store::HistorySegmentEdge| {
-        mid_of(&fold.end_message_id).is_some_and(|mid| ordinals.contains_key(mid))
-    };
-    // With no end here, the pass drops them all by itself.
-    let Some(last) = folds.iter().rposition(ends_here) else {
-        return Ok(None);
-    };
-    let folds = &folds[..=last];
-    let stands = |block_id: &str, ordinal: i64| {
-        ordinal < first || mid_of(block_id).is_none_or(|mid| ordinals.get(mid) == Some(&ordinal))
-    };
-    let moved = folds.iter().position(|fold| {
-        !stands(&fold.start_message_id, fold.start_message)
-            || !stands(&fold.end_message_id, fold.end_message)
-    });
-    let summaries: Vec<(&str, i64)> = req
-        .messages
-        .iter()
-        .filter(|message| message.ck.meta.summary)
-        .filter_map(|message| {
-            let mid = message.mid.as_str();
-            Some((mid, *ordinals.get(mid)?))
+        .map(|(_, message)| memory_store::WindowMid {
+            mid: &message.mid,
+            has_block: has_visible_block(message),
         })
-        .filter(|(_, ordinal)| (first..=folds[last].end_message).contains(ordinal))
         .collect();
-    let mut unseen = None;
-    if !summaries.is_empty() {
-        let mids: Vec<&str> = summaries.iter().map(|(mid, _)| *mid).collect();
-        let known = store.load_block_identities(&req.session_id, &mids)?;
-        unseen = summaries
-            .iter()
-            .find(|(mid, _)| !known.contains_key(*mid))
-            .and_then(|(_, ordinal)| folds.iter().position(|fold| *ordinal <= fold.end_message));
-    }
-    let Some(first_moved) = moved.into_iter().chain(unseen).min() else {
-        return Ok(None);
+    let unknown: Vec<i64> = store
+        .unknown_messages(&req.session_id, &asked)?
+        .into_iter()
+        .map(|at| numbered[at].0)
+        .collect();
+    let last = numbered.last().map_or(first - 1, |(number, _)| *number);
+    // A message that stands under another number is shown, wherever its own lies.
+    let stands_at = |block_id: &str, number: i64| {
+        let Some((mid, _)) = wire::split_block_id(block_id) else {
+            return true;
+        };
+        if number < first {
+            return true;
+        }
+        if number > last {
+            return !numbered.iter().any(|(_, message)| message.mid == mid);
+        }
+        numbered
+            .get(numbered.partition_point(|(other, _)| *other < number))
+            .is_some_and(|(other, message)| *other == number && message.mid == mid)
     };
-    let kept = first_moved.checked_sub(1);
-    let keep = kept.map(|kept| folds[kept].sequence).or(rendered);
-    Ok(is_ordered()?.then_some(keep))
+    // A run stores a fold only where the session holds each message that it read, so one whose own end is
+    // unknown was brought here by a sync, and says nothing of what it read.
+    let holds_unread = |fold: &memory_store::HistorySegmentEdge| {
+        unknown
+            .first()
+            .is_some_and(|number| *number <= fold.end_message)
+            && unknown.binary_search(&fold.end_message).is_err()
+    };
+    let mut covered_to = first - 1;
+    let mut kept = rendered.map(|rendered| rendered.sequence);
+    let mut moved = false;
+    // Behind the fold ahead: each message of the window is looked at once, whatever the number of folds. Only
+    // the last fold that is asked can lie behind the window, where `stands_at` reads the whole of it.
+    let mut rest = numbered;
+    for fold in &folds {
+        rest = &rest[rest.partition_point(|(number, _)| *number <= covered_to)..];
+        let between = &rest[..rest.partition_point(|(number, _)| *number < fold.start_message)];
+        let is_shown_to_stand = stands_at(&fold.start_message_id, fold.start_message)
+            && stands_at(&fold.end_message_id, fold.end_message)
+            && !holds_unread(fold)
+            && !between
+                .iter()
+                .any(|(_, message)| has_visible_block(message));
+        let ends_behind = fold.end_message > last;
+        if is_shown_to_stand && ends_behind && req.suffix_follows {
+            return Ok(LaterFolds::Open);
+        }
+        if !is_shown_to_stand || ends_behind {
+            moved = true;
+            break;
+        }
+        covered_to = fold.end_message;
+        kept = Some(fold.sequence);
+    }
+    Ok(if !moved {
+        LaterFolds::Stand
+    } else if store
+        .history_segment_order_violation(&req.session_id)?
+        .is_none()
+    {
+        LaterFolds::Moved(kept)
+    } else {
+        LaterFolds::Disordered
+    })
+}
+
+/// Whether `message` counts in the numbers of its window, which no synthetic one does.
+fn shows_a_number(message: &IngressMessage) -> bool {
+    !message.ck.meta.synthetic && !carries_synthetic_todo(message)
+}
+
+/// Whether the model sees a block of `message`. A row that marks a compaction of the host has none, and
+/// the system messages of Claude Code are covered apart from the folds.
+fn has_visible_block(message: &IngressMessage) -> bool {
+    message.ck.role != "system" && !message.ck.content().is_empty()
 }
 
 /// The sequence to keep the folds of a session through, where a message was edited behind the making
@@ -2879,7 +2976,8 @@ fn resolve_coverage(
         .chain(req.messages.iter())
         .map(|message| WindowMessage {
             mid: &message.mid,
-            synthetic: message.ck.meta.synthetic || carries_synthetic_todo(message),
+            synthetic: !shows_a_number(message),
+            has_block: has_visible_block(message),
         })
         .collect();
     let declared = req
@@ -3958,6 +4056,7 @@ fn apply_additive_only(
             surface_state: SurfaceState::Inactive,
             committed: commit_required,
             boundary: None,
+            cut_epoch: None,
             project_memory: if epoch_hold == Some(EpochHold::Withheld) {
                 ctx.project_memory_composition()
             } else {
@@ -4108,31 +4207,12 @@ fn apply_once(
         initial_projection
     };
     timings.projection_blocks = projection.blocks.len();
-    if let Some(id) = duplicate_ids(&projection.blocks) {
-        return Err(TransformError::DuplicateBlockId(id));
-    }
+    check_window_form(req, &projection)?;
     let live: Vec<&FlatBlock> = projection
         .blocks
         .iter()
         .filter(|i| !i.synthetic())
         .collect();
-    for item in &live {
-        if item.id().starts_with(RESERVED_ID_PREFIX) {
-            return Err(TransformError::ReservedId);
-        }
-    }
-    let mut prev: Option<u64> = None;
-    for msg in req.projection.live_messages() {
-        if let Some(p) = prev
-            && msg.ordinal <= p
-        {
-            return Err(TransformError::OrdinalViolation);
-        }
-        if i64::try_from(msg.ordinal).is_err() {
-            return Err(TransformError::OrdinalOutOfRange);
-        }
-        prev = Some(msg.ordinal);
-    }
 
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     // The message that the turn is still writing stands behind a window that a suffix follows.
@@ -4299,9 +4379,18 @@ fn apply_once(
     };
 
     // A revert through no anchor reaches this pass only with `lineage_switched`; every other
-    // one was reset before the pass ran (spec D10).
-    let boundary_present =
-        !loaded.core.boundary_id.is_empty() && holds_fold_end(req, &live, &loaded.core.boundary_id);
+    // one was reset before the pass ran (spec D10). One through an older fold is cut below, but for a
+    // session that was switched or whose lineage anchor fails its check.
+    // Where a removal took the fold in use and this pass is the first behind it, the window is counted
+    // from the fold that stayed, while the core still names the one that went. The message that one
+    // ended on can be in the window all the same, and it covers nothing any more.
+    let is_counted_from_core = coverage.resolved.anchor.as_ref().is_none_or(|anchor| {
+        anchor.end_message_id == loaded.core.boundary_id
+            && u64::try_from(anchor.end_message).ok() == loaded.meta.coverage_ordinal
+    });
+    let boundary_present = is_counted_from_core
+        && !loaded.core.boundary_id.is_empty()
+        && holds_fold_end(req, &live, &loaded.core.boundary_id);
     let boundary_token = if boundary_present {
         loaded.core.boundary_id.clone()
     } else {
@@ -4484,9 +4573,11 @@ fn apply_once(
         lineage_anchor_mid,
     );
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
-    // An edited message is found under a fold by its number, so the folds that moved go first.
+    // An edited message is found under a fold by its number, so the folds that moved go first. A lineage
+    // whose anchor fails its check waits for the anchor, and nothing is asked of its folds.
     if authority.eidnara_folds
-        && let Some(keep) = folds_that_moved(store, req)?
+        && !lineage_anchor_failure
+        && let Some(keep) = disproved_folds(store, req)?
     {
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
         return Err(TransformError::HistorySegmentSetMoved);
@@ -5001,6 +5092,20 @@ fn apply_once(
         lineage_anchor_mid,
         &identity_enforcement,
     );
+    // A pass that asks nothing of the folds leaves a new message under their numbers unknown, so the next one
+    // that asks still sees that no run has read it.
+    if authority.eidnara_folds
+        && (req.lineage_switched || lineage_anchor_failure)
+        && let Some((_, newest)) = store.history_segment_ends(&req.session_id)?
+    {
+        let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
+        for message in req.projection.live_messages() {
+            if message.ordinal <= newest_end && !window_identities.stored.contains_key(&message.mid)
+            {
+                window_identities.remove(&message.mid);
+            }
+        }
+    }
     apply_ingress_scalars(&mut meta, req, &projection);
     timings.ingress_meta = elapsed_ms(ingress_meta_started_at);
     meta.cc_u1_active = cc_u1_active;
@@ -5011,6 +5116,8 @@ fn apply_once(
     apply_scheduler_meta(&mut meta, &scheduler_outcome);
     follow_withheld_read(&mut meta, ctx);
 
+    // A revert that removed nothing above waits a pass: that of a session that was switched, or whose lineage
+    // anchor failed its check.
     let revert_unreconciled = matches!(
         coverage.resolved.resolution,
         crate::window_coverage::Resolution::Revert { .. }
@@ -5378,6 +5485,12 @@ fn apply_once(
                             return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
+                }
+                if !is_counted_from_core {
+                    // The first fold behind a removal: the numbers behind the one that stayed begin anew.
+                    meta.last_execute_ordinal = meta
+                        .last_execute_ordinal
+                        .min(comp.coverage_ordinal.unwrap_or(0));
                 }
 
                 let effective = effective_reductions(
@@ -6233,6 +6346,7 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
+            cut_epoch: None,
             project_memory: meta.project_memory.clone(),
             project_memory_epoch: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
@@ -6406,6 +6520,9 @@ impl WindowIdentities {
     }
 }
 
+/// Refuses the summary of a run under way where the window shows that it cannot stand: a message that the
+/// run reads is gone, or one that it does not read stands under a number that it covers. The run reads each
+/// message of its range, so such a one came in there since, and the fold would cover it by its number.
 fn withdraw_selection_outside_window(
     meta: &mut ModuleMeta,
     req: &TransformRequest,
@@ -6427,34 +6544,65 @@ fn withdraw_selection_outside_window(
         return;
     }
     let cut_prefix = coverage.map_or(&[][..], |coverage| &coverage.cut_prefix[..]);
-    let mut absent: BTreeSet<&str> = firing
-        .selected_range_identities
+    let selected = &firing.selected_range_identities;
+    let mut absent: BTreeSet<&str> = selected
         .iter()
         .map(|selected| selected.mid.as_str())
         .collect();
-    for message in cut_prefix.iter().chain(&req.messages) {
-        absent.remove(message.mid.as_str());
-        if absent.is_empty() {
-            return;
-        }
-    }
-    let selected = &firing.selected_range_identities;
-    let is_absent = |mid: &str| absent.contains(mid);
-    // Where a suffix follows, only a message ahead of the last one found here is known to be gone;
-    // the others can stand behind the window, all of them where none is found.
-    let known = if req.suffix_follows {
+    let first_absent = |absent: &BTreeSet<&str>, among: usize| {
         selected
             .iter()
-            .rposition(|selected| !is_absent(&selected.mid))
+            .take(among)
+            .find(|selected| absent.contains(selected.mid.as_str()))
+            .map(|selected| selected.mid.clone())
+    };
+    let range = firing
+        .chunk_range
+        .as_ref()
+        .map(|range| range.from_ordinal..=range.to_ordinal);
+    let is_covered = |message: &IngressMessage| {
+        range
+            .as_ref()
+            .is_some_and(|range| range.contains(&message.ordinal))
+    };
+    // A message that turned synthetic has no number any more, and is not there for the run.
+    for message in cut_prefix.iter().filter(|message| shows_a_number(message)) {
+        absent.remove(message.mid.as_str());
+    }
+    let mut displaced = None;
+    for message in req
+        .messages
+        .iter()
+        .filter(|message| shows_a_number(message))
+    {
+        if !absent.remove(message.mid.as_str())
+            && displaced.is_none()
+            && is_covered(message)
+            && has_visible_block(message)
+        {
+            // The first message of the run that this one stands ahead of.
+            displaced = first_absent(&absent, selected.len());
+        }
+    }
+    // Where a suffix follows and the range goes on behind the window, only a message ahead of the last one
+    // found here is known to be gone; the others can stand there, all of them where none is found.
+    let last_number = req
+        .messages
+        .iter()
+        .rfind(|message| shows_a_number(message))
+        .map(|message| message.ordinal);
+    let shows_the_range = range
+        .as_ref()
+        .is_some_and(|range| last_number.is_some_and(|last| last >= *range.end()));
+    let known = if req.suffix_follows && !shows_the_range {
+        selected
+            .iter()
+            .rposition(|selected| !absent.contains(selected.mid.as_str()))
             .unwrap_or(0)
     } else {
         selected.len()
     };
-    let withdrawn = selected
-        .iter()
-        .take(known)
-        .find(|selected| is_absent(&selected.mid))
-        .map(|selected| selected.mid.clone());
+    let withdrawn = first_absent(&absent, known).or(displaced);
     meta.history_summarizer.withdrawn_selected_mid = withdrawn;
 }
 
@@ -7350,11 +7498,9 @@ fn frozen_units_matched_to_tail(
         .count()
 }
 
-/// A revert serves every window message after the declared anchor: until the HARD that
-/// truncates the reverted rows commits, `coverage_ordinal` still counts messages the branch no
-/// longer holds, and the ordinals after the anchor reuse those numbers (spec D10, D11). A revert
-/// whose truncate committed before its fold resolves against the surviving row instead, and the
-/// HARD that `reconcile_pending` forces there recomputes the coverage.
+/// A revert that waits, as of a session that was switched, serves every window message after the anchor that
+/// stays: `coverage_ordinal` still counts messages that the branch no longer holds, and the ordinals after
+/// the anchor reuse those numbers (spec D10, D11).
 fn revert_output_coverage(coverage: Option<u64>, req: &TransformIngress<'_>) -> Option<u64> {
     let anchor_end = req
         .coverage
@@ -14226,6 +14372,7 @@ pub(crate) mod tests {
             store
                 .coverage_anchor_page(&req.session_id, i64::MIN..=i64::MAX, 4_096)
                 .unwrap()
+                .anchors
                 .into_iter()
                 .find_map(|(sequence, end_id)| {
                     let at = position(&end_id)?;
@@ -14274,17 +14421,40 @@ pub(crate) mod tests {
     /// ahead of another selected message of the window is known to be gone.
     #[test]
     fn a_selected_message_that_can_stand_behind_the_window_is_not_withdrawn() {
-        for (window, whole, followed) in [
-            (&["m1", "m2", "m3"][..], None, None),
-            (&["m1", "m2"][..], Some("m3"), None),
-            (&["m1", "m3"][..], Some("m2"), Some("m2")),
-            (&["m3"][..], Some("m1"), Some("m1")),
-            (&["x"][..], Some("m1"), None),
+        let ranged = Some(memory_store::HistorySummarizerChunkRange {
+            from_ordinal: 1,
+            to_ordinal: 3,
+        });
+        for (window, range, whole, followed) in [
+            (&["m1", "m2", "m3"][..], None, None, None),
+            (&["m1", "m2"][..], None, Some("m3"), None),
+            (&["m1", "m3"][..], None, Some("m2"), Some("m2")),
+            (&["m3"][..], None, Some("m1"), Some("m1")),
+            (&["x"][..], None, Some("m1"), None),
+            // The window goes on to the last number of the run, and another message stands under it.
+            (&["m1", "m2"][..], ranged.clone(), Some("m3"), None),
+            (
+                &["m1", "m2", "x"][..],
+                ranged.clone(),
+                Some("m3"),
+                Some("m3"),
+            ),
+            // m3 is synthetic now and has no number, so another message has the one that it had.
+            (
+                &["m1", "m2", "~m3", "x"][..],
+                ranged.clone(),
+                Some("m3"),
+                Some("m3"),
+            ),
+            // A row without a block stands under the last number of the run, as the mark of a compaction by the host does. It
+            // takes the place of no message, but the window shows the run to its end.
+            (&["m1", "m2", "_x"][..], ranged, Some("m3"), Some("m3")),
         ] {
             for (suffix_follows, withdrawn) in [(false, whole), (true, followed)] {
                 let mut meta = ModuleMeta::default();
                 meta.history_summarizer.state =
                     memory_store::HistorySummarizerPhase::AwaitingProducer;
+                meta.history_summarizer.chunk_range = range.clone();
                 meta.history_summarizer.selected_range_identities = ["m1", "m2", "m3"]
                     .map(
                         |mid| memory_store::HistorySummarizerSelectedMessageIdentity {
@@ -14293,10 +14463,25 @@ pub(crate) mod tests {
                         },
                     )
                     .to_vec();
+                let mut last = 0;
                 let messages = window
                     .iter()
-                    .zip(1..)
-                    .map(|(mid, ordinal)| item(mid, ordinal, "text"))
+                    .map(|name| {
+                        let mid = name.trim_start_matches(['~', '_']);
+                        last += u64::from(!name.starts_with('~'));
+                        let mut message = item(mid, last, "text");
+                        message.ck.meta.synthetic = name.starts_with('~');
+                        if name.starts_with('_') {
+                            message.ck = WireMessage::from_parts(
+                                "user",
+                                Vec::new(),
+                                None,
+                                wire::ProviderExtras::new(),
+                                message.ck.meta.clone(),
+                            );
+                        }
+                        message
+                    })
                     .collect();
                 let mut request = req("ses", "cfg", messages);
                 request.suffix_follows = suffix_follows;
@@ -23363,8 +23548,9 @@ pub(crate) mod tests {
             usable_hard: 1_024,
             derivation: "test".to_string(),
         });
+        // The segment goes ahead of the plan, so the pass extends the coverage by the others.
         let served = run(&s, &request, &spine());
-        assert_eq!(served.action, "HARD");
+        assert_eq!(served.action, "SOFT");
         assert_eq!(served.boundary_id, "e#0");
         assert_eq!(tail_ids(&served), vec!["k6", "tail"]);
         assert_eq!(s.load_history_segments("ses").unwrap().len(), 5);
@@ -23428,18 +23614,13 @@ pub(crate) mod tests {
         assert_eq!(boot.boundary_id, "t2#0");
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        let revert = run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
-        assert_eq!(revert.action, "SOFT+", "revert never busts on sight");
-        assert!(revert.reconcile_pending);
-
-        s.replace_history_segments("ses", &[comp(0, 1, 1, "a", "S0")])
-            .unwrap();
         let remat = run(&s, &req("ses", "cfg0", live_reverted), &spine());
         assert_eq!(
             remat.action, "HARD",
             "reconcile rematerializes without tripping the mint guard"
         );
         assert_eq!(remat.boundary_id, "a#0", "re-minted from the re-cut store");
+        assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
         assert!(!remat.reconcile_pending);
         assert_eq!(tail_ids(&remat), vec!["t4"]);
     }
@@ -23463,9 +23644,6 @@ pub(crate) mod tests {
         assert_eq!(boot.boundary_id, "t2#0");
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        let revert = run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
-        assert_eq!(revert.action, "SOFT+", "revert never busts on sight");
-        assert!(revert.reconcile_pending);
         let loaded = s.load("ses").unwrap();
         let mut meta = loaded.meta.clone();
         meta.last_execute_ordinal = 99;
@@ -23530,8 +23708,6 @@ pub(crate) mod tests {
             .unwrap();
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        let observing = run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
-        assert!(observing.reconcile_pending);
         let remat = run(&s, &req("ses", "cfg0", live_reverted), &spine());
         assert_eq!(remat.action, "HARD");
         let loaded = s.load("ses").unwrap();
@@ -23576,7 +23752,6 @@ pub(crate) mod tests {
             .unwrap();
 
         let live_reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
-        run(&s, &req("ses", "cfg0", live_reverted.clone()), &spine());
         run(&s, &req("ses", "cfg0", live_reverted), &spine());
         let loaded = s.load("ses").unwrap();
         assert_eq!(loaded.meta.revert_epoch, 1);
@@ -23774,7 +23949,7 @@ pub(crate) mod tests {
 
     /// WP-P06 publish first: the publication commits between the transform's reads and its
     /// CAS. The transform reloads and re-resolves; the result equals the serial run (publish,
-    /// then transform), and the publication stays.
+    /// then transform). The window shows that m6 is gone, so the published segment goes in either.
     #[test]
     fn a_publication_that_commits_first_makes_the_transform_reload_and_match_the_serial_run() {
         let session = "prune-race-publish-first";
@@ -23791,7 +23966,7 @@ pub(crate) mod tests {
         });
         let raced = run(&s, &window, &spine());
         assert!(barrier.load(std::sync::atomic::Ordering::SeqCst));
-        assert_eq!(s.load_history_segments(session).unwrap().len(), 3);
+        assert_eq!(s.load_history_segments(session).unwrap().len(), 2);
 
         let serial_dir = tempfile::tempdir().unwrap();
         let serial_store = store(serial_dir.path());
@@ -24120,34 +24295,24 @@ pub(crate) mod tests {
         assert_eq!(s.load("ses").unwrap().row_version, None);
     }
 
+    /// A live message ahead of the first covered ordinal is in no fold, and coverage by number would take
+    /// it out of the request. The fold goes, and every message is served.
     #[test]
-    fn first_fold_error_leaves_state_unchanged_and_the_hard_retries_visibly() {
-        // If the first-fold HARD fires and the fold errors, transform returns Err without committing, leaving the boundary empty and the history_segment present.
-        // The next pass re-evaluates the first-fold guard.
-        // The next pass returns the same fold error after the first-fold guard fires again.
-        // A persistent fold failure returns a transform error on every pass instead of deferring the history_segment.
-        //
-        // Compose rejects a history_segment when a live item's ordinal precedes the first covered ordinal because dropping that item would lose unaccounted live context.
+    fn a_first_fold_that_leaves_an_earlier_message_out_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        s.replace_history_segments("ses", &[comp(0, 5, 5, "m5", "S")])
-            .unwrap();
         let live = vec![
             item("early", 1, "before coverage"),
-            item("m5", 5, "covered"),
+            item("m5", 5, "not covered"),
         ];
-
-        let ctx = pctx("git:proj", "/nonexistent-docs", 0);
-        let first = transform(&s, &req("ses", "cfg0", live.clone()), &ctx);
-        assert!(
-            matches!(first, Err(TransformError::CoverageGap(_))),
-            "a leading gap must fail loud instead of silently dropping the early live item: {first:?}"
-        );
-        let retry = transform(&s, &req("ses", "cfg0", live), &ctx);
-        assert!(
-            matches!(retry, Err(TransformError::CoverageGap(_))),
-            "state unchanged after the failed fold → the HARD retries and stays visible: {retry:?}"
-        );
+        run(&s, &req("ses", "cfg0", live.clone()), &spine());
+        s.replace_history_segments("ses", &[comp(0, 5, 5, "m5", "S")])
+            .unwrap();
+        let served = run(&s, &req("ses", "cfg0", live), &spine());
+        assert_eq!(served.boundary_id, "");
+        let tail = tail_ids(&served);
+        assert!(tail.contains(&"early") && tail.contains(&"m5"), "{tail:?}");
+        assert!(s.load_history_segments("ses").unwrap().is_empty());
     }
 
     #[test]
@@ -24181,15 +24346,11 @@ pub(crate) mod tests {
         );
     }
 
+    /// A live message between two folds is in neither. The later one goes, and the message is served.
     #[test]
-    fn interior_live_coverage_gap_fails_loud_not_silent_drop() {
+    fn a_later_fold_that_leaves_a_message_out_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        s.replace_history_segments(
-            "ses",
-            &[comp(1, 1, 2, "m2", "S1"), comp(2, 6, 7, "m7", "S2")],
-        )
-        .unwrap();
         let items = vec![
             item("m1", 1, "covered one"),
             item("m2", 2, "covered two"),
@@ -24198,17 +24359,19 @@ pub(crate) mod tests {
             item("m7", 7, "covered seven"),
             item("t8", 8, "tail"),
         ];
-        let err = transform(
-            &s,
-            &req("ses", "cfg0", items),
-            &pctx("git:proj", "/nonexistent-docs", 0),
+        run(&s, &req("ses", "cfg0", items.clone()), &spine());
+        s.replace_history_segments(
+            "ses",
+            &[comp(1, 1, 2, "m2", "S1"), comp(2, 6, 7, "m7", "S2")],
         )
-        .unwrap_err();
-        assert!(matches!(err, TransformError::CoverageGap(_)));
-        assert!(
-            err.to_string().contains("m3#0"),
-            "the uncovered live message should be named in the loud failure: {err:?}"
-        );
+        .unwrap();
+        let served = run(&s, &req("ses", "cfg0", items), &spine());
+        assert_eq!(served.boundary_id, "m2#0");
+        let tail = tail_ids(&served);
+        for mid in ["m3", "m6", "m7", "t8"] {
+            assert!(tail.contains(&mid), "{mid}: {tail:?}");
+        }
+        assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
     }
 
     /// Stored ranges `1..=3`, `4..=100`, and `6..=7` overlap: coverage from the end rows
@@ -28681,10 +28844,6 @@ pub(crate) mod tests {
         assert_eq!(tail_bytes(&soft, "t3"), "[dropped 1]");
 
         let reverted = vec![item("a", 1, "raw a"), item("z", 9, "other")];
-        let revert = run(&s, &req("ses", "cfg0", reverted.clone()), &spine());
-        assert_eq!(revert.action, "SOFT+");
-        assert!(revert.reconcile_pending);
-
         let remat = run(&s, &req("ses", "cfg0", reverted), &spine());
         assert_eq!(remat.action, "HARD");
         assert_eq!(remat.boundary_id, "a#0");
@@ -33739,8 +33898,9 @@ pub(crate) mod tests {
         );
         run(&store, &descent, &spine());
         store
-            .append_history_segments("B", &[comp(4, 12, 14, "successor-14", "successor work")])
+            .append_history_segments("B", &[comp(4, 12, 14, "succ-14", "successor work")])
             .unwrap();
+        let stored = || store.load_history_segments("B").unwrap().len();
 
         let follow_up_messages = vec![
             wire_item(
@@ -33788,6 +33948,17 @@ pub(crate) mod tests {
             mutated.messages.len(),
             "a mutated continuation anchor must fail closed without trimming live input"
         );
+
+        // A message left from under the later fold. While the anchor fails its check nothing is removed.
+        for (request, left) in [(&mutated, 4), (&follow_up, 3)] {
+            let mut shorter = request.clone();
+            shorter.messages.truncate(2);
+            shorter
+                .messages
+                .push(item("succ-14", 13, "successor turn fourteen"));
+            run(&store, &shorter, &spine());
+            assert_eq!(stored(), left);
+        }
     }
 
     #[test]

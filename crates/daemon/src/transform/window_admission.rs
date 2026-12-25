@@ -9,6 +9,9 @@ use super::*;
 use crate::transform::install_transform_attempt_hook;
 use crate::window_coverage::Resolution;
 
+#[path = "fold_cells.rs"]
+mod fold_cells;
+
 thread_local! {
     /// The session this test thread drives; the interrupted-revert tests take their own, since
     /// the transform attempt hook is keyed by session across the whole test binary.
@@ -214,11 +217,27 @@ async fn boundary_presence_head_sequence_and_duplicates_are_invalid_params() {
         let (code, _) = error_frame(raw(&handler, with_base(case)).await);
         assert_eq!(code, "invalid_params", "{name}");
     }
-    let (row_version, meta, _) = durable(&store);
-    assert_eq!((row_version, meta), (before.0, before.1));
-    // The largest safe sequence is admitted; naming no row, it is `boundary_unknown`.
-    let at_limit = call(&handler, body(&["m4"], anchor("m4", max_safe))).await;
-    assert_eq!(at_limit["status"], "boundary_unknown");
+    assert_eq!(durable(&store), before);
+    store
+        .append_history_segments(session(), &[segment(3, 5, 5)])
+        .unwrap();
+    let before = durable(&store);
+    // A pair that the anchor pages do not list is asked for anew, and changes nothing.
+    for (name, case) in [
+        (
+            "the largest safe sequence",
+            body(&["m4"], anchor("m4", max_safe)),
+        ),
+        (
+            "a sequence of another message",
+            body(&["m5", "m6"], anchor("m5", 2)),
+        ),
+        ("newer than rendered", body(&["m5", "m6"], anchor("m5", 3))),
+    ] {
+        let asked = call(&handler, case).await;
+        assert_eq!(asked["status"], "boundary_unknown", "{name}: {asked}");
+    }
+    assert_eq!(durable(&store), before);
 }
 
 /// A `boundary` that fails typed decoding is `bad_request`, whatever else the body carries, and
@@ -384,7 +403,7 @@ async fn each_resolution_outcome_runs_through_the_handler_with_its_effects() {
     assert_eq!(sliced["messages"], declared["messages"]);
     assert_eq!(sliced["boundary"], anchor("m6", 3));
 
-    // Revert through a surviving anchor: SOFT with reconcile pending, then HARD truncates.
+    // Revert through a surviving anchor: the pass that sees it removes the later rows and folds.
     let reverted = body(&["m2", "n3"], anchor("m2", 1));
     let resolved = resolution(&store, &reverted);
     assert_eq!(
@@ -395,15 +414,11 @@ async fn each_resolution_outcome_runs_through_the_handler_with_its_effects() {
     );
     assert_eq!(resolved.ordinals, vec![2, 3]);
     let epoch = store.load(session()).unwrap().meta.revert_epoch;
-    let soft = call(&handler, reverted.clone()).await;
-    assert_eq!(soft["action"], "SOFT+");
-    assert_eq!(soft["reconcile_pending"], true);
-    assert_eq!(store.load_history_segments(session()).unwrap().len(), 3);
+    let hard = call(&handler, reverted.clone()).await;
+    assert_eq!(hard["action"], "HARD");
     let with_revert: Vec<&str> = observed.iter().copied().chain(["n3"]).collect();
     assert_eq!(identity_mids(&store), with_revert);
-    let hard = call(&handler, reverted).await;
-    assert_eq!(hard["action"], "HARD");
-    assert_eq!(identity_mids(&store), with_revert);
+    assert_eq!(hard["cut_epoch"], epoch + 1);
     assert_eq!(hard["reconcile_pending"], false);
     assert_eq!(hard["boundary"], anchor("m2", 1));
     assert_eq!(served_mids(&hard), ["n3"]);
@@ -411,6 +426,9 @@ async fn each_resolution_outcome_runs_through_the_handler_with_its_effects() {
     assert_eq!(loaded.meta.revert_epoch, epoch + 1);
     assert_eq!(loaded.meta.coverage_ordinal, Some(2));
     assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+    let steady = call(&handler, reverted).await;
+    assert_eq!(steady["action"], "SOFT+");
+    assert_eq!(steady["cut_epoch"], epoch + 1);
 
     // Unknown: the declared sequence names no row; no recipe and nothing written.
     let before = durable(&store);
@@ -525,8 +543,7 @@ async fn a_cas_conflict_on_the_no_survivor_reset_resolves_again_and_resets_once(
 }
 
 /// A revert under pressure with a pending todo injection, over the folded session plus segment
-/// 3, whose end is `end`. The revert's first pass defers with the reconcile pending and prunes
-/// no identity (spec 7.10.4); returns the second pass's answer.
+/// 3, whose end is `end`. Returns the answer of the pass that sees it.
 async fn pressured_revert(handler: &Handler, store: &MemoryStore, end: &str) -> Value {
     store
         .append_history_segments(
@@ -554,20 +571,13 @@ async fn pressured_revert(handler: &Handler, store: &MemoryStore, end: &str) -> 
             keep_through_seq: Some(1)
         }
     );
-    let identities = identity_mids(store);
-    let deferred = call(handler, reverted.clone()).await;
-    assert_eq!(deferred["action"], "SOFT+", "{deferred}");
-    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
-    assert_eq!(served_mids(&deferred), ["n3"], "{deferred}");
-    let kept = identity_mids(store);
-    assert!(identities.iter().all(|mid| kept.contains(mid)), "{kept:?}");
     call(handler, reverted).await
 }
 
-/// The revert's HARD after its defer keeps every identity row it inherited, whether segment 3
-/// ended at a mid live in the reverted window or at one the revert removed.
+/// The revert's HARD keeps every identity row it inherited, whether segment 3 ended at a mid live in
+/// the reverted window or at one the revert removed.
 #[tokio::test(flavor = "current_thread")]
-async fn a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_history() {
+async fn a_revert_under_pressure_folds_at_once_and_keeps_the_identity_history() {
     for end in ["n3#0", "m6#0"] {
         let (handler, store, _dir) = folded().await;
         let before = identity_mids(&store);
@@ -588,11 +598,10 @@ async fn a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_histor
     }
 }
 
-/// The pass that starts a revert's reconcile serves every message after the declared anchor,
-/// though their ordinals reuse numbers the reverted coverage still counts: here n3 to n5 take
-/// ordinals 3 to 5 under a coverage ordinal of 4.
+/// A revert serves every message after the declared anchor, though their ordinals reuse numbers that the
+/// removed segment covered: here n3 to n5 take ordinals 3 to 5, and coverage went to 4.
 #[tokio::test(flavor = "current_thread")]
-async fn the_reconciling_pass_of_a_revert_serves_the_messages_after_the_declared_anchor() {
+async fn a_revert_serves_the_messages_after_the_declared_anchor_and_names_it() {
     let (handler, store, _dir) = folded().await;
     let reverted = body(&["m2", "n3", "n4", "n5"], anchor("m2", 1));
     assert_eq!(
@@ -601,29 +610,32 @@ async fn the_reconciling_pass_of_a_revert_serves_the_messages_after_the_declared
             keep_through_seq: Some(1)
         }
     );
-    let reconciling = call(&handler, reverted.clone()).await;
-    assert_eq!(reconciling["status"], "ok", "{reconciling}");
-    assert_eq!(reconciling["action"], "SOFT+", "{reconciling}");
-    assert_eq!(reconciling["reconcile_pending"], true, "{reconciling}");
-    assert_eq!(
-        served_mids(&reconciling),
-        ["n3", "n4", "n5"],
-        "{reconciling}"
-    );
-    let folded = call(&handler, reverted).await;
-    assert_eq!(folded["action"], "HARD", "{folded}");
-    assert_eq!(served_mids(&folded), ["n3", "n4", "n5"], "{folded}");
+    for action in ["HARD", "SOFT+"] {
+        let served = call(&handler, reverted.clone()).await;
+        assert_eq!(served["action"], action, "{served}");
+        assert_eq!(served["reconcile_pending"], false, "{served}");
+        assert_eq!(served["boundary"], anchor("m2", 1), "{served}");
+        assert_eq!(served_mids(&served), ["n3", "n4", "n5"], "{served}");
+    }
 }
 
-/// The store of a daemon that began a run in the first pass of a revert and ended ahead of the second: the run's
-/// summary stands behind the segment that is to go, over messages that the window holds. The next daemon removes both,
-/// so n3 and n4, which stand under the number of the undone segment, are served again.
+/// The store that an earlier build can leave. It answered an undo with the summaries as they stood, noted that they are
+/// to go, and began a run over the messages behind them. The run's summary ends on a message that the window holds. The
+/// next pass removes both, so n3 and n4, which stand under the number of the undone segment, are served again.
 #[tokio::test(flavor = "current_thread")]
 async fn a_revert_removes_a_summary_that_was_published_behind_the_undone_segments() {
     let (handler, store, dir) = folded().await;
-    let reverted = body(&["m2", "n3", "n4", "n5", "n6", "n7"], anchor("m2", 1));
-    let deferred = call(&handler, reverted.clone()).await;
-    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+    let seen = body(
+        &["m4", "m5", "m6", "n3", "n4", "n5", "n6", "n7"],
+        anchor("m4", 2),
+    );
+    call(&handler, seen).await;
+    let loaded = store.load(session()).unwrap();
+    let mut core = loaded.core;
+    core.reconcile_pending = true;
+    store
+        .commit(session(), loaded.row_version, &core, &loaded.meta)
+        .unwrap();
     store
         .append_history_segments(
             session(),
@@ -638,6 +650,7 @@ async fn a_revert_removes_a_summary_that_was_published_behind_the_undone_segment
     drop(store);
     let (handler, store) = reopened(&dir);
 
+    let reverted = body(&["m2", "n3", "n4", "n5", "n6", "n7"], anchor("m2", 1));
     let folded = call(&handler, reverted).await;
     assert_eq!(folded["action"], "HARD", "{folded}");
     assert_eq!(folded["reconcile_pending"], false, "{folded}");
@@ -653,39 +666,50 @@ async fn a_revert_removes_a_summary_that_was_published_behind_the_undone_segment
 }
 
 /// An archive begins at the first message that has a block, so it leaves out the number of one without any ahead of it. On
-/// the branch that the session goes back to, that number can be a message with text. The archive goes all the same.
+/// the branch that the session goes back to, that number can be a message with text. The archive goes all the same, also
+/// where a request that says that its session was switched has left it to the next one.
 #[tokio::test(flavor = "current_thread")]
 async fn a_revert_removes_an_archive_that_leaves_a_number_out() {
-    let (handler, store, _dir) = handler_for("admit");
-    let archive = StoredHistorySegment {
-        title: "Archived messages 4-5".to_string(),
-        content: String::new(),
-        p1: None,
-        episode_type: Some(memory_store::ARCHIVE_EPISODE_TYPE.to_string()),
-        ..segment(2, 4, 5)
-    };
-    store
-        .replace_history_segments(session(), &[segment(1, 1, 2), archive])
-        .unwrap();
-    let mut whole = body(&["m1", "m2", "m3", "m4", "m5", "m6"], Value::Null);
-    whole["messages"][2]["ck"]["content"] = json!([]);
-    let first = call(&handler, whole).await;
-    assert_eq!(first["boundary"], anchor("m5", 2), "{first}");
+    for is_switched in [false, true] {
+        let (handler, store, _dir) = handler_for("admit");
+        let archive = StoredHistorySegment {
+            title: "Archived messages 4-5".to_string(),
+            content: String::new(),
+            p1: None,
+            episode_type: Some(memory_store::ARCHIVE_EPISODE_TYPE.to_string()),
+            ..segment(2, 4, 5)
+        };
+        store
+            .replace_history_segments(session(), &[segment(1, 1, 2), archive])
+            .unwrap();
+        let mut whole = body(&["m1", "m2", "m3", "m4", "m5", "m6"], Value::Null);
+        whole["messages"][2]["ck"]["content"] = json!([]);
+        let first = call(&handler, whole).await;
+        assert_eq!(first["boundary"], anchor("m5", 2), "{first}");
 
-    let reverted = body(&["m2", "n3", "n4", "n5", "n6"], anchor("m2", 1));
-    let deferred = call(&handler, reverted.clone()).await;
-    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
-    let folded = call(&handler, reverted).await;
-    assert_eq!(folded["reconcile_pending"], false, "{folded}");
-    assert_eq!(folded["boundary"], anchor("m2", 1), "{folded}");
-    assert_eq!(served_mids(&folded), ["n3", "n4", "n5", "n6"], "{folded}");
-    assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+        let mut reverted = body(&["m2", "n3", "n4", "n5", "n6"], anchor("m2", 1));
+        if is_switched {
+            reverted["lineage_switched"] = json!(true);
+            reverted["descent_edge_id"] = json!(1);
+            reverted["prior_conversation_key"] = json!("prior");
+            reverted["prior_epoch"] = json!(1);
+            reverted["new_epoch"] = json!(2);
+            reverted["constituents"] = json!([["prior", session(), 2]]);
+            let waits = call(&handler, reverted.clone()).await;
+            assert_eq!(waits["reconcile_pending"], true, "{waits}");
+        }
+        let folded = call(&handler, reverted).await;
+        assert_eq!(folded["reconcile_pending"], false, "{folded}");
+        assert_eq!(folded["boundary"], anchor("m2", 1), "{folded}");
+        assert_eq!(served_mids(&folded), ["n3", "n4", "n5", "n6"], "{folded}");
+        assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+    }
 }
 
-/// Where an archive that stays leaves out the number of a message with text, the fold fails, and it removes nothing: not the
-/// newest summary either, whose last message is gone.
+/// An archive that begins behind a message without a block no longer stands where that message has text. It goes with the
+/// summary behind it, whose last message is gone, and its messages are in the request again.
 #[tokio::test(flavor = "current_thread")]
-async fn a_gap_in_what_a_fold_would_keep_fails_it_ahead_of_the_removal() {
+async fn an_archive_that_left_out_the_number_of_a_message_goes_once_that_has_text() {
     let (handler, store, _dir) = handler_for("admit");
     store
         .replace_history_segments(session(), &[segment(1, 1, 2)])
@@ -702,15 +726,18 @@ async fn a_gap_in_what_a_fold_would_keep_fails_it_ahead_of_the_removal() {
     store
         .append_history_segments(session(), &[archive, segment(3, 6, 7)])
         .unwrap();
-    let before = durable(&store);
 
     let mut edited = body(&["m2", "n3", "m4", "m5", "n6", "n7"], anchor("m2", 1));
     edited["render_config"] = json!("cfg1");
     for _ in 0..2 {
-        let refused = call(&handler, edited.clone()).await;
-        let message = refused["message"].as_str().unwrap_or_default();
-        assert!(message.contains("n3#0"), "{refused}");
-        assert_eq!(durable(&store), before, "{refused}");
+        let served = call(&handler, edited.clone()).await;
+        assert_eq!(served["boundary"], anchor("m2", 1), "{served}");
+        assert_eq!(
+            served_mids(&served),
+            ["n3", "m4", "m5", "n6", "n7"],
+            "{served}"
+        );
+        assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
     }
 }
 
@@ -1245,9 +1272,9 @@ async fn discovered(handler: &Handler, host: &[&str]) -> (usize, Value) {
     }
 }
 
-/// The interrupted-revert history of spec D10. The revert's first pass defers with reconcile
-/// pending; its second truncates to the surviving anchor, and `interrupt` runs between that
-/// commit and the pass's terminal commit. Returns the interrupted pass's own answer.
+/// The interrupted-revert history of spec D10. The pass that sees the revert truncates to the surviving
+/// anchor, and `interrupt` runs between that commit and the pass's terminal commit. Returns the
+/// interrupted pass's own answer.
 async fn interrupted_revert(
     id: &'static str,
     interrupt: impl Fn(&MemoryStore, &str) + Send + Sync + 'static,
@@ -1263,16 +1290,14 @@ async fn interrupted_revert(
         anchor("m4", 2)
     );
     let epoch = store.load(session()).unwrap().meta.revert_epoch;
-    // The host reverts past m4 and appends n3; discovery finds m2.
-    assert_eq!(plugin_pass(&handler, &REVERTED).await["action"], "SOFT+");
+    // The host reverts past m4 and appends n3. The hook fires ahead of the truncate as well.
     let hook_store = Arc::clone(&store);
-    install_transform_attempt_hook(id, move || {
-        assert_eq!(
-            hook_store.load_history_segments(id).unwrap().len(),
-            1,
-            "the interruption lands after the truncate commit"
-        );
+    arm_steps(id, move |_| {
+        if hook_store.load_history_segments(id).unwrap().len() == 2 {
+            return true;
+        }
         interrupt(&hook_store, id);
+        false
     });
     let answer = call(&handler, retained_pass()).await;
     (handler, store, dir, epoch, answer)
@@ -1359,21 +1384,70 @@ async fn a_panic_plus_reopen_after_the_revert_truncate_folds_on_the_next_pass() 
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_revert_on_a_render_config_change_defers_then_folds() {
+async fn a_revert_on_a_render_config_change_folds_from_the_surviving_anchor() {
     let (handler, store, _dir) = folded().await;
     let mut reverted = body(&["m2", "n3"], anchor("m2", 1));
     reverted["render_config"] = json!("cfg1");
-    let deferred = call(&handler, reverted.clone()).await;
-    assert_eq!(deferred["action"], "SOFT+", "{deferred}");
-    assert_eq!(deferred["reconcile_pending"], true);
-    assert_eq!(served_mids(&deferred), ["n3"], "{deferred}");
-    assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
     let hard = call(&handler, reverted).await;
     assert_eq!(hard["action"], "HARD", "{hard}");
     assert_eq!(hard["reconcile_pending"], false);
     assert_eq!(hard["boundary"], anchor("m2", 1));
     assert_eq!(served_mids(&hard), ["n3"]);
     assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+}
+
+/// Memory can be switched off between a fold and an undo. The pass that sees the undo folds at once, so
+/// what the older fold froze of memory goes out no more.
+#[tokio::test(flavor = "current_thread")]
+async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
+    const PROFILE: &str = "Prefers short commit subjects.";
+    for (id, off) in [
+        ("undo-memory-off", "memory.enabled"),
+        ("undo-inject-off", "memory.auto_inject.enabled"),
+    ] {
+        let (handler, store, dir) = handler_for(id);
+        store
+            .with_fenced_conn_for_test(|tx| {
+                tx.execute(
+                    "INSERT INTO user_memories (id, content, status, promoted_at)
+                     VALUES (1, ?1, 'active', 1)",
+                    [PROFILE],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        store
+            .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
+            .unwrap();
+        let window = ["m1", "m2", "m3", "m4", "m5", "m6"];
+        let first = call(&handler, native_body(&window, Value::Null)).await;
+        assert!(first.to_string().contains(PROFILE), "{off}: {first}");
+        assert!(first.to_string().contains("summary 2"), "{off}: {first}");
+
+        let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
+        bound.config.temporal_awareness = false;
+        bound.config.inject_docs = false;
+        if off == "memory.enabled" {
+            bound.config.memory_enabled = false;
+        } else {
+            bound.config.memory_auto_inject = false;
+        }
+        handler.bind_route(test_route(7), bound);
+        let undo = native_body(&["m2", "m3", "m9"], anchor("m2", 1));
+        let undone = call(&handler, undo).await;
+        assert_eq!(undone["action"], "HARD", "{off}: {undone}");
+        assert_eq!(native_served(&undone), ["m3", "m9"], "{off}");
+        let served = undone.to_string();
+        assert!(served.contains("summary 1"), "{off}: {served}");
+        assert!(!served.contains("summary 2"), "{off}: {served}");
+        assert!(!served.contains(PROFILE), "{off}: {served}");
+        assert_eq!(durable(&store).2.len(), 1, "{off}");
+
+        let next = native_body(&["m2", "m3", "m9", "m10"], anchor("m2", 1));
+        let next = call(&handler, next).await;
+        assert_ne!(next["action"], "HARD", "{off}: {next}");
+        assert_eq!(native_served(&next), ["m3", "m9", "m10"], "{off}");
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1489,14 +1563,14 @@ async fn a_window_that_a_suffix_follows_folds_what_is_published_without_pressure
     }
 }
 
-/// Where the end of a fold is not in a window that a suffix follows, it can stand behind it. The pass
-/// then changes nothing and asks for the whole array, which shows whether the message is gone.
+/// Where the last number of a fold lies behind a window that a suffix follows, its end can stand there. The
+/// pass then changes nothing and asks for the whole array, which shows whether the message is gone.
 #[tokio::test(flavor = "current_thread")]
 async fn a_window_that_a_suffix_follows_takes_no_fold_for_undone() {
     let published = segment(3, 5, 6);
     for (window, boundary, published) in [
         // No anchor of the session is here, as where one was rendered behind the discovery.
-        (&["n1", "n2"][..], Value::Null, None),
+        (&["m1"][..], Value::Null, None),
         // The declared fold is older than the rendered one, whose end is not here.
         (&["m2", "m3"][..], anchor("m2", 1), None),
         // The newest fold is published and not rendered, and its end is not here.
@@ -1679,6 +1753,8 @@ async fn a_fold_that_a_message_left_does_not_cover_the_message_behind_it() {
             2,
             &["m5", "m7", "m8", "m9"][..],
         ),
+        // The number of m7 lies behind the window, and m7 is shown under another.
+        (&one[..], &["m4", "m5", "m7"][..], 2, &["m5", "m7"][..]),
         (
             &two[..],
             &["m4", "m5", "m6", "m7", "m9", "m10"][..],
@@ -1694,6 +1770,9 @@ async fn a_fold_that_a_message_left_does_not_cover_the_message_behind_it() {
     ] {
         for suffix_follows in [true, false] {
             let (handler, store, _dir) = folded_as("left-by-a-message").await;
+            // Each message that a run reads was in a request.
+            let seen = ["m4", "m5", "m6", "m7", "m8", "m9"];
+            call(&handler, body(&seen, anchor("m4", 2))).await;
             store.append_history_segments(session(), published).unwrap();
             let mut request = body(window, anchor("m4", 2));
             request["suffix_follows"] = json!(suffix_follows);
@@ -2062,15 +2141,6 @@ async fn a_segment_whose_end_kept_its_ordinal_is_folded_behind_a_summary() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_kept_summary_that_shares_a_completed_call_with_a_later_message_fails_the_pass() {
-    let (handler, store, _dir) = handler_for("shared-call");
-    call(&handler, native_rows(&[native_user("t1")], Value::Null)).await;
-    let published = StoredHistorySegment {
-        end_message_id: "t1#0".to_string(),
-        ..segment(1, 1, 1)
-    };
-    store
-        .append_history_segments(session(), &[published])
-        .unwrap();
     let rows = |later_call: &str| {
         let tool = |call: &str| {
             json!({
@@ -2085,25 +2155,118 @@ async fn a_kept_summary_that_shares_a_completed_call_with_a_later_message_fails_
         let later = json!({ "info": info, "parts": [tool(later_call)] });
         [native_compaction("c1"), summary, later, native_user("t1")]
     };
+    for is_in_use in [false, true] {
+        let (handler, store, _dir) = handler_for("shared-call");
+        call(&handler, native_rows(&[native_user("t1")], Value::Null)).await;
+        let published = StoredHistorySegment {
+            start_message_id: "t1#0".to_string(),
+            end_message_id: "t1#0".to_string(),
+            ..segment(1, 1, 1)
+        };
+        store
+            .append_history_segments(session(), &[published])
+            .unwrap();
+        if is_in_use {
+            let window = [native_user("t1"), native_user("t2")];
+            let used = call(&handler, native_rows(&window, Value::Null)).await;
+            assert_eq!(used["boundary"], anchor("t1", 1), "{used}");
+        }
+        let before = durable(&store);
+        let refused = call(&handler, native_rows(&rows("call-shared"), Value::Null)).await;
+        assert_eq!(refused["code"], "transform_failed", "{refused}");
+        let message = refused["message"].as_str().unwrap();
+        assert!(message.contains("tool_result"), "{message}");
+        assert_eq!(durable(&store), before, "{is_in_use}");
+        let served = call(&handler, native_rows(&rows("call-later"), Value::Null)).await;
+        assert_eq!(native_served(&served), ["c1", "s1", "a1", "t1"], "{served}");
+        assert!(store.load_history_segments(session()).unwrap().is_empty());
+    }
+}
+
+/// A null window in which no fold stands removes them all. One that a later check of its form refuses
+/// removes none, as one that the projection refuses.
+#[tokio::test(flavor = "current_thread")]
+async fn a_window_with_a_reserved_id_resets_nothing() {
+    let (handler, store, _dir) = folded().await;
     let before = durable(&store);
-    let refused = call(&handler, native_rows(&rows("call-shared"), Value::Null)).await;
-    assert_eq!(refused["code"], "transform_failed", "{refused}");
-    let message = refused["message"].as_str().unwrap();
-    assert!(message.contains("tool_result"), "{message}");
-    assert_eq!(durable(&store), before);
-    let served = call(&handler, native_rows(&rows("call-later"), Value::Null)).await;
-    assert_eq!(native_served(&served), ["c1", "s1", "a1", "t1"], "{served}");
+    let reserved = format!("{}1", crate::transform::RESERVED_ID_PREFIX);
+    let refused = call(&handler, body(&["x1", &reserved], Value::Null)).await;
+    assert_eq!(refused["status"], "error", "{refused}");
+    assert_eq!(durable(&store), before, "{refused}");
+    assert!(!store.load(session()).unwrap().core.reconcile_pending);
+    let reset = call(&handler, body(&["x1", "x2"], Value::Null)).await;
+    assert_eq!(reset["boundary"], Value::Null, "{reset}");
     assert!(store.load_history_segments(session()).unwrap().is_empty());
 }
 
+/// The array of a request that says that its session was switched can be another conversation's, so a fold
+/// that it disproves stays for that pass. The pass serves what stands behind the older fold and begins no
+/// run behind the disproved one. The next one removes the fold, though it has met the new message before,
+/// and though the fold ends on a message that is there, also where it is the same request once more.
 #[tokio::test(flavor = "current_thread")]
-async fn a_window_that_meets_an_older_anchor_drops_no_rendered_segment() {
+async fn a_switched_session_keeps_a_disproved_fold_for_one_pass() {
+    for is_sent_again in [false, true] {
+        let (handler, store, _dir) = folded().await;
+        let epoch = store.load(session()).unwrap().meta.revert_epoch;
+        // m4, the end of the fold in use, has its own number, since n came in for m3.
+        let reverted = body(&["m2", "n", "m4", "m5"], anchor("m2", 1));
+        let mut switched = reverted.clone();
+        switched["lineage_switched"] = json!(true);
+        switched["descent_edge_id"] = json!(1);
+        switched["prior_conversation_key"] = json!("prior");
+        switched["prior_epoch"] = json!(1);
+        switched["new_epoch"] = json!(2);
+        switched["constituents"] = json!([["prior", session(), 2]]);
+        let waits = call(&handler, switched.clone()).await;
+        assert_eq!(waits["reconcile_pending"], true, "{waits}");
+        assert_eq!(
+            waits["history_summarizer"]["no_fire"], "reconcile_pending",
+            "{waits}"
+        );
+        assert_eq!(served_mids(&waits), ["n", "m4", "m5"], "{waits}");
+        assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+        assert_eq!(store.load(session()).unwrap().meta.revert_epoch, epoch);
+
+        let next = if is_sent_again { switched } else { reverted };
+        let folded = call(&handler, next).await;
+        assert_eq!(folded["action"], "HARD", "{folded}");
+        assert_eq!(served_mids(&folded), ["n", "m4", "m5"], "{folded}");
+        assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+        assert_eq!(store.load(session()).unwrap().meta.revert_epoch, epoch + 1);
+    }
+}
+
+/// Where the ranges are out of order, a fold behind the one that stays can be the only one that tells of
+/// messages ahead of it. The pass fails, and the harness sends its own array.
+#[tokio::test(flavor = "current_thread")]
+async fn a_revert_over_ranges_out_of_order_removes_no_fold() {
+    let (handler, store, _dir) = folded().await;
+    store
+        .append_history_segments(session(), &[segment(3, 5, 6)])
+        .unwrap();
+    store
+        .with_fenced_conn_for_test(|conn| {
+            conn.execute(
+                "UPDATE history_segments SET start_message = 1 WHERE sequence = 3",
+                [],
+            )
+        })
+        .unwrap();
+    let refused = call(&handler, body(&["m2", "n3"], anchor("m2", 1))).await;
+    assert_eq!(refused["code"], "transform_failed", "{refused}");
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 3);
+}
+
+/// m3 left from under the fold in use. By the numbers of the fold ahead of it m5 would take the place of
+/// m4, and no request would hold it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_null_window_that_a_covered_message_left_folds_from_the_older_segment() {
     let (handler, store, _dir) = folded_as("older-anchor").await;
-    let kept = store.load_history_segments(session()).unwrap();
     let served = call(&handler, body(&["m1", "m2", "m4", "m5"], Value::Null)).await;
     assert_eq!(served["status"], "ok", "{served}");
-    assert_eq!(store.load_history_segments(session()).unwrap(), kept);
-    assert_eq!(kept.len(), 2);
+    assert_eq!(served["boundary"], anchor("m2", 1), "{served}");
+    assert_eq!(served_mids(&served), ["m4", "m5"], "{served}");
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
 }
 
 #[tokio::test(flavor = "current_thread")]

@@ -3,19 +3,22 @@
 //! receive from the effective anchor, and the anchor pages `transform.boundary` answers.
 //! Nothing here writes; the transform commit persists what the pass does with a resolution.
 //!
-//! With no declared anchor, the store matches the k-th non-synthetic window message only at
-//! ordinal continuation base + k + 1 through the end-message index (the spec's C3 inventory
-//! row; C12 forbids another index). After a covered message before the hit was removed, a
-//! present segment end sits at a stored ordinal above its window position and is missed, and
-//! the answer is `Revert { keep_through_seq: None }`. The plugin's exhaustive mid-based
-//! discovery walk (D10, D19) is the primary guard; this query is a second check that can miss
-//! only when history before the hit was removed, or when an earlier build numbered the session
-//! without a host summary message that the codec now keeps ahead of the hit. A hit is bounded by the rendered row, as
-//! discovery is: a newer row is not rendered yet, and cutting at it would drop the messages it
-//! summarizes. With an intact prefix any hit above the rendered row implies the rendered row
-//! also hits, so the bound never turns a hit into a reset.
+//! A row covers by the numbers of its messages, and an edit of the host array moves the messages under
+//! them. So a window that shows messages ahead of the rendered row's end, one with no declared anchor or
+//! with an older one, is asked whether the row still stands there: its end message under its own number,
+//! and ahead of it no message that the session has never held, since no run has read such a one. The
+//! numbers begin at continuation base + 1 with no declared anchor, and at the declared row's end
+//! otherwise. The store finds the newest row that stands by those numbers through the end-message index
+//! (the spec's C3 inventory row; C12 forbids another index). A row that does not stand goes in the pass
+//! that sees it, so no stored row is one that a window has disproved.
+//!
+//! What this cannot see: messages ahead of a window that starts at the rendered row, and a message that
+//! the session has held and that took the place of a covered one, so that the numbers are right.
 
-use memory_store::{CoverageSnapshot, HistorySegmentEdge, MemoryStore, MemoryStoreError};
+use memory_store::{
+    CoverageAnchorPage, CoverageSnapshot, HistorySegmentEdge, MemoryStore, MemoryStoreError,
+    WindowMid,
+};
 use serde_json::{Value, json};
 
 use crate::wire::split_block_id;
@@ -31,6 +34,8 @@ pub(crate) const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
 pub struct WindowMessage<'a> {
     pub mid: &'a str,
     pub synthetic: bool,
+    /// Whether the message has a block that the model sees; see [`WindowMid::has_block`].
+    pub has_block: bool,
 }
 
 /// The request's non-null `boundary`: the history segment whose end message the window starts at.
@@ -45,14 +50,14 @@ pub struct DeclaredAnchor<'a> {
 pub enum Resolution {
     /// The declared row is the rendered boundary.
     Normal,
-    /// Coverage advanced past the declared row and its end message is still in the window;
-    /// the first `cut` submitted messages are sliced off before processing.
+    /// The rendered row stands in the window; the first `cut` submitted messages are sliced off before
+    /// processing.
     StaleSlice { cut: usize },
-    /// The rendered boundary's message is gone from the window: reconcile through the
-    /// declared row. With no declared row, no segment at or below the boundary ends on a message
-    /// that stands at its derived ordinal: reset the session's coverage.
+    /// The rendered row does not stand in the window. The rows behind `keep_through_seq`, the newest one
+    /// that does, are removed by the pass that sees this, which then resolves anew. With none, the
+    /// session's coverage is reset.
     Revert { keep_through_seq: Option<i64> },
-    /// The declared pair names no row that is rendered: the consumer has to look again.
+    /// The declared pair is none that `transform.boundary` would list.
     Unknown,
     /// No boundary declared and no coverage held.
     FirstPass,
@@ -72,10 +77,14 @@ impl Resolution {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
     pub resolution: Resolution,
-    /// The row whose end message heads the processed window, if any.
+    /// The row whose end message heads the processed window, if any; for a revert, the row that stays.
     pub anchor: Option<HistorySegmentEdge>,
     /// One ordinal per message of the submitted window after the cut; empty for `Unknown`.
     pub ordinals: Vec<u64>,
+    /// Whether a revert goes by nothing but what the window lacks: the rendered row's number lies behind
+    /// the window's last one, its end message is not in the window under another number, and no message in
+    /// it speaks against that row. A window that a suffix follows proves nothing then.
+    pub leaves_open: bool,
 }
 
 impl Resolved {
@@ -92,41 +101,36 @@ pub fn read_snapshot(
     declared: Option<DeclaredAnchor<'_>>,
     window: &[WindowMessage<'_>],
 ) -> Result<CoverageSnapshot, MemoryStoreError> {
-    let live_mids: Vec<&str> = window
+    let live: Vec<WindowMid<'_>> = window
         .iter()
         .filter(|message| !message.synthetic)
-        .map(|message| message.mid)
+        .map(|message| WindowMid {
+            mid: message.mid,
+            has_block: message.has_block,
+        })
         .collect();
-    store.coverage_snapshot(
-        session_id,
-        declared.map(|anchor| anchor.sequence),
-        &live_mids,
-    )
+    store.coverage_snapshot(session_id, declared.map(|anchor| anchor.sequence), &live)
 }
 
 /// Resolves `declared` against `snapshot` and the original submitted `window`. An error is an
 /// `invalid_params` answer: a window that does not start at the declared mid. A stored anchor with a
-/// negative end ordinal is an error too; it names corrupt storage, not the request. A declared pair
-/// that names no rendered row is `Unknown`, so the plugin rediscovers: after a reset or a suffix
-/// removal by another consumer of the session its sequence can be gone, end at another message, or
-/// be published anew and not rendered yet. A revert truncate that committed before its fold
-/// leaves the newest surviving row rendered (see [`CoverageSnapshot::rendered`]), so the
-/// retry or the next pass resolves against it and its HARD folds from it (spec D10).
+/// negative end ordinal is an error too; it names corrupt storage, not the request. A pair that
+/// `transform.boundary` would not list now is `Unknown`, so the plugin rediscovers: its sequence names
+/// no row, or one that ends on another message since a removal, or one that is not rendered. A revert
+/// truncate that committed before its fold leaves the newest surviving row rendered (see
+/// [`CoverageSnapshot::rendered`]), so the retry or the next pass resolves against it and its HARD
+/// folds from it (spec D10).
+///
+/// The rendered row stands where its end message is in the window under the row's own number and no
+/// message that the session has never held is ahead of it. With a declared row it may also stand ahead
+/// of its number: a covered message that left hides nothing. Where it does not stand, the newest older
+/// row that does is kept, and the rows behind it go.
 pub fn resolve(
     snapshot: &CoverageSnapshot,
     declared: Option<DeclaredAnchor<'_>>,
     window: &[WindowMessage<'_>],
 ) -> Result<Resolved, String> {
-    let position = |row: &HistorySegmentEdge| {
-        let (mid, _) = split_block_id(&row.end_message_id)?;
-        window.iter().position(|message| message.mid == mid)
-    };
-    let unknown = || Resolved {
-        resolution: Resolution::Unknown,
-        anchor: None,
-        ordinals: Vec::new(),
-    };
-    let (resolution, anchor) = match declared {
+    let (rendered, declared_row) = match declared {
         Some(declared) => {
             if window.first().map(|message| message.mid) != Some(declared.mid) {
                 return Err(format!(
@@ -134,69 +138,107 @@ pub fn resolve(
                     declared.mid
                 ));
             }
-            let ends_there = |row: &&HistorySegmentEdge| {
+            let row = snapshot.declared.as_ref().filter(|row| {
                 split_block_id(&row.end_message_id).map(|(mid, _)| mid) == Some(declared.mid)
-            };
-            let Some(row) = snapshot.declared.as_ref().filter(ends_there) else {
-                return Ok(unknown());
-            };
-            match snapshot.rendered.as_ref() {
-                Some(rendered) if rendered.sequence == row.sequence => (Resolution::Normal, row),
-                Some(rendered) if row.sequence < rendered.sequence => match position(rendered) {
-                    Some(cut) => (Resolution::StaleSlice { cut }, rendered),
-                    None => (
-                        Resolution::Revert {
-                            keep_through_seq: Some(row.sequence),
-                        },
-                        row,
-                    ),
-                },
-                _ => return Ok(unknown()),
-            }
-        }
-        None => {
-            let unanchored = |resolution, continuation_base| Resolved {
-                resolution,
-                anchor: None,
-                ordinals: assign_ordinals(window, None, continuation_base),
-            };
-            match (&snapshot.rendered, &snapshot.newest_window_end) {
-                (None, _) => {
-                    return Ok(unanchored(
-                        Resolution::FirstPass,
-                        snapshot.continuation_base,
-                    ));
+            });
+            match (&snapshot.rendered, row) {
+                (Some(rendered), Some(row)) if row.sequence <= rendered.sequence => {
+                    (rendered, Some(row))
                 }
-                (Some(_), None) => {
-                    // The reset clears the continuation base with the rest of the coverage.
-                    return Ok(unanchored(
-                        Resolution::Revert {
-                            keep_through_seq: None,
-                        },
-                        None,
-                    ));
-                }
-                (Some(_), Some(hit)) => {
-                    // The store matched the hit's end block to a window mid.
-                    let cut = position(hit).ok_or_else(|| {
-                        format!("history segment {} matched no window message", hit.sequence)
-                    })?;
-                    (Resolution::StaleSlice { cut }, hit)
+                _ => {
+                    return Ok(Resolved {
+                        resolution: Resolution::Unknown,
+                        anchor: None,
+                        ordinals: Vec::new(),
+                        leaves_open: false,
+                    });
                 }
             }
         }
+        None => match &snapshot.rendered {
+            Some(rendered) => (rendered, None),
+            None => {
+                return Ok(Resolved {
+                    resolution: Resolution::FirstPass,
+                    anchor: None,
+                    ordinals: assign_ordinals(window, None, snapshot.continuation_base),
+                    leaves_open: false,
+                });
+            }
+        },
     };
-    let cut = resolution.cut();
-    let anchor_ordinal = u64::try_from(anchor.end_message).map_err(|_| {
+    let anchored_at = |resolution: Resolution| {
+        Ok(Resolved {
+            resolution,
+            anchor: Some(rendered.clone()),
+            ordinals: assign_ordinals(
+                &window[resolution.cut()..],
+                Some(end_ordinal(rendered)?),
+                None,
+            ),
+            leaves_open: false,
+        })
+    };
+    if declared_row.is_some_and(|row| row.sequence == rendered.sequence) {
+        return anchored_at(Resolution::Normal);
+    }
+
+    let ordinals = match declared_row {
+        Some(row) => assign_ordinals(window, Some(end_ordinal(row)?), None),
+        None => assign_ordinals(window, None, snapshot.continuation_base),
+    };
+    let rendered_end = end_ordinal(rendered)?;
+    // Where the first unknown message is, or the end of the window.
+    let known_end = window
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| !message.synthetic)
+        .nth(snapshot.known_messages)
+        .map_or(window.len(), |(at, _)| at);
+    let rendered_mid = split_block_id(&rendered.end_message_id).map(|(mid, _)| mid);
+    let is_rendered_end =
+        |message: &WindowMessage<'_>| !message.synthetic && Some(message.mid) == rendered_mid;
+    let cut =
+        window[..known_end]
+            .iter()
+            .position(is_rendered_end)
+            .filter(|&at| match declared_row {
+                Some(_) => ordinals[at] <= rendered_end,
+                None => ordinals[at] == rendered_end,
+            });
+    if let Some(cut) = cut {
+        return anchored_at(Resolution::StaleSlice { cut });
+    }
+    let last_number = window
+        .iter()
+        .zip(&ordinals)
+        .filter(|(message, _)| !message.synthetic)
+        .map(|(_, &ordinal)| ordinal)
+        .next_back();
+    let kept = snapshot.newest_standing.as_ref();
+    Ok(Resolved {
+        resolution: Resolution::Revert {
+            keep_through_seq: kept.map(|row| row.sequence),
+        },
+        anchor: kept.cloned(),
+        ordinals: match kept {
+            Some(_) => ordinals,
+            // The reset clears the continuation base with the rest of the coverage.
+            None => assign_ordinals(window, None, None),
+        },
+        leaves_open: known_end == window.len()
+            && last_number.is_none_or(|last| last < rendered_end)
+            && !window.iter().any(is_rendered_end),
+    })
+}
+
+/// The number of the message that `row` ends on.
+fn end_ordinal(row: &HistorySegmentEdge) -> Result<u64, String> {
+    u64::try_from(row.end_message).map_err(|_| {
         format!(
             "history segment {} has a negative end ordinal {}",
-            anchor.sequence, anchor.end_message
+            row.sequence, row.end_message
         )
-    })?;
-    Ok(Resolved {
-        resolution,
-        ordinals: assign_ordinals(&window[cut..], Some(anchor_ordinal), None),
-        anchor: Some(anchor.clone()),
     })
 }
 
@@ -276,19 +318,23 @@ pub fn boundary_page(
     session_id: &str,
     before_sequence: Option<i64>,
 ) -> Result<Value, MemoryStoreError> {
-    let anchors: Vec<Value> = store
-        .coverage_anchor_page(
-            session_id,
-            -MAX_SAFE_INTEGER..=before_sequence.map_or(MAX_SAFE_INTEGER, |before| before - 1),
-            BOUNDARY_PAGE_LIMIT,
-        )?
+    let CoverageAnchorPage { cut_epoch, anchors } = store.coverage_anchor_page(
+        session_id,
+        -MAX_SAFE_INTEGER..=before_sequence.map_or(MAX_SAFE_INTEGER, |before| before - 1),
+        BOUNDARY_PAGE_LIMIT,
+    )?;
+    let anchors: Vec<Value> = anchors
         .iter()
         .filter_map(|(sequence, end_id)| {
             let (mid, _) = split_block_id(end_id)?;
             Some(json!({ "mid": mid, "sequence": sequence }))
         })
         .collect();
-    Ok(json!({ "anchors": anchors }))
+    let mut page = json!({ "anchors": anchors });
+    if let Some(cut_epoch) = cut_epoch {
+        page["cut_epoch"] = json!(cut_epoch);
+    }
+    Ok(page)
 }
 
 #[cfg(test)]
