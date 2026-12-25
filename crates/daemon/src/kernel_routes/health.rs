@@ -307,7 +307,7 @@ impl KernelOpenCoordinator {
 /// at the first that lands behind it. The writer's thread is started here, ahead of any commit, and the writer behind
 /// [`host_runtime::reportln`] drops a line that the log refuses, so a commit waits for no log, and for that thread's
 /// start only where the start here is refused. A latch that the same call sets behind the commit's end, at the cleanup
-/// of a refused ingest, comes too late for the first line.
+/// of a refused ingest, comes too late for the first line, which promises nothing about a restart.
 pub(super) fn observed(store: KernelStore) -> KernelStore {
     host_runtime::start_stderr_writer();
     store.observe_refused_commits(|transition, latched| {
@@ -323,10 +323,17 @@ fn refusal_line(transition: CommitTransition, latched: bool) -> String {
         "no restart is needed"
     };
     match transition {
-        CommitTransition::Refused(refused) => format!(
-            "daemon: kernel store refused a commit for storage ({}); inspect the data volume, {restart}",
-            refused.cause.as_str()
-        ),
+        CommitTransition::Refused(refused) => {
+            let restart = if latched {
+                format!(", {restart}")
+            } else {
+                String::new()
+            };
+            format!(
+                "daemon: kernel store refused a commit for storage ({}); inspect the data volume{restart}",
+                refused.cause.as_str()
+            )
+        }
         CommitTransition::Landed(refused) => {
             let first = chrono::DateTime::from_timestamp_millis(refused.first_at_ms)
                 .unwrap_or_default()
@@ -344,7 +351,8 @@ mod refusal_line_tests {
     use super::refusal_line;
     use kernel::commit_refusal::{CommitTransition, RefusedCommits, StorageRefusal};
 
-    /// The words of both lines, with the tail of a store that is latched and of one that is not.
+    /// The words of both lines, with the tail of a store that is latched and of one that is not; the first promises no
+    /// absence of a restart, since its commit's cleanup can still latch the store.
     #[test]
     fn each_line_says_its_facts_and_whether_a_restart_is_needed() {
         let run = RefusedCommits {
@@ -362,7 +370,7 @@ mod refusal_line_tests {
         assert_eq!(
             lines(false),
             [
-                "daemon: kernel store refused a commit for storage (io_error); inspect the data volume, no restart is needed",
+                "daemon: kernel store refused a commit for storage (io_error); inspect the data volume",
                 "daemon: kernel store takes commits again, 3 refused for storage since 2023-11-14T22:13:20.917Z; no restart is needed",
             ]
         );

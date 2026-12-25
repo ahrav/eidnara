@@ -812,7 +812,7 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
             println!("{lines:#?}");
             assert_eq!(host.refusal_lines(), lines, "one line at each end");
             let cause = cause.expect("a cause");
-            let first = format!("{REFUSED}{cause}); inspect the data volume, no restart is needed");
+            let first = format!("{REFUSED}{cause}); inspect the data volume");
             assert_eq!(lines.len(), 2, "{lines:?}");
             assert_eq!(lines[0], first);
             // The daemon's own commits can be refused beside the test's, so the count is at least one.
