@@ -2153,6 +2153,45 @@ fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
     }
 }
 
+/// Every model call goes through the proxy that the daemon was started with, of both harnesses and in either order of
+/// their starts. The proxy of the session that joins gets nothing.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
+    require_debug_build();
+    let key = "made-key";
+    let credentials = serde_json::json!({"ANTHROPIC_API_KEY": key});
+    let model = ("anthropic", "claude-haiku-4-5");
+    let (with_pi, with_opencode) = (pi_envelope(), opencode_envelope());
+    for (first, second) in [(&with_pi, &with_opencode), (&with_opencode, &with_pi)] {
+        let (started, joined) = (door(), door());
+        let through = |harness: &Value, door: &Door| {
+            let mut envelope = harness.clone();
+            envelope["credentials"] = credentials.clone();
+            let proxy = format!("http://{}", door.address);
+            envelope["network"] = serde_json::json!({"variables": {"HTTPS_PROXY": proxy}});
+            envelope
+        };
+        let root = tempfile::tempdir().expect("root");
+        let (data, mut janitor) = started_and_joined(
+            root.path(),
+            &through(first, &started),
+            &through(second, &joined),
+        );
+        // OpenCode can ask for its list of models first.
+        let wanted = "CONNECT api.anthropic.com:443 ";
+        for harness in ["pi", "opencode"] {
+            await_model_call(&data, harness, model, &credentials, &started, wanted);
+        }
+        assert_eq!(joined.lines.try_recv().ok(), None, "the proxy of the join");
+        let stopped = run(&data, &["stop"]);
+        assert_eq!(stopped.code, 0);
+        janitor.active = false;
+    }
+}
+
 /// OpenCode was upgraded since the daemon copied the pinned release. The plugin offers the program of the new release,
 /// or names the digest alone, and a fresh start selects the copy that the store has, also behind a start by Pi. A
 /// daemon that runs without the harness stays without it at a restart that names the digest alone. A join that does so
