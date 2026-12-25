@@ -38,6 +38,9 @@ enum Fault {
     NoObject,
     /// The file is a symbolic link to the whole document, which the daemon does not follow.
     Linked,
+    /// The file is a symbolic link into a directory that refuses its search, so nothing tells whether the document
+    /// is there, and an `eidnara.json` that sets nothing stands beside it.
+    LinkedOutOfReach,
 }
 
 impl Fault {
@@ -56,6 +59,15 @@ impl Fault {
                 std::fs::write(&whole, OFF).unwrap();
                 std::os::unix::fs::symlink(&whole, file).unwrap();
             }
+            Self::LinkedOutOfReach => {
+                let shut = file.with_file_name("shut");
+                std::fs::create_dir(&shut).unwrap();
+                std::fs::write(shut.join("whole.jsonc"), OFF).unwrap();
+                let _ = std::fs::remove_file(file);
+                std::os::unix::fs::symlink(shut.join("whole.jsonc"), file).unwrap();
+                std::fs::write(file.with_extension("json"), "{}").unwrap();
+                std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
+            }
         }
     }
 
@@ -67,6 +79,11 @@ impl Fault {
                 std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644)).unwrap();
             }
             Self::Linked => std::fs::rename(file.with_file_name("whole.jsonc"), file).unwrap(),
+            Self::LinkedOutOfReach => {
+                let shut = file.with_file_name("shut");
+                std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+                std::fs::rename(shut.join("whole.jsonc"), file).unwrap();
+            }
         }
     }
 }
@@ -104,7 +121,8 @@ async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf
     }
 
     fault.begin(&file);
-    if matches!(fault, Fault::Refused) && std::fs::read(&file).is_ok() {
+    let refuses = matches!(fault, Fault::Refused | Fault::LinkedOutOfReach);
+    if refuses && std::fs::read(&file).is_ok() {
         // No mode refuses this user, as it refuses root none, so the daemon meets no fault here.
         return;
     }
@@ -150,6 +168,14 @@ async fn a_binding_made_at_the_first_reading_of_a_projects_file_that_is_no_objec
 #[tokio::test]
 async fn a_binding_made_at_the_first_reading_of_the_users_linked_file_serves_nothing() {
     a_binding_made_inside(Fault::Linked, user_tier, Before::Nothing).await;
+}
+
+/// Discovery that takes a link it cannot follow to its end for no file reads the `eidnara.json` in its place.
+#[tokio::test]
+async fn a_binding_made_over_a_link_out_of_reach_beside_a_whole_json_serves_nothing() {
+    for before in [Before::Nothing, Before::Whole] {
+        a_binding_made_inside(Fault::LinkedOutOfReach, project_tier, before).await;
+    }
 }
 
 /// The document that the daemon holds stands in for the emptied file, and it leaves memory on. A gate that takes

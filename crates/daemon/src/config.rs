@@ -604,16 +604,16 @@ impl SourceIdentity {
         Self::lstat(path.to_path_buf()).0
     }
 
-    /// The identity of `path` and whether `path` exists as [`Path::exists`]
-    /// reports it, following a final symlink; only a symlink costs a second
-    /// `stat`.
+    /// The identity of `path` and whether it is there for discovery. A final symlink counts by
+    /// its target, which costs a second `stat`, and only a target known to be absent makes it a
+    /// missing file: where that lookup fails otherwise, the read of the link reports the failure.
     fn lstat(path: PathBuf) -> (Self, bool) {
         let metadata = fs::symlink_metadata(&path);
         let error = (metadata.as_ref()).is_err_and(|error| error.kind() != io::ErrorKind::NotFound);
         let metadata = metadata.ok();
         let exists = metadata
             .as_ref()
-            .is_some_and(|metadata| !metadata.is_symlink() || path.exists());
+            .is_some_and(|metadata| !metadata.is_symlink() || fs::exists(&path).unwrap_or(true));
         let stamp = metadata.as_ref().map(FileStamp::of);
         (Self { path, stamp, error }, exists)
     }
@@ -5591,6 +5591,54 @@ mod memory_switch {
             assert_eq!(broken.execute_threshold_percentage, 70.0, "{row}");
             assert!(broken.memory_enabled, "{row}: a plugin's route reads on");
             assert!(broken.tier_unread, "{row}");
+        }
+    }
+
+    /// The target lies below a regular file, so its lookup fails for every user, and not for absence. The link stays the tier's file: with nothing held the route is flagged, and a held opt-out stands at every load, with no second look. A link whose target is absent is the control: discovery falls through to the `eidnara.json`, and the opt-out waits for a second look.
+    #[test]
+    fn a_link_whose_target_cannot_be_looked_up_is_no_missing_file() {
+        for (name, held) in [
+            ("eidnara.jsonc", false),
+            ("eidnara.jsonc", true),
+            ("eidnara.json", false),
+            ("eidnara.json", true),
+        ] {
+            for user_tier in [true, false] {
+                let row = format!("{name}, held: {held}, user tier: {user_tier}");
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = if user_tier {
+                    home.path().join("eidnara")
+                } else {
+                    project.path().join(".eidnara")
+                };
+                std::fs::create_dir(&dir).unwrap();
+                let file = dir.join(name);
+                let cache = Mutex::new(ConfigCache::default());
+                let reader = reader_of(home.path().join("eidnara/eidnara"));
+                let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+                if held {
+                    std::fs::write(&file, OFF).unwrap();
+                    assert!(!load().memory_enabled, "{row}");
+                    std::fs::remove_file(&file).unwrap();
+                }
+                if name == "eidnara.jsonc" {
+                    std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
+                }
+                std::fs::write(dir.join("plain"), "").unwrap();
+                std::os::unix::fs::symlink(dir.join("plain/target"), &file).unwrap();
+                assert!(std::fs::exists(&file).is_err(), "{row}");
+                let config = load();
+                assert_eq!(config.tier_unread, !held, "{row}");
+                assert_eq!(config.memory_enabled, !held, "{row}");
+                assert!(!config.opt_out_missing, "{row}");
+
+                std::fs::remove_file(&file).unwrap();
+                std::os::unix::fs::symlink(dir.join("absent"), &file).unwrap();
+                let config = load();
+                assert!(!config.tier_unread, "{row}: the target is absent");
+                assert_eq!(config.opt_out_missing, held, "{row}: the target is absent");
+            }
         }
     }
 
