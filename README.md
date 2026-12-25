@@ -62,6 +62,8 @@ sessions, and a long session keeps working inside its context window.
   behind `Error:`, or in the `error` field of one JSON line with `--format json`, and exits with 1. The text says what
   was done, and neither the title nor the exit status does. `/eidnara-aug` alone returns no text when it succeeds: it
   sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure.
+  `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take the early part of
+  a long session away from the model. It says so and changes nothing.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and

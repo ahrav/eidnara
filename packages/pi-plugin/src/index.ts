@@ -857,7 +857,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
 
-    registerCtxRecompCommand(pi, daemonSessionDeps);
+    registerCtxRecompCommand(pi);
     info("registered /eidnara-recomp");
 
     registerCtxWrapupCommand(pi, daemonSessionDeps);

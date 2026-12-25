@@ -304,6 +304,25 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
         }
     }, 300_000);
 
+    it("keeps the summaries of a Pi session behind /eidnara-recomp, which is off", async () => {
+        const f = await startFixture(["pi-recomp"]);
+        const run = await openPiSession(f.root, f.stack, "pi-recomp", join(f.root, "pi-recomp"));
+        const send = async (prompt: string) => {
+            await run.harness.session.prompt(prompt);
+            return told((run.harness.requests.at(-1)?.messages ?? []).map(textOf), MESSAGES);
+        };
+        try {
+            const folded = { segments: COVERED / 2, untold: [] };
+            expect(await send("ahead of it")).toEqual(folded);
+            await run.harness.session.prompt("/eidnara-recomp");
+            for (const prompt of ["the first behind it", "the second"])
+                expect(await send(prompt)).toEqual(folded);
+        } finally {
+            await run.close();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
     it("resolves navigation across the rendered boundary and keeps every surviving segment", async () => {
         const f = await startFixture(["pi-navigation"]);
         const run = await openPiSession(f.root, f.stack, "pi-navigation", join(f.root, "nav"));

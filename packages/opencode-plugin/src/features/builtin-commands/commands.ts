@@ -1,4 +1,5 @@
 import { MEMORY_MARK_COMMAND, MEMORY_MARK_DESCRIPTION } from "../../shared/memory-mark-command";
+import { RECOMP_DESCRIPTION } from "../../shared/recomp-command";
 import type { BuiltinCommandConfig } from "./types";
 
 const COMPACTION_ENABLED_PATH = `compaction${".enabled"}`;
@@ -27,7 +28,7 @@ export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinComm
         "eidnara-recomp": {
             template: handledTemplate("eidnara-recomp"),
             description: compactionEnabled
-                ? "Rebuild history_segments and facts from raw history"
+                ? RECOMP_DESCRIPTION
                 : unavailableInCompactionOff("eidnara-recomp"),
         },
         "eidnara-wrapup": {
