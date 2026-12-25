@@ -5450,7 +5450,7 @@ mod memory_switch {
         const NO_OBJECT: &str = "[]";
         const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
         type Files = (Option<&'static str>, Option<&'static str>);
-        let rows: [(Option<Files>, Files, &str, bool); 12] = [
+        let rows: [(Option<Files>, Files, &str, bool); 13] = [
             (None, (Some(EMPTY), None), USER_UNREAD, true),
             (None, (None, Some(EMPTY)), PROJECT_UNREAD, true),
             (None, (Some(NO_OBJECT), None), USER_UNREAD, true),
@@ -5474,6 +5474,12 @@ mod memory_switch {
             (
                 Some((Some(PLAIN), Some(PLAIN))),
                 (Some(EMPTY), Some(NO_OBJECT)),
+                &format!("{USER_HELD}; {PROJECT_HELD}"),
+                false,
+            ),
+            (
+                Some((Some(PLAIN), Some(PLAIN))),
+                (Some(REJECTED), Some(REJECTED)),
                 &format!("{USER_HELD}; {PROJECT_HELD}"),
                 false,
             ),
@@ -5605,6 +5611,30 @@ mod memory_switch {
         assert_eq!(stands(slower), (true, slower), "it began inside the wait");
     }
 
+    /// A load that answers from the held document has read no file, so its answer replaces no admission, however late the load began.
+    #[test]
+    fn a_document_that_stands_in_for_its_missing_file_replaces_no_admission() {
+        let tier = |missed| TierConfig {
+            stamp: Some(FileStamp {
+                dev: 1,
+                ino: 1,
+                len: 1,
+                mtime: (1, 0),
+                ctime: (1, 0),
+            }),
+            missed,
+            ..TierConfig::default()
+        };
+        let held = Admitted {
+            load: 1,
+            at: 1,
+            tier: Arc::new(tier(None)),
+            seen: Instant::now(),
+        };
+        assert!(held.gives_way_to(2, &tier(None)));
+        assert!(!held.gives_way_to(2, &tier(missed_ago(Duration::ZERO))));
+    }
+
     /// A load misses the user's file in one save's gap, and no load sees it back ahead of a second save's gap. The test sets the miss back by hand in place of waiting. The second gap's first load answers from the held document and admits nothing: the file breaks behind it, and the document still stands.
     #[test]
     fn an_old_miss_and_a_second_gap_leave_the_opt_out_held() {
@@ -5622,7 +5652,7 @@ mod memory_switch {
             let mut cache = cache.lock().unwrap();
             let held = &mut cache.admitted_user.as_mut().unwrap().tier;
             let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
-            Arc::make_mut(held).missed = missed_ago(upper_age);
+            Arc::make_mut(held).missed = missed_ago(upper_age + Duration::from_millis(1));
         }
         assert!(!load().memory_enabled, "the second gap");
         std::fs::write(&file, "{").unwrap();
