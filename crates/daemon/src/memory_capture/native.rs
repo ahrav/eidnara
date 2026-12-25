@@ -324,13 +324,28 @@ impl HandlerCore {
         }
     }
 
-    /// Claims one bounded batch for a connected harness. Expired leases can be
-    /// replaced; stale replies cannot publish against the replacement lease.
+    /// `answer` with the count of messages given up that no harness was told of. The next harness
+    /// that asks for work or submits it is told, whatever its project.
+    fn telling_of_given_up(&self, answer: PreparedOutcome) -> PreparedOutcome {
+        answer.with_member("given_up", || {
+            self.store()?
+                .take_given_up_captures(now_ms())
+                .map(Value::from)
+        })
+    }
+
     pub(crate) async fn handle_native_capture_next(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let answer = self.claim_native_capture(channel, request).await;
+        self.telling_of_given_up(answer)
+    }
+
+    /// Claims one bounded batch for a connected harness. Expired leases can be
+    /// replaced; stale replies cannot publish against the replacement lease.
+    async fn claim_native_capture(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
@@ -568,9 +583,18 @@ impl HandlerCore {
         })
     }
 
+    pub(crate) async fn handle_native_capture_submit(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let answer = self.settle_native_capture(channel, request).await;
+        self.telling_of_given_up(answer)
+    }
+
     /// Accepts only a matching, unexpired lease from the same project, harness,
     /// and session. Model output remains an untrusted proposal.
-    pub(crate) async fn handle_native_capture_submit(
+    async fn settle_native_capture(
         &self,
         channel: RouteHandle,
         request: &Value,

@@ -31131,6 +31131,90 @@ mod tests {
         );
     }
 
+    /// One queued message whose model has failed all but once of the times that give it up, and its job.
+    async fn source_before_its_last_failure(
+        handler: &Handler,
+        store: &MemoryStore,
+        project: &Path,
+    ) -> memory_store::memory_capture::CaptureJob {
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":"Use port 4321 for staging."}]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
+            "accepted"
+        );
+        let job = store
+            .pending_memory_captures(&capture_key(project), "pi", now_ms())
+            .unwrap()
+            .remove(0);
+        let failures = memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS - 1;
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET attempts={failures},failures={failures}"
+            ))
+            .unwrap();
+        job
+    }
+
+    /// The harness whose model fails a message for the last time reads in the answer to that
+    /// failure that the message was given up, and in no later answer.
+    #[tokio::test]
+    async fn the_answer_to_a_last_failure_says_that_the_message_was_given_up() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        source_before_its_last_failure(&handler, &store, &project).await;
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        let work = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(work["state"], "work", "{work}");
+        assert_eq!(work.get("given_up"), None);
+        let submit = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"model_failed"});
+        let answer = tool_body(
+            handler
+                .handle_native_capture_submit(test_route(7), &submit)
+                .await,
+        );
+        assert_eq!(answer, json!({"state":"pending","given_up":1}));
+        let drained = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next)
+                .await,
+        );
+        assert_eq!(drained["state"], "ready", "{drained}");
+        assert_eq!(drained.get("given_up"), None);
+    }
+
+    /// What was given up ahead of a request for work stands in its answer. A request that is
+    /// refused brings no answer that a harness reads, so it takes no number along.
+    #[tokio::test]
+    async fn a_request_for_work_is_answered_with_what_was_given_up() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let job = source_before_its_last_failure(&handler, &store, &project).await;
+        store
+            .fail_memory_capture(job.row(), "model_failed", now_ms(), true, now_ms())
+            .unwrap();
+        let next =
+            |model: Value| json!({"method":"memory.capture.next","session_id":"ses","model":model});
+        let refused = handler
+            .handle_native_capture_next(test_route(7), &next(json!(1)))
+            .await;
+        assert!(matches!(refused, PreparedOutcome::Error { .. }));
+        let answer = tool_body(
+            handler
+                .handle_native_capture_next(test_route(7), &next(json!("custom-native/model")))
+                .await,
+        );
+        assert_eq!(answer["state"], "ready", "{answer}");
+        assert_eq!(answer["given_up"], 1);
+    }
+
     #[tokio::test]
     async fn a_fresh_source_keeps_its_own_fallback_sequence_beside_a_failed_one() {
         let state = Arc::new(ProducerState::default());

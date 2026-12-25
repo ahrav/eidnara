@@ -72,6 +72,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    givenUpNotice,
     MEMORY_EXTRACTION_WAITS_STATUS,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
@@ -1693,6 +1694,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
                         return latest.ctx.hasUI;
                     }),
+                onGivenUp: (_scope, count) => {
+                    const notice = givenUpNotice(count);
+                    warn(`memory capture: ${notice}`);
+                    const { hasUI, mode } = latest.ctx;
+                    if (hasUI) latest.ctx.ui.notify(notice, "warning");
+                    // The daemon gives each number once, so no terminal beside this run hears of it.
+                    else if (mode === "print" || mode === "json")
+                        console.error(`[eidnara] ${notice}`);
+                },
             },
         );
         return { latest, drain };

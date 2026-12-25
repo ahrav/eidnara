@@ -78,6 +78,9 @@ const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 const CAPTURE_EXPIRY_MAX_STEP_MS: i64 = CAPTURE_PRUNE_INTERVAL_MS + 60 * 60 * 1000;
 /// The sources one prune expires at most.
 const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
+/// [`MemoryStore::take_given_up_captures`] answers with a number at most this often, in the
+/// caller's clock.
+pub const GIVEN_UP_NOTICE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// `pending` excludes abandoned jobs; they still count as failed.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL),0) FROM memory_capture_jobs WHERE project=?1";
@@ -223,6 +226,14 @@ impl CapturePrune {
             _ => Ok(()),
         };
     }
+}
+
+/// The sources given up since the user was last told of any. It lives with the open store: a
+/// process that ends with sources untold tells of them never.
+#[derive(Default)]
+pub(crate) struct GivenUpCaptures {
+    untold: usize,
+    told_at_ms: Option<i64>,
 }
 
 /// One native completed text message, scoped by the host's route.
@@ -518,6 +529,33 @@ impl MemoryStore {
         self.enqueue_memory_capture_fragment(source, BesideFragment::default(), now_ms)
     }
 
+    fn count_given_up_captures(&self, sources: usize) {
+        self.memory_capture_given_up
+            .lock()
+            .expect("given up captures mutex")
+            .untold += sources;
+    }
+
+    /// How many sources, of every project, were given up since the last call that answered with a
+    /// number: each one that a failed or refused dispatch abandoned or that expired. A fragment
+    /// counts as one. `None` where there is none, and while the last number is younger than
+    /// [`GIVEN_UP_NOTICE_INTERVAL_MS`] by a clock that moved either way; what was given up since
+    /// is kept for a later call.
+    pub fn take_given_up_captures(&self, now_ms: i64) -> Option<usize> {
+        let mut given_up = self
+            .memory_capture_given_up
+            .lock()
+            .expect("given up captures mutex");
+        let is_early = given_up.told_at_ms.is_some_and(|told| {
+            now_ms.saturating_sub(told).saturating_abs() < GIVEN_UP_NOTICE_INTERVAL_MS
+        });
+        if given_up.untold == 0 || is_early {
+            return None;
+        }
+        given_up.told_at_ms = Some(now_ms);
+        Some(std::mem::take(&mut given_up.untold))
+    }
+
     /// Enqueues redacted source text before acknowledging it. Replaying a
     /// completed source does not recreate its payload or consume a queue slot.
     /// A source that a build of scanner version 11 queued is a replay of its job, though this build
@@ -603,7 +641,8 @@ impl MemoryStore {
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
-        // After the commit, so no line names a drop that was rolled back.
+        // After the commit, so no line and no count names a drop that was rolled back.
+        self.count_given_up_captures(expired);
         if let Some(prune) = prune {
             prune.log(&mut std::io::stderr(), expired);
         }
@@ -877,7 +916,7 @@ impl MemoryStore {
         retry_at_ms: i64,
         now_ms: i64,
     ) -> Result<CaptureRefusal, MemoryStoreError> {
-        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let outcome = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET prepared_json=NULL,last_error='reconciliation_conflict',retry_at_ms=?4 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND prepared_json=?3 AND attempts=?5 AND commit_seq IS NULL AND abandoned_at_ms IS NULL", params![row.project, row.job_id, frozen, retry_at_ms, attempts, row.rowid])?;
             if changed == 0 {
@@ -890,7 +929,9 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Applied(CaptureRefusal::Abandoned));
             }
             Ok(WriteDisposition::Applied(CaptureRefusal::Retried))
-        })
+        })?;
+        self.count_given_up_captures(usize::from(outcome == CaptureRefusal::Abandoned));
+        Ok(outcome)
     }
 
     /// Marks a proven kernel commit, releasing payload bytes but retaining the
@@ -932,20 +973,24 @@ impl MemoryStore {
         now_ms: i64,
     ) -> Result<(), MemoryStoreError> {
         valid_error_code(code)?;
-        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let is_given_up = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,failures=failures+?5 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?5=0 OR prepared_json IS NULL)",params![row.project,row.job_id,code,retry_at_ms, i64::from(model_failure),row.rowid])?;
+            let mut is_given_up = false;
             if model_failure && changed == 1 {
                 let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS])?;
-                if abandoned == 1 {
+                is_given_up = abandoned == 1;
+                if is_given_up {
                     retire_capture_scans(tx, row.project, row.job_id)?;
                 }
                 // Every third failure pauses the job for a bounded window
                 // rather than until the next open, so a long-lived writer recovers.
                 tx.execute("UPDATE memory_capture_jobs SET paused_until_ms=?3 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures%?4=0",params![row.project,row.job_id,now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS),MAX_CAPTURE_FAILURES])?;
             }
-            Ok(WriteDisposition::Applied(()))
-        })
+            Ok(WriteDisposition::Applied(is_given_up))
+        })?;
+        self.count_given_up_captures(usize::from(is_given_up));
+        Ok(())
     }
 
     /// Whether the last extraction of a source that awaits another one ended with no answer.
@@ -1030,7 +1075,7 @@ impl MemoryStore {
         now_ms: i64,
     ) -> Result<CaptureRefusal, MemoryStoreError> {
         valid_error_code(code)?;
-        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let outcome = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let charged = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,attempts=attempts+1 WHERE project=?1 AND job_id=?2 AND rowid=?7 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json=?5 AND attempts=?6",params![row.project,row.job_id,code,retry_at_ms,frozen,attempts,row.rowid])?;
             if charged == 0 {
@@ -1042,7 +1087,9 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Applied(CaptureRefusal::Abandoned));
             }
             Ok(WriteDisposition::Applied(CaptureRefusal::Retried))
-        })
+        })?;
+        self.count_given_up_captures(usize::from(outcome == CaptureRefusal::Abandoned));
+        Ok(outcome)
     }
 
     pub fn prune_terminal_memory_captures(&self, now_ms: i64) -> Result<usize, MemoryStoreError> {
@@ -3353,6 +3400,75 @@ mod tests {
                 "{message_id}"
             );
         }
+    }
+
+    /// Each road on which a message is given up counts it, behind its commit. The number is given
+    /// out once, and at most once a day; what is given up in between waits for the next call.
+    #[test]
+    fn what_is_given_up_is_counted_on_each_road_and_told_once_a_day_at_most() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |message_id: &str, now_ms: i64| {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, now_ms).unwrap())
+        };
+        offer("expires", 1);
+        offer("waits", 1 + WEEK_MS);
+        assert_eq!(store.take_given_up_captures(1 + WEEK_MS), None);
+        offer("prunes", 1 + WEEK_MS + HOUR_MS);
+
+        let now = 3 * WEEK_MS;
+        let dispatched = |message_id: &str, dispatches: u32| {
+            let id = offer(message_id, now);
+            let row = store.capture_row_for_test("/project", &id);
+            for _ in 0..dispatches {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            }
+            id
+        };
+        let fail = |message_id: &str, failures: u32| {
+            let id = offer(message_id, now);
+            let row = store.capture_row_for_test("/project", &id);
+            for _ in 0..failures {
+                store
+                    .fail_memory_capture(row, "model_failed", 0, true, now)
+                    .unwrap();
+            }
+        };
+        fail("is tried again", MAX_CAPTURE_ATTEMPTS - 1);
+        fail("fails", MAX_CAPTURE_ATTEMPTS);
+        let last = ("[]", MAX_CAPTURE_ATTEMPTS);
+        let conflicts = dispatched("conflicts", MAX_CAPTURE_ATTEMPTS);
+        let row = store.capture_row_for_test("/project", &conflicts);
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_eq!(
+            store
+                .retry_memory_capture_reconciliation(row, last, 0, now)
+                .unwrap(),
+            CaptureRefusal::Abandoned
+        );
+        let refused = dispatched("is refused", MAX_CAPTURE_ATTEMPTS);
+        let row = store.capture_row_for_test("/project", &refused);
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_eq!(
+            store
+                .refuse_memory_capture_commit(row, last, "kernel_write_refused", 0, now)
+                .unwrap(),
+            CaptureRefusal::Abandoned
+        );
+        assert_eq!(store.take_given_up_captures(now), Some(4));
+
+        let day = GIVEN_UP_NOTICE_INTERVAL_MS;
+        assert_eq!(store.take_given_up_captures(now + day), None);
+        fail("fails within the day", MAX_CAPTURE_ATTEMPTS);
+        fail("fails within the day too", MAX_CAPTURE_ATTEMPTS);
+        assert_eq!(store.take_given_up_captures(now + day - 1), None);
+        assert_eq!(store.take_given_up_captures(now + day), Some(2));
+        fail("fails behind a clock that went back", MAX_CAPTURE_ATTEMPTS);
+        assert_eq!(store.take_given_up_captures(now), Some(1));
     }
 
     #[test]

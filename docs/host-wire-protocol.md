@@ -2017,7 +2017,16 @@ plan the allowance does not reach stays frozen for the next call. An
 abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
-work, and is not revived by a new store owner. The native drain processes at
+work, and is not revived by a new store owner. The answer to `memory.capture.next`
+or `memory.capture.submit` can carry `given_up`, a whole number above zero: how
+many sources, of any project and harness, were abandoned or expired since the
+last answer that carried it. A part of a split message is one source. The host
+gives out each number once, and one in 24 hours at most; what is given up in
+between counts toward the next. It keeps the count in the memory of its process,
+so a restart forgets what no answer has carried, and an error carries none. The
+harness tells its user of each number: OpenCode in a toast, Pi in a notification
+where it has a UI and on stderr in print and JSON mode, and both in the plugin
+log. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
 harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
 on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a
@@ -3420,8 +3429,11 @@ the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture; OpenCode warns
-only when a checkpoint or drain fails. Notification failure never discards the
-answer.
+only when a checkpoint or drain fails, and of a failed extraction, whose
+sources the daemon gives out again, at the third since a drain of the project
+last ended with no work left. Both tell of sources given up (`given_up`,
+above), and leave the age of what still waits to a later pass where one pass
+has told of a loss. Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's

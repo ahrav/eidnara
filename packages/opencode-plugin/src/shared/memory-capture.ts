@@ -214,11 +214,11 @@ export interface UnreadText {
 
 /**
  * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
- * whether the user could see it.
+ * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
  */
 export function noticeUnreadText(
     { oldestAtMs, model }: UnreadText,
-    show: (notice: string) => boolean,
+    show: (notice: string) => boolean | Promise<boolean>,
 ): void {
     const shown = globalThis as Record<symbol, unknown>;
     const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
@@ -232,9 +232,14 @@ export function noticeUnreadText(
         model === undefined
             ? "If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To set a model, run: eidnara setup"
             : "Check your key or sign-in for that model. To set another one, run: eidnara setup";
-    shown[UNREAD_NOTICE_SHOWN] = show(
+    const settle = (isShown: boolean) => {
+        shown[UNREAD_NOTICE_SHOWN] = isShown;
+    };
+    const isShown = show(
         `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
     );
+    settle(isShown !== false);
+    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
 }
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
@@ -708,21 +713,36 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
     }
 }
 
+/** What the user is told of messages that the daemon gave up. The count takes a part of a long
+ * message for one, and can hold messages of another project. */
+export function givenUpNotice(count: number): string {
+    return (
+        `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+        "saving memories from them failed nine times, or they waited for more than seven days. " +
+        "No memory was saved from them. Run `eidnara setup` to choose the model that reads them."
+    );
+}
+
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
- * An aborted `signal` stops before the next batch and cancels the batch in flight. */
+ * An aborted `signal` stops before the next batch and cancels the batch in flight.
+ * `onGivenUp` gets each count of given-up messages that an answer carries: the
+ * daemon names each message in one answer alone. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
     input: { sessionId: string; projectRoot: string; model?: string },
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText) => void,
+    onGivenUp?: (count: number) => void,
 ): Promise<MemoryCaptureFlushResult> {
-    const call = (
+    // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
+    let hasToldOfLoss = false;
+    const call = async (
         method: "memory.capture.next" | "memory.capture.submit",
         extra: Record<string, unknown> = {},
-    ) =>
-        client.call({
+    ): Promise<unknown> => {
+        const answer: unknown = await client.call({
             sessionId: input.sessionId,
             projectRoot: input.projectRoot,
             method,
@@ -734,12 +754,18 @@ export async function flushMemoryCapture(
                 ...extra,
             },
         });
+        const givenUp = record(answer)?.given_up;
+        if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
+            hasToldOfLoss = true;
+            onGivenUp?.(givenUp);
+        }
+        return answer;
+    };
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
     const tellUnread = (answer: unknown, model?: string) => {
-        const oldest = (answer as { oldest_unread_at_ms?: unknown } | null | undefined)
-            ?.oldest_unread_at_ms;
-        if (typeof oldest === "number") onUnread?.({ oldestAtMs: oldest, model });
+        const oldest = record(answer)?.oldest_unread_at_ms;
+        if (typeof oldest === "number" && !hasToldOfLoss) onUnread?.({ oldestAtMs: oldest, model });
     };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
     // the daemon's answer, or `undefined` when the notification was lost.
@@ -830,6 +856,8 @@ export interface MemoryCaptureDrainHooks {
     onFailed(scope: MemoryCaptureScope, error: unknown): void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
+    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. */
+    onGivenUp(scope: MemoryCaptureScope, count: number): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -876,6 +904,7 @@ export function createMemoryCaptureDrain(
                         execute,
                         closing.signal,
                         (unread) => notify(() => hooks.onUnread?.(scope, unread)),
+                        (count) => notify(() => hooks.onGivenUp(scope, count)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error));

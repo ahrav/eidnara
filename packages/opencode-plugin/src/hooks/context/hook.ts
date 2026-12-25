@@ -30,11 +30,13 @@ import {
     type CaptureOffer,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    givenUpNotice,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    NativeCaptureError,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -337,40 +339,73 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
      * every eligible retry. */
     const captureWarned = new Set<string>();
+    const showCaptureWarning = (message: string, duration?: number): Promise<boolean> =>
+        showHostToast(deps.client, {
+            title: "Eidnara memory capture",
+            message,
+            variant: "warning",
+            ...(duration === undefined ? {} : { duration }),
+        });
     const warnCaptureIncomplete = (projectRoot: string): void => {
         if (captureWarned.has(projectRoot)) return;
         captureWarned.add(projectRoot);
-        void showHostToast(deps.client, {
-            title: "Eidnara memory capture",
-            message: "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
-            variant: "warning",
-        }).then((isShown) => {
+        void showCaptureWarning(
+            "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+        ).then((isShown) => {
             if (!isShown) captureWarned.delete(projectRoot);
         });
     };
+    /** Each project's failed extractions since its drain last ended with no work left. The daemon
+     * keeps the messages of a failed extraction and gives them out again, up to its limits, so the
+     * first two ask nothing of the user. The log has each. The third is told once, and leaves
+     * `captureWarned` alone: a store that fails or a full queue behind it is another loss. */
+    const failedExtractions = new Map<string, number>();
+    const FAILED_EXTRACTIONS_TOLD = 3;
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
     // returns before any extraction work. One drain per completed turn sees the user's message
     // and the answer together.
     const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {
-            if (result !== "pending") captureWarned.delete(scope.projectRoot);
+            if (result === "pending") return;
+            captureWarned.delete(scope.projectRoot);
+            failedExtractions.delete(scope.projectRoot);
         },
         onFailed: (scope, error) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
-            warnCaptureIncomplete(scope.projectRoot);
+            if (!(error instanceof NativeCaptureError)) {
+                warnCaptureIncomplete(scope.projectRoot);
+                return;
+            }
+            const failures = (failedExtractions.get(scope.projectRoot) ?? 0) + 1;
+            failedExtractions.set(scope.projectRoot, failures);
+            if (failures !== FAILED_EXTRACTIONS_TOLD || captureWarned.has(scope.projectRoot))
+                return;
+            void showCaptureWarning(
+                "Memory extraction keeps failing, so some facts are not saved yet. Eidnara tries again by itself, up to a limit. See Eidnara logs.",
+            );
+        },
+        onGivenUp: (scope, count) => {
+            const notice = givenUpNotice(count);
+            sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
+            // It comes once and no status shows it again, so it stays long enough for its length.
+            void showCaptureWarning(notice, 20_000);
         },
         onUnread: (scope, unread) =>
-            noticeUnreadText(unread, (message) => {
+            noticeUnreadText(unread, async (message) => {
                 log.warn(`[eidnara] ${message}`);
-                // It says more than the warning of a failed drain, which would take its place on the screen.
-                captureWarned.add(scope.projectRoot);
-                void showHostToast(deps.client, {
+                // It says more than the warning of the third failure, which would take its place on the screen.
+                const failures = failedExtractions.get(scope.projectRoot) ?? 0;
+                failedExtractions.set(scope.projectRoot, FAILED_EXTRACTIONS_TOLD);
+                const isShown = await showHostToast(deps.client, {
                     title: "Eidnara memory",
                     message,
                     variant: "warning",
                     duration: 20_000,
                 });
-                return true;
+                // One that was not shown leaves the warning its turn.
+                if (!isShown && failedExtractions.has(scope.projectRoot))
+                    failedExtractions.set(scope.projectRoot, failures);
+                return isShown;
             }),
     });
     const liveModelKey = (sessionId: string): string | undefined => {

@@ -8133,6 +8133,8 @@ pub struct MemoryStore {
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
     /// table's own highest and not this one, so no rowid names two rows.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
+    /// The captured messages given up that no answer has named yet.
+    pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8598,6 +8600,7 @@ impl MemoryStore {
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_given_up: Mutex::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),

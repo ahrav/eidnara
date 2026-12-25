@@ -853,6 +853,39 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("tells of the messages that the daemon gave up, on stderr where Pi has no interface", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2 }
+                    : { state: "accepted" },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const model = { provider: "openai", id: "test" };
+            const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+            const headless = { ...captureContext({ model }), hasUI: false, mode: "print" };
+            try {
+                await agentEnd({}, headless);
+                await __test.settleMemoryCapture();
+                expect(headless.ui.notify).not.toHaveBeenCalled();
+                expect(stderr.mock.calls as unknown[]).toEqual([
+                    [expect.stringContaining("[eidnara] Eidnara gave up on 2 messages")],
+                ]);
+            } finally {
+                stderr.mockRestore();
+            }
+            const ctx = captureContext({ model });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
+                [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("marks capture unconfirmed when the drain fails", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => ({

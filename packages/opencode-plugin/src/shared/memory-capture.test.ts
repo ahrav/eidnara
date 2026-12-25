@@ -218,6 +218,19 @@ describe("the notice of text that no model reads", () => {
         noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
         expect(asked).toBe(2);
     });
+
+    it("waits for the answer whether it was shown, and comes again behind a no or an error", async () => {
+        const answers = [() => false, () => Promise.reject(new Error("no terminal")), () => true];
+        let asked = 0;
+        const show = async () => (answers[asked++] ?? (() => true))();
+        for (const count of [1, 2, 3, 3]) {
+            noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            // Another pass comes ahead of the answer.
+            noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            await Bun.sleep(0);
+            expect(asked).toBe(count);
+        }
+    });
 });
 
 describe("memory capture checkpoint", () => {

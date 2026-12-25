@@ -412,7 +412,8 @@ What a fresh install does:
   wait in the queue, where a later turn can drop one that waited over seven days. The status, `eidnara doctor` and, in
   OpenCode, setup say so. A turn waits as long where the configured model gives no answer about it: with a refused key,
   where the model is too slow, or where the provider refuses that turn and names no reason. In
-  both cases OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. With
+  both cases OpenCode and Pi with a UI say it unasked, once per process, when the oldest has waited four days. They
+  also say how many were given up, for that reason or because nine tries failed, once a day at most. With
   `memory.auto_capture` set to `false`, no turn is queued and nothing is said.
   A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
   one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits

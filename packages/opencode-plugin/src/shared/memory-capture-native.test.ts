@@ -478,6 +478,9 @@ const noExecutor = async () => {
     throw new Error("must not run");
 };
 
+/** For a drain whose daemon gives no message up. */
+const ignoreGivenUp = () => undefined;
+
 async function tick(): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
@@ -488,6 +491,7 @@ describe("memory capture drain", () => {
         const settled: Array<[MemoryCaptureScope, string]> = [];
         const failed: unknown[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (scope, result) => settled.push([scope, result]),
             onFailed: (_scope, error) => failed.push(error),
         });
@@ -530,6 +534,7 @@ describe("memory capture drain", () => {
         const daemon = controlledDaemon();
         const settled: string[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (passScope) => settled.push(passScope.projectRoot),
             onFailed: () => {
                 throw new Error("must not fail");
@@ -554,6 +559,7 @@ describe("memory capture drain", () => {
         const failed: Array<[string, unknown]> = [];
         const settled: string[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (passScope, result) => {
                 settled.push(`${passScope.projectRoot}:${result}`);
                 throw new Error("hook bug");
@@ -582,11 +588,46 @@ describe("memory capture drain", () => {
         expect(failed).toHaveLength(1);
     });
 
+    it("reports each count of given-up messages, from any answer, and nothing else in its place", async () => {
+        const replies = [
+            { ...work, given_up: 2 },
+            { state: "pending", given_up: 1 },
+            { state: "disabled", given_up: 7 },
+            ...[0, -1, 1.5, "3", null].map((given_up) => ({ state: "pending", given_up })),
+            { state: "store_failed", given_up: 4 },
+        ];
+        const passes = replies.length - 1;
+        const reported: Array<[string, number]> = [];
+        const outcomes: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
+            onGivenUp: (passScope, count) => {
+                reported.push([passScope.sessionId, count]);
+                throw new Error("hook bug");
+            },
+            onSettled: (_scope, result) => outcomes.push(result),
+            onFailed: (_scope, error) => outcomes.push((error as Error).name),
+        });
+        for (let pass = 0; pass < passes; pass++) {
+            drain.schedule({ ...scope, sessionId: `s${pass}` });
+            await drain.settle();
+        }
+        // The first pass takes work and submits its failure, so it reads two answers.
+        expect(reported).toEqual([
+            ["s0", 2],
+            ["s0", 1],
+            ["s1", 7],
+            ["s7", 4],
+        ]);
+        expect(outcomes).toEqual(["Error", "disabled", ...Array(5).fill("pending"), "Error"]);
+        expect(replies).toHaveLength(0);
+    });
+
     it("close cancels the running drain, waits for it, and refuses later schedules", async () => {
         const daemon = controlledDaemon();
         const settled: string[] = [];
         const failed: unknown[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (_scope, result) => settled.push(result),
             onFailed: (_scope, error) => failed.push(error),
         });
@@ -616,6 +657,7 @@ describe("memory capture drain", () => {
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
             onSettled: (_scope, result) => settled.push(result),
             onFailed: () => undefined,
+            onGivenUp: ignoreGivenUp,
             onUnread: (_scope, { oldestAtMs, model }) => {
                 expect(model).toBeUndefined();
                 unread.push(oldestAtMs);
@@ -646,6 +688,7 @@ describe("memory capture drain", () => {
             },
             {
                 onSettled: () => told.push("settled"),
+                onGivenUp: ignoreGivenUp,
                 onUnread: ({ projectRoot }, { oldestAtMs, model }) =>
                     told.push(`${projectRoot} ${oldestAtMs} ${model}`),
                 onFailed: (_scope, error) => told.push((error as NativeCaptureError).code),
@@ -654,5 +697,22 @@ describe("memory capture drain", () => {
         drain.schedule(scope);
         await drain.settle();
         expect(told).toEqual(["/project 1798000000000 custom/model", "provider_unavailable"]);
+    });
+
+    it("tells what was given up alone, and what waits by a later pass", async () => {
+        const waiting = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
+        const replies = [{ ...waiting, given_up: 2 }, waiting];
+        const told: string[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
+            onSettled: (_scope, result) => told.push(result),
+            onFailed: () => told.push("failed"),
+            onUnread: (_scope, { oldestAtMs }) => told.push(`waits since ${oldestAtMs}`),
+            onGivenUp: (_scope, count) => told.push(`${count} given up`),
+        });
+        for (const _pass of [1, 2]) {
+            drain.schedule(scope);
+            await drain.settle();
+        }
+        expect(told).toEqual(["2 given up", "pending", "waits since 1798000000000", "pending"]);
     });
 });
