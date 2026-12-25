@@ -501,7 +501,7 @@ pub struct ConfigCache {
     /// The last admitted document of the user tier and of each project, each with what orders it against a later merge ([`Admitted`]). Every load offers its user document, also one the memo serves. A load whose valid project document is held out leaves no memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<Admitted>,
     admitted_projects: std::collections::VecDeque<(PathBuf, Admitted)>,
-    /// The highest [`Admitted::at`] among evicted documents. A load of no higher number, of a root without an entry, may have read ahead of an evicted document of its root, so it admits nothing.
+    /// The highest [`Admitted::at`] among evicted documents. A load of no higher number, of a root that holds no document, may have read ahead of an evicted document of its root, so it admits nothing. The number is one for all roots, so it also keeps such a load of another root from admitting a first writing, which the root's next load admits.
     evicted: u64,
     merged: Option<MergedConfig>,
 }
@@ -1052,8 +1052,9 @@ impl ConfigCache {
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
             let seen = Instant::now();
-            admits = (retained.as_ref())
-                .map_or(self.evicted < load, |held| held.gives_way_to(load, &tier));
+            let document = (retained.as_ref()).is_some_and(|held| held.tier.value.is_some());
+            admits = (document || self.evicted < load)
+                && (retained.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
             let own = admits.then_some(Admitted {
                 load,
                 at,
@@ -7399,6 +7400,45 @@ mod interleaved_loads {
                 "{other:?} lost its document to the one the edit replaced"
             );
         }
+    }
+
+    /// The same order, where the edited file is removed behind the eviction, and a load admits its absence ahead of the second load's merge. The root then has an entry, which holds no document. A cache that fences only a root without an entry puts the 80 back over the absence. A file that breaks then finds it standing for its last whole version, and a gateway's route is not flagged. Another root's absence is the one that gives way for this one.
+    #[test]
+    fn a_load_that_read_earlier_puts_back_no_replaced_document_over_an_absence_behind_the_eviction()
+    {
+        let threshold =
+            |percent: usize| format!(r#"{{ "execute_threshold_percentage": {percent} }}"#);
+        let fixture = Fixture::new();
+        write_project(&fixture.root, &threshold(80));
+        let evict_and_remove = || {
+            let others = (0..ADMITTED_PROJECT_CAPACITY)
+                .map(|index| fixture.other_root.join(index.to_string()))
+                .collect::<Vec<_>>();
+            for (index, other) in others.iter().enumerate() {
+                write_project(other, &threshold(71 + index));
+                load_beside(&fixture, other);
+            }
+            for root in [&others[0], &fixture.root] {
+                std::fs::remove_file(root.join(".eidnara/eidnara.jsonc")).unwrap();
+                let config = load_beside(&fixture, root);
+                assert_eq!(config.execute_threshold_percentage, 65.0, "{root:?}");
+            }
+        };
+        let (_, second) = second_reads_ahead_of_the_edit_and_merges_last(
+            &fixture,
+            threshold(70),
+            evict_and_remove,
+        );
+        assert_eq!(
+            second.execute_threshold_percentage, 80.0,
+            "a load answers what it read"
+        );
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert_eq!(config.execute_threshold_percentage, 65.0);
+        assert!(config.tier_unread, "no whole version of the file is held");
     }
 
     /// Eight roots that hold no project file, as each unmapped workspace a gateway binds is one, are loaded behind a root whose file turns memory off. None of the eight has a document to keep. When the first root's file then breaks, its document still stands. A cache that keeps an entry for a root with no document, and counts it against the eight, has evicted the one document it held, and memory is back on.
