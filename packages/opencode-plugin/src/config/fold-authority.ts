@@ -167,15 +167,16 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
  * directory that nobody may search, is no missing file: the read of it fails and names the cause.
  */
 export function findTierFile(basePath: string): string | undefined {
+    const unseen: string[] = [];
     for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
         try {
             statSync(path);
             return path;
         } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") return path;
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") unseen.push(path);
         }
     }
-    return undefined;
+    return unseen[0];
 }
 
 /**
