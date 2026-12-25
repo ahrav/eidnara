@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
 import { remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
@@ -266,6 +267,20 @@ describe("managed start notice", () => {
         announcer.listen((notice) => seen.push(notice));
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
         expect(seen).toEqual([]);
+    });
+
+    it("writes a fact for each reason that it announces", () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            announcer.refused("startup_timeout", null);
+            for (const _ of [1, 2]) announcer.refused("harness_unavailable", null);
+            expect(facts.mock.calls).toEqual([
+                ["start_refused", { reason: "harness_unavailable" }],
+            ]);
+        } finally {
+            facts.mockRestore();
+        }
     });
 
     it("announces a timeout reason once it repeats", () => {

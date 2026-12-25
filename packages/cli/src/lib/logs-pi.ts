@@ -12,7 +12,6 @@ import {
     daemonSection,
     environmentSection,
     line,
-    logSection,
     oneOf,
     type ReportLine,
     type ReportSection,
@@ -20,6 +19,7 @@ import {
     versionOf,
     writePublicReport,
 } from "./public-report";
+import { logContent, logSection } from "./report-log";
 
 const TAG_PATTERN = /\[eidnara\]\[([^\]]+)\]/g;
 
@@ -35,14 +35,13 @@ const NON_SESSION_TAGS: ReadonlySet<string> = new Set(["global"]);
  * A record survives only when it carries tags and every tag is the picked
  * session or a non-session tag. An untagged record cannot be attributed, and
  * the plugin writes some per-session failures without a tag, so it fails
- * closed. `sessionId` may end with `_<uuid>` because log tags carry the bare
- * id while a session file name carries a timestamp prefix. Continuation lines
+ * closed. A tag is compared whole: an id that the user chose can end on the
+ * id of another session, as `work_notes` does on `notes`. Continuation lines
  * keep the preceding record's decision.
  */
 function filterLogLinesBySession(lines: string[], sessionId: string | null): string[] {
     if (!sessionId) return lines;
-    const isWanted = (tag: string) =>
-        tag === sessionId || sessionId.endsWith(`_${tag}`) || NON_SESSION_TAGS.has(tag);
+    const isWanted = (tag: string) => tag === sessionId || NON_SESSION_TAGS.has(tag);
     return filterLogRecords(lines, (firstLine) => {
         const tags = [...firstLine.matchAll(TAG_PATTERN)].map((match) => match[1] ?? "");
         return tags.length > 0 && tags.every(isWanted);
@@ -117,10 +116,13 @@ export async function bundleIssueReport(
     ];
     const typed = (text: string) =>
         hideProjectDirectories(sanitizeString(text), directories, sanitizeString);
-    const counts = lines && {
-        read: lines.length,
-        ofReport: filterLogLinesBySession(lines, sessionFilter).length,
-    };
+    const content =
+        lines &&
+        logContent(
+            lines,
+            filterLogLinesBySession(lines, sessionFilter),
+            sessionFilter === null ? null : (session) => session === sessionFilter,
+        );
     return writePublicReport(
         { title: `[pi] ${typed(title)}`, description: typed(description) },
         [
@@ -128,7 +130,7 @@ export async function bundleIssueReport(
             ...configurationSections(report.userConfig, report.projectConfig),
             stateSection(report),
             daemonSection(options.daemon, sessionFilter === null),
-            logSection(report.logFile, counts),
+            logSection(report.logFile, content),
         ],
         {
             // Not the project, where the next `git add -A` would take the report along.

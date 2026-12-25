@@ -50,7 +50,7 @@ import {
     defaultConnectionFileSelector,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
-import { log } from "../../shared/logger";
+import { log, logFact } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -1937,6 +1937,8 @@ export class HostModuleTransport {
         const client = this.client as Partial<HostClient> | null;
         const { lease } = this;
         const routes = [...this.routes.values()];
+        // Without a connection there is nothing to let go of but a dial under way.
+        if (client) logFact("connection_let_go", { how });
         this.connectionGeneration += 1;
         this.connectionCertification = null;
         this.metDaemonId = undefined;

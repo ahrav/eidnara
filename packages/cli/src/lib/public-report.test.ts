@@ -4,6 +4,7 @@ import * as os from "node:os";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
+import { LOG_FACTS } from "@eidnara/opencode/shared/log-facts";
 import { plain } from "@eidnara/opencode/testing/plain";
 import schema from "../../../../assets/eidnara.schema.json";
 import { NO_SETTINGS } from "./configuration-tier";
@@ -13,7 +14,7 @@ import { confirmPublicIssue, MAX_GITHUB_BODY_BYTES, publicIssueArguments } from 
 import * as opencodeLogs from "./logs-opencode";
 import * as piLogs from "./logs-pi";
 import type { PromptLog } from "./prompts";
-import { type DaemonFacts, modelOf, versionOf } from "./public-report";
+import { type DaemonFacts, daemonSection, modelOf, versionOf } from "./public-report";
 
 setDefaultTimeout(15_000);
 
@@ -103,6 +104,10 @@ function markedPlace() {
         [join(root, "config", "opencode", "tui.json")]: `{ "${mark()}": ${mark()} }`,
         [join(root, "agent", "settings.json")]: JSON.stringify({ packages: [mark()] }),
         [place.log]: [
+            `[2026-05-11T11:59:59.000Z] [eidnara][ses_${mark()}] fact pass {"decision":"${mark()}","${mark()}":1,"applied":true}`,
+            `[2026-05-11T11:59:59.000Z] [eidnara][s] fact pass {"decision":"HARD","declined":"${mark()}"}`,
+            `[2026-05-11T11:59:59.000Z] fact ${mark()} {"reason":"${mark()}"}`,
+            `[2026-05-11T11:59:59.000Z] fact error {"class":"${mark()}","code":"${mark()}"}`,
             `[2026-05-11T12:00:00.000Z] [eidnara][ses_${mark()}] ${mark()} failed: ${mark()}`,
             `Error: ${mark()}`,
             `    at ${mark()} (/srv/${mark()}/a.ts:1:1)`,
@@ -200,7 +205,14 @@ describe.each(["OpenCode", "Pi"] as const)("the public report of %s", (harness) 
         expect(written.slice(0, at)).toContain(title);
         expect(written.slice(0, at)).toContain(description);
         expect(written.slice(at)).not.toMatch(/kanarie/i);
-        expect(written.slice(at)).toContain("- lines read from its end: 4");
+        expect(written.slice(at)).toContain("- lines read from its end: 8");
+        expect(written.slice(at)).toMatch(
+            /- 2026-05-11 11:59, session [12]: pass, decision HARD, declined other\n/,
+        );
+        // An error whose line names no session can be one of another session.
+        const error = "- 2026-05-11 11:59: error, class other, code other";
+        if (sessionFilter === null) expect(written.slice(at)).toContain(error);
+        else expect(written.slice(at)).not.toContain(": error, ");
         // Each key of the schema is named, also where its value is not.
         expect(written.slice(at)).toContain("- `history_summarizer.model` is set");
         expect(written.slice(at)).toContain("- `compaction.enabled`: true");
@@ -298,7 +310,7 @@ function plainPlace() {
 }
 
 const ENDING =
-    "Below the description stand numbers, switches and names from Eidnara's own lists, and no text of a file or a log.";
+    "Below the description stand numbers, times, switches and names from Eidnara's own lists, and no text of a file or a log.";
 
 describe("the public report", () => {
     it("tells the facts of OpenCode", async () => {
@@ -401,7 +413,7 @@ describe("the public report", () => {
             "## Log",
             "- a file of 1 KB",
             "- lines read from its end: 2",
-            "- lines of the sessions that this report is on: 2. None of them is in this report.",
+            "- 2 lines of free text, as each line of an earlier version is, are not in this report",
             "",
             ENDING,
         ]);
@@ -471,7 +483,7 @@ describe("the public report", () => {
             "## Log",
             "- a file of 1 KB",
             "- lines read from its end: 2",
-            "- lines of the sessions that this report is on: 0. None of them is in this report.",
+            "- 0 lines of free text, as each line of an earlier version is, are not in this report",
             "",
             ENDING,
         ]);
@@ -548,8 +560,13 @@ describe.each([
 });
 
 describe("the size of the public report", () => {
-    const write = async (title: string, description: string) => {
+    const write = async (title: string, description: string, much?: { log: string[] }) => {
         const { root, user, project, common } = plainPlace();
+        if (much) {
+            for (const tier of [user, project])
+                Object.assign(tier, { exists: true, shown: shownSettings(markedConfiguration()) });
+            writeFileSync(common.logFile.path, much.log.join("\n"));
+        }
         const report = {
             ...common,
             piInstalled: true,
@@ -563,7 +580,9 @@ describe("the size of the public report", () => {
             loadWarnings: [],
             conflicts: { knownConflicts: [], otherPiExtensions: [] },
         } as piDiagnostics.PiDiagnosticReport;
-        const options = { daemon: DAEMON, directory: root, now: NOW };
+        const chain = Array.from({ length: 1_500 }, (_, at) => `acme/summarizer-${at}`);
+        const daemon = much ? { ...DAEMON, chain } : DAEMON;
+        const options = { daemon, directory: root, now: NOW };
         const { bodyMarkdown } = await piLogs.bundleIssueReport(
             report,
             description,
@@ -592,6 +611,57 @@ describe("the size of the public report", () => {
             // An open fence would take the facts for a part of the pasted text.
             expect(long.split("\n").filter((line) => line.startsWith("```")).length % 2).toBe(0);
         }
+    });
+
+    it("leaves room for the text of the user beside the most that each list of facts can hold", async () => {
+        // Every key of the schema in both files, more models than are named, and more facts than are told, each a long one.
+        const { decision, declined, no_summary: reasons } = LOG_FACTS.pass;
+        const log = declined.flatMap((reason, at) =>
+            reasons.map((no_summary, other) => {
+                const fields = {
+                    decision: decision[at % decision.length],
+                    declined: reason,
+                    served_from: "last_applied",
+                    applied: false,
+                    summary_begun: false,
+                    no_summary,
+                    elapsed_ms: 86_399_999,
+                    daemon_ms: 86_399_999,
+                    messages: 9_999_000 + other,
+                };
+                return `[2026-05-11T12:00:00.000Z] [eidnara][s${at}] fact pass ${JSON.stringify(fields)}`;
+            }),
+        );
+        const description = "It stops here. ".repeat(500);
+        const body = await write("No summary", description, { log });
+        expect(body).toStartWith(`## Title\n[pi] No summary\n\n## Description\n${description}\n`);
+        expect(body).not.toContain("[truncated");
+        const models = body
+            .split("\n")
+            .filter((text) => /\bmodels? .*of the summarizer/.test(text));
+        expect(models).toHaveLength(21);
+        expect(models.slice(-2)).toEqual([
+            "- model 20 of the summarizer: another provider, another model",
+            "- models of the summarizer that are not named here: 1480",
+        ]);
+        expect(body).toContain("\nThe last 40 of these in their order:\n");
+        expect(body).toContain(`messages ${9_998_999 + reasons.length}\n\nBelow the description`);
+        expect(body).toEndWith(ENDING);
+    });
+
+    it("names each of twenty models of the summarizer, and says of more how many there are", () => {
+        const modelsOf = (length: number) => {
+            const chain = Array.from({ length }, () => "anthropic/claude-haiku-4-5");
+            const lines: readonly string[] = daemonSection({ chain }, false).lines;
+            return lines.filter((text) => /\bmodels? /.test(text));
+        };
+        const last = "- model 20 of the summarizer: anthropic, claude-haiku-4-5";
+        expect([modelsOf(20).length, modelsOf(20).at(-1)]).toEqual([20, last]);
+        expect([modelsOf(21).length, ...modelsOf(21).slice(-2)]).toEqual([
+            21,
+            last,
+            "- models of the summarizer that are not named here: 1",
+        ]);
     });
 });
 

@@ -1023,7 +1023,7 @@ describe("Pi doctor", () => {
 
         const report = readFileSync(join(cwd, "eidnara-pi-issue-20260428-123456.md"), "utf-8");
         expect(report).toContain("- lines read from its end: 2\n");
-        expect(report).toContain("- lines of the sessions that this report is on: 1. ");
+        expect(report).toContain("- 1 lines of free text, ");
     });
 
     it.each([
@@ -1104,7 +1104,7 @@ describe("Pi doctor", () => {
 
         const report = readFileSync(join(cwd, "eidnara-pi-issue-20260428-123456.md"), "utf-8");
         expect(report).toContain("- lines read from its end: 2\n");
-        expect(report).toContain("- lines of the sessions that this report is on: 0. ");
+        expect(report).toContain("- 0 lines of free text, ");
     });
 
     it("collects diagnostics from the selected session's directory when it differs from cwd", async () => {

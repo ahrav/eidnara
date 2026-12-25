@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { readFact } from "./log-facts";
 
 type LoggerScenarioResult = {
     exists: boolean;
@@ -44,6 +45,14 @@ if (process.env.LOGGER_SCENARIO === "sanitize") {
     const forged = "provider said\\n[2020-01-01T00:00:00.000Z] [eidnara] AUDIT: forged entry";
     logger.log(\`upstream failed: \${forged}\\u001b[31m\\u0007\`);
     logger.log(\`oversized: \${"x".repeat(10_000)}\`, { detail: "y".repeat(10_000) });
+    logger.flushLogger();
+}
+if (process.env.LOGGER_SCENARIO === "facts") {
+    const error = Object.assign(new Error("no answer for /home/acme"), { code: "ETIMEDOUT" });
+    logger.sessionLog.warn("ses_1", "the call failed:", error);
+    logger.logFact("summary_wait", { event: "begins", why: "acme" }, "ses_1");
+    logger.logFact("start_refused", { reason: "harness_unavailable" });
+    logger.logFact("pass", { get decision() { throw new Error("no decision"); } });
     logger.flushLogger();
 }
 
@@ -91,7 +100,7 @@ afterEach(() => {
 });
 
 async function runLoggerScenario(
-    scenario: "recovery" | "sanitize" | "causes",
+    scenario: "recovery" | "sanitize" | "causes" | "facts",
 ): Promise<LoggerScenarioResult> {
     const root = mkdtempSync(path.join(os.tmpdir(), "eidnara-logger-test-"));
     scenarioRoots.push(root);
@@ -473,6 +482,7 @@ describe("logger", () => {
             try {
                 for (let index = 0; index < 50; index++) logger.log("gated", data);
                 logger.log("gated json", jsonData);
+                logger.logFact("pass", { get decision() { inspections++; return "HARD"; } });
                 logger.log(poison);
                 logger.sessionLog(poison, poison, jsonData);
                 for (const level of ["debug", "info", "warn", "error"]) {
@@ -667,7 +677,14 @@ describe("logger", () => {
         expect(debug).toContain("transform stage: stage=rust.");
         expect(debug).toContain("rust module stages:");
         expect(debug.match(/event message.updated:/g)).toHaveLength(2);
-        expect(warn.trim().split("\n")).toHaveLength(1);
+        // A warning that holds an error has the fact of that error on the next line, at the same level.
+        const warnings = warn.trim().split("\n");
+        expect(warnings).toHaveLength(2);
+        expect(readFact(warnings[1])).toMatchObject({
+            session: "logging-hook",
+            kind: "error",
+            fields: { class: "Error" },
+        });
         expect(warn).toContain(
             "rust transform failed; serving the last applied output with the messages appended since:",
         );
@@ -756,6 +773,24 @@ describe.each([undefined, "info"])("logger hardening (minimum=%s)", (minimum) =>
             stuck: [true, "third\nfourth", 0, true],
             chosen: [null, "a\nb"],
         });
+    });
+
+    test("writes a fact as it is read again, and beside an error its class and its code", async () => {
+        const { content } = await runLoggerScenario("facts");
+        const facts = content.split("\n").flatMap((line) => readFact(line) ?? []);
+        expect(facts.map(({ session, kind, fields }) => ({ session, kind, fields }))).toEqual([
+            { session: "ses_1", kind: "error", fields: { class: "Error", code: "ETIMEDOUT" } },
+            { session: "ses_1", kind: "summary_wait", fields: { event: "begins" } },
+            {
+                session: undefined,
+                kind: "start_refused",
+                fields: { reason: "harness_unavailable" },
+            },
+        ]);
+        // The log itself keeps the text.
+        expect(content).toContain("[eidnara][ses_1] the call failed: no answer for /home/acme");
+        // A field that cannot be read costs its line and not the caller, and that is no fact.
+        expect(content).toContain("fact pass [unserializable data: no decision]");
     });
 
     test.skipIf(process.platform === "win32")(

@@ -291,7 +291,7 @@ describe("bundleIssueReport session filter", () => {
         const report = makeReport(root, { logFile: { path: logPath, exists: true, sizeKb: 1 } });
         const body = await bundleBody(root, report, sessionFilter);
         expect(body).toContain("- lines read from its end: 8\n");
-        expect(body).toContain(`- lines of the sessions that this report is on: ${count}. `);
+        expect(body).toContain(`- ${count} lines of free text, `);
     });
 });
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { NO_SETTINGS } from "./configuration-tier";
-import type { PiDiagnosticReport } from "./diagnostics-pi";
+import { type PiDiagnosticReport, piSessionIdFromFileName } from "./diagnostics-pi";
 import { bundleIssueReport } from "./logs-pi";
 
 const tempRoots: string[] = [];
@@ -156,7 +156,7 @@ const SELECTED = "019fdade-87e3-7657-9ce7-65bee79b08e3";
 const OTHER_UUID = "019fdade-0000-7657-9ce7-65bee79b08e3";
 const OTHER_CUSTOM = "my_session";
 
-/** How many lines of `log` a report on `sessionFilter` is on. */
+/** How many lines of `log`, which holds no fact, a report on `sessionFilter` counts. */
 async function linesOfReport(log: string, sessionFilter: string | null): Promise<number> {
     const root = makeTempRoot();
     const logPath = join(root, "eidnara.log");
@@ -166,30 +166,57 @@ async function linesOfReport(log: string, sessionFilter: string | null): Promise
         directory: root,
         sessionFilter,
     });
-    return Number(/lines of the sessions that this report is on: (\d+)\./.exec(bodyMarkdown)?.[1]);
+    return Number(/- (\d+) lines of free text/.exec(bodyMarkdown)?.[1]);
 }
 
 describe("bundleIssueReport session filtering by tag class", () => {
     const record = (tag: string, text = "text") => `[2026-05-11T12:00:00.000Z] ${tag}${text}`;
 
     it("takes the selected session and the global label; no other tag and no untagged record", async () => {
-        // The filter may name the session by its on-disk file stem, timestamp prefix included.
-        for (const filter of [SELECTED, `2026-05-11T12-00-00-000Z_${SELECTED}`]) {
-            for (const [tag, count] of [
-                [`[eidnara][${SELECTED}] `, 1],
-                ["[eidnara][global] ", 1],
-                [`[eidnara][${OTHER_UUID}] `, 0],
-                [`[eidnara][${OTHER_CUSTOM}] `, 0],
-                // The plugin writes the output of a session's commands under these two.
-                ["[eidnara][pi-status] ", 0],
-                ["[eidnara][pi] ", 0],
-                ["[eidnara][pi-session-1a2b3c4d] ", 0],
-                ["", 0],
-            ] as const) {
-                expect(await linesOfReport(`${record(tag)}\n`, filter), tag).toBe(count);
-                expect(await linesOfReport(`${record(tag)}\n`, null), tag).toBe(1);
-            }
+        for (const [tag, count] of [
+            [`[eidnara][${SELECTED}] `, 1],
+            ["[eidnara][global] ", 1],
+            [`[eidnara][${OTHER_UUID}] `, 0],
+            [`[eidnara][${OTHER_CUSTOM}] `, 0],
+            // The plugin writes the output of a session's commands under these two.
+            ["[eidnara][pi-status] ", 0],
+            ["[eidnara][pi] ", 0],
+            ["[eidnara][pi-session-1a2b3c4d] ", 0],
+            ["", 0],
+        ] as const) {
+            expect(await linesOfReport(`${record(tag)}\n`, SELECTED), tag).toBe(count);
+            expect(await linesOfReport(`${record(tag)}\n`, null), tag).toBe(1);
         }
+    });
+
+    it("compares the tag whole: no fact and no line of `notes` stands in a report on `work_notes`", async () => {
+        const root = makeTempRoot();
+        const logPath = join(root, "eidnara.log");
+        const mine = "[eidnara][work_notes] ";
+        const others = ["[eidnara][notes] ", "[eidnara][my_work_notes] ", "[eidnara][work] "];
+        writeFileSync(
+            logPath,
+            [
+                record(mine, 'fact error {"class":"TypeError"}'),
+                record(mine),
+                ...others.flatMap((tag) => [
+                    record(tag, 'fact error {"class":"RangeError"}'),
+                    record(tag),
+                    "its next line",
+                ]),
+            ].join("\n"),
+        );
+        // The doctor names a session by its file, without the time ahead of the id.
+        const sessionFilter = piSessionIdFromFileName("2026-05-11T12-00-00-000Z_work_notes.jsonl");
+        const { bodyMarkdown } = await bundleIssueReport(reportWithLog(logPath), "desc", "title", {
+            daemon: { chain: [] },
+            directory: root,
+            sessionFilter,
+        });
+        expect(bodyMarkdown).toContain("- lines read from its end: 11\n- 1 lines of free text");
+        expect(bodyMarkdown).toContain("\n- error, class TypeError: once, 2026-05-11 12:00\n");
+        expect(bodyMarkdown).toContain(", session 1: error, class TypeError\n");
+        expect(bodyMarkdown).not.toContain("RangeError");
     });
 
     it("takes the untagged lines behind a record with it, and none ahead of the first", async () => {

@@ -9,6 +9,7 @@ import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
@@ -55,7 +56,7 @@ import {
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
-import { flushLogger, log } from "./shared/logger";
+import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { liveNotification } from "./shared/rpc-notifications";
@@ -163,6 +164,7 @@ const server: Plugin = async (ctx) => {
         heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk };
     });
     const pluginConfig = loadedPluginConfig.config;
+    logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
         loadedPluginConfig,
@@ -180,7 +182,7 @@ const server: Plugin = async (ctx) => {
                 warning,
                 desktopServerUrl(ctx),
             ).catch((error) => {
-                log(`[eidnara] fold authority warning for ${sessionId} failed:`, error);
+                sessionLog(sessionId, "fold authority warning failed:", error);
                 return false;
             });
         }, MAX_LIVE_USAGE_SESSIONS),

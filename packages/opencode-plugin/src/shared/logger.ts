@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getEidnaraLogPath, getEidnaraTempRoot, getOlderLogPath } from "./data-path";
+import { checkedFields, errorFields, type LogFactKind } from "./log-facts";
 import { writeAllSync } from "./write-all";
 
 const isTestEnv = process.env.NODE_ENV === "test";
@@ -267,9 +268,17 @@ function writeLog(
                 ? LogLevel[configured as keyof typeof LogLevel]
                 : LogLevel.debug;
         if (level < minimum) return;
-        const text = sessionId === undefined ? message : `[eidnara][${sessionId}] ${message}`;
+        const tag = sessionId === undefined ? "" : `[eidnara][${sessionId}] `;
         const timestamp = new Date().toISOString();
-        buffer.push(`[${timestamp}] ${sanitizeField(text)}${serializeData(data)}\n`);
+        buffer.push(`[${timestamp}] ${sanitizeField(`${tag}${message}`)}${serializeData(data)}\n`);
+        // The text of an error is for the reader of the log alone. Its class and its codes go on a line of their own,
+        // which a public report can repeat.
+        if (data instanceof Error) {
+            const fields = checkedFields("error", errorFields(data));
+            buffer.push(
+                `[${timestamp}] ${sanitizeField(`${tag}fact error`)}${serializeData(fields)}\n`,
+            );
+        }
         if (buffer.length >= BUFFER_SIZE_LIMIT) {
             flush();
         } else {
@@ -302,6 +311,17 @@ sessionLog.warn = (sessionId: string, message: string, data?: unknown): void =>
     writeLog(LogLevel.warn, message, data, sessionId);
 sessionLog.error = (sessionId: string, message: string, data?: unknown): void =>
     writeLog(LogLevel.error, message, data, sessionId);
+
+/** Writes a line that a public report can repeat, of `sessionId` or of the whole process: see `LOG_FACTS`. */
+export function logFact(
+    kind: LogFactKind,
+    fields: Readonly<Record<string, unknown>>,
+    sessionId?: string,
+): void {
+    // Read once the level lets the line in, and where a throw is caught.
+    const data = { toJSON: () => checkedFields(kind, fields) };
+    writeLog(LogLevel.info, `fact ${kind}`, data, sessionId);
+}
 
 export function getLoggerDiagnostics(): LoggerDiagnostics {
     return {

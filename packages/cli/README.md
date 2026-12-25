@@ -154,9 +154,16 @@ registered, the state of the daemon's storage, and, in a report on all sessions,
 why the last summary failed. It shows the value of a key where that is a switch, a
 number or a choice that the key takes, and says of any other key only that it is
 set. A model is named where its provider and every part of its name are on those
-lists. A report on one session tells of that session's project in each part. Where
-it grows too long for GitHub, the end of your description is cut. It holds no path,
-no session, no error text and no line of the log, of which it gives the number.
+lists; of more than twenty models, the report tells the first twenty and how many
+follow. A report on one session tells of that session's project in each part. Where
+it grows too long for GitHub, the end of your description is cut. Of the log it
+holds the facts alone: lines that the plugins write for it, such as what the daemon
+decided about a request, a start that was refused, or the class and the code of an
+error, with their times in UTC. A session is a number there, and a report on one
+session leaves out a failure whose line names none. It reads the last 4 MiB of the
+log. Every other line in these is counted, and so is each line there that an
+earlier version wrote. The report holds no path, no name of a session, no error
+text and no other line of the log.
 
 In the title and the description, secrets and personal paths are redacted. A
 secret is told by its form, and one in a form that the report does not know

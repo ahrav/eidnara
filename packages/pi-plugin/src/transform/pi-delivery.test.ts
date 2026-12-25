@@ -1248,7 +1248,7 @@ describe("Pi context handler in compaction-off mode", () => {
     it("goes on where showing that notice fails, and shows it with a later request", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body, null, "m".repeat(400_000)));
-        const logged = spyOn(loggerModule, "log");
+        const logged = spyOn(loggerModule.sessionLog, "info");
         const notices: string[] = [];
         let fails = true;
         try {
@@ -1271,7 +1271,7 @@ describe("Pi context handler in compaction-off mode", () => {
 
             expect(harness.requests).toHaveLength(3);
             expect(notices).toHaveLength(1);
-            const lines = logged.mock.calls.map(([message]) => message);
+            const lines = logged.mock.calls.map(([, message]) => message);
             expect(lines.filter((line) => line.includes("notice not shown"))).toHaveLength(1);
             expect(lines.join("\n")).not.toContain("context transform declined");
         } finally {

@@ -11,7 +11,6 @@ import {
     daemonSection,
     environmentSection,
     line,
-    logSection,
     oneOf,
     type ReportLine,
     type ReportSection,
@@ -19,6 +18,7 @@ import {
     versionOf,
     writePublicReport,
 } from "./public-report";
+import { type LogContent, logContent, logSection } from "./report-log";
 
 export function sanitizeLogContent(content: string): string {
     return sanitizeDiagnosticText(content);
@@ -78,14 +78,18 @@ function stateSection(report: DiagnosticReport): ReportSection {
     };
 }
 
-/** How many lines of the log were read, and how many of them the report is on; `null` where the log cannot be read. */
-function countLogLines(report: DiagnosticReport, sessionFilter: string | null) {
+/** `null` where there is no log, or one that cannot be read. */
+function readLog(report: DiagnosticReport, sessionFilter: string | null): LogContent | null {
     if (!report.logFile.exists) return null;
     try {
         // A log statted during diagnostics can become unreadable before bundling.
         const lines = readLogTailLines(report.logFile.path).filter((text) => text !== "");
         const ofReport = filterLogLinesBySession(lines, sessionFilter);
-        return { read: lines.length, ofReport: ofReport.length };
+        return logContent(
+            lines,
+            ofReport,
+            sessionFilter === null ? null : (session) => session === sessionFilter,
+        );
     } catch {
         return null;
     }
@@ -123,7 +127,7 @@ export async function bundleIssueReport(
             ...configurationSections(report.eidnaraConfig, report.projectConfig),
             stateSection(report),
             daemonSection(options.daemon, sessionFilter === null),
-            logSection(report.logFile, countLogLines(report, sessionFilter)),
+            logSection(report.logFile, readLog(report, sessionFilter)),
         ],
         {
             // Not the project, where the next `git add -A` would take the report along.

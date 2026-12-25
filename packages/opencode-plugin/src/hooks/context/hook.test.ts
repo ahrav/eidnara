@@ -182,6 +182,15 @@ function createFakeModuleClient(
     return { client, calls, deleteSession, closeSession };
 }
 
+/** An error each of whose members throws where it is read. */
+function unreadableError(): Error {
+    return new Proxy(new Error("unreadable"), {
+        get: () => {
+            throw new TypeError("no member of this error can be read");
+        },
+    });
+}
+
 /** A session as OpenCode gives it whole, so that a missing parent says that it has none. */
 function hostSession(id: string, directory = "/project", more: Record<string, unknown> = {}) {
     return {
@@ -812,6 +821,27 @@ describe("eidnara hook", () => {
                     throw new TypeError(`cannot send ${LINE}`);
                 },
                 `${UNCONFIRMED}TypeError`,
+                1,
+            ],
+            [
+                "an error of the daemon whose kind cannot be read",
+                () => {
+                    const error = new HostCallError("terminal", `cannot take ${LINE}`, LINE);
+                    throw Object.defineProperty(error, "kind", {
+                        get: () => {
+                            throw new TypeError("the kind cannot be read");
+                        },
+                    });
+                },
+                `${UNCONFIRMED}daemon call failed, and does not say how`,
+                1,
+            ],
+            [
+                "an error whose members cannot be read",
+                () => {
+                    throw unreadableError();
+                },
+                `${UNCONFIRMED}unknown error`,
                 1,
             ],
         ])("says what became of its line behind %s, without its words", async (_, respond, said, warnings) => {
@@ -2059,6 +2089,45 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             expect(fake.calls.map((call) => call.method)).toEqual(["memory.capture.next"]);
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        });
+
+        it("tells of a refused offer whose error cannot be read, and goes on", async () => {
+            useTempDataHome("capture-unreadable-error-");
+            const logSpy = spyOn(logger, "log");
+            const factSpy = spyOn(logger, "logFact");
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture") throw unreadableError();
+                return { state: "ready" };
+            });
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            await hook["chat.message"](
+                { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                {
+                    message: { id: "native-user", role: "user", sessionID: SESSION },
+                    parts: [{ type: "text", text: "A durable project fact." }],
+                },
+            );
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            const pending = logSpy.mock.calls
+                .map(([message]) => message)
+                .filter((message) => message.includes(" pending: "));
+            expect(pending.sort()).toEqual([
+                "memory capture checkpoint pending: unknown error",
+                "memory capture user checkpoint pending: unknown error",
+            ]);
+            const facts = factSpy.mock.calls.filter(([kind]) => kind === "capture");
+            expect(facts).toEqual([
+                ["capture", { event: "pending" }, SESSION],
+                ["capture", { event: "pending" }, SESSION],
+            ]);
+            expect(fake.calls.at(-1)?.method).toBe("memory.capture.next");
+            expect(client.tui.showToast).toHaveBeenCalled();
         });
 
         it("isolates a toast that throws synchronously from the idle lifecycle hook", async () => {

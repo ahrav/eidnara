@@ -30,6 +30,11 @@ export function line(words: TemplateStringsArray, ...facts: readonly Fact[]): Re
     return String.raw({ raw: words }, ...facts) as ReportLine;
 }
 
+/** `lines` as one, with a comma between them. */
+export function listed(lines: readonly ReportLine[]): ReportLine {
+    return lines.join(", ") as ReportLine;
+}
+
 /** A `false` can say that nobody could look: it holds where the source of `value` was read. */
 export function told(value: boolean, isRead: boolean): Fact {
     return value || isRead ? value : line`unknown`;
@@ -196,6 +201,20 @@ export interface DaemonFacts {
     readonly lastFailedRun?: LastFailedRun | undefined;
 }
 
+/** How many models of the summarizer a report names. A configuration can hold any number of them. */
+const MAX_NAMED_MODELS = 20;
+
+function modelLines(chain: readonly string[]): ReportLine[] {
+    const named = chain.slice(0, MAX_NAMED_MODELS).map((reference, at) => {
+        const { provider, model } = modelOf(reference);
+        return line`- model ${at + 1} of the summarizer: ${provider}, ${model}`;
+    });
+    const left = chain.length - named.length;
+    return left > 0
+        ? [...named, line`- models of the summarizer that are not named here: ${left}`]
+        : named;
+}
+
 const CHECK_RESULTS: readonly string[] = ["pass", "warn", "fail", "info"];
 const DAEMON_REASONS: readonly string[] = [...FAILING_REASONS, ...NON_FAILING_REASONS];
 
@@ -214,10 +233,7 @@ export function daemonSection(
             ? [line`- models of the summarizer: the configuration cannot be read`]
             : chain.length === 0
               ? [line`- models of the summarizer: none is configured`]
-              : chain.map((reference, at) => {
-                    const { provider, model } = modelOf(reference);
-                    return line`- model ${at + 1} of the summarizer: ${provider}, ${model}`;
-                });
+              : modelLines(chain);
     return {
         heading: line`Daemon`,
         lines: [
@@ -246,24 +262,6 @@ function failureLines(
         : [...failures, line`- that summary had other models than the configuration has now`];
 }
 
-/** `lines` is `null` where the log cannot be read. Of a log's lines the report has the number alone. */
-export function logSection(
-    log: { readonly exists: boolean; readonly sizeKb: number },
-    lines: { readonly read: number; readonly ofReport: number } | null,
-): ReportSection {
-    const heading = line`Log`;
-    if (!log.exists) return { heading, lines: [line`- no file`] };
-    if (lines === null) return { heading, lines: [line`- a file that cannot be read`] };
-    return {
-        heading,
-        lines: [
-            line`- a file of ${log.sizeKb} KB`,
-            line`- lines read from its end: ${lines.read}`,
-            line`- lines of the sessions that this report is on: ${lines.ofReport}. None of them is in this report.`,
-        ],
-    };
-}
-
 function formatTimestamp(date: Date): string {
     const pad = (value: number) => String(value).padStart(2, "0");
     const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
@@ -276,7 +274,7 @@ export interface BundledIssueReport {
     bodyMarkdown: string;
 }
 
-const CLOSING_NOTE = line`Below the description stand numbers, switches and names from Eidnara's own lists, and no text of a file or a log.`;
+const CLOSING_NOTE = line`Below the description stand numbers, times, switches and names from Eidnara's own lists, and no text of a file or a log.`;
 
 /**
  * Writes the report to a new file. `typed` holds what the user typed for it, with secrets masked by their form. It gets the
@@ -298,7 +296,7 @@ export function writePublicReport(
     ].join("\n");
     const described = ["## Title", typed.title, "", "## Description", typed.description].join("\n");
     const room = MAX_GITHUB_BODY_BYTES - Buffer.byteLength(`\n${facts}`, "utf8");
-    // The facts alone can be too long as well, as with a thousand models in the configuration.
+    // Each list among the facts has a bound, so they leave room. If one had none, the whole would still be cut to its length.
     const bodyMarkdown = capMarkdown(
         `${capMarkdown(described, Math.max(room, 0))}\n${facts}`,
         MAX_GITHUB_BODY_BYTES,
