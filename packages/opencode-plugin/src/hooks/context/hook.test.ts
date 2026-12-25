@@ -3019,9 +3019,18 @@ describe("eidnara hook", () => {
                 const asked = fake.calls.map(({ method }) => method);
                 expect(asked.slice(0, 2)).toEqual(["transform", "session.status"]);
                 expect(asked.filter((method) => method === "transform")).toHaveLength(1);
-                const toasts = JSON.stringify(client.tui.showToast.mock.calls);
-                expect(toasts).toContain(SUMMARY_WAIT_NOTICES.begins);
-                expect(toasts).not.toContain(SUMMARY_WAIT_NOTICES.without);
+                const toasts = client.tui.showToast.mock.calls.map(
+                    ([toast]) => (toast as { body: { message: string; duration?: number } }).body,
+                );
+                expect(toasts).toContainEqual(
+                    expect.objectContaining({
+                        message: SUMMARY_WAIT_NOTICES.begins,
+                        duration: 20_000,
+                    }),
+                );
+                expect(toasts.map(({ message }) => message)).not.toContain(
+                    SUMMARY_WAIT_NOTICES.without,
+                );
             }
         } finally {
             limit.mockRestore();

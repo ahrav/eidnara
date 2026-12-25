@@ -793,6 +793,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             title: "Eidnara memory",
             message: SUMMARY_WAIT_NOTICES[wait],
             variant: wait === "begins" ? "info" : "warning",
+            // OpenCode's own time is too short to read them, and nothing else on the screen tells of the wait.
+            duration: 20_000,
         });
     };
     const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
