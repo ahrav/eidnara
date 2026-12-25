@@ -679,6 +679,8 @@ struct MergedConfig {
     guidance: Option<SourceIdentity>,
     effective: Arc<DaemonConfig>,
     warnings: Vec<String>,
+    /// What [`DaemonConfig::tier_unread`] says of this merge, which `effective` leaves out.
+    unread: bool,
 }
 
 impl MergedConfig {
@@ -976,7 +978,7 @@ impl ConfigCache {
     /// returns the last merge and its warnings;
     /// a merge with a source that could not be read, or that changed within
     /// [`RECENT_CHANGE_MARGIN`], is never memoized, so it is read again.
-    /// The last value answered says what [`DaemonConfig::tier_unread`] does, and no such merge is memoized.
+    /// The last value answered says what [`DaemonConfig::tier_unread`] does.
     fn merge_load(
         &mut self,
         load: u64,
@@ -1000,7 +1002,7 @@ impl ConfigCache {
             return (
                 Arc::clone(&merged.effective),
                 merged.warnings.clone(),
-                false,
+                merged.unread,
             );
         }
         self.merged = None;
@@ -1136,7 +1138,6 @@ impl ConfigCache {
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = admits
-            && !unread
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
@@ -1148,6 +1149,7 @@ impl ConfigCache {
                 guidance,
                 effective: Arc::clone(&effective),
                 warnings: warnings.clone(),
+                unread,
             };
             if merged.retained_bytes() <= MERGED_CONFIG_RETAINED_BYTES_BOUND {
                 self.merged = Some(merged);
@@ -5932,6 +5934,8 @@ mod memory_switch {
         for load in 1..=2 {
             let config = ConfigCache::effective_for_project(&cache, &reader, project.path());
             assert!(config.tier_unread, "load {load}");
+            let memo = cache.lock().unwrap().merged.is_some();
+            assert!(memo, "load {load}: the merge is kept");
         }
     }
 }
