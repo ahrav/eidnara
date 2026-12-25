@@ -26778,32 +26778,43 @@ mod tests {
         assert_eq!(issued, [reading, reading, changes, changes, extraction]);
         assert_eq!(delivered(), ["User stated: we deploy on Thursdays now"]);
 
-        // A later message of two blocks replaces nothing, so its change
-        // leaves the earlier message's replacement in place.
-        let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
-            {"id":"u8","role":"user","text":"we deploy on Tuesdays again"},
-            {"id":"u9","role":"user","text":"Does the note below hold?\n\nwe deploy on Sundays now"}
-        ]});
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
-            "accepted"
-        );
-        let issued = drain_capture(&handler, &|system, prompt| {
-            if system == reading {
-                Ok(json!({"statements":[]}).to_string())
-            } else if system == changes {
-                let words = prompt["message"].as_str().unwrap().lines().last();
-                Ok(json!({"changes":[
-                    {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
-                ]})
-                .to_string())
-            } else {
-                Ok(nothing(prompt))
-            }
-        })
-        .await;
-        assert_eq!(issued, [reading, reading, changes, changes, extraction]);
-        assert_eq!(delivered(), ["User stated: we deploy on Tuesdays again"]);
+        // A list item of a later message of two blocks replaces nothing, so
+        // its change leaves the earlier message's replacement in place. In a
+        // paragraph of its own the same line is the latest word.
+        for (ids, mark, day) in [
+            (["u8", "u9"], "- ", "Tuesdays"),
+            (["u10", "u11"], "", "Sundays"),
+        ] {
+            let later = format!("Does the note below hold?\n\n{mark}we deploy on Sundays now");
+            let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+                {"id":ids[0],"role":"user","text":"we deploy on Tuesdays now"},
+                {"id":ids[1],"role":"user","text":later}
+            ]});
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
+                "accepted"
+            );
+            let issued = drain_capture(&handler, &|system, prompt| {
+                if system == reading {
+                    Ok(json!({"statements":[]}).to_string())
+                } else if system == changes {
+                    let words = prompt["message"].as_str().unwrap().lines().last();
+                    let words = words.map(|line| line.trim_start_matches("- "));
+                    Ok(json!({"changes":[
+                        {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
+                    ]})
+                    .to_string())
+                } else {
+                    Ok(nothing(prompt))
+                }
+            })
+            .await;
+            assert_eq!(issued, [reading, reading, changes, changes, extraction]);
+            assert_eq!(
+                delivered(),
+                [format!("User stated: we deploy on {day} now")]
+            );
+        }
 
         // The extractor quotes the same sentence as a request while the
         // change reading names it as a sure replacement. The two freeze as
@@ -48553,7 +48564,7 @@ mod tests {
         let payload = &memories.decisions.values().next().unwrap().payload;
         assert_eq!(
             payload.summary,
-            "Relayed text: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
+            "User stated: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
             "the stored memory carries the reference and the error identity together"
         );
         let rationale: Value = serde_json::from_str(&payload.rationale).unwrap();
@@ -48606,7 +48617,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             memories.decisions.values().next().unwrap().payload.summary,
-            format!("Relayed text: {framing}")
+            format!("User stated: {framing}")
         );
     }
 

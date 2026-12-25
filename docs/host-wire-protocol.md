@@ -1179,9 +1179,7 @@ quotation widens to a sentence that holds any of them. A read statement or a
 change dropped for sharing words with such a quotation is evidence the same
 way: the speakers of the source's proposals are settled again with it,
 before sentence runs are joined, until a round drops no statement. They
-are stored nowhere. In a user message that is not one block (below) every
-statement a reading names, and every held change the extraction carries
-(below), is such evidence, whatever its `speaker`, and none joins. A statement of the user joins unless one of two rules
+are stored nowhere. A statement of the user joins unless one of two rules
 holds, each applied to every statement in the order above, so the order of
 the answer decides nothing among the quotations the daemon keeps. A
 statement that quotes words a quotation attributed to another speaker or to
@@ -1251,7 +1249,7 @@ a replaceable statement served on `auto_inject` that is no work in progress;
 a change that names any other memory is left out whole, its link and its
 words, so those words are what the statement reading and the extractor make
 of them. When a held change of one source of an extraction replaces a delivered
-statement, and that source's message is one block (below), every change an
+statement, and its words are the user's statement (below), every change an
 earlier source of that extraction makes to the
 statement, a replacement or a narrowing, is left out the same way: a
 statement has one successor, the latest. The choice reads the held changes,
@@ -1457,11 +1455,14 @@ prefixed with `User stated:` for a user source whose quotation's speaker, once
 the message's speakers are settled, is the user (`speaker`, below),
 `Relayed text:` for a user source whose settled speaker is another source or
 absent, and `Assistant reported:` for any other; the label follows the
-speaker alone, never the approval. A Pi row under the reserved `eidnara:` id
+speaker alone, never the approval. A quotation of a user source has no
+speaker, whatever a model answers, where no copy of it lies whole in text the
+user wrote (below): outside every code fence, tag block and markup element, and
+before the first line that holds a line break beside its own ending. A Pi row under the reserved `eidnara:` id
 space is an assistant source whatever role it carries.
 The model's paraphrase is not published. A cut quotation of a user source that
 reaches capture under its own message id, carries `speaker` `user` (below), and lies inside one plain-prose
-paragraph of a message of one block (below) is first widened to the whole sentence of that paragraph that
+paragraph is first widened to the whole sentence of that paragraph that
 contains it, or the sentences when the quotation itself spans more than one,
 when the widened text meets the statement rule below and fits one
 memory's 2,048 bytes: a quotation that leaves out a lead-in clause, a
@@ -1862,8 +1863,11 @@ role and reaches capture under its own message id (a source id of the form
 and hashed ids, never qualifies, and neither does a `pi` source whose id is
 in the `eidnara:` space Pi reserves for the rows it derives or whose text has
 the form Pi gives a bash execution: `Ran`, the command between backticks, and
-on the next line a fence of three backticks or `(no output)`); that message is
-one block: one run of non-blank lines, with no code fence, none of the tag
+on the next line a fence of three backticks or `(no output)`); its quotation
+stands inside one plain-prose paragraph of that message (below), whatever other
+blocks the message holds, or, where a statement reading or a change reading
+judged it to stand alone, anywhere but on a quoted line in a message of one block: one run of
+non-blank lines, with no code fence, none of the tag
 blocks, tag lines, and markup elements described below, and no line that holds
 a line break beside its own ending, where a heading, a
 list, a block quote, and indented code each count as a run as a paragraph does;
@@ -1910,9 +1914,9 @@ joins no run of sentences (above), so one read statement is one fact. The checks
 what each can decide. Who is speaking in a stretch of a user's message, the
 user or a source the user passes on, is a matter of reading the message, so
 the models that read it answer that, and the daemon takes a quotation
-as the user's only on the answer `user`, and only in a message of one block,
-since beside a second block nothing in the text tells the user's words from
-text the user pasted. Where the quotation stands in the
+as the user's only on the answer `user`. That answer alone tells a paragraph
+of the user's from prose the user pasted without a fence, so pasted prose a
+model reads as the user's is the user's statement (`docs/DECISIONS.md`, D61). Where the quotation stands in the
 message is a matter of structure, so the daemon checks that deterministically
 and approves no quotation that fails it, whatever speaker a model names.
 A quotation mark, an apostrophe, and a mark of measure are characters of a
@@ -1921,7 +1925,7 @@ literal (`Prefix every test name with 'it_'.`), in a possessive, and after a
 number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
-(closed by a run of the opener's character at least as long), each block a
+(closed by a run of the opener's character at least as long, and not by one that stands four columns or more further in than the opening run), each block a
 tag line opens through the last line closing that tag (such as
 `<context_researcher-augmentation>`), each ending first at a line that
 joins a block opening like a tag to its closing run or closing tag line
@@ -1937,7 +1941,9 @@ ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every pa
 after such a line, every paragraph after one that holds an unclosed inline code span (a line
 these blocks leave out is no such line and holds no such span, though a
 backtick ahead of the `<` of a line opening like a tag closes a span of the
-paragraph above it), and
+paragraph above it, and neither is a line of a run of non-blank lines that are
+all quoted, or all indented code with no list item above them in the message),
+every line that is one markup element (above), though not the lines around it, and
 every paragraph that a line these blocks leave out or a closing tag line
 outside them borders without a blank
 line. An inline code span runs from a run of backticks through the next run
@@ -2015,16 +2021,16 @@ decoded as every member of a proposal is: of a member a proposal writes
 twice the last value stands, so each proposal has at most one speaker, and an answer
 whose JSON a generic reader cannot hold, such as a number out of range, is
 a malformed document and fails whole. Only the value
-`user` attributes a quotation to the user, and only in a message of one block
-(above): in any other user message a quotation that names `user` is read as
-`other` before speakers are settled. A quotation with `speaker` `other`
+`user` attributes a quotation to the user. A quotation with `speaker` `other`
 or with none is stored as a labeled memory for explicit search under the
 rules of every labeled memory, has no statement record, carries no
 `replaces`, `also_replaces`, or `contests`, so it retires and contests no
 fact, is left as proposed by the
 widening rule, and takes no place in a run of joined sentences. A quotation of
 a user source that reaches capture under a hashed id carries none of the three
-either, whatever its `speaker`. The daemon drops these links before it checks
+either, whatever its `speaker`, and neither does one that stands outside the
+plain-prose paragraphs of its message, such as a list item, unless a reading
+gives it standing in a message of one block (above). The daemon drops these links before it checks
 any link of the source, and again when it publishes a frozen plan, so a plan
 an earlier build froze is published without them, under the speaker and the
 text it was frozen with. The
@@ -2077,12 +2083,13 @@ can be wrong in either direction: a quotation of the user's own read as
 `other` stays on explicit search, and words the user passed on read as
 `user` are approved when they also pass the structure check and the lifetime
 check. For the user this means that a rule or a correction counts as the
-user's only from a message of one block: typed beside another paragraph, a
-list behind a blank line, a fence, or text a harness puts into the
-message (a file Pi wraps), it is
-read as a quotation with `speaker` `other`, which is kept for explicit search
+user's from a paragraph of plain prose, whatever other paragraphs, lists or
+fences stand beside it. As a list item, a quoted line or a heading, inside a
+fence or text a harness puts into the message (a file Pi wraps), or on a line
+that touches such a fence or text, it is kept for explicit search
 unless it repeats a fact the store holds, is not delivered as a statement of
-its own, and corrects nothing. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block with the label
+its own, and corrects nothing; a reading (above) can judge otherwise of a list
+that is the whole message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block with the label
 `User stated:` and its exact words, and a later statement of the user
 replaces it (below). A proposal of a user source may carry `lifetime`, the extractor's class of
 how long the statement holds: `lasting`, a rule, preference, convention,
@@ -2757,7 +2764,7 @@ contradicts without the user changing the fact, each sharing at least one
 content word with the quotation. Proposals that capture stores as one fact
 contest the first four targets they name between them. A `contests` or `also_replaces` array given
 as `null` names no target. A user quotation that keeps its links under the
-speaker and one-block rules (above) and does not meet the
+speaker and place rules (above) and does not meet the
 statement rule replaces no fact served on `auto_inject` and takes no
 replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
@@ -2801,7 +2808,7 @@ ended with no statement of the user ending it under this rule: a request the use
 finished in the session that made it, in a statement that keeps its `replaces` or `also_replaces` link to that work, reaches no later session, and a
 `request` reaches none either. A
 user source's contests are kept when the source reaches capture under its
-own message id, its message is one block (above), the quotation's speaker is
+own message id, the quotation's speaker is
 the user, and the quotation is one or more whole sentences of a
 plain-prose paragraph of the message, wherever a colon stands before them,
 such as a question or a correcting sentence quoted alone after a colon,
