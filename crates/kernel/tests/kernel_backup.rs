@@ -2578,6 +2578,22 @@ fn recovery_directories(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Every entry below `directory` by its path, a regular file with its inode and size.
+fn entries_below(directory: &Path) -> BTreeMap<PathBuf, Option<(u64, u64)>> {
+    let mut found = BTreeMap::new();
+    let mut pending = vec![directory.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for path in destination_entries(&next) {
+            let held = fs::symlink_metadata(&path).unwrap();
+            if held.is_dir() {
+                pending.push(path.clone());
+            }
+            found.insert(path, held.is_file().then(|| (held.ino(), held.len())));
+        }
+    }
+    found
+}
+
 /// The marker's unlink lands and the sync behind it fails. A rollback from here leaves the displaced family as the
 /// only copy with no marker to name it, and the next open would sweep it.
 #[test]
@@ -2613,6 +2629,7 @@ fn a_restore_whose_marker_removal_fails_moves_no_family_and_the_next_open_serves
         "the restore removed or moved a family behind its failed marker removal: \
          {installed:?} in the root, {displaced:?} in recovery directories"
     );
+    let held = entries_below(root.path());
     assert_eq!(error, KernelError::InvalidRestore);
     assert_eq!(
         insert_domain_result(&store, 3).unwrap_err(),
@@ -2634,6 +2651,33 @@ fn a_restore_whose_marker_removal_fails_moves_no_family_and_the_next_open_serves
         held_root.metadata().unwrap().modified().unwrap(),
         std::time::UNIX_EPOCH,
         "a second restore on the poisoned handle wrote below the root"
+    );
+    // Every way to a connection asks for the poison: a read, a writer taken behind a deadline, and an ingest,
+    // which stages its bytes ahead of the writer. None is answered and none leaves an entry changed.
+    assert_eq!(
+        store.known_as_of(1).unwrap_err(),
+        KernelError::InvalidRestore
+    );
+    assert_eq!(
+        store.backup(request(destination.path())).unwrap_err(),
+        KernelError::InvalidRestore
+    );
+    assert_eq!(
+        store
+            .ingest_artifact(evidence_ingest("poisoned", b"payload"))
+            .unwrap_err()
+            .kind(),
+        kernel::ArtifactErrorKind::ReferenceCommit
+    );
+    assert_eq!(
+        destination_entries(destination.path()),
+        std::slice::from_ref(&backup.destination_path),
+        "a backup on the poisoned handle wrote to its destination"
+    );
+    assert_eq!(
+        entries_below(root.path()),
+        held,
+        "a call on the poisoned handle changed an entry below the root"
     );
     drop(store);
 
