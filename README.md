@@ -1193,8 +1193,8 @@ its own, the notices it knows of such plugins, and a file or selection you attac
 line could be typed text as well, such as a path that holds `] `, counts as yours, and a part you type in an editor
 that opens with a line it knows is left out. An editor's message that opens with a slash becomes one command line, with
 what you attach in it: what you type ahead of the attachment is taken, and what you type behind it is left out with it.
-Text that a plugin adds with no mark counts as yours, since OpenCode does not say who wrote it. With
-`source_capture.enabled` or `memory_reviewer.enabled` on, a memory review can still read an attachment as your words.
+Text that a plugin adds with no mark counts as yours, since OpenCode does not say who wrote it. Eidnara notes in the
+session what you attached so, and what it knows as attached stays out also where you open the session in a terminal.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends

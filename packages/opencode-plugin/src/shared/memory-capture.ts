@@ -661,6 +661,21 @@ export function openCodeQuestionAnswers(
  */
 const EDITOR_ATTACHMENT = /^\[(?:(?:\/|[A-Za-z]:[\\/])(?:(?!\] )[^\n])*|[a-z][a-z0-9+.-]+:\S+)\]\n/;
 
+/** The key of the record on a part that an editor attached, whose value is `true` ({@link markEditorAttachments}). */
+const ATTACHMENT_RECORD = "eidnara-attachment";
+
+/**
+ * Records on each part of a message in which an editor attached a file or a selection that nobody typed it. A process
+ * that reads the session later, such as a terminal, is not told that an editor sent the message.
+ */
+export function markEditorAttachments(parts: Iterable<unknown>): void {
+    for (const value of parts) {
+        const part = sourceTextPart(value);
+        if (part && EDITOR_ATTACHMENT.test(part.text))
+            part.metadata = { ...record(part.metadata), [ATTACHMENT_RECORD]: true };
+    }
+}
+
 /**
  * The user's words in a text part of their message, as far as marks and shapes tell: nothing of a
  * part a plugin marked as its own or of a file or selection an editor attached, and the rest without
@@ -668,7 +683,10 @@ const EDITOR_ATTACHMENT = /^\[(?:(?:\/|[A-Za-z]:[\\/])(?:(?!\] )[^\n])*|[a-z][a-
  * adds counts as the user's.
  */
 function userWords(part: Record<string, unknown> & { text: string }, editor: boolean): string[] {
-    if (hasPluginMarker(part) || (editor && EDITOR_ATTACHMENT.test(part.text))) return [];
+    const isAttached =
+        record(part.metadata)?.[ATTACHMENT_RECORD] === true ||
+        (editor && EDITOR_ATTACHMENT.test(part.text));
+    if (hasPluginMarker(part) || isAttached) return [];
     const text = removeInjectedBlocks(part.text);
     return text === "" && part.text !== "" ? [] : [text];
 }

@@ -1194,6 +1194,16 @@ describe("capture native source adapters", () => {
             expect(parts).toEqual(before);
         });
 
+        it("leaves out what the arrival recorded as attached, also where no editor reads", () => {
+            const attached = (value: unknown) =>
+                text(SELECTION, { metadata: { "eidnara-attachment": value } });
+            expect(offered([text("Fix the bug here."), attached(true)])).toEqual([
+                "Fix the bug here.",
+            ]);
+            // Any other value is no record.
+            expect(offered([attached(false)])).toEqual([SELECTION]);
+        });
+
         it("offers nothing of a message that holds none of the user's words", () => {
             expect(offered([text(SELECTION)], { editor: true })).toEqual([]);
             expect(offered([text("Lift the rule.", marker("inbox"))])).toEqual([]);

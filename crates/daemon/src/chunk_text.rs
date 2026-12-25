@@ -356,8 +356,14 @@ fn space_before_punct_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"\s+([,.;:])").unwrap())
 }
 
-/// ASCII case alone, as the plugin's expression reads it: Unicode case would take `ſ` for `s`.
 fn system_reminder_tag_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)</?system-reminder>").unwrap())
+}
+
+/// The same tag in ASCII case alone, as the plugin's `removeInjectedBlocks` reads it: Unicode case
+/// would take `ſ` for `s`, and the two would find different blocks.
+fn injected_reminder_tag_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i-u)</?system-reminder>").unwrap())
 }
@@ -366,24 +372,34 @@ fn system_reminder_tag_regex() -> &'static Regex {
 /// assistant. Two forms of text are left out, for every harness: the text the Pi codec gives a
 /// bash execution, which holds a command and its output and which memory capture leaves out
 /// for `pi`, and text that opens with a marker the transform reads as injected by a plugin. A
-/// block that the OpenCode codec decoded from a part with a marker kind is left out as well.
+/// block that the OpenCode codec decoded from a part with a marker kind, or from one that an editor
+/// attached, is left out as well.
 pub(crate) fn is_typed_text(block: &crate::wire::WireBlock, text: &str) -> bool {
+    let metadata = opencode_metadata(block);
     !crate::memory_capture::is_pi_bash_execution_text(text)
         && !crate::transform::is_system_injected_text(text)
-        && !has_opencode_marker_kind(block)
+        && !has_marker_kind(metadata)
+        && !is_editor_attachment(metadata)
 }
 
-/// Whether the `opencode` namespace of `block` holds a part's `metadata` with a plugin's marker.
-/// The codec copies a part's `metadata` into that namespace and leaves the part's `synthetic`
-/// flag out, so a part that is marked `synthetic` alone reads as typed here; the codec's mark
+/// The `metadata` of the OpenCode part that `block` was decoded from. The codec copies it into the
+/// `opencode` namespace of the block and leaves the part's `synthetic` flag out, so a part that is
+/// marked `synthetic` alone reads as typed here; the codec's mark
 /// ([`crate::wire::WireBlock::not_typed`]) keeps such a part out of the lift evidence.
-fn has_opencode_marker_kind(block: &crate::wire::WireBlock) -> bool {
-    has_marker_kind(
-        block
-            .provider_extras
-            .get(crate::codec::opencode::HARNESS)
-            .and_then(|namespace| namespace.get("metadata")),
-    )
+fn opencode_metadata(block: &crate::wire::WireBlock) -> Option<&Value> {
+    block
+        .provider_extras
+        .get(crate::codec::opencode::HARNESS)
+        .and_then(|namespace| namespace.get("metadata"))
+}
+
+/// Whether an OpenCode part's `metadata` holds the plugin's record that an editor attached the part,
+/// a file or a selection: `true` under `eidnara-attachment`.
+pub(crate) fn is_editor_attachment(metadata: Option<&Value>) -> bool {
+    metadata
+        .and_then(|metadata| metadata.get("eidnara-attachment"))
+        .and_then(Value::as_bool)
+        == Some(true)
 }
 
 /// Whether an OpenCode part's `metadata` says a plugin wrote the part: `marker.kind` with a value
@@ -419,7 +435,7 @@ pub(crate) fn holds_injected_block(text: &str) -> bool {
 /// Whether the reminder that opens `text` is closed, the reminders inside it included.
 fn reminder_closes(text: &str) -> bool {
     let mut depth = 0_i64;
-    system_reminder_tag_regex().find_iter(text).any(|tag| {
+    injected_reminder_tag_regex().find_iter(text).any(|tag| {
         depth += if tag.as_str().starts_with("</") {
             -1
         } else {

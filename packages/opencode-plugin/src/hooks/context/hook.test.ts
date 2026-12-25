@@ -27,6 +27,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     MEMORY_EXTRACTION_WAITS_NOTICE,
+    openCodeCaptureMessages,
 } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
@@ -497,12 +498,20 @@ describe("eidnara hook", () => {
                 fake.calls
                     .filter((call) => call.method === "memory.capture")
                     .flatMap((call) => (call.body as { messages: unknown[] }).messages),
-            ).toEqual([
-                { id: "native-arrived", role: "user", text: "Fix the bug of native-arrived." },
-                { id: "native-missed", role: "user", text: "Fix the bug of native-missed." },
-            ]);
+            ).toEqual(
+                ["native-arrived", "native-missed"].map((id) => ({
+                    id,
+                    role: "user",
+                    text: `Fix the bug of ${id}.`,
+                    created_at_ms: expect.any(Number),
+                })),
+            );
             // The model still gets the selection and the marked part.
-            expect(arrived.parts).toEqual(sent);
+            expect(arrived.parts.map(({ text }) => text)).toEqual(sent.map(({ text }) => text));
+            // A terminal that opens the session later is no editor, and the record tells it.
+            expect([...openCodeCaptureMessages([arrived])].map(({ text }) => text)).toEqual([
+                "Fix the bug of native-arrived.",
+            ]);
         } finally {
             if (original === undefined) delete process.env.OPENCODE_CLIENT;
             else process.env.OPENCODE_CLIENT = original;

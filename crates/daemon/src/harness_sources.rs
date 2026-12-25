@@ -6,7 +6,7 @@
 //!
 //! [`publish_screened`] refuses units larger than [`MAX_SOURCE_UNIT_BYTES`] whole to preserve exact source text. Each batch admits at most [`MAX_SOURCE_BATCH_UNITS`] units, [`MAX_SOURCE_BATCH_BYTES`] of text, and one unit per lineage; excess units wait for a later pass. Publication checks size, identity, revision lead, and scope per unit before the kernel transaction. When the transaction refuses a descriptor, such as a revision that does not advance its lineage, publication removes that unit and retries the remaining units. Each transaction commits its units atomically.
 
-use crate::chunk_text::{has_marker_kind, holds_injected_block};
+use crate::chunk_text::{has_marker_kind, holds_injected_block, is_editor_attachment};
 use kernel::source_identity::{
     HARNESSES, Occurrence, OccurrenceClass, encode_preserving_span, identity_digest, lower_hex,
     occurrence_id_preserving_span,
@@ -459,7 +459,7 @@ pub(crate) fn pi_typed_line(row: &Value, not_typed: bool) -> Result<Option<&str>
     }
 }
 
-/// Units of one OpenCode `MessageV2` record: user text at `time.created`, or at the earlier time that the plugin's `metadata.eidnara-typed-at` on an own text part names, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Of a user message, a text part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, contributes nothing either, and the unit of a part that holds a block a plugin put into it (`holds_injected_block`) is [`SourceUnit::not_typed`] with its exact text. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`]. A line comment on a user message (`line_comment`) is a user text unit of its own at the message's revision, under `opencode-line-comment#` and its part's key, and carries the message's record; each typed answer of a completed `question` call (`question_answers`) is one at `state.time.end`, under `opencode-question-answer#`, the key, the question's place and the answer's. Both stand at block 0.
+/// Units of one OpenCode `MessageV2` record: user text at `time.created`, or at the earlier time that the plugin's `metadata.eidnara-typed-at` on an own text part names, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Of a user message, a text part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, contributes nothing either, and the unit of a part that holds a block a plugin put into it (`holds_injected_block`), or that an editor attached (`is_editor_attachment`), is [`SourceUnit::not_typed`] with its exact text. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`]. A line comment on a user message (`line_comment`) is a user text unit of its own at the message's revision, under `opencode-line-comment#` and its part's key, and carries the message's record; each typed answer of a completed `question` call (`question_answers`) is one at `state.time.end`, under `opencode-question-answer#`, the key, the question's place and the answer's. Both stand at block 0.
 ///
 /// Assistant text without a completion timestamp is deferred. A valid completion timestamp makes non-ignored, non-synthetic text eligible even when `info.error` is present. Settled tools contribute independently, except a call the turn's abort interrupted (`state.metadata.interrupted`), which waits for the completion timestamp so its outcome reads the abort's final error. The adapter uses no separate edit revision for user text or completed assistant text; changing bytes at the same native identity and timestamp conflicts at publication.
 ///
@@ -546,7 +546,10 @@ pub fn opencode_units_within(
                     index,
                     &message_revision,
                     role,
-                    not_typed || (role == "user" && holds_injected_block(text)),
+                    not_typed
+                        || (role == "user"
+                            && (holds_injected_block(text)
+                                || is_editor_attachment(part.get("metadata")))),
                     text,
                 )) {
                     return Ok(None);

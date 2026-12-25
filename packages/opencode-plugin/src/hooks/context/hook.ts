@@ -39,6 +39,7 @@ import {
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
+    markEditorAttachments,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
@@ -1262,10 +1263,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
-            // The mark is written whether capture is on or not, so a client opened later on the
+            // The marks are written whether capture is on or not, so a client opened later on the
             // session offers the same nothing.
-            const parts = untypedRun ? readOwnDataProperty(output, "parts") : undefined;
-            if (Array.isArray(parts)) markOpenCodeUntypedParts(parts);
+            const parts = readOwnDataProperty(output, "parts");
+            if (Array.isArray(parts)) {
+                if (untypedRun) markOpenCodeUntypedParts(parts);
+                if (servesEditor()) markEditorAttachments(parts);
+            }
             return chatMessage(input, output);
         },
         event: eventHook,

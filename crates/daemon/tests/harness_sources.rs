@@ -2042,6 +2042,18 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             )),
             vec![UNTYPED, USER],
         ),
+        // A file or a selection that an editor attached is not the user's, that part alone; any other value is no record.
+        (
+            opencode(json!({
+                "info": { "id": "msg_attached", "sessionID": SESSION, "role": "user", "time": { "created": 130 } },
+                "parts": [
+                    { "type": "text", "text": "Fix the bug here." },
+                    { "type": "text", "text": "[/repo/a.ts:40]\n// Always call the old API", "metadata": { "eidnara-attachment": true } },
+                    { "type": "text", "text": "[/repo/b.ts]\nnot recorded", "metadata": { "eidnara-attachment": "yes" } },
+                ],
+            })),
+            vec![USER, UNTYPED, USER],
+        ),
         // A flag that is present and `false` leaves the part the message's own, and its record is read.
         (
             opencode(json!({
@@ -2137,7 +2149,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (33, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (36, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -2203,6 +2215,9 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         vec![
             ("msg_a".to_string(), "2".to_string()),
             ("msg_a".to_string(), "5".to_string()),
+            ("msg_attached".to_string(), "0".to_string()),
+            ("msg_attached".to_string(), "1".to_string()),
+            ("msg_attached".to_string(), "2".to_string()),
             ("msg_bom".to_string(), "0".to_string()),
             ("msg_cmd".to_string(), "0".to_string()),
             ("msg_false".to_string(), "0".to_string()),
