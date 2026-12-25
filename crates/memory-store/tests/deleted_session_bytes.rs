@@ -66,8 +66,9 @@ fn summaries(marker: &str, count: i64, lines: usize) -> Vec<StoredHistorySegment
 /// close, and behind a reopen and a commit. The rows of another session stay. That session's own
 /// deletion, on the reopened store, has a clean close for its checkpoint.
 ///
-/// This is no claim about every session: rows that share a page can leave copies (the next test), and
-/// a note's text stays in the change feed and the command ledger.
+/// This is no claim about every session: rows that share a page can leave copies
+/// (`small_rows_leave_the_log_while_page_gaps_can_keep_copies`), and a note's text stays in the
+/// change feed and the command ledger.
 #[test]
 fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     let dir = tempfile::tempdir().unwrap();
@@ -176,9 +177,10 @@ fn a_truncation_that_does_not_run_is_an_error() {
     store.truncate_write_ahead_log().unwrap();
 }
 
-/// The limit of the test above. SQLite's page balancing copies rows to a neighboring page and does not
-/// zero the space they leave, which is no row's and so is out of a later deletion's reach. A later
-/// write of such a page carries the copy into the log again. Behind the checkpoint itself, the log
+/// The limit of `a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint`.
+/// SQLite's page balancing copies rows to a neighboring page and does not zero the space they leave,
+/// which is no row's and so is out of a later deletion's reach. A later write of such a page
+/// carries the copy into the log again. Behind the checkpoint itself, the log
 /// and the shared-memory file hold none of the text; what the database file keeps is
 /// printed and not asserted: one row of 17 occurrences with SQLite 3.51.3 and this seed.
 #[test]
