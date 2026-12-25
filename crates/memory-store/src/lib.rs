@@ -12896,6 +12896,32 @@ impl MemoryStore {
         })?)
     }
 
+    /// The ranges and anchors of a session's `history_segment` rows that end at `from` or behind it,
+    /// by their ends and at most `limit` of them, in one range of the end-message index and without
+    /// their text.
+    pub fn history_segment_edges(
+        &self,
+        session_id: &str,
+        from: i64,
+        limit: usize,
+    ) -> Result<Vec<HistorySegmentEdge>, MemoryStoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(self.inner.with_conn(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT sequence, start_message, end_message, start_message_id, end_message_id
+                   FROM history_segments WHERE session_id = ?1 AND end_message >= ?2
+                  ORDER BY end_message ASC LIMIT ?3",
+            )?;
+            let edges = statement
+                .query_map(
+                    params![session_id, from, limit],
+                    history_segment_edge_from_row,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(edges)
+        })?)
+    }
+
     /// Reads the oldest and newest `history_segment` rows by sequence with two primary-key
     /// seeks in one snapshot. They bound the whole set's coverage only for a set in strict
     /// order.
@@ -26493,6 +26519,15 @@ mod tests {
                 .unwrap();
             let assembly = work_on(&store, "history_segments");
             store.start_statement_work_ledger();
+            let ends: Vec<_> = store
+                .history_segment_edges("ses", 2 * rows - 7, 3)
+                .unwrap()
+                .iter()
+                .map(|edge| edge.end_message)
+                .collect();
+            assert_eq!(ends, [2 * rows - 6, 2 * rows - 4, 2 * rows - 2]);
+            let edges = work_on(&store, "history_segments");
+            store.start_statement_work_ledger();
             let error = store
                 .append_history_segments("ses", &[bounded_read_segment(1, 0)])
                 .unwrap_err();
@@ -26512,7 +26547,7 @@ mod tests {
                 .load_history_segment_fold("ses", Some(&[rows - 3]), 4, |_| 6)
                 .unwrap();
             let fold = work_on(&store, "history_segments");
-            (assembly, rejected_append, append, fold)
+            (assembly, rejected_append, append, fold, edges)
         };
         let small = measure(30);
         let large = measure(3_000);
@@ -26523,6 +26558,7 @@ mod tests {
             2 + 4 + 2 + 1,
             "two ends, the window, its extension, one legacy row"
         );
+        assert_eq!(small.4.0, 3, "no more edges than were asked for");
     }
 
     #[test]

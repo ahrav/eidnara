@@ -18,6 +18,7 @@ import {
     type RecipeSourceBase,
 } from "./edit-recipe";
 import {
+    BYTE_BUDGET_BYTES_PER_TOKEN,
     type HarnessProfileIdentity,
     type InvocationValidation,
     MAX_LATEST_INPUT_BYTES,
@@ -43,7 +44,7 @@ import {
     inspectReferenceableMessages,
 } from "./transform-capture";
 import { logTransformTiming } from "./transform-stage-logger";
-import { HALF_CAP_BLOCKS, type TransformWindowSize, withinHalfCap } from "./window-cap";
+import { isAtCap, type TransformWindowSize } from "./window-cap";
 
 export interface RustModeModuleClient {
     call(args: {
@@ -81,6 +82,11 @@ const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
 const INVOCATION_HEADROOM_PERMILLE = 250;
 const HOST_BYTES_BEFORE_CHUNK = 32;
+/**
+ * The newest host slots that a pass reads where its window ends ahead of them: the model, the agent
+ * and the turn are those of the latest messages.
+ */
+export const NEWEST_SLOTS = HOST_BYTES_BEFORE_CHUNK;
 /** WIRE_PROJECTION_FACTOR accounts for the native text, the paging parse copy, and the page texts. */
 const WIRE_PROJECTION_FACTOR = 3;
 /** `transform.boundary` lists at most this many anchors per page (docs/host-wire-protocol.md). */
@@ -307,13 +313,17 @@ export interface TransformSessionState {
     /** The declared anchor: `null` sends the whole array, `undefined` is not yet discovered. */
     boundary: TransformBoundary | null | undefined;
     /**
-     * The head message of a cold import (spec D8): with no anchor, an array past half the
-     * window cap sends the suffix from this message until the first anchor exists. `null` once the
-     * session had an array within half the cap: every array without an anchor is sent whole from
-     * then on, whatever message heads it, and behind an anchor that is gone too. Only the end of
-     * this state clears a `null`.
+     * The size of the first `count` slots of the latest window, from the message `head` to the
+     * message `last`. A later window that starts at `head` measures on from there.
      */
-    pinnedHead?: string | null;
+    measured?:
+        | {
+              readonly head: string;
+              readonly last: string;
+              readonly count: number;
+              readonly size: TransformWindowSize;
+          }
+        | undefined;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
     /** Set while such a request waits for its answer. */
@@ -611,6 +621,8 @@ export interface TransformRequestCore {
     serializerProfile: string;
     /** The native window; the daemon derives the pass's CK from it. */
     nativeMessages: readonly unknown[];
+    /** The harness's array goes on behind the window and stays in the model's request. */
+    suffixFollows?: boolean;
 }
 
 export function buildTransformRequest(
@@ -633,6 +645,7 @@ export function buildTransformRequest(
         ...(core.previousOutputRevision
             ? { previous_output_revision: core.previousOutputRevision }
             : {}),
+        ...(core.suffixFollows ? { suffix_follows: true } : {}),
         native_messages: core.nativeMessages,
     };
 }
@@ -651,8 +664,7 @@ export type PassDeclineReason =
     | "daemon_session_busy"
     | "daemon_status_unrecognized"
     | "boundary_unknown"
-    | "discovery_declined"
-    | "native_authority";
+    | "discovery_declined";
 
 /**
  * Declines that try `serveLastApplied` before raw output, because raw output carries the whole
@@ -741,9 +753,10 @@ export interface TransformPassPreparation {
  * One pass's view of its harness. Every method reads the host or the adapter's own state except
  * `publish`, the one host write, which runs after every check the pass makes.
  *
- * Each attempt calls, in order: `preflight`, `readWindow`, `idOf` on the window, `contextLimit`,
- * `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the slots before
- * the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
+ * Each attempt calls, in order: `preflight`, `measure` and `startsRest` for the window's end,
+ * `readWindow` on the newest slots behind the window and on the window, `idOf` on the window,
+ * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
+ * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
  * `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass
  * may call `liveWindow`, `userBytesAt`, `publicationRejection`, and `publish` after `contextLimit`
  * to fail open.
@@ -764,14 +777,14 @@ export interface TransformPassSource {
     idOf(value: unknown): string | undefined;
     /**
      * Copies the same window from the live host for a recheck; `undefined` when the host's
-     * container, its length, or its readability changed.
+     * container, its length from `hostLength`, or its readability changed.
      */
-    liveWindow(start: number, end: number): unknown[] | undefined;
+    liveWindow(start: number, end: number, hostLength: number): unknown[] | undefined;
     /**
-     * The trusted context limit the invocation gate reads, resolved from the captured members
-     * before the pass can decline into fail-open.
+     * The trusted context limit the invocation gate reads, resolved from the captured members and
+     * the host slots from `end` on, before the pass can decline into fail-open.
      */
-    contextLimit(members: readonly unknown[]): number | undefined;
+    contextLimit(members: readonly unknown[], end: number): number | undefined;
     /**
      * UTF-8 bytes of text in host slot `index` where the user wrote it, `Infinity` where they
      * cannot be read, `null` where the row is the assistant's, and `undefined` for any other. A
@@ -785,37 +798,41 @@ export interface TransformPassSource {
      */
     readonly summarizes?: boolean;
     /**
-     * Computes the pass inputs from the captured members. `assertCurrent` throws when the pass
-     * was cleared or superseded during an await.
+     * Computes the pass inputs from the captured members and the host slots from `end` on, which
+     * hold the newest message where the window ends ahead of the host. `assertCurrent` throws when
+     * the pass was cleared or superseded during an await.
      */
     prepare(
         members: readonly unknown[],
         assertCurrent: () => void,
+        end: number,
     ): Promise<TransformPassPreparation>;
     /** Throws when an applied output breaks a harness rule the daemon's boundary promises. */
     validateOutput?(values: readonly unknown[], boundaryId: string): void;
     /** Why publishing `slots` values would be refused, or `null`. */
     publicationRejection(slots: number): string | null;
     /**
-     * The returned function provides CK sizes of host slots for one synchronous cold-import walk;
-     * cold import requires `measure`.
+     * The returned function gives the CK sizes of host slots for one synchronous walk. A source
+     * without `measure` sends its window to the end of the host.
      */
     measure?(): (index: number) => TransformWindowSize | undefined;
     /**
-     * Whether a cold import's suffix may start at host slot `index`: `false` for a slot that
-     * answers a tool call in an earlier slot, since a window headed by it carries the answer
-     * without its call. Every slot may start one when this is absent.
+     * Whether what stands behind a window may start at host slot `index`: `false` while a tool call
+     * ahead of it has its answer there or later. Every slot may start it when this is absent.
      */
-    startsWindow?(index: number): boolean;
-    /** Host slots a cold import sends ahead of its suffix, such as a summary that heads the array. */
-    readonly coldLead?: number;
+    startsRest?(index: number): boolean;
     /** `false` for a harness that keeps its own array on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
-    /** Publishes `values` over the captured `window` at `boundaryIndex`; a failure names its cause. */
+    /**
+     * Publishes `values` in the place of the host slots before `end`, and leaves the slots from `end`
+     * on behind them. `window` is the capture of the slots from `boundaryIndex` to `end`. A failure
+     * names its cause.
+     */
     publish(
         values: readonly unknown[],
         window: readonly unknown[],
         boundaryIndex: number,
+        end: number,
     ): { detail: string } | undefined;
     /**
      * Called with the outcome at the publication, while the pass holds its lease. `run` returns
@@ -950,145 +967,46 @@ export function hostIdFilter(
 }
 
 /**
- * The cold-import head (spec D8): the pinned head while it is still in the host; otherwise, for
- * a host past half the window cap, the oldest slot of the longest suffix that, with the cold lead
- * slots ahead of it, stays within half the cap as the daemon counts it. The newest slot is sent
- * alone when nothing older fits, and the daemon's window cap folds it. A head `startsWindow`
- * refuses moves to the nearest slot it accepts, a later one before an earlier one, so a refused
- * head keeps the suffix within its measure unless every later slot is refused too. `undefined`
- * sends the whole array: a host within half the cap, one with no accepted head after its lead
- * slots, or one with a slot `measure` cannot size, which is a slot the source's capture refuses,
- * so that pass declines. A head found here is pinned in `state` until the first anchor exists. A
- * session with an array within half the cap is noted there too, and is sent whole from then on.
- * A source without `measure` sends its whole array and clears any head an earlier pass pinned.
+ * Where the window that starts at `start` ends: behind the slot that carries it to the daemon's window
+ * cap, or at the end of the host. What stands behind it goes out as the harness made it, and each
+ * fold moves the next window on, so a host of any length is folded from its first message and no
+ * message is left out. The end moves on past slots that answer a tool call of the window. A source
+ * without `measure` has its window whole, and so has one with a slot that `measure` cannot size,
+ * which is a slot the source's capture refuses.
  */
-function coldHead(state: TransformSessionState, source: TransformPassSource): number | undefined {
+function windowEnd(
+    state: TransformSessionState,
+    source: TransformPassSource,
+    start: number,
+): number {
     const { host } = source;
-    const lead = source.coldLead ?? 0;
-    if (state.pinnedHead === null) return undefined;
-    if (!source.measure) {
-        state.pinnedHead = undefined;
-        return undefined;
-    }
-    if (state.pinnedHead !== undefined) {
-        const pinned = scanHostIds(host, (id) => id === state.pinnedHead);
-        if (pinned >= lead) return pinned;
-        state.pinnedHead = undefined;
-    }
-    const head = halfCapHead(source);
-    if (head === undefined) return undefined;
-    if (head === lead) {
-        state.pinnedHead = null;
-        return undefined;
-    }
-    const start = windowStart(source, Math.min(head, host.length - 1), lead);
-    if (start === undefined) return undefined;
-    const id = host.idAt(start);
-    if (id === undefined) return undefined;
-    state.pinnedHead = id;
-    return start;
-}
-
-/** Ends a cold import at its suffix. The note of a session that is sent whole stays. */
-function endSuffix(state: TransformSessionState): void {
-    if (state.pinnedHead !== null) state.pinnedHead = undefined;
-}
-
-/**
- * Notes a session whose array is within half the cap. A suffix chosen once the array is longer
- * would leave out messages that the model had before and that no fold holds. No id is kept: a
- * harness that compacts the session puts its summary ahead of the messages it keeps.
- *
- * It runs ahead of discovery, since a pass that declines there leaves the whole array to the model.
- * An array of more messages than the whole cap has blocks is not walked for it: a long session with
- * an anchor would pay for that on each discovery, and have nothing from it.
- * The note lives in this process. It is not made for a pass that the adapter turns away before the
- * client runs, for one that fails its preflight, for a source without `measure`, or where a slot
- * has no size.
- */
-function noteSentWhole(state: TransformSessionState, source: TransformPassSource): void {
-    if (state.pinnedHead === null || source.host.length > 2 * HALF_CAP_BLOCKS) return;
-    try {
-        if (halfCapHead(source) === (source.coldLead ?? 0)) state.pinnedHead = null;
-    } catch {
-        // Such a slot can stand ahead of an anchor, where no capture reads it.
-    }
-}
-
-/**
- * The oldest slot of the longest suffix that stays within half the cap with the cold lead slots
- * ahead of it. It is the slot behind the lead where the whole array does. `undefined` for a source
- * without `measure`, for a host with nothing behind its lead, and where a slot has no size.
- */
-function halfCapHead(source: TransformPassSource): number | undefined {
-    const { host } = source;
-    const lead = source.coldLead ?? 0;
-    const sizeOf = host.length > lead ? source.measure?.() : undefined;
-    if (!sizeOf) return undefined;
-    const size: TransformWindowSize = { blocks: 0, bytes: 0 };
-    let unmeasured = false;
-    const fits = (index: number): boolean => {
-        const slot = sizeOf(index);
-        if (!slot) unmeasured = true;
-        else {
-            size.blocks += slot.blocks;
-            size.bytes += slot.bytes;
+    const { length } = host;
+    const known = state.measured;
+    state.measured = undefined;
+    const sizeOf = source.measure?.();
+    const head = sizeOf && start < length ? host.idAt(start) : undefined;
+    if (!sizeOf || head === undefined) return length;
+    let next = start;
+    let size: TransformWindowSize = { blocks: 0, bytes: 0 };
+    if (known?.head === head && start + known.count < length) {
+        const last = start + known.count - 1;
+        if (host.idAt(last) === known.last) {
+            next = last + 1;
+            size = known.size;
         }
-        return slot !== undefined && withinHalfCap(size);
-    };
-    let head = host.length;
-    let leadFits = true;
-    for (let slot = 0; slot < lead && leadFits; slot += 1) leadFits = fits(slot);
-    while (leadFits && head > lead && fits(head - 1)) head -= 1;
-    return unmeasured ? undefined : head;
-}
-
-function windowStart(source: TransformPassSource, head: number, lead: number): number | undefined {
-    const starts = source.startsWindow;
-    if (!starts) return head;
-    for (let slot = head; slot < source.host.length; slot += 1) if (starts(slot)) return slot;
-    for (let slot = head - 1; slot > lead; slot -= 1) if (starts(slot)) return slot;
-    return undefined;
-}
-
-/** `source` with its host narrowed to the cold lead slots followed by the slots from `head`. */
-function coldSource(source: TransformPassSource, head: number): TransformPassSource {
-    const lead = source.coldLead ?? 0;
-    const at = (index: number) => (index < lead ? index : head + index - lead);
-    const ranges = (start: number, end: number): [number, number][] => {
-        const out: [number, number][] = [];
-        if (start < lead) out.push([start, Math.min(end, lead)]);
-        if (end > lead) out.push([at(Math.max(start, lead)), at(end - 1) + 1]);
-        return out;
-    };
-    const read =
-        (copy: (start: number, end: number) => unknown[] | undefined) =>
-        (start: number, end: number): unknown[] | undefined => {
-            const values: unknown[] = [];
-            for (const [from, to] of ranges(start, end)) {
-                const part = copy(from, to);
-                if (!part) return undefined;
-                values.push(...part);
-            }
-            return values;
-        };
-    const base = source.host;
-    return {
-        ...source,
-        host: {
-            get length() {
-                return lead + base.length - head;
-            },
-            idAt: (index) => base.idAt(at(index)),
-        },
-        readWindow: read((start, end) => source.readWindow(start, end)),
-        liveWindow: read((start, end) => source.liveWindow(start, end)),
-        // The narrowed view is the cold window itself, so it measures nothing further.
-        measure: undefined,
-        coldLead: 0,
-        publish: (values, window, boundaryIndex) =>
-            source.publish(values, window, at(boundaryIndex)),
-    };
+    }
+    // The newest slot is not measured: the window ends behind it in any case, and it can still grow.
+    while (next < length - 1 && !isAtCap(size)) {
+        const slot = sizeOf(next);
+        if (!slot) return length;
+        size = { blocks: size.blocks + slot.blocks, bytes: size.bytes + slot.bytes };
+        next += 1;
+    }
+    const last = next > start ? host.idAt(next - 1) : undefined;
+    if (last !== undefined) state.measured = { head, last, count: next - start, size };
+    if (!isAtCap(size)) return length;
+    while (next < length && source.startsRest?.(next) === false) next += 1;
+    return next;
 }
 
 export function createTransformSessionClient(
@@ -1144,7 +1062,7 @@ export function createTransformSessionClient(
     /** `rerun` resumes a pass on its validated root after its anchor drew `boundary_unknown`. */
     const execute = async (
         sessionId: string,
-        hostSource: TransformPassSource,
+        source: TransformPassSource,
         lease: CaptureLease,
         rerun?: {
             deliveries: DeliveryPlan;
@@ -1160,9 +1078,7 @@ export function createTransformSessionClient(
             applied: new Set(),
             outcome: { kind: "declined", servedLastApplied: false },
         };
-        // A cold import narrows the source to its suffix once discovery finds no anchor.
-        let source = hostSource;
-        let host = source.host;
+        const { host } = source;
         const state = ensureState(states, sessionId);
         const timings = rerun?.timings ?? emptyRustPassTimings();
         let inputCount = 0;
@@ -1321,8 +1237,8 @@ export function createTransformSessionClient(
         /** The text of the user rows that came together last, whether the window holds them or not. */
         const latestInputBytes = (): number | undefined => {
             let bytes: number | undefined;
-            for (let index = hostSource.host.length - 1; index >= 0; index -= 1) {
-                const found = hostSource.userBytesAt?.(index);
+            for (let index = host.length - 1; index >= 0; index -= 1) {
+                const found = source.userBytesAt?.(index);
                 if (found === null) {
                     if (newestAnswer < 0) newestAnswer = index;
                     if (bytes !== undefined) break;
@@ -1334,6 +1250,8 @@ export function createTransformSessionClient(
         };
         let hostHead: string | undefined;
         let newestId: string | undefined;
+        /** The size of what stands behind the window and goes out with it, up to the context limit. */
+        let restBytes = 0;
         const judge = (
             candidateLengths: readonly number[],
             incomingLengths: readonly number[],
@@ -1345,8 +1263,8 @@ export function createTransformSessionClient(
             const mayGrow =
                 !state.growthHold && !source.summarizes && deliveries.attempted.size === 0;
             const invocation = validateInvocation(
-                candidateLengths,
-                incomingLengths,
+                [...candidateLengths, restBytes],
+                [...incomingLengths, restBytes],
                 {
                     maxTokens,
                     headroomPermille: INVOCATION_HEADROOM_PERMILLE,
@@ -1358,7 +1276,6 @@ export function createTransformSessionClient(
             admission = admissionOf(invocation);
             // Read ahead of the publication, which can write into the host's own array, and only
             // where `noteServed` asks: the first id can be a walk over the whole session.
-            const { host } = hostSource;
             const grows = admission.branch === "small_growth";
             newestId = grows && newestAnswer >= 0 ? host.idAt(newestAnswer) : undefined;
             hostHead =
@@ -1392,6 +1309,7 @@ export function createTransformSessionClient(
                   previous: RetainedOutput;
                   captured: CapturedHistory;
                   boundaryIndex: number;
+                  end: number;
                   recheck: (phase: string) => void;
                   servedBeforeWindow: (needed: number) => number | undefined;
                   /** The trusted limit the main publication's invocation gate reads. */
@@ -1459,8 +1377,10 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (source.publicationRejection(served.length) !== null) return false;
-                const failure = source.publish(served, members, failOpen.boundaryIndex);
+                const { boundaryIndex, end } = failOpen;
+                if (source.publicationRejection(served.length + host.length - end) !== null)
+                    return false;
+                const failure = source.publish(served, members, boundaryIndex, end);
                 if (failure) {
                     sessionLog.warn(
                         sessionId,
@@ -1580,36 +1500,38 @@ export function createTransformSessionClient(
                   ? -1
                   : scan((id) => id === known.mid);
             if (known === undefined || boundaryIndex < 0) {
-                noteSentWhole(state, source);
                 const discovered = await discover(options.projectRoot ?? directory);
                 boundary = discovered.boundary;
                 boundaryIndex = discovered.index;
             }
-            // An anchor ends a cold import whether or not this pass applies.
-            // A decline serves the whole host array, so the slots before the window weigh with it:
-            // those before the boundary, or those a cold import skips between its lead and its head.
-            let servedBefore: readonly [start: number, end: number] = [0, boundaryIndex];
-            let coldNarrowed = false;
-            if (boundary !== null || state.nativeAuthority === true) endSuffix(state);
-            else {
-                const head = coldHead(state, source);
-                if (head !== undefined) {
-                    servedBefore = [source.coldLead ?? 0, head];
-                    source = coldSource(source, head);
-                    host = source.host;
-                    boundaryIndex = 0;
-                    coldNarrowed = true;
-                }
-            }
+            // A decline serves the whole host array, so the slots before the window weigh with it.
             const servedBeforeWindow = (needed: number): number | undefined =>
-                hostBytesBetween(hostSource, servedBefore[0], servedBefore[1], needed, lease);
+                hostBytesBetween(source, 0, boundaryIndex, needed, lease);
+            // A rerun goes to the end of the host: the daemon takes no message for gone that can stand
+            // behind the window, and asks for the whole where it would have to.
+            const end =
+                rerun || state.nativeAuthority === true
+                    ? host.length
+                    : windowEnd(state, source, boundaryIndex);
+            const hostLength = host.length;
+            const behindWindow = (from: number, needed: number): number => {
+                const bytes = hostBytesBetween(source, from, hostLength, needed, lease);
+                if (bytes === undefined)
+                    throw new PassDeclined(
+                        sessionId,
+                        "unsupported_source",
+                        "a slot behind the window cannot be read",
+                    );
+                return bytes;
+            };
+            // The pass inputs come from the newest messages, wherever the window ends.
+            behindWindow(Math.max(end, hostLength - NEWEST_SLOTS), 1);
             // The window is copied, inspected, and taped in one synchronous section.
             const prefixGuardStartedAt = performance.now();
             const previous = retainedOutputs.get(sessionId);
-            const capturedLength = host.length;
             // The copy holds one slot reference per tail message, charged like a served or candidate array.
-            charge((capturedLength - boundaryIndex) * CANDIDATE_SLOT_BYTES, "window slots");
-            const window = source.readWindow(boundaryIndex, capturedLength);
+            charge((end - boundaryIndex) * CANDIDATE_SLOT_BYTES, "window slots");
+            const window = source.readWindow(boundaryIndex, end);
             if (!window)
                 throw new PassDeclined(sessionId, "unsupported_source", "window slot accessor");
             // Discovery fixed `boundaryIndex` before an await, so the host may have moved the anchor.
@@ -1678,13 +1600,16 @@ export function createTransformSessionClient(
             const recheckCapture = (phase: string): void => {
                 assertCurrentPass();
                 const startedAt = performance.now();
-                const live = source.liveWindow(boundaryIndex, capturedLength);
+                const live = source.liveWindow(boundaryIndex, end, hostLength);
                 const unchanged = live !== undefined && capturedMessagesUnchanged(live, captured);
                 logStage(sessionId, "prefixGuard", startedAt, timings, `phase=${phase}`);
                 if (!unchanged) throw new PassDeclined(sessionId, "source_changed", phase);
             };
             // The trusted limit is resolved before the first decline a failed pass can fail open from.
-            const reportedContextLimit = source.contextLimit(messages);
+            const reportedContextLimit = source.contextLimit(messages, end);
+            // What goes out behind the window counts for the gate, and past the limit it counts no more.
+            if (reportedContextLimit !== undefined)
+                restBytes = behindWindow(end, reportedContextLimit * BYTE_BUDGET_BYTES_PER_TOKEN);
             // Tapes are never rebased: a verified prefix was declared at the retained basis anchor.
             // A disowned record, which every rerun reads, never fails open.
             const servedPrefix =
@@ -1696,6 +1621,7 @@ export function createTransformSessionClient(
                     previous,
                     captured,
                     boundaryIndex,
+                    end,
                     recheck: recheckCapture,
                     servedBeforeWindow,
                     contextLimit: reportedContextLimit,
@@ -1707,7 +1633,7 @@ export function createTransformSessionClient(
                 wireBytes += WIRE_PROJECTION_FACTOR * (messageWireBytes[index] ?? 0);
             charge(wireBytes, "wire projection");
             const prepareStartedAt = performance.now();
-            const preparation = await source.prepare(messages, assertCurrentPass);
+            const preparation = await source.prepare(messages, assertCurrentPass, end);
             logStage(sessionId, "prepare", prepareStartedAt, timings);
             recheckCapture("wire-build");
             const projectRoot = options.projectRoot ?? directory;
@@ -1754,6 +1680,7 @@ export function createTransformSessionClient(
                     previousOutputRevision: previousApplied?.revision,
                     serializerProfile: source.serializerProfile,
                     nativeMessages: messages,
+                    suffixFollows: end < hostLength,
                 },
                 preparation.fields,
             );
@@ -1879,7 +1806,7 @@ export function createTransformSessionClient(
                 // Nothing of this attempt is kept, so the rerun pays only for its own capture. The
                 // `return` is not awaited: this frame, its window, and its capture are gone before the rerun captures.
                 lease.refund();
-                return execute(sessionId, hostSource, lease, {
+                return execute(sessionId, source, lease, {
                     deliveries,
                     timings,
                     startedAt: passStartedAt,
@@ -1892,16 +1819,6 @@ export function createTransformSessionClient(
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
-            // A native pass keeps its window and inserts ahead of it, so publishing it over a cold
-            // suffix would drop the host messages before the suffix's head.
-            if (nativeAuthority === true && coldNarrowed) {
-                state.pinnedHead = undefined;
-                throw new PassDeclined(
-                    sessionId,
-                    "native_authority",
-                    "cold suffix served under native fold authority",
-                );
-            }
             const appliedDeliveryPassIds = new Set(noteDeliveryPassIds(response));
             // The apply stage runs in laps around the publish recheck, which the prefix guard
             // times, so the two stages stay disjoint.
@@ -1974,12 +1891,14 @@ export function createTransformSessionClient(
                 applyLap();
                 recheckCapture("publish");
                 applyLapFrom = performance.now();
-                const publishRejection = source.publicationRejection(candidate.length);
+                const publishRejection = source.publicationRejection(
+                    candidate.length + hostLength - end,
+                );
                 if (publishRejection !== null) {
                     throw new PassDeclined(sessionId, "host_container", publishRejection);
                 }
                 // Publication and state promotion are synchronous from here to the lease release.
-                const failure = source.publish(candidate, messages, boundaryIndex);
+                const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
@@ -2002,7 +1921,6 @@ export function createTransformSessionClient(
                 retainedOutputs.retain(sessionId, record);
                 timings.retainedBytes = record.charge;
                 state.boundary = nextBoundary;
-                if (nextBoundary) endSuffix(state);
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;

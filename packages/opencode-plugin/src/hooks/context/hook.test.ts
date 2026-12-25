@@ -2674,8 +2674,8 @@ describe("eidnara hook", () => {
             createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
         );
         const sessionId = "ses-byte-budget";
-        // Forty two-MiB parts charge more than the 64 MiB owner can grant. They share one
-        // message, which a cold import sends whole although it passes half the window cap.
+        // Forty two-MiB parts charge more than the 64 MiB owner can grant. They share one message,
+        // the newest, and a window that ends at the host's end sends that whatever its size.
         const messages = [
             {
                 info: { id: "m-0", role: "user", sessionID: sessionId },
@@ -2727,10 +2727,10 @@ describe("eidnara hook", () => {
         }
         expect(fake.calls.map((call) => call.method)).toEqual(["transform"]);
         expect(messages[0]).toBe(approved);
-        // One slot copy for the cold-import measure, one window copy and one member slot at
-        // capture, then one window copy per recheck (wire build and publication); the source
-        // itself is taped once.
-        expect(memberSlotDefinitions).toBe(5);
+        // One window copy and one member slot at capture, then one window copy per recheck (wire
+        // build and publication); the source itself is taped once, and the newest slot is not
+        // measured for the end of the window.
+        expect(memberSlotDefinitions).toBe(4);
     });
 
     it("rejects source mutation during hook directory lookup before direct transform", async () => {

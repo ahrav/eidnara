@@ -2,7 +2,7 @@ import cap from "./__fixtures__/window-cap.json";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
 import { copyWindow, inspectReferenceableMessages } from "./transform-capture";
 
-/** Half the daemon's window cap in CK blocks: the most a cold import's suffix sends. */
+/** Half the daemon's window cap in CK blocks. */
 export const HALF_CAP_BLOCKS: number = cap.half_cap_blocks;
 /** Half the daemon's window cap in canonical CK block bytes. */
 export const HALF_CAP_BYTES: number = cap.half_cap_bytes;
@@ -18,9 +18,9 @@ export interface TransformWindowSize {
     bytes: number;
 }
 
-/** Whether `size` is within half the window cap in both blocks and bytes. */
-export function withinHalfCap(size: TransformWindowSize): boolean {
-    return size.blocks <= HALF_CAP_BLOCKS && size.bytes <= HALF_CAP_BYTES;
+/** Whether a window of `size` has reached the daemon's window cap, where it is folded. */
+export function isAtCap(size: TransformWindowSize): boolean {
+    return size.blocks >= 2 * HALF_CAP_BLOCKS || size.bytes >= 2 * HALF_CAP_BYTES;
 }
 
 /**

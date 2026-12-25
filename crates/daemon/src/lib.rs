@@ -6109,14 +6109,24 @@ impl HandlerCore {
                 ..not_fired
             });
         }
-        match history_summarizer_archive::archive_window(
-            &store,
-            &loaded,
-            &parsed.session_id,
-            project_path,
-            projection,
-            now,
-        ) {
+        // A consumer of native messages ends its window at the cap by itself and keeps what stands
+        // behind it, so an archive would bound nothing there and only take messages away.
+        let is_bounded = parsed.suffix_follows
+            || SerializerProfile::parse(&parsed.serializer_profile)
+                .is_some_and(SerializerProfile::serves_native);
+        let archived = if is_bounded {
+            Ok(None)
+        } else {
+            history_summarizer_archive::archive_window(
+                &store,
+                &loaded,
+                &parsed.session_id,
+                project_path,
+                projection,
+                now,
+            )
+        };
+        match archived {
             Ok(Some(archived)) => {
                 self.cancel_history_summarizer_work(&parsed.session_id);
                 reportln!(
@@ -6221,11 +6231,13 @@ impl HandlerCore {
         // A cap or cold-import cut ends on a persisted message; the identities are read once,
         // only when either cut applies, and a failed read leaves this pass without a forced
         // cut for the next pass to evaluate again.
-        let at_cap = history_summarizer_archive::WindowSize::after(
-            projection,
-            last_history_segment_end_ordinal,
-        )
-        .at_cap();
+        // A consumer ends its window ahead of its array only at the cap, as it counts it.
+        let at_cap = parsed.suffix_follows
+            || history_summarizer_archive::WindowSize::after(
+                projection,
+                last_history_segment_end_ordinal,
+            )
+            .at_cap();
         let cold = last_history_segment_end_ordinal.is_none()
             && parsed.coverage.as_deref().is_some_and(|coverage| {
                 coverage.resolved.resolution == window_coverage::Resolution::FirstPass
@@ -10870,22 +10882,29 @@ impl HandlerCore {
         let response_observation_ms =
             response_observation_started_at.elapsed().as_secs_f64() * 1_000.0;
         // The ready snapshot keeps the CK input and scalar fields wrapup reads, never the native
-        // payload; the ready LRU and active-lease budget charge what its `Arc` keeps alive.
-        let snapshot = Arc::new(parsed.ready_snapshot());
+        // payload; the ready LRU and active-lease budget charge what its `Arc` keeps alive. A
+        // wrapup counts the messages that it keeps from the newest one, so a window that a suffix
+        // follows gives it none.
         let retained_size_started_at = Instant::now();
-        let retained_bytes = snapshot.snapshot_retained_bytes();
+        let ready = (!parsed.suffix_follows).then(|| {
+            let snapshot = Arc::new(parsed.ready_snapshot());
+            let retained_bytes = snapshot.snapshot_retained_bytes();
+            (snapshot, retained_bytes)
+        });
         let retained_size_ms = retained_size_started_at.elapsed().as_secs_f64() * 1_000.0;
         let snapshot_store_started_at = Instant::now();
-        self.transform_snapshots
-            .lock()
-            .expect("transform snapshots mutex")
-            .finish_ready(
-                &parsed.session_id,
-                env.snapshot_generation,
-                snapshot,
-                revert_epoch,
-                retained_bytes,
-            );
+        if let Some((snapshot, retained_bytes)) = ready {
+            self.transform_snapshots
+                .lock()
+                .expect("transform snapshots mutex")
+                .finish_ready(
+                    &parsed.session_id,
+                    env.snapshot_generation,
+                    snapshot,
+                    revert_epoch,
+                    retained_bytes,
+                );
+        }
         let snapshot_store_ms = snapshot_store_started_at.elapsed().as_secs_f64() * 1_000.0;
         if let Some(response_timings) = response.timings.as_mut() {
             response_timings.handler_total =

@@ -2346,8 +2346,12 @@ describe("bounded transform ownership", () => {
         }
     });
 
-    it("admits a full pass over 1,000 realistic messages under the default budget with room for a second session", async () => {
-        const sessionId = "rust-admission-thousand";
+    // Three blocks a message, so the 267th reaches the window cap of 800 where Eidnara folds.
+    it.each([
+        ["to their end", true, 1_000],
+        ["to the window cap", false, 267],
+    ] as const)("admits a pass over 1,000 realistic messages %s under the default budget with room for a second session", async (_end, compactionOff, count) => {
+        const sessionId = `rust-admission-thousand-${count}`;
         const rows = rawRows(1000);
         installRawRows(sessionId, rows);
         // Two parts per message, about 2 KiB of JSON each, approximates a long OpenCode session.
@@ -2380,24 +2384,24 @@ describe("bounded transform ownership", () => {
         expect(jsonBytes).toBeGreaterThan(2 * 1024 * 1024);
         const admission = new TransformCaptureAdmission();
         let peakCharge = 0;
-        const { client, bodies } = recordingClient((page) => {
+        const { client, bodies } = recordingClient((body) => {
             peakCharge = Math.max(peakCharge, admission.chargedBytes);
-            // The request pages; the complete page carries the response for the whole array.
-            return page.transform_page_complete === false
-                ? { staged: true }
-                : recipeResponse(page, messages);
+            return recipeResponse(body, body.native_messages as unknown[]);
         });
-        const transform = createRustModeTransform(makeDeps(), {
-            moduleClient: client,
-            captureAdmission: admission,
-        });
+        const transform = createRustModeTransform(
+            { ...makeDeps(), compactionOff },
+            { moduleClient: client, captureAdmission: admission },
+        );
         const output = { messages: [...messages] as unknown[] };
-        await transform.run(sessionId, output);
-        expect(bodies.length).toBeGreaterThan(0);
-        expect(output.messages).toHaveLength(messages.length);
+        expect((await transform.run(sessionId, output))?.kind).toBe("applied");
+        expect(bodies).toHaveLength(1);
+        const sent = bodies[0]?.native_messages as unknown[];
+        expect(sent).toHaveLength(count);
+        // What stands behind the window goes out behind the answer to it, once.
+        expect(output.messages).toEqual(messages);
         expect(transform.getState(sessionId).failureCount).toBe(0);
         // The held charge is a bounded multiple of the JSON size, and two such sessions fit the 64 MiB owner.
-        expect(peakCharge).toBeGreaterThan(jsonBytes);
+        expect(peakCharge).toBeGreaterThan(Buffer.byteLength(JSON.stringify(sent)));
         expect(peakCharge).toBeLessThan(admission.remainingBytes / 2);
         expect(admission.chargedBytes).toBe(0);
     });

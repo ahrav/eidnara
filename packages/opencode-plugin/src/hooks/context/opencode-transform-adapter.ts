@@ -62,6 +62,7 @@ import {
     createTransformSessionClient,
     formatRustPassLog,
     isTransformPageAttemptMismatch,
+    NEWEST_SLOTS,
     PassDeclined,
     RETAINED_OUTPUT_BUDGET_BYTES,
     RETAINED_OUTPUT_SESSION_CAPACITY,
@@ -407,6 +408,14 @@ export function createRustModeTransform(
         let preflightError: unknown;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
+        /** The captured window and the newest messages behind it, so that the last one is the newest. */
+        const throughNewest = (members: readonly unknown[], end: number): MessageLike[] => {
+            const from = Math.max(end, target.length - NEWEST_SLOTS);
+            return [
+                ...members,
+                ...(copyWindow(target, from, target.length) ?? []),
+            ] as MessageLike[];
+        };
         return {
             serializerProfile: "opencode-aisdk",
             invocationProfile: "opencode-heuristic",
@@ -433,24 +442,22 @@ export function createRustModeTransform(
                 return directory;
             },
             readWindow: (start, end) => copyWindow(target, start, end),
-            // A cold import narrows to the half-cap suffix only while Eidnara folds; under
-            // native authority the pass submits the whole array, so an additive output
-            // omits no host message.
+            // The window ends at the cap only while Eidnara folds: nothing moves it on otherwise.
             ...(deps.compactionOff === true ? {} : { measure: () => openCodeSlotSizes(target) }),
             idOf: messageId,
-            liveWindow: (start, end) =>
+            liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&
                 rootArrayRejection(target) === undefined &&
-                target.length === end
+                target.length === hostLength
                     ? copyWindow(target, start, end)
                     : undefined,
             userBytesAt: (index) => openCodeUserBytes(readOwnDataProperty(target, index)),
-            contextLimit(members) {
+            contextLimit(members, end) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
                 resolvedContextLimit = undefined;
                 resolvedWindowGeometry = undefined;
-                model = modelFromMessages(members as MessageLike[]);
+                model = modelFromMessages(throughNewest(members, end));
                 if (!model) {
                     try {
                         model = findLastAssistantModelFromOpenCodeDb(sessionId) ?? undefined;
@@ -476,8 +483,8 @@ export function createRustModeTransform(
                     ? resolvedContextLimit
                     : undefined;
             },
-            async prepare(members, assertCurrent) {
-                const messages = members as MessageLike[];
+            async prepare(members, assertCurrent, end) {
+                const messages = throughNewest(members, end);
                 const reportedContextLimit =
                     resolvedContextLimit && resolvedContextLimit > 0
                         ? resolvedContextLimit
@@ -587,8 +594,16 @@ export function createRustModeTransform(
             validateOutput: (values, boundaryId) =>
                 assertNativeBoundary(values, sessionId, boundaryId),
             publicationRejection: (slots) => publicationRejection(target, slots),
-            publish: (values, window, boundaryIndex) =>
-                publishInPlace(target, values, window, boundaryIndex),
+            publish(values, window, boundaryIndex, end) {
+                const rest = copyWindow(target, end, target.length);
+                if (!rest) return { detail: "a slot behind the window cannot be read" };
+                return publishInPlace(
+                    target,
+                    [...values, ...rest],
+                    [...window, ...rest],
+                    boundaryIndex,
+                );
+            },
         };
     };
 

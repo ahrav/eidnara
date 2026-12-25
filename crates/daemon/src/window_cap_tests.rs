@@ -777,13 +777,8 @@ mod request_loop {
         &rows[head..]
     }
 
-    async fn pass(
-        handler: &Handler,
-        store: &MemoryStore,
-        rows: &[Value],
-        boundary: &Value,
-    ) -> Value {
-        let request = json!({
+    fn request(rows: &[Value], boundary: &Value) -> Value {
+        json!({
             "kind": "transform",
             "boundary": boundary,
             "serializer_profile": "pi",
@@ -797,9 +792,17 @@ mod request_loop {
                 ..ModuleUsage::default()
             },
             "native_messages": window(rows, boundary),
-        });
+        })
+    }
+
+    async fn pass(
+        handler: &Handler,
+        store: &MemoryStore,
+        rows: &[Value],
+        boundary: &Value,
+    ) -> Value {
         let published = store.max_history_segment_end_ordinal("ses").unwrap();
-        let response = call_transform_request(handler, request).await;
+        let response = call_transform_request(handler, request(rows, boundary)).await;
         assert_eq!(response["status"], "ok", "{response}");
         if response["history_summarizer"]["fired"] == true {
             let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
@@ -840,6 +843,50 @@ mod request_loop {
                 )
             })
             .unwrap()
+    }
+
+    /// A run that failed takes nothing out of a native window at the cap: the messages stay in the
+    /// request until a run has summarized them, whether or not the consumer holds more of them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_native_window_at_the_cap_keeps_its_messages_behind_a_failed_run() {
+        for suffix_follows in [true, false] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let mut rows = vec![user_row()];
+            pass(&handler, &store, &rows, &Value::Null).await;
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 3_600_000);
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            for index in 0..WINDOW_CAP_BLOCKS / TEXT_PARTS {
+                let parent = rows.last().unwrap()["id"].as_str().unwrap().to_string();
+                rows.push(call_row(index, &parent));
+                rows.push(result_row(index, "The file is empty."));
+            }
+
+            for _ in 0..2 {
+                let mut capped = request(&rows, &Value::Null);
+                capped["suffix_follows"] = json!(suffix_follows);
+                let response = call_transform_request(&handler, capped).await;
+                assert_eq!(
+                    response["history_summarizer"]["no_fire"], "backoff",
+                    "{response}"
+                );
+                assert_eq!(response["boundary"], Value::Null);
+                assert!(store.load_history_segments("ses").unwrap().is_empty());
+                let sent: Vec<&Value> = rows.iter().map(|row| &row["id"]).collect();
+                let served: Vec<&Value> = response["native_messages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|row| &row["id"])
+                    .filter(|id| sent.contains(id))
+                    .collect();
+                assert_eq!(served, sent, "each row stands in the answer, in its order");
+            }
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

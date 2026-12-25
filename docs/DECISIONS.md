@@ -705,15 +705,15 @@ repository, on the evaluation host.
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
 
-### D72. `/eidnara-recomp` is off until a session is folded from its first message
+### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
 
-- State: in force from the pull request that lands owner-queue row 388, until owner-queue row 397 is on `main`.
+- State: in force from the pull request that lands owner-queue row 388, until the last change of owner-queue row 397.
 - Choice: the command stays in the list of both harnesses. It answers that it is off, whatever the session, and asks
   the daemon nothing. The daemon keeps `session.recomp` as it is.
-- Reason: the command removes every summary of the session, which then goes out as messages. A plugin that has not seen
-  the session within half the window cap sends its newest 400 blocks at most (section 7.10.3 of
-  `docs/host-wire-protocol.md`), so what stands ahead of those was then in no summary and in no request. A session that
-  goes out whole can be longer than the model's context.
+- Reason: the command removes every summary of the session, which then goes out as messages. Before D78 the plugin sent
+  the newest 400 blocks of a longer session at most, so what stood ahead of those was then in no summary and in no
+  request. Since D78 no message is lost by it, but a session that goes out whole can be longer than the model's context:
+  the provider then refuses each request until the summarizer has caught up, one run for some 400 blocks.
 - Rejected: to ask first whether one request can hold the session. The plugin takes that size by another measure than
   the request's own, a second client of the session is not asked, a pass that is under way and Pi's eviction keep the
   old summaries in use, and the limit of a virtual model is not that of the model behind it. Each can be mended, for a
@@ -722,3 +722,38 @@ repository, on the evaluation host.
 - Evidence: the tests "says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon
   nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi
   session behind /eidnara-recomp, which is off" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`.
+
+### D78. A message that the model had before stays in the request, or under a summary
+
+- State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
+- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
+  window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
+  picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
+  fold moves the next window on, until one reaches the newest message. A request whose window ends early says so
+  (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
+  last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
+  gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
+  out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
+- Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
+  answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
+  could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
+  it for the first time, the first 105 behind an edit of its first prompt and a return in Pi, and as many behind a
+  start with compaction off and one with it on; a session that grew past 400 blocks lost its first message, which is
+  most often the task. No notice said so. The upload that the old rule bounded is bounded by the cap as well.
+- Not taken: to serve the messages before the window untouched and number the session from the window's first message,
+  as they would never come under a summary, and Pi's eviction would write a summary that does not hold them in their
+  place. To number older messages later, which needs numbers before 1 or a second set of summaries in the store. To let
+  the plugins infer in five places that a window ends early, where one member of the request says it once.
+- Cost: a session of 2,000 blocks takes at least four runs of the summarizer until the window reaches its end, and the
+  provider reads about three times the session's tokens anew on the way, since each fold changes the request's
+  beginning. By arithmetic, with blocks of equal size: not measured.
+- Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
+  behind the gap. A session whose runs all fail keeps every message and reaches the end of the model's window, where
+  the provider refuses the request; before, the front of its window was left out and nothing said so. While the window
+  ends early there is no search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing
+  of what the harness itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon
+  still leaves the summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+- Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
+  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
+  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in
+  `crates/daemon/src/transform/window_admission.rs`.
