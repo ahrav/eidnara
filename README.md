@@ -101,6 +101,8 @@ sessions, and a long session keeps working inside its context window.
   harness's own transcripts and any backup of yours are outside the store.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
+  They can also carry what Eidnara's commands answered in it: after `/eidnara-memory-mark list` that is how each listed
+  memory starts, even where the exported page does not show it.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
@@ -196,6 +198,15 @@ npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
+To update Eidnara, Pi or OpenCode, with either harness: let the running turn end, close every OpenCode and Pi, also an
+OpenCode server that `opencode attach` clients use, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME`
+that the harness has. Then install the new release and open a harness, which starts the new daemon.
+`eidnara daemon restart` does not do it: the daemon goes on with the harness release it was started with, and where the
+new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
+build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
+before `npm install`. Two builds can have the same version, and while either of the two is there npm can leave you the
+old packages with no error.
+
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
 
@@ -214,12 +225,9 @@ registers the plugin by the `file://` URL of the `@eidnara/opencode` package ins
 configuration, and asks for the summarizer model. Setup keeps an existing local entry that names a live
 `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed from every OpenCode
 config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and
-`OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: stop every harness
-process that uses the daemon, including an OpenCode server that `opencode attach` clients use, install the new
-tarballs and OpenCode, rerun setup, run `eidnara daemon stop` with the harness's `HOME` and `XDG_DATA_HOME`, and let
-the upgraded OpenCode make the first demand. `eidnara daemon restart` reuses the running daemon's harness selection
-and reports `harness_unavailable` when the new release does not qualify it. [The CLI's README](packages/cli/README.md)
-describes every command, what setup writes for each harness, and the daemon lifecycle.
+`OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described above, rerun setup after
+the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes every command, what setup
+writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
