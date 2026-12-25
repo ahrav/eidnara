@@ -33,6 +33,42 @@ describe("setup argument validation", () => {
     });
 });
 
+describe("setup without a terminal", () => {
+    it.each([
+        "opencode",
+        "pi",
+    ])("says ahead of %s's setup that pasted blocks are not asked about", async (harness) => {
+        const line =
+            "Pasted blocks: without a terminal setup does not ask about them, and memory.pasted_text.enabled stays as it is.";
+        const steps: string[] = [];
+        const message = spyOn(prompts.log, "message").mockImplementation((text: string) => {
+            if (text === line) steps.push("said");
+        });
+        const begin = async () => {
+            steps.push("setup");
+            return 1;
+        };
+        const openCode = spyOn(openCodeSetup, "runSetup").mockImplementation(begin);
+        const pi = spyOn(piSetup, "runSetup").mockImplementation(begin);
+        const own = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+        try {
+            for (const [isTTY, expected] of [
+                [undefined, ["said", "setup"]],
+                [true, ["setup"]],
+            ] as const) {
+                Object.defineProperty(process.stdin, "isTTY", { value: isTTY, configurable: true });
+                steps.length = 0;
+                expect(await runSetup(["--harness", harness])).toBe(1);
+                expect(steps).toEqual([...expected]);
+            }
+        } finally {
+            if (own === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+            else Object.defineProperty(process.stdin, "isTTY", own);
+            for (const spy of [message, openCode, pi]) spy.mockRestore();
+        }
+    });
+});
+
 describe("setup for a harness Eidnara does not know", () => {
     it("names the harnesses it knows and sets nothing up", async () => {
         const errors: string[] = [];

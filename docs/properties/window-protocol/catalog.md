@@ -759,9 +759,10 @@ window is published behind the daemon's output, unchanged (Section 7.10.3 of
 Check: `always` - At capture and send, native membership is exactly
 `host[boundaryIndex..end)`, and the first mid equals the declared mid; ids
 inside the window are unique; sequence is a JavaScript safe integer. `end` is
-the host's length without the sizing hook, under native authority, on the
-second attempt behind `boundary_unknown`, and where the window stays under
-the cap; otherwise it is what `windowEnd` of
+the host's length without the sizing hook, for a session that is known for a
+subagent's, under native authority, on the second attempt behind
+`boundary_unknown`, and where the window stays under the cap; otherwise it is
+what `windowEnd` of
 `packages/opencode-plugin/src/hooks/context/transform-session-client.ts`
 gives, and `suffix_follows` is `true` exactly where `end` is less than the
 host's length. At publication the array is the daemon's output and then

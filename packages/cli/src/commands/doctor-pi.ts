@@ -23,12 +23,7 @@ import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
-import {
-    ConfigParseError,
-    parseJsoncObject,
-    readJsoncLenient,
-    writeEmptyUserConfig,
-} from "../lib/jsonc-config";
+import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
@@ -49,6 +44,7 @@ import {
     type PiBinaryInfo,
     type PiPackageEntry,
 } from "../lib/pi-helpers";
+import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
@@ -225,7 +221,7 @@ function asEidnaraEntry(entry: unknown): PiPackageEntry | null {
  */
 function registeredPiPackage(): string | undefined {
     if (!hasPiAgentDir()) return undefined;
-    const settings = readJsoncLenient(getPiUserExtensionsPath()).value;
+    const settings = readPiSettings(getPiUserExtensionsPath()).value;
     const ours = packagesFrom(settings).filter((entry) => asEidnaraEntry(entry)?.state === "loads");
     const filtered = ours.some((entry) => Object.hasOwn(Object(entry), "extensions"));
     return filtered ? undefined : asEidnaraEntry(ours[0])?.where;
@@ -317,7 +313,7 @@ async function runHealthChecks(options: {
         repairPlan.addPackageEntry = true;
     } else {
         const settingsPath = getPiUserExtensionsPath();
-        const parsed = readJsoncLenient(settingsPath);
+        const parsed = readPiSettings(settingsPath);
         if (parsed.parseError) {
             add(
                 results,

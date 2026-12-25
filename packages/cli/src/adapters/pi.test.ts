@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parse as parseJsonc } from "comment-json";
 import { MissingPackageError } from "../lib/installed-package";
 import { installedPiPackage } from "../lib/pi-helpers";
 import { ensurePiPackageEntry, PiAdapter, previewPiPackageEntry } from "./pi";
@@ -85,7 +84,7 @@ describe("PiAdapter settings safety", () => {
         ["a directory that is gone", "../eidnara-install/node_modules/@eidnara/pi"],
     ])("puts the installed package in the place of %s, which Pi cannot load", async (_, dead) => {
         const settingsPath = tempSettings(
-            `{ "packages": [\n  /* one */ "npm:@eidnara/pi-extras",\n  ${JSON.stringify(dead)},\n  /* two */ "npm:last"\n] }\n`,
+            JSON.stringify({ packages: ["npm:@eidnara/pi-extras", dead, "npm:last"] }),
         );
         const adapter = new PiAdapter();
 
@@ -95,13 +94,11 @@ describe("PiAdapter settings safety", () => {
         expect(result.action).toBe("updated");
         expect(result.message).toContain(`with ${installedPiPackage()} in ${settingsPath}`);
         const written = readFileSync(settingsPath, "utf-8");
-        expect((parseJsonc(written) as { packages: unknown }).packages).toEqual([
+        expect(JSON.parse(written).packages).toEqual([
             "npm:@eidnara/pi-extras",
             installedPiPackage(),
             "npm:last",
         ]);
-        expect(written).toContain("/* one */");
-        expect(written).toContain("/* two */");
         expect(adapter.hasPluginEntry()).toBe(true);
     });
 
@@ -245,7 +242,14 @@ describe("PiAdapter settings safety", () => {
 
     it("keeps a local entry that loads and removes the ones beside it that Pi cannot load", async () => {
         const settingsPath = tempSettings(
-            `{ "packages": [\n  "npm:@eidnara/pi",\n  /* mine */ "checkout",\n  "/gone/node_modules/@eidnara/pi",\n  /* other */ "npm:other"\n] }\n`,
+            JSON.stringify({
+                packages: [
+                    "npm:@eidnara/pi",
+                    "checkout",
+                    "/gone/node_modules/@eidnara/pi",
+                    "npm:other",
+                ],
+            }),
         );
         const checkout = join(settingsPath, "..", "checkout");
         mkdirSync(checkout);
@@ -257,12 +261,7 @@ describe("PiAdapter settings safety", () => {
             `Removed npm:@eidnara/pi, /gone/node_modules/@eidnara/pi beside ${checkout}`,
         );
         const written = readFileSync(settingsPath, "utf-8");
-        expect((parseJsonc(written) as { packages: unknown }).packages).toEqual([
-            "checkout",
-            "npm:other",
-        ]);
-        expect(written).toContain("/* mine */");
-        expect(written).toContain("/* other */");
+        expect(JSON.parse(written).packages).toEqual(["checkout", "npm:other"]);
 
         expect((await new PiAdapter().ensurePluginEntry()).action).toBe("already_present");
         expect(readFileSync(settingsPath, "utf-8")).toBe(written);
@@ -296,22 +295,21 @@ describe("PiAdapter settings safety", () => {
         expect(readFileSync(settingsPath, "utf-8")).toBe(malformed);
     });
 
-    it("keeps existing comments when adding the package entry", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-adapter-"));
-        tempDirs.push(root);
-        process.env.PI_CODING_AGENT_DIR = root;
-        const settingsPath = join(root, "settings.json");
-        writeFileSync(
-            settingsPath,
-            `{\n  // keep me\n  "packages": ["npm:other"] /* trailing */\n}\n`,
-        );
+    it.each([
+        ["a comment", (entry: string) => `{\n  // keep me\n  "packages": [${entry}]\n}\n`],
+        ["a last comma", (entry: string) => `{ "packages": [\n  ${entry}, // mine\n\n] }\n`],
+    ])("refuses settings with %s, which Pi does not load, and sees no entry in them", async (_what, around) => {
+        for (const entry of ["npm:other", installedPiPackage()]) {
+            const before = around(JSON.stringify(entry));
+            const settingsPath = tempSettings(before);
+            const adapter = new PiAdapter();
 
-        const result = await new PiAdapter().ensurePluginEntry();
+            expect(adapter.hasPluginEntry()).toBe(false);
+            const result = await adapter.ensurePluginEntry();
 
-        expect(result.action).toBe("added");
-        const written = readFileSync(settingsPath, "utf-8");
-        expect(written).toContain("// keep me");
-        expect(written).toContain("/* trailing */");
-        expect(written).toContain(installedPiPackage());
+            expect(result).toMatchObject({ ok: false, action: "error" });
+            expect(result.message).toContain("as strict JSON and refuses it");
+            expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+        }
     });
 });

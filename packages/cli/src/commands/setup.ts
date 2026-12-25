@@ -3,7 +3,7 @@
  */
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
-import { intro, isPromptCancelledError, log, note, outro } from "../lib/prompts";
+import { intro, isPromptCancelledError, log, note, outro, promptIO } from "../lib/prompts";
 import { runSetup as runOpenCodeSetup } from "./setup-opencode";
 import { runSetup as runPiSetup } from "./setup-pi";
 
@@ -18,6 +18,13 @@ export async function runSetup(argv: string[]): Promise<number> {
         log.message("Supported options: --dry-run, --harness <opencode|pi>");
         outro("Setup stopped — correct the command arguments and try again.");
         return 1;
+    }
+
+    // Ahead of every question: without a terminal the first one can end the run.
+    if (promptIO.interactive === false) {
+        log.message(
+            "Pasted blocks: without a terminal setup does not ask about them, and memory.pasted_text.enabled stays as it is.",
+        );
     }
 
     let adapters: HarnessAdapter[];

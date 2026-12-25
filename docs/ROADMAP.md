@@ -70,15 +70,23 @@ these hold on `main`:
 - 2026-12-25: doctor says which Node.js runs Pi and which one the daemon needs (#1710). A citation in the records can
   name a definition in place of a line, and fails once the definition is gone (#1708).
 - 2026-12-25: a rule counts from any plain paragraph of a user's message, not only from a message of one block (#1725).
+- 2026-12-25: a long session keeps its beginning. What has no summary yet stays in the request, and a session that is
+  long already when Eidnara meets it is summarized from its first message on (#1740, #1743, D78, D79). `/eidnara-recomp`
+  is off until it can write the summaries anew without a loss.
+- 2026-12-25: the status and doctor say why a session has no summary (#1741) and which directory keeps the daemon from
+  starting (#1715). Behind a refusal for length in OpenCode a notice says what helps, and the next request makes room
+  (#1743).
+- 2026-12-25: a vendor's token, a passphrase and a database's password are masked before a message is stored (#1728,
+  #1744), and an issue report goes out only after a yes that the user chooses (#1733).
+- 2026-12-25: the user's configuration file may be a link (#1716), and memory is off while a configuration file gives no
+  object (#1744). The daemon's own calls run on Pi 1.11.0 as well (#1720).
+- 2026-12-25: a long stretch of work is summarized in parts, each ending where the text that the summarizer was shown
+  ends, and the model is told when the user ran a command (#1744).
 
 ## Next, in order
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
-2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on, which D16's evidence
-   supports on both held-out long-project sets. A port on 2026-12-12 took five review rounds and a second attempt on
-   2026-12-14 (#1291) took three, and each round confirmed high-severity findings (D16). The next attempt reads the
-   user's file with one reader whose form leaves no member of the document unread, by construction.
-3. Take the first item of the list below.
+2. Take the first item of the list below.
 
 ## After the MVP
 
@@ -105,10 +113,15 @@ agree.
 - The stores and requests of both runs: the rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
   all 703 with GPT-6.2 Sol. Where the block held a rule, the agent followed it in 93 to 97 of 100 cases.
 
+Behind the cure, five of the run's long chains ran again with a live agent on the build of #1725: the agent followed the
+rule in 458 of 700 cases, 65.4 percent. On a17fa66db it was 38.8 percent, and on `4c1ab0a65` 72.2, the mean of four
+repeats that read between 456 and 533. So the cured build reads at the lower end of that range.
+
 No build of `main` was read by an evaluator between the two runs, so no check could show the loss. Three things follow.
 
-1. The replay runs behind each merge that touches the memory path, each week, and ahead of each release. It costs a few
-   dollars.
+1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
+   5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
+   244 for a step back. Its first two readings, of 2026-12-25: 1,485 on be305f87a and 1,651 on a1d471f5c.
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
    it before and after.
 3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that

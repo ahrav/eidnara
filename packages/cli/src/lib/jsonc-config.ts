@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { dirname } from "node:path";
 import {
+    blankTrailingCommas,
     isCommentJsonObjectRoot,
+    parseConfigJsonc,
     parseJsoncTree,
     readJsoncBytes,
     sanitizeParsedJson,
@@ -12,7 +14,7 @@ import type { Node } from "jsonc-parser";
 
 export type JsoncReadResult =
     | { kind: "missing" }
-    | { kind: "parsed"; value: Record<string, unknown> }
+    | { kind: "parsed"; value: Record<string, unknown>; text: string }
     | { kind: "parse-error"; error: ConfigParseError };
 
 export class ConfigParseError extends Error {
@@ -58,7 +60,7 @@ type JsoncDocumentResult =
           kind: "parsed";
           tree: Record<string, unknown>;
           plain: Record<string, unknown>;
-          /** `true` when a number lost precision in parsing, so serializing `tree` would alter it. */
+          /** What serializing `tree` would alter in the file, or `null`. */
           rewriteHazard: string | null;
           /** The text that `tree` was parsed from, a leading BOM included. */
           content: string;
@@ -133,6 +135,17 @@ function rewriteHazard(content: string, node: Node): string | null {
 }
 
 /**
+ * comment-json ends a line comment at U+2028 and at U+2029, and the daemon and the shared parser do not. So JSON behind
+ * one of them in a comment is live in the tree alone: it would count as the setting of the user, and a rewrite would
+ * make it one. Values are compared, since the arrays of the tree have a prototype of their own.
+ */
+function commentHazard(text: string, plain: Record<string, unknown>): string | null {
+    return JSON.stringify(plain) === JSON.stringify(parseConfigJsonc(text))
+        ? null
+        : "a line comment with JSON behind U+2028 or U+2029, which the daemon takes for comment,";
+}
+
+/**
  * `tree` preserves comment metadata during serialization; `plain` contains
  * the sanitized copy. A prototype-pollution key anywhere in the document, or
  * a non-object root, rejects the whole file.
@@ -157,7 +170,9 @@ function readJsoncDocument(path: string): JsoncDocumentResult {
             kind: "parsed",
             tree: document.tree,
             plain: document.plain,
-            rewriteHazard: rewriteHazard(document.text, document.root),
+            rewriteHazard:
+                rewriteHazard(document.text, document.root) ??
+                commentHazard(document.text, document.plain),
             content,
         };
     } catch (error) {
@@ -185,8 +200,9 @@ export function parseJsoncObject(content: string): {
     const text = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
     // `comment-json` runs first because its syntax errors carry a line and column; the shared
     // parser then rejects what `comment-json` accepts but the daemon's reader does not, such
-    // as an unpaired surrogate escape inside a string.
-    const tree = parseCommentJson(text);
+    // as an unpaired surrogate escape inside a string. A last comma would cost the tree the
+    // comment behind it, so `comment-json` gets the text without one, at the same offsets.
+    const tree = parseCommentJson(blankTrailingCommas(text));
     const root = parseJsoncTree(text);
     const rejectedKeyPaths: string[] = [];
     const plain = sanitizeParsedJson(tree, {
@@ -207,15 +223,18 @@ export function parseJsoncObject(content: string): {
  */
 export function readJsoncConfig(path: string): JsoncReadResult {
     const result = readJsoncDocument(path);
-    return result.kind === "parsed" ? { kind: "parsed", value: result.plain } : result;
+    return result.kind === "parsed"
+        ? { kind: "parsed", value: result.plain, text: result.content }
+        : result;
 }
 
 /**
  * Returns the comment-json tree so a mutated config serializes with its
  * comments intact. A missing file yields an empty object; an unparseable or
  * unsafe one throws instead of being overwritten. A file whose round trip
- * would change it also throws: a numeric literal that parsing rounded, or a
- * duplicate property of which only one value survives.
+ * would change it also throws: a numeric literal that parsing rounded, a
+ * duplicate property of which only one value survives, or a comment that
+ * would become a setting.
  */
 export function readJsoncConfigForUpdate(path: string): Record<string, unknown> {
     return readJsoncTextForUpdate(path).value;
