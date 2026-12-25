@@ -273,18 +273,38 @@ impl Owner {
         predecessor: Option<&PrivateToken>,
         limits: HelperLimits,
     ) -> TransactionOutcome {
+        self.run_helper(Path::new(BIN), slot, fake, predecessor, limits)
+            .await
+    }
+
+    async fn run_helper(
+        &self,
+        executable: &Path,
+        slot: &mut TransactionSlot,
+        fake: &Fake,
+        predecessor: Option<&PrivateToken>,
+        limits: HelperLimits,
+    ) -> TransactionOutcome {
         let input = TransactionInput {
             source: &self.source,
             admitted: None,
             predecessor,
             superseded: None,
-            executable: Path::new(BIN),
+            executable,
             state_root: &self.state,
             budget: Duration::from_secs(30),
             limits,
             test_origin: Some(fake.origin.clone()),
         };
         slot.run(input, &CancellationToken::new()).await
+    }
+
+    /// A shell script that runs in the helper's place.
+    fn helper_script(&self, body: &str) -> PathBuf {
+        let helper = self.source.config_file.with_file_name("helper");
+        write_private(&helper, &format!("#!/bin/sh\n{body}\n"));
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        helper
     }
 
     fn scratch_dirs(&self) -> usize {
@@ -606,15 +626,10 @@ async fn a_successor_behind_a_link_in_the_scratch_directory_is_not_taken() {
         });
         let link = link.unwrap_or_default();
         let token = token_json("r2", Duration::from_secs(3600));
-        let helper = owner.source.config_file.with_file_name("helper");
-        write_private(
-            &helper,
-            &format!(
-                "#!/bin/sh\nset -e\nPATH=/usr/bin:/bin\numask 077\ncat >/dev/null\n{link}\
-                 printf %s '{token}' >\"$HOME/.aws/sso/cache/{TOKEN_FILE}\"\nprintf %s '{report}'\n"
-            ),
-        );
-        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let helper = owner.helper_script(&format!(
+            "set -e\nPATH=/usr/bin:/bin\numask 077\ncat >/dev/null\n{link}\
+             printf %s '{token}' >\"$HOME/.aws/sso/cache/{TOKEN_FILE}\"\nprintf %s '{report}'"
+        ));
         let input = TransactionInput {
             source: &owner.source,
             admitted: None,
@@ -673,7 +688,14 @@ async fn resource_limits_fail_without_partial_adoption() {
             NotStarted,
             0,
         ),
-        ("cpu", limit(|l| l.cpu_seconds = 0), unreported, Unknown, 0),
+        (
+            "cpu",
+            // A helper under the default CPU limit of ten seconds meets this wall clock first and fails the case.
+            limit(|l| (l.cpu_seconds, l.wall) = (1, Duration::from_secs(9))),
+            unreported,
+            Unknown,
+            0,
+        ),
         (
             "successor save",
             limit(|l| l.file_size_bytes = 256),
@@ -690,12 +712,29 @@ async fn resource_limits_fail_without_partial_adoption() {
         fake.reply(Route::Token, 200, &oidc_ok(&"r2".repeat(200)));
         fake.reply(Route::Portal, 200, &portal_ok());
         let mut slot = TransactionSlot::default();
-        let outcome = owner.run(&mut slot, &fake, None, limits).await;
+        // The kernel acts on the CPU limit at its next clock tick, so a limit that the start of the helper meets ends it
+        // before or behind its `exec`. This helper reports a failure and meets its limit after a second of CPU time.
+        let spinning = (name == "cpu").then(|| {
+            let report = serde_json::to_string(&HelperReport::Failed {
+                failure: HelperFailure::ProviderError,
+                renewal: Renewal::Started,
+            });
+            let report = report.unwrap();
+            owner.helper_script(&format!("printf %s '{report}'\nwhile :; do :; done"))
+        });
+        let helper = spinning.as_deref().unwrap_or(Path::new(BIN));
+        let (wall, started) = (limits.wall, Instant::now());
+        let outcome = owner
+            .run_helper(helper, &mut slot, &fake, None, limits)
+            .await;
         assert_eq!(outcome.failure, failure, "{name}");
-        // SIGXCPU or an address-space refusal at exec can land before or after the
-        // request write reaches the helper's pipe; `prompt_delivered` is true only
-        // when the write completed.
-        if matches!(name, "cpu" | "address space") {
+        assert!(
+            started.elapsed() < wall,
+            "{name}: the helper ended ahead of its wall clock"
+        );
+        // An address-space refusal at exec can land before or after the request write reaches the helper's pipe;
+        // `prompt_delivered` is true only when the write completed.
+        if name == "address space" {
             assert!(matches!(outcome.renewal, NotStarted | Unknown), "{name}");
         } else {
             assert_eq!(outcome.renewal, renewal, "{name}");
