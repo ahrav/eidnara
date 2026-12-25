@@ -83,8 +83,10 @@ sessions, and a long session keeps working inside its context window.
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait.
-  Where eight tries bring no usable summary of the same part of a session, a note takes its place in the history and
-  says which messages were not summarized. A try that fails for an outage, a key or the name of a model is not counted.
+  Where eight tries that begin at the same message bring no usable summary, a note takes the place of the first
+  messages there and says which ones were not summarized. The later tries take in less where they can, and what stands
+  behind the note goes to the summarizer next. A try that fails for an outage, a key or the name of a model is not
+  counted, and neither is one that the provider rejects for another reason than its length.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
   conversation that is not summarized yet counts, its text as well, and other requests that are under way share the

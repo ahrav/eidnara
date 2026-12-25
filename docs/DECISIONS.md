@@ -812,11 +812,16 @@ repository, on the evaluation host.
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
   gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
   out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
-  There is one exception, which is older than this decision and stays. Where eight runs over the same part have failed
-  for what the part holds, a note takes its place and says which messages it stands for: "Messages 5-9 were not
-  summarized". Such a run brought no usable summary, or its text was too long for the model, or the provider rejected
-  that text; an outage, a key and the name of a model do not count. From the fourth on, each failed run halves the
-  part. Without the note a part that no model can summarize would end all folding of the session.
+  There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
+  have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
+  "Messages 5-9 were not summarized". The runs share their first message and not their end. From the fourth failure on
+  each one halves the budget of tokens that the next part is built under, and the note is built under the smallest. So
+  it stands for the first of the messages that were tried, which can be all of them where the first is a long one, and
+  the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result. A run counts
+  where it brought no usable summary or where its text was too long for the model. An outage, a key and the name of a
+  model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either, since the
+  daemon cannot tell a rejected text from a fault of the account. Without the note a part that no model can summarize
+  would end all folding of the session.
 - Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
   answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
   could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
@@ -832,10 +837,11 @@ repository, on the evaluation host.
   beginning. By arithmetic, with blocks of equal size: not measured.
 - Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
   behind the gap. A session that no model answers for keeps every message and reaches the end of the model's window,
-  where the provider refuses the request; before, the front of its window was left out and nothing said so. While the window
-  ends early there is no search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing
-  of what the harness itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon
-  still leaves the summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+  where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
+  length; before, the front of its window was left out and nothing said so. While the window ends early there is no
+  search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
+  itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon still leaves the
+  summary of OpenCode's own compaction out of each window (#1739 is to keep it).
 - Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
   every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in
