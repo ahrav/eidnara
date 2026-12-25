@@ -1,8 +1,8 @@
 # Spend
 
-What the project has provisioned and what it costs. `AGENTS.md` states the owner's limit. Amounts are model calls at
-list prices unless a line says otherwise. The maintaining session adds a ledger row when paid work starts, corrects
-it when the work ends, and brings the recorded total up to date in the same edit.
+What the project has provisioned and what it costs. Amounts are model calls at list prices unless a line says
+otherwise. The maintaining session adds a ledger row when paid work starts, corrects it when the work ends, and
+brings the recorded total up to date in the same edit.
 
 The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says
 where the `w2/` reports are.
@@ -70,8 +70,7 @@ ledgers at list prices.
 
 - Recorded at 2026-12-11T19:01Z: 108,264 USD.
 - Stop of new work, set by the owner on 2026-12-08: 300,000 USD, counting two side workstreams at their ceilings
-  (9,500 USD). On 2026-12-11 the owner set quality above cost; the stop now reads 950,000 USD, inside the
-  repository's 1,000,000 USD limit.
+  (9,500 USD). On 2026-12-11 the owner set quality above cost; the stop now reads 950,000 USD.
 - The campaign's full figures and their sources stay in the campaign's own records; this file takes its total at
   the close.
 
