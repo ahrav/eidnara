@@ -48,6 +48,7 @@ describe("mode manifest validator", () => {
             "tests/source-capture-pi.test.ts",
             "tests/typed-capture-pi.test.ts",
             "tests/untyped-prompt-pi.test.ts",
+            "tests/whole-history.test.ts",
         ]) {
             expect(tiers.get(path)).toBe("pi-rust");
             tiers.delete(path);
@@ -59,7 +60,7 @@ describe("mode manifest validator", () => {
         const entries = validation.manifest.entries;
         expect(() =>
             validateManifestDocument(manifestWith(entries.slice(0, -1)), validation.files),
-        ).toThrow(/missing manifest entries: tests\/thinking-block-safety\.test\.ts/);
+        ).toThrow(/missing manifest entries: tests\/whole-history\.test\.ts/);
     });
 
     it("rejects a duplicated or dead manifest path", () => {
