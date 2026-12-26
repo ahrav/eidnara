@@ -155,7 +155,8 @@ the two files of a running daemon to others, under five commands. They read the
 prefix, the word `wedged` and the path. They compare no reason's words, which are
 for a person and which no script may read. So they tell two reasons apart, by the
 file. The held fence ends in the path that the other eight share, and no test
-fails where a line drops the reason.
+fails where a line drops the reason. The second test also opens `eidnara/run`
+itself, which is an `Insecure` probe error, and reads that directory's path.
 
 ## Investigation log
 

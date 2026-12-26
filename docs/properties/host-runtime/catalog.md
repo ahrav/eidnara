@@ -1191,7 +1191,7 @@ and `a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file`
 the line, and no reason's words. In-crate tests assert the reason field directly.
 `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
 (`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error text of one `Insecure`
-probe error.
+probe error, and the test of the open files that of another, for `eidnara/run`.
 Impact: causes that no output tells apart are indistinguishable to an operator, and
 the remediation in the result line is uniform where the causes are not.
 Open questions: None.
