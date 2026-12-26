@@ -13,14 +13,15 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
-const HOUR_MS: i64 = 3_600_000;
+const MINUTE_MS: i64 = 60_000;
+const HOUR_MS: i64 = 60 * MINUTE_MS;
 /// How long the test asks for the turn again behind its failed dispatch. The queue holds a turn for one second
 /// behind its first failed dispatch.
 const ASKED_FOR: Duration = Duration::from_secs(8);
 
-/// Queues one turn, issues its extraction and answers that the provider could not be reached, all with the clock
-/// `ahead_ms` ahead of the host's. Then puts the clock right and asks for the queue's next work until it is the
-/// turn again or [`ASKED_FOR`] has passed. Returns the last answer's state.
+/// Queues one turn, issues its extraction and answers that the provider could not be reached, the answer with the
+/// clock `ahead_ms` ahead of the host's. Then puts the clock right and asks for the queue's next work until it is
+/// the turn again or [`ASKED_FOR`] has passed. Returns the last answer's state.
 async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
     let daemon = KernelDaemon::start_with(StartOptions {
         harness: "pi".to_owned(),
@@ -31,7 +32,6 @@ async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
     let next =
         json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
 
-    kernel::test_clock::step(ahead_ms);
     let queued = daemon
         .call(
             json!({"method": "memory.capture", "session_id": SESSION, "messages": [
@@ -42,6 +42,7 @@ async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
     assert_eq!(queued["jobs"].as_array().map(Vec::len), Some(1), "{queued}");
     let work = daemon.call(next.clone()).await;
     assert_eq!(work["state"], "work", "{work}");
+    kernel::test_clock::step(ahead_ms);
     let failed = daemon
         .call(json!({
             "method": "memory.capture.submit",
@@ -51,7 +52,12 @@ async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
         }))
         .await;
     assert_eq!(failed["state"], "pending", "{failed}");
-    kernel::test_clock::step(-ahead_ms);
+    // The stored deadline stands a second ahead of the clock at the failure, so a minute behind that clock it is
+    // near enough to hold the turn. With no deadline stored, or one by another clock, the turn is offered here.
+    kernel::test_clock::step(-MINUTE_MS);
+    let held = daemon.call(next.clone()).await;
+    assert_eq!(held["state"], "pending", "{held}");
+    kernel::test_clock::step(MINUTE_MS - ahead_ms);
 
     let until = Instant::now() + ASKED_FOR;
     let state = loop {
