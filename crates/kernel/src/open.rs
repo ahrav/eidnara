@@ -1354,8 +1354,7 @@ struct FormatMarker {
 ///
 /// Returns `IdentityMismatch` only for a structurally valid kernel family with
 /// different identity. Failed integrity or marker checks are inconclusive, and so is a page that `integrity_check`
-/// reports as unread. A failed call of the engine answers as [`map_unread_identity`] says, and that of the commit
-/// position's read as [`map_sqlite`] says.
+/// reports as unread. A failed call of the engine answers as [`map_unread_identity`] says.
 pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelError> {
     let integrity_check: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
@@ -1407,14 +1406,15 @@ fn classify_open_kernel(
         && marker.schema_digest == expected.digest
         && digest == expected.digest
         && inventory == expected.inventory;
-    tx.commit().map_err(map_unread_identity)?;
-    if exact {
-        Ok(OpenIdentity::Exact {
-            highest_commit: KernelStore::tip_on(conn)?,
-        })
+    let identity = if exact {
+        OpenIdentity::Exact {
+            highest_commit: crate::commit_read::tip(&tx).map_err(map_unread_identity)?,
+        }
     } else {
-        Ok(OpenIdentity::Mismatch)
-    }
+        OpenIdentity::Mismatch
+    };
+    tx.commit().map_err(map_unread_identity)?;
+    Ok(identity)
 }
 
 /// The engine's error behind the `report` of a `quick_check` that stopped at a page it could not read. SQLite answers
@@ -1935,6 +1935,35 @@ mod tests {
                 "{report}"
             );
         }
+    }
+
+    /// The commit position is the last read of the identity check. An error of the engine there that is no failed read
+    /// is told as the other statements' are, and not as a reader's of an open store.
+    #[test]
+    fn a_commit_position_that_the_engine_refuses_to_read_is_no_io_failure() {
+        use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        drop(KernelStore::open(&root).unwrap());
+        let mut conn =
+            open_for_classification(root.join("kernel.sqlite"), OpenFlags::empty()).unwrap();
+        let expected = expected_identity().unwrap();
+        assert!(matches!(
+            classify_open_kernel(&mut conn, expected),
+            Ok(OpenIdentity::Exact { .. })
+        ));
+        conn.authorizer(Some(|context: AuthContext<'_>| match context.action {
+            AuthAction::Read {
+                table_name: "commit_log",
+                ..
+            } => Authorization::Deny,
+            _ => Authorization::Allow,
+        }))
+        .unwrap();
+        assert_eq!(
+            classify_open_kernel(&mut conn, expected).map(drop),
+            Err(KernelError::Inconclusive)
+        );
     }
 
     /// A link in the main file's place and a file cut below a header are no store's file; a file that cannot be read
