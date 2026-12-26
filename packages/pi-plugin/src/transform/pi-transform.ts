@@ -285,6 +285,28 @@ function withoutMemoryBlock(m0: string): string | undefined {
     return m0.startsWith("<project-memory>\n") ? "" : undefined;
 }
 
+/** What the store keeps of a text on which its scan for secrets gave up. The daemon serves that. */
+const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(text);
+
+/**
+ * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
+ * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where
+ * `isNext` takes what stands behind it for what the daemon puts there.
+ */
+function behindBlock(
+    text: string,
+    tag: string,
+    from: number,
+    gap: "\n" | "\n\n",
+    isNext: (at: number) => boolean = () => true,
+): number {
+    if (!text.startsWith(`<${tag}>\n`, from)) return from;
+    const close = `\n</${tag}>${gap}`;
+    const end = text.indexOf(close, from);
+    const at = end + close.length;
+    return end < 0 || !isNext(at) ? -1 : at;
+}
+
 /**
  * An m0 text without the `<user-profile>` block, or `undefined` where the block or the documents
  * ahead of it do not end. The wire document gives the block its place: at the start, or right behind
@@ -294,15 +316,8 @@ function withoutMemoryBlock(m0: string): string | undefined {
  */
 function withoutProfile(m0: string): string | undefined {
     if (!m0.includes("user-profile>\n")) return m0;
-    /** The place behind the block `tag` at `from`: `from` where there is none, -1 where it does not end. */
-    const behind = (tag: string, from: number): number => {
-        if (!m0.startsWith(`<${tag}>\n`, from)) return from;
-        const close = `\n</${tag}>\n\n`;
-        const end = m0.indexOf(close, from);
-        return end < 0 ? -1 : end + close.length;
-    };
-    const from = behind("project-docs", 0);
-    const end = from < 0 ? -1 : behind("user-profile", from);
+    const from = behindBlock(m0, "project-docs", 0, "\n\n");
+    const end = from < 0 ? -1 : behindBlock(m0, "user-profile", from, "\n\n");
     return end < 0 ? undefined : m0.slice(0, from) + m0.slice(end);
 }
 
@@ -312,9 +327,10 @@ function withoutProfile(m0: string): string | undefined {
  * when it compacts by itself; the two hold what the user said in other sessions. Where the latest
  * compaction is one that this wrote, a declined pass therefore sends neither. A text that is the
  * memory block alone leaves nothing to write, and `undefined` says that a profile or a memory cannot
- * be told from the rest.
+ * be told from the rest, or that m0 is a placeholder. Pi would drop the folded turns for that one word.
  */
 function historyOf(m0: string): string | undefined {
+    if (isPlaceholder(m0)) return undefined;
     const withoutMemory = withoutMemoryBlock(m0);
     return withoutMemory === undefined ? undefined : withoutProfile(withoutMemory);
 }
@@ -324,19 +340,25 @@ function historyOf(m0: string): string | undefined {
  * boundary covers as well, and ahead of them what they correct in m0. A changed user profile and the notes, which can
  * follow, are no summary of this session and stay out. The wire document gives each block its place, and one is read at
  * its own alone: a note can hold any text, these tags among it, while the daemon escapes what stands in the two blocks.
+ * `undefined` says that summaries can be there that this text does not tell: m1 is a placeholder, or a mask has taken the
+ * end of one of the two along. A closing tag in a note is told from the block's own by what follows it, so a note that
+ * quotes that as well still passes for the end of a block that has lost its own.
  */
-function summariesSince(m1: string): string {
+function summariesSince(m1: string): string | undefined {
+    if (isPlaceholder(m1)) return undefined;
     const wrapper = "<session-history-since>\n";
     if (!m1.startsWith(wrapper)) return "";
-    /** The place behind the block `tag` that begins at `from`, or `from` where none does. */
-    const behind = (tag: string, from: number): number => {
-        const close = `\n</${tag}>\n`;
-        const end = m1.startsWith(`<${tag}>\n`, from) ? m1.indexOf(close, from) : -1;
-        return end < 0 ? from : end + close.length;
-    };
-    const from = behind("memory-updates", wrapper.length);
-    const end = behind("new-history_segments", from);
-    return end > from ? `${m1.slice(0, end)}</session-history-since>` : "";
+    const last = "</session-history-since>";
+    const opens = (tag: string, at: number) => m1.startsWith(`<${tag}>\n`, at);
+    const from = behindBlock(m1, "memory-updates", wrapper.length, "\n", (at) =>
+        opens("new-history_segments", at),
+    );
+    const isBehindSummaries = (at: number) =>
+        opens("new-user-profile", at) || opens("new-notes", at) || m1.slice(at) === last;
+    const end =
+        from < 0 ? -1 : behindBlock(m1, "new-history_segments", from, "\n", isBehindSummaries);
+    if (end < 0) return undefined;
+    return end > from ? `${m1.slice(0, end)}${last}` : "";
 }
 
 /**
@@ -626,7 +648,9 @@ export function createPiTransform(options: PiTransformOptions) {
                     second?.id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)
                 ) {
                     const since = summariesSince(textOf(second.message) ?? "");
-                    if (since) summary = summary ? `${summary}\n\n${since}` : since;
+                    // The boundary covers the summaries of m1 too, so Pi would drop their turns.
+                    if (since === undefined) summary = "";
+                    else if (since) summary = summary ? `${summary}\n\n${since}` : since;
                 }
                 replacement = messages;
                 return undefined;

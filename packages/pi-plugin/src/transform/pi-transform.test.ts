@@ -1781,6 +1781,9 @@ describe("Pi eviction at a reserved boundary row", () => {
     const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
     // The daemon does not escape a note.
     const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
+    /** A note with the end of each of the two blocks on a line of its own. */
+    const CLOSING_NOTES =
+        "<new-notes>\n- #1: It ends so:\n</memory-updates>\nand so:\n</new-history_segments>\nCall Ada.\n</new-notes>";
     for (const [what, m1, id, written] of [
         ["the summaries since", since(SINCE), "eidnara:synthetic:m1", since(SINCE)],
         [
@@ -1809,8 +1812,14 @@ describe("Pi eviction at a reserved boundary row", () => {
             since(UPDATES, SINCE),
         ],
         [
-            "nothing of corrections that no summary follows",
-            since(UPDATES, QUOTING_NOTES),
+            "corrections and summaries up to their own end ahead of a note with the ends of both",
+            since(UPDATES, SINCE, CLOSING_NOTES),
+            "eidnara:synthetic:m1",
+            since(UPDATES, SINCE),
+        ],
+        [
+            "nothing of a note with the ends of both alone",
+            since(CLOSING_NOTES),
             "eidnara:synthetic:m1",
             "",
         ],
@@ -1932,26 +1941,58 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(eviction?.details).toEqual(mark(written));
     });
 
+    /** A second message whose summaries the boundary covers too. */
+    const NEWER =
+        "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\n</new-history_segments>\n</session-history-since>";
+
     it.each([
-        ["the profile does not end", `<user-profile>\n- Speaks Danish.\n${HISTORY}`],
+        ["the profile does not end", `<user-profile>\n- Speaks Danish.\n${HISTORY}`, NEWER],
         [
             "the block of documents ahead of it does not end",
             `<project-docs>\nOne.\n${USER}${HISTORY}`,
+            NEWER,
         ],
         [
             "a mask took the end of the documents and the profile's first line along",
             `<project-docs>\nOne: [masked]" here.\n- Speaks Danish.\n</user-profile>\n\n${HISTORY}`,
+            NEWER,
         ],
+        ["the store kept a placeholder for the whole text", "<REDACTED:secret>", NEWER],
         [
             "a mask took the memory's first line along",
             `<session-history>\n## 1-2 \u00b7 Row\nTags [masked]" and so on.\nA note.\n</project-memory>`,
+            NEWER,
         ],
-    ])("writes nothing, and no newer summary either, where %s", async (_, served) => {
+        [
+            "the store kept a placeholder for the newer summaries and what stands beside them",
+            HISTORY,
+            "<REDACTED:secret>",
+        ],
+        [
+            "a mask took the end of the newer summaries along",
+            HISTORY,
+            '<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\nOne: [masked]" in a note.\n</new-notes>\n</session-history-since>',
+        ],
+        [
+            "a mask took the end of their corrections and their first line along",
+            HISTORY,
+            '<session-history-since>\n<memory-updates>\n[corrections: a = [masked]" and on.\n</new-history_segments>\n</session-history-since>',
+        ],
+        [
+            "a mask took the end of the newer summaries along and a note has one",
+            HISTORY,
+            `<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\nOne: [masked]" in a note.\n${CLOSING_NOTES}\n</session-history-since>`,
+        ],
+        [
+            "a mask took the end of their corrections along, with the summaries, and a note has one",
+            HISTORY,
+            `<session-history-since>\n<memory-updates>\n[corrections: a = [masked]" in a note.\n${CLOSING_NOTES}\n</session-history-since>`,
+        ],
+        ["no summary follows their corrections", HISTORY, since(UPDATES, QUOTING_NOTES)],
+    ])("writes nothing, and no newer summary either, where %s", async (_, served, m1) => {
         const manager = SessionManager.inMemory("/project");
         const boundary = { mid: manager.appendMessage(user("one")), sequence: 3 };
         manager.appendMessage(user("now"));
-        const m1 =
-            "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\n</new-history_segments>\n</session-history-since>";
         const second = {
             id: "eidnara:synthetic:m1",
             message: { role: "user", content: m1, timestamp: 0 },
@@ -2013,6 +2054,8 @@ describe("Pi eviction at a reserved boundary row", () => {
         const [short, long] = ["x", "x".repeat(80_000)];
         expect(offersOver(history("1-2"), short)).toEqual([true, false, false]);
         expect(offersOver(history("1-2"), long)).toEqual([true, true, false]);
+        // The word that an earlier build wrote where the store had kept no more of the history.
+        expect(offersOver("<REDACTED:secret>", long)).toEqual([true, true, false]);
         // A text that tells each of them, and the ones that a budget leaves out by now.
         expect(offersOver(history("1-2", "3-4", "5-6"), long)).toEqual([false, false, false]);
         expect(offersOver(whole, long)).toEqual([false, false, false]);
