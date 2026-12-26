@@ -119,6 +119,12 @@ async fn faulted(
     fault.begin(&file);
     // No mode refuses root, so the daemon of such a user meets no fault at a refused file.
     let met = !matches!(fault, Fault::Refused) || std::fs::read(&file).is_err();
+    if !met {
+        const READABLE: &str =
+            "this user reads a file of mode 000, so no route was opened over a refused file";
+        assert!(std::env::var_os("CI").is_none(), "{READABLE}");
+        eprintln!("{READABLE}");
+    }
     met.then_some((daemon, project, file))
 }
 
