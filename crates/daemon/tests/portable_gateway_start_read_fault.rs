@@ -5,13 +5,17 @@
 //! it, the kernel store (`eidnara/context/kernel/kernel.sqlite`), which holds the memory a gateway finds and reads.
 //! Each open tries again for up to 60 s for a held lease and for an error that can pass (`HandlerCore::run_store_open`
 //! in `crates/daemon/src/lib.rs` and `KernelOpenCoordinator::open` in `crates/daemon/src/kernel_routes/mod.rs`). Each
-//! faulted test here fails one read of one of the two files with `EIO` and lifts the fault. Two hold the daemon to a
+//! faulted test here fails one read of one of the two files with `EIO` and lifts the fault. Three hold the daemon to a
 //! Find that answers `complete` within [`RECOVERY`] and to the two lines its log then has of the open; one holds the
 //! word `search status` has for the kernel store.
 //!
+//! The last five tests need no `strace`. Four take the cache store's directory its permission bits for a while, so
+//! every call of a try fails there with `EACCES`, and hold the log's lines of an open that met more than one cause.
+//!
 //! The fault is made by `strace`, which must be installed and allowed to trace, as in
 //! `portable_gateway_full_volume_log.rs`: `start` runs under `strace -f -P <file>`, which follows the daemon that
-//! `start` spawns and fails the first `pread64` of that file in each thread. Ending `strace` lifts the fault.
+//! `start` spawns and fails the first `pread64` of that file in each thread, or the first `read`, by which the daemon
+//! looks at the cache store's header ahead of the engine. Ending `strace` lifts the fault.
 //!
 //! What a host meets where an open ends at its first failed read: `start` answers `running`, `status` answers
 //! `running` and `healthy`, Bind binds, and every Find answers `unavailable` until a person runs `stop` and `start`.
@@ -29,7 +33,7 @@
 mod support;
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -167,6 +171,85 @@ impl Host {
         lines.retain(|line| line.contains("store open") || line.contains("lease held"));
         lines
     }
+
+    /// A host whose daemon made its two stores and has stopped.
+    fn with_stores() -> Self {
+        let mut host = Self::new();
+        host.start();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while host.search_status() != "open" {
+            assert!(Instant::now() < deadline, "the clean daemon's stores");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        host.stop();
+        host
+    }
+
+    fn start(&mut self) {
+        let started = self.run(&self.start_args().each_ref().map(String::as_str));
+        self.running = true;
+        assert_eq!(Self::words(&started), "running/started", "{started}");
+    }
+
+    fn stop(&mut self) {
+        let stopped = self.run(&["stop"]);
+        assert_eq!(stopped["state"], "stopped", "{stopped}");
+        self.running = false;
+    }
+
+    /// Takes the cache store's lease, as a daemon that has not yet ended holds it.
+    fn hold_cache_lease(&self) -> std::fs::File {
+        let entries = std::fs::read_dir(self.data.join(CONTEXT)).expect("the store's directory");
+        let lease = entries
+            .map(|entry| entry.expect("an entry").path())
+            .find(|path| path.extension().is_some_and(|kind| kind == "lease"));
+        let lease = std::fs::File::open(lease.expect("a lease file")).expect("the lease file");
+        lease.lock().expect("the lease is free");
+        lease
+    }
+
+    /// The whole lines of the daemon's log on a store's open or on a lease, once it has `count` of them or ten seconds
+    /// have passed.
+    fn told(&self, count: usize) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let log = std::fs::read(self.data.join(".eidnara-coordination/eidnara.log"));
+            let log = String::from_utf8_lossy(&log.expect("the daemon's log")).into_owned();
+            let whole = log.rsplit_once('\n').map_or("", |(whole, _)| whole);
+            let told = |line: &&str| line.contains("store open") || line.contains("lease");
+            let lines: Vec<String> = whole.lines().filter(told).map(str::to_owned).collect();
+            if lines.len() >= count || Instant::now() >= deadline {
+                return lines;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// The directory of the cache store and of its lease file, under the data root.
+const CONTEXT: &str = "eidnara/context";
+
+/// A directory without its permission bits until this is dropped. Every call on a file in it fails meanwhile with
+/// `EACCES`, which carries the system's number and so is a cause that can pass.
+struct Closed(PathBuf);
+
+impl Closed {
+    /// Whether a directory's mode stops the user, which it does not for a privileged one.
+    fn stops_the_user() -> bool {
+        !rustix::process::geteuid().is_root()
+    }
+
+    fn new(directory: &Path) -> Self {
+        let mode = std::fs::Permissions::from_mode(0o000);
+        std::fs::set_permissions(directory, mode).expect("the directory's mode");
+        Self(directory.to_path_buf())
+    }
+}
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700));
+    }
 }
 
 /// The path of `strace`, searched on the test's own `PATH`, since the traced command runs with none.
@@ -217,30 +300,26 @@ struct Started {
 }
 
 /// Seeds a host with one memory through a clean daemon, stops it, and starts it again under `strace`, which
-/// watches the reads of `file` under the data root and, where `fail` says so, fails the first one in each thread
-/// with `EIO`. `strace` ends once the daemon runs and a read has failed, or, where none is to fail, once the kernel
-/// store has left `store_starting`; a Find is then tried until it answers `complete` or [`RECOVERY`] has passed.
-fn started(file: &str, fail: bool) -> Started {
+/// watches the calls `call` on `file` under the data root and, where `fail` says so, fails the first one in each
+/// thread with `EIO`. `strace` ends once the daemon runs and a call has failed, or, where none is to fail, once the
+/// kernel store has left `store_starting`; a Find is then tried until it answers `complete` or [`RECOVERY`] has passed.
+fn started(file: &str, call: &str, fail: bool) -> Started {
     let mut host = Host::new();
-    let clean = host.run(&host.start_args().each_ref().map(String::as_str));
-    host.running = true;
-    assert_eq!(Host::words(&clean), "running/started", "{clean}");
+    host.start();
     host.seed("harbor", "the harbor opens at six");
     let control = host.found("harbor");
     assert_eq!(control, "complete, 1 results", "the clean daemon");
-    let stopped = host.run(&["stop"]);
-    assert_eq!(stopped["state"], "stopped", "{stopped}");
-    host.running = false;
+    host.stop();
 
     let trace = host.scratch.path().join("trace");
     let mut command = Command::new(strace());
     // With `-I 2` a fatal signal ends `strace` between two calls, so ending it detaches every process it follows.
     command.args(["-I", "2", "-f", "-qq", "-o"]).arg(&trace);
-    command.args(["-e", "trace=pread64"]);
+    command.arg("-e").arg(format!("trace={call}"));
     if fail {
         command.args([
             "-e",
-            &format!("inject=pread64:error=EIO:delay_enter={HELD_UP}:when=1"),
+            &format!("inject={call}:error=EIO:delay_enter={HELD_UP}:when=1"),
         ]);
     }
     command.arg("-P").arg(host.data.join(file));
@@ -309,15 +388,15 @@ fn started(file: &str, fail: bool) -> Started {
 const KERNEL_FILE: &str = "eidnara/context/kernel/kernel.sqlite";
 const CACHE_FILE: &str = "eidnara/context/store.db";
 
-/// Holds a start that met one failed read of `file` to a Find that answers once the fault is gone, and the log's lines
-/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold the failed
-/// read's [`HELD_UP`] and the first pause of a quarter of a second. So no line has the words `store open failed`, and
-/// none tells of a held lease.
-fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
-    let started = started(file, true);
+/// Holds a start that met one failed `call` on `file` to a Find that answers once the fault is gone, and the log's
+/// lines of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold the
+/// failed call's [`HELD_UP`] and the first pause of a quarter of a second. So no line has the words `store open
+/// failed`, and none tells of a held lease.
+fn serves_behind_a_failed_read(file: &str, call: &str, attempt: &str, opened: &str) {
+    let started = started(file, call, true);
     assert_eq!(
         started.found, "complete, 1 results",
-        "{} read of {file} failed with EIO at start. {RECOVERY:?} behind the lifted fault the daemon, which \
+        "{} {call} of {file} failed with EIO at start. {RECOVERY:?} behind the lifted fault the daemon, which \
          `status` answers as {}, gives a new gateway's Find this and not the memory; `search status`: {}; the \
          daemon's log: {}",
         started.failed, started.status, started.search, started.log
@@ -326,11 +405,7 @@ fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
         panic!("two lines of the opens: {:?}", started.opens);
     };
     assert_eq!(first, attempt);
-    let seconds = last
-        .strip_prefix(opened)
-        .and_then(|rest| rest.strip_prefix(" after ")?.strip_suffix('s'))
-        .unwrap_or_else(|| panic!("the line of the store that opened: {last}"));
-    let seconds: f64 = seconds.parse().expect("the seconds");
+    let seconds = seconds_of(last, &format!("{opened} after"), "s");
     assert!(seconds >= 1.25, "{last}");
 }
 
@@ -339,7 +414,7 @@ fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
 #[test]
 fn a_start_whose_reads_are_watched_and_not_failed_serves() {
     for file in [KERNEL_FILE, CACHE_FILE] {
-        let started = started(file, false);
+        let started = started(file, "pread64", false);
         let served = (started.failed, started.found.as_str());
         assert_eq!(
             served,
@@ -356,6 +431,7 @@ fn a_start_whose_reads_are_watched_and_not_failed_serves() {
 fn the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start() {
     serves_behind_a_failed_read(
         KERNEL_FILE,
+        "pread64",
         "daemon: kernel store open attempt failed: kernel store I/O failed; trying again for up to 60s",
         "daemon: kernel store opened",
     );
@@ -366,7 +442,21 @@ fn the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start() {
 fn the_cache_store_opens_behind_one_failed_read_of_its_file_at_start() {
     serves_behind_a_failed_read(
         CACHE_FILE,
+        "pread64",
         "daemon: store open attempt failed: store: storage backend: disk I/O error; trying again for up to 60s",
+        "daemon: store opened",
+    );
+}
+
+/// The daemon looks at the cache store's header itself, ahead of the engine. A look that fails says nothing of what the
+/// file holds, so the open is tried again and not ended as one on a file of another kind.
+#[test]
+fn the_cache_store_opens_behind_one_failed_read_of_its_header_at_start() {
+    serves_behind_a_failed_read(
+        CACHE_FILE,
+        "read",
+        "daemon: store open attempt failed: store: storage io: Input/output error (os error 5); trying again for up \
+         to 60s",
         "daemon: store opened",
     );
 }
@@ -375,7 +465,7 @@ fn the_cache_store_opens_behind_one_failed_read_of_its_file_at_start() {
 /// foreign one or a corrupt one, whose stated cure is an empty store. The file is whole: the control above reads it.
 #[test]
 fn a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use() {
-    let started = started(KERNEL_FILE, true);
+    let started = started(KERNEL_FILE, "pread64", true);
     assert!(
         ["open", "unavailable/store_unavailable"].contains(&started.search.as_str()),
         "{} read of {KERNEL_FILE} failed with EIO at start, and `search status` answers {}; the daemon's log: {}",
@@ -383,4 +473,160 @@ fn a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_canno
         started.search,
         started.log
     );
+}
+
+/// The first try's line of an open that met the closed directory, and the line of one that met a held lease.
+const CLOSED: &str = "daemon: store open attempt failed: store: storage io: Permission denied (os error 13); trying \
+                      again for up to 60s";
+const LEASE_HELD: &str = "daemon: storage lease held; waiting up to 60s for predecessor exit";
+
+/// Longer than two of the open's pauses, which are a second at most: by then a try has met what the test changed.
+const TWO_PAUSES: Duration = Duration::from_secs(3);
+
+/// The seconds of `line`, which begins with `told`, a blank and the seconds, and ends with `rest`.
+fn seconds_of(line: &str, told: &str, rest: &str) -> f64 {
+    let seconds = line
+        .strip_prefix(told)
+        .and_then(|line| line.strip_prefix(' ')?.strip_suffix(rest))
+        .unwrap_or_else(|| panic!("a line that begins {told:?} and ends {rest:?}: {line}"));
+    seconds.parse().expect("the seconds")
+}
+
+/// What the line of an open that ended at a file of another kind says behind its seconds.
+fn ended_at_a_file_of_another_kind(store: &Path) -> String {
+    let store = store.display();
+    format!(
+        "s; store open failed: store: database does not match the baseline: {store}: file is not a database"
+    )
+}
+
+/// A later try that meets a cause no try can pass ends the open there, and its line has the label of an open that
+/// tried again for another cause than a lease. The first try's line stands once, though later tries met the closed
+/// directory too, and the file of another kind keeps its bytes.
+#[test]
+fn a_file_of_another_kind_met_by_a_later_try_ends_the_cache_stores_open_with_its_line() {
+    if !Closed::stops_the_user() {
+        return;
+    }
+    let mut host = Host::with_stores();
+    let context = host.data.join(CONTEXT);
+    let store = context.join("store.db");
+    let foreign = "no database".repeat(64);
+    std::fs::write(&store, &foreign).expect("a file of another kind");
+    let closed = Closed::new(&context);
+    host.start();
+    assert_eq!(host.told(1), [CLOSED]);
+    // The second and the third try begin a quarter of a second and 0.79 s behind the first.
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(host.told(1), [CLOSED], "one line for the first try alone");
+    drop(closed);
+    let told = host.told(2);
+    let [_, ended] = told.as_slice() else {
+        panic!("two lines of the open: {told:?}");
+    };
+    let failure = ended_at_a_file_of_another_kind(&store);
+    let seconds = seconds_of(ended, "daemon: store open ended after", &failure);
+    assert!(seconds >= 1.0, "{ended}");
+    assert_eq!(std::fs::read(&store).expect("the file"), foreign.as_bytes());
+}
+
+/// Starts `host` while the test holds the cache store's lease, and closes the store's directory once the log tells of
+/// the lease, for [`TWO_PAUSES`]. The first try met the lease, so the log has no line of a try that failed.
+fn start_behind_a_lease_and_then_a_closed_directory(host: &mut Host) -> (std::fs::File, Closed) {
+    let lease = host.hold_cache_lease();
+    host.start();
+    assert_eq!(host.told(1), [LEASE_HELD]);
+    let closed = Closed::new(&host.data.join(CONTEXT));
+    std::thread::sleep(TWO_PAUSES);
+    assert_eq!(host.told(1), [LEASE_HELD]);
+    (lease, closed)
+}
+
+/// The label of an open's last line follows the last failed try's cause. Here that is the closed directory, so once
+/// the lease is free and the directory open again, the line tells of a store that opened and of no lease released.
+#[test]
+fn an_open_that_met_a_lease_and_then_a_closed_directory_tells_of_no_released_lease_once_it_opens() {
+    if !Closed::stops_the_user() {
+        return;
+    }
+    let mut host = Host::with_stores();
+    let (lease, closed) = start_behind_a_lease_and_then_a_closed_directory(&mut host);
+    // The lease first: a try that still met it would make it the last cause again.
+    drop(lease);
+    drop(closed);
+    let told = host.told(2);
+    let [_, opened] = told.as_slice() else {
+        panic!("two lines of the open: {told:?}");
+    };
+    let seconds = seconds_of(opened, "daemon: store opened after", "s");
+    assert!(seconds >= TWO_PAUSES.as_secs_f64(), "{opened}");
+}
+
+/// A later try that ends such an open at a file of another kind tells of it under the same label, and not as the end
+/// of a wait on a lease.
+#[test]
+fn a_file_of_another_kind_ends_an_open_that_met_a_lease_and_then_a_closed_directory_as_no_lease_wait()
+ {
+    if !Closed::stops_the_user() {
+        return;
+    }
+    let mut host = Host::with_stores();
+    let store = host.data.join(CONTEXT).join("store.db");
+    std::fs::write(&store, "no database".repeat(64)).expect("a file of another kind");
+    let (lease, closed) = start_behind_a_lease_and_then_a_closed_directory(&mut host);
+    drop(lease);
+    drop(closed);
+    let told = host.told(2);
+    let [_, ended] = told.as_slice() else {
+        panic!("two lines of the open: {told:?}");
+    };
+    let failure = ended_at_a_file_of_another_kind(&store);
+    let seconds = seconds_of(ended, "daemon: store open ended after", &failure);
+    assert!(seconds >= TWO_PAUSES.as_secs_f64(), "{ended}");
+}
+
+/// The other way round, each step behind a line of the log: an open whose first try met the closed directory tells of
+/// that try; once the directory is open it meets the lease that the test holds and tells of it; and once the lease is
+/// free it tells of the lease released, since the last failed try met the lease.
+#[test]
+fn an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_released_once_it_opens()
+{
+    if !Closed::stops_the_user() {
+        return;
+    }
+    let mut host = Host::with_stores();
+    let lease = host.hold_cache_lease();
+    let closed = Closed::new(&host.data.join(CONTEXT));
+    host.start();
+    assert_eq!(host.told(1), [CLOSED]);
+    drop(closed);
+    assert_eq!(host.told(2), [CLOSED, LEASE_HELD]);
+    drop(lease);
+    let told = host.told(3);
+    let [_, _, opened] = told.as_slice() else {
+        panic!("three lines of the open: {told:?}");
+    };
+    seconds_of(
+        opened,
+        "daemon: storage lease released; store opened after",
+        "s",
+    );
+}
+
+/// The engine quotes a name that the store's file holds, and a name can hold a line break or an escape. The first
+/// try's line prints each such character as `?`, so it is one line of the log.
+#[test]
+fn the_line_of_a_first_try_that_failed_is_one_line_whatever_the_engine_quotes() {
+    let mut host = Host::with_stores();
+    let store = rusqlite::Connection::open(host.data.join(CONTEXT).join("store.db"));
+    let unreadable_schema = "PRAGMA writable_schema = ON;
+        INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql)
+        VALUES ('table', 'a' || char(10) || 'b' || char(27) || '[2J', 'x', 0, 'CREATE TABLE x(');";
+    let store = store.expect("the store's file");
+    store.execute_batch(unreadable_schema).expect("a row");
+    drop(store);
+    host.start();
+    let attempt = "daemon: store open attempt failed: store: storage backend: malformed database schema \
+                   (a?b?[2J); trying again for up to 60s";
+    assert_eq!(host.told(1), [attempt]);
 }
