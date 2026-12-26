@@ -158,8 +158,16 @@ volume, since a second one can join the daemon of the first, which reads the pro
 image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
-name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
-old path does not bring them back. To take the memory to another machine, run `eidnara daemon stop` on both, remove
+name on a new machine, begins without its statements, and so does a copy; they stay in the store, no command moves them,
+and a link at the old path does not bring them back. A directory at the old path does: move the project back, or make a
+directory there, and a session in it has them and can list and retire them. So a new project made at the old path begins
+with the old project's statements as its own, and nothing says so: run `/eidnara-memory-mark list` in it and reject each
+that is not its own. What you state at the new place stays with the new path. Close the harness before you move a
+project: a session that is open while you rename goes on storing for the old path. A Pi session of the old place that
+you continue in the new one stores nothing you state there, and its status line says so, until you take Pi's choice
+`Fork into` or run `/clone`. A session that OpenCode continues (`-c`, `-s`, its list of sessions) keeps the memory of
+the directory it began in, also where you started OpenCode in a copy or in the renamed directory. To take the memory to
+another machine, run `eidnara daemon stop` on both, remove
 `$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
 like. A file of the former store that stays beside the copy can damage it.
 

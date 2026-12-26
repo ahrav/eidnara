@@ -364,6 +364,15 @@ describe("renderMemoryList", () => {
         );
     });
 
+    // A project that was moved or renamed is empty for its new path. An answer that only says how
+    // to state a rule sends the user to type again what the store still holds for the old path.
+    test("tells the user of an empty project that memory goes by the path", async () => {
+        const h = harness();
+        expect(await h.list()).toEndWith(
+            "\nMemory goes by this path: a project that was moved, renamed or copied begins empty here, and its rules are still stored for the old path.",
+        );
+    });
+
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {
         const h = harness();
         h.capture(1, "User stated: Always run clippy.", false);

@@ -165,6 +165,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             `${project} has no memory to list. A rejected memory is not listed.`,
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured, that model can read it after the turn, and a rule it finds is normally listed here.',
+            "Memory goes by this path: a project that was moved, renamed or copied begins empty here, and its rules are still stored for the old path.",
         ].join("\n");
     }
     if (found.length === 0) {

@@ -326,6 +326,10 @@ const MISSING_TURNS_TOLD = "eidnara-missing-turns";
 const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
     "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
 
+/** The capture status of a session whose messages the daemon refuses for this project root. */
+const CAPTURE_BEGAN_ELSEWHERE_STATUS =
+    "Memory capture: off in this session, which began in another directory. /clone stores again";
+
 /**
  * Tells the user that the instructions given to `/compact` were not used: neither an eviction nor
  * a cancel reads them. A failure is logged and never thrown, since Pi drops the answer of a hook
@@ -1586,9 +1590,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const captureByProject = new Map<string, ProjectCapture>();
     /** Set as this runtime begins to end. From then on nothing claims model work for it. */
     let isEnding = false;
-    /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
-     * work says nothing about those entries, so only an accepted checkpoint clears the status. */
-    const unconfirmedCheckpoints = new Set<string>();
+    /** Project roots whose latest checkpoint the daemon refused, each with the status that says
+     * so; a drain finding no pending work says nothing about those entries, so only an accepted
+     * checkpoint clears the status. */
+    const unconfirmedCheckpoints = new Map<string, string>();
     activeMemoryCaptureDrains = () =>
         [...captureByProject.values()].map((capture) => capture.drain);
     function createProjectCapture(first: ExtensionContext): ProjectCapture {
@@ -1602,9 +1607,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         latest.ctx,
                         result === "pending"
                             ? "Memory capture: pending"
-                            : unconfirmedCheckpoints.has(scope.projectRoot)
-                              ? "Memory capture: unconfirmed"
-                              : undefined,
+                            : unconfirmedCheckpoints.get(scope.projectRoot),
                     ),
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
@@ -1732,8 +1735,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } catch (error) {
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-            if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
-            setCaptureStatus(ctx, "Memory capture: unconfirmed");
+            // The daemon refuses every message of a session whose earlier ones it queued for another
+            // project root, as in a session that Pi continues in a renamed or moved directory, and
+            // goes on refusing them while it keeps those; a clone has an id of its own.
+            const status =
+                (error as { code?: unknown } | null)?.code === "project_mismatch"
+                    ? CAPTURE_BEGAN_ELSEWHERE_STATUS
+                    : "Memory capture: unconfirmed";
+            if (scope) unconfirmedCheckpoints.set(scope.projectRoot, status);
+            setCaptureStatus(ctx, status);
         }
         return scope;
     }

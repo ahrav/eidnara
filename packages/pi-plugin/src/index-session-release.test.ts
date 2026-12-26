@@ -5346,6 +5346,30 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // A session that Pi continues in a renamed or moved project. The status of a store fault,
+    // "unconfirmed", names neither the cause nor that every later message is refused as well.
+    it("says that the session began in another directory where the daemon refuses it for this one", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture"
+                    ? { state: "project_mismatch", accepted: [] }
+                    : { state: "ready" },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(setStatus).toHaveBeenLastCalledWith(
+                "eidnara-capture",
+                "Memory capture: off in this session, which began in another directory. /clone stores again",
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("drains after a checkpoint the daemon refused, so a full queue can make progress", async () => {
         const methods: string[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
