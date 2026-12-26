@@ -2748,7 +2748,8 @@ pub(crate) fn folds_that_moved(
 /// The store holds the identity that the fold was made of until a pass adopts another: a publication
 /// compares the two in its transaction. So the pass that sees an edit first is the one that finds
 /// it here, whether it folds or not, and it adopts the new identity only behind the removal. An edit
-/// under a fold in use is not seen, since the message stands ahead of the window then.
+/// under a fold in use is not seen, since the message stands ahead of the window then. A fold is in use
+/// from the answer that rendered it, also where that answer was lost on its way and no request held it.
 fn newest_fold_below_an_edit(
     store: &MemoryStore,
     session_id: &str,
@@ -20819,6 +20820,32 @@ pub(crate) mod tests {
             ),
             Some(FrozenTrailingBlankDecision::Strip)
         );
+
+        // The blank that comes late is no edit of the message, and new words in it are one.
+        let mut edited = assistant("target", 2, true);
+        let words = wire::BlockKind::Text {
+            text: "new words".to_string(),
+        };
+        edited.ck.content_mut().insert(0, WireBlock::bare(words));
+        for (target, is_edit) in [(assistant("target", 2, true), false), (edited, true)] {
+            let window = vec![item("user-0", 1, "start"), target, result("target", 3)];
+            let changed = request(newest_session, window);
+            let loaded = newest_store.load(newest_session).unwrap();
+            let stored = newest_store.all_block_identities_for_test(newest_session);
+            let enforcement = enforce_block_identity(
+                &loaded.meta,
+                &WindowIdentities::new(stored),
+                &normalize_synthetic_todo_ingress(&changed),
+                &project_messages(&changed.messages).unwrap(),
+                &loaded.core,
+                None,
+                None,
+            );
+            let found: Vec<_> = (enforcement.tail_re_adoptions.iter())
+                .map(|re_adoption| (re_adoption.mid.as_str(), re_adoption.is_edit))
+                .collect();
+            assert_eq!(found, [("target", is_edit)]);
+        }
 
         let still_newest = run(
             &newest_store,

@@ -1315,14 +1315,15 @@ repository, on the evaluation host.
   (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
   gone, the daemon changes nothing and asks for the array to its end. A summary tells of the messages as they were when
-  it was made. Where one of them is edited under its id before the summary has been in a request, the summary goes and
+  it was made. Where one of them is edited under its id before the summary is in use, the summary goes and
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen. The newest answer of a turn is compared once with what an earlier pass had taken as settled,
-  and an edit behind that is not seen either. The plugin measures a window on from the size of the last one, and anew
-  where a message of that one was edited. A run of the summarizer that fails takes nothing out of the request of
-  OpenCode or Pi either: the window stands still and the next run starts at the same message.
+  use an edit is not seen. It is in use from the first answer of the daemon that holds it, also where that answer was
+  lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
+  taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
+  last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the
+  request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
   There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
   have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
   "Messages 5-9 were not summarized". It waits until the provider's count has reached 95 percent of the model's hard

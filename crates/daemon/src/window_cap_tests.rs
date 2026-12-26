@@ -1292,6 +1292,29 @@ mod request_loop {
         assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
     }
 
+    /// The next such message stands behind a fold that the window names, so this asks how a request says where it begins.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_message_that_reaches_the_cap_alone_is_folded_behind_the_first() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let mut long = user_row();
+        long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .collect();
+        let mut second = long.clone();
+        second["id"] = json!("second-row");
+        second["parentId"] = json!("user-row");
+        let rows = [long, second];
+        let mut boundary = Value::Null;
+        for (held, end) in [(1, "user-row"), (2, "second-row")] {
+            let fires = pass_over(&handler, &store, &rows[..held], &boundary, true).await;
+            assert_eq!(fires["history_summarizer"]["fired"], true, "{end}: {fires}");
+            let folds = pass_over(&handler, &store, &rows[..held], &boundary, true).await;
+            boundary = folds["boundary"].clone();
+            assert_eq!(boundary["mid"], end, "{folds}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn a_request_loop_projects_a_capped_window_and_stores_each_message_once() {
         const REQUESTS: usize = 80;
