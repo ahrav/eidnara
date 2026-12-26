@@ -924,3 +924,79 @@ async fn a_lead_of_a_dropped_value_is_not_kept() {
         "the corrected value is stored {old} times beside the correction"
     );
 }
+
+/// The user states a value in Pi and states it again in OpenCode, where the second statement is extracted and an
+/// assistant's observation then contests it. The late answer for the first message names the contested statement
+/// as the memory that already holds its words. The contest stays: a build that keeps the copy lets words typed
+/// ahead of the observation settle it. In typed order, with the repeat typed behind the observation, the same
+/// answer settles the contest.
+#[tokio::test]
+async fn a_repeat_typed_ahead_of_a_contested_statement_settles_no_contest() {
+    if ran_in_a_child("a_repeat_typed_ahead_of_a_contested_statement_settles_no_contest") {
+        return;
+    }
+    const STATED: &str = "The staging port is 5000.";
+    const OBSERVED: &str = "The config file sets the staging port to 6000.";
+    let whole = |text: &str| json!({"category": "PROJECT_RULES", "content": text, "quote": text, "speaker": "user"});
+    let nothing = |_: &Value| json!({"statements": []});
+    for (late, contests) in [(true, 1), (false, 0)] {
+        let daemon = start().await;
+        let first = format!("{STATED} Nginx restarts nightly.");
+        let opencode = bind_opencode(&daemon).await;
+        if late {
+            offer_on(&daemon, PI_SESSION, ("typed-1", "user", &first)).await;
+        }
+        offer_on(&daemon, (opencode, SECOND), ("typed-2", "user", STATED)).await;
+        drain_on(&daemon, (opencode, SECOND), nothing, |text, _| {
+            json!([whole(text)])
+        })
+        .await;
+        offer_on(
+            &daemon,
+            (opencode, SECOND),
+            ("typed-3", "assistant", OBSERVED),
+        )
+        .await;
+        drain_on(&daemon, (opencode, SECOND), nothing, |text, statement| {
+            json!([{"category": "PROJECT_RULES", "content": text, "quote": text, "contests": [statement]}])
+        })
+        .await;
+        assert_eq!(stored_of(&daemon, "contested_by").await, 1);
+        if !late {
+            offer_on(&daemon, PI_SESSION, ("typed-1", "user", &first)).await;
+        }
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let rows = prompt["existing_memories"].as_array().unwrap();
+        let statement = (rows.iter())
+            .find(|row| {
+                row["content"]
+                    .as_str()
+                    .is_some_and(|content| content.contains(STATED))
+            })
+            .unwrap_or_else(|| panic!("the statement is offered: {prompt}"));
+        assert_eq!(statement["contested"], true, "{prompt}");
+        let mut repeat = whole(STATED);
+        repeat["duplicate_of"] = statement["id"].clone();
+        let answer = json!({"version": 1, "decisions": [
+            {"message_id": prompt["messages"][0]["id"], "memories": [repeat]}]});
+        let settled = daemon
+            .call(
+                json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+                    "model": work["model"], "output": answer.to_string()}),
+            )
+            .await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        let kept = (
+            stored_of(&daemon, STATED).await,
+            stored_of(&daemon, "contested_by").await,
+        );
+        daemon.shutdown().await;
+        assert_eq!(
+            kept,
+            (1, contests),
+            "late {late}: the statement's rows and the contests on them"
+        );
+    }
+}

@@ -1546,6 +1546,25 @@ impl CaptureWork {
                 {
                     memory.duplicate_of = None;
                 }
+                // Words typed ahead of a contested later statement settle no
+                // contest on it: the contest was put on the statement behind
+                // them. The memory names no copy, and publication, which
+                // finds the row that holds its words, writes nothing.
+                let source = plan.messages.get(index);
+                let repeats_later = (memory.duplicate_of.as_ref())
+                    .and_then(|target| plan.existing.iter().find(|row| row.id == *target))
+                    .is_some_and(|row| {
+                        row.contested
+                            && source.is_some_and(|source| row.is_later_statement_for(source))
+                            && !super::is_another_approved_text(
+                                row,
+                                &memory.content,
+                                memory.lead.as_deref(),
+                            )
+                    });
+                if user_source && repeats_later {
+                    memory.duplicate_of = None;
+                }
             }
             if restored {
                 *own.last_mut().expect("the source settled as validated") = memories;
