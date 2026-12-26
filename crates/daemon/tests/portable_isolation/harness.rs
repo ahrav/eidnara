@@ -1,6 +1,6 @@
-//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and the
-//! two writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against its
-//! rows, with the tests of that check and of the registry.
+//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two
+//! of the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against
+//! its rows, with the tests of that check and of the registry.
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
