@@ -316,14 +316,27 @@ impl<'a> Session<'a> {
     }
 }
 
-/// The strings of `answer` that hold [`RULE`].
+/// The strings of `answer` that hold [`RULE`], the names of its members among them.
 fn holding_rule(answer: &Value) -> Vec<&str> {
     match answer {
         Value::String(text) if text.contains(RULE) => vec![text],
         Value::Array(values) => values.iter().flat_map(holding_rule).collect(),
-        Value::Object(members) => members.values().flat_map(holding_rule).collect(),
+        Value::Object(members) => (members.iter())
+            .flat_map(|(name, value)| {
+                let name = name.contains(RULE).then_some(name.as_str());
+                name.into_iter().chain(holding_rule(value))
+            })
+            .collect(),
         _ => Vec::new(),
     }
+}
+
+#[test]
+fn a_member_named_by_the_rule_holds_it() {
+    let name = format!("- {RULE}");
+    let answer = json!([{ "text": RULE, name.clone(): ["another text"] }]);
+    let held: BTreeSet<&str> = holding_rule(&answer).into_iter().collect();
+    assert_eq!(held, BTreeSet::from([RULE, &name]));
 }
 
 /// What stands between the first `<tag>` of `text` and the `</tag>` behind it.
