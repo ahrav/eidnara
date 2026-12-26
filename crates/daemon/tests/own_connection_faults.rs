@@ -1713,3 +1713,141 @@ async fn calls_left_behind_a_cut_leave_the_next_request_a_backend_process() {
         "behind a cut under eight requests the host runs their eight model calls on, and a request that begins then finds no backend process inside its wait of {wait:?}: it is told {ninth:?}"
     );
 }
+
+/// The descriptors that process `pid` holds.
+fn open_files(pid: u32) -> usize {
+    std::fs::read_dir(format!("/proc/{pid}/fd")).map_or(0, Iterator::count)
+}
+
+/// The dial of the daemon's own connection, failed at one system call. No run is on the
+/// connection, so a classify task that begins dials it. While `strace` follows the daemon's
+/// threads, the first call of `call` in each thread fails with `error`: the dial's `connect` to
+/// the setup socket, the `recvmsg` that takes the rings' descriptors, the `eventfd2` of a
+/// doorbell. The test prints what the task's caller is told and what its receipt holds, then
+/// ends the tracing and prints what a second task meets, with the descriptors the daemon holds
+/// before the fault and behind the second task.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_dial_of_the_daemons_connection_that_fails_at_one_call() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "dial-faults";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    seed_memories(&fixture, &client, route, session, 1).await;
+    let generation = module_authority(&client, route, session).await;
+    let attempts = |root: &Path| {
+        store_rows(
+            root,
+            "SELECT attempt_index, model, terminal_kind FROM memory_classifier_attempts ORDER BY rowid",
+        )
+    };
+    // One task dials and closes the connection first, so that each later count stands behind a first use.
+    let command = "warm".to_owned();
+    let _ = run_task(
+        &client,
+        route,
+        session,
+        generation,
+        command,
+        &["test/first"],
+        20_000,
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut sticky = Vec::new();
+    let mut leaked = Vec::new();
+    for (round, (call, error)) in [
+        ("connect", "ECONNREFUSED"),
+        ("connect", "EMFILE"),
+        ("recvmsg", "ECONNRESET"),
+        ("recvmsg", "EMFILE"),
+        ("eventfd2", "EMFILE"),
+        ("sendmsg", "EPIPE"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let before = open_files(fixture.pid());
+        let record = root.path().join(format!("dial-{round}.txt"));
+        let mut strace = std::process::Command::new("strace")
+            .args(["-f", "-p", &fixture.pid().to_string(), "-o"])
+            .arg(&record)
+            .args(["-e", &format!("trace={call}"), "-e"])
+            .arg(format!("inject={call}:error={error}:when=1"))
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("strace starts");
+        let began = Instant::now();
+        while !record.exists() && began.elapsed() < Duration::from_secs(5) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let rows = attempts(root.path()).len();
+        let began = Instant::now();
+        let command = format!("faulted-{round}");
+        let told = run_task(
+            &client,
+            route,
+            session,
+            generation,
+            command,
+            &["test/first"],
+            20_000,
+        )
+        .await;
+        let took = began.elapsed();
+        let reached = attempts(root.path()).split_off(rows);
+        let receipt = last_receipt(root.path());
+        let _ = std::process::Command::new("kill")
+            .args(["-INT", &strace.id().to_string()])
+            .status();
+        let _ = strace.wait();
+        let injected = std::fs::read_to_string(&record)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains("(INJECTED)"))
+            .count();
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        let rows = attempts(root.path()).len();
+        let command = format!("behind-{round}");
+        let again = run_task(
+            &client,
+            route,
+            session,
+            generation,
+            command,
+            &["test/first"],
+            20_000,
+        )
+        .await;
+        let recovered = attempts(root.path()).split_off(rows);
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        let after = open_files(fixture.pid());
+        println!(
+            "DIAL {call} fails with {error} ({injected} calls injected): caller told {} after {took:?}; attempts {reached:?}; receipt {receipt}; a task behind the fault: {} attempts {recovered:?}; descriptors of the daemon {before} -> {after}; bridge threads {:?}",
+            short(&told),
+            short(&again),
+            bridge_threads(fixture.pid())
+        );
+        if recovered != ["0|test/first|complete"] {
+            sticky.push(format!("{call} {error}"));
+        }
+        if after > before {
+            leaked.push(format!("{call} {error}: {before} -> {after}"));
+        }
+    }
+    drop(client);
+    fixture.shutdown();
+    assert!(
+        sticky.is_empty(),
+        "a task that begins behind a failed dial does not reach its model: {sticky:?}"
+    );
+    assert!(
+        leaked.is_empty(),
+        "a failed dial leaves descriptors with the daemon: {leaked:?}"
+    );
+}
