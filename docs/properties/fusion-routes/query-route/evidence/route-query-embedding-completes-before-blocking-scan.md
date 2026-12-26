@@ -51,8 +51,11 @@ the step where the embedder does not yield; otherwise the share ends first.
   (`Handler::dispatch_value_for_test_observed`), so "no scan" is an observed
   zero rather than inferred from the `deadline` terminal, which `lifecycle.pin`
   would also produce inside a wrongly submitted scan; the same runner cancels
-  the request as its embedding step is submitted, and the head-of-step budget
-  check leaves the embedder uncalled. Removing the handler's post-embedding
+  the request when the handler first reads its cancellation, and
+  `RequestBudget::derive` refuses it ahead of the embedding step, so the embedder
+  stays uncalled; with a token of the test's own
+  (`Handler::dispatch_value_for_test_cancellable`) it cancels inside the wait.
+  Removing the handler's post-embedding
   exhaustion checks made the count read one behind the embedder that holds its
   thread, while the terminal still read `deadline`.
 - Stored unit vectors under the fixture generation for the position oracle.

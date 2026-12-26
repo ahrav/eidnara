@@ -718,10 +718,12 @@ that sleeps past the share yields `fused` with the dense lane `unavailable`
 (`slow`) and `degraded` true after exactly one embedding call and one `run_unit`
 submission; one that does not yield until the deadline has passed yields the
 `deadline` terminal after exactly one embedding call and zero submissions,
-counted by the test runner; a request cancelled as its embedding step is
-submitted yields `cancelled` with zero embedding calls and zero submissions; at
-the `execute` level, over stored unit vectors, every dense contribution's
-position and raw score equal the inner-product reference truncated to `k`.
+counted by the test runner; a request cancelled when the handler first reads its
+cancellation yields `cancelled` at the budget's derivation with zero embedding
+calls and zero submissions, and one cancelled inside the wait yields `cancelled`
+ahead of the share after one embedding call and zero submissions; at the
+`execute` level, over stored unit vectors, every dense contribution's position and
+raw score equal the inner-product reference truncated to `k`.
 `always` because every dense request crosses the same await.
 Fault/timing angle: The embedding's share ends while the embedding step runs;
 the scan unit must still be submitted, once. The deadline lapses before the step
