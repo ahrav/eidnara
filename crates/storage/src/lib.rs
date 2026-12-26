@@ -171,6 +171,13 @@ mod sqlite_backend {
             const { std::cell::RefCell::new(None) };
     }
 
+    #[cfg(test)]
+    thread_local! {
+        /// Runs once between the inspection's shared lease and the open's exclusive one.
+        pub(super) static BETWEEN_LEASES: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
     /// `PRAGMA application_id` of every Eidnara-owned SQLite file (`EIDN` in ASCII).
     pub const APPLICATION_ID: u32 = 0x4549_444E;
     /// `PRAGMA user_version` of every Eidnara-owned SQLite file.
@@ -2043,8 +2050,9 @@ mod sqlite_backend {
     ///
     /// Inspection copies of this database that ended openers left are removed once the exclusive
     /// lease is held; a copy that cannot be removed does not fail the open. Where the inspection fails
-    /// with an I/O error, as it does where its own copy is refused, they are removed ahead of a second and
-    /// last inspection, which runs only where one was removed. An opener under another lease key is not
+    /// with an I/O error, as it does where its own copy is refused, they are removed ahead of a retry of
+    /// the inspection, which runs only where one was removed. Where the inspection met no file or a
+    /// pristine one, the path is inspected again under the exclusive lease. An opener under another lease key is not
     /// excluded: its living copy can be removed, and its open is then refused.
     ///
     /// # Errors
@@ -2052,7 +2060,7 @@ mod sqlite_backend {
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
     /// Returns [`StoreError::Io`] when the parent directory or file cannot be created, or when the copy
     /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
-    /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the second inspection, where
+    /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the retry, where
     /// the refused copy's error is returned.
     /// Returns [`StoreError::OtherBaseline`] when the file is neither pristine nor identical to the baseline identity.
     /// Returns [`StoreError::Baseline`] when the baseline text cannot be used, or when a file of the store is no plain
@@ -2137,6 +2145,10 @@ mod sqlite_backend {
                 db_epoch: epoch_floor,
             });
         }
+        #[cfg(test)]
+        if let Some(between) = BETWEEN_LEASES.take() {
+            between();
+        }
         let lease = leases
             .acquire_above(&key, epoch_floor)
             .map_err(StoreError::Lease)?;
@@ -2145,6 +2157,13 @@ mod sqlite_backend {
         // rows deleted since stay readable there. No inspection under this lease key runs now,
         // so a copy that stands is such a one. The store opens also where one cannot be removed.
         let _ = sweep();
+        // Another build can have laid its store down between the two leases, where the inspection met no file or a
+        // pristine one. The read-write connection would recover and checkpoint that store's log ahead of its refusal,
+        // so the path is inspected again under this lease, which every cooperating writer needs.
+        let inspected = match epoch_floor {
+            0 => expected.inspect_existing(Path::new(&path))?.1,
+            _ => inspected,
+        };
 
         let claimed = open_claimed(&path, &expected, inspected, epoch)?;
         Ok(SqliteStore::over(claimed, epoch, Some(lease)))
@@ -2193,7 +2212,7 @@ mod sqlite_backend {
         }
         // The read-write connection re-establishes identity so the connection handed out
         // is classified on its own view of the file, not on the inspection that preceded
-        // the lease.
+        // this open.
         let state = expected
             .classify(&conn)
             .map_err(|error| name_refused_store(Path::new(path), error))?;
@@ -2329,7 +2348,7 @@ mod sqlite_backend {
     }
 
     /// Names the store's file and the bytes its copy needed in the I/O error that refused the copy.
-    /// The shared lease holds the family's sizes still between the copy and this read.
+    /// The caller's lease holds the family's sizes still between the copy and this read.
     fn name_refused_copy(path: &Path, error: StoreError) -> StoreError {
         let StoreError::Io(error) = error else {
             return error;
@@ -2467,7 +2486,8 @@ mod sqlite_backend {
             .map_err(StoreError::DurabilityUnknown)
     }
 
-    /// Callers hold the exclusive lease, which excludes the shared lease `inspect_existing` runs under.
+    /// Callers hold the exclusive lease, which excludes the shared lease another opener's `inspect_existing` runs
+    /// under, and run no inspection of their own beside this.
     /// A directory that cannot be listed is no error here: a family's removal leaves it to the directory
     /// sync that follows, whose open needs the same permission and whose failure reports the removed
     /// family's durability as unknown.
@@ -3547,8 +3567,8 @@ pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-s
 #[cfg(all(test, feature = "sqlite"))]
 mod tests {
     use super::sqlite_backend::{
-        AT_EACH_COPY, ClaimedConnection, ExpectedIdentity, FileState, InspectionCopy,
-        before_next_busy_wait_for_test, claim_fence, claim_fence_strict,
+        AT_EACH_COPY, BETWEEN_LEASES, ClaimedConnection, ExpectedIdentity, FileState,
+        InspectionCopy, before_next_busy_wait_for_test, claim_fence, claim_fence_strict,
         create_database_file_owner_only, immutable_uri, open_claimed,
     };
     use super::*;
@@ -4510,6 +4530,73 @@ mod tests {
         );
         assert!(line.len() < 1_000 + path.len(), "{} bytes", line.len());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A store that another build lays down once the inspection has met no file, or a pristine one, is refused with
+    /// every byte it had, its log's frames among them.
+    ///
+    /// Fails an open whose read-write connection is the first to read such a store, since its close checkpoints the
+    /// log, and a second inspection that runs ahead of the exclusive lease, behind which a store can be laid down too.
+    #[test]
+    fn a_store_laid_down_behind_the_inspection_is_refused_with_its_log_kept() {
+        for pristine in [false, true] {
+            let (root, d) = tmp();
+            let path = sqlite_path(&d);
+            // The other build's store, copied with its log before its writer's close checkpoints it.
+            let origin = root.join("origin").join("store.db");
+            let other = StorageDescriptor {
+                backend: StorageBackend::Sqlite {
+                    path: origin.to_string_lossy().into_owned(),
+                },
+                ..d.clone()
+            };
+            let writer = open_sqlite(&other, "CREATE TABLE theirs (k TEXT);").expect("their store");
+            let files = ["", "-wal"].map(|suffix| {
+                let bytes = std::fs::read(format!("{}{suffix}", origin.display())).expect("theirs");
+                assert!(!bytes.is_empty(), "{suffix}");
+                (format!("{path}{suffix}"), bytes)
+            });
+            drop(writer);
+            if pristine {
+                std::fs::write(&path, b"").expect("a pristine file");
+            }
+            let laid = files.clone();
+            BETWEEN_LEASES.set(Some(Box::new(move || {
+                for (file, bytes) in laid {
+                    // In place, so a pristine file keeps its identity.
+                    std::fs::write(file, bytes).expect("lay down");
+                }
+            })));
+            let key = lease_key(&d, "store.db").expect("key");
+            let leases = lease::FileLeaseStore::new(&root).expect("lease store");
+            let held = std::rc::Rc::new(std::cell::Cell::new(None));
+            let seen = std::rc::Rc::clone(&held);
+            AT_EACH_COPY.set(Some(Box::new(move |_| {
+                let reader = leases.acquire_shared(&key);
+                seen.set(Some(matches!(reader, Err(LeaseError::Held { .. }))));
+                Ok(())
+            })));
+            assert_eq!(
+                refusal(&d, ""),
+                format!(
+                    "database does not match the baseline: {path}: in the store alone: 1 (theirs)"
+                )
+            );
+            AT_EACH_COPY.set(None);
+            assert_eq!(
+                held.get(),
+                Some(true),
+                "inspected under the exclusive lease"
+            );
+            for (file, bytes) in &files {
+                assert!(
+                    std::fs::read(file).is_ok_and(|now| now == *bytes),
+                    "{file} changed, pristine: {pristine}"
+                );
+            }
+            assert!(!Path::new(&format!("{path}-shm")).exists());
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 
     /// A foreign database with committed WAL frames is refused without SQLite recovering or
