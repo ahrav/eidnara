@@ -812,7 +812,14 @@ async fn a_classify_task_whose_caller_gives_up() {
         fixture.counters(40_003)
     );
     drop(client);
-    fixture.shutdown();
+    let output = fixture.shutdown();
+    println!(
+        "GONE lines of the daemon's log behind the command: {}",
+        output.stderr.lines().count()
+    );
+    for line in output.stderr.lines() {
+        println!("GONE stderr: {line}");
+    }
     for row in store_rows(
         root.path(),
         "SELECT attempt_index, model, COALESCE(terminal_kind,'(none)'), run_handle IS NOT NULL FROM memory_classifier_attempts ORDER BY dispatched_at_ms, attempt_index",
@@ -943,4 +950,129 @@ async fn classify_tasks_whose_callers_gave_up_keep_their_model_calls() {
         answered.is_ok(),
         "a model call of the daemon behind {orphans} such tasks is told {word}"
     );
+}
+
+/// A typed message whose statement reading and change reading the harness takes and never
+/// answers: each lease lapses after 180 seconds. The test stands in the harness's place with
+/// the user's `memory.statement_reading` on, stores one statement first so that a change reading
+/// has a delivered statement to show, offers a second message, takes every work the daemon hands
+/// out for it and answers none of the readings, and prints the kind of each work, when it was
+/// issued, and when the message's extraction is issued at last.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "thirteen minutes: four capture leases of 180 seconds lapse"]
+async fn readings_that_are_never_answered_delay_the_extraction() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = start_with_user_tier(
+        root.path(),
+        r#"{ "history_summarizer": { "model": "test/model" }, "memory": { "statement_reading": { "enabled": true, "changes": true } } }"#,
+    );
+    let client = fixture.client().await;
+    let session = "capture-readings";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let call = |body: Value| request_json(&client, route, body);
+    let next =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "test/model"});
+    let status = json!({"method": "memory.capture.status", "session_id": session});
+    let submit = |work: &Value, output: Value| {
+        json!({"method": "memory.capture.submit", "session_id": session,
+            "lease": work["lease"], "model": work["model"], "output": output})
+    };
+    // The first message: every reading answered with nothing, the extraction answered whole.
+    let offered = call(
+        json!({"method": "memory.capture", "session_id": session, "messages": [
+            {"id": "typed-1", "role": "user", "text": STATEMENT},
+        ]}),
+    )
+    .await;
+    println!("READINGS first message offered: {offered}");
+    for _ in 0..8 {
+        let work = call(next.clone()).await;
+        let kind = work_kind(&work);
+        let output = match kind {
+            "reading" => json!(r#"{"statements":[]}"#),
+            "changes" => json!(r#"{"changes":[]}"#),
+            "extraction" => whole_answer(&work),
+            _ => break,
+        };
+        let settled = call(submit(&work, output)).await;
+        println!(
+            "READINGS first message: {kind} answered, the daemon says {}",
+            settled["state"]
+        );
+    }
+    println!(
+        "READINGS stored of the first message: {}; queue {:?}",
+        stored_of(&fixture, &client, route, session, STATEMENT).await,
+        capture_rows(root.path())
+    );
+    // The second message: no reading is answered.
+    let second = "From now on run the tests with --locked and --offline.";
+    let offered = call(
+        json!({"method": "memory.capture", "session_id": session, "messages": [
+            {"id": "typed-2", "role": "user", "text": second},
+        ]}),
+    )
+    .await;
+    println!("READINGS second message offered: {offered}");
+    let began = Instant::now();
+    let limit = Duration::from_secs(env_count("H135_READINGS_LIMIT_S", 1_200) as u64);
+    let mut issued = Vec::new();
+    let mut held: Vec<Value> = Vec::new();
+    let extraction = loop {
+        let work = call(next.clone()).await;
+        let kind = work_kind(&work);
+        if kind == "extraction" {
+            println!(
+                "READINGS at {:?}: the extraction is issued",
+                began.elapsed()
+            );
+            break Some(work);
+        }
+        if kind != "none" {
+            println!(
+                "READINGS at {:?}: {kind} issued and left unanswered; status {}",
+                began.elapsed(),
+                call(status.clone()).await
+            );
+            issued.push(kind);
+            held.push(work.clone());
+        } else if work["state"] == "ready" {
+            println!(
+                "READINGS at {:?}: the queue reads ready with no extraction",
+                began.elapsed()
+            );
+            break None;
+        }
+        if began.elapsed() > limit {
+            println!(
+                "READINGS at {:?}: no extraction inside the limit; last answer {}",
+                began.elapsed(),
+                work["state"]
+            );
+            break None;
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    };
+    // The first reading's answer arrives now, behind its lease and behind the extraction's issue.
+    if let Some(first) = held.first() {
+        let late = call(submit(first, json!(r#"{"statements":[]}"#))).await;
+        println!("READINGS the first reading's late answer is answered {late}");
+    }
+    if let Some(work) = &extraction {
+        let settled = call(submit(work, whole_answer(work))).await;
+        println!("READINGS the extraction's answer is answered {settled}");
+    }
+    let stored = stored_of(&fixture, &client, route, session, second).await;
+    println!(
+        "READINGS works issued and never answered: {issued:?}; the extraction came {:?} after the offer; stored {stored}; queue {:?}; status {}",
+        began.elapsed(),
+        capture_rows(root.path()),
+        call(status.clone()).await
+    );
+    drop(client);
+    fixture.shutdown();
+    assert_eq!(stored, 1, "the second message's statement is stored once");
 }
