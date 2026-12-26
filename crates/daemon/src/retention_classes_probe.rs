@@ -450,6 +450,10 @@ async fn retention_classes_probe() {
         verified_with_bytes_in_hand(&store, &source_evidence(&store), &made),
         made.len()
     );
+    println!(
+        "H148 [whole] a causality record that names a kept source as its exact-retained evidence: {}",
+        causality_over(&store, dir.path())
+    );
     println!("H148 [whole] search reader: {}", hold_and_export(&store));
     println!(
         "H148 [whole] {}",
@@ -576,9 +580,13 @@ fn hold_and_export(store: &KernelStore) -> String {
             Err(error) => break format!("a page failed: {error:?}"),
         }
     };
+    let status = match store.source_hold_status(&binding, &hold.hold_id, now_ms()) {
+        Ok(_) => "valid".to_owned(),
+        Err(error) => format!("{error:?}"),
+    };
     let released = store.release_source_hold(&binding, &hold.hold_id, now_ms());
     format!(
-        "hold over {} evidence rows, {} bytes; {pages} pages, {rows} rows, {text} bytes of text exported; {outcome}; hold released {}",
+        "hold over {} evidence rows, {} bytes, its status check: {status}; {pages} pages, {rows} rows, {text} bytes of text exported; {outcome}; hold released {}",
         hold.references,
         hold.encoded_bytes,
         released.is_ok()
@@ -792,6 +800,10 @@ async fn retention_reference_probe() {
     println!(
         "H148 [reference] after equal bytes came back: {}",
         read_evidence(&store, dir.path(), &made)
+    );
+    println!(
+        "H148 [reference] a causality record that names a released source as its exact-retained evidence: {}",
+        causality_over(&store, dir.path())
     );
     println!(
         "H148 [reference] search reader: {}",
@@ -1276,4 +1288,62 @@ async fn retention_frozen_corpus_probe() {
         println!("H148 [frozen]   {place:<34} {bytes:>10} {files:>6}");
     }
     snapshot(dir.path(), "frozen");
+}
+
+/// Records a claim causality of the class `direct_observation` for one captured memory, naming the memory's
+/// cited evidence and its digest as the acquisition evidence, and says what the kernel's check of that
+/// evidence answered. The commit is rolled back where the check refuses.
+fn causality_over(store: &KernelStore, dir: &Path) -> String {
+    let decisions = captured_decisions(dir);
+    let Some(decision) = decisions
+        .values()
+        .find(|decision| !decision.events.is_empty())
+    else {
+        return "no cited memory".to_owned();
+    };
+    let evidence_id = decision.events[0].1.clone().unwrap();
+    let db = kernel_db(dir);
+    let digest: String = db
+        .query_row(
+            "SELECT artifact_digest FROM evidence_meta WHERE evidence_id=?1",
+            [&evidence_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let revision: i64 = db
+        .query_row(
+            "SELECT source_revision FROM object_registry WHERE object_id=?1",
+            [&decision.object_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    drop(db);
+    let mut answered = None;
+    let committed = store.commit(probe_intent("causality", &decision.object_id), |envelope| {
+        let recorded = envelope.record_claim_causality(&kernel::ClaimCausalityRequest {
+            subject_object_id: &decision.object_id,
+            subject_revision: revision,
+            evidence: kernel::CausalEvidence::DirectObservation {
+                acquisition_evidence_id: evidence_id.clone(),
+                artifact_digest: digest.clone(),
+            },
+            observed_at: now_ms(),
+        });
+        let accepted = recorded.is_ok();
+        answered = Some(format!("{:?}", recorded.map(|outcome| outcome.operation)));
+        if accepted {
+            Ok(String::new())
+        } else {
+            Err(kernel::KernelError::Conflict)
+        }
+    });
+    format!(
+        "{}; commit {}",
+        answered.unwrap_or_else(|| "not reached".to_owned()),
+        if committed.is_ok() {
+            "stands"
+        } else {
+            "rolled back"
+        }
+    )
 }
