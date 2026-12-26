@@ -273,7 +273,10 @@ impl KernelStore {
     /// artifact recovery. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
-    /// content is left untouched. A family that stands below its
+    /// content is left untouched. Where the engine reports that an I/O failure,
+    /// a lack of memory or a lock stopped a check of the identity, that is no
+    /// verdict on the store and answers [`KernelError::Io`] or
+    /// [`KernelError::Busy`]. A family that stands below its
     /// record of acknowledged commits, as one whose log was lost does, is
     /// inconclusive, and so is one beside a record that cannot be read or that
     /// holds bytes and no whole position; an empty record reads as none.
@@ -424,9 +427,8 @@ impl KernelStore {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
                         return Err(KernelError::Inconclusive);
                     }
-                    let conn = open_writer(&db_path).map_err(|_| KernelError::Inconclusive)?;
-                    apply_preclassification_profile(&conn)
-                        .map_err(|_| KernelError::Inconclusive)?;
+                    let conn = open_writer(&db_path).map_err(map_unread_identity)?;
+                    apply_preclassification_profile(&conn).map_err(map_unread_identity)?;
                     conn
                 }
                 OpenIdentity::Mismatch => return Err(KernelError::IdentityMismatch),
@@ -1033,7 +1035,30 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
         return Err(KernelError::Inconclusive);
     }
     // An entry swapped in behind the check above is no link to follow and no FIFO to wait on.
-    classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
+    classify_header(&read_header(path).map_err(map_unread_header)?)
+}
+
+/// The answer to a failed [`read_header`]. A link, and a file too short for a header, are no store's file; any other
+/// failure is one of the read and says nothing of what the file holds.
+fn map_unread_header(error: std::io::Error) -> KernelError {
+    let link = error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
+    if link || error.kind() == ErrorKind::UnexpectedEof {
+        return KernelError::Inconclusive;
+    }
+    KernelError::Io
+}
+
+/// The answer of the identity check to a failed call of the engine. An I/O failure, a lack of memory and a lock are
+/// failures of the call and no verdict on the store, which can open once they are gone; every other leaves the
+/// identity not established. SQLite hands out some failed reads as a corrupt store, `EIO` in a running statement
+/// among them, and those are not told apart here.
+fn map_unread_identity(error: rusqlite::Error) -> KernelError {
+    use rusqlite::ffi::ErrorCode;
+    match error.sqlite_error_code() {
+        Some(ErrorCode::SystemIoFailure | ErrorCode::OutOfMemory) => KernelError::Io,
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => KernelError::Busy,
+        _ => KernelError::Inconclusive,
+    }
 }
 
 /// The first 100 bytes of the file at `path`, SQLite's database header, read through no link and without waiting on a
@@ -1205,7 +1230,7 @@ fn is_unused_store(path: &Path) -> Result<bool, KernelError> {
             [],
             |row| row.get(0),
         )
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     Ok(unused
         && matches!(
             classify_open_kernel(&mut conn, expected_identity()?)?,
@@ -1279,13 +1304,13 @@ fn open_for_classification(
         name,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX | flags,
     )
-    .map_err(|_| KernelError::Inconclusive)?;
+    .map_err(map_unread_identity)?;
     conn.pragma_update(None, "query_only", "ON")
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     conn.pragma_update(None, "trusted_schema", "OFF")
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     Ok(conn)
 }
 
@@ -1327,11 +1352,12 @@ struct FormatMarker {
 /// Verifies page integrity, foreign keys, format marker, and schema identity.
 ///
 /// Returns `IdentityMismatch` only for a structurally valid kernel family with
-/// different identity. Failed integrity or marker checks are inconclusive.
+/// different identity. Failed integrity or marker checks are inconclusive. A check that the engine did not finish
+/// answers as [`map_unread_identity`] says.
 pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelError> {
     let integrity_check: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if integrity_check != "ok" {
         return Err(KernelError::Inconclusive);
     }
@@ -1341,7 +1367,7 @@ pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelE
         .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
             row.get(0)
         })
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if foreign_key_violations != 0 {
         return Err(KernelError::Inconclusive);
     }
@@ -1355,32 +1381,32 @@ fn classify_open_kernel(
     conn: &mut Connection,
     expected: &ExpectedIdentity,
 ) -> Result<OpenIdentity, KernelError> {
-    let tx = conn.transaction().map_err(|_| KernelError::Inconclusive)?;
+    let tx = conn.transaction().map_err(map_unread_identity)?;
     let quick_check: String = tx
         .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if quick_check != "ok" {
         return Err(KernelError::Inconclusive);
     }
     let marker = read_valid_marker(&tx)?;
     let application_id: u32 = tx
         .query_row("PRAGMA application_id", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     let user_version: i64 = tx
         .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
-    let inventory = kernel_schema_object_inventory(&tx).map_err(|_| KernelError::Inconclusive)?;
-    let digest = kernel_schema_digest(&tx).map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
+    let inventory = kernel_schema_object_inventory(&tx).map_err(map_unread_identity)?;
+    let digest = kernel_schema_digest(&tx).map_err(map_unread_identity)?;
     let exact = application_id == KERNEL_APPLICATION_ID
         && user_version == KERNEL_FORMAT_EPOCH
         && marker.epoch == KERNEL_FORMAT_EPOCH
         && marker.schema_digest == expected.digest
         && digest == expected.digest
         && inventory == expected.inventory;
-    tx.commit().map_err(|_| KernelError::Inconclusive)?;
+    tx.commit().map_err(map_unread_identity)?;
     if exact {
         Ok(OpenIdentity::Exact {
-            highest_commit: KernelStore::tip_on(conn).map_err(|_| KernelError::Inconclusive)?,
+            highest_commit: KernelStore::tip_on(conn)?,
         })
     } else {
         Ok(OpenIdentity::Mismatch)
@@ -1395,7 +1421,7 @@ fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if present.is_none() {
         return Err(KernelError::Inconclusive);
     }
@@ -1410,7 +1436,7 @@ fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
                AND length(marker_digest)=64
              LIMIT 2",
         )
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     let rows = statement
         .query_map([], |row| {
             Ok(FormatMarker {
@@ -1421,9 +1447,9 @@ fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
                 marker_digest: row.get(4)?,
             })
         })
-        .map_err(|_| KernelError::Inconclusive)?
+        .map_err(map_unread_identity)?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     let [marker] = rows.as_slice() else {
         return Err(KernelError::Inconclusive);
     };
@@ -1809,6 +1835,45 @@ mod tests {
         std::thread::spawn(move || answer.send(read_header(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// A failed call of the engine is a verdict on the store only where the engine gives one: an I/O failure, a lack
+    /// of memory and a lock are answered as themselves, by the primary code.
+    #[test]
+    fn the_identity_check_answers_a_failed_call_by_its_primary_code() {
+        use rusqlite::ffi;
+        for (code, answer) in [
+            (ffi::SQLITE_IOERR, KernelError::Io),
+            (ffi::SQLITE_IOERR_READ, KernelError::Io),
+            (ffi::SQLITE_NOMEM, KernelError::Io),
+            (ffi::SQLITE_BUSY, KernelError::Busy),
+            (ffi::SQLITE_BUSY_RECOVERY, KernelError::Busy),
+            (ffi::SQLITE_LOCKED, KernelError::Busy),
+            (ffi::SQLITE_CORRUPT, KernelError::Inconclusive),
+            (ffi::SQLITE_NOTADB, KernelError::Inconclusive),
+            (ffi::SQLITE_CANTOPEN, KernelError::Inconclusive),
+            (ffi::SQLITE_ERROR, KernelError::Inconclusive),
+        ] {
+            let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
+            assert_eq!(map_unread_identity(error), answer, "code {code}");
+        }
+        let no_row = rusqlite::Error::QueryReturnedNoRows;
+        assert_eq!(map_unread_identity(no_row), KernelError::Inconclusive);
+    }
+
+    /// A link in the main file's place and a file cut below a header are no store's file; a file that cannot be read
+    /// may be one.
+    #[test]
+    fn a_failed_read_of_the_header_is_told_from_a_file_without_one() {
+        let failed = |errno: rustix::io::Errno| map_unread_header(errno.into());
+        assert_eq!(failed(rustix::io::Errno::LOOP), KernelError::Inconclusive);
+        assert_eq!(failed(rustix::io::Errno::ACCESS), KernelError::Io);
+        assert_eq!(failed(rustix::io::Errno::IO), KernelError::Io);
+        let dir = tempfile::tempdir().unwrap();
+        let short = dir.path().join("short");
+        fs::write(&short, [7_u8; 99]).unwrap();
+        let error = read_header(&short).unwrap_err();
+        assert_eq!(map_unread_header(error), KernelError::Inconclusive);
     }
 
     #[test]

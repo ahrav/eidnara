@@ -2198,6 +2198,45 @@ fn a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back() {
     assert_eq!(rolled_back, Vec::<String>::new());
 }
 
+/// A store whose file cannot be read is unavailable and no store that this build cannot use: it keeps its bytes and
+/// opens once the file can be read.
+#[test]
+fn a_store_whose_file_cannot_be_read_is_an_io_failure_and_opens_once_it_can() {
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the mode below stops no read of root's"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    drop(KernelStore::open(&root).unwrap());
+    let kept = fs::read(core_path(&root)).unwrap();
+    let mode = |mode| fs::set_permissions(core_path(&root), fs::Permissions::from_mode(mode));
+    mode(0o000).unwrap();
+    assert_eq!(
+        KernelStore::open(&root).map(drop).unwrap_err(),
+        KernelError::Io
+    );
+    mode(0o600).unwrap();
+    assert_eq!(fs::read(core_path(&root)).unwrap(), kept);
+    drop(KernelStore::open(&root).unwrap());
+}
+
+#[path = "support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
+
+/// A store whose log another connection recovers past the busy timeout is busy, and opens once that ends.
+#[test]
+fn a_store_whose_log_is_locked_past_the_busy_timeout_is_busy_and_opens_behind_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    drop(KernelStore::open(&root).unwrap());
+    let lock = wal_recovery_lock::WalRecoveryLock::hold(&root);
+    let opened = KernelStore::open(&root).map(drop);
+    lock.release();
+    assert_eq!(opened.unwrap_err(), KernelError::Busy);
+    drop(KernelStore::open(&root).unwrap());
+}
+
 /// A rollback that SQLite cannot carry out is a failure of the store's file and no verdict on what it holds. A main
 /// file that its owner may not write stands for it; the root is recovered once the file can be written.
 #[test]

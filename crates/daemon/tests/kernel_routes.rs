@@ -167,6 +167,41 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
     second.shutdown().await.unwrap();
 }
 
+/// A kernel store whose file cannot be read is unavailable and no store that this build cannot use, in the state and
+/// on a route; the start behind the repair opens it.
+#[tokio::test]
+async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsupported() {
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the mode below stops no read of root's"
+    );
+    let data = tempfile::tempdir().unwrap();
+    let root = kernel_root(&dev_descriptor_at(data.path().to_str().unwrap()));
+    fs::create_dir_all(root.parent().unwrap()).unwrap();
+    drop(kernel::KernelStore::open(&root).unwrap());
+    let mode = |mode| {
+        let file = root.join("kernel.sqlite");
+        fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o000);
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+    assert_eq!(
+        daemon.handler.kernel_unavailable_reason_for_test(),
+        Some(daemon::kernel_routes::UnavailableReason::StoreUnavailable)
+    );
+    let request = read_with(&daemon.project, &json!({}));
+    let answer = daemon.call(daemon.route, request).await;
+    assert_state(&answer, "unavailable", Some("store_unavailable"));
+    daemon.handler.shutdown().await.unwrap();
+
+    mode(0o600);
+    let Daemon { _data: data, .. } = daemon;
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Ready).await;
+    daemon.handler.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     let data = tempfile::tempdir().unwrap();
