@@ -3745,7 +3745,7 @@ mod tests {
             every.expect("every slot is free")
         }
 
-        /// Runs a harness that adds a line to a file of `data` when it executes. The run ends within 10 s, so a case with no bound of its own fails in seconds.
+        /// Runs a harness that adds its working directory as a line to a file of `data` when it executes. It names the file by its whole path, so it leaves the line wherever it runs. The run ends within 10 s, so a case with no bound of its own fails in seconds.
         async fn run_marking(
             data: &Path,
             termination_grace: Duration,
@@ -3766,7 +3766,11 @@ mod tests {
         ) -> io::Result<SubprocessResult> {
             let spec = SubprocessSpec {
                 executable: "/bin/sh".into(),
-                args: vec!["-c".into(), "echo ran >> executed".into()],
+                args: vec![
+                    "-c".into(),
+                    r#"pwd >> "$0""#.into(),
+                    data.join("executed").into(),
+                ],
                 env: Vec::new(),
                 working_dir: working_dir.to_owned(),
                 stdin: Zeroizing::new(Vec::new()),
@@ -3780,10 +3784,12 @@ mod tests {
                 .expect("the run is still pending 10 s after its start")
         }
 
-        /// How many runs under `data` executed their harness.
+        /// How many runs under `data` executed their harness. The shell makes the file ahead of its line, so a file without a line is a harness that executed too.
         fn executions(data: &Path) -> usize {
-            let marks = fs::read_to_string(data.join("executed"));
-            marks.map_or(0, |marks| marks.lines().count())
+            match fs::read_to_string(data.join("executed")) {
+                Err(absent) if absent.kind() == io::ErrorKind::NotFound => 0,
+                marks => marks.expect("the marks").lines().count().max(1),
+            }
         }
 
         /// How many crash records the registry under `data` holds.
@@ -3860,7 +3866,9 @@ mod tests {
                 run.await
             });
             assert_exits(run);
-            assert_eq!(executions(data), 1);
+            let marks = fs::read_to_string(data.join("executed")).expect("the run executed");
+            let entered = fs::canonicalize(data).expect("the working directory");
+            assert_eq!(marks, format!("{}\n", entered.display()));
         }
 
         /// Rejects a handshake with no deadline of its own, which waits for a slot until the run deadline with its child ahead of `exec`.
