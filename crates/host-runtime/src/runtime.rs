@@ -807,7 +807,8 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             ));
         };
         match joined {
-            Ok(Ok(Ok(()))) => {}
+            // The handle is spent: the cleanup of a run dropped from here on would poll it again and panic.
+            Ok(Ok(Ok(()))) => drop(cleanup.init.take()),
             Ok(Ok(Err(err))) => {
                 // `PrePublicationCleanup::finish` keeps `guard` held until shutdown stops work that failed initialization may have started.
                 cleanup.finish().await;
