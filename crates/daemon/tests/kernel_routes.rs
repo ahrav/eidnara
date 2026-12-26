@@ -9886,7 +9886,8 @@ fn chain_with_an_unknown_member(root: &Path) -> Value {
 
 /// Runs `round` until one round leaves the two counts of `readers` where they stood. The daemon's own passes take
 /// readers too and stand five seconds apart at the least, so the rounds go on for twice that at the most. A request
-/// that takes a reader moves a count at every round. A round opens its routes from the channel it is given up.
+/// that takes a reader moves a count at every round. A read that a daemon makes once, for its first such request, goes
+/// unseen. A round opens its routes from the channel it is given up.
 async fn assert_takes_no_reader(
     readers: impl Fn() -> (usize, usize),
     mut round: impl AsyncFnMut(u16),

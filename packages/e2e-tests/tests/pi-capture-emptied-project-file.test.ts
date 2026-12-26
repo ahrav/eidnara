@@ -48,8 +48,7 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
 
     for (const state of STATES) {
         it(`${state.name}: the typed message is queued for capture is ${state.queued}`, async () => {
-            const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-capture-")));
-            roots.push(hostRoot);
+            const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-capture-")));
             const dataDir = join(hostRoot, "data");
             mkdirSync(dataDir, { recursive: true });
             const stack = await HermeticHostStack.start({
@@ -61,15 +60,17 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
                     memory: { auto_capture: true },
                 },
             });
-            const env = createPiIsolatedEnv();
-            roots.push(env.baseDir);
             let h: PiTestHarness | undefined;
             try {
+                const env = createPiIsolatedEnv();
+                roots.push(env.baseDir);
+                // Ahead of the project's file and at another root: over a file that turns memory off a read answers
+                // without the kernel store, and tells nothing of its opening.
+                await awaitStore(stack, hostRoot);
                 if (state.bytes !== null) {
                     mkdirSync(join(env.workdir, ".eidnara"), { recursive: true });
                     writeFileSync(join(env.workdir, ".eidnara/eidnara.jsonc"), state.bytes);
                 }
-                await awaitStore(stack, env.workdir);
                 h = await PiTestHarness.create({
                     env,
                     eidnaraConfig: {
@@ -92,8 +93,20 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
                 });
                 const sessionId = (await h.getState()).sessionId;
                 if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
+                const statuses: unknown[] = [];
+                h.onEvent((event) => {
+                    if (event.statusKey === "eidnara-capture") statuses.push(event.statusText);
+                });
                 const turn = await h.sendPrompt(TYPED, { timeoutMs: 120_000 });
                 expect(turn.assistantText).toBe("Noted.");
+                if (state.bytes === "") {
+                    // The extension reads memory as on here and offers. A drain settles ahead of the model's call and another
+                    // behind the checkpoint at the run's end, and each clears the status line. A checkpoint that failed
+                    // writes "unconfirmed" there.
+                    const deadline = Date.now() + 30_000;
+                    while (statuses.length < 2 && Date.now() < deadline) await Bun.sleep(50);
+                    expect(statuses).toStrictEqual([undefined, undefined]);
+                }
                 // A queued source is in the store by the run's end; a second of grace covers its write.
                 await Bun.sleep(1_000);
                 // The run's own answer is offered beside the typed message.
@@ -102,8 +115,13 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
                     .map((job) => job.text);
                 expect(queued.sort()).toEqual(state.queued ? [TYPED, "Noted."] : []);
             } finally {
-                await h?.dispose();
-                await stack.stop();
+                try {
+                    await h?.dispose();
+                } finally {
+                    await stack.stop();
+                    // The root holds what a later run needs to end a host that did not stop, so it goes behind the stop.
+                    roots.push(hostRoot);
+                }
             }
         }, 300_000);
     }

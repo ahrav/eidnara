@@ -132,6 +132,11 @@ export class PiTestHarness {
         }
     }
 
+    /** Every event of Pi's RPC stream from now on, also behind a turn's end. */
+    onEvent(listener: (event: PiRpcEvent) => void): () => void {
+        return this.rpc.onEvent(listener);
+    }
+
     async getState(): Promise<PiState> {
         const response = await this.rpc.sendCommand<PiState>("get_state");
         return requireSuccessfulResponse(response);
