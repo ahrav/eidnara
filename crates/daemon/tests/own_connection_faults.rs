@@ -722,7 +722,12 @@ async fn three_held_runs_that_are_freed_have_their_answers() {
 /// which is what the bridge reads where the host has closed the connection. The bridge then
 /// says goodbye and closes, as it does behind a host that left. Returns `strace`'s record.
 fn cut_the_bridge(fixture: &FixtureProcess, record: &Path) -> String {
-    let threads = bridge_threads(fixture.pid());
+    cut_the_bridge_of(fixture.pid(), record)
+}
+
+/// [`cut_the_bridge`] for the one bridge thread of process `pid`.
+fn cut_the_bridge_of(pid: u32, record: &Path) -> String {
+    let threads = bridge_threads(pid);
     assert_eq!(
         threads.len(),
         1,
@@ -1611,5 +1616,100 @@ async fn a_stall_of_the_bridge_under_three_held_runs() {
     assert!(
         first_took < budget + Duration::from_secs(2),
         "a classify task with a budget of {budget:?} is answered after {first_took:?}"
+    );
+}
+
+/// Eight requests on one connection that is cut, and a ninth behind them. The requests run in
+/// this process over the daemon's producer and its `OwnConnection`, as the daemon's runs do,
+/// against the fixture's host, whose model execution runs eight backend processes at once. Eight
+/// requests are held at the backend and the connection is cut under them. Two seconds later a
+/// ninth request begins, with a wait of `H139_NINTH_WAIT_S` (5) seconds and a model that would
+/// answer at once. The test prints what each request is told and what the backend holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn calls_left_behind_a_cut_leave_the_next_request_a_backend_process() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = Arc::new(
+        HostExecution::new(
+            Arc::new(HostFactory {
+                connection_file: fixture.connection_file(),
+                own: Default::default(),
+            }),
+            root.path().join("project"),
+            "pi".to_owned(),
+            Default::default(),
+            "test/model".to_owned(),
+        )
+        .expect("a host route"),
+    );
+    let request = |host: Arc<HostExecution>, name: String, wait: Duration| async move {
+        let mut accounting = ResponseAccounting::default();
+        host.complete(
+            &HostExecution::child_session(&name, 1, 0),
+            ("You answer one question.", "a prompt for one answer"),
+            256,
+            tokio::time::Instant::now() + wait,
+            ResponseAllowance::FULL,
+            &mut accounting,
+        )
+        .await
+        .map(|text| text.text.len())
+        .map_err(|failure| format!("{:?} sent={}", failure.error, failure.sent))
+    };
+    let mut held = Vec::new();
+    for index in 0..8_u64 {
+        assert_eq!(
+            fixture.control(90_000 + index, "block-next-call")["ok"],
+            true
+        );
+        held.push(tokio::spawn(request(
+            Arc::clone(&host),
+            format!("h139-left-{index}"),
+            Duration::from_secs(120),
+        )));
+        wait_blocked(&fixture, 90_100 + index, index + 1, "a held request").await;
+    }
+    let record = cut_the_bridge_of(std::process::id(), &root.path().join("strace-cut.txt"));
+    println!(
+        "LEFT the connection is cut under eight held requests: {}",
+        record.lines().nth(1).unwrap_or_default()
+    );
+    let mut told: std::collections::BTreeMap<String, usize> = Default::default();
+    for call in held {
+        let word = match tokio::time::timeout(Duration::from_secs(20), call).await {
+            Ok(joined) => format!("{:?}", joined.expect("a request's task")),
+            Err(_) => "nothing in 20 s".to_owned(),
+        };
+        *told.entry(word).or_default() += 1;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    println!(
+        "LEFT the eight requests are told {told:?}; two seconds behind the cut: backend {}",
+        counters_line(&fixture, 90_200)
+    );
+    let wait = Duration::from_secs(env_count("H139_NINTH_WAIT_S", 5) as u64);
+    let began = Instant::now();
+    let ninth = request(Arc::clone(&host), "h139-ninth".to_owned(), wait).await;
+    println!(
+        "LEFT a ninth request with a wait of {wait:?} is told {ninth:?} after {:?}; backend {}",
+        began.elapsed(),
+        counters_line(&fixture, 90_201)
+    );
+    for index in 0..8 {
+        let _ = fixture.control(90_300 + index, "release-blocked-call");
+    }
+    let tenth = request(Arc::clone(&host), "h139-tenth".to_owned(), wait).await;
+    println!(
+        "LEFT with the eight held calls freed a tenth request is told {tenth:?}; backend {}",
+        counters_line(&fixture, 90_400)
+    );
+    fixture.shutdown();
+    assert!(
+        ninth.is_ok(),
+        "behind a cut under eight requests the host runs their eight model calls on, and a request that begins then finds no backend process inside its wait of {wait:?}: it is told {ninth:?}"
     );
 }
