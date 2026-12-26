@@ -4123,7 +4123,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     write_payload(&payload);
     let mut janitor = DaemonJanitor {
         root: data.clone(),
-        active: false,
+        active: true,
     };
     let start = |args: &[&str]| {
         let out = run(&data, &[&["start"], args].concat());
@@ -4136,7 +4136,6 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         assert_result(&out.json(), "stop", true, "stopped", "stopped");
     };
     start(&["--payload-dir", payload.to_str().expect("path")]);
-    janitor.active = true;
     wait_for_storage(&data, root.path()).await;
 
     let kernel = data.join("eidnara/context/kernel");
