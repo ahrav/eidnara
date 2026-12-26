@@ -442,13 +442,14 @@ fn replaces_the_first(_: &str, offered: &Value) -> Value {
 }
 
 /// A statement is stored, and the user types a correction of it in Pi. `outage` calls for the correction's
-/// extraction reach no provider, each behind the backoff of the one before. The next call is answered: the model
+/// extraction end as `word`, a call that reached no provider or one the harness cancelled, each behind the backoff
+/// of the one before. The next call is answered: the model
 /// names the stored statement as the one the correction replaces. While that call is out, the user corrects the
 /// same statement in an OpenCode session of the project, which OpenCode extracts and stores, so the statement Pi's
 /// answer names has moved when the answer arrives. The queue then drains with a model that answers whole.
 ///
 /// Returns how many stored memories hold the Pi correction, the calls of the model that showed it, and the queue.
-async fn a_correction_whose_target_moves_behind(outage: u32) -> (usize, u32, String) {
+async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usize, u32, String) {
     let daemon = start(None).await;
     offer(&daemon, "typed-1", FIRST).await;
     let stored = extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
@@ -461,7 +462,7 @@ async fn a_correction_whose_target_moves_behind(outage: u32) -> (usize, u32, Str
         let work = next(&daemon).await;
         assert_eq!(work["state"], "work", "{work}");
         calls += 1;
-        let failed = report(&daemon, &work, "provider_unavailable").await;
+        let failed = report(&daemon, &work, word).await;
         assert_eq!(failed["state"], "pending", "{failed}");
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
@@ -512,24 +513,131 @@ async fn a_correction_whose_target_moves_behind(outage: u32) -> (usize, u32, Str
 
 /// Pair 1 with pair 4's correction: a provider that answers by a status and then well, where the answer names a
 /// statement that moved while the call was out. A conflict of that kind releases the plan, and the source is
-/// extracted again: the control, with no outage ahead, stores the correction by its second call. A call that reaches
-/// no provider counts no failure against the source, yet each is a dispatch, and a conflict met at nine dispatches
-/// abandons the source: behind eight such calls, 255 s of backoff, the first answer of the model is the last.
+/// extracted again: the control, with no outage ahead, stores the correction by its second call, and so does a run
+/// with seven calls ahead that reached no provider. Such a call counts no failure against the source, yet each is a
+/// dispatch, and a conflict met at nine dispatches abandons the source: behind eight such calls, 255 s of backoff,
+/// the first answer of the model is the last. Eight calls that the harness cancelled, as a session that closes
+/// during its call does, spend the same.
 #[tokio::test]
 async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
     if ran_in_a_child("a_correction_whose_target_moves_behind_an_outage_is_extracted_again") {
         return;
     }
-    let (stored, calls, trail) = a_correction_whose_target_moves_behind(0).await;
-    println!("no outage: the correction is stored {stored} times behind {calls} calls\n{trail}");
-    assert_eq!((stored, calls), (1, 2), "the control:\n{trail}");
+    let mut lost = Vec::new();
+    for (outage, word, held) in [
+        (0, "provider_unavailable", true),
+        (7, "provider_unavailable", true),
+        (8, "provider_unavailable", false),
+        (8, "cancelled", false),
+    ] {
+        let (stored, calls, trail) = a_correction_whose_target_moves_behind(outage, word).await;
+        println!(
+            "{outage} calls end as {word}: the correction is stored {stored} times behind {calls} calls\n{trail}"
+        );
+        if held {
+            assert_eq!((stored, calls), (1, outage + 2), "the control:\n{trail}");
+        } else if stored != 1 {
+            lost.push(format!(
+                "behind {outage} calls that ended as {word}, {calls} calls in all:\n{trail}"
+            ));
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "the correction, which the model failed at no call, is stored once:\n{}",
+        lost.join("\n")
+    );
+}
 
-    let (stored, calls, trail) = a_correction_whose_target_moves_behind(8).await;
+const MINUTE_MS: i64 = 60 * 1000;
+
+/// A statement with five recorded failures waits in its backoff: three cut answers, the pause behind the third
+/// waited out, and two more. The clock is then set `ahead_ms` ahead, where the model's sixth cut answer arrives,
+/// and set right again. The model stays at fault for ten more minutes, in which the harness drains whenever the
+/// longest backoff has passed, and answers whole from then on: the harness drains once more at once and once more
+/// behind the pause of six hours.
+///
+/// Returns how many stored memories hold the statement, the calls of the model, and the queue's trail.
+async fn a_sixth_failure_under_a_clock(ahead_ms: i64) -> (usize, u32, String) {
+    let daemon = start(None).await;
+    offer(&daemon, "typed-a", RULE_A).await;
+    let mut calls = 0;
+    for failure in 1..=5 {
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "failure {failure}: {work}");
+        calls += 1;
+        report(&daemon, &work, "model_failed").await;
+        kernel::test_clock::step(if failure == 3 {
+            PAST_THE_PAUSE_MS
+        } else {
+            PAST_THE_BACKOFF_MS
+        });
+    }
+    let mut trail = format!("  in its backoff:\n{}", table(&daemon));
+
+    kernel::test_clock::step(ahead_ms);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "the sixth call: {work}");
+    calls += 1;
+    report(&daemon, &work, "model_failed").await;
+    kernel::test_clock::step(-ahead_ms);
+    trail.push_str(&format!(
+        "  behind the sixth failure, the clock right again:\n{}",
+        table(&daemon)
+    ));
+
+    let mut at_fault = 0;
+    for _ in 0..(10 * MINUTE_MS / PAST_THE_BACKOFF_MS) {
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            at_fault += 1;
+            report(&daemon, &work, "model_failed").await;
+        }
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    trail.push_str(&format!(
+        "  behind ten more minutes of a model at fault, {at_fault} calls:\n{}",
+        table(&daemon)
+    ));
+    for wait in [0, PAST_THE_PAUSE_MS] {
+        kernel::test_clock::step(wait);
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            answer(&daemon, &work, whole_answer(&work)).await;
+        }
+    }
+    trail.push_str(&format!(
+        "  behind the model's recovery and six hours:\n{}",
+        table(&daemon)
+    ));
+    let stored = stored_of(&daemon, RULE_A).await;
+    daemon.shutdown().await;
+    (stored, calls, trail)
+}
+
+/// Pair 2, a clock set ahead and back while a source waits in its backoff with five recorded failures. The control
+/// is a clock that does not move: the sixth failure pauses the statement for six hours, the ten minutes of a model
+/// at fault cost no call, and the model's answer behind the pause stores the statement, at seven calls. Where the
+/// clock read an hour ahead at the sixth failure and was set right behind it, the pause stands further ahead than a
+/// pause lasts and holds nothing: the ten minutes cost the seventh, eighth and ninth failure, and the ninth
+/// abandons the statement.
+#[tokio::test]
+async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
+    if ran_in_a_child("a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement") {
+        return;
+    }
+    let (stored, calls, trail) = a_sixth_failure_under_a_clock(0).await;
+    println!("a clock that does not move: stored {stored} times behind {calls} calls\n{trail}");
+    assert_eq!((stored, calls), (1, 7), "the control:\n{trail}");
+
+    let (stored, calls, trail) = a_sixth_failure_under_a_clock(HOUR_MS).await;
     println!(
-        "eight calls reach no provider: the correction is stored {stored} times behind {calls} calls\n{trail}"
+        "a clock an hour ahead at the sixth failure: stored {stored} times behind {calls} calls\n{trail}"
     );
     assert_eq!(
         stored, 1,
-        "the correction, which the model failed at no call, is stored once behind {calls} calls:\n{trail}"
+        "the statement outlives ten minutes of a model at fault behind its sixth failure; {calls} calls:\n{trail}"
     );
 }
