@@ -45,8 +45,9 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
 - `crates/daemon/tests/query_route_handler.rs`
   `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`,
   `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`,
+  `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`,
   and
-  `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`.
+  `searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`.
 
 ## Failure scenario
 

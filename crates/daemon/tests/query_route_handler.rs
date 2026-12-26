@@ -17,11 +17,14 @@ use daemon::query_route::{
     DenseLimits, EmbedFailure, EmbedResult, LimitsRefusal, QueryEmbedder, QueryRouteLimits,
 };
 use host_runtime::local_embeddings::inference::InferenceError;
+use host_runtime::local_embeddings::{
+    LocalEmbeddingsComponent, LocalEmbeddingsLimits, SHIPPED_MAX_WAITING_QUERIES,
+};
 use kernel::{KernelStore, MAX_ELIGIBILITY_CANDIDATES};
 use retrieval::fusion::{FusionParameters, LaneWeights};
 use serde_json::{Value, json};
 use support::embedding_fixtures::{GENERATION, identity, kernel_incarnation_id};
-use support::kernel_daemon::{KernelDaemon, SESSION};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use support::projection_gate::{campaign_json, manifest_json_with, open_gate, write_records};
 
 fn limits() -> QueryRouteLimits {
@@ -188,6 +191,13 @@ async fn converged_daemon() -> KernelDaemon {
 
 /// [`converged_daemon`] under a fixture manifest whose `overrides` replace the named limits.
 async fn converged_daemon_with(overrides: &[(&str, u64)]) -> KernelDaemon {
+    converged_daemon_on(overrides, None).await
+}
+
+async fn converged_daemon_on(
+    overrides: &[(&str, u64)],
+    lane: Option<LocalEmbeddingsComponent>,
+) -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let home = data.path().to_owned();
     let kernel_root = home.join("eidnara").join("context");
@@ -222,7 +232,12 @@ async fn converged_daemon_with(overrides: &[(&str, u64)]) -> KernelDaemon {
         .record(&open_gate(), &request_record, now())
         .unwrap();
 
-    let daemon = KernelDaemon::start_in(data, None).await;
+    let daemon = KernelDaemon::start_with(StartOptions {
+        data: Some(data),
+        lane,
+        ..Default::default()
+    })
+    .await;
     daemon
         .handler()
         .set_query_route_limits(Some(limits()))
@@ -291,6 +306,14 @@ async fn the_running_daemon_serves_the_route_from_its_converged_family() {
     lapsed["remaining_ms"] = json!(0);
     assert_eq!(error_code(daemon.outcome(lapsed).await), "invalid_params");
     daemon.shutdown().await;
+}
+
+async fn until(what: &str, holds: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !holds() {
+        assert!(started.elapsed() < Duration::from_secs(30), "never: {what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }
 
 struct ScriptedEmbedder {
@@ -517,7 +540,7 @@ async fn a_prose_request_is_not_embedded_where_no_family_is_selected() {
     use host_runtime::local_embeddings::LocalEmbeddingsStatus;
     let data = tempfile::tempdir().unwrap();
     let lane = support::embedding_fixtures::lane_of_a_manifest_alone(data.path()).await;
-    let daemon = KernelDaemon::start_with(support::kernel_daemon::StartOptions {
+    let daemon = KernelDaemon::start_with(StartOptions {
         data: Some(data),
         lane: Some(lane.clone()),
         ..Default::default()
@@ -1258,4 +1281,86 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
             "the dense lane serves again once the call has returned: {after}"
         );
     }
+}
+
+/// The shipped lane lets four queries wait behind the running one. While one native call is held, its own search and
+/// the four behind it each wait their share of 2 s and answer `slow`, a further one meets `busy` ahead of any share,
+/// and the four leave the queue without a call of their own. Once the held call has returned the next search is
+/// complete.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane() {
+    let engine = support::embedding_fixtures::TestEngine::new();
+    let lane = support::embedding_fixtures::component(
+        &engine,
+        LocalEmbeddingsLimits {
+            max_waiting_queries: SHIPPED_MAX_WAITING_QUERIES,
+            ..Default::default()
+        },
+    );
+    let daemon = converged_daemon_on(&[], Some(lane.clone())).await;
+    let project = daemon.project().to_owned();
+    daemon
+        .handler()
+        .set_query_route_limits(Some(dense_limits()))
+        .unwrap();
+    let search = async || {
+        let mut asked = request(&project, "id:rule explicit contract");
+        asked["remaining_ms"] = json!(4_000);
+        let started = Instant::now();
+        let answer = tokio::time::timeout(Duration::from_secs(30), daemon.outcome(asked)).await;
+        let answer = body(answer.expect("a search ends while the call is held"));
+        (started.elapsed(), answer)
+    };
+    let (_, answer) = search().await;
+    assert_eq!(answer["lanes"]["dense"]["status"], "complete", "{answer}");
+
+    let calls = engine.calls();
+    let gate = support::embedding_fixtures::GateGuard(engine.block_calls());
+    let (holder, queued, further) = tokio::join!(
+        search(),
+        async {
+            until("the first search holds the engine", || {
+                engine.calls() == calls + 1
+            })
+            .await;
+            tokio::join!(search(), search(), search(), search())
+        },
+        async {
+            until("four searches wait", || {
+                lane.waiting_queries_for_test() == SHIPPED_MAX_WAITING_QUERIES
+            })
+            .await;
+            search().await
+        }
+    );
+    for (waited, answer) in [holder, queued.0, queued.1, queued.2, queued.3] {
+        assert_eq!(answer["kind"], "fused", "{answer}");
+        assert_eq!(answer["degraded"], true);
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "slow"})
+        );
+        assert!(waited >= Duration::from_secs(2), "{waited:?}");
+    }
+    let (waited, answer) = further;
+    assert_eq!(answer["kind"], "fused", "{answer}");
+    assert_eq!(
+        answer["lanes"]["dense"],
+        json!({"status": "unavailable", "reason": "busy"})
+    );
+    assert!(waited < Duration::from_secs(2), "{waited:?}");
+
+    until("the four leave the queue", || {
+        lane.waiting_queries_for_test() == 0
+    })
+    .await;
+    drop(gate);
+    let (_, answer) = search().await;
+    assert_eq!(answer["lanes"]["dense"]["status"], "complete", "{answer}");
+    assert_eq!(
+        engine.calls(),
+        calls + 2,
+        "the held call and the last search's are the engine's only two"
+    );
+    daemon.shutdown().await;
 }
