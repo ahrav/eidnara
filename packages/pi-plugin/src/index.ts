@@ -1711,7 +1711,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (compactionOff || !sessionId || evicting.has(sessionId)) return;
         const due = () =>
             isCompactionEnabled(resolveCurrentProjectDeps(ctx).config) &&
-            piTransform.eviction(sessionId, ctx.sessionManager, 0) !== undefined;
+            piTransform.eviction(sessionId, ctx.sessionManager, 0, "unasked") !== undefined;
         if (!due()) return;
         const refused = refusals.get(sessionId);
         if (refused && refused.skip > 0) {
@@ -1811,6 +1811,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                           sessionId,
                           ctx.sessionManager,
                           typeof tokens === "number" ? tokens : 0,
+                          reason === "overflow" ? "overflow" : "asked",
                       )
                     : undefined,
         });
