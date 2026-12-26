@@ -49,9 +49,9 @@ const OTHER_CHILD_PID: &str = "other-child-pid";
 
 /// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the members of the latch and
 /// of a refused commit removed, as a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
-/// of an unsupported version the latched one.
+/// of an unsupported version the latched one. A key that is a JSON object is answered as it stands: a kernel block that
+/// a test's own daemon reported, a recorded one that a test changed, or the metrics [`context_metrics`] takes whole.
 fn fixture_block(key: &str) -> Value {
-    // A key that is a JSON object is the block itself: one a test's own daemon reported, or a recorded one a test changed.
     if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
         return block;
     }
@@ -82,12 +82,14 @@ fn fixture_block(key: &str) -> Value {
     block
 }
 
-/// The context component's metrics that the test host keyed `key` reports: the key itself where it is a JSON object
-/// with a `kernel` member, and otherwise an open store beside the block of [`fixture_block`].
+/// The context component's metrics that the test host keyed `key` reports: an open store beside the block of
+/// [`fixture_block`], and a JSON object that is no kernel block, having no `kernel_state`, as it stands.
 fn context_metrics(key: &str) -> Value {
-    match serde_json::from_str::<Value>(key) {
-        Ok(metrics) if metrics.get("kernel").is_some() => metrics,
-        _ => serde_json::json!({"storage_state": "ready", "kernel": fixture_block(key)}),
+    let value = fixture_block(key);
+    if value.get("kernel_state").is_some() {
+        serde_json::json!({"storage_state": "ready", "kernel": value})
+    } else {
+        value
     }
 }
 
