@@ -8,6 +8,7 @@ import {
     streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { MAX_SCAN_CHARS, detectOverflow } from "@eidnara/opencode/features/context/overflow-detection";
 import { isThrottle } from "@eidnara/opencode/hooks/context/refusals";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
@@ -33,15 +34,24 @@ const FAULT_STOP =
 const ANSWER_STOP =
     /^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|cancelled|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
 
+/** A failed response's code of the endpoint's fault, which pi-ai puts ahead of the provider's message. */
+const ENDPOINT_CODE = /^(?:server_error|rate_limit_exceeded|insufficient_quota): /;
+
 /**
  * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
  * over the model's window, for which the daemon then sends a smaller one. pi-ai's test of the second takes
- * some throttles that count tokens for one as well, and those are the provider's.
+ * some throttles that count tokens for one as well. Those are the provider's, told by the throttle's words
+ * where the text names no window. The text has no bound of its own, so every test reads the same head of it.
  */
 function isModelFailure(message: AssistantMessage): boolean {
     const reason = message.rawStopReason;
     if (reason && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
-    return isContextOverflow(message) && !isThrottle(message.errorMessage ?? "");
+    const errorMessage = (message.errorMessage ?? "").slice(0, MAX_SCAN_CHARS);
+    return (
+        !ENDPOINT_CODE.test(errorMessage) &&
+        isContextOverflow({ ...message, errorMessage }) &&
+        (!isThrottle(errorMessage) || detectOverflow(errorMessage).isOverflow)
+    );
 }
 
 type Payload = Record<string, unknown>;
@@ -164,8 +174,12 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
                 tools: [],
             };
+            let status: number | undefined;
             const options: SimpleStreamOptions = {
                 signal: controller.signal,
+                onResponse: (response) => {
+                    status = response.status;
+                },
                 maxTokens: Math.max(
                     1,
                     Math.min(
@@ -205,9 +219,12 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                             throw new NativeCaptureError("output_limit");
                         text += event.delta;
                     }
+                    // A 429 is a throttle, whatever its text says of tokens.
                     if (event.type === "error")
                         throw new NativeCaptureError(
-                            isModelFailure(event.error) ? "model_failed" : "provider_unavailable",
+                            status !== 429 && isModelFailure(event.error)
+                                ? "model_failed"
+                                : "provider_unavailable",
                         );
                     if (event.type === "done" && event.reason !== "stop")
                         throw new NativeCaptureError(

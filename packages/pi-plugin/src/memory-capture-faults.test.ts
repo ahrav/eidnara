@@ -235,6 +235,11 @@ describe("the capture executor at an endpoint that answers", () => {
             ),
         );
         expect(await reported(quota)).toBe("provider_unavailable");
+        // The status tells this one: no word of its text says that it is a throttle.
+        const status = await peer(
+            anthropicError("429 Too Many Requests", "rate_limit_error", "Too many tokens"),
+        );
+        expect(await reported(status)).toBe("provider_unavailable");
     });
 
     // The provider ends the answer itself, so its end was seen, and it is neither whole nor cut.
@@ -312,22 +317,35 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
         }
     });
 
-    // The provider's own report that it failed, which pi-ai keeps as the stop reason `failed`.
-    it("reports a response that the provider ends as failed as provider_unavailable", async () => {
-        const failed = {
-            type: "response.failed",
-            response: {
-                id: "resp_1",
-                status: "failed",
-                error: { code: "server_error", message: "The model did not answer." },
-            },
-        };
-        const url = await peer((socket) =>
-            socket.end(
-                `${http200("text/event-stream")}event: response.failed\ndata: ${JSON.stringify(failed)}\n\n`,
-            ),
-        );
-        expect(await reported(url, 2_000, "responses")).toBe("provider_unavailable");
+    // The provider's own report that it failed, which pi-ai keeps as the stop reason `failed`, with the
+    // error's code ahead of its text.
+    it("reports a response that the provider ends as failed by its error's code", async () => {
+        for (const [code, message, word] of [
+            ["server_error", "The model did not answer.", "provider_unavailable"],
+            ["server_error", "Monthly token limit exceeded", "provider_unavailable"],
+            ["rate_limit_exceeded", "Too many tokens", "provider_unavailable"],
+            ["insufficient_quota", "Token limit exceeded", "provider_unavailable"],
+            [
+                "context_length_exceeded",
+                "Your input exceeds the context window of this model.",
+                "model_failed",
+            ],
+        ]) {
+            const failed = {
+                type: "response.failed",
+                response: { id: "resp_1", status: "failed", error: { code, message } },
+            };
+            const url = await peer((socket) =>
+                socket.end(
+                    `${http200("text/event-stream")}event: response.failed\ndata: ${JSON.stringify(failed)}\n\n`,
+                ),
+            );
+            expect([code, message, await reported(url, 2_000, "responses")]).toEqual([
+                code,
+                message,
+                word,
+            ]);
+        }
     });
 
     it("reports a proxy's page in the stream's place as provider_unavailable", async () => {

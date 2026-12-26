@@ -14,6 +14,7 @@ import type { Hooks } from "@opencode-ai/plugin";
 import * as config from "../../config";
 import * as logger from "../../shared/logger";
 import { freshPluginServer, isolateEnv } from "../../testing/plugin-server";
+import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import {
     __nativeCaptureTest,
     disposeNativeCaptureProjects,
@@ -284,6 +285,38 @@ describe("OpenCode native memory capture executor", () => {
         [streamError("usage_not_included"), "provider_unavailable"],
         [streamError("invalid_prompt"), "model_failed"],
         [{ name: "ContextOverflowError", data: { message: "too long" } }, "model_failed"],
+        // It names the window, and its body speaks of throttles as well.
+        [
+            {
+                name: "ContextOverflowError",
+                data: {
+                    message: "prompt is too long: 213462 tokens > 200000 maximum",
+                    responseBody: '{"error":{"help":"See the page on rate limits."}}',
+                },
+            },
+            "model_failed",
+        ],
+        [
+            {
+                name: "ContextOverflowError",
+                data: {
+                    message: "Too many tokens",
+                    responseBody: '{"error":{"type":"rate_limit_error"}}',
+                },
+            },
+            "provider_unavailable",
+        ],
+        [
+            {
+                name: "ContextOverflowError",
+                data: {
+                    message: "Monthly token limit exceeded",
+                    responseBody: '{"error":{"code":"insufficient_quota"}}',
+                },
+            },
+            "provider_unavailable",
+        ],
+        [{ name: "ContextOverflowError", data: QUOTA_REFUSAL }, "provider_unavailable"],
         [
             {
                 name: "ContextOverflowError",

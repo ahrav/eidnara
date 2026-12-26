@@ -363,6 +363,18 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
             ended = { errorMessage, rawStopReason };
             expect([rawStopReason, await codeOf()]).toEqual([rawStopReason, code]);
         }
+    const overflow = "prompt is too long: 213462 tokens > 200000 maximum";
+    const throttle = "Too many tokens, please wait before trying again.";
+    const long = "x".repeat(5_000);
+    for (const [text, code] of [
+        [`${overflow}. Requests can be throttled.`, "model_failed"],
+        [`${overflow} ${long}`, "model_failed"],
+        // Only the head of a text is read, by the test for a throttle and by the one for the window alike.
+        [`${long} ${throttle}`, "provider_unavailable"],
+    ] as const) {
+        ended = { errorMessage: text };
+        expect([text, await codeOf()]).toEqual([text, code]);
+    }
 });
 
 it("judges a stream by its last event, and one without a last event by its message", async () => {

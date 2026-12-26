@@ -11,6 +11,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
+import { detectOverflow } from "../../features/context/overflow-detection";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
@@ -202,17 +203,22 @@ function describeFailure(error: unknown): string {
 }
 
 /**
- * The codes of an account's fault that OpenCode records without a status, where the provider sends the error
- * inside its stream. The third code it records so, `invalid_prompt`, is a request that the model cannot take.
+ * The codes and types of an account's fault or a throttle that OpenCode records without a status. It also
+ * records `invalid_prompt` so, which is a request that the model cannot take.
  */
-const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usage_not_included"]);
+const PROVIDER_FAULTS: ReadonlySet<unknown> = new Set([
+    "insufficient_quota",
+    "usage_not_included",
+    "rate_limit_error",
+]);
 
 /** OpenCode records missing/expired credentials, provider transport failures and every status
  * the provider refuses a request with on the answer; they say nothing about the model's output,
  * so they must not spend the daemon's model-failure allowance. A recorded error without a
- * status is the model's unless OpenCode marks it retryable or it names an account's fault. A
- * request that was too long stays the model's: the daemon then sends a smaller one. OpenCode
- * gives that name to some throttles as well. */
+ * status is the model's unless OpenCode marks it retryable or its body names one of
+ * `PROVIDER_FAULTS`. A `ContextOverflowError` is a request that was too long and stays the
+ * model's, for which the daemon sends a smaller extraction. OpenCode gives that name to some
+ * throttles as well, and those are the provider's where the text names no window. */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
@@ -220,21 +226,27 @@ function isProviderUnavailable(error: unknown): boolean {
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
-    if (failure.name === "ContextOverflowError") return !isLengthRefusal(error);
+    const body = failure.data?.responseBody;
+    if (failure.name === "ContextOverflowError")
+        return (
+            !detectOverflow(failure.data).isOverflow &&
+            (!isLengthRefusal(error) || namesProviderFault(body))
+        );
     if (failure.name !== "APIError") return false;
     return (
         failure.data?.isRetryable === true ||
         typeof failure.data?.statusCode === "number" ||
-        ACCOUNT_FAULTS.has(errorCode(failure.data?.responseBody))
+        namesProviderFault(body)
     );
 }
 
-function errorCode(responseBody: unknown): unknown {
+function namesProviderFault(responseBody: unknown): boolean {
     try {
-        return JSON.parse(String(responseBody)).error.code;
+        const { code, type } = JSON.parse(String(responseBody)).error;
+        return PROVIDER_FAULTS.has(code) || PROVIDER_FAULTS.has(type);
     } catch {
-        // No body, or one in another form: it names no code.
-        return undefined;
+        // No body, or one in another form: it names nothing.
+        return false;
     }
 }
 
