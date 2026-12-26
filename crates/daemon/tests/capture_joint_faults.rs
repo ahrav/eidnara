@@ -553,6 +553,41 @@ async fn a_text_that_waited_through_four_days_of_outage_is_stored_when_the_provi
     );
 }
 
+/// The three texts of pair 1 where the first request's answer is cut in its stream, a failure of the model that is
+/// recorded against each of the three, and the provider refuses the second text by a status from then on. Behind
+/// one recorded failure a source is asked alone, the first that is ripe: the first text is stored by its second
+/// call, and the third is one the provider takes as well.
+#[tokio::test]
+async fn a_refused_text_with_one_recorded_failure_holds_back_no_text_behind_it() {
+    if ran_in_a_child("a_refused_text_with_one_recorded_failure_holds_back_no_text_behind_it") {
+        return;
+    }
+    let cut_then_refused = |call, shown: &[(String, String)]| {
+        if call == 1 {
+            Some("model_failed")
+        } else {
+            refuses_the_second(call, shown)
+        }
+    };
+    let run = Run {
+        drains: 48,
+        ..Run::default()
+    };
+    let cost = drained_against(cut_then_refused, run).await;
+    print_cost(
+        "the first answer cut, then the second text refused by a status, 48 drains:",
+        &cost,
+    );
+    assert_eq!(
+        [cost.stored[0], cost.stored[2]],
+        [1, 1],
+        "the first and the third text are stored behind {} calls:\n{}{}",
+        cost.calls,
+        cost.first_requests,
+        cost.table
+    );
+}
+
 const SECOND_MODEL: &str = "test/second";
 /// A user's file that names a second model for the summarizer chain.
 const TWO_MODELS: &str =
