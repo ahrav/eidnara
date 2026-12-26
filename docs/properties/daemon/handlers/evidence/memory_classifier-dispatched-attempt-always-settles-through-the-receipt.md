@@ -35,8 +35,8 @@ handler asks ahead of the store, and its authority checks.
   (which would dispatch) is refused over budget.
 - The digest in `run_memory_classifier_task` includes the bound root's kernel scope id,
   the sorted `object_ids`, model chain, requested timeout, await ceiling,
-  output-token limit, temperature, template and schema versions, and
-  system-prompt hash (digest version 3). It does not include the canonical
+  output-token limit, template and schema versions, and
+  system-prompt hash (digest version 4). It does not include the canonical
   memory bodies or a recovery timeout. A completed receipt with matching inputs
   and binding replays its outcome without reading changed memory text; the
   receipt is keyed by authority project, so the scope in the digest is what

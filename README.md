@@ -277,6 +277,11 @@ The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0,
 install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
 before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
+Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
+Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
+to the name. For another short name Pi would take a different model. Eidnara refuses that one, goes on with the next
+model you configured, and says in the session and in `/eidnara-status` which name Pi does not have.
+
 For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
 script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
@@ -395,9 +400,27 @@ What a fresh install does:
   way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
   not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
   run.
-- The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
-  `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
-  harness itself goes on answering.
+- The daemon passes the starter's network settings to the harnesses that make its model calls: `HTTPS_PROXY`,
+  `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and a copy of the certificates from `NODE_EXTRA_CA_CERTS`.
+  For Pi, `httpProxy` of your own Pi settings counts too. The daemon keeps the settings until it stops; a session that
+  joins does not replace them. The model client and its bypass list decide whether a call uses a proxy. With only
+  `ALL_PROXY` (or `all_proxy`), Pi's own Bedrock and Codex calls use it, but its other model calls do not. Set
+  `HTTPS_PROXY` for those calls. A proxy that opens the traffic by a certificate of its own, as many companies run
+  one, can read the text of calls that use it. Where one side has a proxy or certificate setting and the other has
+  none, the OpenCode TUI or Pi says once what can follow for the calls. It does not find two different
+  proxies. After a change, or where you leave the network that needs the proxy, close every harness, run
+  `eidnara daemon stop`, and start the harness again. A certificate file that is missing, larger than 512 KiB or
+  without a certificate stops no start: the OpenCode TUI or Pi says so once, and the calls trust the usual roots alone.
+  `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
+  to the proxy as it does from your harness, in the clear where its address begins with `http://`.
+  Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
+  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
+  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later with another address folds through the first
+  one, and says so once where the host is another. After a change, close every harness, run `eidnara daemon stop`, and
+  start again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key.
+  An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
+  variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
   steps; a headless run writes it to the plugin log alone.
@@ -525,8 +548,8 @@ answers with that reason, which for a large store can be minutes. Where it answe
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
 arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
 daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, and for a foreign or damaged store the way on. Once the statement has
-printed the `object_id` and the `revision`, run the client:
+`store open failed` line, unless the daemon lost that line, and for a foreign or damaged store the way on. Once the
+statement has printed the `object_id` and the `revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
@@ -743,9 +766,10 @@ plugin instance, and in Pi with a UI at the end of the turn, one for each reason
 has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
-full, has the cause in its `kernel store open failed` line. For `store_unavailable`, repair that cause and run
-`eidnara daemon restart`, since the daemon does not try the open again by itself. A single failed read of an open store
-can bring the same notice, writes no such line, and can pass by the next request. For `store_unsupported`, section 5 of
+full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
+repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
+failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
+`store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 

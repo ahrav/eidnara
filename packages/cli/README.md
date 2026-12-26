@@ -213,6 +213,12 @@ the daemon. `restart` is one serialized lifecycle transaction, not separate
 CLI stop and start calls. `stop` uses authenticated lifecycle control and does
 not signal a publication PID.
 
+Run `restart` while no agent is at work. It ends the calls that the daemon makes.
+Requests that a harness sends in the meantime go out without memory and
+summaries, and a summary that was being written begins anew a minute later and
+is paid for again. Nothing that is stored is lost, and open sessions connect
+again by themselves.
+
 A `start` that meets a daemon which is not confirmed as this install's, as
 behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
 the `HOME` and `XDG_DATA_HOME` that the harness has.
@@ -268,6 +274,26 @@ policy.
 Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and
 does not invoke lifecycle policy.
+
+Where the daemon or this terminal has an address of its own for Bedrock
+(`AWS_ENDPOINT_URL_BEDROCK_RUNTIME` or `AWS_ENDPOINT_URL`), `doctor` names the
+host that the daemon's Bedrock calls through Pi go to, and what the terminal
+names beside it when the two differ. `eidnara doctor` warns of a difference.
+`restart` takes the terminal's environment, so where the daemon has an address
+that the terminal does not name, or one that cannot be shown, it changes nothing
+and answers `harness_unavailable`. A daemon that gives no report is restarted.
+With `--json` the host stands in `bedrock_endpoint`, of `status` too, and `null`
+is the public address.
+
+`doctor` also names the proxy and certificate settings available to the daemon's
+model calls, settings left out with the reason, and settings that only the
+terminal or only the daemon has. It compares names, shows no value, and does
+not tell whether a particular request used a proxy. With `--json` the settings
+stand in `network`, of `status` too, with the members `taken` and `left_out`.
+`eidnara doctor` warns where the daemon runs without the certificates of
+`NODE_EXTRA_CA_CERTS`. `restart` gives the daemon the proxy settings and
+certificates of the terminal, or none where the terminal has none. Where that
+drops a proxy or certificate setting, its last line says so; with `--json` it does not.
 
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning

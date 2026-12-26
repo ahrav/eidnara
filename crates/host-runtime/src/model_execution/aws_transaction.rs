@@ -11,6 +11,7 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{Mode, OFlags, openat};
@@ -26,6 +27,7 @@ use zeroize::Zeroizing;
 use super::aws_helper::{self, HelperFailure, HelperReport, HelperRequest, Renewal};
 use super::aws_profile::{self, AdmissionError, CapturedProfileInput, GraphIdentity, RootIdentity};
 use super::aws_source::AwsProfileSource;
+use super::network::{HelperNetwork, NetworkSettings};
 use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, PrivateDir, StdoutFilter, SubprocessEnd, SubprocessLimits, SubprocessSpec,
@@ -178,6 +180,8 @@ pub struct TransactionInput<'a> {
     pub limits: HelperLimits,
     /// Debug builds forward this loopback test origin to the helper.
     pub test_origin: Option<String>,
+    /// The user's proxy and certificates, which the helper's requests need as a model call does.
+    pub network: Arc<NetworkSettings>,
 }
 
 /// One complete role row.
@@ -377,7 +381,17 @@ async fn transact(input: TransactionInput<'_>, cancel: &CancellationToken) -> Tr
         return outcome;
     };
     let prepared = prepare_home(&dir, sso.as_ref(), supplied.as_deref().map(Vec::as_slice)).await;
-    let request = helper_request(&graph);
+    let settings = Arc::clone(&input.network);
+    // A read that fails does not start the helper: starting it with no proxy would send the
+    // call where the user's harness does not.
+    let network = match subprocess::off_runtime(move || settings.helper()).await {
+        Ok(network) => network,
+        Err(_) => {
+            outcome.failure = Some(F::Spawn);
+            return outcome;
+        }
+    };
+    let request = helper_request(&graph, network);
     let mut launch = match (prepared, request) {
         // The launch deadline includes time spent preparing the scratch directory.
         (Ok(()), Ok(request)) => match launch_wall(deadline, &limits) {
@@ -510,8 +524,12 @@ pub(super) fn same_content(a: &TokenObservation, b: &TokenObservation) -> bool {
 }
 
 /// The counting pass reserves exact space for the serialized request, keeping the
-/// static secret it can carry in the one allocation that `Zeroizing` wipes on drop.
-fn helper_request(graph: &aws_profile::AdmittedGraph) -> serde_json::Result<Zeroizing<Vec<u8>>> {
+/// static secret and the proxy's password it can carry in the one allocation that `Zeroizing`
+/// wipes on drop.
+fn helper_request(
+    graph: &aws_profile::AdmittedGraph,
+    network: Option<HelperNetwork>,
+) -> serde_json::Result<Zeroizing<Vec<u8>>> {
     struct Counter(usize);
     impl std::io::Write for Counter {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -522,7 +540,10 @@ fn helper_request(graph: &aws_profile::AdmittedGraph) -> serde_json::Result<Zero
             Ok(())
         }
     }
-    let request = HelperRequest::from_graph(graph);
+    let request = HelperRequest {
+        network,
+        ..HelperRequest::from_graph(graph)
+    };
     let mut counter = Counter(0);
     serde_json::to_writer(&mut counter, &request)?;
     let mut out = Zeroizing::new(Vec::with_capacity(counter.0));
@@ -988,6 +1009,7 @@ mod tests {
             budget: TRANSACTION_BUDGET,
             limits: HelperLimits::default(),
             test_origin: None,
+            network: Arc::default(),
         };
         let outcome = slot.run(input, &CancellationToken::new()).await;
         assert_eq!(outcome.failure, Some(TransactionFailure::CleanupUnproven));
@@ -1073,7 +1095,13 @@ mod tests {
             credentials: b"",
         })
         .expect("static role admits");
-        let request = helper_request(&graph).unwrap();
+        let proxy = Zeroizing::new("http://user:hunter-two@proxy.corp:3128".to_owned());
+        let network = HelperNetwork {
+            proxy: Some(proxy),
+            no_proxy: None,
+            certificates: None,
+        };
+        let request = helper_request(&graph, Some(network.clone())).unwrap();
         assert_eq!(
             request.capacity(),
             request.len(),
@@ -1081,6 +1109,7 @@ mod tests {
         );
         let parsed: HelperRequest = serde_json::from_slice(&request).unwrap();
         assert_eq!(parsed.config, graph.emit_config());
+        assert!(parsed.network == Some(network));
     }
 
     async fn hold_slot() -> std::sync::mpsc::Sender<()> {
@@ -1114,6 +1143,7 @@ mod tests {
             budget: 3 * GRACE + Duration::from_secs(1),
             limits: HelperLimits::default(),
             test_origin: None,
+            network: Arc::default(),
         };
         let cancel = CancellationToken::new();
         let run = slot.run(input, &cancel);

@@ -32,11 +32,15 @@ import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
+import { subagentNetworkEnvironment } from "./network-environment";
 import { registerEidnaraTools } from "./tools";
 
+// Taken as this module loads, before a tool of the subagent can run.
+const started = subagentNetworkEnvironment();
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
+    startedEnvironment: () => started,
 });
 
 export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {

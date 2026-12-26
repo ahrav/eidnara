@@ -279,7 +279,15 @@ async fn beside_stopped_peers(peers: u32) {
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    let ended = ended_connections(&writer).await - ended_before;
+    // The daemon counts a connection once its teardown is through, so the last one may still be on its way.
+    let mut ended = None;
+    let _ = tokio::time::timeout(STALL_BOUND, async {
+        while ended < Some(u64::from(peers)) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            ended = Some(ended_connections(&writer).await - ended_before);
+        }
+    })
+    .await;
     let (late, bind_took, bound) = bind
         .expect("a round met the stall")
         .await
@@ -322,7 +330,7 @@ async fn beside_stopped_peers(peers: u32) {
     );
     assert_eq!(
         ended,
-        u64::from(peers),
+        Some(u64::from(peers)),
         "the daemon closes each stopped peer's connection, and no gateway's"
     );
     eprintln!("{rounds} rounds, the longest {longest:?}; the Bind took {bind_took:?}");

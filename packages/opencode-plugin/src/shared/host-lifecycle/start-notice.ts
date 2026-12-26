@@ -104,7 +104,7 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
         selection = selectAwsSource(env);
     } catch (error) {
         return error instanceof AwsSourceError
-            ? `The AWS source selection is not admissible (${error.field}: ${error.code}); AWS_PROFILE needs AWS_REGION and an absolute HOME.`
+            ? `The AWS source selection is not admissible (${error.field}: ${error.code}). ${error.field === "AWS_REGION" ? "Set AWS_REGION" : "Correct it"}, or unset AWS_PROFILE.`
             : "";
     }
     if (selection.mode !== "profile") return "";
@@ -227,6 +227,7 @@ export function createStartRefusalAnnouncer(
     let storageAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
     const kernelAnnounced = new Set<KernelStoreRefusal>();
+    let networkAnnounced = false;
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -275,6 +276,11 @@ export function createStartRefusalAnnouncer(
             if (kernelAnnounced.has(refusal)) return;
             kernelAnnounced.add(refusal);
             emit(KERNEL_NOTICES[refusal]);
+        },
+        network(notice: string): void {
+            if (networkAnnounced) return;
+            networkAnnounced = true;
+            emit(notice);
         },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;

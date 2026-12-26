@@ -47,7 +47,7 @@ function model_executionCall(client: HostClient, prompt: string): Promise<Record
             prompt,
             model: { provider: "fixture", model: "deterministic" },
             tools: [],
-            generation: { max_output_tokens: 1_024, temperature: 0.1 },
+            generation: { max_output_tokens: 1_024 },
         },
         { targetKind: "management_surface" },
     );

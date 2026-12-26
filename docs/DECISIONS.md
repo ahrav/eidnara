@@ -392,20 +392,22 @@ repository, on the evaluation host.
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that
   pull request. Owner-queue row 160, a replacement from a capture job held back past a newer statement of the
   same fact, is out of this decision: the queue's job rows are pruned, swept, and re-created, a target's
-  rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date every
-  target. Where the queue still holds the row of the user's statement, #1678 orders the two messages by their row
-  numbers and keeps the statement whose row arrived later. For any other target row 160 stays in the owner queue
-  for a design note that records the statement's capture time with the memory at commit.
+  rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date a target.
+  Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
+  at commit.
+  Points (b) and (c) read as owner-queue row 164 changed them on 2026-12-22.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
-  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
-  `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
+  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
+  (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
   (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
-  checked once the duplicate rule writes it beside that row. Before the writer is taken, one read of the
-  project's statement records, bounded by the publication deadline and the row and byte caps of
-  `kernel_routes::read`, maps each key to the memories those records name and keeps the commit it read and the
-  store's incarnation. Inside the commit, a store that holds a later commit or another incarnation is read
-  again at the commit's predecessor: the writer guard keeps every commit and restore out until the plan
+  checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the
+  project's statement records, retired ones included, picks out by its stored text each record of a key, with
+  no cap on rows or bytes, and reads of those records in batches, as the committed tip serves them, map each key to the
+  memories they name. The scan runs on the interruptible reader for at most one second (`STATEMENT_SCAN`) of
+  the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). Inside the commit, a store that holds a later commit is scanned over the commits
+  since alone, and the matched records are read at the commit's predecessor; a store of another incarnation
+  fails the publication, which is tried again: the writer guard keeps every commit and restore out until the plan
   writes, so the commit acts on the records of its own snapshot. Inside the commit, before the plan writes,
   each such memory is followed through the rows that superseded it, at most 16. A live approved row of the
   statement's class makes the statement write nothing, and each contest the statement names, other than one of
@@ -413,36 +415,67 @@ repository, on the evaluation host.
   its class whose own disposition is `rejected` makes the statement a row of its own, admitted without
   approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
   `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit
-  logs one line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence: a truncated
-  read, a record whose memory id does not decode, a walk that reaches its bound, a live row with no served row
-  or no decision row, a capture row whose rationale does not decode, or an admission the Kernel refuses to
-  read. With no approved or rejected match found, such a statement is written as it was before this check, and
-  the commit logs one line naming it.
+  logs one line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence. A lookup its
+  time limit or that bound ends would end there again, so the plan is not kept for another try: with no approved or rejected
+  match among the records it did reach, the statement is stored for explicit search alone, labeled and with no
+  statement record, the row records its contests in neither its rationale nor the rows it names, as a rejected
+  one does, the commit logs one line naming it, and the job completes. A wait for a reader or for the
+  writer, or a scan, that the publication's own deadline ends fails the publication, and the plan is kept. A lookup that
+  met a damaged or unusual row is the other case: a record whose
+  memory id does not decode, a walk that reaches its bound, a live row with no served row or no decision row, a
+  capture row whose rationale does not decode, or an admission the Kernel refuses to read. With no approved or
+  rejected match found, such a statement is written as it was before this check, and the commit logs one line
+  naming it.
 - Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
   approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
   finds both the copies two sessions race to write and the statements the user rejected. The rejected state is
   the state the user's rejection gave the same words, so the restatement stays out of every block and keeps
   its row. A contest puts the contesting memory's words beside the statement it names in every block, so the
   words the user rejected leave the statements they name as they are.
-- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled
-  row the user rejects, and a memory whose statement record was itself rejected, have none. A `review_only`
-  row is hidden on explicit search too. A match found only at commit settles no contest: an unlinked repeat of
-  a contested statement writes nothing and the contest stays. The check belongs to capture publication:
-  session review's `record_reviewed_sentence` writes the sentence it records as it stands, so it can store
-  again the words of a memory the user rejected. A commit whose store holds a later commit than the read
-  reads the records again while it holds the writer. The log lines are best effort: a retry that replays the
-  stored receipt logs none.
+- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled row the
+  user rejects, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
+  explicit search too. A user who states a rejected rule again in the same words, in the same delivery class and under
+  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's admission table
+  returns the rejected memory itself to `active`, and a correction of its lineage is refused. The way back is two steps:
+  `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own statement
+  record is valid, and the same words stated after that are approved as a row of their own. The id is the first rejected
+  memory's, which no block and no search shows and that log line names; the mark on a repeat, which holds no approval,
+  is denied. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes nothing
+  and the contest stays. A session review looks up the sentence that it would write in the same way, inside its commit,
+  whatever it does with it: words that the user rejected replace, contest, retire and end nothing, and neither do words
+  whose lookup met a damaged row or did not reach its end. An earlier message's change of that statement is written in
+  their place. A quotation that capture stores as the correction of another memory is not looked up, so a correction in
+  the words of a rejected rule is approved. A project whose records take longer than the scan's second gets each new
+  statement of the user on explicit search alone, until a scan fits: the statement stated again then is approved as a
+  row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one that a faster
+  one would finish. On an x86-64 server that held the store in memory, a release build read 300,000 records of some 470
+  bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes from the disk was not
+  measured. The log lines are best effort: a plan whose receipt is stored replays it before anything is read, and logs
+  none.
 - Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
   `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
   `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,
   `a_statement_beside_an_unapproved_row_takes_the_stored_statement_checks`,
-  `a_truncated_statement_read_writes_an_unmatched_statement_unchecked`,
+  `a_statement_record_behind_a_full_read_of_newer_ones_is_found`,
+  `a_rejected_statement_among_many_records_of_its_text_is_found`,
+  `a_statement_with_more_records_of_its_text_than_a_lookup_reads_is_not_approved`,
+  `a_record_that_lands_behind_the_first_snapshot_counts_once`,
+  `a_statement_whose_record_scan_is_cut_is_stored_for_search_alone`,
+  `a_reader_the_statement_read_does_not_get_fails_the_publication`,
+  `a_committed_plan_replays_without_reading_the_statement_records`,
   `a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked`,
   `a_statement_that_contests_another_takes_the_stored_statement_checks`,
-  `a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked`, and
-  `a_statement_recorded_between_the_record_read_and_the_commit_is_found` in
-  `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
-  `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
+  `a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked`,
+  `a_statement_recorded_between_the_record_read_and_the_commit_is_found` and
+  `a_statement_rejected_between_the_record_read_and_the_commit_stays_rejected` and
+  `a_review_takes_a_sentence_whose_record_scan_is_cut_for_a_rejected_one` in `crates/daemon/src/memory_capture.rs`,
+  `a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs`,
+  `a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_contest`,
+  `a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again` and
+  `a_rejected_rule_whose_statement_record_is_rejected_too_stays_rejected` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` and
+  `a_session_review_brings_no_rejected_rule_back` in `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them;
+  this host compiled nothing.
 
 ### D30. A line that OpenCode wrote in the user's place stays in the request
 
@@ -463,6 +496,70 @@ repository, on the evaluation host.
   `a_line_goes_back_before_the_message_that_follows_it`, `a_line_at_the_end_keeps_its_place_once_a_message_follows_it`,
   `a_line_finds_a_message_by_the_id_the_decoder_gives_it` and `a_message_that_is_no_line_of_the_host_stays_out` in
   `crates/daemon/src/codec/opencode.rs`.
+
+### D31. A Japanese or Chinese paragraph is one statement, and so is one in which a sentence opens with code
+
+- State: in force from 2026-12-24.
+- Choice: (a) Where a sentence is written without spaces, the statement is the paragraph. A quotation that holds or
+  borders `。`, `｡`, `！`, or `？`, or beside which its paragraph holds a Japanese or Chinese letter, is widened to the
+  whole paragraph and approved as that, when the paragraph is one of plain prose (D61), as for any statement of the
+  user, holds no line that is one tag element, fits one memory and asks nothing; otherwise it stays for search. It stays
+  there too when the paragraph holds a passage in quotation marks that no one quotation of the user's holds whole, since
+  nobody has judged whose words those are. Facts of several categories quoted from one such paragraph, in part or whole,
+  are stored as one memory. (b) A sentence that opens with a closed inline code span is approved as its whole paragraph
+  too, when its own words outside every span say something of that code, and under the same rule for quoted passages.
+  The word behind an option can be its value and says nothing. In a whole paragraph a question mark inside a span asks
+  nothing. The sentence before a span ends as it did: at a lowercase letter, in code too, it stays open. (c) `か`, `吗`,
+  or `嗎` at a statement's end, behind closing emphasis too, makes it a question, since a full stop closes a question in
+  these scripts. (d) `.`, `!`, `。`, `｡`, and `！` close a statement in every comparison of stored texts, D25's among
+  them, with the whitespace before them, and two quotations of one sentence with and without that mark are one memory.
+- Reason: A rule that a user states in Japanese or Chinese beside another sentence, or one such as
+  "`main` is protected, never push to it.", was stored for explicit search alone, and no later session was given it.
+  Nothing in the form of Japanese or Chinese text tells whether the next sentence limits the one before it, and the
+  capital letter that parts two English sentences opens an exception as well, as in "(Emergency fixes only.)". So what
+  this decision approves beyond the older rule is always a whole paragraph, and in other text the older rule's sentences
+  are as they were.
+- What the paragraph costs and saves: a word of thanks, a question that closes on `か。`, or a remark of any other kind is
+  stored and delivered with the rule, at a few tokens a session, and a rule beside a question mark or in a paragraph of
+  more than 2,048 bytes is not delivered. A rule that is said again beside another sentence is stored again with that
+  sentence, and settles no contest; said alone it is a repeat, as in other text. In return this rule approves nothing
+  without the exception its paragraph holds, whatever word, mark, or bracket the exception opens with.
+- Rejected: to split at `。` and hold a rule open where the next sentence opens with one of a list of words, such as
+  `ただし` or `但`. Exceptions opened with words outside the list, behind a quotation mark, or in a bracket, and those rules
+  were approved without them; the list's short entries refused rules of their own, such as `只在CI中运行测试。`. Also to approve
+  a sentence that opens with code alone, which left a capitalized exception behind it. Also to approve a polite question
+  such as "Could you always run the tests?": no rule of form tells it from a real one; the statement reading, off by
+  default, can.
+- Known limits: words of somebody else that stand in the paragraph without quotation marks come along with the rule. A
+  rule is not approved beside a name in quotation marks that only another sentence holds, unless the extractor quotes
+  that one as well. One word behind an option, as in "`git push` --force forbidden", is read as its value, and a word
+  behind a command without an option, as in "`cargo test` api", as a word about it. A sentence behind `？` or `.` and a
+  space, in a paragraph that holds a question mark and Japanese or Chinese text beside it, stays for search; it was
+  approved before. An English paragraph with one Japanese word beside the quotation is read the same way, and Korean,
+  which writes spaces, as other text is. A sentence cut from a paragraph that is one statement replaces and ends
+  nothing: a correction does so when it is quoted as its whole paragraph. Cut out, one that the change reviewer finds
+  contests the rule. One that the extractor quotes contests it only where the sentence edges of other text hold around
+  it, a space in front of it for one, or where the statement reading, off by default, took it to stand alone; else it
+  stays for search and names no rule. A question that closes on another particle, such as `かな` or `呢`, is approved, as
+  before, and a statement that ends in one of the three, such as `静か。`, is not. Two facts of different categories, each
+  quoted from a sentence that opens with code in one English paragraph, both stay for search. A correction written with
+  no spaces counts as one word where statements are matched by their words, so it can miss the rule it corrects.
+- Evidence: `where_sentences_have_no_space_between_them_the_paragraph_is_the_statement`,
+  `a_paragraph_without_spaces_that_asks_or_is_too_long_approves_no_part_of_it`,
+  `a_paragraph_without_spaces_is_judged_by_itself_and_not_over_an_element`, and
+  `a_sentence_that_opens_with_a_code_span_is_a_statement_with_its_paragraph` in `crates/daemon/src/memory_capture.rs`,
+  `a_quotation_brings_no_quoted_passage_along_that_nobody_judged` there, and
+  `a_rule_in_japanese_and_one_that_opens_with_code_are_recorded_as_the_users_statement`,
+  `one_paragraph_without_spaces_under_two_categories_is_one_memory`, and
+  `one_sentence_quoted_with_and_without_its_closing_mark_is_one_memory` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`.
+- Counted on 2026-12-26: of 534 user messages, 2 hold Japanese or Chinese text and 1 has a paragraph that opens with
+  code. None is of the three kinds that lose an approval: a paragraph without spaces that asks or is too long, a
+  statement that closes on か, 吗 or 嗎, and a paragraph whose first sentence does not describe the code that it opens
+  with. Of the 54 rules in the 37 messages of the roadmap's count, 27 stand in the memory block of the project's next
+  session with this change and without it, with the same message for each. That count holds no session with other keys
+  (D51) and no project near the size at which a look at the records is cut short (D25), so for these two it says that
+  nobody else loses a rule, and not how many such a session or project has.
 
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 
@@ -780,6 +877,66 @@ repository, on the evaluation host.
   `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
   of `scripts/smoke-tarball-install.ts` under both umasks.
 
+### D48. The daemon's children take the proxy and the certificates that the user's harness was started with
+
+- State: in force from the pull request that lands owner-queue row 250.
+- Choice: the plugin reads `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and
+  `NODE_EXTRA_CA_CERTS` from the environment its process was started with, `/proc/self/environ`, and for Pi `httpProxy`
+  of the user's own settings, by Pi's rule that the environment goes first. They go to the daemon beside the
+  credentials, on standard input, as a closed set, and from it to two children: the harness that makes a model call and
+  the AWS helper. A daemon that starts takes the certificates of the user's file, and nothing else of it, and writes
+  them to a private file with a name of its own, which its children are told. It writes only once it holds the instance:
+  a daemon that a killed launcher left behind can still begin, and neither may change what the other's children trust.
+  Then it removes the files of earlier daemons, and one that cannot be removed is told to no child. `TZ`, by which the
+  daemon tells the date, comes from the same start: as a name of a zone, without a leading colon and without the
+  directory of the zone files. Any other path is left out, and the daemon goes by the zone of the machine then. The
+  user's file is read with a limit of two seconds, since a network drive that hangs can hold a read for good: the
+  certificates are left out then as from a file that cannot be read, until the daemon stops. The copy is written behind
+  the selection, which a start cannot do without, and waits for no disk. What does not fit is left out, named with a
+  fixed reason, and stops no start; settings for which the 64 KiB of a start envelope leave no room stay out together,
+  by name where the names fit. `host.status`, the doctors and the notices tell names and reasons and never a value. A
+  session that joins is told once where one side has a proxy or certificate setting and the other has none, or where
+  a rejected setting needs its attention. The notice says what can follow, not the route of a call, and directs the user
+  to `eidnara daemon doctor`. A start that is refused, or finds the memory store closed, has a notice of its own,
+  and this one waits for a later start.
+- Reason: the daemon started with none of them, so behind a company proxy the harness answered while no history was
+  folded and no statement sorted.
+- Why the environment of the start and not `process.env`: the daemon outlives the harness and serves every project, so
+  what a project or another plugin sets later must not become every project's proxy or certificate. Why a copy: with the
+  path alone, a later change of the file would change whom the daemon trusts. Why no part of the credential claim:
+  another proxy may still work, and a claim would refuse the call.
+- Rejected: to hand on `NODE_TLS_REJECT_UNAUTHORIZED`, which turns the check of certificates off, so that a key goes to
+  whoever answers, and `NODE_OPTIONS`, which loads code. And to compare the values themselves: the daemon tells none,
+  and hashes of both sides would need one form of them in two languages.
+- Known limits: a computer that leaves the network with the proxy keeps the setting until the daemon stops. Children
+  receive the daemon's start settings rather than the joining session's. Which calls use a proxy depends on the
+  client and its bypass list. With only `ALL_PROXY` or `all_proxy`, Pi's own Bedrock and Codex calls use it, but
+  its other model calls do not; set `HTTPS_PROXY` for them. A proxy that opens the traffic by a certificate of its
+  own can read the calls that use it. Two different proxies are not told apart, and the notice does not ask whether
+  the session folds at all. Pi's settings are looked for from the home that Pi was
+  started with, in the directory that `--agent-dir` or `PI_CODING_AGENT_DIR` names, and one that is no absolute path is
+  not followed. They are read once, as Pi loads the plugin: what an extension that Pi loads ahead of it has written into
+  the variable counts, and a slow file system holds Pi up for that read. A certificate that rustls does not take as a
+  trust anchor is left out of the copy without a word, because the AWS helper's client would end its process on it.
+  `eidnara daemon restart` takes these settings from its terminal, without the proxy of Pi's settings, so it can drop
+  a proxy setting that the daemon had. It says so but does not refuse the restart: a user whose proxy stands in Pi's
+  settings alone could then never restart. A call without the proxy can fail where the network needs it. The AWS
+  helper takes a proxy for HTTPS alone and none with a scheme other than `http` and `https`. The memory reviewer's own
+  sender, which runs only under a deployment owner's activation record, dials directly. The keys themselves are still
+  read from `process.env`. A subagent of Pi is started with a copy of its parent's `process.env`, so a daemon that it
+  starts takes these settings from its parent, which hands on those of its own start in a variable of the subagent's
+  environment. The runner sets that variable for each subagent. Where it is missing, somebody started the entry by hand
+  and there is no parent, so it goes by its own start: with nothing handed on, the daemon would send every project's
+  Bedrock calls past the user's gateway. A variable that cannot be read brings none of the settings, and the plugin's
+  log says so.
+- Evidence: `the_helper_goes_through_the_users_proxy_under_the_users_certificates` in
+  `crates/daemon/tests/aws_credential_helper.rs`, `a_child_with_an_api_key_gets_the_users_network_settings` and
+  `profile_rows_reach_each_child_alone_and_rotate_through_one_owner` in
+  `crates/host-runtime/tests/model_execution_subprocess.rs`, and the tests of
+  `crates/daemon/src/bin/eidnara_host/network.rs`, `crates/host-runtime/src/model_execution/network.rs`,
+  `packages/opencode-plugin/src/shared/host-lifecycle/network-settings.ts`, its neighbour `native-launcher.ts` and
+  `packages/opencode-plugin/src/shared/network-report.ts`.
+
 ### D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key
 
 - State: in force with the pull request for owner-queue row 299, by the owner's decision of 2026-12-24.
@@ -956,6 +1113,60 @@ repository, on the evaluation host.
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
 
+### D62. Eidnara asks no model for a temperature
+
+- State: in force from 2026-12-24. It replaces the retry of a refused temperature.
+- Choice: the summarizer, the memory classifier, the judging and the memory reviewer send the output-token bound and no
+  sampling value. The `session.send` generation object has no `temperature`, and a request that names one is refused as
+  any unknown field is. `history_summarizer.temperature` stays an accepted key without effect, since the block refuses
+  unknown keys whole, and a configuration that holds this one would lose its summarizer.
+  `context_researcher.temperature` is the user's choice for an OpenCode agent and still reaches it. In OpenCode a call
+  can carry one all the same: for some models, such as Gemini and Kimi, OpenCode sets its own where nobody names any. It
+  does so in the user's session as well, so the daemon's calls get the same one and it is left.
+- Reason: ten current models on Bedrock were asked with a temperature of 0.1 on 24 December 2026, five Claude and five
+  GPT and Grok models. All ten refused the request, in three wordings, and all ten answered it without the value. A
+  user of such a model had each first call refused, or no folds at all where the wording was not known.
+- Cost: a model outside those ten that takes a temperature was asked at 0.1, or at 0 by the reviewer, and now decodes
+  at its provider's default. Nobody has measured folds or sorting on such a model either way. A memory classifier run
+  that began before the upgrade and is asked again after it ends with a conflict, because the request digest is of
+  version 4: one scheduled run of a project at the most.
+- Evidence: the runs behind the figures of D2, D3 and D5 used Opus 5.5, one of the ten, so the
+  answers they count were given without a temperature. Anthropic's and OpenAI's own endpoints were not asked.
+
+### D67. The daemon's Pi reaches Bedrock by the address and the HTTP version that the user's harness was started with
+
+- State: in force from the pull request that lands owner-queue row 326.
+- Choice: the plugin settles one address by the order of the AWS SDK in Pi: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, then
+  `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
+  its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
+  with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show
+  scheme, host and port of the address. A Pi session whose environment names another host is told once, in the notice of
+  D48, with both hosts.
+- Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
+  the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
+  `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.
+- Why the environment of the start and not `process.env`: the daemon serves every project, and what a project or
+  another plugin sets later must not decide where every project's text goes. Why an address that Pi cannot use is handed
+  on: the call then fails as their own does, while leaving it out would send their text to the public address unasked. Why
+  no more than the host is shown: a user part, a path and a query can each hold a key. Why `eidnara daemon restart`
+  changes nothing where the daemon has an address that its terminal does not name: it takes that terminal's
+  environment, and would send their text to the public address with a success for an answer. An address that
+  the status cannot show can be another than the terminal's, so it stays too. A daemon without an address has none to
+  lose and is restarted.
+- Not for OpenCode: its Bedrock client asks none of these variables. That was read in the program of OpenCode
+  1.19.0, not in a run.
+- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read. With
+  keys in the environment such a user has to set a variable, and so does one whose gateway stands as the `baseUrl` of a
+  provider in Pi's `models.json` alone, which is not read either; with `AWS_PROFILE` the admission of the profile
+  refuses both options and the daemon does not start. The status does not tell the HTTP version or the path, so the
+  notice, a doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock model folds the
+  session.
+- Evidence: Pi 1.10.0's `dist/bundle/chunks/bedrock-converse-stream.js`, whose digest the closure manifest pins;
+  `the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone` in
+  `crates/host-runtime/tests/model_execution_subprocess.rs`,
+  `a_start_takes_the_users_bedrock_address_and_a_join_keeps_it` in `crates/daemon/tests/lifecycle_cli.rs`, and the
+  tests of `packages/opencode-plugin/src/shared/bedrock.ts` and its neighbour `network-report.ts`.
+
 ### D70. Pi reads what the last session left when a session opens, and no request waits for it
 
 - State: in force from 2026-12-25.
@@ -1016,7 +1227,8 @@ repository, on the evaluation host.
 
 ### D77. The store masks a passphrase, a passcode and a database's `pwd`
 
-- State: in force with the pull request for the owner-queue row that names this entry.
+- State: in force with the pull request for the owner-queue row that names this entry. Since version 15 of the scanner
+  (#1704) a generated value behind the colon of these names is also read ahead of more text, as the known limits say.
 - Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
   `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
   `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
@@ -1071,9 +1283,18 @@ repository, on the evaluation host.
   (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
   (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
   and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
-  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone, one in a
-  sentence, and the value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges
-  by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
+  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone. In a
+  sentence a value with no quotes around it stays too, and behind `_pwd` also one in quotes, but for two kinds: 4
+  digits or more, which stay behind `_pwd` alone, and since version 15 a word that holds a run of 12 or more letters,
+  digits, `_`, `+`, `/` and `=` with both cases and a digit in it. Such a word stays where a gate of the overlay
+  spares it: with no quotes around it a comma, a semicolon or a closing bracket behind it or a symbol such as `*` or
+  `@` ahead of it, and in any form a URL, a reference, a word such as `example` in it, or a path that begins
+  with `./`, `../` or `~/`, or with `/` where it ends in a short lower-case extension. Behind `_pwd` a quote of the
+  other kind in the quotes spares it too. Of such a
+  word the part behind the first quote after that run stays, and with two double quotes ahead of the run the word
+  stays whole. So does the value of such a key in a JSON object that is stored as an object, whose keys `context-core`
+  judges by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a
+  sample.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
   names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
@@ -1190,6 +1411,36 @@ repository, on the evaluation host.
   once when a turn is stopped (seen with 1.19.6).
 - Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
+
+### D81. A rule that the extractor calls a repeat in other words is stored beside the one it names
+
+- State: in force with the pull request for the owner-queue row that names this entry.
+- Choice: a user's whole statement repeats an approved one only word for word. Where the extractor names an approved
+  statement of other words as the copy, the new one is stored and delivered beside it. Two cases write nothing, as
+  before: the new statement ends with its task, or a message of the same batch that still waits replaces or retires the
+  named one. Widening a quotation or joining it with others does not drop the row the extractor matched. The final text
+  can name a word-for-word copy of its own delivery class; without one, the original targets still decide whether a
+  correction keeps it out. Where only a part was matched, or
+  a reading independently names the statement, the final quotation keeps its own lifetime. A link on a part
+  does not change the lifetime rule for a different quotation of the same source.
+- Reason: a wrong repeat was the one link that made the user's words vanish. "Never deploy before a public holiday.",
+  taken for a repeat of "Never deploy on Fridays.", stood nowhere, and no log line said so.
+- Cost: a rule that the user says again in other words can stand in the block twice. In the development capture copy 2
+  of 54 standing statements are such near repeats.
+- Known limits: how often a model names a wrong repeat is not known, since no released record holds it. Which of the two
+  the user said later is not asked. A message that waited in the queue is read behind a newer rule, and where it says an
+  older one in other words and the model calls it a repeat, it is stored beside the newer one. A correction that is
+  still in the queue when its batch is settled keeps such a statement out, also where its own commit
+  fails later.
+  A daemon older than this rule cannot read a frozen plan that holds the list `beside`. It tries such a job again and
+  gives it up at the ninth try, with the message in it.
+- Evidence: `another_sentence_named_as_a_repeat_of_an_approved_statement_is_stored`,
+  `a_repeat_that_names_the_wrong_rule_is_not_stored_again`,
+  `an_old_value_restated_beside_its_correction_is_not_stored`,
+  `a_correction_that_left_the_queue_keeps_no_other_statement_out`,
+  `an_old_value_in_any_form_is_not_stored_beside_a_correction_that_waits` and
+  `a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_again` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`.
 
 ### D82. The project documents give way where the session's first message cannot be scanned with them
 

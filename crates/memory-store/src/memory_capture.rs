@@ -132,10 +132,6 @@ const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FR
 /// The oldest pending sources that hold no frozen plan and were first queued
 /// before `?1`.
 const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<?1 ORDER BY created_at_ms,rowid LIMIT ?2";
-/// The rows of one project behind row `?2`. `NOT INDEXED` leaves the range of the
-/// row numbers as the one way in, so the read visits the rows behind that row alone:
-/// the project's index would lead it over each finished row of thirty days.
-const QUEUED_BEHIND_SQL: &str = "SELECT session_id,message_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE project=?1 AND rowid>?2 ORDER BY rowid";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 
 fn pending_capture_counts(
@@ -281,16 +277,6 @@ impl CaptureJob {
 pub struct CaptureRow<'a> {
     pub project: &'a str,
     pub job_id: &'a str,
-    pub rowid: i64,
-}
-
-/// One message's row by its place in the queue. The table holds every harness's rows,
-/// and an enqueue gives a row a number above every row it holds, so of two rows the
-/// higher number arrived later, whatever the clock read.
-#[derive(Debug, PartialEq, Eq)]
-pub struct QueuedMessage {
-    pub session_id: String,
-    pub message_id: String,
     pub rowid: i64,
 }
 
@@ -718,29 +704,6 @@ impl MemoryStore {
             .with_conn(|conn| {
                 conn.prepare_cached(QUEUED_ROWIDS_SQL)?
                     .query_map(params![project, harness], |row| row.get(0))?
-                    .collect()
-            })
-            .map_err(Into::into)
-    }
-
-    /// The project's rows that entered the queue behind `rowid`, from every session and
-    /// harness and in every state, a completed or an abandoned one included, first arrived
-    /// first.
-    pub fn memory_captures_queued_behind(
-        &self,
-        project: &str,
-        rowid: i64,
-    ) -> Result<Vec<QueuedMessage>, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| {
-                conn.prepare_cached(QUEUED_BEHIND_SQL)?
-                    .query_map(params![project, rowid], |row| {
-                        Ok(QueuedMessage {
-                            session_id: row.get(0)?,
-                            message_id: row.get(1)?,
-                            rowid: row.get(2)?,
-                        })
-                    })?
                     .collect()
             })
             .map_err(Into::into)
@@ -1650,10 +1613,10 @@ mod tests {
         ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
     }
 
-    /// A message the build before this one queued, whose rules left a vendor's token in its
-    /// text or took a part of it, is offered again after the upgrade: it is a replay of that
-    /// build's job, waiting or done. Without that job the message is stored under the id of the
-    /// text this build leaves, and no digest of the token is.
+    /// A message that a build with scanner version 11 queued, whose rules left a vendor's token or a
+    /// field's value in its text or took a part of it, is offered again after the upgrade: it is a replay
+    /// of that build's job, waiting or done. Without that job the message is stored under the id of
+    /// the text this build leaves, and no digest of the token is.
     #[test]
     fn a_source_the_build_before_queued_is_a_replay_of_its_job() {
         let google = google_token();
@@ -1679,6 +1642,8 @@ mod tests {
         let (dull, sharp) = ("A".repeat(40), "q8Zt3Kp1Lm9Xw2Vb7Ny4".repeat(2));
         let joined = |run: &str, token: &str| format!("Use SG.{run}.{token} now");
         let secret = "<REDACTED:secret>";
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let field = |value: &str| format!("The api_key: {value} is good until Friday.");
         for (raw, stored_then, stored_now) in [
             (
                 sentence(&google),
@@ -1711,11 +1676,13 @@ mod tests {
                 joined(&sharp, secret),
                 format!("Use {secret} now"),
             ),
+            (field(&value), field(&value), field("<REDACTED:api_key>")),
         ] {
             for finished in [false, true] {
                 let dir = tempfile::tempdir().unwrap();
                 let store = MemoryStore::open_for_test(dir.path(), "capture");
                 let earlier = earlier_row(&store, &source(&raw), &stored_then, finished);
+                let before = job_rows(&store);
                 assert_eq!(
                     store.enqueue_memory_capture(source(&raw), 2).unwrap(),
                     CaptureEnqueue::Accepted {
@@ -1724,13 +1691,37 @@ mod tests {
                     },
                     "{stored_now}"
                 );
-                assert_eq!(job_rows(&store).len(), 1, "{stored_now}");
+                assert_eq!(job_rows(&store), before, "{stored_now}");
             }
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "capture");
             let id = accepted(store.enqueue_memory_capture(source(&raw), 1).unwrap());
             assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
             assert_eq!(job_rows(&store), [(id, stored_now)]);
+        }
+    }
+
+    /// A build with scanner version 14 stored a field's value mid-line and gave the job an id that no
+    /// lookup makes today. Offered again, the message is a second row, and the old one stays as it is.
+    #[test]
+    fn a_source_that_version_14_queued_with_a_value_mid_line_is_a_second_row() {
+        let sentence = |value: &str| format!("The api_key: {value} is good until Friday.");
+        let raw = sentence(&["Qd6Gj5", "Cc3Ly4"].concat());
+        let stored_now = sentence("<REDACTED:api_key>");
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            row_before(&store, JOB_ID_DOMAIN, &source(&raw), &raw, finished);
+            let [before] = <[_; 1]>::try_from(job_rows(&store)).unwrap();
+            let id = job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now);
+            assert_eq!(
+                store.enqueue_memory_capture(source(&raw), 2).unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: id.clone(),
+                    replayed: false
+                }
+            );
+            assert_eq!(job_rows(&store), [before, (id, stored_now.clone())]);
         }
     }
 
@@ -1910,6 +1901,28 @@ mod tests {
                 },
             );
             assert_eq!(enqueue_cut(&store, &text, cut), released);
+            assert_eq!(job_rows(&store).len(), 2);
+        }
+    }
+
+    /// The word behind the field's name fits the match limit and the whole match does not. The build
+    /// before this rule left the text behind the value as written, and so does this one: a fragment
+    /// of such text alone finds its job.
+    #[test]
+    fn a_fragment_behind_a_value_over_the_match_limit_is_a_replay_of_its_job() {
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let ahead = format!("token: {value}\"{}", "x".repeat(1024));
+        let behind = format!("{} and more", "x".repeat(31_726));
+        let fragment = CaptureSource {
+            message_id: "part-1",
+            ..source(&behind)
+        };
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let queued = row_before(&store, FRAGMENT_JOB_ID_DOMAIN, &fragment, &behind, finished);
+            let [_, offered] = enqueue_cut(&store, &format!("{ahead}{behind}"), ahead.len());
+            assert_eq!(offered, queued);
             assert_eq!(job_rows(&store).len(), 2);
         }
     }
@@ -2628,81 +2641,6 @@ mod tests {
         );
     }
 
-    /// Five rows behind one source, each queued at an earlier reading of the clock than
-    /// the row before it: one completed in the other harness, one of another project, one
-    /// abandoned, one pending, and one with a frozen plan. A drain window of further rows
-    /// follows them, and the read returns each: it takes more rows than a drain window
-    /// holds, the bound of the table's reads of pending sources.
-    #[test]
-    fn the_rows_behind_a_source_are_the_projects_in_order_of_arrival() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let queue = |project, harness, session_id, message_id, now_ms| {
-            let text = "Keep this project fact.";
-            let queued = CaptureSource {
-                project,
-                harness,
-                session_id,
-                message_id,
-                role: "user",
-                text,
-            };
-            accepted(store.enqueue_memory_capture(queued, now_ms).unwrap())
-        };
-        queue("/project", "pi", "session", "ahead", 90);
-        let source = queue("/project", "pi", "session", "source", 80);
-        let completed = queue("/project", "opencode", "other", "completed", 70);
-        queue("/elsewhere", "pi", "elsewhere", "elsewhere", 60);
-        let abandoned = queue("/project", "pi", "session", "abandoned", 50);
-        let pending = queue("/project", "pi", "session", "pending", 40);
-        let frozen = queue("/project", "pi", "session", "frozen", 30);
-        let row = |id| store.capture_row_for_test("/project", id);
-        store.prepare_memory_capture(row(&completed), "[]").unwrap();
-        assert!(store.complete_memory_capture(row(&completed), 7).unwrap());
-        for _ in 0..MAX_CAPTURE_ATTEMPTS {
-            store
-                .begin_memory_capture_attempt(row(&abandoned), 0)
-                .unwrap();
-            store
-                .fail_memory_capture(row(&abandoned), "model_failed", 0, true, 0)
-                .unwrap();
-        }
-        assert_eq!(store.memory_capture_status("/project").unwrap().failed, 1);
-        store.prepare_memory_capture(row(&frozen), "[]").unwrap();
-
-        let behind = |id| {
-            store
-                .memory_captures_queued_behind("/project", row(id).rowid)
-                .unwrap()
-        };
-        let queued = |id, session: &str, message: &str| QueuedMessage {
-            session_id: session.to_owned(),
-            message_id: message.to_owned(),
-            rowid: row(id).rowid,
-        };
-        assert_eq!(
-            behind(&source),
-            [
-                queued(&completed, "other", "completed"),
-                queued(&abandoned, "session", "abandoned"),
-                queued(&pending, "session", "pending"),
-                queued(&frozen, "session", "frozen"),
-            ]
-        );
-        assert_eq!(behind(&frozen), []);
-
-        let late: Vec<String> = (0..MAX_CAPTURE_BATCH_JOBS)
-            .map(|index| format!("late-{index}"))
-            .collect();
-        for message_id in &late {
-            queue("/project", "pi", "session", message_id.as_str(), 20);
-        }
-        let read: Vec<String> = (behind(&source).into_iter())
-            .map(|row| row.message_id)
-            .collect();
-        assert_eq!(read[4..], late);
-    }
-
     #[test]
     fn non_model_failures_never_abandon_a_source() {
         let dir = tempfile::tempdir().unwrap();
@@ -2780,11 +2718,6 @@ mod tests {
                 "the pending index must find the rows, and no sorter may hold their text"
             );
         }
-        assert_eq!(
-            plan(QUEUED_BEHIND_SQL, &["", "0"]),
-            ["SEARCH memory_capture_jobs USING INTEGER PRIMARY KEY (rowid>?)"],
-            "the read must visit the rows behind the given one alone"
-        );
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
         assert_eq!(
             counts,
