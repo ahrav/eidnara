@@ -1173,12 +1173,30 @@ struct Walk {
     boundary: Option<Value>,
     /// Whether no pass has been answered behind the last cut: that pass may serve the summaries as they stood.
     behind_a_cut: bool,
+    /// Whether the window ends at the cap of 800 blocks, as a plugin's does, with the rest behind it.
+    capped: bool,
+    /// A row that Pi's tree view wrote behind the turn of this place: the summary of the branch that was left.
+    branch_summary: Option<(usize, Value)>,
     violations: Vec<String>,
 }
 
 impl Walk {
     fn rows(&self) -> Vec<Value> {
-        self.turns.iter().copied().flat_map(turn_rows).collect()
+        let mut rows = Vec::new();
+        for (place, turn) in self.turns.iter().copied().enumerate() {
+            if let Some((behind, summary)) = &self.branch_summary
+                && *behind == place
+            {
+                rows.push(summary.clone());
+            }
+            rows.extend(turn_rows(turn));
+        }
+        if let Some((behind, summary)) = &self.branch_summary
+            && *behind >= self.turns.len()
+        {
+            rows.push(summary.clone());
+        }
+        rows
     }
 
     fn grow(&mut self, turns: u64) {
@@ -1227,19 +1245,27 @@ impl Walk {
             None => self.discover(&rows).await?,
         };
         let mut answer = None;
+        let mut end = if self.capped {
+            capped_end(&rows, declared.1)
+        } else {
+            rows.len()
+        };
         for attempt in 0..2 {
             let seat = self.seat.as_mut().expect("a client");
             seat.passes += 1;
-            let body = json!({
+            let mut body = json!({
                 "kind": "transform",
                 "boundary": declared.0,
                 "base_revision": format!("walk-{}", seat.passes),
                 "session_id": SESSION,
                 "serializer_profile": "pi",
                 "render_config": "fold-faults-config",
-                "native_messages": rows[declared.1..],
+                "native_messages": rows[declared.1..end],
                 "usage": {"current_total_input_tokens": LIMIT * percent / 100, "context_limit_tokens": LIMIT},
             });
+            if end < rows.len() {
+                body["suffix_follows"] = json!(true);
+            }
             let tried =
                 support::direct_host::try_request_json(&seat.client, seat.route, body).await;
             match tried {
@@ -1249,6 +1275,8 @@ impl Walk {
                         declared.0
                     ));
                     declared = self.discover(&rows).await?;
+                    // The second try goes to the end of the session (section 7.10.4).
+                    end = rows.len();
                 }
                 tried => {
                     answer = Some(tried);
@@ -1256,7 +1284,7 @@ impl Walk {
                 }
             }
         }
-        let window = &rows[declared.1..];
+        let window = &rows[declared.1..end];
         let response = match answer.expect("an answer") {
             Ok(response) if response["status"] == "ok" => response,
             Ok(response) => {
@@ -1269,7 +1297,13 @@ impl Walk {
             }
         };
         self.boundary = response.get("boundary").cloned();
-        let served = served(window, &response);
+        let mut served = served(window, &response);
+        // What stands behind a window that ends early stays in the request as the harness made it.
+        for row in &rows[end..] {
+            served
+                .rows
+                .insert(row["id"].as_str().expect("id").to_owned());
+        }
         let (lost, gone) = (lost_turns(&rows, &served), gone_turns(&rows, &served));
         let status = self.seat.as_ref().expect("a client").status().await;
         self.note(&format!(
@@ -1346,6 +1380,8 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
         next_turn: 0,
         boundary: None,
         behind_a_cut: false,
+        capped: false,
+        branch_summary: None,
         violations: Vec::new(),
     };
     walk.grow(30 + dice.roll(20));
@@ -1643,6 +1679,8 @@ async fn begun_walk(test: &str, turns: u64) -> Walk {
         next_turn: 0,
         boundary: None,
         behind_a_cut: false,
+        capped: false,
+        branch_summary: None,
         violations: Vec::new(),
     };
     walk.grow(turns);
@@ -1652,7 +1690,7 @@ async fn begun_walk(test: &str, turns: u64) -> Walk {
 impl Walk {
     /// Passes at `percent` until one fires no run, each behind the end of the run before it.
     async fn fold_to_the_end(&mut self, percent: u64) {
-        for _ in 0..12 {
+        for _ in 0..48 {
             let response = self.pass(percent).await.expect("an answer");
             self.seat
                 .as_ref()
@@ -2122,4 +2160,156 @@ async fn measure_when_the_pass_behind_a_cut_to_a_long_branch_begins_a_run() {
             walk.end().await;
         }
     }
+}
+
+/// Where a window that starts at `from` ends as a plugin ends it: at the row that reaches 800
+/// blocks, and behind the results of that row's tool calls (section 7.10.3). A prompt, a result and
+/// an answer are one block each here, and a message that calls a tool is two.
+fn capped_end(rows: &[Value], from: usize) -> usize {
+    let mut blocks = 0;
+    for (place, row) in rows.iter().enumerate().skip(from) {
+        blocks += match row["message"]["content"].as_array() {
+            Some(parts) if row["message"]["role"] == "assistant" => parts.len(),
+            _ => 1,
+        };
+        if blocks >= 800 {
+            let mut end = place + 1;
+            while end < rows.len() && rows[end]["message"]["role"] == "toolResult" {
+                end += 1;
+            }
+            return end;
+        }
+    }
+    rows.len()
+}
+
+/// The row that Pi's tree view writes where the user asks for a summary of the branch that is left:
+/// a `branch_summary` entry, which the plugin sends under a reserved id (section 7.10.3).
+fn branch_summary_row(entry: &str, from: &str) -> Value {
+    json!({
+        "id": format!("eidnara:branchSummary:{entry}"),
+        "message": {
+            "role": "branchSummary",
+            "summary": "The branch that was left updated more handlers and kept their interfaces.",
+            "fromId": from,
+            "timestamp": 1_700_000_900_000_u64,
+        }
+    })
+}
+
+impl Walk {
+    /// `turns` turns that the user works on with, each with its pass at `percent`.
+    async fn work_on(&mut self, turns: usize, percent: u64) {
+        for _ in 0..turns {
+            self.grow(1);
+            self.pass(percent).await.expect("an answer");
+            let seat = self.seat.as_ref().expect("a client");
+            seat.run_ended(Duration::from_secs(30)).await;
+        }
+    }
+}
+
+/// A cut inside the summaries that Pi's tree view makes within one branch: the user selects the
+/// answer of turn 29 of a folded session of 40 turns, with or without a summary of the branch that
+/// is left, and works on from there, a pass a turn.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cut_by_the_tree_view_inside_one_branch_loses_no_prompt() {
+    for summarized in [false, true] {
+        let name = format!("tree-view-one-branch-{summarized}");
+        let mut walk = begun_walk(&name, 40).await;
+        walk.fold_to_the_end(70).await;
+        walk.turns.truncate(30);
+        walk.branch = 1;
+        walk.next_turn = 0;
+        walk.behind_a_cut = true;
+        if summarized {
+            walk.branch_summary = Some((30, branch_summary_row("tree-1", "t39-reply")));
+        }
+        walk.note("the tree view: the answer of turn 29 is selected");
+        walk.pass(70).await.expect("an answer");
+        walk.work_on(14, 70).await;
+        walk.fold_to_the_end(70).await;
+        let broken = format!("{:#?}", walk.violations);
+        walk.end().await;
+        assert_eq!(broken, "[]", "{name}");
+    }
+}
+
+/// The return of `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` made by Pi's tree view:
+/// the user selects the last answer of the first branch, with or without a summary of the branch
+/// that is left, and works on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_return_by_the_tree_view_loses_no_prompt() {
+    let mut failed = Vec::new();
+    for summarized in [false, true] {
+        let name = format!("tree-view-return-{summarized}");
+        let mut walk = begun_walk(&name, 60).await;
+        walk.fold_to_the_end(70).await;
+        let first_branch = walk.turns.clone();
+        walk.turns.truncate(20);
+        walk.branch = 1;
+        walk.next_turn = 0;
+        walk.behind_a_cut = true;
+        walk.work_on(30, 70).await;
+        walk.fold_to_the_end(70).await;
+        let on_the_edit = walk.violations.len();
+        walk.turns = first_branch;
+        walk.branch = 2;
+        walk.next_turn = 0;
+        walk.behind_a_cut = true;
+        if summarized {
+            walk.branch_summary = Some((60, branch_summary_row("tree-2", "t1029-reply")));
+        }
+        walk.note("the tree view: the last answer of the first branch is selected");
+        walk.pass(70).await.expect("an answer");
+        // The user reads on: the run that the pass began ends before the next prompt.
+        let seat = walk.seat.as_ref().expect("a client");
+        seat.run_ended(Duration::from_secs(30)).await;
+        walk.work_on(3, 70).await;
+        let broken = format!("{:#?}", &walk.violations[on_the_edit..]);
+        walk.end().await;
+        if broken != "[]" {
+            failed.push(format!("{name}: {broken}"));
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "behind a return by the tree view the session's requests leave prompts out and hold summaries of the branch that the user left: {failed:#?}"
+    );
+}
+
+/// The same return in a session whose window ends early: a first branch of 240 turns, so that a
+/// window from an early summary's end passes the cap of 800 blocks, sent as a plugin sends it
+/// (`suffix_follows`, and the whole session behind `boundary_unknown`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_return_in_a_session_whose_window_ends_early_loses_no_prompt() {
+    let mut walk = begun_walk("return-window-ends-early", 240).await;
+    walk.capped = true;
+    walk.fold_to_the_end(70).await;
+    let first_branch = walk.turns.clone();
+    walk.turns.truncate(20);
+    walk.branch = 1;
+    walk.next_turn = 0;
+    walk.behind_a_cut = true;
+    walk.work_on(30, 70).await;
+    walk.fold_to_the_end(70).await;
+    let on_the_edit = walk.violations.len();
+    walk.note(&format!(
+        "{on_the_edit} lines of violations on the edited branch; the return follows"
+    ));
+    walk.turns = first_branch;
+    walk.branch = 2;
+    walk.next_turn = 0;
+    walk.behind_a_cut = true;
+    walk.pass(70).await.expect("an answer");
+    // The user reads on: the run that the pass began ends before the next prompt.
+    let seat = walk.seat.as_ref().expect("a client");
+    seat.run_ended(Duration::from_secs(30)).await;
+    walk.work_on(3, 70).await;
+    let broken = format!("{:#?}", &walk.violations[on_the_edit..]);
+    walk.end().await;
+    assert!(
+        broken == "[]",
+        "behind the return, in a session whose window ends early, the session's requests leave prompts out and hold summaries of the branch that the user left: {broken}"
+    );
 }
