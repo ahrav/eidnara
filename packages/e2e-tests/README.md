@@ -233,6 +233,8 @@ Environment:
 - `EIDNARA_E2E_WHOLE_HISTORY=1` makes `whole-history` look at a growing OpenCode
   conversation behind each of its thousand messages, and not behind about every
   thirtieth. It is meant for a nightly run and the one ahead of a release.
+  Every run of the file prints a table behind its tests: in which states of its
+  history a conversation stood, which move followed, and where none ever did.
 - `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` and `EIDNARA_E2E_EVAL_RUNNER_BIN`
   override the daemon example binaries (defaults
   `target/debug/examples/direct_host_fixture` and

@@ -42,7 +42,7 @@ const PI_COMPACTED =
     "The conversation history before this point was compacted into the following summary:";
 
 /** The daemon names a block of a message by its position behind the id. */
-const messageId = (block: string): string => block.replace(/#\d+$/, "");
+export const messageId = (block: string): string => block.replace(/#\d+$/, "");
 
 /** Whether the pass over the request was applied: its first text is then Eidnara's history, empty or not. */
 export const isApplied = ({ texts: [first = ""] }: Request): boolean =>

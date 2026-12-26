@@ -28,6 +28,7 @@ import {
     strangers,
     untold,
 } from "../src/whole-history";
+import { Pairs, type SILENT, Walk } from "../src/whole-history-walks";
 
 type Json = Record<string, unknown>;
 
@@ -63,6 +64,9 @@ const SENTENCE = "The build reads its settings from a file and writes down what 
 const textFor = (n: number, tokens: number): string =>
     n > COVERED ? SENTENCE.repeat(Math.round(tokens / 16)) + body(n) : body(n);
 
+/** Which moves the walks of this file made, and from which states. */
+const PAIRS = new Pairs();
+
 /** What each request of one conversation left untold. */
 class Findings {
     /** Where the list changes: the messages held then, and the numbers that the request leaves untold. */
@@ -78,6 +82,12 @@ class Findings {
     #shown: readonly string[] = [];
     #last = "";
     #hasMoved = false;
+    readonly #walk = new Walk(PAIRS);
+
+    /** A move ahead of the next request that the conversation does not show. */
+    told(move: (typeof SILENT)[number]): void {
+        this.#walk.told(move);
+    }
 
     /** The next request is of another branch than the one before it. */
     moved(): void {
@@ -98,6 +108,7 @@ class Findings {
     /** `length` is how many messages the harness holds, of all those in `talk`. */
     add(length: number, talk: readonly Held[], request: Request, stored: Segment[]): void {
         this.requests += 1;
+        this.#walk.request(talk, request, stored);
         this.#shown = headings(request);
         const lost = ranges(untold(talk, request, stored));
         const others = strangers(talk, request, stored);
@@ -265,6 +276,7 @@ async function openCodeTalk(
         seen,
         /** Starts the plugin anew, as a new process of OpenCode does. */
         async restart(compactionOff = false): Promise<void> {
+            seen.told("harness anew");
             client?.disconnect();
             const connected = transport.createHostModuleClient(stack.connectionFile);
             client = connected;
@@ -373,12 +385,14 @@ async function openCodeTalk(
         assertRunIsDue: () => assertRunIsDue(stack, identity, branch.length),
         /** Whether the daemon left the conversation to OpenCode's own compaction at the last request. */
         native: () => native,
-        recomp: () =>
-            stack.contextRequest(identity, {
+        recomp: () => {
+            seen.told("recomp");
+            return stack.contextRequest(identity, {
                 method: "session.recomp",
                 session_id: session,
                 command_id: "c1",
-            }),
+            });
+        },
         close: () => client?.disconnect(),
     };
     await talk.restart();
@@ -548,6 +562,7 @@ async function piTalk(
         seen,
         /** Starts Pi anew on the session's file. */
         async restart(): Promise<void> {
+            seen.told("harness anew");
             await harness?.dispose();
             extension.__test.clearPiEidnaraActive();
             const sessionManager = agent.openSessionFile(file, project);
@@ -629,6 +644,7 @@ async function piTalk(
             await assertRunIsDue(stack, identity, own.length);
         },
         async recomp(): Promise<void> {
+            seen.told("recomp");
             conversation(await stored());
             await stack.contextRequest(identity, {
                 method: "session.recomp",
@@ -669,6 +685,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     }, 600_000);
 
     afterAll(() => {
+        console.log(`[whole history] pairs of a state and the next move:\n${PAIRS.table()}`);
         for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
     });
 
@@ -684,6 +701,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 if (due) {
                     restarts.shift();
                     if (restarts.length === 0) await stack.restartHost();
+                    if (restarts.length === 0) talk.seen.told("daemon anew");
                     if (restarts.length === 0) await awaitStore(stack, root);
                     await talk.restart();
                 }
@@ -708,6 +726,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 if (restarts[0] !== undefined && talk.length() >= restarts[0]) {
                     restarts.shift();
                     if (restarts.length === 0) await stack.restartHost();
+                    if (restarts.length === 0) talk.seen.told("daemon anew");
                     if (restarts.length === 0) await awaitStore(stack, root);
                     await talk.restart();
                 }
@@ -960,6 +979,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 for (let request = 0; request < 3; request += 1) await talk.goOn();
                 await walk(talk, moves, async () => {
                     await stack.restartHost();
+                    talk.seen.told("daemon anew");
                     await awaitStore(stack, root);
                 });
                 expectWholeBehindMoves(talk.seen, 8);
@@ -1002,6 +1022,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 await evict();
                 await walk(talk, moves, async () => {
                     await stack.restartHost();
+                    talk.seen.told("daemon anew");
                     await awaitStore(stack, root);
                 });
                 expectWholeBehindMoves(talk.seen, 12);
@@ -1026,6 +1047,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         /** Starts OpenCode anew under `config` until the daemon has changed hands: an open bind can delay it. */
         const startWith = async (config: string): Promise<void> => {
             writeFileSync(file, config);
+            talk.seen.told("settings");
             const off = config === native;
             for (const end = Date.now() + 20_000; talk.native() !== off; await Bun.sleep(100)) {
                 if (Date.now() > end)
