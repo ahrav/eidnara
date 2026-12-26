@@ -776,9 +776,11 @@ impl Side<'_> {
             BindBody::Bound {
                 version,
                 handle,
-                capabilities,
+                mut capabilities,
                 scope,
             } => {
+                // A sequence asks `memory` alone, so the providers are compared in what they list for it.
+                capabilities.retain(|capability| capability.source == "memory");
                 let (fewest, most) = HANDLE_BYTES;
                 if !(fewest..=most).contains(&handle.len()) {
                     return failed(&ProviderError(format!(
