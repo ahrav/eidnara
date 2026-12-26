@@ -513,7 +513,7 @@ pub struct ConfigCache {
     admitted_projects: std::collections::VecDeque<(PathBuf, Admitted)>,
     /// The highest [`Admitted::at`] among evicted documents. A load of no higher number, of a root that holds no document, may have read ahead of an evicted document of its root, so it admits nothing. The number is one for all roots, so it also keeps such a load of another root from admitting a first writing, which the root's next load admits.
     evicted: u64,
-    /// The highest load number begun when a load last found no file for a root that holds no entry, or answered a document of such a root that it did not admit, or [`Admitted::at`] of an evicted entry without a document where that is higher. A load of no higher number, of a root that holds no entry, may have read its file ahead of that, so it reads again. The number is one for all roots, and loads of other roots move it as well. So it sends a load back once, and a load that is behind it again admits nothing.
+    /// The highest load number begun when a load last found no file for a root and left it no entry, or was behind this number a second time and answered a document that it did not admit; or [`Admitted::at`] of an evicted entry without a document where that is higher. A load of no higher number, of a root that holds no entry, may have read its file ahead of that, so it reads again. A document that [`Self::evicted`] alone keeps from being admitted moves no number and leaves no trace, so a load beside it can admit an older version of the file. The number is one for all roots, and loads of other roots move it as well. So it sends a load back once, and a load that is behind it again admits nothing.
     unheld_absence: u64,
     merged: Option<MergedConfig>,
 }
@@ -901,11 +901,9 @@ impl ConfigCache {
                     missing |= held.misses_file(&mut project.1, looked);
                     held.takes_in(load, begun, &project.1)
                 }
-                None if project.1.is_absent() => {
-                    cache.unheld_absence = begun;
+                None if project.1.is_absent() || project.1.gives_no_object() || load > absence => {
                     true
                 }
-                None if project.1.gives_no_object() || load > absence => true,
                 None => {
                     if sent_back {
                         // The fence admits nothing under the number 0. The root's next load admits what stands then, and one in flight by now may have read ahead of this one.
@@ -920,7 +918,14 @@ impl ConfigCache {
                 (load, _, held_project) = cache.begin_load();
                 continue;
             }
-            break cache.merge_load(load, user, project, project_root);
+            let absent = project.1.is_absent();
+            let merged = cache.merge_load(load, user, project, project_root);
+            // An absence that the cache holds orders the loads of its root by its own entry.
+            let mut admitted = cache.admitted_projects.iter();
+            if absent && !admitted.any(|(root, _)| root == project_root) {
+                cache.unheld_absence = begun;
+            }
+            break merged;
         };
         // The file of an opt-out that the load gave up may be aside for an instant, so the opt-out holds for this load.
         if read_opt_out && effective.memory_enabled {
@@ -1167,9 +1172,9 @@ impl ConfigCache {
         if self.admitted_projects.len() > ADMITTED_PROJECT_CAPACITY {
             let mut admitted = self.admitted_projects.iter();
             if let Some(empty) = admitted.position(|(_, held)| held.tier.value.is_none()) {
-                let absence = self.admitted_projects.remove(empty);
-                let at = absence.map_or(0, |(_, absence)| absence.at);
-                self.unheld_absence = self.unheld_absence.max(at);
+                if let Some((_, absence)) = self.admitted_projects.remove(empty) {
+                    self.unheld_absence = self.unheld_absence.max(absence.at);
+                }
             } else if let Some((_, evicted)) = self.admitted_projects.pop_front() {
                 self.evicted = self.evicted.max(evicted.at);
             }
@@ -8435,6 +8440,79 @@ mod interleaved_loads {
             assert_unresolved(&config);
             assert_opt_out_admitted(&config);
         }
+    }
+
+    /// The cache has room, so the absence of a root is held and orders the loads of that root by its own entry. Two roots without a file are loaded for the first time beside another root's first load, one behind each read it makes. That load reads once and its document is admitted, so the file recovers to it when it breaks ahead of any further load. A cache that counts a held absence for every root sends the load back, and then admits nothing.
+    #[test]
+    fn first_loads_of_roots_without_a_file_cost_another_root_no_admission_while_the_cache_has_room()
+    {
+        let fixture = Fixture::new();
+        write_project(&fixture.root, MEMORY_OFF);
+        let nested = fixture.clone();
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&reads);
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            let read = nested.read(project_root, held);
+            if project_root.is_some() {
+                let index = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                nested.load(&nested.other_root.join(index.to_string()));
+            }
+            read
+        };
+        let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        assert_opt_out_admitted(&config);
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        write_project(&fixture.root, BROKEN);
+        assert_opt_out_admitted(&fixture.load(&fixture.root));
+    }
+
+    /// Eight other roots hold a document each, and the memo holds the absence of a further root, which has no entry. The first load of that root begins and waits; the second begins and reads a file that stands for an instant; the memo then serves the absence to the first, and the second merges last. It reads again, and the removed document does not come back. A cache that counts the absence at the first load's own number, below the second's, admits it.
+    #[test]
+    fn an_absence_that_an_earlier_load_finds_last_orders_a_later_loads_read() {
+        use std::sync::mpsc::channel;
+        let fixture = Fixture::new();
+        let root = fixture.other_root.join("root");
+        fixture.fill("{}");
+        settle();
+        fixture.load(&root);
+        fixture.load(&root);
+        assert!(!fixture.holds(&root));
+        let memo = fixture.memo();
+
+        let (began, first_began) = channel();
+        let (release, first_may_read) = channel::<()>();
+        let first_may_read = Mutex::new(first_may_read);
+        let first = std::thread::spawn({
+            let (fixture, root) = (fixture.clone(), root.clone());
+            move || {
+                let wait = move |_: &Fixture| {
+                    began.send(()).unwrap();
+                    let released = first_may_read.lock().unwrap().recv_timeout(BESIDE);
+                    released.expect("the second load reads beside the first");
+                };
+                fixture.load_around(&root, wait, |_| {})
+            }
+        });
+        first_began.recv_timeout(BESIDE).unwrap();
+        let (first, written, gone) = (Mutex::new(Some(first)), root.clone(), root.clone());
+        let second = fixture.load_around(
+            &root,
+            move |_| write_project(&written, r#"{ "execute_threshold_percentage": 80 }"#),
+            move |fixture| {
+                std::fs::remove_file(gone.join(".eidnara/eidnara.jsonc")).unwrap();
+                release.send(()).unwrap();
+                let first = first.lock().unwrap().take().unwrap().join().unwrap();
+                assert!(Arc::ptr_eq(&memo, &first), "the memo serves the first load");
+                assert!(!fixture.holds(&gone));
+            },
+        );
+        assert_eq!(second.execute_threshold_percentage, 65.0);
+
+        write_project(&root, BROKEN);
+        let config = fixture.load(&root);
+        assert_unresolved(&config);
+        assert_eq!(config.execute_threshold_percentage, 65.0);
     }
 
     /// Eight roots hold a document each, so a root without a file holds no entry, and each load of it moves the number that orders the first load of a ninth root. One falls beside every read of that load, whose file stands still. The load reads twice and answers its document, and the next load admits it. A cache that sends the load back for each of them never answers; the test stops after five.
