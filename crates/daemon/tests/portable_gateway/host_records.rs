@@ -1,0 +1,148 @@
+//! A Find of `memory` and `host_records` against the fixture daemon: another workspace's rows move no byte of its
+//! answer, and a binding that reaches no memory still ranks the host's candidates.
+
+use std::path::Path;
+
+use portable_contract::{BindRequest, Candidate, FindRequest};
+use portable_gateway::Gateway;
+use serde_json::{Value, json};
+
+use super::find::find_request;
+use super::memory_off::{KEPT, checkout, end, project_tier, switch_memory, user_tier};
+use super::{
+    BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped, put,
+    seeded, start,
+};
+
+/// `request` for a binding of both sources.
+fn of_both(request: BindRequest) -> BindRequest {
+    BindRequest {
+        sources: vec!["memory".to_owned(), "host_records".to_owned()],
+        ..request
+    }
+}
+
+/// A Find of both sources for `query` that carries the candidates `strong` and `weak`.
+fn find_both(handle: &str, query: &str, strong: &str, weak: &str) -> FindRequest {
+    let candidate = |key: &str, text: &str| Candidate {
+        source: "host_records".to_owned(),
+        key: key.to_owned(),
+        revision: 4,
+        fields: vec![text.to_owned()],
+    };
+    FindRequest {
+        sources: vec!["memory".to_owned(), "host_records".to_owned()],
+        candidates: Some(vec![candidate("weak", weak), candidate("strong", strong)]),
+        ..find_request(handle, query, 2)
+    }
+}
+
+fn hosted(key: &str) -> Value {
+    json!({"source": "host_records", "key": key, "revision": 4})
+}
+
+fn answer(results: Vec<Value>) -> Value {
+    let complete =
+        |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
+    json!({"request_id": "f-1", "results": results, "sources": [complete("memory"), complete("host_records")]})
+}
+
+/// Another workspace's newer rows, more than the first page of a scan asks for and each with more of the words than any
+/// record of the answer, move no byte of it: a gateway or a page that gives one a place, or counts one, changes it.
+#[tokio::test]
+async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_rows() {
+    let daemon = Daemon::start().await;
+    let kept = seeded(&daemon, "ws-alpha", &put("kept", "harbor lantern")).await;
+    let mut gateway = daemon.gateway().with_clock(start);
+    let bound = gateway
+        .bind(&of_both(bind_request("b-1", &[1], "ws-alpha", "p-1")))
+        .await;
+    let request = find_both(
+        &handle_of(&bound),
+        "harbor lantern quay beacon",
+        "harbor lantern quay",
+        "quay",
+    );
+    let before = find(&gateway, &request).await;
+    let kept =
+        json!({"source": "memory", "key": kept.object_id, "revision": 1, "label": "inferred"});
+    assert_eq!(decoded(&before), answer(vec![hosted("strong"), kept]));
+
+    let beta = Path::new(BETA_ROOT);
+    for part in 0..3 {
+        let rows = (0..200)
+            .map(|row| {
+                let id = format!("beta-{part}-{row}");
+                insert_decision(&id, "harbor lantern quay beacon", json!({}))
+            })
+            .collect();
+        daemon.commit(beta, &format!("beta-{part}"), rows).await;
+    }
+    let served = daemon.read(beta, None).await;
+    let rows = served["rows"].as_array().expect("rows").len();
+    assert!(
+        rows > 512,
+        "the other workspace's rows pass a first page: {rows}"
+    );
+    let after = find(&gateway, &request).await;
+    assert_eq!(after, before, "{}", String::from_utf8_lossy(&after));
+    gateway.close().await;
+}
+
+/// What a gateway newly bound to the project at `checkout` answers to a Find of both sources for a word of the kept
+/// memory, which the stronger candidate holds too.
+async fn found(daemon: &Daemon, checkout: &Path) -> Value {
+    let mut gateway: Gateway = daemon.gateway().with_clock(start);
+    let bound = gateway
+        .bind(&of_both(mapped("b-1", "ws-switch", checkout)))
+        .await;
+    let request = find_both(
+        &handle_of(&bound),
+        "plugin",
+        "a plugin",
+        "none of the words",
+    );
+    let found = decoded(&find(&gateway, &request).await);
+    end(daemon, gateway).await;
+    found
+}
+
+/// A binding that reaches no memory, because the user or the project turned it off or because the user's file cannot be
+/// read whole, answers a Find of both sources with the candidates and `complete` for each. The first Bind is the control
+/// that the memory is there to find. A gateway that refuses the source where memory is off, or reports the memory as
+/// missing, fails.
+#[tokio::test]
+async fn a_binding_that_reaches_no_memory_still_ranks_the_candidates() {
+    const OFF: &str = r#"{"memory": {"enabled": false}}"#;
+    for (name, tier, unread) in [
+        (
+            "the user's switch",
+            user_tier as fn(&Daemon, &Path) -> _,
+            false,
+        ),
+        ("the project's switch", project_tier, false),
+        ("a file that is not read whole", user_tier, true),
+    ] {
+        let daemon = Daemon::start().await;
+        let checkout = checkout(&daemon, "checkout");
+        daemon.plugin_put(&checkout, KEPT).await;
+        let kept = json!({"source": "memory", "key": KEPT, "revision": 1, "label": "inferred"});
+        assert_eq!(
+            found(&daemon, &checkout).await,
+            answer(vec![kept, hosted("strong")]),
+            "{name}"
+        );
+        let file = tier(&daemon, &checkout);
+        if unread {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "").unwrap();
+        } else {
+            switch_memory(&daemon, &checkout, &file, OFF).await;
+        }
+        assert_eq!(
+            found(&daemon, &checkout).await,
+            answer(vec![hosted("strong")]),
+            "{name}"
+        );
+    }
+}

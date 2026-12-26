@@ -10,9 +10,9 @@ use portable_conformance::{
     UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES,
-    Operation, SourceReport,
+    Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
+    MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    NAME_BYTES, Operation, SourceReport,
 };
 use serde_json::{Map, Value};
 use stub::{BUILD, Fault, Stub, capability, memory_only};
@@ -2301,6 +2301,54 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
         find_of("g", r#"["notes"]"#, 5, r#""expect": {"count": 0}"#)
     ));
     assert_eq!(alone(&mut Stub::new(notes), &bare), CaseResult::Pass);
+}
+
+/// Each case file of the host's own records passes on the stub that serves them, and fails, at the step beside it, on the
+/// stub that breaks one rule of a source that takes candidates: a provider that keeps a candidate an earlier Find
+/// carried, at once or for a gateway bound behind a close; one that ranks the weaker candidate first; one that gives a
+/// result a revision ahead, another key or another source than its candidate's, or judges the capability wrong; and one
+/// that places a memory of another workspace or a hidden one.
+#[test]
+fn the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider() {
+    fn host_records(_bind: usize) -> Vec<Capability> {
+        let mut hosted = capability(HOST_RECORDS_SOURCE);
+        (hosted.operations, hosted.candidates) = (vec![Operation::Find], true);
+        vec![capability("memory"), capability(CAUTIONED_SOURCE), hosted]
+    }
+    let file = |name: &str| {
+        std::fs::read_to_string(fixtures_dir().join(format!("host-records-{name}.json")))
+            .expect("the case file")
+    };
+    let named = ["withheld", "beside-memory", "beside-hidden"];
+    for name in named {
+        let result = alone(&mut Stub::new(host_records), &file(name));
+        assert_eq!(result, CaseResult::Pass, "{name}");
+    }
+    let of_any = [
+        Fault::CandidateAhead,
+        Fault::CandidateRekeyed,
+        Fault::CandidateOnMemory,
+        Fault::MisjudgesCandidates,
+    ];
+    let first_find = named.into_iter().zip([3, 4, 3]);
+    let of_any = first_find.flat_map(|(name, step)| of_any.map(|fault| (name, fault, step)));
+    let of_one = [
+        ("withheld", Fault::KeepsCandidates, 5),
+        ("withheld", Fault::KeepsCandidatesPastAClose, 13),
+        ("withheld", Fault::Reversed, 7),
+        ("beside-memory", Fault::Leaky, 8),
+        ("beside-hidden", Fault::FindsRetired, 6),
+    ];
+    for (name, fault, at) in of_any.chain(of_one) {
+        let mut wrong = Stub::new(host_records);
+        wrong.fault = Some(fault);
+        let result = alone(&mut wrong, &file(name));
+        println!("{name}, {fault:?}: {result:?}");
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(step), .. } if *step == at),
+            "{name}, {fault:?}: {result:?}"
+        );
+    }
 }
 
 #[test]

@@ -10,9 +10,9 @@ use portable_conformance::{
     Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION, Malformed, MemoryContent,
-    Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    BindAnswer, BindBody, BindRequest, BindingScope, Candidate, Capability, Coverage, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION, Malformed,
+    MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
     SERVED_VERSIONS, Scope, SourceReport, choose_version, decode_request,
 };
 
@@ -162,6 +162,10 @@ pub enum Fault {
     CandidateOnMemory,
     /// Each result of a source that takes candidates under another key than its candidate's.
     CandidateRekeyed,
+    /// The candidates of earlier Finds, ranked beside each later one's.
+    KeepsCandidates,
+    /// The candidates of earlier Finds, ranked beside those of a Find behind a close.
+    KeepsCandidatesPastAClose,
     /// Each result of a bounded or unbounded scan at the revision its row's put returned.
     ResultsAtPut,
     /// `ResultsAtPut` for the row of the first put alone.
@@ -203,6 +207,9 @@ pub struct Stub {
     unavailable: bool,
     behind: Option<String>,
     unresolved: Vec<String>,
+    /// Each candidate the case's Finds carried, once, and whether a gateway of the case was closed.
+    carried: Vec<Candidate>,
+    closed: bool,
 }
 
 struct Row {
@@ -250,6 +257,8 @@ impl Stub {
             unavailable: false,
             behind: None,
             unresolved: Vec::new(),
+            carried: Vec::new(),
+            closed: false,
         }
     }
 
@@ -371,6 +380,8 @@ impl Provider for Stub {
         self.writes = 0;
         self.gateways.clear();
         self.unresolved.clear();
+        self.carried.clear();
+        self.closed = false;
         self.unavailable = false;
         self.behind = None;
         Ok(Opened {
@@ -601,12 +612,23 @@ impl Provider for Stub {
             let body = FindBody::Refused { refusal };
             return Ok(FindAnswer { request_id, body });
         }
+        for entry in request.candidates.iter().flatten() {
+            if !self.carried.contains(entry) {
+                self.carried.push(entry.clone());
+            }
+        }
+        let keeps = self.is(Fault::KeepsCandidates)
+            || self.closed && self.is(Fault::KeepsCandidatesPastAClose);
+        let candidates = match &request.candidates {
+            Some(_) if keeps => Some(self.carried.clone()),
+            sent => sent.clone(),
+        };
         let binding = self.binding(gateway, &request.handle, Operation::Find);
         let terms: Vec<&str> = request.query.split_whitespace().collect();
         let mut ranked = Vec::new();
         let mut sources = Vec::new();
         for source in &request.sources {
-            let coverage = match (binding, &request.candidates) {
+            let coverage = match (binding, &candidates) {
                 (Some(binding), Some(candidates))
                     if takes(source) && binding.serves(source, Operation::Find) =>
                 {
@@ -802,6 +824,7 @@ impl Provider for Stub {
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.called("close")?;
+        self.closed = true;
         if !self.is(Fault::ServesClosed) {
             self.gateways.remove(gateway);
         }

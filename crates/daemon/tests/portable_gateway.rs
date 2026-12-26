@@ -22,6 +22,8 @@ mod draws;
 mod find;
 #[path = "portable_gateway/held.rs"]
 mod held;
+#[path = "portable_gateway/host_records.rs"]
+mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/masked.rs"]
@@ -485,7 +487,7 @@ fn refusal_of(answer: &BindAnswer) -> Refusal {
     }
 }
 
-/// PC1: Bind answers the highest version both sides list, the capabilities of release 1, a handle and the scope;
+/// PC1: Bind answers the highest version both sides list, what the build serves, a handle and the scope;
 /// a host that offers only versions the build does not serve is refused with the served versions and gets no
 /// handle, and the refused gateway stays open to another Bind.
 #[tokio::test]
@@ -502,7 +504,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
             "request_id": "b-1",
             "version": 1,
             "handle": handle,
-            "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
+            "capabilities": served(),
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
         })
     );
@@ -513,6 +515,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     assert!(binding.allows("memory", Operation::Find));
     assert!(binding.allows("memory", Operation::Read));
     assert!(!binding.allows("other", Operation::Find));
+    assert!(!binding.allows("host_records", Operation::Find));
 
     let mut other = daemon.gateway();
     let refused = other
@@ -533,17 +536,33 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// PC1: the binding serves what both the host allowed and the build serves, so an operation or a source the host
-/// left out is not served, and a word the build does not know is allowed and served nowhere.
+/// What the build lists at each Bind, whatever the request allowed.
+fn served() -> Value {
+    json!([
+        {"source": "memory", "operations": ["find", "read"]},
+        {"source": "host_records", "operations": ["find"], "candidates": true},
+    ])
+}
+
+/// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an
+/// operation or a source the host left out is not served, no Read is served on `host_records`, and a word the build
+/// does not know is allowed and served nowhere.
 #[tokio::test]
 async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
     let daemon = Daemon::start().await;
     let cases = [
-        (vec!["memory"], vec!["find"], [true, false]),
-        (vec!["memory"], vec!["read", "write"], [false, true]),
-        (vec!["other"], vec!["find", "read"], [false, false]),
+        (vec!["memory"], vec!["find"], [true, false], false),
+        (vec!["memory"], vec!["read", "write"], [false, true], false),
+        (vec!["other"], vec!["find", "read"], [false, false], false),
+        (
+            vec!["host_records"],
+            vec!["find", "read"],
+            [false, false],
+            true,
+        ),
+        (vec!["host_records"], vec!["read"], [false, false], false),
     ];
-    for (sources, operations, [find, read]) in cases {
+    for (sources, operations, [find, read], hosted) in cases {
         let request = BindRequest {
             sources: sources.iter().map(|word| word.to_string()).collect(),
             operations: operations.iter().map(|word| word.to_string()).collect(),
@@ -556,7 +575,7 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
         };
         assert_eq!(
             serde_json::to_value(capabilities).unwrap(),
-            json!([{"source": "memory", "operations": ["find", "read"]}]),
+            served(),
             "{operations:?}"
         );
         let binding = gateway.binding(&handle_of(&answer)).unwrap();
@@ -570,6 +589,12 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
             read,
             "{operations:?}"
         );
+        assert_eq!(
+            binding.allows("host_records", Operation::Find),
+            hosted,
+            "{sources:?} {operations:?}"
+        );
+        assert!(!binding.allows("host_records", Operation::Read));
         assert!(!binding.allows("other", Operation::Find));
         assert!(!binding.allows("other", Operation::Read));
         gateway.close().await;

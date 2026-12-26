@@ -11,12 +11,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome,
-    Refusal, Request, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, Coverage, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody,
+    ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
 };
 use serde::Serialize;
 
-use crate::{Cause, Daemon, Gateway, MEMORY_SOURCE, Received, word};
+use crate::{Cause, Daemon, Gateway, Received, word};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,14 +44,14 @@ pub enum Served {
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
-/// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
-/// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
-/// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
-/// request:
+/// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
+/// `complete`), for a Find, `denied` where it searched none; and the refusal word, `content` or the outcome word for a
+/// Read. Where `serve` returns `Ok`, it logs a final `input_ended` or `daemon_lost` event. Each `answered` line
+/// contains only `event`, `outcome`, `duration_us`, `wait_us`, `request_id` when available, and the cause of two
+/// refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find with `candidates`, which
-///   this build does not take, `not_served` and that member.
+///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates` this
+///   build does not take, `not_served` and that member.
 /// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
 ///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
 ///   `connect_failed` or `route_not_opened`.
@@ -414,6 +414,19 @@ fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     })
 }
 
+/// The least coverage among the sources a Find searched, `denied` where it searched none.
+fn least(sources: &[SourceReport]) -> Coverage {
+    let rank = |coverage: &Coverage| match coverage {
+        Coverage::Partial { .. } => 1,
+        Coverage::Complete { .. } => 2,
+        Coverage::Denied => 3,
+        _ => 0,
+    };
+    (sources.iter().map(|report| report.coverage))
+        .min_by_key(rank)
+        .unwrap_or(Coverage::Denied)
+}
+
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
 async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
@@ -456,11 +469,7 @@ async fn answer<D: Daemon>(
                 FindBody::Refused { refusal } => {
                     (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED))
                 }
-                FindBody::Found { sources, .. } => {
-                    let report = sources.iter().find(|report| report.source == MEMORY_SOURCE);
-                    let coverage = report.map(|report| word(&report.coverage));
-                    (coverage.unwrap_or_else(|| "denied".to_owned()), None)
-                }
+                FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered { fault, ..answered })

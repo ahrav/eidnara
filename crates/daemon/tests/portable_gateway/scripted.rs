@@ -28,6 +28,9 @@ use serde_json::{Value, json};
 
 use super::{after_last, bind_request, handle_of};
 
+#[path = "host_records_scripted.rs"]
+mod host_records_scripted;
+
 /// The wall time every Find of these tests is received at.
 const NOW_MS: u64 = 1_000_000;
 
@@ -2460,8 +2463,8 @@ async fn denied_finds_send_nothing_to_the_daemon() {
     );
 }
 
-/// K3: no source of this build takes `candidates`, so a Find that carries them is refused with
-/// `malformed_request` before its handle is weighed, and nothing reaches the daemon.
+/// K3: `memory` takes no `candidates`, so a Find of it that carries them is refused with `malformed_request` before its
+/// handle is weighed, and nothing reaches the daemon.
 #[tokio::test]
 async fn a_find_with_candidates_is_malformed() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;

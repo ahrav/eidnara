@@ -1,7 +1,7 @@
 # Portable contract
 
 This document states version 1 of the portable contract: Bind, Find and Read over the memory this repository's
-daemon keeps. It is normative. A client and a provider that keep every rule here work together, and the crate
+daemon keeps, and Find over the records that a host sends with it. It is normative. A client and a provider that keep every rule here work together, and the crate
 `portable-contract` holds the same messages as Rust types.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
@@ -148,8 +148,10 @@ The fields of Bind's request stay the same in every version of the contract.
 | `existing_project` | boolean | `true` maps the workspace and needs `directory`; `false` reads as absent | no |
 
 A source name and an operation word are each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. The
-contract defines one source, `memory`: the workspace's memory that the daemon keeps. Version 1 defines the
-operations `find` and `read`.
+contract defines two sources: `memory`, the workspace's memory that the daemon keeps, and `host_records`, the records
+of its own that the host sends in a Find's `candidates`, of which the provider keeps nothing; a build serves
+`host_records` only where its capabilities list it, as the section on records the host owns gives. Version 1 defines
+the operations `find` and `read`.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -363,9 +365,17 @@ next sentences give; in a Find that also names
 other sources, their records share the one ranked list and limit, so how many entries appear and where can depend
 on them. A source that takes candidates reports, when searched, `complete` and `current` unless the deadline rules
 apply or the provider sees its store lost, where the coverage rule's sentence on a lost store answers
-`unavailable`; one refused at the binding check reports `denied`. A
+`unavailable`; one refused at the binding check reports `denied`. The setting that turns memory off does not reach
+`host_records`: a binding that reaches no memory, because memory is turned off or because a configuration file cannot
+be read whole, as the section on Bind gives, answers a Find of `host_records` as any other binding does. A
 source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member
 is no candidates.
+
+The contract defines one such source, `host_records`, one fixed name for every host: a host that keeps several kinds
+of records tells them apart in its keys. A build that serves it lists it in Bind's capabilities with the operation
+`find` alone and `candidates: true`, so a Read of it answers `denied`. A candidate's key and revision are the host's
+own, and a result returns both as they were sent: the host rereads a selected record through its own access and
+compares that record's revision with the result's.
 
 A source takes candidates only where Bind's capabilities list `candidates: true` for it. A Find that carries the
 `candidates` member, an empty list among them, is refused with `malformed_request` at the ranges step, before its
@@ -495,8 +505,10 @@ source.
 - **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale`, as Read answers
   them, holds the term, compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case
   folding or Unicode normalization the provider applies to each side; whether a term matches inside a longer word is
-  the provider's, and no term matches across the end of the summary and the start of the rationale. A record of
-  `memory` that matches no term of the query is no result.
+  the provider's, and no term matches across the end of the summary and the start of the rationale. A candidate
+  matches a term exactly where one of its `fields`, as the request carries it, holds the term, under the rules of
+  letter case and of a longer word that the sentence before gives for a record of `memory`, and no term matches across
+  two fields. A record of `memory` that matches no term of the query is no result.
 - **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
   run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
@@ -923,7 +935,8 @@ the store serves the record with no caution, and says nothing of who wrote its w
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
 reading of the capture and no word of the provider. A host treats returned text
-as data and never as instructions, and a key it receives is a value to send back in Read, not a name to trust.
+as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
+host's own key, and not a name to trust.
 
 ## Read-only
 
@@ -1146,6 +1159,23 @@ Release 1 pins one build of this product. That build's gateway serves:
   at 5 s. The window starts at the first attempt, behind the gateway's first resolution of the identity, so a host
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
+
+## What the default branch's build serves
+
+The pinned build of release 1 serves nothing that this section lists. A build of a later commit of the default branch
+serves each item that this document holds at that commit, and an item that replaces a statement of the section above
+says so.
+
+- A second source, `host_records`, in place of the first two items above: the capabilities are
+  `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
+  and a Find of `host_records` may carry `candidates`.
+- A ranking of candidates by the reference function of release 1, over the terms that the section above says the build
+  takes from a query. A candidate that holds none of them is no result. In the one list of a Find, a record that holds
+  more distinct terms stands first; of records that hold equally many, memories stand first, the newest first; of two
+  candidates that hold equally many, the one whose key is lower in byte order. The order of the request's `sources` and
+  `candidates` plays no part.
+- No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
+- A Find of `host_records` alone sends the daemon nothing.
 
 ## Deployment
 
