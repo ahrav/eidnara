@@ -537,6 +537,33 @@ struct ExistingCaptureMemory {
     /// extractor's prompt and a frozen plan carry the memory without it.
     #[serde(skip)]
     lead: Option<String>,
+    /// Set for a memory capture stored under the [`USER_STATED`] label whose
+    /// rationale names its session and message. It is held for the plan in
+    /// memory, as `lead` is.
+    #[serde(skip)]
+    stated_in: Option<StatedIn>,
+}
+
+impl ExistingCaptureMemory {
+    /// Whether the user stated the memory in a message that entered the
+    /// capture queue behind `source`: a later statement, which `source`
+    /// neither replaces nor contests.
+    fn is_later_statement_for(&self, source: &CaptureMessage) -> bool {
+        self.stated_in
+            .as_ref()
+            .is_some_and(|stated| stated.ahead.contains(&source.id))
+    }
+}
+
+/// The message of a stored user's statement and its place in the queue
+/// beside the batch's sources.
+#[derive(Clone)]
+struct StatedIn {
+    /// The session and the message id the memory's rationale names.
+    message: (String, String),
+    /// The batch's sources, by [`CaptureMessage::id`], that entered the queue
+    /// ahead of the message ([`CaptureWork::protect_later_statements`]).
+    ahead: Vec<String>,
 }
 
 /// The batch parser's view: whole-document shape is typed once, and each
@@ -569,7 +596,8 @@ pub struct CapturedMessage {
     /// another source, the read statements dropped for sharing words with
     /// one, and the memories a last attempt dropped. They are speaker
     /// evidence for the widening of the source's cut quotations and are
-    /// stored nowhere.
+    /// stored nowhere. The proposals dropped for a later statement
+    /// ([`replaces_later_statement`]) stand among them, with no speaker.
     pub evidence: Vec<CapturedMemory>,
     /// The further targets the release of unsupported targets dropped for an
     /// earlier source's claim, each after the replacement it was named beside.
@@ -931,7 +959,7 @@ fn parse_capture_batch(
             // Sentences quoted one by one are joined before any link is
             // judged, so each link is judged for the statement that is stored.
             let runs = if reads {
-                join_sentence_runs(&message.text, &mut decision.memories, existing)
+                join_sentence_runs(message, &mut decision.memories, existing)
             } else {
                 Vec::new()
             };
@@ -947,7 +975,7 @@ fn parse_capture_batch(
                 }
             }
             keep_grounded_leads(&message.text, &mut decision.memories);
-            let evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
+            let mut evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
             if message.role == CaptureRole::User {
@@ -958,6 +986,13 @@ fn parse_capture_batch(
                     }
                 }
             }
+            // Judged on the links as they stand here, and dropped once
+            // nothing below names a memory by its index.
+            let outdated: Vec<bool> = decision
+                .memories
+                .iter()
+                .map(|memory| replaces_later_statement(memory, &memory.quote, message, existing))
+                .collect();
             let mut given_way = Vec::new();
             let released = release_unsupported_targets(
                 &mut decision.memories,
@@ -979,6 +1014,15 @@ fn parse_capture_batch(
             // A run takes its category from the links that passed their
             // checks.
             unify_run_categories(&mut decision.memories, &runs);
+            let mut outdated = outdated.into_iter();
+            let (dropped, kept): (Vec<_>, Vec<_>) = (decision.memories.into_iter())
+                .partition(|_| outdated.next().unwrap_or(false));
+            decision.memories = kept;
+            // No cut quotation widens to a sentence that holds dropped words.
+            evidence.extend(dropped.into_iter().map(|memory| CapturedMemory {
+                speaker: None,
+                ..memory
+            }));
             if released > 0 {
                 reportln!(
                     "daemon: native memory capture released {released} target links that failed their checks"
@@ -1039,16 +1083,17 @@ fn parse_capture_batch(
 /// (see [`is_another_approved_text`] and [`native::run_copy`]).
 ///
 /// The speakers of `memories` are settled by [`settle_speakers`] for the
-/// same `text`, with no quotation or speaker changed since. A run stores
+/// source's text, with no quotation or speaker changed since. A run stores
 /// the closing marks of its sentences and the whitespace between them,
 /// which settlement judged and this function reads as the user's.
 ///
 /// Returns the members of each run, by index and in message order.
 fn join_sentence_runs(
-    text: &str,
+    source: &CaptureMessage,
     memories: &mut [CapturedMemory],
     existing: &[ExistingCaptureMemory],
 ) -> Vec<Vec<usize>> {
+    let text = source.text.as_str();
     if memories.len() < 2 {
         return Vec::new();
     }
@@ -1178,13 +1223,23 @@ fn join_sentence_runs(
     // memory that holds every sentence of its run. A run whose sentences
     // correct two memories has no one predecessor, so its quotations stay
     // as proposed.
+    //
+    // A proposal quoted inside the run that would replace a later statement
+    // with the joined words is dropped once the links are judged. The run stays
+    // as proposed as well, or its members would store the dropped words.
     runs.retain(|run| {
+        let joined = &text[run.from..run.to];
         let mut replaced = run
             .members
             .iter()
             .filter_map(|&member| memories[member].replaces.as_ref());
         let first = replaced.next();
-        run.joined && replaced.all(|target| Some(target) == first)
+        run.joined
+            && replaced.all(|target| Some(target) == first)
+            && !memories.iter().any(|memory| {
+                joined.contains(memory.quote.trim())
+                    && replaces_later_statement(memory, joined, source, existing)
+            })
     });
     for run in &runs {
         let joined = &text[run.from..run.to];
@@ -1381,6 +1436,29 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
     memory.contests.clear();
 }
 
+/// Whether a user's proposal, stored as `quote`, would replace a statement of
+/// its own category and fact that the user typed later. Its words are the value
+/// that statement corrected, so the proposal is not stored.
+fn replaces_later_statement(
+    memory: &CapturedMemory,
+    quote: &str,
+    source: &CaptureMessage,
+    existing: &[ExistingCaptureMemory],
+) -> bool {
+    source.role == CaptureRole::User
+        && existing.iter().any(|previous| {
+            memory.replaces.as_ref() == Some(&previous.id)
+                && previous.is_later_statement_for(source)
+                && previous.category == memory.category
+                && same_fact(quote, previous)
+        })
+}
+
+/// Whether a quotation shares a content word with a stored memory.
+fn same_fact(quote: &str, previous: &ExistingCaptureMemory) -> bool {
+    !quoted_words(quote).is_disjoint(&content_words(&previous.content))
+}
+
 /// Drops each link from a proposed memory to an existing one that fails the
 /// check [`validate_capture_memories`] applies to it, and returns how many it
 /// dropped. The memory itself is kept: its quotation is checked against the
@@ -1410,6 +1488,11 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
 /// An automatic target that fails this check becomes a contest and takes
 /// no claim.
 /// A dropped replacement of an approved memory contests that memory.
+///
+/// A link to a later statement ([`ExistingCaptureMemory::is_later_statement_for`])
+/// is dropped ahead of these checks, a replacement with its further targets,
+/// and becomes no contest. A proposal that [`replaces_later_statement`] is
+/// dropped with its links by the caller, which reads it ahead of this call.
 fn release_unsupported_targets(
     memories: &mut [CapturedMemory],
     source: &CaptureMessage,
@@ -1420,12 +1503,6 @@ fn release_unsupported_targets(
 ) -> usize {
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
-    let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
-        quoted_words(quote)
-            .intersection(&content_words(&previous.content))
-            .next()
-            .is_some()
-    };
     let links = |memory: &CapturedMemory| {
         usize::from(memory.replaces.is_some())
             + memory.also_replaces.len()
@@ -1438,6 +1515,16 @@ fn release_unsupported_targets(
         let named = links(memory);
         let user = source.role == CaptureRole::User;
         let replacing = memory.replaces.is_some();
+        // `replacing` still counts a replacement released here, so the
+        // duplicate target named beside it is dropped below.
+        let later = |target: &String| {
+            provided(target).is_some_and(|previous| previous.is_later_statement_for(source))
+        };
+        if memory.replaces.take_if(|target| later(target)).is_some() {
+            memory.also_replaces.clear();
+        }
+        memory.also_replaces.retain(|target| !later(target));
+        memory.contests.retain(|target| !later(target));
         // Replacing an automatic target requires a whole user quotation and
         // either a memory that outlives its task or a target marked
         // `current_work`.
@@ -2497,7 +2584,7 @@ impl CaptureWork {
             .kernel
             .kernel_store()
             .map_err(|_| "kernel_unavailable")?;
-        select_existing_memories(
+        let mut existing = select_existing_memories(
             &kernel,
             &self.binding.kernel_project,
             messages,
@@ -2506,7 +2593,54 @@ impl CaptureWork {
                 kernel_routes::read::MAX_READ_ROWS,
                 kernel_routes::read::MAX_READ_ROW_BYTES,
             ),
-        )
+        )?;
+        self.protect_later_statements(&mut existing, messages, jobs)?;
+        Ok(existing)
+    }
+
+    /// Names on each stored statement of the user the sources of the batch
+    /// that entered the queue ahead of its message, and offers the statement
+    /// as not replaceable where every source did. `messages` holds one
+    /// message for each of `jobs`, in order.
+    ///
+    /// The queue is read behind the candidates, so it holds the row of each
+    /// statement among them that it has not dropped since. A statement with no
+    /// row behind the batch's earliest source stays as it was selected.
+    fn protect_later_statements(
+        &self,
+        existing: &mut [ExistingCaptureMemory],
+        messages: &[CaptureMessage],
+        jobs: &[CaptureJob],
+    ) -> Result<(), &'static str> {
+        let earliest = jobs.iter().map(|job| job.rowid).min().unwrap_or(i64::MAX);
+        if existing.iter().all(|memory| memory.stated_in.is_none()) {
+            return Ok(());
+        }
+        // The rows come in the order they arrived, so a message with several
+        // keeps its last.
+        let arrived: HashMap<(String, String), i64> = self
+            .store
+            .memory_captures_queued_behind(&capture_project(&self.binding), earliest)
+            .map_err(|_| "store_failed")?
+            .into_iter()
+            .map(|row| ((row.session_id, row.message_id), row.rowid))
+            .collect();
+        for memory in existing {
+            let Some(stated) = &mut memory.stated_in else {
+                continue;
+            };
+            let Some(&arrived) = arrived.get(&stated.message) else {
+                continue;
+            };
+            stated.ahead = messages
+                .iter()
+                .zip(jobs)
+                .filter(|(_, job)| job.rowid < arrived)
+                .map(|(message, _)| message.id.clone())
+                .collect();
+            memory.can_replace &= stated.ahead.len() < messages.len();
+        }
+        Ok(())
     }
 
     /// Transport, provider, store, and kernel outcomes say nothing about the
@@ -4811,6 +4945,15 @@ fn select_existing_memories(
                 && decision.payload.rationale.contains("\"lead\""))
             .then(|| capture_rationale(decision).lead)
             .flatten(),
+            stated_in: (is_capture_memory(&row.object)
+                && after_user_label(&decision.payload.summary).is_some())
+            .then(|| capture_source(decision))
+            .and_then(|source| {
+                Some(StatedIn {
+                    message: (source.session?, source.message?),
+                    ahead: Vec::new(),
+                })
+            }),
         })
         .collect())
 }
@@ -7180,6 +7323,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         }];
         let text = json!({"version":1,"decisions":[
             {"message_id":"u1","memories":[
@@ -7231,6 +7375,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let text = json!({"version":1,"decisions":[
             {"message_id":"u1","memories":[
@@ -9444,6 +9589,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             target("mem_port", "User stated: The staging port is 1234."),
@@ -9583,6 +9729,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             target("mem_port", "User stated: The staging port is 1234.", true),
@@ -9712,6 +9859,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             copy("mem_note", ASSISTANT_REPORTED, false),
@@ -9802,6 +9950,7 @@ mod tests {
             contested: false,
             current_work: true,
             lead: None,
+            stated_in: None,
         };
         let plan_copy = ExistingCaptureMemory {
             id: "mem_plan_copy".into(),
@@ -9972,6 +10121,7 @@ mod tests {
                 contested: false,
                 current_work,
                 lead: None,
+                stated_in: None,
             };
         let existing = [
             stored(
@@ -10140,6 +10290,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         }];
         let messages = [
             CaptureMessage {
@@ -10220,6 +10371,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             approved(
@@ -10831,6 +10983,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let first_only = memory("mem_first", &format!("User stated: {OPEN_TASKS}"), true);
         let whole = memory("mem_whole", &format!("User stated: {paragraph}"), true);
@@ -11971,6 +12124,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             stored(
@@ -12130,6 +12284,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         for (speaker, refused) in [
             (Some(Speaker::User), false),
@@ -13273,6 +13428,229 @@ mod tests {
         );
     }
 
+    /// What a parse keeps of a message `text` that entered the queue ahead of the
+    /// stored `mem_later`, and behind the stored `mem_old`, for proposals of the
+    /// user's that quote `text` with the given members in place. The batch holds a
+    /// source behind `mem_later` too, so the row is offered as replaceable.
+    fn captured_ahead_of_a_later_statement(
+        role: CaptureRole,
+        text: &str,
+        proposals: &[Value],
+    ) -> CapturedMessage {
+        let row = |id: &str, content: &str, ahead: &[&str]| ExistingCaptureMemory {
+            id: id.into(),
+            category: "CONFIG_VALUES".into(),
+            content: format!("{USER_STATED}: {content}"),
+            can_replace: true,
+            source_revision: 1,
+            created_commit_seq: 1,
+            automatic: true,
+            contested: false,
+            current_work: false,
+            lead: None,
+            stated_in: Some(StatedIn {
+                message: ("s".into(), id.into()),
+                ahead: ahead.iter().map(|&id| id.into()).collect(),
+            }),
+        };
+        let existing = [
+            row("mem_later", "The staging port is 5000.", &["m1"]),
+            row("mem_old", "The staging port is 1234.", &[]),
+        ];
+        let message = |id: &str, role: CaptureRole, text: &str| CaptureMessage {
+            id: id.into(),
+            role,
+            text: text.into(),
+            own_id: true,
+        };
+        let messages = [
+            message("m1", role, text),
+            message("m2", CaptureRole::User, "Thanks."),
+        ];
+        let memories: Vec<Value> = proposals
+            .iter()
+            .enumerate()
+            .map(|(index, members)| {
+                let mut memory = json!({"category": "CONFIG_VALUES", "content": index.to_string(),
+                    "quote": text, "speaker": "user"});
+                for (name, value) in members.as_object().unwrap() {
+                    memory[name] = value.clone();
+                }
+                memory
+            })
+            .collect();
+        let output = json!({"version": 1, "decisions": [
+            {"message_id": "m1", "memories": memories}, {"message_id": "m2", "memories": []}]});
+        let prose = Prose::of(text);
+        let parsed =
+            parse_extraction_batch(&output.to_string(), &messages, &existing, &|_, memory| {
+                states_whole_statements(true, &prose, memory)
+            })
+            .unwrap();
+        let first = parsed.into_iter().next().unwrap();
+        first.expect("the source is settled")
+    }
+
+    /// No proposal of a source is stored with the words of a proposal of that
+    /// source that is dropped for a later statement, unless it quotes them itself.
+    /// Capture makes a quotation longer where it joins a run and where it widens a
+    /// clause to its sentence. The control of each case takes the link away: one of
+    /// the longer texts then holds the words.
+    #[test]
+    fn no_proposal_is_stored_with_the_words_of_one_dropped_for_a_later_statement() {
+        for (text, dropped, others) in [
+            // The first sentence of a run.
+            (
+                "Note: the staging port is 4321. The proxy reads it.",
+                "Note: the staging port is 4321.",
+                &["The proxy reads it."][..],
+            ),
+            // The sentence that a clause widens to.
+            (
+                "Use port 4321 for staging and restart nginx after each deploy.",
+                "Use port 4321 for staging and restart nginx after each deploy.",
+                &["restart nginx after each deploy"],
+            ),
+            // A clause inside a run that is no member of it.
+            (
+                "Note: the staging port is 4321 and nginx restarts nightly. The proxy reads it.",
+                "the staging port is 4321",
+                &["nginx restarts nightly", "The proxy reads it."],
+            ),
+            // The last sentence of a run of three.
+            (
+                "Note: nginx restarts nightly. The proxy reads it. The staging port is 4321.",
+                "The staging port is 4321.",
+                &["Note: nginx restarts nightly.", "The proxy reads it."],
+            ),
+        ] {
+            let stored = |links: Value| -> Vec<String> {
+                let mut proposals = vec![links];
+                proposals[0]["quote"] = json!(dropped);
+                proposals.extend(others.iter().map(|quote| json!({"quote": quote})));
+                let source =
+                    captured_ahead_of_a_later_statement(CaptureRole::User, text, &proposals);
+                let prose = Prose::of(text);
+                let widened = widened_with_evidence(&prose, &source.memories, &source.evidence);
+                (source.memories.iter().zip(widened))
+                    .map(|(memory, statement)| statement.unwrap_or(&memory.quote).to_owned())
+                    .collect()
+            };
+            assert_eq!(
+                stored(json!({"replaces": "mem_later"})),
+                others,
+                "each other proposal is stored by its own words"
+            );
+            let unlinked = stored(json!({}));
+            assert!(
+                unlinked[1..].iter().any(|stored| stored.contains(dropped)),
+                "{unlinked:?}"
+            );
+        }
+    }
+
+    /// Each case gives a proposal's members beside its quotation, and the
+    /// `(replaces, also_replaces, contests)` kept, or `None` where the proposal is
+    /// dropped.
+    #[test]
+    fn a_link_to_a_later_statement_is_released_or_drops_its_proposal() {
+        let text = "Use port 4321 for staging.";
+        let parse = |role: CaptureRole, text: &str, proposals: &[Value]| {
+            captured_ahead_of_a_later_statement(role, text, proposals)
+                .memories
+                .into_iter()
+                .map(|memory| {
+                    let links = (memory.replaces, memory.also_replaces, memory.contests);
+                    (memory.quote, memory.duplicate_of, links)
+                })
+                .collect::<Vec<_>>()
+        };
+        let old = || "mem_old".to_owned();
+        let (user, assistant) = (CaptureRole::User, CaptureRole::Assistant);
+        for (role, members, kept) in [
+            // Dropped whatever its class, whether or not it is a whole
+            // statement, and with its links to other memories.
+            (user, json!({"replaces": "mem_later"}), None),
+            (
+                user,
+                json!({"replaces": "mem_later", "lifetime": "request"}),
+                None,
+            ),
+            (
+                user,
+                json!({"replaces": "mem_later", "quote": "port 4321", "contests": ["mem_old"]}),
+                None,
+            ),
+            // Released, a replacement with its further targets and the
+            // duplicate named beside it.
+            (
+                user,
+                json!({"replaces": "mem_later", "category": "NAMING", "also_replaces": ["mem_old"],
+                    "duplicate_of": "mem_old"}),
+                Some((None, vec![], vec![])),
+            ),
+            // It shares no content word with the statement.
+            (
+                user,
+                json!({"replaces": "mem_later", "quote": "4321"}),
+                Some((None, vec![], vec![])),
+            ),
+            // Words the user relays carry no link to judge.
+            (
+                user,
+                json!({"replaces": "mem_later", "speaker": "other"}),
+                Some((None, vec![], vec![])),
+            ),
+            (
+                user,
+                json!({"replaces": "mem_old", "also_replaces": ["mem_later"]}),
+                Some((Some(old()), vec![], vec![])),
+            ),
+            (
+                user,
+                json!({"contests": ["mem_later", "mem_old"]}),
+                Some((None, vec![], vec![old()])),
+            ),
+            (
+                assistant,
+                json!({"replaces": "mem_later", "also_replaces": ["mem_old"]}),
+                Some((None, vec![], vec![])),
+            ),
+        ] {
+            let kept = kept.map(|links| {
+                let quote = members["quote"].as_str().unwrap_or(text);
+                (quote.to_owned(), None, links)
+            });
+            assert_eq!(
+                parse(role, text, std::slice::from_ref(&members)),
+                Vec::from_iter(kept),
+                "{members}"
+            );
+        }
+        let sibling = json!({"contests": ["mem_old"]});
+        assert_eq!(
+            parse(user, text, &[json!({"replaces": "mem_later"}), sibling]),
+            [(text.to_owned(), None, (None, vec![], vec![old()]))],
+            "another proposal of the same words is stored as its own links allow"
+        );
+        // The link stands on the sentence that shares no word with the later
+        // statement by itself, and would share the first one's as joined. The
+        // run stays as proposed, and the link is released.
+        let (first, second) = ("Note: the staging port is 4321.", "The proxy reads it.");
+        let unlinked = |quote: &str| (quote.to_owned(), None, (None, vec![], vec![]));
+        assert_eq!(
+            parse(
+                user,
+                &format!("{first} {second}"),
+                &[
+                    json!({"quote": first}),
+                    json!({"quote": second, "replaces": "mem_later"})
+                ]
+            ),
+            [unlinked(first), unlinked(second)]
+        );
+    }
+
     #[test]
     fn further_targets_need_a_replacement_and_each_must_be_replaceable() {
         let target = |id: &str, can_replace: bool| ExistingCaptureMemory {
@@ -13286,6 +13664,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             target("mem_old", true),
@@ -13622,6 +14001,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: Some("In the Makefile:".into()),
+            stated_in: None,
         };
         // The source's memories as the join leaves them, and the statements
         // that joined as memories of their own, each as `(quotation, judged
@@ -14914,6 +15294,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             }
         };
         let contesting = |key: &str, contested: &ExistingCaptureMemory| {
@@ -15645,6 +16026,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             note("mem_rule", "User stated: Deploys happen on Fridays."),
@@ -15821,6 +16203,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             }];
             let last = statements.len() - 1;
             (derived_id(&format!("{}:{last}", job.job_id)), job, plan)
@@ -16484,6 +16867,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         }
     }
 
@@ -16676,6 +17060,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             }];
             output.memories[0].duplicate_of = Some(target.into());
             let receipt = publish_now(
@@ -16816,6 +17201,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let mut response = output();
         response["decisions"][1]["memories"][0]["replaces"] = json!(existing.id);
@@ -16887,6 +17273,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let mut users = sources();
         users[1].role = CaptureRole::User;
@@ -17019,6 +17406,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = ["mem_0", "mem_1", "mem_2", "mem_3", "mem_rule"].map(copy);
         let others = ["mem_0", "mem_1", "mem_2", "mem_3"];
@@ -17133,6 +17521,7 @@ mod tests {
             contested: false,
             current_work,
             lead: None,
+            stated_in: None,
         };
         let first_only = memory("mem_first", &format!("User stated: {OPEN_TASKS}"), false);
         let rule = memory("mem_rule", &format!("User stated: {paragraph}"), false);

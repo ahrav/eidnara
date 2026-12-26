@@ -1492,7 +1492,8 @@ A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
 its third recorded failure, or abandoned at its dispatch bound or when it expires; a proposal whose only defect is a link to a
-reference memory keeps its fact and loses that link. Valid decisions from other sources may still
+reference memory keeps its fact and loses that link, except where a user's `replaces` names a later
+statement (below). Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
 decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
 decisions alone; those further decisions count toward the document's byte bound but toward neither its
@@ -1618,9 +1619,10 @@ The joined memories then freeze under the rule below for memories that share
 a category and quotation, as one memory: a later replacement of it
 supersedes the whole joined statement, every sentence of it. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
-for explicit search, unless it names no memory and a statement reading
+for explicit search, unless its `replaces` names a later statement that drops it
+(below), or it names no memory and a statement reading
 judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
-named statement when the request provided that statement and the contest passes the contest checks (below); the block then shows that statement with the
+named statement when the request provided that statement, the statement is no later statement (below), and the contest passes the contest checks (below); the block then shows that statement with the
 contesting fact's id and a bounded excerpt of the sentence beside it, under the contest rule (below). The
 excerpt is text of a user message, labeled as such, and may be words the
 colon introduces: keeping the contest approves the sentence as no statement.
@@ -2825,7 +2827,7 @@ replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
 `replaces` target is one, every target of the proposal that the request provided does; the contest check (below) decides which candidates are recorded. Targets that become contests are counted after the contests the proposal names, the `replaces` target before the `also_replaces` targets, and a target past the fourth is released under the rule below: that fact stays as it is served and the proposal records no contest on it. A user statement
 whose `replaces` target is released contests that target when the request provided the target and the Kernel
-serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest. A
+serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest, and neither does a later statement (below). A
 user's statement classed `current_work`, `request`, or `status` replaces no fact served
 on `auto_inject` except live work in progress:
 each other such target it names in `replaces` or `also_replaces` becomes a contest
@@ -2873,7 +2875,8 @@ the statement rule; any other
 clause cut out of a sentence can say the opposite of that sentence and
 contests nothing, and a fragment of a long
 message has edges the user did not write. A link from a
-proposed fact to a reference memory that fails its check is released and the
+proposed fact to a reference memory that fails its check is released and,
+except where a user's `replaces` names a later statement (below), the
 fact is still stored: a `replaces` target that is unprovided, protected,
 already claimed by an earlier fact of the same source, of another category,
 or shares no content word with the quotation is released with its
@@ -2891,7 +2894,21 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. After
+assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture stored
+under the `User stated: ` label is a later statement for a source when the
+queue still holds, in any state and from any session or harness of the
+project, a source under the session and message id that the memory's rationale
+names, and that source entered the queue after the source under extraction; the
+order is the queue's order of arrival and reads no clock. A later statement is
+protected from that source. A user's proposal that keeps its links under the
+speaker and place rules (above), and whose `replaces` names a later statement
+of its own category that shares a content word with the quotation, is dropped
+with all its links, whatever its class and whether or not its quotation meets
+the statement rule, and the source completes without it; another proposal or a
+read statement of the same words that names no such `replaces` is stored as its
+own links allow. Any other `replaces`, `also_replaces` or `contests` link to a
+later statement is released, a `replaces` with its `also_replaces` targets, and
+records no contest on that statement. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
