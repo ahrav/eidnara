@@ -281,6 +281,11 @@ describe("KernelClient transport mapping", () => {
     test("an admission_policy refusal settles a first send and leaves a reissued write outcome_unknown", async () => {
         // A route whose memory is off refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
         const refused = { state: { kind: "invalid", reason: "admission_policy" } };
+        // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
+        // still settles the write. A busy store and a conflict behind a reissue are returned as they came, as before.
+        const missing = { state: { kind: "invalid", reason: "not_found" } };
+        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
+        const advanced = { state: { kind: "conflict", reason: "known_as_of_advanced" } };
         const lost = () => new HostCallError("outcome_unknown", "dropped", "connection_dropped");
         const unbound = new HostCallError("terminal", "no binding", "route_unbound");
         const unknown = { kind: "unavailable", reason: "outcome_unknown" };
@@ -289,6 +294,9 @@ describe("KernelClient transport mapping", () => {
             [[unbound, refused], refused.state],
             [[lost(), refused], unknown],
             [[lost(), unbound, refused], unknown],
+            [[lost(), missing], missing.state],
+            [[lost(), busy], busy.state],
+            [[lost(), advanced], advanced.state],
         ] as const) {
             const transport = new FakeTransport().queue(...replies);
             const result = await client(transport).create(spec, intent);
