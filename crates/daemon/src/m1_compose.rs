@@ -176,6 +176,14 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     lines.join("\n")
 }
 
+/// The `<new-notes>` block of a stored m1 body, and the placeholder where it has none. Every block ahead of the notes is
+/// XML-escaped, so the first opening tag is theirs, also where a note quotes one.
+pub(crate) fn notes_of(m1: &str) -> &str {
+    m1.find("<new-notes>").map_or(M1_PLACEHOLDER, |at| {
+        m1[at..].trim_end_matches("\n</session-history-since>")
+    })
+}
+
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence
 /// sentence and one entry per claim on those rows, in `(sequence, idx)` order, each naming its
 /// key's live value among `segments`. Empty when the rows carry no claims.
@@ -276,4 +284,25 @@ pub fn compose_m1(
         profile_rendered,
         notes_block,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_notes_of_a_stored_m1_are_its_note_block_or_the_placeholder() {
+        let profile = "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>";
+        let notes = "<new-notes>\n- #1: Quotes <new-notes> itself.\n</new-notes>";
+        let m1 = |delta: &str| assemble_m1("", "", "", delta, M1_PLACEHOLDER);
+        for (stored, expected) in [
+            (m1(&format!("{profile}\n{notes}")), notes),
+            (m1(profile), M1_PLACEHOLDER),
+            (m1(""), M1_PLACEHOLDER),
+            // A rebuild stores the block alone.
+            (notes.to_string(), notes),
+        ] {
+            assert_eq!(notes_of(&stored), expected);
+        }
+    }
 }

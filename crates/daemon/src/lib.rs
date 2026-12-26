@@ -1376,6 +1376,8 @@ enum TransformPagePhase {
 /// CompletedTransformPage retains a final page response so redrives replay its bytes without transforming twice.
 #[derive(Debug)]
 struct CompletedTransformPage {
+    /// The route that completed the pass. Its answer was composed for that route's configuration, so no other gets it.
+    route: RouteHandle,
     transform_id: String,
     generation: u64,
     page_total: usize,
@@ -1606,6 +1608,7 @@ impl TransformPageCoordinator {
     fn finish_apply(
         &mut self,
         session_id: &str,
+        route: RouteHandle,
         transform_id: String,
         generation: u64,
         page_total: usize,
@@ -1644,6 +1647,7 @@ impl TransformPageCoordinator {
                 .entry(session_id.to_string())
                 .or_default()
                 .completed = Some(CompletedTransformPage {
+                route,
                 transform_id,
                 generation,
                 page_total,
@@ -12156,7 +12160,10 @@ impl HandlerCore {
         {
             let transforms = self.transform_pages.lock().expect("transform page mutex");
             if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
-                if completed.generation != generation || completed.page_total != page_total {
+                if completed.route != channel
+                    || completed.generation != generation
+                    || completed.page_total != page_total
+                {
                     return transform_page_error(
                         lane,
                         "attempt_mismatch",
@@ -12274,6 +12281,7 @@ impl HandlerCore {
                     .expect("transform page mutex")
                     .finish_apply(
                         &binding.session,
+                        channel,
                         transform_id,
                         generation,
                         page_total,
@@ -31250,6 +31258,7 @@ mod tests {
             assert!(matches!(applying, TransformPageStageAction::Apply { .. }));
             pages.finish_apply(
                 "completed-session",
+                test_route(7),
                 "completed".to_string(),
                 1,
                 1,
@@ -31847,6 +31856,92 @@ mod tests {
                 "transform page content digest did not match the supplied digest"
             )
         );
+    }
+
+    /// A completed paged pass is answered again on the route that completed it alone. A route of
+    /// the session whose memory is off gets no byte of an answer that holds memory, and a consumer
+    /// that reconnects on a new route starts the pass anew, which stores nothing more where the
+    /// completed pass left the session settled. The new route reuses the channel at a later epoch.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_completed_paged_pass_is_answered_again_on_its_own_route_alone() {
+        const PROFILE: &str = "Prefers short commit subjects.";
+        let stated = [ck("m1", 1, "first prompt"), ck("m2", 2, "second prompt")];
+        for (profile, native) in [
+            ("pi", pi_native_window(&stated)),
+            ("opencode-aisdk", opencode_native_window(&stated)),
+        ] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "INSERT INTO user_memories (id, content, status, promoted_at)
+                         VALUES (1, ?1, 'active', 1)",
+                        [PROFILE],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            let (completing, memory_off) = (test_route(7), test_route(8));
+            let reconnected = RouteHandle {
+                epoch: 2,
+                ..completing
+            };
+            let mut off = binding(project.to_str().unwrap(), "ses");
+            off.config.memory_enabled = false;
+            handler.bind_route(memory_off, off);
+            handler.bind_route(reconnected, binding(project.to_str().unwrap(), "ses"));
+            let whole = json!({
+                "method": "transform",
+                "kind": "transform",
+                "boundary": null,
+                "base_revision": "test-base",
+                "serializer_profile": profile,
+                "session_id": "ses",
+                "render_config": "cfg0",
+                "native_messages": native,
+            });
+            let series = native_page_series(&whole, &[1]);
+            let send = |route: RouteHandle, page: &Value| {
+                let sent = handler.dispatch_value_for_test(route, page.clone());
+                async move {
+                    match sent.await {
+                        PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
+                        refused => Err(error_frame(refused)),
+                    }
+                }
+            };
+            send(completing, &series[0]).await.unwrap();
+            let first = send(completing, &series[1]).await.unwrap();
+            assert!(
+                String::from_utf8_lossy(&first).contains(PROFILE),
+                "{profile}"
+            );
+            let stored = store.load("ses").unwrap();
+            for route in [memory_off, reconnected] {
+                assert_eq!(
+                    send(route, &series[1]).await,
+                    Err((
+                        "authority_transform_page_attempt_mismatch".to_string(),
+                        "transform_page_id was completed by a different attempt".to_string()
+                    )),
+                    "{profile} {route:?}"
+                );
+            }
+            assert_eq!(send(completing, &series[1]).await, Ok(first), "{profile}");
+
+            let mut anew = series;
+            for page in &mut anew {
+                page["transform_page_id"] = json!("anew");
+                send(reconnected, page).await.unwrap();
+            }
+            let now = store.load("ses").unwrap();
+            assert_eq!(
+                (now.row_version, now.core, now.meta),
+                (stored.row_version, stored.core, stored.meta),
+                "{profile}"
+            );
+        }
     }
 
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
@@ -39208,6 +39303,7 @@ mod tests {
             assert!(matches!(action, TransformPageStageAction::Apply { .. }));
             pages.finish_apply(
                 session,
+                test_route(7),
                 "t".to_string(),
                 1,
                 1,
@@ -39264,6 +39360,7 @@ mod tests {
             .unwrap();
         pages.finish_apply(
             "ses-a",
+            test_route(7),
             "t".to_string(),
             1,
             1,
@@ -39299,6 +39396,7 @@ mod tests {
             .unwrap();
         pages.finish_apply(
             "ses-a",
+            test_route(7),
             "t".to_string(),
             1,
             1,
@@ -46140,6 +46238,7 @@ mod tests {
                 .unwrap();
             pages.finish_apply(
                 session_id,
+                test_route(7),
                 "t".to_string(),
                 1,
                 1,

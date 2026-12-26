@@ -2452,6 +2452,10 @@ fn apply_once_with_estimator(
                 }
                 output.response.cache_ttl =
                     response_marker_ttl(req, &ctx.cache_ttl, ctx.cache_ttl_provenance);
+                if !ctx.memory_enabled {
+                    // The composition of an m0 that this route is not served.
+                    output.response.project_memory = None;
+                }
                 // The boundary as the store holds it after the commit. Publishers only append
                 // segments; `session.recomp` is the one writer outside the session's lane that
                 // moves `core.boundary_id`, and a reset read here answers `null`, which is the
@@ -5063,6 +5067,23 @@ fn apply_once(
     #[cfg(test)]
     run_transform_attempt_hook(&format!("fold_compose:{}", req.session_id));
 
+    // What the rebuild of m0 and the m0 of one answer compose from. Each sets the covered system messages and
+    // the legacy sequences itself, which a pass can change in between.
+    let m0_inputs = crate::m0_compose::M0ComposeInputs {
+        session_id: &req.session_id,
+        project_path: ctx.project_path,
+        project_directory: ctx.project_directory,
+        now_ms: ctx.now_ms,
+        history_budget_tokens: ctx.history_budget_tokens,
+        covered_system_messages: &[],
+        inject_memory: ctx.injects_memory(),
+        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
+        inject_docs: ctx.inject_docs,
+        project_doc_files: ctx.project_doc_files,
+        document_reads: ctx.document_reads,
+        temporal_awareness: ctx.temporal_awareness,
+        legacy_history_segment_seqs: None,
+    };
     if req.is_subagent {
         if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
             core.step(PassInput {
@@ -5100,19 +5121,9 @@ fn apply_once(
                 let mut comp = compose_m0_for_context(
                     store,
                     &crate::m0_compose::M0ComposeInputs {
-                        session_id: &req.session_id,
-                        project_path: ctx.project_path,
-                        project_directory: ctx.project_directory,
-                        now_ms: ctx.now_ms,
-                        history_budget_tokens: ctx.history_budget_tokens,
                         covered_system_messages: &covered_system_messages,
-                        inject_memory: ctx.injects_memory(),
-                        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
-                        inject_docs: ctx.inject_docs,
-                        project_doc_files: ctx.project_doc_files,
-                        document_reads: ctx.document_reads,
-                        temporal_awareness: ctx.temporal_awareness,
                         legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+                        ..m0_inputs
                     },
                     estimate_tokens,
                     ctx,
@@ -5737,8 +5748,38 @@ fn apply_once(
         TagOverlayState::default()
     };
 
-    // From here to the end of the answer the units hold what the commit will store: the hygiene walk
-    // measures what is served, and the next pass finds the same text.
+    // A pass that defers leaves the rebuild that turning memory off owes to the first pass that does not.
+    // Until then each answer gets an m0 composed without memory from every stored summary, and of the stored
+    // m1 the notes: its summaries and their corrections stand in that m0, and the rest is the user's profile.
+    // The stored pair is put back once the answer is built, and no document read for the answer goes to
+    // source capture.
+    let mut held = Vec::new();
+    if memory_disable_due(&loaded.meta, ctx)
+        && !req.is_subagent
+        && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard)
+    {
+        let covered = stored_covered_systems.iter();
+        let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
+        let inputs = crate::m0_compose::M0ComposeInputs {
+            covered_system_messages: &covered,
+            document_reads: None,
+            legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+            ..m0_inputs
+        };
+        let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
+        for unit in &mut core.frozen_units {
+            let text = match unit.key.as_str() {
+                // No commit bounds this text, and the swap below passes over one that is too long for the store.
+                "m0" => crate::served_text::served(&m0).into_owned(),
+                "m1" => crate::m1_compose::notes_of(&unit.frozen_payload).to_string(),
+                _ => continue,
+            };
+            let payload = std::mem::replace(&mut unit.frozen_payload, text);
+            held.push((unit.key.clone(), payload));
+        }
+    }
+    // From here to the end of the answer the units hold what the commit will store, or the pair of this
+    // answer alone: the hygiene walk measures what is served, and the next pass finds what the commit stored.
     let composed = swap_in_stored_payloads(&mut core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
@@ -5919,7 +5960,9 @@ fn apply_once(
         messages: wire_messages,
         timings: build_timings,
     } = built_output;
+    // Last in, first out: `composed` can hold a text of the answer.
     put_back_payloads(&mut core, composed);
+    put_back_payloads(&mut core, held);
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
     timings.build_output = elapsed_ms(build_output_started_at);
@@ -22979,7 +23022,7 @@ pub(crate) mod tests {
     /// `request` as the lineage owner sends it after a fake-compaction switch, the only request
     /// a window with no surviving anchor arms `pending_rewrite` for (spec D10); the prior
     /// conversation holds nothing, so the descent adopts nothing.
-    fn switched(mut request: TransformRequest) -> TransformRequest {
+    pub(crate) fn switched(mut request: TransformRequest) -> TransformRequest {
         request.lineage_switched = true;
         request.descent_edge_id = 1;
         request.prior_conversation_key = "prior".to_string();
