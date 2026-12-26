@@ -319,6 +319,27 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
+    it("prints a mark's answer in print mode, where no entry is drawn", async () => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const written = () => stderr.mock.calls.map((call) => String(call[0])).join("");
+        try {
+            const h = harness({ mode: "print" });
+            h.kernel.seedDecision({
+                object_id: "mem_print_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "Put the tools back on the shelf.",
+                labeled: false,
+            });
+            // `pi -p` shows what the process writes and draws no entry, so an answer that is an entry alone reaches nobody.
+            await h.run("mark_stale mem_print_rule", false);
+            expect(written()).toContain("--yes");
+            await h.run("mark_stale mem_print_rule --yes", false);
+            expect(written()).toContain("active -> stale");
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
     it("keeps ids, words and evidence out of the log", async () => {
         const h = harness();
         h.kernel.seedDecision({
