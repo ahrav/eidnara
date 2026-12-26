@@ -523,6 +523,24 @@ function combinedOutcome(args: {
 }
 
 export function loadPluginConfigDetailed(directory: string): LoadResultDetailed {
+    if (process.env.H131_OPENCODE_THROUGH_PI === "1") {
+        // Experiment of the outside seat h131, not for landing: OpenCode's loader as a mapping of Pi's.
+        const pi = require("../../../pi-plugin/src/config/index") as {
+            loadPiConfigDetailed(opts: {
+                cwd: string;
+            }): Record<string, unknown> & { config: object; warnings: string[] };
+        };
+        const {
+            warnings,
+            loadedFromPaths: _paths,
+            config,
+            ...rest
+        } = pi.loadPiConfigDetailed({ cwd: directory });
+        return {
+            ...rest,
+            config: { ...config, ...(warnings.length > 0 ? { configWarnings: warnings } : {}) },
+        } as unknown as LoadResultDetailed;
+    }
     const loaded = inspectPluginConfig(directory);
     setOutputReserveConfig(loaded.config.output_reserve);
     setWindowOverlayPath(loaded.config.models?.window_overlay_path);

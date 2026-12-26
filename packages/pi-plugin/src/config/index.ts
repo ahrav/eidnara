@@ -457,6 +457,8 @@ function combinedOutcome(args: {
 }
 
 export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConfigResultDetailed {
+    if (process.env.H131_PI_THROUGH_OPENCODE === "1")
+        return loadPiConfigDetailedThroughOpenCode(opts);
     const cwd = opts.cwd ?? process.cwd();
     const loadedFiles: LoadedConfigFile[] = [];
     const warnings: string[] = [];
@@ -585,4 +587,31 @@ function admissionOf(loadedFiles: readonly LoadedConfigFile[]): ConfigAdmission 
     return rejections.length === 0
         ? { status: "admitted" }
         : { status: "unresolved", reason: rejections.join("; ") };
+}
+
+// Experiment of the outside seat h131, not for landing: Pi's loader as a mapping of OpenCode's.
+import { loadPluginConfigDetailed as loadOpenCodeDetailed } from "@eidnara/opencode/config";
+
+export function loadPiConfigDetailedThroughOpenCode(
+    opts: LoadPiConfigOptions = {},
+): LoadPiConfigResultDetailed {
+    const cwd = opts.cwd ?? process.cwd();
+    const loaded = loadOpenCodeDetailed(cwd);
+    const { configWarnings, ...config } = loaded.config;
+    const userBase = eidnaraUserConfigBasePath();
+    const paths = [
+        findTierFile(eidnaraProjectConfigBasePath(cwd)),
+        userBase === undefined ? undefined : findTierFile(userBase),
+    ].filter((path): path is string => path !== undefined);
+    return {
+        config: config as EidnaraConfig,
+        registrationPromptSurface: loaded.registrationPromptSurface,
+        warnings: configWarnings ?? [],
+        loadedFromPaths: paths,
+        loadOutcome: loaded.loadOutcome,
+        admission: loaded.admission,
+        sources: loaded.sources,
+        substitutionFailures: loaded.substitutionFailures,
+        recoveredTopLevelKeys: loaded.recoveredTopLevelKeys,
+    };
 }
