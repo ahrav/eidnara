@@ -20154,6 +20154,12 @@ mod tests {
             Some(queued)
         ));
         assert!(!is_same_statement((text, None), text, Some(&lead)));
+        // The scan of a lead fails where its value is longer than the scanner's longest match. The record holds the
+        // placeholder for such a lead, and the placeholder stands for it when it is said again.
+        let long = format!("The staging api_key: {}", "x".repeat(40 * 1024));
+        let withheld = Some("<REDACTED:secret>");
+        assert!(is_same_statement((text, withheld), text, Some(&long)));
+        assert!(!is_same_statement((text, withheld), text, Some(&lead)));
     }
 
     #[test]
@@ -20182,6 +20188,7 @@ mod tests {
                 vec![format!("{start}\tprod.")],
             ),
             (format!("{start}\tnext. "), vec![]),
+            (format!(" {start}\tfirst."), vec![]),
         ] {
             let first = writes_a_row(&records, request(&said, None)).unwrap();
             let again = writes_a_row(&records, request(&said, Some(&first)));
@@ -20203,6 +20210,22 @@ mod tests {
         }
         let other = masks_anew.replace("Run it", "Run it now");
         assert!(writes_a_row(&records, request(&other, Some(&first))).is_some());
+        // The second mask is what this case is about; and an earlier build stored the row's text as typed.
+        assert_ne!(served(queued), queued);
+        let mut row = records.stored(first.clone());
+        row.payload.summary = format!("{USER_STATED}: {masks_anew}");
+        assert!(holds_user_quotation(&row, &masks_anew));
+        // The record tells the same request, and the row's text another one: masked once or twice, it is another.
+        let mut row = records.stored(first);
+        row.payload.summary = row.payload.summary.replace("Run it", "Run that");
+        assert!(!holds_user_quotation(&row, &masks_anew));
+        assert!(!holds_user_quotation(&row, queued));
+        // A second value, which the row's text shows: the request with another one there is written.
+        let shown = format!("{masks_anew} and api_key: {}\tprod", made_value());
+        let first = writes_a_row(&records, request(&shown, None)).unwrap();
+        assert_eq!(writes_a_row(&records, request(&shown, Some(&first))), None);
+        let other = shown.replace("\tprod", "7\tprod");
+        assert!(writes_a_row(&records, request(&other, Some(&first))).is_some());
 
         // An earlier build stored a typed pair in clear, and a rationale that is no object quotes nothing.
         let pair = format!(r#"Send {{"api_key": "{}"}} to staging."#, made_value());
@@ -20218,6 +20241,12 @@ mod tests {
         appended.payload.summary.push_str(&format!("{start}\tdev"));
         assert!(holds_user_quotation(&appended, &format!("{start}\tprod")));
         assert!(!holds_user_quotation(&appended, &format!("{start}\tdev")));
+        // The appended line holds the request with another value, which the record masks: the text opens with neither.
+        appended
+            .payload
+            .summary
+            .push_str(&format!("\nexited with {start}7\tprod"));
+        assert!(!holds_user_quotation(&appended, &format!("{start}7\tprod")));
     }
 
     /// Two leads that differ in the value alone are one to the record, so a rejection holds for both. A lead that differs
@@ -20292,6 +20321,9 @@ mod tests {
             "\t:\t",
             " \t : \t ",
             "\t\t:  ",
+            "\t : ",
+            "\t \t: ",
+            ":\t \t",
             ":\u{a0}\t",
             "\t\u{a0}: ",
             "\u{2003}\t:\u{3000}\t",
@@ -20336,7 +20368,7 @@ mod tests {
             (": ", ": \tprod", " \tprod"),
             (": ", ":\tprod", "\tprod"),
             (":\t\t", ":\t\tprod", "\t\tprod"),
-            ("\t:\t", ":\t ", "\t "),
+            ("\t:\t", ":\t prod", "\t prod"),
         ] {
             let start = format!("See: the staging api_key{colon}");
             let typed = format!("{start}{value}{typed}");
@@ -20351,6 +20383,12 @@ mod tests {
             let masked = "api_key\t: <REDACTED:api_key>\ttoken\t:\t<REDACTED:token>\t: api_key:\t<REDACTED:api_key>\tprod";
             assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
+        // A colon inside a value has no blanks around it and takes no turn: the blanks behind the value are the next.
+        let typed = format!("api_key\t: {value}:{value}\t: prod");
+        for (stored, names) in records.of_both_writers(&typed) {
+            let masked = "api_key\t: <REDACTED:api_key>\t: prod";
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
+        }
         // A value in quotation marks holds a colon and a tab. Those blanks are no field's own and end no value, so the
         // readings that take them and the field's own in turn cut the value at its tab, and its end stays.
         let typed = format!("The staging api_key:\t\"{value}:\t{value}\"\tprod");
@@ -20358,6 +20396,76 @@ mod tests {
             let masked = "The staging api_key:\t<REDACTED:api_key>\tprod";
             assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
+    }
+
+    /// A value that the typed text alone shows: a flag and a tab ahead of it, where a tab that ends a line leaves the
+    /// flag alone. And a field's name that the typed text reads as the value of the field ahead of it: a mark that is
+    /// set there before the other scans read the text takes the name away from them, and the value behind it stays.
+    #[test]
+    fn a_value_that_one_scan_alone_shows_is_redacted_whatever_the_others_find() {
+        let records = Records::open();
+        let value = made_value();
+        for (typed, masked) in [
+            (
+                format!("Run it with --token\t{value}\tprod"),
+                "Run it with --token\t<REDACTED:token>\tprod",
+            ),
+            (
+                format!("Run it with password=api_key:\t{value}\tprod"),
+                "Run it with password=<REDACTED:password>\t<REDACTED:api_key>\tprod",
+            ),
+        ] {
+            for (stored, names) in records.of_both_writers(&typed) {
+                assert_eq!(records.whole(&stored, names)["quote"], masked);
+            }
+        }
+    }
+
+    /// Fields in a row, with the text that the record holds for them. Each field has blanks around its colon that can
+    /// hold tabs, and a value that a tab ends: one ahead of a word, one in the blanks of the next colon, or one behind
+    /// a colon that the value itself ends in, which the mark takes with it.
+    fn fields_with_tabs() -> impl proptest::strategy::Strategy<Value = (String, String)> {
+        use proptest::prelude::*;
+        let blanks = |least| {
+            prop::sample::select(vec![
+                least, " ", "\t", " \t", "\t ", "\t\t", " \t ", "\u{a0}\t",
+            ])
+        };
+        let ends = prop::sample::select(vec![
+            "\tprod ",
+            "\t\tprod ",
+            "\t: prod ",
+            " \t : prod ",
+            ":\tprod ",
+            ":\t\tprod ",
+            ": \tprod ",
+            "\t",
+        ]);
+        let name = prop::sample::select(vec!["api_key", "token"]);
+        let field = (name, blanks(""), blanks(" "), ends).prop_map(|(name, ahead, behind, end)| {
+            let start = format!("the {name}{ahead}:{behind}");
+            let typed = format!("{start}{}{end}", made_value());
+            let kept = end.strip_prefix(':').unwrap_or(end);
+            (typed, format!("{start}<REDACTED:{name}>{kept}"))
+        });
+        prop::collection::vec(field, 1..4).prop_map(|fields| {
+            let (typed, masked): (Vec<String>, Vec<String>) = fields.into_iter().unzip();
+            (typed.concat(), masked.concat())
+        })
+    }
+
+    /// Whatever blanks stand around the colons, the record holds each field with the placeholder for its value, and
+    /// every other byte as typed. The expected text is put together beside the typed one, with no scan.
+    #[test]
+    fn a_value_that_a_tab_ends_is_redacted_whatever_tabs_stand_around_the_colons() {
+        let records = Records::open();
+        proptest::proptest!(|((typed, masked) in fields_with_tabs())| {
+            let start = format!("Rule {}. Use ", records.keys.get());
+            for (stored, names) in records.of_both_writers(&format!("{start}{typed}")) {
+                let record = records.whole(&stored, names);
+                assert_eq!(record["quote"], format!("{start}{masked}"), "{typed:?}");
+            }
+        });
     }
 
     /// The typed text shows the second value alone and the record's spelling the first, with the second inside it. A mask
