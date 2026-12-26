@@ -278,6 +278,25 @@ describe("KernelClient transport mapping", () => {
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
     });
 
+    test("an admission_policy refusal settles a first send and leaves a reissued write outcome_unknown", async () => {
+        // A route whose memory is off refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
+        const refused = { state: { kind: "invalid", reason: "admission_policy" } };
+        const lost = () => new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        const unbound = new HostCallError("terminal", "no binding", "route_unbound");
+        const unknown = { kind: "unavailable", reason: "outcome_unknown" };
+        for (const [replies, state] of [
+            [[refused], refused.state],
+            [[unbound, refused], refused.state],
+            [[lost(), refused], unknown],
+            [[lost(), unbound, refused], unknown],
+        ] as const) {
+            const transport = new FakeTransport().queue(...replies);
+            const result = await client(transport).create(spec, intent);
+            expect(result.state).toEqual(state as typeof result.state);
+            expect(transport.bodies("kernel.commit")).toHaveLength(replies.length);
+        }
+    });
+
     test("an already-expired deadline is cancelled before any transport call", async () => {
         const transport = new FakeTransport().queue(commitReply(5, false, "decision-object-1"));
         const result = await client(transport).create(spec, { ...intent, deadlineMs: 0 });
