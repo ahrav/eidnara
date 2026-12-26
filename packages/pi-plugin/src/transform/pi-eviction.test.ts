@@ -53,17 +53,20 @@ afterEach(async () => {
 
 const M0 = "<session-history>\n## 1-2 · folded\n</session-history>";
 const MEMORY = "\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+const SINCE =
+    "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 newer\n</new-history_segments>\n</session-history-since>";
 
 /**
  * A daemon that folds every pass through the second-newest row. A `fixed` daemon renders the
  * boundary of its first pass on every later pass, so the acknowledged boundary never moves.
- * `memory` is what its text holds behind the history.
+ * `memory` is what its text holds behind the history, and `since` the message behind that text.
  */
 function foldingDaemon(
     fixed = false,
     otherCallMs = 0,
     headOf: (rows: { id: string; message?: Json }[]) => number = (rows) => rows.length - 2,
     memory = "",
+    since = "",
 ) {
     const transforms: Json[] = [];
     const boundaries: (string | undefined)[] = [];
@@ -105,6 +108,18 @@ function foldingDaemon(
                                 timestamp: 0,
                             },
                         },
+                        ...(since
+                            ? [
+                                  {
+                                      id: "eidnara:synthetic:m1",
+                                      message: {
+                                          role: "user",
+                                          content: [{ type: "text", text: since }],
+                                          timestamp: 0,
+                                      },
+                                  },
+                              ]
+                            : []),
                     ],
                 },
                 { op: "keep", source: "input", start: head, count: rows.length - head },
@@ -446,8 +461,8 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("sends Pi's own array, led by m0, when a pass after the eviction throws", async () => {
-        const { call } = foldingDaemon();
+    it("sends Pi's own array, led by every summary, when a pass after the eviction throws", async () => {
+        const { call } = foldingDaemon(false, 0, undefined, MEMORY, SINCE);
         try {
             harness = await createTestAgentSession({
                 cwd: root,
@@ -466,7 +481,8 @@ describe("Pi eviction", () => {
             await harness.session.prompt("after the failure");
             const served = textOf(harness.requests.at(-1)?.messages[0]);
             expect(served).toStartWith("The conversation history before this point was compacted");
-            expect(served).toContain(M0);
+            expect(served).toContain(`${M0}\n\n${SINCE}`);
+            expect(served).not.toContain("mem_1");
         } finally {
             call.mockRestore();
         }

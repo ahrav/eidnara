@@ -267,6 +267,26 @@ function withoutMemoryBlock(m0: string): string {
     return m0.startsWith("<project-memory>\n") ? "" : m0;
 }
 
+/**
+ * What an eviction writes of an m1 text, the message behind m0: the summaries that came since m0 was rendered, which the
+ * boundary covers as well, and ahead of them what they correct in m0. A changed user profile and the notes, which can
+ * follow, are no summary of this session and stay out. The wire document gives each block its place, and one is read at
+ * its own alone: a note can hold any text, these tags among it, while the daemon escapes what stands in the two blocks.
+ */
+function summariesSince(m1: string): string {
+    const wrapper = "<session-history-since>\n";
+    if (!m1.startsWith(wrapper)) return "";
+    /** The place behind the block `tag` that begins at `from`, or `from` where none does. */
+    const behind = (tag: string, from: number): number => {
+        const close = `\n</${tag}>\n`;
+        const end = m1.startsWith(`<${tag}>\n`, from) ? m1.indexOf(close, from) : -1;
+        return end < 0 ? from : end + close.length;
+    };
+    const from = behind("memory-updates", wrapper.length);
+    const end = behind("new-history_segments", from);
+    return end > from ? `${m1.slice(0, end)}</session-history-since>` : "";
+}
+
 function sha256Hex(text: string): string {
     return createHash("sha256").update(text).digest("hex");
 }
@@ -380,7 +400,7 @@ export function createPiTransform(options: PiTransformOptions) {
             return window.reverse();
         };
         let replacement: Json[] | undefined;
-        // What an eviction would write of the first message.
+        // What an eviction would write of the messages that the daemon puts ahead of Pi's.
         let summary = "";
         const outcome = await client.run(inputs.sessionId, admitted.lease, {
             serializerProfile: "pi",
@@ -453,12 +473,18 @@ export function createPiTransform(options: PiTransformOptions) {
                 // Read here and not behind the publication: a first message that does not read
                 // fails the pass before anything of it is promoted, and Pi keeps its own array.
                 summary = withoutMemoryBlock(textOf(messages[0]) ?? "");
+                const second = values[1] as PiRow | undefined;
+                if (second?.id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)) {
+                    const since = summariesSince(textOf(second.message) ?? "");
+                    if (since) summary = summary ? `${summary}\n\n${since}` : since;
+                }
                 replacement = messages;
                 return undefined;
             },
             applied({ boundary, grew }) {
-                // An applied pass at a rendered boundary leads with m0, which an eviction writes;
-                // one with no boundary, as after a store reset, leaves nothing to evict.
+                // An applied pass at a rendered boundary leads with m0 and m1, which hold what the
+                // boundary covers; one with no boundary, as after a store reset, leaves nothing to
+                // evict.
                 if (boundary && summary) acknowledged.set(inputs.sessionId, { boundary, summary });
                 else acknowledged.delete(inputs.sessionId);
                 // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past

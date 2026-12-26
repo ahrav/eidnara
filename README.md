@@ -113,7 +113,9 @@ sessions, and a long session keeps working inside its context window.
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
-  also behind a later fold.
+  also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
+  those turns. The next fold writes the ones that the daemon still serves; a session file whose store is gone does not
+  get them back.
 
 ## Supported harnesses and platform
 

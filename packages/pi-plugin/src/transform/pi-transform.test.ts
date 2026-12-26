@@ -1537,6 +1537,87 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
     });
 
+    const SINCE = "<new-history_segments>\n## 3-4 \u00b7 Newer\nNo tags.\n</new-history_segments>";
+    const UPDATES = "<memory-updates>\n[corrections: tags = none @4]\n</memory-updates>";
+    const since = (...blocks: string[]) =>
+        `<session-history-since>\n${blocks.join("\n")}\n</session-history-since>`;
+    const PROFILE = "<new-user-profile>\nSpeaks Danish.\n</new-user-profile>";
+    const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
+    // The daemon does not escape a note.
+    const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
+    for (const [what, m1, id, written] of [
+        ["the summaries since", since(SINCE), "eidnara:synthetic:m1", since(SINCE)],
+        [
+            "them and what they correct, and no profile or note",
+            since(UPDATES, SINCE, PROFILE, NOTES),
+            "eidnara:synthetic:m1",
+            since(UPDATES, SINCE),
+        ],
+        ["nothing of a profile and notes alone", since(PROFILE, NOTES), "eidnara:synthetic:m1", ""],
+        [
+            "nothing of a note that quotes such summaries",
+            since(QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        [
+            "nothing of a profile ahead of such a note",
+            since(PROFILE, QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        [
+            "corrections and summaries up to their own end ahead of such a note",
+            since(UPDATES, SINCE, PROFILE, QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            since(UPDATES, SINCE),
+        ],
+        [
+            "nothing of corrections that no summary follows",
+            since(UPDATES, QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        [
+            "nothing where none came",
+            "(no new content since last materialization)",
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        ["nothing of a user's message that looks the same", since(SINCE), "e1", ""],
+    ] as const)
+        it(`writes the history and behind it ${what}`, async () => {
+            const manager = SessionManager.inMemory("/project");
+            manager.appendMessage(user("one"));
+            const mid = manager.appendMessage(assistant("two"));
+            manager.appendMessage(user("now"));
+            const boundary = { mid, sequence: 3 };
+            const reply = foldReply(boundary, `${HISTORY}${MEMORY}`);
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [boundary] })],
+                transform: [
+                    (body) => {
+                        const { operations, ...rest } = reply(body) as { operations: Json[] };
+                        const [lead, ...others] = operations as { values: Json[] }[];
+                        const second = { id, message: { role: "user", content: m1, timestamp: 0 } };
+                        const values = [...(lead?.values ?? []), second];
+                        return { ...rest, operations: [{ op: "insert", values }, ...others] };
+                    },
+                ],
+            });
+            const pass = passOver(manager, agentMessages(manager));
+            const transform = transformOver(transport.client, pass.branch);
+            const { messages } = await transform.run(pass);
+            expect(messages?.[1]).toMatchObject({ content: m1 });
+            const eviction = transform.eviction("ses", manager, 42);
+            const summary = written ? `${HISTORY}\n\n${written}` : HISTORY;
+            expect(eviction).toMatchObject({ summary, firstKeptEntryId: mid });
+            // Pi's entry is known again as the one that this wrote.
+            manager.appendCompaction(summary, mid, 42, eviction?.details, true);
+            expect(transform.committedEviction("ses", manager)).toBe(summary);
+            expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+        });
+
     it("offers a boundary again unless its own eviction, or one with its text, committed there", async () => {
         const manager = SessionManager.inMemory("/project");
         manager.appendMessage(user("one"));

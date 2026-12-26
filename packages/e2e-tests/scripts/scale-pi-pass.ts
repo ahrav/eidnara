@@ -119,7 +119,7 @@ interface CallMarks {
     firstRole?: unknown;
     /**
      * SHA-256 of the first sent message's text, m0 on a published pass and Pi's summary otherwise,
-     * without a project-memory block that ends it.
+     * without a project-memory block or the summaries of m1 behind it.
      */
     firstTextSha?: string;
     agentEndStart?: number;
@@ -128,9 +128,13 @@ interface CallMarks {
 
 /**
  * What an eviction writes of an m0 text, by the rule of the plugin's `withoutMemoryBlock`. A build
- * from before that rule writes the block too; with both texts cut, either build compares equal.
+ * from before that rule writes the block too, and a later one the summaries of m1 behind m0; with
+ * all these texts cut, each build compares equal.
  */
-function evicted(m0: string): string {
+function evicted(text: string): string {
+    const since = text.lastIndexOf("\n\n<session-history-since>\n");
+    const m0 =
+        since >= 0 && text.endsWith("\n</session-history-since>") ? text.slice(0, since) : text;
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);

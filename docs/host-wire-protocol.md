@@ -2292,6 +2292,13 @@ source that names a replacement meets a conflict and is planned again. The
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
 and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text. The Pi plugin reads it by that place, and writes m0 without it into Pi's session file when it folds.
+The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
+`boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
+`<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
+line of its own; the user's changed profile and notes follow them. The daemon escapes what stands in these two blocks,
+and not the text of a note, which can hold the same tags. So the Pi plugin reads the two at their places alone. It writes
+m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1 without that
+block.
 A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
