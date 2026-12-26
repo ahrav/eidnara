@@ -2143,14 +2143,26 @@ async fn an_answer_under_another_model_id_closes_the_review_for_the_process() {
             _ => None,
         }
     }
-    let status = client.host_status().await.expect("the host's status");
-    println!(
-        "ALIAS the host's status of the review behind the refused answer: {}",
-        find(&status.metrics, "memory_reviewer").map_or_else(
-            || "no memory_reviewer block".to_owned(),
-            |block| block.to_string().chars().take(900).collect()
-        )
-    );
+    // At once, and again `H135_STATUS_WAIT_S` seconds later where that is set (the host samples the block).
+    for wait in [0, env_count("H135_STATUS_WAIT_S", 0) as u64] {
+        tokio::time::sleep(Duration::from_secs(wait)).await;
+        let status = client.host_status().await.expect("the host's status");
+        let block = find(&status.metrics, "memory_reviewer");
+        println!(
+            "ALIAS the host's status of the review {wait} s behind the second drain: activation_state={} memory_reviewer_state={} attempts_failed={} whole block: {}",
+            block.map_or(&Value::Null, |block| &block["activation_state"]),
+            block.map_or(&Value::Null, |block| &block["memory_reviewer_state"]),
+            block.map_or(&Value::Null, |block| &block["attempts_failed"]),
+            block.map_or_else(String::new, |block| block
+                .to_string()
+                .chars()
+                .take(300)
+                .collect())
+        );
+        if wait == 0 && env_count("H135_STATUS_WAIT_S", 0) == 0 {
+            break;
+        }
+    }
     drop(client);
     fixture.shutdown();
     // The rule is a decision on record (commit 875e2bab6): an alias that a provider answers under
