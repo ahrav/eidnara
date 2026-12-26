@@ -537,7 +537,8 @@ pub struct Capability {
     pub candidates: bool,
 }
 
-/// The scope a binding grants: one workspace, as one principal.
+/// The workspace and the principal that Bind named. A `reach` gives the binding further workspaces, which this does not
+/// show.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BindingScope {
     pub workspace: String,
@@ -724,7 +725,7 @@ pub struct ReachAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ReachBody {
-    /// The `reach` maps nothing, and the host may send another on the same binding.
+    /// The `reach` maps nothing and does not spend the binding's one `reach`.
     Refused {
         #[serde(deserialize_with = "reach_refusal")]
         refusal: Refusal,
@@ -772,12 +773,12 @@ pub struct Provenance {
     pub scope: Scope,
 }
 
-/// The part of the binding's scope a record belongs to.
+/// The part of its workspace a record belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Scope {
-    /// The workspace, shared by every principal bound to it.
+    /// The workspace whose memory the record's source is, shared by every principal bound to it.
     Workspace,
     /// Decoded from a scope word this crate does not know; the caller shares the record no further than the
     /// binding. It is never encoded.
@@ -842,7 +843,8 @@ fn known_words<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 }
 
 /// Decodes an object tagged by `outcome` after reading an `outcome` that is not a string as `unavailable`: serde
-/// would read a number as the index of a variant.
+/// would read a number as the index of a variant. [`ReachOutcome`] defines no such word, so there it reads as
+/// [`ReachOutcome::Unrecognized`].
 fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
 ) -> Result<T, D::Error> {

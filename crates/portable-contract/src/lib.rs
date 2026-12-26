@@ -13,7 +13,8 @@
 //! of the version never sends it. A release of this crate that adds a public field raises the minor version;
 //! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible. The
 //! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
-//! caller; a release that adds a variant raises the minor version too.
+//! caller; a release that adds a variant raises the minor version too. [`Request`] is closed as well, and a release
+//! that defines another operation adds a variant to it and raises the minor version.
 //!
 //! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions: the
 //! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], whose order is outside the contract,

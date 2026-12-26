@@ -39,7 +39,8 @@ pub enum Request {
     Bind(BindRequest),
     Find(FindRequest),
     Read(ReadRequest),
-    /// Defined by version 2 and sent by the host alone. A build that serves version 1 alone refuses the line.
+    /// Defined by version 2 and sent by the host alone, so a host forwards a tool caller's line only where it decodes as
+    /// a Find or a Read. A build that serves version 1 alone refuses the line.
     Reach(ReachRequest),
 }
 
@@ -153,7 +154,7 @@ pub struct ReadRequest {
 ///
 /// The decoder does not weigh whether two entries, or an entry and Bind, reach one memory. A provider refuses such a
 /// `reach` with `malformed_request`, but only where it does not answer `denied`, so it finds this behind the decode,
-/// also where two entries hold one `workspace`.
+/// also where two entries hold one `workspace` with no statement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReachRequest {
@@ -225,8 +226,8 @@ enum Refused {
     Unread,
     Undecoded(serde_json::Error),
     OutOfRange(&'static str),
-    /// A request, or an entry of this list of it, is written as a list of its values, which the derived decode also
-    /// reads.
+    /// An entry of this member's list, or the request itself, is written as a list of its values, which the derived
+    /// decode also reads. For the request itself the name says nothing, and [`fault_of`] reports none.
     Listed(&'static str),
 }
 
@@ -247,9 +248,8 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
         if let Some(bind) = value.get_mut("bind") {
             drop_false_statement(bind);
         }
-        if let Some(entries) = value.pointer_mut("/reach/sources") {
-            let entries = entries.as_array_mut().into_iter().flatten();
-            entries.for_each(drop_false_statement);
+        if let Some(Value::Array(entries)) = value.pointer_mut("/reach/sources") {
+            entries.iter_mut().for_each(drop_false_statement);
         }
         serde_json::to_value(&request).is_ok_and(|ours| ours == value)
     });
@@ -384,7 +384,7 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
             Fault::of(Rule::NoOperation, None)
         }
         Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
-        // On a line read for its member the request is an object, so an entry is the list.
+        // On a line read for its member the request is an object, so what is written as a list is an entry of `member`.
         Refused::Listed(member) => Fault::of(Rule::WrongType, short.then_some(*member)),
     }
 }

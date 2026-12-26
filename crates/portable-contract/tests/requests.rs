@@ -222,7 +222,6 @@ fn a_reach_is_closed_and_each_of_its_entries_is_bounded() {
         with(r#""/w""#, r#""w""#),
         with(r#""/w""#, r#""/w\u0000""#),
         with(r#""/w""#, &format!(r#""/{}""#, "d".repeat(4096))),
-        with(r#""/w""#, "null"),
         with("true", "null"),
         // A statement needs its directory.
         with(r#""directory":"/w","#, ""),
@@ -232,6 +231,8 @@ fn a_reach_is_closed_and_each_of_its_entries_is_bounded() {
         with(r#""source":"team""#, r#""source":"team","principal":"p""#),
         // One alias twice, also for another workspace.
         reach(r#"{"source":"a","workspace":"ws-1"},{"source":"a","workspace":"ws-2"}"#),
+        // An entry behind the first is held to the same rules.
+        reach(r#"{"source":"a","workspace":"ws-1"},{"source":"memory","workspace":"ws-2"}"#),
         reach(r#"["team","ws-9","/w",true]"#),
         reach(whole).replace(r#""handle":"h""#, r#""handle":"h","deadline_ms":10"#),
         reach(whole).replace(r#""handle":"h","#, ""),
@@ -1202,6 +1203,12 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
             Some("sources"),
         ),
         (r#"["a","ws"]"#, "wrong_type", Some("sources")),
+        // A `null` that read as absent would fail as a statement with no directory, which is `out_of_range`.
+        (
+            r#"{"source":"a","workspace":"ws","directory":null,"existing_project":true}"#,
+            "wrong_type",
+            Some("sources"),
+        ),
         (r#"["a","ws","/w",true]"#, "wrong_type", Some("sources")),
         (
             r#"{"source":"a","workspace":"ws","existing_project":true}"#,

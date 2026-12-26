@@ -417,7 +417,10 @@ pub(crate) fn serve<P: Provider>(
                 if seen.retired.load(Ordering::SeqCst) {
                     return;
                 }
-                seen.called.store(true, Ordering::SeqCst);
+                // The far end answers a `reach` by itself, so the provider has seen no line of it.
+                if !matches!(request, Request::Reach(_)) {
+                    seen.called.store(true, Ordering::SeqCst);
+                }
                 let call = catch_unwind(AssertUnwindSafe(|| match request {
                     Request::Bind(request) => encoded(provider.bind(gateway, &plain(request))),
                     Request::Find(request) => encoded(provider.find(gateway, &plain(request))),

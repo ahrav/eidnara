@@ -599,13 +599,14 @@ source.
   source which ranks above the answer's last result is left out, and, where every requested source reports
   `complete` and the whole answer holds fewer results than the limit, that no matching record of that source is left
   out at all; it does not say that the source's
-  entries are its own ranking at the limit. Under version 2, where the provider's ranking leaves two results equal, the
-  one whose source stands earlier in the Find's `sources` comes first, and of two of one source the one whose key is the
-  lesser in byte order. So a provider keeps the first ranking guarantee over several sources; an answer shows no rank,
-  and a client relies on no order beyond the two guarantees. A provider that cannot vouch for this answers `partial`
-  with the one gap of the first cause it met, and may do so even where the results happen to be equal. How a provider
-  comes to vouch is its own; reading every visible record is one way. The query with no term and the host-supplied candidates are
-  cases of this rule and no exceptions: nothing unread could change either answer. `complete` beside `stale` means
+  entries are its own ranking at the limit. A provider that cannot vouch for this answers `partial` with the one gap
+  of the first cause it met, and may do so even where the results happen to be equal. How a provider comes to vouch
+  is its own; reading every visible record is one way. The query with no term and the host-supplied candidates are
+  cases of this rule and no exceptions: nothing unread could change either answer. Under version 2, where the provider's
+  ranking leaves two results equal, the one whose source stands earlier in the Find's `sources` comes first, and of two
+  of one source the one whose key is the lesser in byte order. So a provider keeps the first ranking guarantee over
+  several sources; an answer shows no rank, and a client relies on no order beyond the two guarantees.
+  `complete` beside `stale` means
   complete over the derived state the provider serves, which is behind its records, less the records of it that were
   hidden from the binding before the Find began. A source whose first page fails, or whose deadline ends before it
   read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline, while
