@@ -7,24 +7,12 @@ import {
 } from "../host-client/aws-source";
 import { logFact } from "../logger";
 import { readRegularFileSync } from "../regular-file";
-import { isDaemonReason, remediationForReason } from "./contract";
+import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 
-/**
- * A start that ran out of its budget and a compatibility probe that missed the policy budget after a successful start are both retried by the next demand.
- */
-const RETRIED_TIMEOUT_REASONS: ReadonlySet<string> = new Set([
-    "startup_timeout",
-    "native_probe_unavailable",
-]);
 const REPEATED_TIMEOUT_ANNOUNCE_COUNT = 3;
 
 const AWS_CONFIG_MAX_BYTES = 256 * 1024;
 const AWS_MAX_PROFILES = 5;
-
-export function isPersistentStartRefusal(reason: string): boolean {
-    if (RETRIED_TIMEOUT_REASONS.has(reason)) return false;
-    return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
-}
 
 const trimBlank = (text: string): string => text.replace(/^[ \t]+|[ \t]+$/g, "");
 
@@ -116,7 +104,7 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
         selection = selectAwsSource(env);
     } catch (error) {
         return error instanceof AwsSourceError
-            ? `The AWS source selection is not admissible (${error.field}: ${error.code}); AWS_PROFILE needs AWS_REGION and an absolute HOME.`
+            ? `The AWS source selection is not admissible (${error.field}: ${error.code}). ${error.field === "AWS_REGION" ? "Set AWS_REGION" : "Correct it"}, or unset AWS_PROFILE.`
             : "";
     }
     if (selection.mode !== "profile") return "";
@@ -239,6 +227,7 @@ export function createStartRefusalAnnouncer(
     let storageAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
     const kernelAnnounced = new Set<KernelStoreRefusal>();
+    let networkAnnounced = false;
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -287,6 +276,11 @@ export function createStartRefusalAnnouncer(
             if (kernelAnnounced.has(refusal)) return;
             kernelAnnounced.add(refusal);
             emit(KERNEL_NOTICES[refusal]);
+        },
+        network(notice: string): void {
+            if (networkAnnounced) return;
+            networkAnnounced = true;
+            emit(notice);
         },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;

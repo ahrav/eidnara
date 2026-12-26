@@ -352,7 +352,7 @@ Required compact canonical request:
 {"op":"route.open","target":{"kind":"tool_provider","module_id":"context"},"identity":{"project_root":"/workspace/project","harness":"opencode","session":"session-1"}}
 ```
 
-Optional `consumer_identity` is `{module_id, launch_nonce}`. Optional `consumer_capabilities` is an array of strings. Optional `admission_facts` is any bounded JSON value. Managed callers may include `identity.credential_fingerprints`, a provider-to-HMAC map derived from the authenticated connection bearer and the owner's selected credential source. The derived key is `HMAC-SHA256(connection_key, "eidnara-model-execution-credential")`; each value is `HMAC-SHA256(derived_key, preimage)` rendered as 64 lowercase hex. The `harness-provider-source` preimage encodes every field as `<decimal UTF-8 byte length>:<bytes>`: the canonicalization tag, the harness, the canonical provider, and the source kind. Source kind `env` then appends each row entry in row order as name, value byte length as decimal text, and value, omitting an empty or absent optional token. Source kind `aws_profile`, used for `amazon-bedrock` when the owner selected an AWS profile, appends `profile`, `region`, `config_file`, `credentials_file`, and `sso_cache_root`; it carries no token, graph digest, or host-minted identifier, so token rotation keeps the claim and a bearer change replaces it. The host recomputes the claim per bearer and compares in constant time. Values are protocol-internal and never credentials. Absence means no claim/capability/facts; it is not a denied claim. The bearer key remains authority. The response may carry `credential_differences`, an object with one member for each provider whose credential is not the same on both sides: `"differs"` where both hold one, `"absent_on_host"` where only the route claims one, `"absent_on_route"` where only the host holds one. The host compares for the request's harness, whatever the target. An empty object says that every provider agrees. An absent member says that nothing was compared, as for a harness other than `opencode` and `pi`, and a client MUST NOT read it as agreement. A host started without any credential answers `"absent_on_host"` for each claimed provider. The member is diagnostic: it holds no claim and no credential, and the route binds whatever it says. A client ignores a provider or a value it does not know.
+Optional `consumer_identity` is `{module_id, launch_nonce}`. Optional `consumer_capabilities` is an array of strings. Optional `admission_facts` is any bounded JSON value. Managed callers may include `identity.credential_fingerprints`, a provider-to-HMAC map derived from the authenticated connection bearer and the owner's selected credential source. The derived key is `HMAC-SHA256(connection_key, "eidnara-model-execution-credential")`; each value is `HMAC-SHA256(derived_key, preimage)` rendered as 64 lowercase hex. The `harness-provider-source` preimage encodes every field as `<decimal UTF-8 byte length>:<bytes>`: the canonicalization tag, the harness, the canonical provider, and the source kind. Source kind `env` then appends each row entry in row order as name, value byte length as decimal text, and value, omitting an empty or absent optional token. Source kind `aws_profile`, used for `amazon-bedrock` when the owner selected an AWS profile, appends `profile`, `region`, `config_file`, `credentials_file`, and `sso_cache_root`; it carries no token, graph digest, or host-minted identifier, so token rotation keeps the claim and a bearer change replaces it. The host recomputes the claim per bearer and compares in constant time. Values are protocol-internal and never credentials. Absence means no claim/capability/facts; it is not a denied claim. The bearer key remains authority. The response may carry `credential_differences`, an object with one member for each provider whose credential is not the same on both sides: `"differs"` where both hold one, `"absent_on_host"` where only the route claims one, `"absent_on_route"` where only the host holds one. For a provider that the host holds no credential for, the first claim that an accepted route of the harness makes for it stands in its place for as long as the host runs, and a refused `route.open` leaves that place free: a route with that claim reads `"absent_on_host"`, and one with any other claim reads `"differs"`. The host compares for the request's harness, whatever the target. An empty object says that every provider agrees. An absent member says that nothing was compared, as for a harness other than `opencode` and `pi`, and a client MUST NOT read it as agreement. A host started without any credential answers one of these two for each claimed provider. The member is diagnostic: it holds no claim and no credential, and the route binds whatever it says. A client ignores a provider or a value it does not know.
 
 The response may carry `harness_unavailable`, a string of the form `^[a-z][a-z_]{0,63}$`. The host then has no runner for the request's harness at this moment and refuses every model call of that harness with the code `harness_unavailable`; the string is the subreason, such as `descriptor_absent`. The host opens and hashes no runner for this answer. Where it cannot tell within 250 ms, it opens the route with what it last found for that harness since its start: with the subreason of that time, and without the member where it had found a runner or nothing yet. So an absent member does not say that a call would run: a call can find the runner broken, the host may not have known in time, and a host that does not know the harness, or that is older than the member, sends none. The member is diagnostic, as `credential_differences` is: the route binds whatever it says. A client takes a subreason that it does not know as it takes one that it knows, and reads a value of another form as an absent member.
 
@@ -835,6 +835,14 @@ is outside the shape below, and a consumer reads such an object as absent.
 | `model_chain_digest` | string | the SHA-256, in lowercase hexadecimal, of the chain's model references as one JSON array of strings without spaces. A consumer names a model from the chain that it is configured with only where that chain has this digest |
 | `models` | array | one to four objects, each with exactly `position`, an integer from 1 to 2^53 - 1 that is the model's place in the chain and larger than the one before it, and `cause`, one of the causes of `history_summarizer.model_failures` above |
 
+The `model_execution` component MAY carry a sanitized `metrics.network` object
+that says by name which nonempty network settings of the user the host's children get
+(Section 13.7): `taken`, an array of names, and `left_out`, an object from a
+name to its reason. It holds no value. Empty proxy values are forwarded but do
+not count as configured settings in `taken`. Any other member, name, or reason
+drops the whole object from the response. Where both members are empty, the host
+reports no nonempty setting or omission; a missing object means that they are unknown.
+
 The `model_execution` component MAY also carry a sanitized
 `metrics.aws_credentials` object: the host's cached observation of the
 selected AWS credential source, read from a shared cell with no credential
@@ -860,6 +868,14 @@ error text. The shared vectors in
 `crates/host-runtime/tests/fixtures/source-health-vectors.json` fix the field
 set, bounds, and drop cases, and the Rust sanitizer and TypeScript parser MUST
 agree on every case.
+
+The `model_execution` component MAY also carry `metrics.bedrock_endpoint`: where
+the Bedrock calls of the host's Pi children go (Section 13.7), as
+`<scheme>://<host>` or `<scheme>://<host>:<port>` in lower case, or `not_shown`
+where the address has no such plain form. It never holds a user part, a path,
+or a query. The host drops any other value from the response. A `metrics`
+object without the member means that no address was set and the calls go to the
+public one.
 
 `host.shutdown` is the authenticated host-global stop. Request and success response are both compact tagged objects; unknown request fields are ignored under the Section 7.1 bounds:
 
@@ -1084,10 +1100,10 @@ a saved memory. Exact replay is idempotent, also for a source that a build of sc
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
-identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
-first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
+identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
+first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1097,7 +1113,7 @@ issues no lease, and a call that finds a source waiting answers `pending`.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
-Each call reads two windows of the pair's ripe sources, oldest first: at
+Each call reads two windows of the pair's ripe sources in the order in which they were first queued, whatever the host's clock read at each enqueue: at
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
@@ -1105,7 +1121,7 @@ extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's oldest source; when that stage is one or two failures, the oldest source alone is issued.
+window's first source; when that stage is one or two failures, the first source alone is issued.
 
 A `work` response contains:
 
@@ -1146,8 +1162,9 @@ statement reading is one `work` item for that one source: `system` holds the
 fixed reading instructions and `prompt` is `{"message": <the source's redacted
 text>}`. `model` is `memory.statement_reading.model` (user-only, a literal
 `provider/model` under the bounds of every model a work item names) or,
-absent, the model that extracts the source. A source whose reading prompt
-would pass the prompt ceiling is extracted with no reading.
+absent, the model that an extraction issued in place of the reading would
+name. A source whose reading prompt would pass the prompt ceiling is
+extracted with no reading.
 
 With `memory.statement_reading.changes` (user-only, default false) on a
 route whose `memory.statement_reading.enabled` is on, a source
@@ -1209,7 +1226,7 @@ unchanged. While the daemon holds the source's reading (below) it is issued
 at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
-source among the sources at the failure stage of the window's oldest source
+source among the sources at the failure stage of the window's first source
 (that source alone after a failure) or, once each is read, the change
 reading of a source among them that awaits one, and, once each is settled,
 an extraction of as many of them as its prompt holds, so a
@@ -1496,9 +1513,8 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 
 `processed` acknowledges processing the proposal, not successful capture of
 every source. For a statement reading it acknowledges that the reading is
-settled (above). On a source's last attempt, the one after two recorded
-failures (before its pause) or any dispatch from its ninth on (before its
-abandonment),
+settled (above). On a source's last attempt, the one after two, five or
+eight recorded failures (before its pause or its abandonment),
 a memory whose quotation is blank, is no exact substring of the source, or
 exceeds 2,048 bytes is dropped alone when the answer holds another memory
 of that source that quotes it exactly within that bound, and the source's
@@ -1519,8 +1535,8 @@ sentence runs they start, for the statements a reading named and their
 leads (above), and for the widening of cut quotations, so a kept quotation
 or a read statement over them is no statement of the user. An answer
 whose memories for the source all have such a defect refuses the source on
-the last attempt too: the source pauses after its third recorded failure or
-is abandoned at its dispatch bound. On an earlier attempt any such defect
+the last attempt too: the source pauses after its third or sixth recorded
+failure or is abandoned at its ninth. On an earlier attempt any such defect
 refuses the source and the extractor is asked again. A decision for the
 source with an empty `memories` array completes it as before; an answer
 that leaves the source's decision out refuses it, on a last attempt as on
@@ -1528,9 +1544,8 @@ any other.
 A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
-its third recorded failure, or abandoned at its dispatch bound or when it expires; a proposal whose only defect is a link to a
-reference memory keeps its fact and loses that link, except where a user's `replaces` names a later
-statement (below). Valid decisions from other sources may still
+its third or sixth recorded failure, or abandoned at its ninth or when it expires; a proposal whose only defect is a link to a
+reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
 decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
 decisions alone; those further decisions count toward the document's byte bound but toward neither its
@@ -1593,9 +1608,7 @@ paragraph is on one side of each of its edges. The quotation marks are `"`,
 `❝`, `❞`, `❮`, `❯`, `「`, `」`, `『`, `』`, `〝`, `〞`, `〟`, `＂`, `＇`, `｢`,
 and `｣`; a `'` or `’` between two letters is an apostrophe. Such an
 occurrence yields no sentence, and the quotation's other occurrences are
-judged on their own. A cut quotation is also left as proposed under the rule
-for a later statement (below). Unless its `replaces` names a later statement
-that drops it (below), a proposal that
+judged on their own. A proposal that
 names `replaces`, `also_replaces`, or `contests`, and one whose replacement
 the parser released as a contest, is stored as proposed or, when its
 quotation joins a run (below), with the joined text, so only a
@@ -1645,7 +1658,6 @@ the message, overlapping or apart, joins nothing, a proposal that quotes a stret
 hashed id is left as proposed. A joined statement supersedes one fact: a run whose
 memories name two `replaces` targets is left as proposed, so each later
 sentence's replacement is judged as that of a sentence after a colon
-(below). A run is also left as proposed under the rule for a later statement
 (below). Once the links of the source are judged,
 the joined memories take the category of the first of them whose `replaces`
 passed its checks, or else of the run's first sentence; two memories of one
@@ -1659,10 +1671,9 @@ The joined memories then freeze under the rule below for memories that share
 a category and quotation, as one memory: a later replacement of it
 supersedes the whole joined statement, every sentence of it. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
-for explicit search, unless its `replaces` names a later statement that drops it
-(below), or it names no memory and a statement reading
+for explicit search, unless it names no memory and a statement reading
 judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
-named statement when the request provided that statement, the statement is no later statement (below), and the contest passes the contest checks (below); the block then shows that statement with the
+named statement when the request provided that statement and the contest passes the contest checks (below); the block then shows that statement with the
 contesting fact's id and a bounded excerpt of the sentence beside it, under the contest rule (below). The
 excerpt is text of a user message, labeled as such, and may be words the
 colon introduces: keeping the contest approves the sentence as no statement.
@@ -1859,7 +1870,7 @@ it is a memory fact of its project, which `session.delete` leaves live, and it
 has no retention deadline.
 
 Each source permits three recorded model/output failures before it pauses
-for six hours; the pause ends with a fresh failure allowance. The failures
+for six hours; storing the pause starts a fresh failure allowance. The failures
 a source has recorded in its current allowance select the shape of its next
 request. With none, the source is extracted with the other ripe sources at
 that count, beside the reference memories selected for the batch. After one,
@@ -1874,23 +1885,26 @@ included, are equal up to the attribution label, edge whitespace, and closing `.
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A new store owner clears pauses and resets failures only for
-unfinished, unprepared sources while preserving dispatch counts and deadlines.
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses only for
+unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
 exceeds the prompt ceiling even alone is likewise a recorded dispatch and
 model/output failure of that source, so later sources are not held behind it.
-Dispatches are capped at nine per source across owners: a model/output failure
-on or after the ninth dispatch abandons the source. A frozen plan the Kernel
+Recorded model/output failures are capped at nine per source across owners: the
+ninth abandons the source. A dispatch that records none, as one submitted as
+`cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
+the nine. It is still counted as a dispatch, for the retry delay and for the two
+bounds of a frozen plan that follow. A frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
-retry delay doubles with the count, and the refusal that reaches the ninth
-dispatch abandons the source with the error `kernel_write_refused` or
+retry delay doubles with the count, and the refusal that brings the count to
+nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
 plan, the Kernel holds another receipt for the source, or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
-the delay of its count, and the conflict met on the ninth dispatch abandons
+the delay of its count, and a conflict met at nine dispatches or more abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
 and retries after the delay of the current count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan
@@ -2307,19 +2321,25 @@ memory by these places, and writes m0 without the two into Pi's session file whe
 the end of a section along, or its beginning. Where one of the first two does not end and a tag of the profile stands in
 m0, the plugin writes nothing, and neither where m0 ends as the memory does and has no beginning of one, or where m0 is
 one placeholder, as the store keeps it for a text that no scan could read. What an earlier build wrote into that file
-stays there.
+stays there. The scan of one summary can give up as well. Then the placeholder, escaped as `&lt;REDACTED:secret&gt;`,
+stands below its heading, with at most the line of what later summaries correct behind it. Where a response has a
+`boundary`, both plugins decline the pass if m0 or m1 is that placeholder or has it below each heading, if the
+`<session-history>` of m0 opens and does not close, or if m1 can hold summaries that it does not tell, as below. The
+OpenCode plugin takes the response as it is where the harness's own messages are too long for the model. Where m1 is one
+placeholder, neither plugin sends `transform.ack` or `transform.nack` for its `note_deliveries`.
 The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
 `boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
 `<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
 line of its own; the user's changed profile and notes follow them. The daemon escapes what stands in these two blocks,
-and not the text of a note, which can hold the same tags. So the Pi plugin reads the two at their places alone, and takes
-a closing tag for theirs only where what m1 has there follows it: the opening of `<new-history_segments>` behind
-`<memory-updates>`, and behind that block the changed profile, the notes or the end of m1. It writes
-m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1 without that
-block. Where one of the two does not end, or m1 is one placeholder, m1 can hold summaries that this text would not tell,
-and the plugin writes neither m0 nor m1. Each summary in m0 and in that block begins with a line
-`## <first>-<last> · `, the numbers of its messages, and the daemon indents such a line inside one. By these numbers the
-plugin finds a text of an earlier build in the session file that lacks a summary, and writes it once more.
+and not the text of a note, which can hold the same tags. So the plugins read the two at their places alone, and take a
+closing tag for theirs only where what m1 has there follows it: the opening of `<new-history_segments>` behind
+`<memory-updates>`, and behind that block the changed profile, the notes or the end of m1. The Pi plugin
+writes m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1
+without that block. Where one of the two does not end, or m1 is one placeholder or has it below each heading, m1 can hold summaries
+that this text would not tell, and the plugin writes neither m0 nor m1. Each summary in m0 and in that block begins
+with a line `## <first>-<last> · `, the numbers of its messages, and the daemon indents such a line inside one. By
+these numbers the plugin finds a text of an earlier build in the session file that lacks a summary, and writes it once
+more.
 A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
@@ -2889,7 +2909,7 @@ replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
 `replaces` target is one, every target of the proposal that the request provided does; the contest check (below) decides which candidates are recorded. Targets that become contests are counted after the contests the proposal names, the `replaces` target before the `also_replaces` targets, and a target past the fourth is released under the rule below: that fact stays as it is served and the proposal records no contest on it. A user statement
 whose `replaces` target is released contests that target when the request provided the target and the Kernel
-serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest, and neither does a later statement (below). A
+serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest. A
 user's statement classed `current_work`, `request`, or `status` replaces no fact served
 on `auto_inject` except live work in progress:
 each other such target it names in `replaces` or `also_replaces` becomes a contest
@@ -2937,8 +2957,7 @@ the statement rule; any other
 clause cut out of a sentence can say the opposite of that sentence and
 contests nothing, and a fragment of a long
 message has edges the user did not write. A link from a
-proposed fact to a reference memory that fails its check is released and,
-except where a user's `replaces` names a later statement (below), the
+proposed fact to a reference memory that fails its check is released and the
 fact is still stored: a `replaces` target that is unprovided, protected,
 already claimed by an earlier fact of the same source, of another category,
 or shares no content word with the quotation is released with its
@@ -2956,31 +2975,7 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture stored
-under the `User stated: ` label is a later statement for a source when the
-queue still holds, in any state and from any session or harness of the
-project, a source under the session and message id that the memory's rationale
-names, and that source entered the queue after the source under extraction; the
-order is the queue's order of arrival and reads no clock. A later statement is
-protected from that source. A user's proposal that keeps its links under the
-speaker and place rules (above), and whose `replaces` names a later statement
-of its own category that shares a content word with the quotation, is dropped
-with all its links, whatever its class and whether or not its quotation meets
-the statement rule, and the source completes without it; another proposal or a
-read statement of the same words that names no such `replaces` is stored as its
-own links allow. Any other `replaces`, `also_replaces` or `contests` link to a
-later statement is released, a `replaces` with its `also_replaces` targets, and
-records no contest on that statement. To keep from making another quotation of
-the source longer over the words of a proposal that is dropped for a later
-statement, capture leaves two things as proposed: a cut quotation that joins no
-run, when the sentence it would be widened to holds, at any place the message has
-that sentence, any of the text that such a proposal quotes; and a run of
-sentences, when its joined text holds the whole quotation of a proposal of the
-extractor, a member of the run or not, that would be dropped for a later
-statement if it quoted the joined text; any other run is joined under the rules
-above, even where its joined text holds words of a proposal that is dropped. A
-proposal that itself quotes the dropped words, and
-names no such `replaces`, is stored as its own links allow. After
+assistant source names become contests under the contest check, counted after the contests it names. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
@@ -3935,13 +3930,24 @@ refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration that sets
-`memory.enabled` to `false`, neither the Kernel's state nor its store is read:
+`memory.enabled` to `false` or to a value that is no boolean, or `memory` to a
+value that is no object, neither the Kernel's state nor its store is read:
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
 untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. The
 memory of a route of any harness is off also where a tier file turned
-`memory.enabled` off at its open, as Section 7.9 gives.
+`memory.enabled` off at its open, as Section 7.9 gives. Where this document
+asks that `memory.enabled` hold or permit, a route whose memory is off does not
+meet it. On a route whose memory is off that was opened with another harness
+than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a
+commit and for its preview, and writes nothing; a `project_root` the binding
+does not accept answers `invalid`/`project_mismatch` first, and neither the
+Kernel's state nor its store is read. The answer does not tell this refusal from
+another refusal of the admission policy. It comes ahead of the receipt lookup,
+so a repeat of a commit that was applied earlier is refused there too, and the
+answer does not tell that it was applied. On a route opened with the harness
+`cli`, `kernel.commit` commits as on a route whose memory is on.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -4284,7 +4290,7 @@ For every valid `route.open`, host MUST:
 
 The channel namespace is process-global, and `Handler` keys bindings and cleanup by the complete `(channel, epoch)` handle. Two simultaneous connections, two roots for one session, and two sessions MUST never hold the same live channel. Channel reuse is permitted only after all prior work is settled or cancelled, route-gone completes exactly once, and the epoch advances strictly. Late frames and callbacks for an old epoch cannot observe, mutate, or remove new route state. At `u32::MAX`, that channel is permanently retired for the host incarnation. If all channels are live or retired, the host returns terminal `target_unavailable` without calling bind.
 
-A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2); the value grants nothing.
+A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2) and no authority: the connection key grants every operation, and a client that holds it can claim any `harness`. The value `cli`, and no other value, selects two behaviours: the route is observational, and on a route whose memory is off `kernel.commit` commits where a route of every other harness is refused (Section 7.12). That refusal keeps a consumer whose own reading of the memory switch is stale from writing, and it is no boundary: a client that holds the key and opens a route with `cli` writes into a project whose memory is off, and the host checks nothing but the claim. The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
 
 ```mermaid
 sequenceDiagram
@@ -4497,15 +4503,23 @@ Old host fences connection-file removal by daemon ID, closes generations, and dr
 
 ### 13.7 Source binding
 
-The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent `AWS_PROFILE` selects the nonrefreshable environment mode; an empty one is invalid. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials. The host reads each file through the links on the way to its directory by the rule of Section 4.2, and refuses a file that is a link itself.
+The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent or empty `AWS_PROFILE` selects the nonrefreshable environment mode, as in the AWS SDK. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute, and an empty one counts as absent; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials. The host reads each file through the links on the way to its directory by the rule of Section 4.2, and refuses a file that is a link itself.
 
-The launcher envelope (schema 2), the serve envelope (schema 3), and the active selection carry the selector as optional `aws_source`. Absence is environment mode, and `null` is invalid. Profile mode removes `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` from the environment credential map, and both native hops reject an envelope that carries both. The launcher captures and admits the selected profile graph before it starts a host; an inadmissible graph fails the start with `harness_unavailable`. A profile-mode host always verifies route claims, including when its environment credential map is empty. A running host keeps its selector: an owner that supplies a different one is refused.
+The launcher envelope (schema 2), the serve envelope (schema 3), and the active selection carry the selector as optional `aws_source`. Absence is environment mode, and `null` is invalid. Profile mode removes `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` from the environment credential map, and both native hops reject an envelope that carries both. The launcher captures and admits the selected profile graph before it starts a host; an inadmissible graph fails the start with `harness_unavailable`. A profile-mode host always verifies route claims, including when its environment credential map is empty. A running host keeps its selector, also where a joining owner supplies a different one; a restart that supplies a different one is refused.
+
+Both envelopes carry how the user's Pi reaches Bedrock as an optional `bedrock` object with two optional members and no others. `endpoint` is an address, a string of 1 to 4,096 bytes without a control character. An absent member is the public address. `force_http1` is `true` where Pi speaks HTTP/1.1 to Bedrock and not HTTP/2. An envelope that breaks this is refused. The owner takes both from the environment its process was started with, never from a value that was set later. The address is `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`, which is the order of the AWS SDK in Pi. An empty value counts as none there, and one of blanks as an address. No `endpoint_url` of the AWS config file is read. `force_http1` is set where `AWS_BEDROCK_FORCE_HTTP1` is `1`. The host gives them to a Pi child that calls `amazon-bedrock` and to no other process, as `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and `AWS_BEDROCK_FORCE_HTTP1`; the AWS credential helper keeps its own hosts. The host does not judge the address, so one that Pi cannot use fails the call, and no call goes to the public address instead. The object is no part of `credential_identities`, of the active selection, or of a route claim: a start that joins a running host does not change it and is not refused for another one. No log and no error holds the address.
+
+Both envelopes carry the user's network settings as an optional `network` object with three optional members and no others. `variables` maps names of the closed set `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`, `NO_PROXY`, and `no_proxy` to values of 0 to 4,096 bytes without a NUL. The two bypass names `NO_PROXY` and `no_proxy` instead allow up to 16,384 bytes. `extra_ca_file` is an absolute path of at most 4,096 bytes. `left_out` maps a name of that set, or `NODE_EXTRA_CA_CERTS`, to why the setting reaches no child: `value_too_long`, `path_not_absolute`, `file_missing`, `file_unreadable`, `file_too_large`, `not_certificates`, `copy_failed`, or `no_room`. A name that is both taken and left out, or any other name, value, or member, is invalid. The owner reads the settings from the environment its process was started with, never from a value that was set later, and leaves out what does not fit; no route and no project configuration sets one. The plugin sends each defined proxy or bypass name with its value and spelling unchanged, including empty values. Each harness applies its own precedence. The Pi owner adds `httpProxy` of the user's own Pi settings as `HTTP_PROXY` and `HTTPS_PROXY` where that environment has not set them. It looks for those settings from the home of that environment, in the agent directory that Pi goes by as it loads the plugin, `--agent-dir` ahead of `PI_CODING_AGENT_DIR`, and in no agent directory that is not an absolute path. It reads them once for the life of the process, from a regular file of at most 1 MiB, and not at all where both names are set. A Pi gives each subagent that it starts the proxy, certificate and Bedrock settings of its own start, and a daemon that the subagent starts goes by these alone: a name that the parent was not started with is taken out. A subagent's entry that was started without a parent goes by its own start, and one that was handed settings it cannot read hands on none. In both envelopes `extra_ca_file` is the user's file. A host that starts takes the certificates in it, at most 512 KiB in the file and in the copy, and names its children a private file of its own name, which it writes once it holds the instance and has committed its own selection, when it removes those of earlier hosts; a file it cannot use is left out with its reason, and the start goes on. A read that brings nothing within two seconds, as from a network drive that hangs, counts as `file_unreadable`, and what it brings later is dropped. A copy that is not there, since it could not be written or was removed, is reported as `copy_failed`. Where the settings do not fit the 64 KiB of either envelope beside the rest, every one is left out with `no_room`, or the member is absent where the names do not fit either, and the start goes on. A start that joins a running host changes none of that host's settings.
+
+The host gives the settings to two children: the harness of a model call, as the variables themselves with `NODE_EXTRA_CA_CERTS` naming the copy, and the AWS credential helper, on its standard input. The host's own sockets and the gateway use none of them. The settings are no part of `credential_identities`, of the active selection, or of a route claim, so another proxy refuses no join and no call, and the calls of every route use the host's settings, whatever the route's owner was started with. No log, error, or response holds a value of them.
 
 A managed `start` names its Eidnara payload with `--payload-manifest-digest`. After authentication and version compatibility,
 the launcher refuses a different running payload with `native_payload_invalid` before it considers adding a runner.
 The production inputs lock governs whether a missing runner can be added after admission; it does not replace the payload check.
 
-The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join carries the selection's `credential_identities` and `aws_source`: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness whose closure cannot be copied, or that the launcher may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The store keeps the copies that the release qualifies through every start. A join that changes `credential_identities` or `aws_source` is refused with `harness_unavailable` and copies no closure. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.
+The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join shows each of the selection's `credential_identities`, and its `aws_source` where it has one: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness whose closure cannot be copied, or that the launcher may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The store keeps the copies that the release qualifies through every start. A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.
+
+Such an owner's routes carry its own claims (section 7.2), and the host compares them at each model call, for the provider that the call names. Where the claims of that provider are not the host's, the call is refused as `harness_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; this check refuses no call of any other provider. The context module binds a route with what the host found when it compared: where a provider that the module's configuration asks reads `differs`, no text of the route's session goes into the capture queue, the source descriptors, the named files or the failed commands, `memory.capture`, `memory.capture.next` and `memory.review.classify.next` answer `disabled`, and the route's memory and passes are those of any other. The providers asked are those of the summarizer chain, and of the memory reviewer's and the statement reading's models where these are on. `absent_on_route` and `absent_on_host` change nothing there, but for one thing: a claim does not outlive the host, so where the provider of a model of the summarizer chain, or of the statement reading's where that is on, reads `absent_on_host`, `memory.capture.next` gives the route, of the sources that waited when the store was opened, those of its own session alone. The others answer `pending` there until their own session asks or they expire.
 
 ## 14. Conformance scenario matrix
 

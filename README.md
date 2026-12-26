@@ -91,7 +91,11 @@ sessions, and a long session keeps working inside its context window.
   message of yours that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
-  seconds at most. A notice says so, and Escape ends the wait.
+  seconds at most. A notice says so, and Escape ends the wait. A return to a long branch can bring that wait too, since
+  an edit takes away the summaries of what stood behind it.
+  Where Eidnara's daemon does not answer, a request goes out as the harness has it, without memory and summaries. One
+  whose text is well over what the model takes waits for the daemon first, in the same way; both waits together take 90
+  seconds at most. Where the daemon does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
   provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
   not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
@@ -99,9 +103,10 @@ sessions, and a long session keeps working inside its context window.
   fails for an outage, a key or the name of a model is not counted, and neither is one that the provider rejects for
   another reason than its length.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
-  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
-  conversation that is not summarized yet counts, its text as well, and other requests that are under way share the
-  limit. A later request can have both back, and a new session has.
+  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
+  not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
+  can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
+  another, though it has met a summary of the session since the harness was started, a notice says so once.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
@@ -168,15 +173,8 @@ neither may exist yet. Then set the variable in your shell's profile and open th
 ### What to look at before the first session
 
 One daemon can serve your OpenCode and Pi sessions. The session that starts it gives it its keys, and it keeps these
-until `eidnara daemon stop`. Check these two conditions before you join it from another session:
+until `eidnara daemon stop`. Check this condition before you join it from another session:
 
-- **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
-  `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. With other AWS keys in the
-  environment it is on, but a Bedrock model folds no history and sorts no new statements, which a notice says once. A
-  renewed `AWS_SESSION_TOKEN` counts as other keys. Setup turns OpenCode's own compaction off, so a long OpenCode
-  session without summaries can fill the model's window. Set the same keys for every terminal, in your shell's profile.
-  In place of AWS keys that expire set `AWS_PROFILE` to an SSO or a role profile, which the daemon renews, and leave
-  `AWS_REGION` set. It takes none with `credential_process`.
 - **Your harnesses have different Eidnara payloads.** A managed start with a different payload is refused with
   `native_payload_invalid`. Eidnara is off in that session. Install the same Eidnara release for both harnesses, run
   `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara payload change.
@@ -304,14 +302,30 @@ harness that it has run model calls with, until a release of Eidnara pins others
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
 daemon started by hand, as `eidnara daemon start` starts one, holds no harness and makes no model calls. A later
-session of a harness the running daemon does not hold, with the same API keys and AWS profile, joins it and brings the
-harness if the start passes admission: it copies and verifies the runner, or takes a copy from before. If it cannot
-copy the runner, the join still succeeds and the session runs without that harness's daemon-side model calls.
+session of a harness the running daemon does not hold joins it if the start passes admission. It brings the harness
+where it shows each API key and the AWS profile that the daemon was started with: the start copies and verifies the
+runner, or takes a copy from before. Without them, and where the runner cannot be copied, the join still succeeds, and
+the session runs without that harness's daemon-side model calls. A notice says why.
 A managed start names its Eidnara payload digest: a different payload is refused with `native_payload_invalid` before
-checking whether a runner can be added. Install the same Eidnara release for both harnesses and run `eidnara daemon stop`.
-A session with other API keys or another AWS profile is refused with `harness_unavailable`. In either refusal the
-session runs with Eidnara off. Behind an upgrade of Pi alone the daemon goes on with the release that it holds, also through
+checking whether a runner can be added, and the session runs with Eidnara off. Install the same Eidnara release for both
+harnesses and run `eidnara daemon stop`.
+Behind an upgrade of Pi alone the daemon goes on with the release that it holds, also through
 `eidnara daemon restart`, until it is stopped and a Pi session starts it.
+
+A session with other API keys or another AWS profile than the daemon's joins it as well. It has its passes, the
+project's memory and its memory tools. What it does not have, while it runs under those other keys, is what needs a model
+of a provider for which its credentials are not the daemon's: such a model folds no history for it, and no message,
+named file or failed command of it is kept to be learned from, since another session of the project could send that
+under its own key. A notice says so once. A daemon that has no key for the provider, as one that you started yourself
+without it, folds no history with it either. It goes by the first key that a session of the harness shows it then: that
+session and each later one with the same key have their messages learned from as usual. Which providers count is what
+your configuration asks: the summarizer chain, and the models of the memory reviewer and of the statement reading where
+those are on. Until you name a summarizer model each provider counts, since messages wait for that model.
+AWS keys in the environment count too, and a renewed `AWS_SESSION_TOKEN` makes them other keys. So where your
+configuration asks a Bedrock model, a session opened behind the renewal folds no history with it and leaves no message
+to be learned from, until the daemon is started with the new ones. In place of keys that expire set `AWS_PROFILE` to an
+SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with `credential_process`.
+
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
@@ -344,16 +358,35 @@ What a fresh install does:
   file, once per process; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
   wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
+  A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
+  one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
+  can be sent with the second one: Eidnara does not keep two accounts apart in one project folder.
+  The daemon compares the keys when a session opens, for the models that your configuration names at that time. So
+  before you name a model of another provider or turn the review on, know that what was kept until then can be sent to
+  it under the key of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and
+  `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a
+  sign-in of a harness: two sessions of one project with two of these can send each other's messages. Two accounts that
+  must not see each other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
+  `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
+  `PI_CODING_AGENT_DIR` as well.
+  A daemon that has no key of the model's provider is stricter with a session that shows it one: of the messages that
+  waited when the daemon was started, it gives that session its own alone, and the others wait until you open their
+  session again. One that has the key gives out what waits as said above. So start a daemon that `host.connection_file`
+  names with the key that your sessions have. Or take that setting out and let Eidnara start the daemon: that one has the
+  store under the `XDG_DATA_HOME` of the harness, and what the other one stored stays where it is.
+  Either way a daemon works with one key for each provider, in all your projects: with another key for each project, it
+  learns from the messages of the sessions with one of them alone. Use one key for all, or give each key a store of its
+  own, as two accounts have it above.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
   After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
   daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls
-  of the models that need the key: they fold no history and sort no statements. A session that joins such a daemon says
-  so once, with the steps, where the key is one that your summarizer models need: the OpenCode TUI and Pi show it, and a
-  headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a model for
-  them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the credentials by
-  itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
+  of the models that need the key, and the session saves no memories by itself. A session that joins such a daemon says
+  so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
+  it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
+  model for them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the
+  credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
@@ -362,9 +395,27 @@ What a fresh install does:
   way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
   not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
   run.
-- The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
-  `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
-  harness itself goes on answering.
+- The daemon passes the starter's network settings to the harnesses that make its model calls: `HTTPS_PROXY`,
+  `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and a copy of the certificates from `NODE_EXTRA_CA_CERTS`.
+  For Pi, `httpProxy` of your own Pi settings counts too. The daemon keeps the settings until it stops; a session that
+  joins does not replace them. The model client and its bypass list decide whether a call uses a proxy. With only
+  `ALL_PROXY` (or `all_proxy`), Pi's own Bedrock and Codex calls use it, but its other model calls do not. Set
+  `HTTPS_PROXY` for those calls. A proxy that opens the traffic by a certificate of its own, as many companies run
+  one, can read the text of calls that use it. Where one side has a proxy or certificate setting and the other has
+  none, the OpenCode TUI or Pi says once what can follow for the calls. It does not find two different
+  proxies. After a change, or where you leave the network that needs the proxy, close every harness, run
+  `eidnara daemon stop`, and start the harness again. A certificate file that is missing, larger than 512 KiB or
+  without a certificate stops no start: the OpenCode TUI or Pi says so once, and the calls trust the usual roots alone.
+  `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
+  to the proxy as it does from your harness, in the clear where its address begins with `http://`.
+  Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
+  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
+  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later with another address folds through the first
+  one, and says so once where the host is another. After a change, close every harness, run `eidnara daemon stop`, and
+  start again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key.
+  An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
+  variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
   steps; a headless run writes it to the plugin log alone.
@@ -766,7 +817,12 @@ secret and is longer than 32 KiB, such as an embedded certificate. So can a quot
 the value then runs on into what follows, the history too. The documents come back when the message passes with them: to
 close the quotation mark or to shorten the value can be enough. A changed file is read at the next composition. The
 daemon's log names the session and the kind of the failure. Where the message cannot be checked without the documents
-either, the model gets one placeholder for all of it, and one that is too long without them too fails as before.
+either, one placeholder stands for all of it, and one that is too long without them too fails as before. If the
+placeholder stands for a history, the harness sends the conversation as it has it, without Eidnara's summaries and
+memory. Pi compacts by itself where that is too long. OpenCode does not where Eidnara folds, so the model gets the
+placeholder and your latest messages there. A notice says so with the first such request, again behind each start of
+OpenCode, and again each time that a fold leaves the model fewer of your messages. In a terminal that shows the session
+it names the prompt from which on the model has them: tell it what it needs from before, or go on in a new session.
 A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
 next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its

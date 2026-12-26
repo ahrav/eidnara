@@ -93,7 +93,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     aws_credentials: {
         short: (model) => `no AWS credentials for ${model}`,
         fact: (model) => `The daemon got no AWS credentials for ${model} from your profile.`,
-        step: () => `${TRIES_AGAIN}. If this stays, correct the profile`,
+        step: () => `${TRIES_AGAIN}. If this stays, correct the profile or the proxy setting`,
         restart: "behind the step",
         otherModel: true,
     },

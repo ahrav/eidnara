@@ -1999,16 +1999,31 @@ describe("Pi eviction at a reserved boundary row", () => {
             `<project-docs>\nOne: [masked]" here.\n- Speaks Danish.\n</user-profile>\n\n${HISTORY}`,
             NEWER,
         ],
-        ["the store kept a placeholder for the whole text", "<REDACTED:secret>", NEWER],
+    ])("writes nothing, and no newer summary either, where %s", async (_, served, m1) => {
+        const manager = SessionManager.inMemory("/project");
+        const boundary = { mid: manager.appendMessage(user("one")), sequence: 3 };
+        manager.appendMessage(user("now"));
+        const second = {
+            id: "eidnara:synthetic:m1",
+            message: { role: "user", content: m1, timestamp: 0 },
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary, served, second)],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        const { messages } = await transform.run(pass);
+        expect(messages?.slice(0, 2)).toMatchObject([{ content: served }, { content: m1 }]);
+        expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+    });
+
+    /** Where a mask took a part of the two messages along that the boundary covers. */
+    const CUT: [string, string, string][] = [
         [
             "a mask took the memory's first line along",
             `<session-history>\n## 1-2 \u00b7 Row\nTags [masked]" and so on.\nA note.\n</project-memory>`,
             NEWER,
-        ],
-        [
-            "the store kept a placeholder for the newer summaries and what stands beside them",
-            HISTORY,
-            "<REDACTED:secret>",
         ],
         [
             "a mask took the end of the newer summaries along",
@@ -2031,23 +2046,72 @@ describe("Pi eviction at a reserved boundary row", () => {
             `<session-history-since>\n<memory-updates>\n[corrections: a = [masked]" in a note.\n${CLOSING_NOTES}\n</session-history-since>`,
         ],
         ["no summary follows their corrections", HISTORY, since(UPDATES, QUOTING_NOTES)],
-    ])("writes nothing, and no newer summary either, where %s", async (_, served, m1) => {
+    ];
+
+    it.each([
+        ...CUT.map(([what, ...texts]): [string, string[]] => [what, texts]),
+        ["a placeholder stands for the history", ["<REDACTED:secret>"]],
+        [
+            "one stands for the newer summaries and what is beside them",
+            [HISTORY, "<REDACTED:secret>"],
+        ],
+        [
+            "one stands for each summary of the history",
+            ["<session-history>\n## 1-2 \u00b7 Row\n&lt;REDACTED:secret&gt;\n</session-history>"],
+        ],
+        [
+            "one stands for each of the newer summaries",
+            [
+                HISTORY,
+                since(
+                    "<new-history_segments>\n## 3-3 \u00b7 Row\n&lt;REDACTED:secret&gt;\n</new-history_segments>",
+                ),
+            ],
+        ],
+    ])("leaves Pi its own turns, however long they are, and its own compaction where %s", async (_, [
+        served,
+        m1,
+    ]) => {
         const manager = SessionManager.inMemory("/project");
-        const boundary = { mid: manager.appendMessage(user("one")), sequence: 3 };
-        manager.appendMessage(user("now"));
+        const kept = manager.appendMessage(user("one"));
+        manager.appendMessage(user("abcd ".repeat(1_000)));
+        const boundary = { mid: kept, sequence: 3 };
         const second = {
             id: "eidnara:synthetic:m1",
-            message: { role: "user", content: m1, timestamp: 0 },
+            message: { role: "user", content: m1 ?? "", timestamp: 0 },
         };
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [boundary] })],
-            transform: [foldReply(boundary, served, second)],
+            transform: [
+                foldReply(boundary, HISTORY),
+                foldReply(boundary, served, ...(m1 ? [second] : [])),
+            ],
+        });
+        const pass = { ...passOver(manager, agentMessages(manager)), longestInput: 100 };
+        const transform = transformOver(transport.client, pass.branch);
+        expect((await transform.run(pass)).messages).toBeDefined();
+        const { messages, outcome } = await transform.run(pass);
+        expect(messages).toBeUndefined();
+        expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+        expect(transform.folds("ses")).toBe(false);
+        // What an earlier answer told of the turns is still there for Pi's file.
+        expect(transform.eviction("ses", manager, 42)?.summary).toBe(HISTORY);
+        expect(transport.calls.filter(({ method }) => method === "transform")).toHaveLength(2);
+    });
+
+    it("takes the word of the placeholder in a prompt for a prompt", async () => {
+        const manager = SessionManager.inMemory("/project");
+        manager.appendMessage(user("covered"));
+        const word = "<REDACTED:secret>";
+        const boundary = { mid: manager.appendMessage(user(word)), sequence: 1 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary, HISTORY)],
         });
         const pass = passOver(manager, agentMessages(manager));
-        const transform = transformOver(transport.client, pass.branch);
-        const { messages } = await transform.run(pass);
-        expect(messages?.slice(0, 2)).toMatchObject([{ content: served }, { content: m1 }]);
-        expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+        const got = await transformOver(transport.client, pass.branch).run(pass);
+        expect(got.outcome).toEqual({ kind: "applied", boundary });
+        expect(got.messages).toMatchObject([{ content: HISTORY }, { content: word }]);
     });
 
     /** A session whose passes serve `texts`, one after the other, at one boundary. */
