@@ -297,11 +297,14 @@ fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_gr
     drop(gateways);
 }
 
-/// Under a soft limit of 256 open files the daemon starts with a table of 256 descriptors, the table Linux gives a
-/// process for a descriptor at 255. A start that asked for a descriptor past the limit would be refused it and
-/// leave the table at 64.
+/// The daemon starts with the table that covers a soft limit on open files below 1,024: the power of two at or above
+/// the limit, 256 for a limit of 256 and 512 for one of 257. A start that asked for a descriptor past the limit would be
+/// refused it and leave the table at 64, and one that asked for the last but one would leave it at 256 under 257.
 #[test]
 fn a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit() {
-    let host = Host::start_under(Some(256));
-    assert_eq!(table_slots(host.daemon()), 256);
+    for (limit, slots) in [(256, 256), (257, 512)] {
+        let host = Host::start_under(Some(limit));
+        let started_with = table_slots(host.daemon());
+        assert_eq!(started_with, slots, "under a soft limit of {limit}");
+    }
 }
