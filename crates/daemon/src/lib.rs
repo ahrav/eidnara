@@ -115,6 +115,7 @@ pub mod window_coverage;
 pub mod wire;
 
 pub mod transform;
+mod transient;
 pub(crate) mod use_outcome_writer;
 
 pub mod production_inputs;

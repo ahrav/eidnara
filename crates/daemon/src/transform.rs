@@ -8195,7 +8195,11 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: source.as_bytes().to_vec(),
+            source_bytes: if is_transient_result(block) {
+                Vec::new()
+            } else {
+                source.as_bytes().to_vec()
+            },
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -8346,6 +8350,14 @@ fn taggable_source(block: &FlatBlock) -> Option<(TaggableKind, &str)> {
     }
 }
 
+/// Whether `block` is the result of a tool whose results are for transient use ([`crate::transient`]).
+fn is_transient_result(block: &FlatBlock) -> bool {
+    matches!(
+        block.wire.kind(),
+        wire::BlockKind::ToolResult { tool_name, .. } if crate::transient::is_transient_tool(tool_name)
+    )
+}
+
 fn taggable_kind(block: &FlatBlock) -> Option<TaggableKind> {
     taggable_source(block).map(|(kind, _)| kind)
 }
@@ -8381,7 +8393,9 @@ fn newest_active_tag_block_ids(
             let Some((kind, source)) = taggable_source(block) else {
                 return false;
             };
-            row.kind == kind.as_store_kind() && row.source_bytes == source.as_bytes()
+            // The row of a transient result holds no bytes to compare, so its kind alone speaks for it.
+            row.kind == kind.as_store_kind()
+                && (row.source_bytes == source.as_bytes() || is_transient_result(block))
         })
         .collect::<Vec<_>>();
     active.sort_by(|left, right| {

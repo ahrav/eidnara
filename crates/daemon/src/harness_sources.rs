@@ -429,6 +429,9 @@ pub fn opencode_units_within(
                 };
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
+                if crate::transient::is_transient_tool(&outcome.tool_name) {
+                    continue;
+                }
                 // One settled tool part carries one output string: its only output block.
                 if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
@@ -512,6 +515,9 @@ pub fn pi_units_within(
                 .ok_or(AdapterRefusal::UnsupportedShape("tool result item"))?;
             let outcome = crate::tool_outcome::pi(message_value, text)
                 .ok_or(AdapterRefusal::UnsupportedShape("message.toolName"))?;
+            if crate::transient::is_transient_tool(&outcome.tool_name) {
+                continue;
+            }
             if !kept.keep(session.tool_unit(&tool, index, text, outcome)) {
                 return Ok(None);
             }

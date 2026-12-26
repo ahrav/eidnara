@@ -1211,6 +1211,14 @@ fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> O
     Some(absolute(home)?.join(".config/eidnara/eidnara"))
 }
 
+/// The user tier's base path as this process's environment names it, for [`crate::transient`].
+pub(crate) fn user_config_base() -> Option<PathBuf> {
+    user_config_base_from(
+        std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
+        std::env::var("HOME").ok().as_deref(),
+    )
+}
+
 /// A project's tier below `base`.
 fn discover_tier(base: PathBuf) -> SourceIdentity {
     discover(base, FinalLink::Refused)

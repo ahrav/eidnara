@@ -212,6 +212,12 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
     }
 }
 
+/// The outcome half of the digest of a result whose text is withheld: `; <status>; bytes=N` and no excerpt.
+pub(crate) fn withheld_outcome(output: &memory_store::ToolOutput) -> String {
+    let (status, text) = from_output(output);
+    digest_prefix(status, joined_len(&text))
+}
+
 /// The outcome half of the digest of `output`, read through [`from_output`].
 pub fn output_outcome(output: &memory_store::ToolOutput) -> String {
     let (status, text) = from_output(output);
