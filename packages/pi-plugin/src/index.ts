@@ -1417,7 +1417,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * order of its queue, so the offer first holds what the daemon may not have taken: the entries
      * behind the stored leaf, or from the branch's start where this process holds none, up to the
      * one the pairing last read. Where the branch no longer holds that leaf or that last entry,
-     * the offer is the new entries alone. The offer does not wait for the daemon; the run's end, a
+     * the offer is the new entries alone. Those carry no age bound: the run's end skips one that a
+     * clock's step put past 48 hours. The offer does not wait for the daemon; the run's end, a
      * switch and the shutdown await it before they read the branch or close the session's routes,
      * and the checkpoint's receipts then skip the same message.
      */

@@ -3390,8 +3390,8 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     /**
      * A session on `branch` and a daemon that refuses `memory.capture` while `away` and keeps one
-     * row a message in the order the messages arrive, as the store does. `offers` holds the ids of
-     * each call it answered. `turn` types one statement and ends its run with one answer.
+     * row an id in the order the messages arrive. `offers` holds the ids of each call it answered
+     * since the last `turn` began. `turn` types one statement and ends its run with one answer.
      */
     async function queueingSession(branch: unknown[], stored: string[] = []) {
         const daemon = { away: false, rows: [...stored], offers: [] as string[][] };
@@ -3524,6 +3524,40 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             await turn("first");
             branch.splice(0, branch.length, userEntry("elsewhere", "An entry of another branch."));
+            await turn("second");
+            expect(daemon.offers).toEqual([["second"], ["elsewhere", "second-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers a fork's first statement ahead of the model call without the parent's entries", async () => {
+        const branch: unknown[] = [userEntry("parent", "A statement the parent offers.")];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await handlerOf(registrations, "session_start")({ reason: "fork" }, ctx);
+            await turn("forked");
+            expect(daemon.offers).toEqual([["forked"], ["forked-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers the new statement alone where a branch switch dropped the entry the pairing last read", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "Left.", source: "interactive" }, ctx);
+            branch.push(userEntry("left", "Left."));
+            // The event of a steer still queued keeps the pairing's mark at the entry it read.
+            await input({ type: "input", text: "Queued.", source: "interactive" }, ctx);
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            const elsewhere = userEntry("elsewhere", "An entry of another branch.");
+            elsewhere.message.timestamp -= 60_000;
+            elsewhere.timestamp = new Date(elsewhere.message.timestamp).toISOString();
+            branch.splice(-1, 1, elsewhere);
             await turn("second");
             expect(daemon.offers).toEqual([["second"], ["elsewhere", "second-answer"]]);
         } finally {
