@@ -56,7 +56,8 @@ authenticated connect that each of its connections is taken. `data_dir_too_long`
 `data_dir_insecure` come from `instance_failure`
 (`crates/daemon/src/bin/eidnara-host.rs`): the first for a data root whose setup
 socket path fits no Unix socket address, the second for a root, or a directory on
-the way to it, that the rule of owner, mode and link refuses.
+the way to it, that the rule of owner, mode and link refuses or whose open the
+system denies.
 `kernel_ingestion_fail_closed` comes from `cmd_status` in the same file.
 `kernel_starting` and `kernel_unavailable` have no Rust site that emits them as a
 lifecycle reason: `kernelReadiness`

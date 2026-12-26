@@ -937,12 +937,12 @@ Reachability: default-production - the shutdown latch is constructed for every
 host incarnation (`crates/host-runtime/src/runtime.rs:919`) and driven by the
 ordinary shutdown path; nothing gates it on configuration.
 Status: active
-Exercised: partial - `an_enabled_change_future_survives_a_pre_poll_notification` (`crates/host-runtime/src/lifecycle.rs:1888`) pins, under a one-second bound, that a notification landing between `try_own` and the first poll is observed, but only for `reopen` (`:1895-1898`); the test that reaches the `commit` notification awaits the waiter without a bound (`:1880-1882`), so a lost commit wake hangs the job rather than failing this record's one-poll oracle. Note that the bounded test constructs `changed()` before `try_own()`
+Exercised: partial - `an_enabled_change_future_survives_a_pre_poll_notification` (`crates/host-runtime/src/lifecycle.rs#an_enabled_change_future_survives_a_pre_poll_notification`) pins, under a one-second bound, that a notification landing between `try_own` and the first poll is observed, but only for `reopen`; the test that reaches the `commit` notification awaits the waiter without a bound (`crates/host-runtime/src/lifecycle.rs#latch_waiters_wake_on_reopen_and_commit`), so a lost commit wake hangs the job rather than failing this record's one-poll oracle. Note that the bounded test constructs `changed()` before `try_own()`
 Guarantee: A shutdown requester that observes the wait state is always woken by
 the next phase change.
-Check: `always` - for every interleaving of ownership attempt, reopen, commit, and a waiter's change-future lifecycle, the waiter returns owner or committed within a bounded window after the phase change: the existing test bounds it at 1 s of wall clock (`lifecycle.rs:1779`), and under `start_paused` the waiter must be ready at the first poll after the notify. The invariant a test must protect is that the `Notified` future is created (`changed()`, `lifecycle.rs:1091`) before the state is re-checked (`try_own()`, `:1065`).
-Fault/timing angle: the latch notifies with `notify_waiters` (`lifecycle.rs:1083`,
-`:1088`), which stores no permit. For the pinned Tokio 1.53.1, a `Notified` future
+Check: `always` - for every interleaving of ownership attempt, reopen, commit, and a waiter's change-future lifecycle, the waiter returns owner or committed within a bounded window after the phase change: the existing test bounds it at 1 s of wall clock (`crates/host-runtime/src/lifecycle.rs#an_enabled_change_future_survives_a_pre_poll_notification`), and under `start_paused` the waiter must be ready at the first poll after the notify. The invariant a test must protect is that the `Notified` future is created (`crates/host-runtime/src/lifecycle.rs#changed`) before the state is re-checked (`crates/host-runtime/src/lifecycle.rs#try_own`).
+Fault/timing angle: the latch notifies with `notify_waiters` (`crates/host-runtime/src/lifecycle.rs#reopen`,
+`crates/host-runtime/src/lifecycle.rs#commit`), which stores no permit. For the pinned Tokio 1.53.1, a `Notified` future
 is guaranteed to observe `notify_waiters` from the moment it is created, polled or
 not (`tokio/src/sync/notify.rs:529-531`); `enable()` is load-bearing for
 `notify_one`, not for this primitive. The lost-wake fence is therefore creating
@@ -950,7 +950,7 @@ not (`tokio/src/sync/notify.rs:529-531`); `enable()` is load-bearing for
 the state check reintroduces the lost wake even if `enable()` is still called.
 Both `reopen` and `commit` release the phase lock before notifying: in `commit`
 the guard from `*self.phase.lock().expect(..) = ..` is a temporary dropped at the
-semicolon (`lifecycle.rs:1087`), so `notify_waiters` on the next line runs
+semicolon (`crates/host-runtime/src/lifecycle.rs#commit`), so `notify_waiters` on the next line runs
 unlocked. The source catalog described a notify-under-lock asymmetry here; it does
 not exist, and the evidence file records the same correction.
 Required faults and enabling state: at least two concurrent requests on distinct
@@ -1013,10 +1013,10 @@ that lands it.
 Status: active
 Exercised: partial - the success path only.
 Guarantee: When an incarnation removes its publication, the on-disk record already reads stopping, so an orderly stop never classifies wedged; if the stopping write fails, the publication is not removed until the failure has been surfaced.
-Check: `always` - fault-inject the phase write, run each teardown path including the direct `InstanceGuard::drop` unpublication (`instance.rs:474-485`), and assert that the publication survives until the phase is demoted, or that the write failure is surfaced (returned or logged) before the removal; a removal after a silently failed demotion fails the check. This is a predicted violation at HEAD: `begin_stopping` (`crates/host-runtime/src/lifecycle.rs:332-335`, re-verified) discards the write result with `let _ =` and removes the publication unconditionally, so a failed demotion is neither ordered nor surfaced.
+Check: `always` - fault-inject the phase write, run each teardown path including the direct `InstanceGuard::drop` unpublication (`crates/host-runtime/src/instance.rs#drop`), and assert that the publication survives until the phase is demoted, or that the write failure is surfaced (returned or logged) before the removal; a removal after a silently failed demotion fails the check. This is a predicted violation at HEAD: `begin_stopping` (`crates/host-runtime/src/lifecycle.rs:332-335`, re-verified) discards the write result with `let _ =` and removes the publication unconditionally, so a failed demotion is neither ordered nor surfaced.
 Fault/timing angle: the ordering inside the demotion function is correct and
 four teardown paths route through it; the fifth, `InstanceGuard::drop`
-(`instance.rs:474-485`), calls `remove_publication()` directly with no
+(`crates/host-runtime/src/instance.rs#drop`), calls `remove_publication()` directly with no
 `begin_stopping`, relying on the graceful path having already demoted. Whether
 the drop path can meet a live publication with no preceding demotion is
 unproved, so the campaign must include it rather than assume it is covered. The gap is that the phase write's error is
@@ -1153,42 +1153,42 @@ Open questions:
 ### an-observed-wedge-cause-reaches-the-operator
 
 Type: safety
-Reachability: test-only - the lifecycle record this probe reads is written on
-every host start (`crates/host-runtime/src/runtime.rs:587` for `Starting`, `:715`
-for `Running`, re-verified) and on teardown (`lifecycle.rs:384`), but the reader
-this record is about, `probe_lifecycle` (`lifecycle.rs:805`), has no caller outside
-`crates/host-runtime` tests in this tree. Its production consumer, the daemon CLI
-(`crates/daemon`), is scheduled for U4 (`docs/properties/README.md:52`); reclassify
-to `default-production` in the wave that lands it.
+Reachability: default-production - `crates/daemon/src/bin/eidnara-host.rs#probe`
+calls `crates/host-runtime/src/lifecycle.rs#probe_lifecycle` for `status`,
+`probe`, `start`, `stop` and `restart`.
 Status: active
-Exercised: not yet - in-crate tests assert the reason field directly; nothing asserts that each distinguished wedge reason reaches an operator-visible surface, and the CLI that would render it is not in this tree.
+Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names. The third, a held fence, ends in the path that the other eight share, and no test fails where a line drops the reason.
 Guarantee: When the host distinguishes a wedge cause, that distinction is
 observable outside the process.
-Check: `always` - for every one of the thirteen reasons `classify` (`crates/host-runtime/src/lifecycle.rs:897`) distinguishes, the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing when twelve reasons collapse to the same `wedged` output, which is the predicted violation at HEAD.
-Fault/timing angle: none. The classifier computes thirteen distinct reasons; the
-sole production consumer forwards one and collapses the rest to a bare "wedged".
-Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
-for what lies beneath the data root, also render as "wedged" in the result, erasing there the distinction between fence
-incoherence and those failures; `InstanceError::Io` is distinguishable, rendering as
-`internal_error` (evidence, `eidnara-host.rs:923-925`). Verified: the crate has no tracing or log
-dependency, so there is no second channel for the classifier's reasons. Since #1504
-the host command writes the text of an `Insecure` error to standard error, best effort,
-where a classifier wedge writes nothing.
-Required faults and enabling state: any wedge other than the forwarded one; two
-are already fixtured in the existing tests.
-Confidence: high - [evidence](evidence/an-observed-wedge-cause-reaches-the-operator.md). the forwarding is a single conditional and the reason table is
-complete in one function.
-Existing check: none for the classifier's reasons. In-crate tests assert the reason
-field directly, so the crate proves the reasons are computed while nothing proves they
-are conveyed. `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
+Check: `always` - for every one of the eleven wedge reasons that the probe distinguishes (`crates/host-runtime/src/lifecycle.rs#probe_lifecycle` has one, `crates/host-runtime/src/lifecycle.rs#classify` ten), the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing where reasons collapse to the same output.
+Fault/timing angle: none. The result line keeps the one word "wedged" for each of
+the eleven reasons, and since #1824 the host command writes the reason and a path
+on standard error beside it. `start`, `stop` and `restart` give the line up after
+100 ms where nobody reads a full standard error, and `status` and `probe` wait for
+a reader. Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
+for what lies beneath the data root, also render as "wedged" in the result;
+`InstanceError::Io` renders as `internal_error`, and as `data_dir_insecure` where the
+system denies the open of the data root or of a directory above it. Since #1504 the host command writes
+the text of such an error to standard error. Any error that one of the two
+checks of the start phase finds is answered as `wedged` with nothing written.
+Required faults and enabling state: any wedge; three are fixtured at the CLI
+boundary, and more in the crate's own tests.
+Confidence: high - [evidence](evidence/an-observed-wedge-cause-reaches-the-operator.md). `crates/daemon/src/bin/eidnara-host.rs#wedged_line` puts the probe's reason into
+the line as it stands. `crates/daemon/src/bin/eidnara-host.rs#probed` writes it for
+`status` and `probe`, and `crates/daemon/src/bin/eidnara-host.rs#settle_probe` for
+`start`, `stop` and `restart`, so each answer with the reason `wedged` for a probe's
+verdict has it. An answer with the state `wedged` and another reason, as for a
+refused launcher envelope or a `startup_timeout`, has no such line.
+Existing check: `emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedged`
+and `a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file`
+(`crates/daemon/tests/lifecycle_cli.rs`) read the prefix, the word and the path of
+the line, and no reason's words. In-crate tests assert the reason field directly.
+`a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
 (`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error text of one `Insecure`
 probe error.
-Impact: twelve of thirteen diagnosable causes are indistinguishable to an
-operator, and remediation advice is uniform where the causes are not.
-Open questions:
-
-- Is only the forwarded reason a contract, with the other twelve as pure
-  diagnostics? If so they are diagnostics nobody can see. (needs human input)
+Impact: causes that no output tells apart are indistinguishable to an operator, and
+the remediation in the result line is uniform where the causes are not.
+Open questions: None.
 
 ---
 
@@ -4610,14 +4610,14 @@ because it touches record text this synthesis may not edit.
   deadline computation at `setup_socket.rs:246-248` precedes it. `send_grant` is
   the first statement that touches the peer, and the substance of the finding is
   unchanged: it completes at `:260` before the first `read_message` at `:261`.
-- The runtime directory is set to `0700` when needed at `instance.rs:717-718`.
-  The enclosing `instance.rs:690-719` block also checks the owner and directory
-  type at `:692-699`.
+- The runtime directory is set to `0700` when needed at `crates/host-runtime/src/instance.rs#open_or_create_managed_dir`.
+  The same function also checks the owner and directory
+  type ahead of that.
 - Lens B's production-guard inventory undercounts. It reports zero assertions,
   three `.expect(`, four constant-time comparisons, and five `let _ =` in the
   production halves. Re-derived per file by cutting each at its last
   `#[cfg(test)]`, the figures are **one** `debug_assert!`
-  (`instance.rs:739-742`), **five** `.expect(`, **five** constant-time
+  (`crates/host-runtime/src/instance.rs#write_atomic_owner_only`), **five** `.expect(`, **five** constant-time
   comparisons, and **nine** `let _ =`. The corrections and their sites are in
   [existing-checks.md](setup-identity/existing-checks.md); none of them changes a record.
 
@@ -4694,8 +4694,8 @@ cited here is gone: after PR #131 (merge `5d638e3e8`) that doc states a
 
 **Credentials do not survive an incarnation, and that is the good news here.**
 The 32-byte key and the 16-byte daemon id are each a fresh `getrandom` inside
-`InstanceGuard::acquire` (`instance.rs:271-272` and `:273-274`), drawn after the
-lock race is won on the reasoning stated at `:246`, and the server nonce is a
+`InstanceGuard::acquire` (`crates/host-runtime/src/instance.rs#acquire`), drawn after the
+lock race is won on the reasoning that its documentation states, and the server nonce is a
 fresh `random_nonce()` per handshake (`auth.rs:245`, drawing at `:379-383`). So a
 snapshot from a previous incarnation fails at `InvalidServerProof` or
 `DaemonIdMismatch` before the peer emits `ClientAuth`, and a captured `ClientAuth`
@@ -4710,9 +4710,9 @@ incarnation N's snapshot.
 socket if chmod fails (`:50-51`). Between those calls the socket exists at
 `0777 & ~umask`, so a permissive umask opens a real window. The containing
 runtime directory protects that interval: it is already `0700` or is set to
-`0700` (`instance.rs:717-718`). The path is fully predictable, with no random
-component: `${dataDir}/eidnara/run/setup.sock`, from `instance.rs:174-178`,
-`:191-198` and `runtime.rs:847`. The occupant check requires an existing socket
+`0700` (`crates/host-runtime/src/instance.rs#open_or_create_managed_dir`). The path is fully predictable, with no random
+component: `${dataDir}/eidnara/run/setup.sock`, from `crates/host-runtime/src/instance.rs#managed_dir_path`,
+`crates/host-runtime/src/instance.rs#runtime_dir_path` and `runtime.rs:847`. The occupant check requires an existing socket
 owned by the effective uid (`setup_socket.rs:33-42`); it does not check the old
 mode. The tests keep a refused regular file in place (`:503-511`) and show that a
 loosely permissioned socket owned by the caller is replaced (`:514-535`).
@@ -4776,7 +4776,7 @@ execution, is the remaining gap.
 `cargo test -p host-runtime --doc`, but this sub-part has zero doctests: a grep for
 `/// ``` ` and `//! ``` ` fences across `setup_socket.rs`, `auth.rs`,
 `instance.rs` and `connection_file.rs` returns zero in each file, verified at
-`HEAD`. The one `debug_assert!` in scope (`instance.rs:739-742`, re-verified) is compiled out
+`HEAD`. The one `debug_assert!` in scope (`crates/host-runtime/src/instance.rs#write_atomic_owner_only`, re-verified) is compiled out
 of release builds; CI's debug-profile test runs compile it, so it fires under test
 and never in a release binary.
 
@@ -5008,7 +5008,7 @@ host. And an impostor listener at the published path trying to extract a
 
 The mechanism under all three is that only the host's own randomness carries any
 freshness burden. The `server_nonce` is drawn per handshake (`auth.rs:245`), the
-key and daemon id are drawn per incarnation (`instance.rs:271-274`), and the
+key and daemon id are drawn per incarnation (`crates/host-runtime/src/instance.rs#acquire`), and the
 peer-supplied `client_nonce` is never inspected for freshness, uniqueness, or
 non-repetition. `role` is inspected even less: it is parsed and discarded
 (`auth.rs:70-83`). So the first two records are refusals the host performs and the
@@ -5074,7 +5074,7 @@ this is the realistic path into the property rather than an attack.
 Required faults and enabling state: two host incarnations in the same data
 directory, plus a peer that reuses the earlier snapshot.
 Confidence: high - [evidence](evidence/setup-a-credentials-do-not-survive-a-host-incarnation.md). Verified: key and daemon id are each a fresh `getrandom` inside `acquire`
-(`instance.rs:271-274`), the ordering comment at `:246` states credentials
+(`crates/host-runtime/src/instance.rs#acquire`), its documentation states credentials
 are minted after the lock is won, and `ConnectionInfo` carries both by value
 (`connection_file.rs:37-38`) so nothing persistent backs them.
 Existing check: none direct. `auth.rs:385-403` claims two bootstrap tests
@@ -5141,7 +5141,7 @@ there.
 
 Both records have the same shape and the same weakness. Each rests on a
 conjunction or an ordering that is correct today for a reason stated in a
-*different* file: `instance.rs:717-718` sets the parent directory to `0700` when
+*different* file: `crates/host-runtime/src/instance.rs#open_or_create_managed_dir` sets the parent directory to `0700` when
 needed, and neither file states that dependency. And in both records the
 untested residue is the clause a reader would most expect to be load-bearing: the
 pre-chmod window in one, the owner clause of the occupant gate in the other.
@@ -5163,7 +5163,7 @@ traversal to every other uid. `always` because the exposure is instantaneous and
 a single sample inside the window is a violation.
 Fault/timing angle: the window is between `setup_socket.rs:48` and `:49`. `bind`
 creates the socket with `0777 & ~umask`; tightening the mode is a separate
-syscall. `instance.rs:690-719` leaves the containing runtime directory in
+syscall. `crates/host-runtime/src/instance.rs#open_or_create_managed_dir` leaves the containing runtime directory in
 mode `0700`, so the parent protects this interval before the socket's own mode
 is set.
 Required faults and enabling state: a permissive umask in the host's process, and
@@ -5172,10 +5172,10 @@ additionally needs a second uid, which may be unconstructible in CI and should b
 recorded as such rather than skipped silently.
 Confidence: high - [evidence](evidence/setup-a-the-setup-socket-is-never-connectable-outside-the-owning-uid.md). Verified: the bind-then-chmod order at `setup_socket.rs:48-49`, the attempted
 unlink after a failed chmod at `:50-51`, and the parent mode check and repair at
-`instance.rs:690-719`.
+`crates/host-runtime/src/instance.rs#open_or_create_managed_dir`.
 Existing check: `setup_socket.rs:490-501` `setup_socket_is_owner_only` asserts the
 mode after `bind_owner_only` returns, so it covers the end state and not the
-window. `instance.rs:1186` `permissive_umask_still_yields_owner_only_dir_and_file`
+window. `crates/host-runtime/src/instance.rs#permissive_umask_still_yields_owner_only_dir_and_file`
 covers the directory and the connection file under a permissive umask but not the
 socket. Status unaudited.
 Impact: low today, because the parent directory is the real gate. The property is
@@ -5796,7 +5796,7 @@ executes anywhere, so nothing here has been measured.
   [setup-a-credentials-do-not-survive-a-host-incarnation](#setup-a-credentials-do-not-survive-a-host-incarnation).
   Two replay horizons over one construction. Within an incarnation the defence is
   the per-handshake `server_nonce` (`auth.rs:245`); across incarnations it is the
-  per-start key and daemon id (`instance.rs:271-274`). Hypothesis: the
+  per-start key and daemon id (`crates/host-runtime/src/instance.rs#acquire`). Hypothesis: the
   incarnation record *dominates* the within-incarnation one for the specific
   mutation "the nonce became derived or counter-based", because rotating
   credentials would still refuse the old snapshot; it does **not** dominate for
@@ -8767,7 +8767,7 @@ the additional condition that the caller keeps polling `run`.**
 | --- | --- | --- | --- |
 | 1 | Process panic hook | `:647` | **Unconditional, and before config validation.** `Once`-guarded inside `panic_boundary::install` (`panic_boundary.rs:39`), so idempotent across repeated `run` calls |
 | 2 | `HostConfig::validate` | `:648` | Unconditional. First rejection point |
-| 3 | `InstanceGuard::acquire` retry loop | `:656-679` | Unconditional. 4 attempts, 25 ms apart (`instance.rs:828-829`), so a 75 ms budget; not configurable |
+| 3 | `InstanceGuard::acquire` retry loop | `:656-679` | Unconditional. 4 attempts, 25 ms apart (`crates/host-runtime/src/instance.rs#LOCK_RETRY_ATTEMPTS`), so a 75 ms budget; not configurable |
 | 4 | `Starting` lifecycle record | `:680-682` | Unconditional |
 | 5 | `Arc::new(handler)` | `:684` | Unconditional |
 | 6 | `install_connection_key` | `:685` | Unconditional. Handler learns the auth key before any listener exists |
@@ -9827,7 +9827,7 @@ Exercised: not yet - nothing enumerates the fields against their consumers
 Guarantee: Every field an embedder can set on `HostConfig`, `HostLimits`,
 `HostTiming`, `LivenessPolicy`, or `HostInit` reaches at least one consumer, so
 setting it changes some observable host behaviour.
-Check: `always` - for each public configuration field, two host executions that differ only in that field produce the documented observable difference for its family: a limit field moves the admission boundary at which a request or connection is rejected, a timing field moves the instant at which the corresponding deadline fires under paused time, a liveness field changes the probe cadence or the retirement decision, an init field arrives unchanged in the `HostInit` passed to `HostHandler::initialize` (`handler.rs:771`), asserted at the handler rather than through client-visible behaviour, because the host does not publish `host_capabilities` or `storage` and a conforming handler may ignore them; and each direct `HostConfig` field has its own oracle: `data_dir` moves the managed directory the host resolves and publishes into (`instance::data_dir_path`, `instance.rs:133`, called from `runtime.rs:675`), `daemon_ver` changes the value published with the setup socket (`runtime.rs:823`) and echoed in the `ServerProof`, and `payload_manifest_digest` changes the field of that name in the lifecycle record `host-lifecycle.json` (`runtime.rs:676`, validated as 64 lowercase hex characters), which a reader of that record observes; the connection file carries no digest. A read site outside `config.rs` and outside a `Debug` implementation is a necessary screen, not the check: a field that is read and ignored fails. `always` because it is a property of the surface, evaluated once per field.
+Check: `always` - for each public configuration field, two host executions that differ only in that field produce the documented observable difference for its family: a limit field moves the admission boundary at which a request or connection is rejected, a timing field moves the instant at which the corresponding deadline fires under paused time, a liveness field changes the probe cadence or the retirement decision, an init field arrives unchanged in the `HostInit` passed to `HostHandler::initialize` (`handler.rs:771`), asserted at the handler rather than through client-visible behaviour, because the host does not publish `host_capabilities` or `storage` and a conforming handler may ignore them; and each direct `HostConfig` field has its own oracle: `data_dir` moves the managed directory the host resolves and publishes into (`instance::data_dir_path`, `crates/host-runtime/src/instance.rs#data_dir_path`, called from `runtime.rs:675`), `daemon_ver` changes the value published with the setup socket (`runtime.rs:823`) and echoed in the `ServerProof`, and `payload_manifest_digest` changes the field of that name in the lifecycle record `host-lifecycle.json` (`runtime.rs:676`, validated as 64 lowercase hex characters), which a reader of that record observes; the connection file carries no digest. A read site outside `config.rs` and outside a `Debug` implementation is a necessary screen, not the check: a field that is read and ignored fails. `always` because it is a property of the surface, evaluated once per field.
 Fault/timing angle: none. This is a static property of the wiring.
 Required faults and enabling state: none. The check is an enumeration, best
 expressed as a test that names each field and its consumer, or as a review gate.
@@ -10217,7 +10217,7 @@ Open questions: None.
 ### coordination-locks-live-beside-the-managed-subtree
 
 Type: safety
-Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `instance.rs:264` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs:817`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
+Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `crates/host-runtime/src/instance.rs#acquire` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs#probe_lifecycle`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
 Status: active
 Exercised: partial - the transaction lock path literal and the inode identity across a managed-subtree replacement are asserted, but the `lifetime.lock` half of the literal-path check is derived from the crate's own `COORDINATION_DIR_NAME` and `LIFETIME_LOCK_NAME` constants (`tests/lifecycle.rs:1872-1875`), so a change to either constant moves the oracle with it; the evidence names the missing test that spells the lifetime path independently.
 Guarantee: The lifetime and transaction locks live at `<root>/.eidnara-coordination/{lifetime,transaction}.lock`, outside `<root>/eidnara`, so replacing the managed subtree neither moves nor splits the fence, and independent openers see one inode identity.

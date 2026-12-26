@@ -116,7 +116,8 @@ claim, with any cache-key concern belonging to a later part.
    pong pre-answer guard's absence is an oversight; whether a promoted generation
    is owed a goodbye during drain; whether a failed phase demotion should abort
    unpublication; whether pre-coordination releases are trusted by definition;
-   whether the twelve unforwarded wedge reasons are contract or diagnostics;
+   whether the twelve unforwarded wedge reasons are contract or diagnostics
+   (diagnostics, by #1824);
    whether the CI exclusion is deliberate; and how the freshness window and the
    phase budgets should be coupled. Several decide whether a record is a defect, a
    documentation fix, or a non-issue.
