@@ -4287,7 +4287,7 @@ mod tests {
                         let lost = lost.expect("a cancelled run is a result");
                         assert_eq!(lost.end, SubprocessEnd::TeardownUnconfirmed);
                     });
-                    assert_the_late_fork_executes_nothing(runtime, data, held);
+                    assert_the_late_fork_executes_nothing(runtime, data, held, 0, LATE);
                 });
             });
         }
@@ -4299,29 +4299,55 @@ mod tests {
                 "a_cancelled_run_whose_registrar_started",
                 |runtime, data| {
                     behind_a_held_spawner(runtime, data, |held| {
-                        assert_the_late_fork_executes_nothing(runtime, data, held);
+                        let free = BLOCKING_SLOTS - 2;
+                        assert_the_late_fork_executes_nothing(runtime, data, held, free, LATE);
                     });
                 },
             );
         }
 
-        /// Cancels a run whose fork waits for the held spawner, and frees the spawner between the run's two graces.
+        /// Rejects a cancelled run whose pid comes within its first wait and which reads the spawn's error as no proof. A free slot serves the scan of the group's members here.
+        #[test]
+        fn a_cancelled_run_whose_pid_comes_in_time() {
+            in_a_child_of(
+                "a_cancelled_run_whose_pid_comes_in_time",
+                |runtime, data| {
+                    behind_a_held_spawner(runtime, data, |held| {
+                        let free = BLOCKING_SLOTS - 2;
+                        assert_the_late_fork_executes_nothing(runtime, data, held, free, SHORT);
+                    });
+                },
+            );
+        }
+
+        /// The grace of a run that is cancelled ahead of its fork.
+        const GRACE: Duration = Duration::from_millis(1600);
+        /// Behind the first of that run's two waits.
+        const LATE: Duration = Duration::from_millis(1800);
+
+        /// Cancels a run whose fork waits for the held spawner, and frees the spawner `behind` the cancellation. `free` slots are free from ahead of the cancellation until then: a registrar that started keeps its slot while it waits for the pid, and one that lost its ends gives it back.
         fn assert_the_late_fork_executes_nothing(
             runtime: &Runtime,
             data: &Path,
             held: &CancellationToken,
+            free: usize,
+            behind: Duration,
         ) {
-            let (grace, cancel) = (SHORT * 8, CancellationToken::new());
+            let cancel = CancellationToken::new();
             let ended = runtime.block_on(async {
-                let mut late = std::pin::pin!(run_marking(data, grace, &cancel));
+                let mut late = std::pin::pin!(run_marking(data, GRACE, &cancel));
                 let pending = timeout(SHORT, &mut late).await;
                 assert!(pending.is_err(), "the fork was not late");
+                until_slots_are_taken(BLOCKING_SLOTS - free).await;
                 cancel.cancel();
-                let pending = timeout(grace + SHORT, &mut late).await;
+                let pending = timeout(behind, &mut late).await;
                 assert!(pending.is_err(), "the run ended ahead of its fork");
+                let left = blocking_slots().available_permits();
+                assert_eq!(left, free, "the registrar had not started");
                 held.cancel();
                 late.await
             });
+            assert!(!has_a_child(), "the run ended ahead of its child");
             let result = ended.expect("a cancelled run is a result");
             assert_eq!(result.end, SubprocessEnd::Cancelled);
             assert!(!result.record_retained);
@@ -4424,6 +4450,7 @@ mod tests {
                 |runtime, data| {
                     let release = take_the_pool(runtime);
                     let (deadline, cancel) = (SHORT * 5, CancellationToken::new());
+                    let started = std::time::Instant::now();
                     runtime.block_on(async {
                         let mut run = std::pin::pin!(run_marking(data, deadline, &cancel));
                         tokio::select! {
@@ -4432,6 +4459,7 @@ mod tests {
                         }
                         // The runtime's one thread is held from here, so the waiter runs behind the registrar's job, which has its slot and gives it back when it ends.
                         until_slots_are_taken(1).await;
+                        assert!(started.elapsed() < deadline, "the waiter has the ends");
                         std::thread::sleep(deadline);
                         drop(release);
                         hold_until_free(BLOCKING_SLOTS);
