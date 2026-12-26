@@ -19,6 +19,7 @@ import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import type { OpenFilesShortage } from "../open-files";
+import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly } from "../safe-ancestor";
 import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
@@ -70,6 +71,7 @@ import {
     type DataRootResolution,
     lifecycleDirPath,
     resolveLifecycleDataRoot,
+    rootFaultOf,
     runtimeDirPath,
 } from "./paths";
 
@@ -431,12 +433,13 @@ function configLocationEnv(env: Record<string, string | undefined>): Record<stri
 /**
  * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a
  * command that shows where one is not. This function reads no file. The text holds paths as they are, so
- * whoever shows the text escapes it.
+ * whoever shows the text escapes it. For a root that was refused as its links were followed, `refusedAt` is where.
  */
 export function startObstacle(
     reason: string,
     dataRoot: string,
     staging?: StagingFault,
+    refusedAt?: StagingFault,
 ): string | undefined {
     const look = (...paths: string[]): string =>
         paths.some((at) => DISPLAY_UNSAFE.test(at))
@@ -449,10 +452,26 @@ export function startObstacle(
                 ? "Above the first one named eidnara or .eidnara-coordination the"
                 : "The"
         } group may write too if its id is your user id and you are not root.`;
-    const cure =
-        staging?.cure === undefined || DISPLAY_UNSAFE.test(staging.directory)
+    const cureOf = (fault: StagingFault | undefined): string =>
+        fault?.cure === undefined || DISPLAY_UNSAFE.test(fault.directory)
             ? ""
-            : ` \`${staging.cure} ${shellQuote(staging.directory)}\` takes that away.`;
+            : ` \`${fault.cure} ${shellQuote(fault.directory)}\` takes that away.`;
+    const cure = cureOf(staging);
+    const links =
+        "followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.";
+    if (reason === "data_dir_insecure" && refusedAt !== undefined) {
+        const { directory, fault } = refusedAt;
+        const command = cureOf(refusedAt);
+        const at = directory === dataRoot ? shellQuote(dataRoot) : `at ${shellQuote(directory)}`;
+        // A path can be long, and a toast shows the beginning alone. So each stands once, the directory in its command
+        // where there is one, and the command that looks comes last.
+        const refusal = command
+            ? `Eidnara refuses its data root: there is a directory on the way, and ${fault}.${command}`
+            : `Eidnara refuses its data root ${at}: ${fault}.`;
+        // A name that is wrong as it is spelled has nothing behind it to look at.
+        if (dataRoot.includes("\uFFFD") || hasParentPathComponent(dataRoot)) return refusal;
+        return `${refusal} A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. ${look(dataRoot)}`;
+    }
     if (staging !== undefined && (reason === "native_payload_invalid" || reason === "wedged")) {
         const cannot = reason === "wedged" ? "use" : "put its launcher into";
         return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
@@ -460,7 +479,7 @@ export function startObstacle(
     if (reason === "data_dir_insecure" && staging !== undefined)
         return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} It and each directory above it must be a directory and no link, ${owned(staging.directory)}`;
     if (reason === "data_dir_insecure")
-        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.`;
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is ${links}`;
     if (reason === "wedged") {
         const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
         const three = own.map((at) => at(dataRoot));
@@ -471,6 +490,15 @@ export function startObstacle(
         return `A daemon hangs, or one of Eidnara's own directories is not as it has to be.${below} ${look(...three)} Each of the three that exists is right where it belongs to you and nobody else can open or write it.`;
     }
     return undefined;
+}
+
+/** {@link startObstacle} for a root that the environment names and that was refused before anything looked behind it. */
+export function refusedRootObstacle(
+    resolution: DataRootResolution | undefined,
+): string | undefined {
+    if (resolution === undefined || resolution.ok || !("root" in resolution)) return undefined;
+    const refusedAt = rootFaultOf(resolution);
+    return refusedAt && startObstacle(resolution.reason, resolution.root, undefined, refusedAt);
 }
 
 export class HostLifecyclePolicy {
@@ -578,7 +606,8 @@ export class HostLifecyclePolicy {
     /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
     obstacle(result: DaemonResultV1): string | undefined {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
-        if (result.ok || !data.ok) return undefined;
+        if (result.ok) return undefined;
+        if (!data.ok) return refusedRootObstacle(data);
         return startObstacle(
             result.reason,
             data.root,

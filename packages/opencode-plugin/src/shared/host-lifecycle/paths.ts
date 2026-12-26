@@ -12,6 +12,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
+import { shellQuote } from "../shell-quote";
 import type { StagingFault } from "./bootstrap";
 import type { FailingReason, Remediation } from "./contract-vocabulary";
 
@@ -71,13 +72,32 @@ function spelledDataRoot(env: Record<string, string | undefined>): string | Refu
     return rootSpellingRefusal(home) ?? path.join(home, ".local", "share");
 }
 
-function refusedRoot(root: string): RefusedRoot {
-    return { ok: false, reason: "data_dir_insecure", root };
+/** Where each refusal of a root ended, for the notice of this process. No result carries it, since it names a path. */
+const rootFaults = new WeakMap<DataRootResolution, StagingFault>();
+
+/** The directory or link at which `resolution` ended, and why; `undefined` for a root that was found. */
+export function rootFaultOf(resolution: DataRootResolution): StagingFault | undefined {
+    return rootFaults.get(resolution);
+}
+
+function refusedRoot(root: string, fault: StagingFault, retryable?: true): RefusedRoot {
+    const refused: RefusedRoot = {
+        ok: false,
+        reason: "data_dir_insecure",
+        root,
+        ...(retryable ? { retryable } : {}),
+    };
+    rootFaults.set(refused, fault);
+    return refused;
 }
 
 function rootSpellingRefusal(root: string): RefusedRoot | null {
     // JS's environment strings cannot distinguish a decoder replacement from a spelled U+FFFD.
-    return root.includes("\uFFFD") || hasParentPathComponent(root) ? refusedRoot(root) : null;
+    if (root.includes("\uFFFD"))
+        return refusedRoot(root, { directory: root, fault: "its name is not UTF-8" });
+    return hasParentPathComponent(root)
+        ? refusedRoot(root, { directory: root, fault: "its name goes up with `..`" })
+        : null;
 }
 
 const GROUP_OR_OTHER_WRITABLE = 0o022;
@@ -102,12 +122,17 @@ export function isSafeAncestor(
 export function ancestorFault(
     directory: string,
     stat: { uid: number; gid: number; mode: number },
+    strict = isHeldStrictly(directory),
 ): StagingFault | undefined {
-    if (isSafeAncestor(stat, isHeldStrictly(directory))) return undefined;
+    if (isSafeAncestor(stat, strict)) return undefined;
     if (stat.uid !== process.geteuid?.() && stat.uid !== 0)
         return { directory, fault: `it belongs to user id ${stat.uid}` };
-    const writers = `${stat.mode & 0o020 ? "g" : ""}${stat.mode & 0o002 ? "o" : ""}`;
-    return { directory, fault: "other users can write it", cure: `chmod ${writers}-w` };
+    return { directory, fault: "other users can write it", cure: withoutWriters(stat.mode) };
+}
+
+/** The command that takes the write bits of `mode` away from everybody but the owner. */
+function withoutWriters(mode: number): string {
+    return `chmod ${mode & 0o020 ? "g" : ""}${mode & 0o002 ? "o" : ""}-w`;
 }
 
 /** The words of a failed system call, such as `EACCES: permission denied`, without its path. */
@@ -137,52 +162,73 @@ export function followLinks(
     user: number | undefined = process.geteuid?.(),
 ): SpelledRootResolution {
     const unchanged = { ok: true, root } as const;
-    const refused = refusedRoot(root);
+    const refuse = (directory: string, fault: string): RefusedRoot =>
+        refusedRoot(root, { directory, fault });
     const rest = namesFromLast(root);
     if (rest.includes("..")) return unchanged;
     let found = "/";
+    let looked = found;
     let links = 0;
     try {
-        let safe = isSafeAncestor(lstatSync(found), true);
+        // The first part passed that is no safe ancestor.
+        let unsafe = ancestorFault(found, lstatSync(found), true);
         for (let name = rest.pop(); name !== undefined; name = rest.pop()) {
             if (name === "..") {
-                if (!safe) return refused;
+                if (unsafe) return refusedRoot(root, unsafe);
                 found = path.dirname(found);
                 continue;
             }
             const next = path.join(found, name);
+            looked = next;
             const entry = lookAt(next);
             if (entry === undefined) {
                 // The host makes what is not there, and a parent segment has nothing to leave.
                 if (links === 0) return unchanged;
-                if (rest.includes("..")) return refused;
+                if (rest.includes(".."))
+                    return refuse(next, "it does not exist, and a link goes up from it");
                 return { ok: true, root: path.join(next, ...rest.reverse()) };
             }
             if (!entry.isSymbolicLink()) {
                 if (!entry.isDirectory() && rest.length > 0) {
-                    return links === 0 ? unchanged : refused;
+                    return links === 0 ? unchanged : refuse(next, "it is no directory");
                 }
-                safe &&= entry.isDirectory() && isSafeAncestor(entry, true);
+                unsafe ??= entry.isDirectory()
+                    ? ancestorFault(next, entry, true)
+                    : { directory: next, fault: "it is no directory" };
                 found = next;
                 continue;
             }
             links += 1;
-            const shared = (lstatSync(found).mode & GROUP_OR_OTHER_WRITABLE) !== 0;
-            const foreign = entry.uid !== user && entry.uid !== 0;
-            if (!safe || shared || foreign || links > MAX_LINKS) return refused;
+            if (unsafe) return refusedRoot(root, unsafe);
+            const holder = lstatSync(found);
+            if ((holder.mode & GROUP_OR_OTHER_WRITABLE) !== 0) {
+                // It has the sticky bit, or it had been unsafe. The bits of a directory like /tmp are right, so no
+                // command stands here: it is the link that has to go elsewhere.
+                return refuse(
+                    found,
+                    `others can write it, and it holds the link ${shellQuote(name)}`,
+                );
+            }
+            if (entry.uid !== user && entry.uid !== 0)
+                return refuse(next, `this link belongs to user id ${entry.uid}`);
+            if (links > MAX_LINKS)
+                return refuse(
+                    next,
+                    `it is link number ${links}, and more than ${MAX_LINKS} are taken for a circle`,
+                );
             const bytes = readlinkSync(next, "buffer");
             let target: string;
             try {
                 target = UTF8.decode(bytes);
             } catch {
-                return refused;
+                return refuse(next, "the target of this link is not UTF-8");
             }
             if (path.isAbsolute(target)) found = "/";
             rest.push(...namesFromLast(target));
         }
-    } catch {
+    } catch (error) {
         // A failed metadata read found neither a usable root nor a confirmed violation.
-        return { ...refused, retryable: true };
+        return refusedRoot(root, { directory: looked, fault: faultOf(error) }, true);
     }
     return links === 0 ? unchanged : { ok: true, root: found };
 }
@@ -237,17 +283,26 @@ export function defaultConnectionFilePath(
     return defaultConnectionFileSelector(fallbackRoot, env)();
 }
 
+/** Selects the default connection file at each call, `null` for a refused root. */
+export interface ConnectionFileSelector {
+    (): string | null;
+    /** The root itself, as the same call finds it. */
+    resolution: () => DataRootResolution;
+}
+
 /** Retains the spelling, so a retry after I/O failure does not select a different data root. */
 export function defaultConnectionFileSelector(
     fallbackRoot: () => string,
     env: Record<string, string | undefined> = process.env,
-): () => string | null {
+): ConnectionFileSelector {
     const spelled = spelledDataRoot(env);
-    return () => {
-        const resolution = settleSpelledRoot(spelled);
-        if (resolution.ok) return connectionFilePath(resolution.root);
-        return resolution.reason === "no_data_dir" ? connectionFilePath(fallbackRoot()) : null;
+    const resolution = () => settleSpelledRoot(spelled);
+    const select = () => {
+        const settled = resolution();
+        if (settled.ok) return connectionFilePath(settled.root);
+        return settled.reason === "no_data_dir" ? connectionFilePath(fallbackRoot()) : null;
     };
+    return Object.assign(select, { resolution });
 }
 
 /** The data root, and what the environment spells: with a link on the way, a path can hold either. */

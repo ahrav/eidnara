@@ -20,7 +20,7 @@ use crate::dispatch::{
 };
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
-use crate::ring_transport::{PreparedRing, ShmReceiver};
+use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
@@ -107,8 +107,8 @@ pub struct GenerationCore {
 /// fixed ring descriptors, commit activation, then retain the socket only as
 /// peer-lifetime evidence while application frames use the ring.
 ///
-/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity is
-/// left, the peer gets the message that says so in place of the descriptors.
+/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity comes
+/// free within `place_wait`, the peer gets the message that says so in place of the descriptors.
 ///
 /// This task owns the setup socket and ring candidate together. Any setup
 /// failure or unexpected socket closure retires that exact ring generation.
@@ -117,6 +117,8 @@ pub async fn run_connection<H: HostHandler>(
     mut stream: UnixStream,
     handshake_permit: OwnedSemaphorePermit,
 ) {
+    // The wait for a place is spent from the client's own two seconds, which run while it signs in too.
+    let place_deadline = Instant::now() + shared.timing.place_wait;
     let auth = crate::auth::authenticate_server(
         &mut stream,
         shared.auth_key.bytes(),
@@ -127,16 +129,33 @@ pub async fn run_connection<H: HostHandler>(
     .await;
     // `role` is unverified reporting metadata.
     // `role` does not affect admission for a valid proof.
-    if auth.is_err() {
+    let Ok(peer) = auth else {
         return;
-    }
+    };
 
-    // Authenticated capacity is acquired before the generation is published.
-    let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
-        // The peer proved the key, so it is told why it gets no connection. The write holds the handshake permit.
-        let deadline = Instant::now() + shared.timing.transport_setup_deadline;
-        let _ = crate::setup_socket::send_full(&mut stream, deadline).await;
-        return;
+    // Authenticated capacity is acquired before the generation is published. A connection that ends gives its permit
+    // back behind its close, and the memory of its rings once its peer has let go of them, so the last place can be free
+    // a moment later than its client knows. A start check dials and closes right ahead of the connection that stays.
+    // The process keeps places for its own clients, so that its runs and the terminals take none from each other.
+    let is_own = shared.limits.own_connections > 0 && peer.is_own();
+    let permits = if is_own {
+        &shared.own_permits
+    } else {
+        &shared.connection_permits
+    };
+    let permit = match permits.clone().try_acquire_owned() {
+        Ok(permit) => Some(permit),
+        Err(_) => tokio::select! {
+            // Every place comes free behind a stop, so nobody is told of a full daemon then.
+            () = shared.shutdown.cancelled() => return,
+            waited = timeout_at(place_deadline, permits.clone().acquire_owned()) => {
+                waited.ok().and_then(Result::ok)
+            }
+        },
+    };
+    let Some(connection_permit) = permit else {
+        // The write holds the handshake permit.
+        return tell_full(&shared, &mut stream).await;
     };
     drop(handshake_permit);
     let _connection_permit = connection_permit;
@@ -150,10 +169,20 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
-        budget_wait: shared.timing.budget_wait(shared.limits.max_connections),
+        budget_wait: shared
+            .timing
+            .budget_wait(shared.limits.all_connections() - 1),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
-        ring.prepare_held(ingress, queue_frames, frame_deadline, Some(held))
+        let room_by = place_deadline.into_std();
+        ring.prepare_held(
+            ingress,
+            queue_frames,
+            frame_deadline,
+            Some(held),
+            room_by,
+            is_own,
+        )
     });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.
     // A dropped `CancellationToken` does not cancel `root`; late completion
@@ -170,7 +199,7 @@ pub async fn run_connection<H: HostHandler>(
             return;
         }
     };
-    let Ok(Ok(PreparedRing {
+    let PreparedRing {
         descriptor,
         descriptors,
         sender,
@@ -178,9 +207,10 @@ pub async fn run_connection<H: HostHandler>(
         io,
         root,
         read_cancel,
-    })) = prepared
-    else {
-        return;
+    } = match prepared {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(PrepareError::NoRoom)) => return tell_full(&shared, &mut stream).await,
+        Ok(Err(PrepareError::Unavailable)) | Err(_) => return,
     };
     let Ok(token) = activation_token() else {
         sender.discard();
@@ -224,6 +254,12 @@ pub async fn run_connection<H: HostHandler>(
     }));
     serve_generation(&shared, generation, receiver, io_task).await;
     shared.ring.record_reclamation();
+}
+
+/// Tells a peer that proved the key why it gets no connection.
+async fn tell_full<H: HostHandler>(shared: &HostShared<H>, stream: &mut UnixStream) {
+    let deadline = Instant::now() + shared.timing.transport_setup_deadline;
+    let _ = crate::setup_socket::send_full(stream, deadline).await;
 }
 
 fn activation_token() -> Result<String, ()> {
