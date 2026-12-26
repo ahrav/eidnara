@@ -268,124 +268,96 @@ it("resolves a google-antigravity lease in a registry that holds google-antigrav
     expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
 });
 
-it("reports provider auth and transport failures as provider_unavailable, not model_failed", async () => {
-    const model: Model<Api> = {
-        id: "m",
-        name: "custom",
-        provider: "custom-native",
-        api: source,
-        baseUrl: "http://127.0.0.1",
-        reasoning: false,
-        input: ["text"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 32000,
-        maxTokens: 16000,
-    };
-    const failed = (errorMessage: string): AssistantMessage => ({
-        role: "assistant",
-        content: [],
-        api: source,
-        provider: model.provider,
-        model: model.id,
-        stopReason: "error",
-        errorMessage,
-        timestamp: 0,
-        usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-    });
-    let errorMessage = "";
-    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
-        const events = createAssistantMessageEventStream();
-        events.push({ type: "error", reason: "error", error: failed(errorMessage) });
-        return events;
-    };
-    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+it("takes a failed stream for the model's failure by its stop reason and never by its text", async () => {
+    let ended: Pick<AssistantMessage, "errorMessage" | "rawStopReason"> = {};
+    let thrown = false;
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
-            find: () => model,
+            find: () => captureModel,
             getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: () => {
+                if (thrown) throw new Error(ended.errorMessage);
+                const events = createAssistantMessageEventStream();
+                const error = { ...captureResult(""), stopReason: "error" as const, ...ended };
+                events.push({ type: "error", reason: "error", error });
+                return events;
+            },
         },
     } as never);
-    const codeFor = async (message: string): Promise<string> => {
-        errorMessage = message;
-        try {
-            await executor(
-                {
-                    model: "custom-native/m",
-                    system: "system",
-                    prompt: "source",
-                    maxOutputTokens: 8192,
-                    maxOutputBytes: 131072,
-                    maxDurationMs: 90000,
-                },
-                new AbortController().signal,
-            );
-        } catch (error) {
-            return (error as { code: string }).code;
-        }
-        return "resolved";
-    };
-    expect(await codeFor("401 Unauthorized: invalid API key")).toBe("provider_unavailable");
-    expect(await codeFor("429 Too Many Requests")).toBe("provider_unavailable");
-    expect(await codeFor("fetch failed: ECONNREFUSED")).toBe("provider_unavailable");
-    // Pi's request-setup diagnostics for this capture's provider and API, a wrapped cause included.
-    for (const setup of [
+    const codeOf = () =>
+        executor({ ...CAPTURE_WORK, model: "custom-native/m" }, new AbortController().signal).then(
+            () => "resolved",
+            (error) => (error as { code: string }).code,
+        );
+    for (const errorMessage of [
+        "401 Unauthorized: invalid API key",
+        "fetch failed: ECONNREFUSED",
         "Provider is not configured: custom-native",
-        "Unknown provider: custom-native",
-        "No API key for provider: custom-native",
-        'No API key provided for provider "custom-native"',
-        'No API key found for "custom-native"',
-        "No API key found for custom-native.",
-        `Provider custom-native has no API implementation for "${source}"`,
-        "Virtual model custom-native/m must be routed before streaming",
-        "API key auth check failed for provider custom-native: denied",
-        "API key auth failed for provider custom-native: vault locked",
-        "Credential store read failed for custom-native",
-        "Credential store modify failed for custom-native: busy",
-        "OAuth refresh failed for custom-native: invalid_grant",
-        "OAuth auth derivation failed for custom-native",
-        `No API provider registered for api: ${source}`,
-        'Failed to resolve model "custom-native/m" header "x-team" from environment variable: TEAM',
-        'Failed to resolve provider "custom-native" header "x-team" from shell command: team-token',
-        'Failed to resolve model "custom-native/m" header "x-team" from shell command: first\nsecond',
-        'Failed to resolve API key for provider "custom-native"',
-    ]) {
-        expect(await codeFor(setup)).toBe("provider_unavailable");
-    }
-    // A provider's own rejection that quotes these words, names another target, or carries the
-    // diagnostic after other text is a model failure.
-    for (const rejection of [
-        "invalid_request_error: this model is not configured for json output",
-        "invalid_request_error: unsupported parameter",
         "Unknown provider: other-provider",
-        "Provider is not configured: other-provider",
-        "Unknown provider: custom-native-2",
-        "Unknown provider: custom-native: unsupported parameter",
-        "No API key found for custom-native.\nUnsupported parameter",
-        `No API provider registered for api: ${source}: unsupported parameter`,
-        "No API provider registered for api: other-api",
-        "upstream: Provider is not configured: custom-native",
-        "upstream: Unknown provider: custom-native",
-        "upstream says no API key for provider: custom-native",
-        // Pi 1.9 raises this one only from its Google Interactions adapter.
-        "No credentials for provider: custom-native",
-        "Virtual model custom-native/other must be routed before streaming",
-        'Provider custom-native has no API implementation for "other-api"',
-        "Credential store read failed for other-provider",
-        "Credential store read failed for custom-native-2",
-        "Credential store read failed for custom-nativeX",
-        "upstream: Credential store read failed for custom-native",
-        'Failed to resolve model "custom-native/other" header "x-team"',
-        'Failed to resolve model "custom-native/m" header "x-team"; see the docs',
+        "invalid_request_error: unsupported parameter",
+        "The model refused to complete the request",
     ]) {
-        expect(await codeFor(rejection)).toBe("model_failed");
+        ended = { errorMessage };
+        for (thrown of [false, true])
+            expect([errorMessage, await codeOf()]).toEqual([errorMessage, "provider_unavailable"]);
     }
+    thrown = false;
+    const errorMessage = "401 Unauthorized: network connection timed out";
+    for (const [code, reasons] of [
+        [
+            "model_failed",
+            ["refusal", "guardrail_intervened", "content_filter.refusal", "SAFETY", "tool_use"],
+        ],
+        // The answer was whole or cut, and its stream broke behind that.
+        [
+            "provider_unavailable",
+            ["end_turn", "stop", "stop.end_turn", "STOP", "completed", "max_tokens", "length"],
+        ],
+        // The reason names a failure of the network or of the server.
+        ["provider_unavailable", ["network_error", "server_error", "error", "failed"]],
+    ] as const)
+        for (const rawStopReason of reasons) {
+            ended = { errorMessage, rawStopReason };
+            expect([rawStopReason, await codeOf()]).toEqual([rawStopReason, code]);
+        }
+});
+
+it("ends a stream that still sends text at the time limit, and its request with it", async () => {
+    let request: AbortSignal | undefined;
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { signal: AbortSignal },
+            ) => {
+                request = options.signal;
+                const events = createAssistantMessageEventStream();
+                const message = captureResult("");
+                // Text every 5 ms for a second, and then a whole answer.
+                let left = 200;
+                const sending = setInterval(() => {
+                    events.push({
+                        type: "text_delta",
+                        contentIndex: 0,
+                        delta: "x",
+                        partial: message,
+                    });
+                    if (--left > 0) return;
+                    clearInterval(sending);
+                    events.push({ type: "done", reason: "stop", message });
+                }, 5);
+                return events;
+            },
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m", maxDurationMs: 50 };
+    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    expect(request?.aborted).toBe(true);
 });
 
 const captureModel: Model<Api> = {
@@ -1343,85 +1315,4 @@ it("asks Pi for the credential as it is, after a login and a logout in another P
     } finally {
         streams.mockRestore();
     }
-});
-
-it("matches setup diagnostics against the host provider a canonical lease resolves to", async () => {
-    // The lease names `openai/m`; Pi registers the model under `openai-codex`.
-    const model: Model<Api> = { ...captureModel, provider: "openai-codex" };
-    let failure: { thrown: boolean; message: string } = { thrown: false, message: "" };
-    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
-        if (failure.thrown) throw new Error(failure.message);
-        const events = createAssistantMessageEventStream();
-        const error = {
-            ...captureResult(""),
-            provider: model.provider,
-            stopReason: "error" as const,
-        };
-        events.push({
-            type: "error",
-            reason: "error",
-            error: { ...error, errorMessage: failure.message },
-        });
-        return events;
-    };
-    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
-    const executor = piMemoryCaptureExecutor({
-        modelRegistry: {
-            find: (provider: string, id: string) =>
-                provider === "openai-codex" && id === "m" ? model : undefined,
-            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
-        },
-    } as never);
-    const codeFor = async (thrown: boolean, message: string) => {
-        failure = { thrown, message };
-        try {
-            await executor({ ...CAPTURE_WORK, model: "openai/m" }, new AbortController().signal);
-        } catch (error) {
-            return (error as { code: string }).code;
-        }
-        return "resolved";
-    };
-    for (const thrown of [false, true]) {
-        expect(await codeFor(thrown, "Unknown provider: openai-codex")).toBe(
-            "provider_unavailable",
-        );
-        expect(await codeFor(thrown, "Unknown provider: openai")).toBe("model_failed");
-    }
-});
-
-it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", async () => {
-    const interactions: Model<Api> = { ...captureModel, api: "google-interactions" };
-    const reached: string[] = [];
-    const stream = (model: Model<Api>) => {
-        reached.push(model.api);
-        const events = createAssistantMessageEventStream();
-        const error = { ...captureResult(""), api: model.api, stopReason: "error" as const };
-        events.push({
-            type: "error",
-            reason: "error",
-            error: { ...error, errorMessage: "No credentials for provider: custom-native" },
-        });
-        return events;
-    };
-    const codeFor = async (model: Model<Api>) => {
-        const executor = piMemoryCaptureExecutor({
-            modelRegistry: {
-                find: () => model,
-                getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
-                streamSimple: stream,
-            },
-        } as never);
-        try {
-            await executor(
-                { ...CAPTURE_WORK, model: "custom-native/m" },
-                new AbortController().signal,
-            );
-        } catch (error) {
-            return (error as { code: string }).code;
-        }
-        return "resolved";
-    };
-    expect(await codeFor(interactions)).toBe("provider_unavailable");
-    expect(await codeFor(captureModel)).toBe("model_failed");
-    expect(reached).toEqual(["google-interactions", captureModel.api]);
 });

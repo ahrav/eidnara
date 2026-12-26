@@ -570,7 +570,7 @@ export async function flushMemoryCapture(
                 ? "cancelled"
                 : error instanceof NativeCaptureError
                   ? error.code
-                  : "model_failed";
+                  : "provider_unavailable";
             const settled = await release(lease, code);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other

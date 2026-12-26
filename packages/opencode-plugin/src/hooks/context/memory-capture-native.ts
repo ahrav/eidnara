@@ -199,9 +199,10 @@ function describeFailure(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/** OpenCode records missing/expired credentials and provider transport failures on the
- * answer; they say nothing about the model's output, so they must not spend the daemon's
- * model-failure allowance. Non-retryable HTTP errors other than auth are the model's. */
+/** OpenCode records missing/expired credentials, provider transport failures and every status
+ * the provider refuses a request with on the answer; they say nothing about the model's output,
+ * so they must not spend the daemon's model-failure allowance. A recorded error without a
+ * status is the model's unless OpenCode marks it retryable. */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
@@ -210,8 +211,7 @@ function isProviderUnavailable(error: unknown): boolean {
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
     if (failure.name !== "APIError") return false;
-    const status = failure.data?.statusCode;
-    return failure.data?.isRetryable === true || status === 401 || status === 403;
+    return failure.data?.isRetryable === true || typeof failure.data?.statusCode === "number";
 }
 
 /** Removes the directory; the guard outlives a directory that cannot be removed, and
@@ -412,6 +412,11 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * Captures run in a warm private project; only the session is per capture. `pluginUrl` is the address of
  * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
  * extracted, since the project would lack `nativeCaptureHooks`.
+ *
+ * The daemon counts a `model_failed` against the turn the user typed. A failed call is the model's where
+ * OpenCode finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that
+ * `isProviderUnavailable` does not take, or answered without a usable result of the lease's model. A
+ * status, a thrown error and this executor's own time limit are `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -560,7 +565,7 @@ export function openCodeMemoryCaptureExecutor(
                 ? new NativeCaptureError("cancelled")
                 : error instanceof NativeCaptureError
                   ? error
-                  : new NativeCaptureError("model_failed");
+                  : new NativeCaptureError("provider_unavailable");
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)
