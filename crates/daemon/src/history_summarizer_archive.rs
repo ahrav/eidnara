@@ -8,7 +8,7 @@ use memory_store::{
 
 use crate::boundary::completed_tool_arc_crosses_boundary;
 use crate::history_summarizer::{
-    HistorySummarizerStateError, completion_wait_budget, settle_reservation,
+    HistorySummarizerStateError, active_backoff_until, completion_wait_budget, settle_reservation,
 };
 use crate::history_summarizer_chunk::tool_arcs;
 use crate::wire::{FlatBlock, FlatProjection};
@@ -215,9 +215,7 @@ pub fn archive_cause(
     summarizer: &HistorySummarizerDurableState,
     now_ms: i64,
 ) -> Option<ArchiveCause> {
-    let in_backoff = summarizer
-        .failure_backoff_at_ms
-        .is_some_and(|backoff_at_ms| now_ms < backoff_at_ms);
+    let in_backoff = active_backoff_until(summarizer, now_ms).is_some();
     if summarizer.state == HistorySummarizerPhase::Idle {
         return in_backoff.then_some(ArchiveCause::IdleBackoff);
     }
@@ -309,6 +307,7 @@ mod tests {
         CausalInputs, MemoryReviewerJobOutcome, MemoryReviewerJobState, ProducerBinding,
         ReserveOutcome, ReviewTarget,
     };
+    use memory_store::summarizer_timeline::AbandonClass;
     use memory_store::{
         CacheStateSelect, HistorySummarizerAbandonReason, HistorySummarizerChunkRange,
         HistorySummarizerDurableState, HistorySummarizerPhase, MemoryReviewerReservation,
@@ -316,7 +315,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::history_summarizer::persist_history_summarizer_state;
+    use crate::history_summarizer::{abandon, persist_history_summarizer_state};
     use crate::transform::tests::{assistant_tool_call, item, tool_result, wire_item};
     use crate::wire::{IngressMessage, project_messages};
 
@@ -588,6 +587,46 @@ mod tests {
             archive_cause(&HistorySummarizerDurableState::default(), 0),
             None
         );
+    }
+
+    #[test]
+    fn a_stored_backoff_end_holds_up_to_an_hour_ahead_and_no_further() {
+        for (ahead_ms, cause) in [
+            (3_600_000, Some(ArchiveCause::IdleBackoff)),
+            (3_600_001, None),
+        ] {
+            let idle = HistorySummarizerDurableState {
+                failure_backoff_at_ms: Some(NOW + ahead_ms),
+                ..HistorySummarizerDurableState::default()
+            };
+            assert_eq!(archive_cause(&idle, NOW), cause, "{ahead_ms}");
+        }
+    }
+
+    /// The next firing fails at `NOW` with a 60-second cooldown, while the state holds a source deadline `ahead_ms` ahead.
+    fn abandoned_behind_a_source_deadline(ahead_ms: i64) -> HistorySummarizerDurableState {
+        let firing = HistorySummarizerDurableState {
+            state: HistorySummarizerPhase::Firing,
+            source_retry_at_ms: Some(NOW + ahead_ms),
+            ..HistorySummarizerDurableState::default()
+        };
+        abandon(&firing, NOW + 60_000, AbandonClass::Invalidated)
+    }
+
+    #[test]
+    fn a_source_deadline_stored_a_day_ahead_holds_no_backoff_behind_the_next_failure() {
+        const DAY_AND_A_MINUTE_MS: i64 = 86_460_000;
+        let abandoned = abandoned_behind_a_source_deadline(DAY_AND_A_MINUTE_MS);
+        assert_eq!(archive_cause(&abandoned, NOW + 61_000), None);
+    }
+
+    #[test]
+    fn a_source_deadline_within_the_hour_holds_the_backoff_for_its_whole_length() {
+        let abandoned = abandoned_behind_a_source_deadline(300_000);
+        let backoff = Some(ArchiveCause::IdleBackoff);
+        assert_eq!(archive_cause(&abandoned, NOW + 61_000), backoff);
+        assert_eq!(archive_cause(&abandoned, NOW + 299_999), backoff);
+        assert_eq!(archive_cause(&abandoned, NOW + 300_000), None);
     }
 
     fn store_with(
