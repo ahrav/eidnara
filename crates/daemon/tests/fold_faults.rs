@@ -549,8 +549,8 @@ fn env_count(name: &str, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-/// Passes at 70 percent, one behind each rest of a failed run, until `rounds` are made or a note
-/// stands. Returns what the last pass served.
+/// Passes at 70 percent of the model's window, or at `H130_PERCENT`, one behind each rest of a failed
+/// run, until `rounds` are made or a note stands. Returns what the last pass served.
 async fn passes_behind_rests(
     test: &str,
     started: Instant,
@@ -562,7 +562,8 @@ async fn passes_behind_rests(
 ) -> Served {
     let mut last = None;
     for round in 0..rounds {
-        let served = held_pass(test, started, root, seat, rows, 70).await;
+        let percent = env_count("H130_PERCENT", 70) as u64;
+        let served = held_pass(test, started, root, seat, rows, percent).await;
         settled(test, started, root, seat, Duration::from_secs(30)).await;
         let noted = !served.noted.is_empty();
         last = Some(served);
@@ -1170,6 +1171,8 @@ struct Walk {
     next_turn: usize,
     /// The boundary that the daemon's last answer named, as a plugin keeps it: `None` while it is not known.
     boundary: Option<Value>,
+    /// Whether no pass has been answered behind the last cut: that pass may serve the summaries as they stood.
+    behind_a_cut: bool,
     violations: Vec<String>,
 }
 
@@ -1298,8 +1301,13 @@ impl Walk {
                 "VIOLATION gone: summaries of the answer stand for the turns {gone:?}, which the session does not hold"
             );
             self.note(&line);
-            self.violations.push(line);
+            // The pass that answers a cut as a revert defers: section 7.10.4 lets it serve the
+            // summaries once more.
+            if !(self.behind_a_cut && response["reconcile_pending"] == true) {
+                self.violations.push(line);
+            }
         }
+        self.behind_a_cut = false;
         Some(response)
     }
 
@@ -1337,6 +1345,7 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
         branch: 0,
         next_turn: 0,
         boundary: None,
+        behind_a_cut: false,
         violations: Vec::new(),
     };
     walk.grow(30 + dice.roll(20));
@@ -1361,6 +1370,7 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
                 walk.turns.truncate(kept);
                 walk.branch += 1;
                 walk.next_turn = 0;
+                walk.behind_a_cut = true;
                 walk.grow(1 + dice.roll(30));
                 walk.note(&format!(
                     "cut: {kept} turns kept, {} turns now",
@@ -1632,6 +1642,7 @@ async fn begun_walk(test: &str, turns: u64) -> Walk {
         branch: 0,
         next_turn: 0,
         boundary: None,
+        behind_a_cut: false,
         violations: Vec::new(),
     };
     walk.grow(turns);
@@ -2008,4 +2019,53 @@ async fn stored_end(walk: &Walk) -> usize {
         Some((anchor, index)) if !anchor.is_null() => index + 1,
         _ => 0,
     }
+}
+
+/// The same with the session's first summary: one pass begins the run for the messages 1-69, its
+/// summary is stored and served by no pass, and the user goes back to turn 10, inside it, and on
+/// for 30 turns of another branch. The plugin knows of no boundary and sends `null`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cut_inside_the_first_summary_that_no_pass_has_served_loses_no_prompt() {
+    let mut walk = begun_walk("cut-inside-unserved-first-summary", 40).await;
+    let response = walk.pass(70).await.expect("an answer");
+    assert_eq!(
+        response["history_summarizer"]["fired"],
+        true,
+        "{}",
+        brief(&response)
+    );
+    let seat = walk.seat.as_ref().expect("a client");
+    assert!(seat.run_ended(Duration::from_secs(30)).await);
+    walk.cut_to_branch(10, 1, 30);
+    for _ in 0..4 {
+        walk.pass(70).await.expect("an answer");
+        let seat = walk.seat.as_ref().expect("a client");
+        seat.run_ended(Duration::from_secs(30)).await;
+    }
+    let broken = walk.broken_behind(0);
+    walk.end().await;
+    assert_eq!(
+        broken, "[]",
+        "behind a cut inside the first summary, which no pass had served, the session's requests leave prompts out or hold summaries of messages that are gone"
+    );
+}
+
+/// A cut inside the session's first summary, which has been served: the plugin holds no summary's
+/// end message any more and sends `null`, and the daemon begins the session anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cut_inside_the_first_summary_loses_no_prompt() {
+    let mut walk = begun_walk("cut-inside-first-summary", 40).await;
+    walk.fold_to_the_end(70).await;
+    walk.cut_to_branch(10, 1, 30);
+    for _ in 0..5 {
+        walk.pass(70).await.expect("an answer");
+        let seat = walk.seat.as_ref().expect("a client");
+        seat.run_ended(Duration::from_secs(30)).await;
+    }
+    let broken = walk.broken_behind(0);
+    walk.end().await;
+    assert_eq!(
+        broken, "[]",
+        "behind a cut inside the first summary the session's requests leave prompts out or hold summaries of messages that are gone"
+    );
 }
