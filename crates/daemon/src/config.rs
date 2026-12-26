@@ -234,7 +234,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and what it read instead leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -954,7 +954,7 @@ impl ConfigCache {
         effective
     }
 
-    /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file ends it. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
+    /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file with an object in it ends it. A miss of a file that this load gave up is marked here, for the other loads. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
     fn misses_given_up(
         &mut self,
         given_up: &[PathBuf],
@@ -962,7 +962,8 @@ impl ConfigCache {
         (began, ended): (Instant, Instant),
     ) -> bool {
         self.given_up.retain(|(path, missed)| {
-            let found = began >= *missed && read.path == *path && !read.is_absent();
+            let whole = read.value.as_ref().is_some_and(Value::is_object);
+            let found = began >= *missed && read.path == *path && whole;
             !found
                 && ended.saturating_duration_since(*missed) < crate::OPEN_LOAD_BOUND + REMOVAL_WAIT
         });
@@ -8058,7 +8059,7 @@ mod interleaved_loads {
         );
     }
 
-    /// The edit is the file's first writing: the root held no project file. The first load is inside its read of the project tier when the second, which began later, runs: it reads no file and admits no document. The first then reads the new file, which turns memory off, and answers its caller with it. The file breaks ahead of any further load of the root, and the document still stands. The first load cannot order its read against the absence, so it reads again under a later number. A cache that orders by the numbers and has no load read again keeps the absence, and memory is back on.
+    /// The edit is the file's first writing: the root held no project file. The first load is inside its read of the project tier when the second, which began later, runs: it reads no file and admits no document. The first then reads the new file, which turns memory off, and answers its caller with it. The file breaks ahead of any further load of the root, and the document still stands. The first load cannot order its read against the absence, so it reads again under a later number. A cache that orders by the numbers and has no load read again keeps the absence, and promotion is off as well, since no document stands in.
     #[test]
     fn a_first_document_a_load_answered_with_stands_when_its_file_breaks_ahead_of_the_next_load() {
         let fixture = Fixture::new();
@@ -9100,7 +9101,7 @@ mod interleaved_loads {
         assert_the_json_stands(&fixture, &json, false);
     }
 
-    /// The load reads an opt-out. Its file is then gone, and a load beside it admits what stands below: no file, with no held document to stand in, or an `eidnara.json` that leaves memory on or turns it off as well. The load reads that again. The opt-out holds for the load and for the next one in the same save gap, and where memory was left on below it, the route's open is told to look once more, since a save may have moved the file aside. It holds for no load of another root by a project's file. Once the wait is over the file counts as removed, and a load that finds it back, with memory on, ends the wait at once. The test sets the time of the miss by hand in place of waiting.
+    /// The load reads an opt-out. Its file is then gone, and a load beside it admits what stands below: no file, with no held document to stand in, or an `eidnara.json` that leaves memory on or turns it off as well. The load reads that again. The opt-out holds for the load and for the next one in the same save gap, and where memory was left on below it, the route's open is told to look once more, since a save may have moved the file aside. It holds for no load of another root by a project's file. Once the wait is over the file counts as removed. The test sets the time of the miss by hand in place of waiting.
     #[test]
     fn an_opt_out_that_a_load_read_ahead_of_its_reread_holds_for_the_save_gap() {
         for (user_tier, below) in [true, false].into_iter().flat_map(|user_tier| {
@@ -9179,6 +9180,51 @@ mod interleaved_loads {
             let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
             assert!(!config.memory_enabled, "user tier: {user_tier}");
             assert!(config.opt_out_missing, "user tier: {user_tier}");
+        }
+    }
+
+    /// The rules of the mark by given times, so nothing here waits. The file of the opt-out is missed by a lookup from 0 to 10 ms. A read of the file that began ahead of that miss's end leaves the mark, as does one that finds the file broken behind it. A miss that begins inside the wait has memory off, and does not move it: one that begins at its end has not. A mark as old as an open can wait is dropped, and a whole file ends one at once, also where its lookup began as the miss ended.
+    #[test]
+    fn the_mark_of_a_given_up_opt_out_goes_by_the_times_of_the_lookups() {
+        let start = Instant::now();
+        let file = PathBuf::from("/project/.eidnara/eidnara.jsonc");
+        let (absent, whole) = (TierConfig::default(), Some(serde_json::json!({})));
+        let absent = TierConfig {
+            path: file.with_extension("json"),
+            ..absent
+        };
+        let whole = TierConfig {
+            path: file.clone(),
+            value: whole,
+            ..TierConfig::default()
+        };
+        let broken = TierConfig {
+            path: file.clone(),
+            warning: Some("broken".to_owned()),
+            ..TierConfig::default()
+        };
+        let ms = Duration::from_millis;
+        let end = ms(10) + REMOVAL_WAIT;
+        let old = end + crate::OPEN_LOAD_BOUND;
+        let mut cache = ConfigCache::default();
+        for (row, given_up, read, began, ended, misses, marks) in [
+            ("given up", true, &absent, ms(0), ms(10), true, 1),
+            ("seen ahead", false, &whole, ms(9), ms(20), false, 1),
+            ("broken", false, &broken, ms(11), ms(20), false, 1),
+            ("in the wait", false, &absent, end - ms(1), end, true, 1),
+            ("behind it", false, &absent, end, end + ms(1), false, 1),
+            ("old", false, &absent, end, old, false, 0),
+            ("given up again", true, &absent, ms(0), ms(10), true, 1),
+            ("back", false, &whole, ms(10), ms(20), false, 0),
+        ] {
+            let own = if given_up {
+                vec![file.clone()]
+            } else {
+                Vec::new()
+            };
+            let looked = (start + began, start + ended);
+            assert_eq!(cache.misses_given_up(&own, read, looked), misses, "{row}");
+            assert_eq!(cache.given_up.len(), marks, "{row}");
         }
     }
 
