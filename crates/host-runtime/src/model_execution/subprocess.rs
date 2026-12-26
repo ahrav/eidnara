@@ -3898,14 +3898,28 @@ mod tests {
                         _ = &mut first => panic!("the first run ended ahead of its deadline"),
                         () = until_a_child_is_forked() => {}
                     }
-                    let pid_report_read = handshake[0].as_raw_fd();
+                    let numbers = handshake.iter().map(AsRawFd::as_raw_fd).collect::<Vec<_>>();
                     drop(handshake);
+                    let ends = || {
+                        let end = |number| {
+                            let end = fs::read_link(format!("/proc/self/fd/{number}"));
+                            end.unwrap_or_default().to_string_lossy().into_owned()
+                        };
+                        numbers.iter().map(end).collect::<Vec<_>>()
+                    };
                     let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
                     let behind_the_deadline = async {
                         // The runtime's epoll refuses a second watch of one descriptor.
-                        let watched = AsyncFd::with_interest(pid_report_read, Interest::READABLE);
+                        let watched = AsyncFd::with_interest(numbers[0], Interest::READABLE);
                         let _watch = watched.expect("the late run's pid pipe is open");
+                        let queued = ends();
+                        assert!(
+                            queued.iter().all(|end| end.starts_with("pipe:")),
+                            "{queued:?}"
+                        );
                         sleep(SHORT * 2).await;
+                        // What an early close does to the run hangs on the numbers that `spawn` opens, so the ends are read here too.
+                        assert_eq!(ends(), queued, "an end closed ahead of the fork");
                     };
                     tokio::select! {
                         biased;
