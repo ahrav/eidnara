@@ -7,9 +7,10 @@
 // corrupts its answer.
 //
 // Found by the outside seat `outside-attack-faults` (h96) of the portable memory interface campaign.
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import net from "node:net";
 import { crc32 } from "node:zlib";
+import { type Api, type Context, type Model, streamSimple } from "@earendil-works/pi-ai/compat";
 import { flushMemoryCapture } from "@eidnara/opencode/shared/memory-capture";
 import { piMemoryCaptureExecutor } from "./memory-capture-native";
 
@@ -63,6 +64,16 @@ const servers: net.Server[] = [];
 const sockets: net.Socket[] = [];
 /** The peers of the running test that no request has reached. */
 const unreached = new Set<string>();
+// The AWS SDK takes its number of attempts from the machine and waits between them, which can outlast a test's watch.
+const attempts = process.env.AWS_MAX_ATTEMPTS;
+beforeAll(() => {
+    process.env.AWS_MAX_ATTEMPTS = "1";
+});
+afterAll(() => {
+    if (attempts === undefined) delete process.env.AWS_MAX_ATTEMPTS;
+    else process.env.AWS_MAX_ATTEMPTS = attempts;
+});
+
 afterEach(async () => {
     for (const socket of sockets.splice(0)) socket.destroy();
     await Promise.all(
@@ -110,6 +121,7 @@ function anthropicError(status: string, type: string, message: string): Fault {
 
 /** The longest a test waits for the executor past the call's own time limit. */
 const PAST_THE_LIMIT_MS = 3_000;
+const STILL_RUNNING = "still running";
 
 /** The provider adapters of pi-ai the tests run the executor over. */
 const ADAPTERS = {
@@ -164,12 +176,13 @@ const ADAPTERS = {
  * The word the executor reports for a call to `baseUrl`, the output where it reports none, or
  * `still running` where the call neither answers nor fails in `PAST_THE_LIMIT_MS` behind its time limit.
  * A call without a limit of its own has one that the test does not wait for, since the time limit gives the
- * same word as most faults.
+ * same word as most faults. `onText` runs at each text that the adapter gives the executor.
  */
 async function reported(
     baseUrl: string,
     adapter: keyof typeof ADAPTERS = "anthropic",
     maxDurationMs?: number,
+    onText?: () => void,
 ): Promise<string> {
     const { provider, api, id, auth } = ADAPTERS[adapter];
     const model = {
@@ -184,14 +197,32 @@ async function reported(
         contextWindow: 200_000,
         maxTokens: 16_000,
     };
+    // The adapter's own stream, watched on its way to the executor.
+    const watched = (leased: Model<Api>, context: Context, options: object) => {
+        const stream = streamSimple(leased, context, { ...options, ...auth });
+        return {
+            async *[Symbol.asyncIterator]() {
+                for await (const event of stream) {
+                    if (event.type === "text_delta") onText?.();
+                    yield event;
+                }
+            },
+            result: () => stream.result(),
+            end: () => stream.end(),
+        };
+    };
     const executor = piMemoryCaptureExecutor({
-        modelRegistry: { find: () => model, getApiKeyAndHeaders: async () => auth },
+        modelRegistry: {
+            find: () => model,
+            getApiKeyAndHeaders: async () => auth,
+            ...(onText && { streamSimple: watched }),
+        },
     } as never);
     const caller = new AbortController();
     let watch: ReturnType<typeof setTimeout> | undefined;
     const running = new Promise<string>((resolve) => {
         const waits = (maxDurationMs ?? 0) + PAST_THE_LIMIT_MS;
-        watch = setTimeout(() => resolve("still running"), waits);
+        watch = setTimeout(() => resolve(STILL_RUNNING), waits);
     });
     const call = executor(
         {
@@ -207,26 +238,25 @@ async function reported(
         (output) => `output ${output.text}`,
         (error) => (error as { code?: string }).code ?? String(error),
     );
-    try {
-        return await Promise.race([call, running]);
-    } finally {
-        clearTimeout(watch);
-        caller.abort();
-    }
+    const word = await Promise.race([call, running]);
+    clearTimeout(watch);
+    // A call that has ended has to let its own connection go.
+    if (word === STILL_RUNNING) caller.abort();
+    return word;
 }
 
 /**
  * The word for a call of one second to a peer that sends `bytes` and holds its answer open. The whole call takes
  * between 0.95 s and 2 s. `dropped` settles once the call's connection has gone, ahead of the test's end.
  */
-async function held(bytes: string, adapter?: keyof typeof ADAPTERS) {
+async function held(bytes: string, adapter?: keyof typeof ADAPTERS, onText?: () => void) {
     const { promise: dropped, resolve } = Promise.withResolvers<void>();
     const url = await peer((socket) => {
         socket.on("close", () => resolve());
-        socket.write(bytes);
+        if (bytes) socket.write(bytes);
     });
     const start = performance.now();
-    const word = await reported(url, adapter, 1_000);
+    const word = await reported(url, adapter, 1_000, onText);
     const took = performance.now() - start;
     expect(took).toBeGreaterThan(950);
     expect(took).toBeLessThan(2_000);
@@ -333,9 +363,11 @@ describe("the capture executor at an endpoint it does not reach", () => {
         expect(await reported(url)).toBe("provider_unavailable");
     });
 
+    // The adapter's own request can end the call as well, whose time limit is the same.
     it("reports a peer that sends no byte inside the time limit as provider_unavailable", async () => {
-        const url = await peer(() => {});
-        expect(await reported(url, "anthropic", 1_000)).toBe("provider_unavailable");
+        const { word, dropped } = await held("");
+        expect(word).toBe("provider_unavailable");
+        await dropped;
     });
 
     it("reports a gateway's 502 as provider_unavailable", async () => {
@@ -358,16 +390,19 @@ describe("the capture executor at an endpoint it does not reach", () => {
 // Each of these faults is the endpoint's or the way's to it, and none shows a failed answer of the model's,
 // so each belongs to `provider_unavailable`, which the daemon does not count against the statement.
 describe("the capture executor at an endpoint whose answer is ended, held or replaced", () => {
-    // The connection goes inside a chunk's framing, so the read of the body fails.
+    // The connection goes inside a chunk's framing, once the executor has the first text, so the read of the body
+    // fails.
     it("reports a stream cut behind its first text as provider_unavailable", async () => {
+        let cut = () => {};
         const url = await peer((socket) => {
             const first = events(CUT_ANSWER).slice(0, 3).join("");
+            cut = () => socket.destroy();
             socket.write(
                 `HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n${Buffer.byteLength(first).toString(16)}\r\n${first}\r\n`,
             );
-            setTimeout(() => socket.destroy(), 30);
         });
-        expect(await reported(url)).toBe("provider_unavailable");
+        const word = await reported(url, "anthropic", undefined, () => cut());
+        expect(word).toBe("provider_unavailable");
     });
 
     it("reports a stream that ends with no stop event as provider_unavailable", async () => {
@@ -461,11 +496,19 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
 
     it("ends a stream that stalls behind its headers or its first text at the call's time limit", async () => {
         const headers = http200("text/event-stream");
-        for (const sent of ["", events(CUT_ANSWER).slice(0, 3).join("")]) {
-            const { word, dropped } = await held(headers + sent);
-            expect(word).toBe("provider_unavailable");
-            await dropped;
-        }
+        const silent = await held(headers);
+        expect(silent.word).toBe("provider_unavailable");
+        await silent.dropped;
+        let texts = 0;
+        const begun = await held(
+            headers + events(CUT_ANSWER).slice(0, 3).join(""),
+            "anthropic",
+            () => {
+                texts += 1;
+            },
+        );
+        expect([texts, begun.word]).toEqual([1, "provider_unavailable"]);
+        await begun.dropped;
     });
 });
 
@@ -594,6 +637,8 @@ describe("the capture pump behind an executor that never ends", () => {
             },
             { state: "pending" },
         ];
+        let started = 0;
+        let running: AbortSignal | undefined;
         await flushMemoryCapture(
             {
                 call: async ({ body }) => {
@@ -603,8 +648,16 @@ describe("the capture pump behind an executor that never ends", () => {
                 },
             },
             { sessionId: "s", projectRoot: "/project", model: "custom/model" },
-            () => new Promise(() => {}),
+            (_work, signal) => {
+                started = performance.now();
+                running = signal;
+                return new Promise(() => {});
+            },
         ).catch(() => {});
-        expect(submitted.map((sent) => sent.error)).toEqual(["provider_unavailable"]);
+        const took = performance.now() - started;
+        expect(submitted).toMatchObject([{ lease: "a".repeat(32), error: "provider_unavailable" }]);
+        expect(running?.aborted).toBe(true);
+        expect(took).toBeGreaterThan(29_000);
+        expect(took).toBeLessThan(35_000);
     }, 45_000);
 });

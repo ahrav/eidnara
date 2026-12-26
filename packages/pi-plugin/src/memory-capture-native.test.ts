@@ -643,18 +643,24 @@ it("ends an answer at the byte limit, and its request with it, and reports the c
             },
         },
     } as never);
-    const work = { ...CAPTURE_WORK, model: "custom-native/m", maxOutputBytes: 4 };
+    const work = {
+        ...CAPTURE_WORK,
+        model: "custom-native/m",
+        maxOutputBytes: 4,
+        maxDurationMs: 1_000,
+    };
     const text = (delta: string) => ({
         type: "text_delta" as const,
         contentIndex: 0,
         delta,
         partial: captureResult(""),
     });
-    // The stream stays open and goes on behind the abort: the executor ends it.
+    // The stream stays open and goes on behind the abort: the executor ends it. Its text has five bytes in three
+    // characters.
     let open = createAssistantMessageEventStream();
     send = (events) => {
         open = events;
-        for (const delta of ["abc", "de"]) events.push(text(delta));
+        for (const delta of ["éa", "é"]) events.push(text(delta));
     };
     await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
         code: "output_limit",
@@ -665,12 +671,12 @@ it("ends an answer at the byte limit, and its request with it, and reports the c
 
     // An answer of the limit's own size is whole.
     send = (events) => {
-        events.push(text("abcd"));
-        events.push({ type: "done", reason: "stop", message: captureResult("abcd") });
+        events.push(text("éé"));
+        events.push({ type: "done", reason: "stop", message: captureResult("éé") });
     };
     expect(await executor(work, new AbortController().signal)).toEqual({
         model: "custom-native/m",
-        text: "abcd",
+        text: "éé",
     });
 
     for (const reason of ["length", "toolUse"] as const) {
