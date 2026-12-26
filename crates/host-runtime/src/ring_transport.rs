@@ -4807,7 +4807,7 @@ mod tests {
     /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
     /// never gives it up.
     #[test]
-    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+    fn the_wait_for_a_peers_release_parks_past_wake_tokens_until_end_of_file() {
         use std::io::Write;
         let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| {
             for _ in 0..30 {
