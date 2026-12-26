@@ -1153,6 +1153,20 @@ Release 1 pins one build of this product. That build's gateway serves:
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
 
+## What the default branch's build serves
+
+The pinned build of release 1 serves nothing that this section lists. A build of a later commit of the default
+branch serves each item that this document holds at that commit, and an item that replaces a statement of the
+section above says so.
+
+- A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
+  standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
+  there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
+  `candidates`, or one Read under that binding and returns that request's answer whole. What this document says of
+  the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a
+  gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. The
+  README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
+
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
@@ -1279,7 +1293,9 @@ escaping can pass it, and the host then sends fewer candidates.
 This document and the crate `portable-contract` change together, in one pull request: the crate's types, its
 constants for every bound above and its tests follow each rule here. A change that adds within version 1 keeps
 every rule of the section on evolution; any other change takes a new version, and this document then states that
-version beside version 1.
+version beside version 1. The crate at the tag of release 1 keeps neither the rule of "Evolution" on a value outside
+its bound nor the rule of "Client rules" on an answer that does not fit its request, so a client built on it keeps
+both itself.
 
 The crate's Rust surface follows the same rule. Its answer word enums are open to new variants, so a Rust client
 matches them with a fallback arm; an answer field added within version 1 decodes when it is absent, since an
