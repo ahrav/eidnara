@@ -695,22 +695,23 @@ async fn module_authority(client: &Client, route: ClientRoute, session: &str) ->
 /// The budget of the held classify task, which no stop of this file reaches.
 const HELD_BUDGET_MS: u64 = 900_000;
 
-/// One `memory_classifier.run_task` under the command `held-through-the-stops` over the one model
-/// `test/held`, whose caller waits a minute longer than the task's budget. After `run_task` of the
-/// seat h139's `own_connection_faults.rs`.
+/// One `memory_classifier.run_task` under `command` over the one model `test/held`, whose caller
+/// waits a minute longer than the task's budget. After `run_task` of the seat h139's
+/// `own_connection_faults.rs`.
 async fn held_task(
     client: &Client,
     route: ClientRoute,
     session: &str,
     generation: u64,
     memory: &str,
+    command: &str,
 ) -> Result<String, String> {
     let budget_ms = HELD_BUDGET_MS;
     let body = json!({
         "method": "memory_classifier.run_task",
         "session_id": session,
         "task": "classify",
-        "command_id": "held-through-the-stops",
+        "command_id": command,
         "authority_generation": generation,
         "payload": {"object_ids": [memory], "model_chain": ["test/held"], "timeout_ms": budget_ms},
     });
@@ -738,9 +739,9 @@ async fn held_task(
 ///
 /// With and without the stops the caller is then told `memory_classifier_run_failed`, with the
 /// receipt "classify producer returned output is not exactly one classify envelope": the
-/// fixture's backend answers a call that `block-next-call` held with its default text, which is
-/// no classify envelope. So a held classify task of this fixture fails at its release whatever
-/// happened while it was held.
+/// fixture's backend answers a prompt that is no summarizer's with a fixed word, which is no
+/// classify envelope. So every classify task of this fixture is told failed once its model has
+/// answered, held or not, as the second task of this test shows, which no test holds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a minute and a half: three stops of 29 seconds"]
 async fn a_classify_task_held_at_its_model_through_stops_of_the_daemon() {
@@ -762,7 +763,15 @@ async fn a_classify_task_held_at_its_model_through_stops_of_the_daemon() {
         let (client, memory) = (std::sync::Arc::clone(&client), memory.clone());
         tokio::spawn(async move {
             let began = Instant::now();
-            let told = held_task(&client, route, session, generation, &memory).await;
+            let told = held_task(
+                &client,
+                route,
+                session,
+                generation,
+                &memory,
+                "held-through-the-stops",
+            )
+            .await;
             (told, began.elapsed())
         })
     };
@@ -808,6 +817,19 @@ async fn a_classify_task_held_at_its_model_through_stops_of_the_daemon() {
         store_rows(root.path(), attempts),
         store_rows(root.path(), receipts),
         fixture.counters(98_003)
+    );
+    // A task that no test holds, for what the fixture's model answers a classify task at all.
+    let unheld = held_task(&client, route, session, generation, &memory, "never-held").await;
+    println!(
+        "STOPWAIT classify: a second task, never held, was told {}; receipts {:?}",
+        match unheld {
+            Ok(body) => format!("ok {body}"),
+            Err(error) => format!("error {error}"),
+        }
+        .chars()
+        .take(200)
+        .collect::<String>(),
+        store_rows(root.path(), receipts)
     );
     drop(client);
     let output = fixture.shutdown();
