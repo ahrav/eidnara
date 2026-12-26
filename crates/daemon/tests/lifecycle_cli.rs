@@ -278,23 +278,26 @@ fn version_and_release_info_are_side_effect_free() {
         daemon::release_contract::RELEASE_VERSION,
         daemon::release_contract::DAEMON_VERSION
     );
-    let program = std::fs::read(BIN).expect("the program file");
-    let sum = |bytes: &[u8]| format!("{release}sha256: {}\n", sha256_hex(bytes));
-    assert_eq!(version.stdout, sum(&program));
+    let sum = |program: &Path| format!("{release}sha256: {}\n", file_sha256(program));
+    assert_eq!(version.stdout, sum(Path::new(BIN)));
 
     // A copy with one more byte at its end is the same build and another program file.
     #[cfg(target_os = "linux")]
     {
         let copy = root.path().join("copy");
-        let longer = [&program[..], b"\n"].concat();
-        std::fs::write(&copy, &longer).expect("a longer copy");
+        std::fs::copy(BIN, &copy).expect("a copy");
+        let longer = std::fs::OpenOptions::new().append(true).open(&copy);
+        longer
+            .and_then(|mut copy| copy.write_all(b"\n"))
+            .expect("a longer copy");
+        let sum_of_copy = sum(&copy);
         let version_of_copy = |mode| {
             std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(mode)).expect("mode");
             let asked = Command::new(&copy).arg("--version").output();
             asked.expect("the copy runs")
         };
         let printed = version_of_copy(0o700);
-        assert_eq!(String::from_utf8_lossy(&printed.stdout), sum(&longer));
+        assert_eq!(String::from_utf8_lossy(&printed.stdout), sum_of_copy);
         // The superuser reads a file of any mode.
         if !rustix::process::geteuid().is_root() {
             let unread = version_of_copy(0o100);
@@ -3949,6 +3952,19 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
 
+    // The look reads a link itself, whose mode is always 0777, and another owner's directory as that owner's.
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(&link, &link).expect("a link that leads nowhere");
+    assert_insecure_root(&run(&link, &["status"]), "status", &link);
+    let user = rustix::process::geteuid();
+    if !user.is_root() {
+        let system = Path::new("/usr");
+        let refused = run(system, &["status"]);
+        assert_eq!(refused.json()["reason"], "data_dir_insecure");
+        let cause = cause_of(&refused, system);
+        assert!(!cause.contains(&user.as_raw().to_string()), "{cause}");
+    }
+
     let beneath = root.path().join("beneath");
     let lifecycle = beneath.join("eidnara").join("lifecycle");
     make(&beneath, 0o700);
@@ -4441,7 +4457,6 @@ async fn retained_generation_restarts_after_source_payload_deletion() {
 }
 
 /// The sha256 of a file's bytes, streamed through `std::io::copy`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn file_sha256(path: &Path) -> String {
     use sha2::Digest as _;
     let mut file = std::fs::File::open(path).expect("payload file opens");
@@ -4536,6 +4551,17 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     assert_eq!(stop.code, 0, "stop failed: {} {}", stop.stdout, stop.stderr);
     janitor.active = false;
 
+    let zeros = "0".repeat(64);
+    let another = ["start", "--payload-manifest-digest", &zeros];
+    let stopped = run(&data, &another);
+    assert_result(
+        &stopped.json(),
+        "start",
+        false,
+        "stopped",
+        "native_payload_invalid",
+    );
+
     // The retained launch of the intact generation starts without `--payload-dir`.
     let retained = run(&data, &named);
     janitor.active = true;
@@ -4578,16 +4604,19 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         assert_eq!(daemon_id(&data), daemon, "the same daemon answers {when}");
     };
     warm("with intact staged files");
-    let zeros = "0".repeat(64);
-    let another = run(&data, &["start", "--payload-manifest-digest", &zeros]);
+    let running = run(&data, &another);
     assert_result(
-        &another.json(),
+        &running.json(),
         "start",
         false,
         "running",
         "native_payload_invalid",
     );
-    cause_of(&another, store.root());
+    assert_ne!(
+        cause_of(&running, store.root()),
+        cause_of(&stopped, store.root()),
+        "the current payload is one cause and the running daemon's another"
+    );
     // Same size and mode, so the change is in content alone.
     std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
     warm("after a staged file changed");
@@ -4660,14 +4689,21 @@ fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
     let changed = cause(&payload, &digest, &payload);
     assert!(changed.contains("hash differs"), "{changed}");
 
+    // Of a path, a line break alone is written in another way.
+    let odd = root.path().join("no\n'ne");
+    let told = root.path().join("no\\n'ne/payload-manifest.json");
+    assert_eq!(cause(&odd, &digest, &told), no_manifest);
+
     let mut causes = vec![zeros, no_manifest, changed];
     let bound: Value = serde_json::from_slice(&manifest).expect("manifest");
     let canary = "zebrine";
+    let mut files = bound["files"].clone();
+    files[0]["path"] = Value::from(canary);
     for (member, value) in [
         (canary, Value::from(1)),
         ("production_inputs_lock_sha256", Value::from(canary)),
         ("mode", Value::from(canary)),
-        ("files", serde_json::json!([])),
+        ("files", files),
     ] {
         let mut manifest = bound.clone();
         manifest[member] = value;
@@ -4676,7 +4712,10 @@ fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
         causes.push(cause(&payload, &sha256_hex(&bytes), &manifest_path));
     }
     let told = causes.join("\n");
-    assert!(!told.contains(canary), "{told}");
+    assert!(
+        !told.contains(canary) && !told.contains("notices"),
+        "{told}"
+    );
     let distinct = causes.iter().collect::<std::collections::BTreeSet<_>>();
     assert_eq!(distinct.len(), causes.len(), "{told}");
 }

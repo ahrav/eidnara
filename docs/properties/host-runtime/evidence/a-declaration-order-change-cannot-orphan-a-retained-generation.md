@@ -67,8 +67,8 @@ after upgrade, every retained generation whose manifest carries that field fails
 `:1025-1027`, so `validate` rejects it. The catalog's
 `current-profile-never-names-an-unvalidatable-generation` then applies: the current
 profile names a digest that no longer validates. The operator sees
-`native_payload_invalid` for a payload that is byte-for-byte intact, and no
-message says why.
+`native_payload_invalid` for a payload that is byte-for-byte intact, and one line on
+standard error says `manifest is not canonically encoded`.
 
 **Silent, on new staging.** The same release stages the same logical content and
 computes a different digest, so it lands in a new directory. Content-addressed

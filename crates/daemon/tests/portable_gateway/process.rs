@@ -1843,8 +1843,8 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     );
 }
 
-/// No line says that no daemon runs beside one that does: a daemon whose connection file others may read refuses the
-/// statement with the word alone. A killed daemon leaves its connection file, and the statement is `daemon_unreachable`.
+/// No line says that no daemon runs beside one that does: under a daemon whose connection file others may read, cannot
+/// be looked at or is gone, the statement is refused with the word alone. A killed daemon leaves its connection file, and the statement is `daemon_unreachable`.
 #[tokio::test]
 async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemon_runs() {
     let mut daemon = Daemon::start().await;
@@ -1852,17 +1852,34 @@ async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemo
     let publication = daemon.fixture.connection_file();
     let root = daemon.fixture.root().to_owned();
     let statement = put("ws-beside", "n", "s");
-    let told = |mode| {
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
-        std::fs::set_permissions(&publication, mode).expect("the publication's mode");
+    let seed = || {
         let output = run(&root, &["--seed", &statement], b"");
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         String::from_utf8(output.stderr).expect("UTF-8")
     };
-    assert_eq!(
-        told(0o644),
-        "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written\n"
-    );
+    let told = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&publication, mode).expect("the publication's mode");
+        seed()
+    };
+    let word = "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written\n";
+    assert_eq!(told(0o644), word);
+    let runtime = publication.parent().expect("the runtime directory");
+    let close = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(runtime, mode).expect("the runtime directory's mode");
+    };
+    if !rustix::process::geteuid().is_root() {
+        close(0o000);
+        let refused = seed();
+        close(0o700);
+        assert_eq!(refused, word, "closed");
+    }
+    let aside = root.join("aside");
+    std::fs::rename(&publication, &aside).expect("the publication goes");
+    let refused = seed();
+    std::fs::rename(&aside, &publication).expect("the publication is back");
+    assert_eq!(refused, word, "gone");
     daemon.fixture.kill();
     let killed = told(0o600);
     assert!(killed.contains("daemon_unreachable"), "{killed}");

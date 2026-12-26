@@ -69,7 +69,8 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   `log`, or `env_logger` dependency, so the crate cannot emit these strings to a
   log even in principle. Verified.
 - **Since #1504 a refused root has one.** `instance_failure` in the host command
-  (`eidnara-host.rs:865-885`) writes the error's own text to standard error,
+  (`crates/daemon/src/bin/eidnara-host.rs#instance_failure`) writes a line to standard error,
+  the error's own text or, for a refused root, the type, the owner and the mode it read there,
   best effort: a standard error that nobody reads loses the line. A probe that
   fails with `Insecure` for the data root itself, or for a directory on the way
   to it, answers `("unavailable", "data_dir_insecure")` (`eidnara-host.rs:875`)
@@ -156,7 +157,7 @@ classifier wedge.
   `eidnara-host.rs:881-883`,
   so the catalog's framing of the erased pair needs the refinement noted above.
   No `tracing` or `log` dependency exists in the crate, so the crate has no
-  second channel; the host command writes the text of an `Insecure` error to
+  second channel; the host command names the path of an `Insecure` error on
   standard error since #1504.
 - Missing evidence: none.
 - Conclusion: resolved with a refinement. A probe error does collapse to the same

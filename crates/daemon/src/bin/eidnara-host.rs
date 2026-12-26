@@ -792,11 +792,13 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
                     marker.display()
                 ));
             }
-            // The word also stands for a publication that the client refused, beside which a daemon can run.
+            // The word also stands for a publication that the client refused, beside which a daemon can run, and a daemon
+            // that runs can have lost its file or have none yet.
             if let portable_gateway::SeedError::Rejected(word) = &error
                 && word == portable_gateway::FOREIGN_PUBLICATION
                 && std::fs::symlink_metadata(config.connection_file())
                     .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+                && probe().is_ok_and(|observed| observed.state == LifecycleState::Stopped)
             {
                 gateway_error(&format!(
                     "no daemon runs under this data root, which holds no connection file: {}",
@@ -1013,12 +1015,8 @@ const INVALID_PAYLOAD: Refusal = ("stopped", "native_payload_invalid");
 /// Answers `refusal` with its cause in one line on standard error: the reason, the `cause` and, last, the `path`, whose
 /// line breaks are escaped. The cause is static words, a mode or an owner's id, and never a byte of a file.
 fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refusal {
-    let path = path.to_string_lossy();
-    bounded_line(format_args!(
-        "{}: {cause}: {}",
-        refusal.1,
-        path.escape_debug()
-    ));
+    let path = path.display().to_string().replace('\n', "\\n");
+    bounded_line(format_args!("{}: {cause}: {path}", refusal.1));
     refusal
 }
 
@@ -1032,7 +1030,7 @@ fn stands_at(path: &Path) -> String {
     let kind = match (entry.is_dir(), entry.is_symlink()) {
         (true, _) => "a directory",
         (_, true) => "a symbolic link",
-        _ => "no directory",
+        _ => "an entry that is no directory",
     };
     let (owner, mode) = (entry.uid(), entry.mode() & 0o7777);
     format!("{kind} of the user id {owner} with the mode {mode:04o}")
@@ -1918,8 +1916,13 @@ fn generation_identity_matches(
     Ok(())
 }
 
-/// `refusal` of a whole generation that another build staged, by the comparison `differs` names.
-fn another_builds(refusal: Refusal, differs: &'static str) -> Refusal {
+/// The refusal of a whole current generation that another build staged, by the comparison `differs` names. A start that
+/// names a digest names a payload, and keeps the answer for one that does not fit.
+fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
+    let refusal = match named {
+        Some(_) => INVALID_PAYLOAD,
+        None => ("stopped", "native_payload_missing"),
+    };
     let cause =
         format!("another build staged the current payload: its {differs} is not this build's");
     refused(refusal, cause, &staged_payloads())
@@ -2026,8 +2029,8 @@ fn resolve_generation(
             if let Some(digest) = running_generation {
                 protected.insert(digest.to_owned());
             }
-            let data_home =
-                host_runtime::data_dir_path(None).map_err(|e| refused(INVALID_PAYLOAD, e, dir))?;
+            let data_home = host_runtime::data_dir_path(None)
+                .map_err(|_| refused(INVALID_PAYLOAD, "the data root no longer resolves", dir))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
             let reclaims =
                 match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
@@ -2079,16 +2082,18 @@ fn resolve_generation(
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
                 .map_err(|e| match e {
-                    GenerationError::NativePayloadInvalid { detail } => {
-                        refused(INVALID_PAYLOAD, format!("staging it: {detail}"), dir)
-                    }
+                    GenerationError::NativePayloadInvalid { detail } => refused(
+                        INVALID_PAYLOAD,
+                        format!("staging it into the data root: {detail}"),
+                        dir,
+                    ),
                     e => generation_failure(&e),
                 })?;
             let validated = store
                 .validate(&digest)
                 .map_err(|e| generation_failure(&e))?;
             generation_identity_matches(&validated.manifest, target)
-                .map_err(|differs| another_builds(INVALID_PAYLOAD, differs))?;
+                .map_err(|_| refused(INVALID_PAYLOAD, "staged, it is not this build's", dir))?;
             let launcher = generation_launcher(&validated)?;
             Ok(ResolvedGeneration { digest, launcher })
         }
@@ -2101,19 +2106,14 @@ fn resolve_generation(
                     let validated = store
                         .validate(&digest)
                         .map_err(|e| generation_failure(&e))?;
-                    // A digest names a payload, and the start keeps the answer for one that does not fit.
-                    let refusal = match payload_manifest_digest {
-                        Some(_) => INVALID_PAYLOAD,
-                        None => ("stopped", "native_payload_missing"),
-                    };
                     generation_identity_matches(&validated.manifest, target)
-                        .map_err(|differs| another_builds(refusal, differs))?;
+                        .map_err(|differs| another_builds(differs, payload_manifest_digest))?;
                     // When `payload_manifest_digest` is supplied, `resolve_generation` rejects a generation whose `source_payload_manifest_sha256` differs or is absent.
                     if payload_manifest_digest.is_some_and(|expected| {
                         validated.manifest.source_payload_manifest_sha256.as_deref()
                             != Some(expected)
                     }) {
-                        let cause = "the current payload is not the named one, and no directory is";
+                        let cause = "the current payload is not the named one, and no --payload-dir is given";
                         return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
                     let launcher = generation_launcher(&validated)?;
@@ -2290,7 +2290,7 @@ fn trusted_payload_sources(
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(&manifest_path)
         .map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => "the directory holds no payload manifest",
+            std::io::ErrorKind::NotFound => "no payload manifest stands there",
             _ => invalid,
         })?;
     const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
@@ -3170,9 +3170,9 @@ fn real_main() -> i32 {
             }
         }
         Command::Serve => {
-            let record = serve::start_record();
-            let unread = record.is_err();
-            match record.and_then(serve::run) {
+            let envelope = serve::read_envelope();
+            let unread = envelope.is_err();
+            match envelope.and_then(serve::run) {
                 Ok(()) => 0,
                 Err(message) => {
                     errln!("eidnara-host serve: {message}");
@@ -3241,6 +3241,16 @@ mod tests {
         assert_eq!(
             generation_identity_matches(&manifest(&"b".repeat(64), &source), "linux-x64-gnu"),
             refused
+        );
+        let mut another = manifest(lock, &source);
+        assert_eq!(
+            generation_identity_matches(&another, "linux-arm64-gnu"),
+            Err("target")
+        );
+        another.release_contract_sha256 = "a".repeat(64);
+        assert_eq!(
+            generation_identity_matches(&another, "linux-x64-gnu"),
+            Err("release contract")
         );
         let unqualified = host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256;
         assert_eq!(

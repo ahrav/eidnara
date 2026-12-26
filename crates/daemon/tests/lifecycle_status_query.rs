@@ -1480,10 +1480,13 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
             assert_no_effects(&result);
         }
         let told = String::from_utf8(output.stderr).expect("standard error is UTF-8");
-        assert!(
-            told.contains(&format!(" at {}: ", directory.display())) && told.lines().count() == 1,
-            "{args:?}: {told:?}"
-        );
+        let named = if directory == &root {
+            told.starts_with("eidnara-host: data_dir_insecure: ")
+                && told.ends_with(&format!(": {}\n", root.display()))
+        } else {
+            told.contains(&format!(" at {}: ", directory.display()))
+        };
+        assert!(named && told.lines().count() == 1, "{args:?}: {told:?}");
     }
     assert_resumed_and_running(&mut host);
 }

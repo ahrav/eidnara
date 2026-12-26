@@ -1672,7 +1672,7 @@ fn model_execution_component(
     )
 }
 
-fn read_envelope() -> Result<StartupEnvelope, &'static str> {
+pub fn read_envelope() -> Result<StartupEnvelope, &'static str> {
     let mut bytes = Vec::new();
     std::io::stdin()
         .lock()
@@ -1838,18 +1838,13 @@ fn log_cause(error: &impl std::fmt::Display) {
     let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
 }
 
-/// Prepares the process for [`run`] and reads the startup envelope, which `run` serves.
-pub fn start_record() -> Result<StartupEnvelope, &'static str> {
-    daemon::process_memory::limit_c_heap_arenas();
-    daemon::descriptor_table::reserve();
-    read_envelope()
-}
-
 /// Revalidates startup state and runs the fixed host profile until shutdown.
 ///
 /// The Tokio runtime uses four worker threads. SIGTERM or SIGINT cancels the
 /// host. Initialization, signal setup, and host failures return stable errors.
 pub fn run(envelope: StartupEnvelope) -> Result<(), &'static str> {
+    daemon::process_memory::limit_c_heap_arenas();
+    daemon::descriptor_table::reserve();
     let root = envelope.data_dir.clone();
 
     // The daemon serves only the generation selected by the envelope. This is the one full validation of the

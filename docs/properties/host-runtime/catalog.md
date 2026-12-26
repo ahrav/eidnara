@@ -1171,9 +1171,9 @@ Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure
 for what lies beneath the data root, also render as "wedged" in the result, erasing there the distinction between fence
 incoherence and those failures; `InstanceError::Io` is distinguishable, rendering as
 `internal_error` (evidence, `eidnara-host.rs:923-925`). Verified: the crate has no tracing or log
-dependency, so there is no second channel for the classifier's reasons. Since #1504
-the host command writes the text of an `Insecure` error to standard error, best effort,
-where a classifier wedge writes nothing.
+dependency, so there is no second channel for the classifier's reasons. The host command
+names the path of an `Insecure` error on standard error, best effort, where a classifier
+wedge writes nothing.
 Required faults and enabling state: any wedge other than the forwarded one; two
 are already fixtured in the existing tests.
 Confidence: high - [evidence](evidence/an-observed-wedge-cause-reaches-the-operator.md). the forwarding is a single conditional and the reason table is
@@ -1181,7 +1181,7 @@ complete in one function.
 Existing check: none for the classifier's reasons. In-crate tests assert the reason
 field directly, so the crate proves the reasons are computed while nothing proves they
 are conveyed. `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
-(`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error text of one `Insecure`
+(`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error line of one `Insecure`
 probe error.
 Impact: twelve of thirteen diagnosable causes are indistinguishable to an
 operator, and remediation advice is uniform where the causes are not.

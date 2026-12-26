@@ -1466,8 +1466,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     let said = String::from_utf8_lossy(&output.stderr);
     let foreign = portable_gateway::SeedError::Rejected("seeding_publication_foreign".to_owned());
     assert_eq!(
-        said.trim(),
-        format!("eidnara-host gateway: seeding {foreign}")
+        said.lines().next(),
+        Some(&*format!("eidnara-host gateway: seeding {foreign}"))
     );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
