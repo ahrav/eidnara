@@ -184,7 +184,8 @@ pub struct RingTransport {
     /// ceiling refused rather than reading one aggregate count.
     refusals: Mutex<std::collections::BTreeMap<&'static str, u64>>,
     backings: Arc<BackingRegistry>,
-    /// How many endpoints have given their room back, and the wake of a connection that waits for it.
+    /// How many endpoints have settled their charges at their end, and the wake of a connection that waits for the
+    /// room that one of them gave back.
     room_given: Arc<(Mutex<u64>, std::sync::Condvar)>,
     /// How often a connection that waits for room looks for it where nothing wakes it: [`ROOM_LOOK`], and longer in
     /// the test of the wake.
@@ -375,8 +376,8 @@ impl From<RingUnavailable> for PrepareError {
 }
 
 /// How often a connection that waits for the room of another one looks for it where nothing wakes it. An endpoint that
-/// ends wakes it; a lease of the host's that returns behind its endpoint, and a quarantined peer that lets go, are found
-/// by the look.
+/// ends wakes it; a lease of the host's that returns behind its endpoint, a quarantined peer that lets go, and an
+/// endpoint that fails at its start are found by the look.
 const ROOM_LOOK: Duration = Duration::from_millis(10);
 
 impl RingTransport {
@@ -4685,26 +4686,33 @@ mod tests {
 
     /// Rejects a wait that finds the room of an endpoint that ends at its next look alone, as one that sleeps between
     /// its looks does: the next look is an hour away here, so the end itself has to wake the connection that waits.
-    #[tokio::test]
-    async fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
+    /// The first connection ends once the waiting thread has given the processor up, which a wait that spins between
+    /// its looks never does.
+    #[test]
+    fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
         let mut transport = RingTransport::for_ring_profile(per_connection_limits());
         transport.room_look = Duration::from_secs(3600);
-        let transport = Arc::new(transport);
         let prepare = move |room_by: StdInstant| {
             let budget = ByteBudget::new(1 << 20);
             transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
         };
         let first = prepare(StdInstant::now()).expect("ring prepares");
+        let (started, start) = std::sync::mpsc::channel();
         let (done, woken) = std::sync::mpsc::channel();
-        let runtime = tokio::runtime::Handle::current();
-        // A thread of its own: one that the wake never reaches stays in its wait, and holds no runtime's end.
+        // A thread of its own: one that the wake never reaches stays in its wait.
         std::thread::spawn(move || {
-            let _runtime = runtime.enter();
+            let task = rustix::thread::gettid();
+            started.send((task, voluntary_switches(task))).unwrap();
             let prepared = prepare(StdInstant::now() + Duration::from_secs(3600));
             let _ = done.send(prepared.is_ok());
         });
-        // The wait has looked once and parked by now; a first look behind the end would need no wake.
-        let early = woken.recv_timeout(Duration::from_millis(50));
+        let (task, before) = start.recv().unwrap();
+        let parked = (0..5_000).any(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            voluntary_switches(task) > before
+        });
+        assert!(parked, "the waiting thread gave the processor up");
+        let early = woken.try_recv();
         assert_eq!(early.ok(), None, "the first one still has the room");
         first.root.cancel();
         drop(first);
