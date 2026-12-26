@@ -247,13 +247,23 @@ describe("managed start notice", () => {
     });
 
     it("explains an inadmissible AWS source selection", () => {
-        const notice = managedStartNotice("harness_unavailable", null, {
-            HOME: "/home/u",
-            AWS_PROFILE: "corp",
-        });
-        expect(notice).toContain(
-            "The AWS source selection is not admissible (AWS_REGION: missing)",
-        );
+        for (const [env, said] of [
+            [{ HOME: "/home/u" }, "(AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE."],
+            [
+                { HOME: "/home/u", AWS_REGION: "" },
+                "(AWS_REGION: empty). Set AWS_REGION, or unset AWS_PROFILE.",
+            ],
+            [
+                { HOME: "home", AWS_REGION: "eu-west-1" },
+                "(HOME: home_not_absolute). Correct it, or unset AWS_PROFILE.",
+            ],
+        ] as const) {
+            const notice = managedStartNotice("harness_unavailable", null, {
+                ...env,
+                AWS_PROFILE: "corp",
+            });
+            expect(notice).toContain(`The AWS source selection is not admissible ${said}`);
+        }
     });
 
     it("stays silent for a compatibility probe that missed its budget after a start", () => {

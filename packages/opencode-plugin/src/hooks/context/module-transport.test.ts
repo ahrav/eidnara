@@ -4494,7 +4494,7 @@ describe("managed startup envelope harness closures", () => {
 
     test("an inadmissible selector refuses the envelope as harness_unavailable", () => {
         for (const env of [
-            { HOME: "/home/u", AWS_PROFILE: "", AWS_REGION: "us-east-1" },
+            { HOME: "/home/u", AWS_PROFILE: "corp", AWS_REGION: "" },
             { HOME: "/home/u", AWS_PROFILE: "corp" },
             { HOME: "relative", AWS_PROFILE: "corp", AWS_REGION: "us-east-1" },
         ]) {

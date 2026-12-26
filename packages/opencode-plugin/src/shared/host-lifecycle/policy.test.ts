@@ -293,13 +293,14 @@ describe("pre-native outcomes", () => {
     });
 
     test("an invalid AWS selector becomes a startup refusal", () => {
-        expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "" })).toEqual({
+        expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "corp" })).toEqual({
             startupRefusal: "harness_unavailable",
         });
         const key = "k";
-        expect(managedStartupDefaults({ OPENAI_API_KEY: key }, {})).toEqual({
-            defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: key } },
-        });
+        for (const env of [{}, { AWS_PROFILE: "" }])
+            expect(managedStartupDefaults({ ...env, OPENAI_API_KEY: key }, {})).toEqual({
+                defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: key } },
+            });
     });
 
     test("a startup refusal fails start and restart locally and leaves stop and status native", async () => {
@@ -456,9 +457,9 @@ describe("native invocation mapping", () => {
                 sso_cache_root: "/home/u/.aws/sso/cache",
             },
         });
-        expect(() => buildManagedCredentialEnvelope({ HOME: "/home/u", AWS_PROFILE: "" })).toThrow(
-            /AWS_PROFILE/,
-        );
+        expect(() =>
+            buildManagedCredentialEnvelope({ HOME: "/home/u", AWS_PROFILE: "corp" }),
+        ).toThrow(/AWS_REGION/);
     });
 
     test("native current validation precedes one deferred certified package lookup", async () => {

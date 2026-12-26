@@ -104,7 +104,7 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
         selection = selectAwsSource(env);
     } catch (error) {
         return error instanceof AwsSourceError
-            ? `The AWS source selection is not admissible (${error.field}: ${error.code}); AWS_PROFILE needs AWS_REGION and an absolute HOME.`
+            ? `The AWS source selection is not admissible (${error.field}: ${error.code}). ${error.field === "AWS_REGION" ? "Set AWS_REGION" : "Correct it"}, or unset AWS_PROFILE.`
             : "";
     }
     if (selection.mode !== "profile") return "";
