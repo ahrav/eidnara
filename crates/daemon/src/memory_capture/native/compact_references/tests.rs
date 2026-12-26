@@ -26,7 +26,6 @@ fn batch() -> (Vec<CaptureMessage>, Vec<ExistingCaptureMemory>) {
         contested: i == 1,
         current_work: i == 2,
         lead: None,
-        stated_in: None,
     })
     .collect();
     (messages, rows)

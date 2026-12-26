@@ -835,6 +835,14 @@ is outside the shape below, and a consumer reads such an object as absent.
 | `model_chain_digest` | string | the SHA-256, in lowercase hexadecimal, of the chain's model references as one JSON array of strings without spaces. A consumer names a model from the chain that it is configured with only where that chain has this digest |
 | `models` | array | one to four objects, each with exactly `position`, an integer from 1 to 2^53 - 1 that is the model's place in the chain and larger than the one before it, and `cause`, one of the causes of `history_summarizer.model_failures` above |
 
+The `model_execution` component MAY carry a sanitized `metrics.network` object
+that says by name which nonempty network settings of the user the host's children get
+(Section 13.7): `taken`, an array of names, and `left_out`, an object from a
+name to its reason. It holds no value. Empty proxy values are forwarded but do
+not count as configured settings in `taken`. Any other member, name, or reason
+drops the whole object from the response. Where both members are empty, the host
+reports no nonempty setting or omission; a missing object means that they are unknown.
+
 The `model_execution` component MAY also carry a sanitized
 `metrics.aws_credentials` object: the host's cached observation of the
 selected AWS credential source, read from a shared cell with no credential
@@ -860,6 +868,14 @@ error text. The shared vectors in
 `crates/host-runtime/tests/fixtures/source-health-vectors.json` fix the field
 set, bounds, and drop cases, and the Rust sanitizer and TypeScript parser MUST
 agree on every case.
+
+The `model_execution` component MAY also carry `metrics.bedrock_endpoint`: where
+the Bedrock calls of the host's Pi children go (Section 13.7), as
+`<scheme>://<host>` or `<scheme>://<host>:<port>` in lower case, or `not_shown`
+where the address has no such plain form. It never holds a user part, a path,
+or a query. The host drops any other value from the response. A `metrics`
+object without the member means that no address was set and the calls go to the
+public one.
 
 `host.shutdown` is the authenticated host-global stop. Request and success response are both compact tagged objects; unknown request fields are ignored under the Section 7.1 bounds:
 
@@ -1529,8 +1545,7 @@ A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
 its third or sixth recorded failure, or abandoned at its ninth or when it expires; a proposal whose only defect is a link to a
-reference memory keeps its fact and loses that link, except where a user's `replaces` names a later
-statement (below). Valid decisions from other sources may still
+reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
 decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
 decisions alone; those further decisions count toward the document's byte bound but toward neither its
@@ -1593,9 +1608,7 @@ paragraph is on one side of each of its edges. The quotation marks are `"`,
 `❝`, `❞`, `❮`, `❯`, `「`, `」`, `『`, `』`, `〝`, `〞`, `〟`, `＂`, `＇`, `｢`,
 and `｣`; a `'` or `’` between two letters is an apostrophe. Such an
 occurrence yields no sentence, and the quotation's other occurrences are
-judged on their own. A cut quotation is also left as proposed under the rule
-for a later statement (below). Unless its `replaces` names a later statement
-that drops it (below), a proposal that
+judged on their own. A proposal that
 names `replaces`, `also_replaces`, or `contests`, and one whose replacement
 the parser released as a contest, is stored as proposed or, when its
 quotation joins a run (below), with the joined text, so only a
@@ -1645,7 +1658,6 @@ the message, overlapping or apart, joins nothing, a proposal that quotes a stret
 hashed id is left as proposed. A joined statement supersedes one fact: a run whose
 memories name two `replaces` targets is left as proposed, so each later
 sentence's replacement is judged as that of a sentence after a colon
-(below). A run is also left as proposed under the rule for a later statement
 (below). Once the links of the source are judged,
 the joined memories take the category of the first of them whose `replaces`
 passed its checks, or else of the run's first sentence; two memories of one
@@ -1659,10 +1671,9 @@ The joined memories then freeze under the rule below for memories that share
 a category and quotation, as one memory: a later replacement of it
 supersedes the whole joined statement, every sentence of it. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
-for explicit search, unless its `replaces` names a later statement that drops it
-(below), or it names no memory and a statement reading
+for explicit search, unless it names no memory and a statement reading
 judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
-named statement when the request provided that statement, the statement is no later statement (below), and the contest passes the contest checks (below); the block then shows that statement with the
+named statement when the request provided that statement and the contest passes the contest checks (below); the block then shows that statement with the
 contesting fact's id and a bounded excerpt of the sentence beside it, under the contest rule (below). The
 excerpt is text of a user message, labeled as such, and may be words the
 colon introduces: keeping the contest approves the sentence as no statement.
@@ -2898,7 +2909,7 @@ replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
 `replaces` target is one, every target of the proposal that the request provided does; the contest check (below) decides which candidates are recorded. Targets that become contests are counted after the contests the proposal names, the `replaces` target before the `also_replaces` targets, and a target past the fourth is released under the rule below: that fact stays as it is served and the proposal records no contest on it. A user statement
 whose `replaces` target is released contests that target when the request provided the target and the Kernel
-serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest, and neither does a later statement (below). A
+serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest. A
 user's statement classed `current_work`, `request`, or `status` replaces no fact served
 on `auto_inject` except live work in progress:
 each other such target it names in `replaces` or `also_replaces` becomes a contest
@@ -2946,8 +2957,7 @@ the statement rule; any other
 clause cut out of a sentence can say the opposite of that sentence and
 contests nothing, and a fragment of a long
 message has edges the user did not write. A link from a
-proposed fact to a reference memory that fails its check is released and,
-except where a user's `replaces` names a later statement (below), the
+proposed fact to a reference memory that fails its check is released and the
 fact is still stored: a `replaces` target that is unprovided, protected,
 already claimed by an earlier fact of the same source, of another category,
 or shares no content word with the quotation is released with its
@@ -2965,31 +2975,7 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture stored
-under the `User stated: ` label is a later statement for a source when the
-queue still holds, in any state and from any session or harness of the
-project, a source under the session and message id that the memory's rationale
-names, and that source entered the queue after the source under extraction; the
-order is the queue's order of arrival and reads no clock. A later statement is
-protected from that source. A user's proposal that keeps its links under the
-speaker and place rules (above), and whose `replaces` names a later statement
-of its own category that shares a content word with the quotation, is dropped
-with all its links, whatever its class and whether or not its quotation meets
-the statement rule, and the source completes without it; another proposal or a
-read statement of the same words that names no such `replaces` is stored as its
-own links allow. Any other `replaces`, `also_replaces` or `contests` link to a
-later statement is released, a `replaces` with its `also_replaces` targets, and
-records no contest on that statement. To keep from making another quotation of
-the source longer over the words of a proposal that is dropped for a later
-statement, capture leaves two things as proposed: a cut quotation that joins no
-run, when the sentence it would be widened to holds, at any place the message has
-that sentence, any of the text that such a proposal quotes; and a run of
-sentences, when its joined text holds the whole quotation of a proposal of the
-extractor, a member of the run or not, that would be dropped for a later
-statement if it quoted the joined text; any other run is joined under the rules
-above, even where its joined text holds words of a proposal that is dropped. A
-proposal that itself quotes the dropped words, and
-names no such `replaces`, is stored as its own links allow. After
+assistant source names become contests under the contest check, counted after the contests it names. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
@@ -4517,9 +4503,15 @@ Old host fences connection-file removal by daemon ID, closes generations, and dr
 
 ### 13.7 Source binding
 
-The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent `AWS_PROFILE` selects the nonrefreshable environment mode; an empty one is invalid. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials. The host reads each file through the links on the way to its directory by the rule of Section 4.2, and refuses a file that is a link itself.
+The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent or empty `AWS_PROFILE` selects the nonrefreshable environment mode, as in the AWS SDK. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute, and an empty one counts as absent; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials. The host reads each file through the links on the way to its directory by the rule of Section 4.2, and refuses a file that is a link itself.
 
 The launcher envelope (schema 2), the serve envelope (schema 3), and the active selection carry the selector as optional `aws_source`. Absence is environment mode, and `null` is invalid. Profile mode removes `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` from the environment credential map, and both native hops reject an envelope that carries both. The launcher captures and admits the selected profile graph before it starts a host; an inadmissible graph fails the start with `harness_unavailable`. A profile-mode host always verifies route claims, including when its environment credential map is empty. A running host keeps its selector, also where a joining owner supplies a different one; a restart that supplies a different one is refused.
+
+Both envelopes carry how the user's Pi reaches Bedrock as an optional `bedrock` object with two optional members and no others. `endpoint` is an address, a string of 1 to 4,096 bytes without a control character. An absent member is the public address. `force_http1` is `true` where Pi speaks HTTP/1.1 to Bedrock and not HTTP/2. An envelope that breaks this is refused. The owner takes both from the environment its process was started with, never from a value that was set later. The address is `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`, which is the order of the AWS SDK in Pi. An empty value counts as none there, and one of blanks as an address. No `endpoint_url` of the AWS config file is read. `force_http1` is set where `AWS_BEDROCK_FORCE_HTTP1` is `1`. The host gives them to a Pi child that calls `amazon-bedrock` and to no other process, as `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and `AWS_BEDROCK_FORCE_HTTP1`; the AWS credential helper keeps its own hosts. The host does not judge the address, so one that Pi cannot use fails the call, and no call goes to the public address instead. The object is no part of `credential_identities`, of the active selection, or of a route claim: a start that joins a running host does not change it and is not refused for another one. No log and no error holds the address.
+
+Both envelopes carry the user's network settings as an optional `network` object with three optional members and no others. `variables` maps names of the closed set `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`, `NO_PROXY`, and `no_proxy` to values of 0 to 4,096 bytes without a NUL. The two bypass names `NO_PROXY` and `no_proxy` instead allow up to 16,384 bytes. `extra_ca_file` is an absolute path of at most 4,096 bytes. `left_out` maps a name of that set, or `NODE_EXTRA_CA_CERTS`, to why the setting reaches no child: `value_too_long`, `path_not_absolute`, `file_missing`, `file_unreadable`, `file_too_large`, `not_certificates`, `copy_failed`, or `no_room`. A name that is both taken and left out, or any other name, value, or member, is invalid. The owner reads the settings from the environment its process was started with, never from a value that was set later, and leaves out what does not fit; no route and no project configuration sets one. The plugin sends each defined proxy or bypass name with its value and spelling unchanged, including empty values. Each harness applies its own precedence. The Pi owner adds `httpProxy` of the user's own Pi settings as `HTTP_PROXY` and `HTTPS_PROXY` where that environment has not set them. It looks for those settings from the home of that environment, in the agent directory that Pi goes by as it loads the plugin, `--agent-dir` ahead of `PI_CODING_AGENT_DIR`, and in no agent directory that is not an absolute path. It reads them once for the life of the process, from a regular file of at most 1 MiB, and not at all where both names are set. A Pi gives each subagent that it starts the proxy, certificate and Bedrock settings of its own start, and a daemon that the subagent starts goes by these alone: a name that the parent was not started with is taken out. A subagent's entry that was started without a parent goes by its own start, and one that was handed settings it cannot read hands on none. In both envelopes `extra_ca_file` is the user's file. A host that starts takes the certificates in it, at most 512 KiB in the file and in the copy, and names its children a private file of its own name, which it writes once it holds the instance and has committed its own selection, when it removes those of earlier hosts; a file it cannot use is left out with its reason, and the start goes on. A read that brings nothing within two seconds, as from a network drive that hangs, counts as `file_unreadable`, and what it brings later is dropped. A copy that is not there, since it could not be written or was removed, is reported as `copy_failed`. Where the settings do not fit the 64 KiB of either envelope beside the rest, every one is left out with `no_room`, or the member is absent where the names do not fit either, and the start goes on. A start that joins a running host changes none of that host's settings.
+
+The host gives the settings to two children: the harness of a model call, as the variables themselves with `NODE_EXTRA_CA_CERTS` naming the copy, and the AWS credential helper, on its standard input. The host's own sockets and the gateway use none of them. The settings are no part of `credential_identities`, of the active selection, or of a route claim, so another proxy refuses no join and no call, and the calls of every route use the host's settings, whatever the route's owner was started with. No log, error, or response holds a value of them.
 
 A managed `start` names its Eidnara payload with `--payload-manifest-digest`. After authentication and version compatibility,
 the launcher refuses a different running payload with `native_payload_invalid` before it considers adding a runner.

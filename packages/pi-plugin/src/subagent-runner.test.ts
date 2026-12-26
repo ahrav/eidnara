@@ -10,6 +10,7 @@ import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 import { plain } from "@eidnara/opencode/testing/plain";
 
+import { STARTED_SETTINGS_ENV, settingsForSubagent } from "./network-environment";
 import { __test, PiSubagentRunner } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
@@ -539,6 +540,42 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             durationMs: expect.any(Number),
             meta: { stderr: "warning from pi" },
         });
+    });
+
+    it("gives a subagent the network settings that this process was started with beside the environment of now", async () => {
+        const child = createMockChild();
+        const { runner, spawnImpl } = runnerWith(child);
+        const { AWS_ENDPOINT_URL } = process.env;
+        const later = "https://set-later.example";
+        process.env.AWS_ENDPOINT_URL = later;
+        try {
+            const resultPromise = runner.run(baseOptions);
+            child.writeStdoutLine(
+                agentEnd([
+                    {
+                        role: "assistant",
+                        content: [{ type: "text", text: "ok" }],
+                        stopReason: "stop",
+                    },
+                ]),
+            );
+            child.emitClose(0);
+            await resultPromise;
+        } finally {
+            if (AWS_ENDPOINT_URL === undefined) delete process.env.AWS_ENDPOINT_URL;
+            else process.env.AWS_ENDPOINT_URL = AWS_ENDPOINT_URL;
+        }
+        const [command, argv, { env }] = (spawnImpl.mock.calls as unknown[][])[0] as [
+            string,
+            string[],
+            { env: Record<string, string> },
+        ];
+        // The subagent reaches its model as its parent does now.
+        expect(env.AWS_ENDPOINT_URL).toBe(later);
+        const settings = env[STARTED_SETTINGS_ENV] ?? "";
+        expect(settings).toBe(settingsForSubagent());
+        expect(settings).not.toContain(later);
+        expect([command, ...argv].join(" ")).not.toContain(STARTED_SETTINGS_ENV);
     });
 
     it("with no piBinary override, spawns the host runtime + cli.js (Windows-safe, #177)", async () => {
