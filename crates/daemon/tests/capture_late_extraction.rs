@@ -209,8 +209,10 @@ async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects(
     daemon.call(offer("typed-1", FIRST)).await;
     fail_the_next_call(&daemon).await;
 
-    // Inside the first statement's backoff of one second the queue holds one ripe source, the correction.
+    // The queue holds one ripe source, the correction. The clock set back behind it keeps the first statement in
+    // its backoff of one second however slow the host is.
     daemon.call(offer("typed-2", CORRECTION)).await;
+    kernel::test_clock::step(-HOUR_MS);
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
     let prompt = work["prompt"].as_str().unwrap();
@@ -227,7 +229,7 @@ async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects(
     assert_eq!(settled["state"], "processed", "{settled}");
     assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
 
-    kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    kernel::test_clock::step(HOUR_MS + PAST_THE_BACKOFF_MS);
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
