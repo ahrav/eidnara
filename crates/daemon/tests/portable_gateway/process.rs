@@ -861,6 +861,51 @@ fn a_gateway_that_cannot_run_again_serves_as_it_started() {
     assert_eq!(process.finish().0, 0);
 }
 
+/// The second run executes the image that the first one runs, and not the file that its path names by then: a gateway
+/// started from an open file whose name is gone runs again too. The file is a copy in a private directory, written by a
+/// process of its own, so that no process started beside it holds the copy open for writing.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_runs_its_own_image_again_when_its_name_is_gone() {
+    use std::os::fd::AsRawFd as _;
+
+    let root = private_dir();
+    let staged = private_dir();
+    let copy = staged.path().join("eidnara-host");
+    let copied = Command::new("cp").arg(BIN).arg(&copy).status();
+    assert!(copied.expect("`cp` runs").success());
+    let binary = std::fs::File::open(&copy).expect("the copy opens");
+    std::fs::remove_file(&copy).expect("the copy's name is removed");
+    let mut command = Command::new(format!("/proc/self/fd/{}", binary.as_raw_fd()));
+    command.arg("gateway").env_clear();
+    command.env("XDG_DATA_HOME", root.path());
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-gone")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let ran_again = huge_page_option(process.pid());
+    assert_eq!(ran_again.as_deref(), Some(&b"0"[..]), "no second run");
+    assert_eq!(process.finish().0, 0);
+}
+
+/// A gateway that its host started through the dynamic loader serves in its first run: the image that runs is the
+/// loader, which ends with the status 127 where it is run again with the gateway's arguments.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_gateway_started_through_the_dynamic_loader_serves_as_it_started() {
+    let root = tempfile::tempdir().expect("a data root");
+    let mut command = Command::new("/lib64/ld-linux-x86-64.so.2");
+    command.arg(BIN).arg("gateway").env_clear();
+    command.env("XDG_DATA_HOME", root.path());
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-loader")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    assert_eq!(process.finish().0, 0);
+}
+
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
 /// `directory` among them, exits with the usage status 2, naming no part of the argument.
 #[test]

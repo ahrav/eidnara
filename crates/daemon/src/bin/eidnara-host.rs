@@ -547,20 +547,24 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 
 /// Executes the serving gateway's binary again with mimalloc's huge-page advice off: the advice is given ahead of
 /// `main`, and with it the gateway's few small allocations fault whole huge pages. The process id, the standard streams
-/// and the arguments stay. The binary runs by its path, since `/proc/self/exe` would name the process `exe`. The
-/// function returns where the variable is already set, by this function or by the host, and where the second run cannot
-/// start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
+/// and the arguments stay. `/proc/self/exe` is the image that runs now, also where an update has put another file at its
+/// path or removed it; the kernel names the process `exe` for it. The
+/// function returns where the variable is already set, by this function or by the host, where a host started the binary
+/// through the dynamic loader, which is then the image that runs and whose own arguments the kernel's line holds beside
+/// the gateway's, and where the second run cannot start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
 /// for each program it starts, so no command that starts a daemon may run under it.
 fn rerun_on_small_pages() {
     const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
     if !cfg!(target_os = "linux") || std::env::var_os(ALLOW_HUGE_PAGES).is_some() {
         return;
     }
-    let Ok(binary) = std::env::current_exe() else {
-        return;
-    };
     let mut args = std::env::args_os();
-    let mut again = std::process::Command::new(binary);
+    let direct = std::fs::read("/proc/self/cmdline")
+        .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
+    if !direct {
+        return;
+    }
+    let mut again = std::process::Command::new("/proc/self/exe");
     if let Some(name) = args.next() {
         again.arg0(name);
     }
