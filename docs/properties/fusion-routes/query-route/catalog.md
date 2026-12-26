@@ -52,11 +52,13 @@ the embedding's share of the request's budget degrades the lane as `slow`, with
 the native call left to the lane's worker; in both cases the answer is `fused`
 with the dense lane `unavailable` and `degraded` true where another lane serves
 and the scan ends inside the budget, any reason but `slow` taken from the
-lane's typed refusal; inference that runs and fails, including an
-artifact the backend declares unusable, or a stored vector that fails the
-generation's layout, ends the request as `lane_unavailable` with reason
+lane's typed refusal; inference whose failure the handler sees before the share
+ends, including an artifact the backend declares unusable, or a stored vector
+that fails the generation's layout, ends the request as `lane_unavailable` with reason
 `embedding_failed` or `dense_corruption` and is never a degraded success; a
-query vector outside the generation's shape degrades the lane as `query_shape`.
+failure seen later leaves the `slow` answer as it is and can change the lane's
+state for later requests alone; a query vector outside the
+generation's shape degrades the lane as `query_shape`.
 The exhaustive f32 oracle is the first producer behind `DenseProducer`; the
 dense limits are absent until RP2.9 approves them, which leaves the lane
 undeclared.
@@ -776,9 +778,9 @@ exact and lexical fusion serves that request within the original deadline where
 one of the two lanes serves; a budget that has lapsed when the wait ends, or
 that lapses in the scan, is still `deadline`; a request without prose outside its
 selector mentions is never embedded and leaves a ready dense lane `undeclared`;
-inference that fails, including an artifact the backend declares
-unusable, a stored vector that fails the layout, and a lane-level cancellation
-end the request as their own typed outcomes, never as a degraded success.
+inference whose failure the handler sees before the share ends, including an
+artifact the backend declares unusable, a stored vector that fails the layout, and a lane-level
+cancellation end the request as their own typed outcomes, never as a degraded success.
 Check: `always` - for each unavailability reason the answer is `fused`,
 `degraded`, nonempty, carries no dense contribution, and the budget is not
 exhausted; a wrong-shaped query vector degrades the lane as `query_shape` while
