@@ -48507,6 +48507,47 @@ mod tests {
         }
     }
 
+    /// A run that awaits its model's output when the pass looks at it, and that holds a reserved firing by the time the recovery's task loads it, is settled by that task as one whose memory is disabled where the pass carried `memory_enabled` as `false`. The task of a pass that carried `true` retains the reservation.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_settles_a_firing_reserved_behind_its_look() {
+        for (member, settled) in [(true, false), (false, true)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(producer, default_test_config());
+            let messages = big_messages();
+            seed_awaiting(&store, &messages);
+            let mut parsed = transform_request(messages, 1, 200_000);
+            parsed.memory_enabled = member;
+            let projection = wire::project_messages(&parsed.messages).unwrap();
+            let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+            let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+            let look = handler.maybe_spawn_reattach(
+                Arc::clone(&store),
+                &parsed,
+                generation,
+                &binding,
+                &projection,
+                now_ms(),
+            );
+            assert_eq!(look, Some("reattaching"), "{member}");
+            // The task has not run yet, so its own load is the first to see the reservation.
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+            seed_retained_reservation(&store);
+            wait_for_reattach_to_finish(&handler).await;
+
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let idle = run.state == HistorySummarizerPhase::Idle;
+            assert_eq!(idle, settled, "{member}");
+            assert_eq!(run.holds_reservation(), !settled, "{member}");
+            let told = format!("{:?}", run.last_failure);
+            assert_eq!(
+                told.contains("memory is disabled"),
+                settled,
+                "{member}: {told}"
+            );
+        }
+    }
+
     /// A pass that carries `memory_enabled` as `false` and reattaches to a run that awaits its model's output publishes the run's history and judges none of its facts; the same pass with no member judges them.
     #[tokio::test(flavor = "current_thread")]
     async fn a_pass_that_carries_memory_off_judges_no_fact_of_the_run_it_reattaches_to() {
