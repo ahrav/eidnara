@@ -947,6 +947,49 @@ const fn decision_derived(class: OccurrenceClass) -> bool {
     )
 }
 
+/// Overwrites the payload of the proposal whose acceptance wrote the decision `object_id`, found by the settlement
+/// that the decision's own creating commit recorded. A proposal's id can come again behind the cleanup, so the row is
+/// taken only while it holds the payload that was settled. A second acceptance still replays the settlement, which is
+/// answered ahead of the payload; a read of the proposal finds other bytes than its reference names.
+pub(super) fn overwrite_accepted_text(
+    tx: &rusqlite::Transaction<'_>,
+    object_id: &str,
+) -> Result<(), KernelError> {
+    let settlement: Option<String> = tx
+        .query_row_cached(
+            "SELECT CAST(r.result_payload AS TEXT)
+             FROM decisions d JOIN operation_receipts r ON r.commit_seq=d.created_commit_seq
+             WHERE d.object_id=?1 AND r.producer=?2",
+            [object_id, SETTLEMENT_PRODUCER],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    let Some(settlement) = settlement else {
+        return Ok(());
+    };
+    let settlement = decode(&settlement).map_err(|_| KernelError::Io)?;
+    let stored: Option<Vec<u8>> = tx
+        .query_row_cached(
+            "SELECT payload FROM candidates WHERE candidate_id=?1",
+            [&settlement.proposal_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    if stored.is_some_and(|payload| identity_digest(&payload) == settlement.payload_digest) {
+        tx.execute_cached(
+            "UPDATE candidates SET payload=CAST(?1 AS BLOB) WHERE candidate_id=?2",
+            [
+                crate::OPERATOR_REDACTION_PLACEHOLDER,
+                &settlement.proposal_id,
+            ],
+        )
+        .map_err(map_sqlite)?;
+    }
+    Ok(())
+}
+
 /// The proposal's text: staging admits create and revise only with text, so a sealed row without it is corruption.
 fn proposal_text(proposal: &ReviewProposal) -> Result<String, AcceptanceError> {
     proposal

@@ -195,8 +195,8 @@ does not discover rewritten digests after persistence.
 ## CC7. Excluded inputs and remediation applicability
 
 `domains.name` is excluded from every projection input: it is not identity and
-not text. Existing `operator_remediation` changes that field without a source
-revision change, so under this contract a name-only remediation changes no
+not text. An `operator_remediation` whose target is a domain name changes that
+field without a source revision change, so under this contract a name-only remediation changes no
 projection input and creates neither a new occurrence generation nor an
 erasure deadline.
 

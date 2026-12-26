@@ -129,6 +129,61 @@ fn seed_domain(store: &KernelStore) {
         .unwrap();
 }
 
+/// The decision target of a text remediation overwrites the stored payload of a live and of a retired row and no other
+/// column, and adds one change event for each row it changed: a repeat adds none. An object that is no decision is
+/// refused.
+#[test]
+fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let insert = store.commit(intent("insert", 'a'), |envelope| {
+        envelope.insert_domain(domain())?;
+        envelope.insert_decision(decision(1))?;
+        Ok(String::new())
+    });
+    insert.unwrap();
+    let correct = store.commit(intent("correct", 'b'), |envelope| {
+        envelope.supersede_decision("decision-object-1", decision(2))?;
+        Ok(String::new())
+    });
+    correct.unwrap();
+    let list = |sql: &str| -> Vec<String> {
+        let store = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let mut statement = store.prepare(sql).unwrap();
+        let rows = statement.query_map([], |row| row.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    };
+    let others =
+        "SELECT json_array(decision_id,object_id,scope_id,decision_kind,created_commit_seq,
+                         invalidated_commit_seq,superseded_by,sensitivity_class) FROM decisions";
+    let before = list(others);
+    let erase = |key: &str, object_id: &str| {
+        store.commit(intent(key, 'c'), |envelope| {
+            for object_id in [object_id, "decision-object-2"] {
+                let object_id = object_id.to_string();
+                let target = kernel::RemediationTarget::DecisionPayload { object_id };
+                envelope.remediate_text(target, "operator-1", 42)?;
+            }
+            Ok(String::new())
+        })
+    };
+    let refused = erase("no-decision", "domain-object");
+    assert_eq!(refused, Err(KernelError::InvalidInput));
+    let first = erase("erase", "decision-object-1").unwrap().commit_seq;
+    erase("again", "decision-object-1").unwrap();
+
+    assert_eq!(
+        list("SELECT CAST(decision_payload AS TEXT) FROM decisions"),
+        [r#"{"summary":"[redacted:operator]","rationale":""}"#; 2]
+    );
+    assert_eq!(list(others), before);
+    let events = "SELECT json_array(commit_seq,object_id,json_extract(CAST(payload AS TEXT),'$.audit.operator_id'),
+                         json_extract(CAST(payload AS TEXT),'$.audit.remediated_at'))
+                  FROM change_event WHERE change_kind='operator_remediation' ORDER BY ordinal";
+    let event = |index: i64| format!(r#"[{first},"decision-object-{index}","operator-1",42]"#);
+    assert_eq!(list(events), [event(1), event(2)]);
+}
+
 #[test]
 fn inserts_slice_rows_atomically_and_replay_is_effect_free() {
     let directory = tempfile::tempdir().unwrap();

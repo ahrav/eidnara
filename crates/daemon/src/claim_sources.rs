@@ -15,8 +15,8 @@ use kernel::applicability::EvalBudget;
 use kernel::{
     APPROVAL_REVOKE_KIND, CommitIntent, CommitPageBounds, CommitReadIncarnation,
     DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_INSERT_KIND, DECISION_RETIRE_KIND,
-    DecisionRow, KernelError, KernelStore, ObjectRow, ProviderEgress, Sensitivity,
-    descriptor_object_id,
+    DecisionRow, KernelError, KernelStore, OPERATOR_REMEDIATION_KIND, ObjectRow, ProviderEgress,
+    Sensitivity, descriptor_object_id,
 };
 use serde::Deserialize;
 
@@ -34,7 +34,7 @@ pub const CLAIM_CONSUMER: &str = "claim-sources";
 const PRODUCER: &str = "eidnara-daemon/claim-sources";
 
 const _: () = assert!(
-    DECISION_CHANGE_KINDS.len() == 5,
+    DECISION_CHANGE_KINDS.len() == 6,
     "retire_change and publish_change name a disposition for each decision change kind"
 );
 
@@ -200,11 +200,13 @@ fn descriptor_ids(subject: &ClaimSubject) -> Result<Vec<String>, OccurrenceRefus
         .collect()
 }
 
-/// A correction retires the object it replaced; a retirement or approval revocation retires the object itself; an insert without a replaced object and an event append retire nothing.
+/// A correction retires the object it replaced; a retirement or approval revocation retires the object itself, and so does an erase of its text; an insert without a replaced object and an event append retire nothing.
 fn retired_by<'r>(row: &'r kernel::OutboxEntry, change: &'r DecisionChange) -> Option<&'r str> {
     match change.change_kind.as_str() {
         DECISION_INSERT_KIND | DECISION_CORRECT_KIND => change.replaced_object_id.as_deref(),
-        DECISION_RETIRE_KIND | APPROVAL_REVOKE_KIND => Some(&row.object_id),
+        DECISION_RETIRE_KIND | APPROVAL_REVOKE_KIND | OPERATOR_REMEDIATION_KIND => {
+            Some(&row.object_id)
+        }
         _ => None,
     }
 }

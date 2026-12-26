@@ -1167,7 +1167,7 @@ impl SourcePublisher<'_> {
 
     /// An already-invalidated object counts as retired: a replayed artifact receipt for an already-compensated unit names exactly that object.
     fn retire_evidence(&self, key: &str, request_digest: &str, harness: &str) -> RetainedEvidence {
-        let object_id = format!("srcev-object:{key}");
+        let object_id = evidence_object_id(key);
         let retired = self
             .kernel
             .commit(
@@ -1335,6 +1335,11 @@ fn receipt_key(occurrence_id: &str, revision: i64, representation: Representatio
     hasher.update([0x1f]);
     hasher.update(representation.as_str());
     lower_hex(&hasher.finalize())
+}
+
+/// The object id of the evidence a unit's receipt key retains its bytes under.
+pub(crate) fn evidence_object_id(key: &str) -> String {
+    format!("srcev-object:{key}")
 }
 
 /// Writes inside a commit and returns the result recorded under the write's key.
@@ -2202,7 +2207,7 @@ impl Prepared<'_> {
     }
 
     fn evidence_object_id(&self) -> String {
-        format!("srcev-object:{}", self.key)
+        evidence_object_id(&self.key)
     }
 
     fn evidence_id(&self) -> String {

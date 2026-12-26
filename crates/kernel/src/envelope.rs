@@ -197,12 +197,11 @@ pub struct DependentObservationQuery<'a> {
     pub scope_id: Option<&'a str>,
 }
 
-/// The predecessors [`Envelope::supersession_predecessors`] returns for one
-/// invalidating commit when the row allowance covers every linked row, or
-/// `RowsSpent` when it does not.
+/// The predecessors [`Envelope::supersession_predecessors`] returns when the
+/// row allowance covers every linked row, or `RowsSpent` when it does not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SupersessionPredecessors {
-    /// Every predecessor that matches the invalidating commit.
+    /// Every predecessor that matches what was asked.
     Read(Vec<SupersessionPredecessor>),
     /// The row allowance ran out before the read ended.
     RowsSpent,
@@ -315,7 +314,14 @@ pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redacti
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RemediationTarget {
-    CanonicalDomainName { object_id: String },
+    CanonicalDomainName {
+        object_id: String,
+    },
+    /// The stored payload of a decision, live or retired, and the text of the review proposal whose acceptance wrote
+    /// it. A payload that holds the marker already adds no change event.
+    DecisionPayload {
+        object_id: String,
+    },
 }
 
 pub(super) struct PendingChange {
@@ -531,7 +537,7 @@ impl Envelope<'_> {
 
     /// # Errors
     ///
-    /// - Returns [`KernelError::InvalidInput`] when `operator_id` is empty, `remediated_at` is negative, or the target is not a domain.
+    /// - Returns [`KernelError::InvalidInput`] when `operator_id` is empty, `remediated_at` is negative, or the object is not of the kind the target names.
     /// - Returns [`KernelError::NotFound`] when no object carries the id.
     pub fn remediate_text(
         &mut self,
@@ -552,7 +558,7 @@ impl Envelope<'_> {
             return Err(KernelError::InvalidInput);
         }
         let operator_id = redact(operator_id)?;
-        match target {
+        let (object, target, object_id) = match target {
             RemediationTarget::CanonicalDomainName { object_id } => {
                 let object_id = identity(&object_id)?;
                 // A retired or corrected domain keeps its plaintext name, so remediation must reach invalidated rows.
@@ -572,22 +578,49 @@ impl Envelope<'_> {
                 if rewritten == 0 && !domain_name_is_redacted(self.tx, &object_id)? {
                     return Err(KernelError::NotFound);
                 }
-                let audit = serde_json::json!({
-                    "target": "canonical_domain_name",
-                    "target_object_id": object_id,
-                    "operator_id": operator_id.text.clone(),
-                    "remediated_at": remediated_at,
-                    "replacement": OPERATOR_REDACTION_PLACEHOLDER,
-                });
-                self.changes.push(PendingChange {
-                    object,
-                    kind: "operator_remediation",
-                    replaced_object_id: None,
-                    redactions: vec![("operator_id".to_string(), operator_id)],
-                    audit: Some(audit),
-                });
+                (object, "canonical_domain_name", object_id)
             }
-        }
+            RemediationTarget::DecisionPayload { object_id } => {
+                let object_id = identity(&object_id)?;
+                let object = load_object_any_generation(self.tx, &object_id)?
+                    .ok_or(KernelError::NotFound)?;
+                if object.object_kind != "decision" {
+                    return Err(KernelError::InvalidInput);
+                }
+                let marker = serde_json::to_vec(&super::DecisionPayload {
+                    summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
+                    rationale: String::new(),
+                })
+                .map_err(|_| KernelError::InvalidInput)?;
+                let rewritten = self
+                    .tx
+                    .execute_cached(
+                        "UPDATE decisions SET decision_payload=?1
+                         WHERE object_id=?2 AND decision_payload<>?1",
+                        params![marker, object_id],
+                    )
+                    .map_err(map_sqlite)?;
+                super::review_acceptance::overwrite_accepted_text(self.tx, &object_id)?;
+                if rewritten == 0 {
+                    return Ok(());
+                }
+                (object, "decision_payload", object_id)
+            }
+        };
+        let audit = serde_json::json!({
+            "target": target,
+            "target_object_id": object_id,
+            "operator_id": operator_id.text.clone(),
+            "remediated_at": remediated_at,
+            "replacement": OPERATOR_REDACTION_PLACEHOLDER,
+        });
+        self.changes.push(PendingChange {
+            object,
+            kind: super::OPERATOR_REMEDIATION_KIND,
+            replaced_object_id: None,
+            redactions: vec![("operator_id".to_string(), operator_id)],
+            audit: Some(audit),
+        });
         Ok(())
     }
 
@@ -639,22 +672,24 @@ impl Envelope<'_> {
     }
 
     /// The objects whose supersession link names `object_id` and whose
-    /// invalidating commit is `invalidated_commit_seq`, each with its creating
-    /// commit and its scope. The read spends one unit of `rows` per linked row
-    /// it examines for a commit match, rows invalidated at another commit
+    /// invalidating commit is `invalidated_commit_seq`, or every linked object
+    /// where that is `None`, each with its creating commit and its scope. The
+    /// read spends one unit of `rows` per linked row it examines for a commit
+    /// match, rows invalidated at another commit
     /// among them, and returns [`SupersessionPredecessors::RowsSpent`] at the
     /// first linked row it meets with `rows` at zero. It looks up the scope of
     /// the matching rows alone.
     pub fn supersession_predecessors(
         &self,
         object_id: &str,
-        invalidated_commit_seq: i64,
+        invalidated_commit_seq: Option<i64>,
         rows: &mut usize,
     ) -> Result<SupersessionPredecessors, KernelError> {
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT o.object_id,o.invalidated_commit_seq,o.created_commit_seq,
-                        CASE WHEN o.invalidated_commit_seq=?2 THEN {OBJECT_SCOPE_SQL} END
+                        CASE WHEN ?2 IS NULL OR o.invalidated_commit_seq=?2
+                             THEN {OBJECT_SCOPE_SQL} END
                    FROM object_registry o INDEXED BY idx_objects_superseded_fk
                   WHERE o.superseded_by=?1"
             )
@@ -670,7 +705,8 @@ impl Envelope<'_> {
                 return Ok(SupersessionPredecessors::RowsSpent);
             };
             *rows = left;
-            if row.get::<_, Option<i64>>(1).map_err(map_sqlite)? == Some(invalidated_commit_seq) {
+            let invalidated: Option<i64> = row.get(1).map_err(map_sqlite)?;
+            if invalidated_commit_seq.is_none() || invalidated == invalidated_commit_seq {
                 let scope_id = match row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() {
                     Ok(None) => None,
                     Ok(Some(scope_id)) => Some(match scopes.get(scope_id) {
