@@ -123,8 +123,9 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)
  * What a Pi user entry offers as what the user typed, the one rule of the checkpoint and of the
  * transform's row: the text `paired` with the entry in this process, else the text of the latest
  * of the records that name it, `recorded` in branch order, that is not `stored`, else `stored`.
- * A record can take an entry out of the user's words and none puts it back: a record that holds
- * the stored text hides no other. For `paired` and a record a string offers and `null` offers
+ * A record can take an entry out of the user's words and none puts the whole entry back: a record
+ * that holds the stored text hides no other. A later record that holds a start of the stored text
+ * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
  */
 export function piUserOffer(

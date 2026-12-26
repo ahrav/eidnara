@@ -44,7 +44,8 @@
 //!   claim cites the user's words in a user message and the anchor is a whole `Lifted` line of that
 //!   segment's `p1`. The user's words are the prose of the text blocks
 //!   [`crate::history_summarizer_citations::FrozenAlias::user_text`] counts, none of which an
-//!   adapter marks as typed by nobody: the text outside the fences, tag pairs, wrapped files and
+//!   adapter marks as typed by nobody but for the typed line a marked Pi row names: the text
+//!   outside the fences, tag pairs, wrapped files and
 //!   one-tag lines of memory capture's prose layout, up to its readable bound. The fold takes none
 //!   of capture's rules for a statement: a lift needs no paragraph of its own and no whole
 //!   sentence, and the lead-in rule withholds none. The lift holds while that claim is the key's

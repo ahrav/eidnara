@@ -24,6 +24,10 @@ describe("the count of a request ahead of its answer", () => {
         const words = ["text", "héllo", "tool", "read", "a.ts", "body", "file", "image/png"];
         expect(textBytes(row)).toBe(Buffer.byteLength(words.join("")));
         expect(textBytes([1, true, null, undefined])).toBe(0);
+        // A Pi row names the typed line beside the message, which holds the same words.
+        const message = { role: "user", content: "tidy the README\n\n<block>" };
+        const augmented = { id: "e1", userTyped: false, typedLine: "tidy the README", message };
+        expect(textBytes(augmented)).toBe(textBytes({ message }));
     });
 
     it("leaves a picture, a file and a signature out by their place, and no text that looks like one", () => {

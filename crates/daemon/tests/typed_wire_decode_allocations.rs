@@ -159,6 +159,7 @@ fn source_has_no_envelope_tree_or_replay_entry() {
             "kind: BlockKind,",
             "pub provider_extras: ProviderExtras,",
             "pub not_typed: bool,",
+            "pub typed_line_bytes: usize,",
         ]
     );
     for handwritten in [
