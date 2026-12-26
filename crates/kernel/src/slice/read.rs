@@ -48,6 +48,15 @@ pub struct PagedDecision {
     pub lineage_commit_seq: i64,
 }
 
+/// What [`KernelStore::scan_decision_payloads`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PayloadScan {
+    /// The object ids of the accepted decisions, in no stated order.
+    pub object_ids: Vec<String>,
+    /// Whether the scan read its last row. When it is `false`, `object_ids` holds what the scan had accepted by then.
+    pub complete: bool,
+}
+
 /// Observation visible at a requested commit sequence.
 ///
 /// `observed_at` is the stored observation timestamp. `created_commit_seq` orders the row in the
@@ -395,6 +404,77 @@ impl KernelStore {
             load_decision_payload_sizes(tx, requested, object_ids)
         })
         .map(|(_, sizes)| sizes)
+    }
+
+    /// The decisions of `domain_id` under the scope `scope_id` that a commit after `after` and up to `through` created,
+    /// live or not, whose stored payload bytes `accepts` takes.
+    ///
+    /// One statement hands each payload to `accepts` where SQLite holds it, so the scan keeps the accepted ids alone,
+    /// whatever the size of the domain. Rows of other domains and scopes are passed over with their payloads unread.
+    ///
+    /// The wait for a pooled reader and the scan end at `budget`'s deadline or interrupt with
+    /// [`KernelError::Deadline`]. The scan also has `time` of its own on the limited reader, counted from the moment
+    /// the reader is held. Where that passes while the budget lasts, the scan ends inside its statement and is no
+    /// error: [`PayloadScan::complete`] is `false`. So a scan too long for its time is told from a caller that had
+    /// too little left.
+    pub fn scan_decision_payloads(
+        &self,
+        domain_id: &str,
+        scope_id: &str,
+        (after, through): (i64, i64),
+        budget: &crate::applicability::EvalBudget,
+        time: std::time::Duration,
+        mut accepts: impl FnMut(&[u8]) -> bool,
+    ) -> Result<PayloadScan, KernelError> {
+        // A scan from the first commit reads the scope's decisions; one from a later commit reads the commits since,
+        // so its cost follows them and not the scope.
+        const SCOPE_SQL: &str = "SELECT d.object_id,d.decision_payload
+             FROM decisions d INDEXED BY idx_decisions_scope_fk
+             CROSS JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id=?1 AND o.domain_id=?2 AND d.created_commit_seq>?3 AND d.created_commit_seq<=?4";
+        const SINCE_SQL: &str = "SELECT d.object_id,d.decision_payload
+             FROM decisions d INDEXED BY idx_decisions_known_as_of
+             CROSS JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.created_commit_seq>?3 AND d.created_commit_seq<=?4 AND d.scope_id=?1 AND o.domain_id=?2";
+        let reader = self.lock_reader_within(&budget.acquire_limit())?;
+        // Linked, so the scan's own end leaves the caller's budget as it is.
+        let limit = budget
+            .linked()
+            .bounded_by(std::time::Instant::now() + time)
+            .acquire_limit();
+        let mut object_ids = Vec::new();
+        let scan = || -> Result<(), KernelError> {
+            let mut reader = self.limited_connection(reader, &limit)?;
+            let tx = reader.transaction(TransactionBehavior::Deferred)?;
+            tx.retry_busy(|| snapshot_tip(&tx, 0))?;
+            let mut statement = tx
+                .prepare_cached(if after > 0 { SINCE_SQL } else { SCOPE_SQL })
+                .map_err(crate::map_sqlite)?;
+            let mut rows = statement
+                .query(rusqlite::params![scope_id, domain_id, after, through])
+                .map_err(crate::map_sqlite)?;
+            while let Some(row) = rows.next().map_err(crate::map_sqlite)? {
+                let payload = row
+                    .get_ref(1)
+                    .map_err(crate::map_sqlite)?
+                    .as_blob()
+                    .map_err(|_| KernelError::CorruptCanonicalRow)?;
+                if accepts(payload) {
+                    object_ids.push(row.get(0).map_err(crate::map_sqlite)?);
+                }
+            }
+            Ok(())
+        };
+        let complete = match scan() {
+            _ if budget.is_exhausted() => return Err(KernelError::Deadline),
+            Ok(()) => true,
+            Err(KernelError::Deadline) => false,
+            Err(error) => return Err(error),
+        };
+        Ok(PayloadScan {
+            object_ids,
+            complete,
+        })
     }
 }
 
