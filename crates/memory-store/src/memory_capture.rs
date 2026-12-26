@@ -35,9 +35,10 @@ pub const MAX_CAPTURE_ATTEMPTS: u32 = 9;
 const MAX_CAPTURE_BATCH_JOBS: usize = 32;
 /// Mirrors `kernel::source_identity::HARNESSES`; a daemon test pins the two equal.
 pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
-/// A source that exhausts [`MAX_CAPTURE_FAILURES`] remains paused for this
-/// duration, then becomes dispatchable with a fresh failure allowance.
-/// Reopening the store clears the pause early.
+/// A source that exhausts [`MAX_CAPTURE_FAILURES`] is paused for this duration, and
+/// storing the pause starts a fresh failure allowance. A pause that stands further
+/// ahead of the caller's clock than this holds nothing, and a failure recorded
+/// meanwhile counts. Reopening the store clears the pause early.
 pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 /// The longest wait a dispatch, a failure or a refused commit stores in `retry_at_ms`:
 /// the cap of the daemon's `capture_retry_delay_ms`, which a daemon test holds to it.

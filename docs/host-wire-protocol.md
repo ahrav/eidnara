@@ -1817,7 +1817,7 @@ it is a memory fact of its project, which `session.delete` leaves live, and it
 has no retention deadline.
 
 Each source permits three recorded model/output failures before it pauses
-for six hours; the pause ends with a fresh failure allowance. The failures
+for six hours; storing the pause starts a fresh failure allowance. The failures
 a source has recorded in its current allowance select the shape of its next
 request. With none, the source is extracted with the other ripe sources at
 that count, beside the reference memories selected for the batch. After one,

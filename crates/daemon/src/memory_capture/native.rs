@@ -1107,7 +1107,9 @@ impl CaptureWork {
         // source leaves its batch: the sources that failed beside it keep
         // their place in the queue and are each extracted alone by a later
         // call. After two, the stored rows leave its prompt as well. The
-        // third failure pauses the source, and the pause ends at a batch.
+        // third failure pauses the source and clears the count, so the pause
+        // ends at a batch unless the source failed again meanwhile, while the
+        // clock stood further behind the pause's end than a pause lasts.
         if failures >= 1 {
             unprepared.truncate(1);
         }
