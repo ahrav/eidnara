@@ -1,5 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { type Held, isApplied, numbersUnder, ranges, type Segment, untold } from "./whole-history";
+import {
+    buried,
+    endOf,
+    type Held,
+    headings,
+    isApplied,
+    numbersUnder,
+    ranges,
+    type Segment,
+    strangers,
+    untold,
+} from "./whole-history";
 
 const branch: Held[] = Array.from({ length: 20 }, (_, index) => ({
     id: `m${index + 1}`,
@@ -27,6 +38,17 @@ describe("the messages that a request does not tell", () => {
         expect(untold(branch, { texts: [], raw: raw(1) }, [])).toEqual([]);
     });
 
+    it("are none under a summary that stands in the message behind the history", () => {
+        const since = `<session-history-since>\n<new-history_segments>\n## 6-10 · a title\na body\n</new-history_segments>\n</session-history-since>`;
+        const texts = [history("1-5"), since];
+        expect(untold(branch, { texts, raw: raw(11) }, rows(2))).toEqual([]);
+        expect(strangers(branch, { texts, raw: raw(11) }, rows(1))).toEqual(["6-10"]);
+        // The user can write such a heading too.
+        const typed = [history("1-5"), since.replace("<session-history-since>", "I read:")];
+        expect(untold(branch, { texts: typed, raw: raw(11) }, rows(2))).toEqual([6, 7, 8, 9, 10]);
+        expect(headings({ texts: ["message 1 body", since], raw: raw(1) })).toEqual([]);
+    });
+
     it("are those ahead of a window that nothing covers", () => {
         expect(untold(branch, { texts: [history()], raw: raw(4) }, [])).toEqual([1, 2, 3]);
     });
@@ -41,6 +63,30 @@ describe("the messages that a request does not tell", () => {
         const request = (...shown: string[]) => ({ texts: [history(...shown)], raw: raw(16) });
         expect(untold(branch, request("6-10", "11-15"), rows(3))).toEqual([]);
         expect(untold(branch, request("1-5", "11-15"), rows(3))).toEqual([6, 7, 8, 9, 10]);
+    });
+
+    it("are not those under a summary of low importance that enough newer ones stand behind", () => {
+        const told = (newer: number, late = 0) => {
+            const talk = Array.from({ length: newer + 2 }, (_, at) => ({
+                id: `m${at + 1}`,
+                n: at + 1,
+            }));
+            const stored = talk.map(({ id, n }) => ({
+                range: `${n}-${n}`,
+                start: `${id}#0`,
+                end: `${id}#0`,
+                importance: n === 1 ? 100 : n === 2 ? 1 : 50,
+            }));
+            const rendered = stored.slice(0, stored.length - late);
+            const shown = rendered.map(({ range }) => range).filter((range) => range !== "2-2");
+            const raw = new Set(talk.slice(talk.length - late).map(({ n }) => n));
+            return untold(talk, { texts: [history(...shown)], raw }, stored);
+        };
+        // The daemon shows a row of importance 1 for the last time with 159 newer ones behind it.
+        expect(told(159)).toEqual([2]);
+        expect(told(160)).toEqual([]);
+        // The 160th was stored behind the request, so the daemon left the row out with 159.
+        expect(told(160, 1)).toEqual([2]);
     });
 
     it("are all that is not in it where it shows no summary, whatever the store holds", () => {
@@ -136,4 +182,39 @@ it("knows a request that a pass was applied to", () => {
 it("writes numbers as ranges", () => {
     expect(ranges([1, 2, 3, 7, 9, 10])).toBe("1-3, 7, 9-10");
     expect(ranges([])).toBe("");
+});
+
+it("names a shown summary that begins or ends on no message of the branch", () => {
+    const talk: Held[] = [1, 2, 3, 4, 9].map((n) => ({ id: `m${n}`, n }));
+    const stored: Segment[] = [
+        { range: "1-2", start: "m1#0", end: "m2#1" },
+        { range: "3-5", start: "m3#0", end: "m5#0" },
+        { range: "6-9", start: "m6#0", end: "m9#0" },
+    ];
+    const shows = (...shown: string[]) => ({
+        texts: [
+            `<session-history>\n${shown.map((range) => `## ${range} · x\n`).join("")}</session-history>`,
+        ],
+        raw: new Set<number>(),
+    });
+    expect(strangers(talk, shows("1-2"), stored)).toEqual([]);
+    expect(strangers(talk, shows("1-2", "3-5", "6-9"), stored)).toEqual(["3-5", "6-9"]);
+    // One that the daemon stores no more.
+    expect(strangers(talk, shows("1-2", "3-4"), stored)).toEqual(["3-4"]);
+    expect(strangers(talk, { texts: ["## 3-5 · x"], raw: new Set() }, stored)).toEqual([]);
+    expect(stored.map((segment) => endOf(talk, segment)?.n)).toEqual([2, undefined, 9]);
+    expect(endOf(talk, undefined)).toBeUndefined();
+});
+
+it("names the stored summaries of another branch that one of this branch stands above", () => {
+    const talk: Held[] = [1, 2, 3, 4, 9].map((n) => ({ id: `m${n}`, n }));
+    const own: Segment = { range: "1-2", start: "m1#0", end: "m2#1" };
+    const other: Segment = { range: "3-5", start: "m3#0", end: "m5#0" };
+    const newer: Segment = { range: "6-7", start: "m4#0", end: "m9#0" };
+    expect(buried(talk, [])).toEqual([]);
+    expect(buried(talk, [own, newer])).toEqual([]);
+    // Right behind a return the newest one is of the branch that was left. The daemon removes it.
+    expect(buried(talk, [own, other])).toEqual([]);
+    expect(buried(talk, [own, other, newer])).toEqual(["3-5"]);
+    expect(buried(talk, [other, { ...other, range: "6-8" }, newer])).toEqual(["3-5", "6-8"]);
 });

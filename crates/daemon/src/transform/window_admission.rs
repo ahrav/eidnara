@@ -1535,6 +1535,106 @@ async fn a_window_that_a_suffix_follows_takes_no_fold_for_undone() {
     }
 }
 
+/// A run can publish the next fold while a pass is under way, and it can end on a message behind the
+/// window. That is no fault of the run: the pass asks for the whole array, and the session's state and
+/// summaries stay as they were. The cases are the three places that compose a fold: a full render, a
+/// delta, and a delta that grew past its budget. Without a suffix the first is a delta as well.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_published_during_the_pass_of_a_window_that_a_suffix_follows_asks_for_the_whole() {
+    for (name, published, budget) in [
+        ("a full render", true, None),
+        ("a delta", false, None),
+        ("a delta past its budget", false, Some(1.0)),
+    ] {
+        for suffix_follows in [true, false] {
+            let case = format!("{name}, {suffix_follows}");
+            let (handler, store, _dir) = folded_as("suffix-published-late").await;
+            if published {
+                store
+                    .append_history_segments(session(), &[segment(3, 5, 6)])
+                    .unwrap();
+            }
+            store.arm_soft_refresh(session()).unwrap();
+            let before = durable(&store);
+            let late = if published {
+                segment(4, 7, 10)
+            } else {
+                segment(3, 5, 10)
+            };
+            let (hook_store, hook_fold) = (Arc::clone(&store), late.clone());
+            install_transform_attempt_hook("fold_compose:suffix-published-late", move || {
+                hook_store
+                    .append_history_segments(
+                        "suffix-published-late",
+                        std::slice::from_ref(&hook_fold),
+                    )
+                    .unwrap();
+            });
+            let mut window = body(&["m4", "m5", "m6", "m7", "m8"], anchor("m4", 2));
+            window["suffix_follows"] = json!(suffix_follows);
+            if let Some(budget) = budget {
+                window["history_budget_tokens"] = json!(budget);
+            }
+            let answer = call(&handler, window).await;
+            let status = if suffix_follows {
+                "boundary_unknown"
+            } else {
+                "error"
+            };
+            assert_eq!(answer["status"], status, "{case}: {answer}");
+            let after = durable(&store);
+            assert_eq!((after.0, &after.1), (before.0, &before.1), "{case}");
+            let (newest, older) = after.2.split_last().unwrap();
+            assert_eq!(newest.end_message_id, late.end_message_id, "{case}");
+            assert_eq!(older, before.2, "{case}");
+
+            let whole = mids(4..=12);
+            let whole: Vec<&str> = whole.iter().map(String::as_str).collect();
+            let served = call(&handler, body(&whole, anchor("m4", 2))).await;
+            assert_eq!(served["status"], "ok", "{case}: {served}");
+            assert_eq!(
+                served["boundary"],
+                anchor("m10", late.sequence),
+                "{case}: {served}"
+            );
+            assert_eq!(served_mids(&served), ["m11", "m12"], "{case}");
+        }
+    }
+}
+
+/// A run can publish what it has read while the pass behind an undo of that is under way. The fold ends
+/// on a message that is gone, so the pass begins anew, removes it and serves what the user has now.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_published_during_the_pass_behind_an_undo_of_its_end_is_removed() {
+    for budget in [None, Some(1.0)] {
+        let (handler, store, _dir) = folded_as("undone-published-late").await;
+        store.arm_soft_refresh(session()).unwrap();
+        let before = store.load_history_segments(session()).unwrap();
+        let hook_store = Arc::clone(&store);
+        install_transform_attempt_hook("fold_compose:undone-published-late", move || {
+            let id = "undone-published-late";
+            hook_store
+                .append_history_segments(id, &[segment(3, 5, 8)])
+                .unwrap();
+            // A publication moves the row in the same write.
+            let loaded = hook_store.load(id).unwrap();
+            hook_store
+                .commit(id, loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+        });
+        let mut window = body(&["m4", "m5", "m6", "n7"], anchor("m4", 2));
+        if let Some(budget) = budget {
+            window["history_budget_tokens"] = json!(budget);
+        }
+        let served = call(&handler, window).await;
+        assert_eq!(served["status"], "ok", "{budget:?}: {served}");
+        assert_eq!(served_mids(&served), ["m5", "m6", "n7"], "{budget:?}");
+        assert_eq!(served["boundary"], anchor("m4", 2), "{budget:?}");
+        let after = store.load_history_segments(session()).unwrap();
+        assert_eq!(after, before, "{budget:?}");
+    }
+}
+
 /// A fold that is not in use yet is found by the id of its last message and covers by number. Where
 /// the consumer's array begins at another message than the one that the fold was numbered from, it
 /// is dropped, and each message of the window is served.

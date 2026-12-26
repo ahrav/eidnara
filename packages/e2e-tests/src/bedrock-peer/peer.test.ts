@@ -119,6 +119,20 @@ describe("bedrock peer", () => {
                 }),
             ),
         );
+        const scripted = JSON.parse(
+            captureAnswer(
+                JSON.stringify({
+                    messages: [{ id: "u1", role: "user", text: "Use bun. Thanks." }],
+                }),
+                [
+                    { category: "PROJECT_RULES", quote: "Use bun." },
+                    { category: "PROJECT_RULES", quote: "Use npm." },
+                ],
+            ),
+        );
+        expect(scripted.decisions[0].memories).toEqual([
+            { category: "PROJECT_RULES", content: "Use bun.", quote: "Use bun.", speaker: "user" },
+        ]);
         expect(capture.decisions).toEqual([
             {
                 message_id: "u1",

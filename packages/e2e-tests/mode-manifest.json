@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -114,6 +114,14 @@
             "path": "tests/incident-pool-green.test.ts",
             "tier": "rust-only",
             "rationale": "baseline-green incident variants executed in isolation through the incident-pool runner",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/installed-start.test.ts",
+            "tier": "pi-rust",
+            "rationale": "OpenCode and the Pi RPC process load their plugins from an install of the built packages, registered as setup registers them, and name no connection file: OpenCode's first message starts the daemon of the payload package that EIDNARA_E2E_PAYLOAD_DIR names, with the closure of the pinned OpenCode as its selection, and Pi and a second OpenCode join that daemon, each writing a memory and finding the others', and Pi's start brings it the closure of the pinned Pi; on a second data root Pi's first message starts it with that closure, and OpenCode joins and brings its own; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, the pinned OpenCode, Node or Pi, or npm is missing",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -392,6 +400,30 @@
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
             "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-older-store.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a store that an earlier release filled, opened by this build: the release's daemon and Pi plugin read a rule of the user, and the first request behind the update shows it without anybody saying it again; needs EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN and says NOT READ without them",
             "contract_refs": [
                 "U5-PORT"
             ]

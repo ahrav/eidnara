@@ -85,6 +85,13 @@ export interface RustTestHarnessOptions extends SharedHarnessOptions {
      * `create` rejects it beside `mockDefault`.
      */
     forward?: ForwardConfig;
+    /**
+     * The package directory of an installed plugin, as setup registers it. The plugin finds and starts its daemon
+     * itself: the user config names no connection file.
+     */
+    installedPluginEntry?: string;
+    /** The directories to run in, which the caller owns and removes; new ones when absent. */
+    env?: IsolatedEnv;
 }
 
 export interface SdkClient extends SdkClientCore {
@@ -245,6 +252,8 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
     private readonly serveAuth: ServeAuth | undefined;
     private readonly modelId: string;
     private readonly mockBaseURL: string;
+    private readonly installedPluginEntry: string | undefined;
+    private readonly ownsEnv: boolean;
 
     private constructor(args: {
         mock: MockProvider;
@@ -259,6 +268,8 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         modelOutputLimit: number | undefined;
         serveAuth: ServeAuth | undefined;
         modelId: string;
+        installedPluginEntry: string | undefined;
+        ownsEnv: boolean;
     }) {
         this.mock = args.mock;
         this.mockBaseURL = args.mockBaseURL;
@@ -272,6 +283,8 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         this.modelOutputLimit = args.modelOutputLimit;
         this.serveAuth = args.serveAuth;
         this.modelId = args.modelId;
+        this.installedPluginEntry = args.installedPluginEntry;
+        this.ownsEnv = args.ownsEnv;
     }
 
     static detectPrereqs(): RustModePrereqs {
@@ -314,8 +327,14 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         const serveAuth = options.forward ? newServeAuth() : undefined;
         if (!options.forward) mock.setDefault(options.mockDefault ?? DEFAULT_MOCK_RESPONSE);
 
-        const env = createIsolatedEnv();
-        const logPath = join(managedSubtreePath(env.dataDir), "eidnara-e2e.log");
+        const env = options.env ?? createIsolatedEnv();
+        const ownsEnv = options.env === undefined;
+        // The daemon makes its own directory; a log there ahead of its first start would make it instead.
+        const logDir =
+            options.installedPluginEntry === undefined
+                ? managedSubtreePath(env.dataDir)
+                : env.cacheDir;
+        const logPath = join(logDir, "eidnara-e2e.log");
 
         let host: Host | undefined;
         let opencode: SpawnedOpencode;
@@ -333,7 +352,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
                 mockApiKey: mock.inboundKey,
             });
         } catch (error) {
-            await RustTestHarness.teardownStack(mock, host, env);
+            await RustTestHarness.teardownStack(mock, host, env, { keepDirectories: !ownsEnv });
             throw error;
         }
 
@@ -357,6 +376,8 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             modelOutputLimit,
             serveAuth,
             modelId,
+            installedPluginEntry: options.installedPluginEntry,
+            ownsEnv,
         });
     }
 
@@ -382,7 +403,9 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             mockApiKey: args.mockApiKey,
             openCodeConfigExtra: args.options.openCodeConfigExtra,
             eidnaraConfig: args.options.eidnaraConfig,
-            userHostConnectionFile: args.connectionFile,
+            ...(args.options.installedPluginEntry === undefined
+                ? { userHostConnectionFile: args.connectionFile }
+                : { pluginEntry: args.options.installedPluginEntry, provisionHost: false }),
             extraEnv: { EIDNARA_LOG_PATH: args.logPath, ...(args.serveAuth?.env ?? {}) },
         });
     }
@@ -418,6 +441,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
                 modelContextLimit: this.modelContextLimit,
                 omitModelLimit: this.omitModelLimit,
                 eidnaraConfig: opts.eidnaraConfig,
+                installedPluginEntry: this.installedPluginEntry,
             },
             modelOutputLimit: this.modelOutputLimit,
             serveAuth: this.serveAuth,
@@ -732,7 +756,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             survivingOpencode = error;
         }
         await RustTestHarness.teardownStack(this.mock, this.host, this.env, {
-            preserveState: survivingOpencode !== undefined,
+            keepDirectories: !this.ownsEnv || survivingOpencode !== undefined,
         });
         // No later run can reclaim a surviving OpenCode process, so its state stays on disk and the test fails.
         if (survivingOpencode !== undefined) throw survivingOpencode;
@@ -746,7 +770,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         mock: MockProvider,
         host: HarnessHost | undefined,
         env: IsolatedEnv,
-        options: { preserveState?: boolean } = {},
+        options: { keepDirectories?: boolean } = {},
     ): Promise<void> {
         try {
             await host?.stop();
@@ -758,7 +782,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         } catch {
             // ignore
         }
-        if (options.preserveState) return;
+        if (options.keepDirectories) return;
         // A successful host teardown removes `dataDir` itself, so its presence marks a leaked fixture whose PID record must survive.
         if (existsSync(env.dataDir)) return;
         try {

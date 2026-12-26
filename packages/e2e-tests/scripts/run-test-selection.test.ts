@@ -33,6 +33,7 @@ describe("test selection arguments", () => {
         expect([...payload, ...fixture].sort()).toEqual(selectedTestFiles("rust"));
         expect(payload).toEqual([
             "tests/fixture-production-search.test.ts",
+            "tests/installed-start.test.ts",
             "tests/payload-fused-search.test.ts",
             "tests/payload-gateway-memory.test.ts",
         ]);
@@ -54,7 +55,7 @@ describe("test selection arguments", () => {
 
     it("selects exactly the manifest's files", () => {
         const files = selectedTestFiles("rust");
-        expect(files.length).toBe(48);
+        expect(files.length).toBe(52);
         expect(files).toContain("tests/pi-smoke.test.ts");
         expect(files).toContain("tests/pi-rust-delivery.test.ts");
         expect(files).toContain("tests/rust-native-delivery.test.ts");
