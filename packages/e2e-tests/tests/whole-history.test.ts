@@ -7,6 +7,7 @@ import {
     type Binaries,
     body,
     buildBinaries,
+    COVERED,
     pluginModules,
     segmentRanges,
     startFixture as startSeededFixture,
@@ -16,12 +17,15 @@ import {
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
+    endOf,
     type Held,
+    headings,
     isApplied,
     numbersUnder,
     type Request,
     ranges,
     type Segment,
+    strangers,
     untold,
 } from "../src/whole-history";
 
@@ -47,21 +51,65 @@ const EVICTING = { compaction: { enabled: true, keepRecentTokens: 1 } };
  */
 type Shape = "plain" | "tools";
 
+/**
+ * A run begins by the pressure of the window from 85 percent on, and over so much text alone as stands ahead of the
+ * newest 10,000 tokens. So a conversation that is `full` has long messages and says this of its window at each request.
+ * That is 86 percent for OpenCode's plugin, and 90 for Pi's, which keeps room for the answer. Another conversation has
+ * messages of some five tokens and no usage, and a run begins there at the cap of its blocks.
+ */
+const FULL_WINDOW = { limit: 200_000, input: 172_000 };
+const SENTENCE = "The build reads its settings from a file and writes down what it found there. ";
+/** The text of message `n`, some `tokens` long. The seeded store knows the first forty by their short one. */
+const textFor = (n: number, tokens: number): string =>
+    n > COVERED ? SENTENCE.repeat(Math.round(tokens / 16)) + body(n) : body(n);
+
 /** What each request of one conversation left untold. */
 class Findings {
     /** Where the list changes: the messages held then, and the numbers that the request leaves untold. */
     readonly losses: string[] = [];
+    /** The same of each request right behind a move to another branch. It can show the summaries as they stood (D78). */
+    readonly lossesAtMoves: string[] = [];
+    /** The summaries of another branch that a later request shows. */
+    readonly strangers: string[] = [];
     /** The lengths at which the harness's own array went out, where Eidnara's history was expected. */
     readonly plain: number[] = [];
     requests = 0;
+    /** The headings of the summaries in the newest request. */
+    #shown: readonly string[] = [];
     #last = "";
+    #hasMoved = false;
+
+    /** The next request is of another branch than the one before it. */
+    moved(): void {
+        this.#hasMoved = true;
+    }
+
+    /**
+     * Whether the newest request shows a summary of `stored` that ends on a message of `talk` behind number `from`. While
+     * no request has shown one, the daemon drops it by itself once it meets another branch.
+     */
+    shows(talk: readonly Held[], stored: readonly Segment[], from: number): boolean {
+        return stored.some(
+            (segment) =>
+                this.#shown.includes(segment.range) && (endOf(talk, segment)?.n ?? from) > from,
+        );
+    }
 
     /** `length` is how many messages the harness holds, of all those in `talk`. */
     add(length: number, talk: readonly Held[], request: Request, stored: Segment[]): void {
         this.requests += 1;
+        this.#shown = headings(request);
         const lost = ranges(untold(talk, request, stored));
-        if (lost !== this.#last) this.losses.push(`at ${length}: ${lost || "none"}`);
-        this.#last = lost;
+        const others = strangers(talk, request, stored);
+        if (this.#hasMoved) {
+            if (lost) this.lossesAtMoves.push(`at ${length}: ${lost}`);
+            this.#last = "";
+        } else {
+            if (lost !== this.#last) this.losses.push(`at ${length}: ${lost || "none"}`);
+            this.#last = lost;
+            if (others.length > 0) this.strangers.push(`at ${length}: ${others.join(", ")}`);
+        }
+        this.#hasMoved = false;
         if (!isApplied(request)) this.plain.push(length);
     }
 }
@@ -85,6 +133,7 @@ async function storedSegments(
                 start_message_id: string;
                 end_message_id: string;
                 episode_type: string | null;
+                importance: number;
             }[];
         };
         for (const row of page.history_segments) {
@@ -94,10 +143,32 @@ async function storedSegments(
                 start: row.start_message_id,
                 end: row.end_message_id,
                 archive: row.episode_type === "archive",
+                importance: row.importance,
             });
         }
         if (page.history_segments.length === 0) return rows;
     }
+}
+
+/**
+ * Throws unless a request over `length` messages can begin a run behind the newest stored summary, by its number: the
+ * window is full, and the conversation goes on behind that number. A return asks no more than an edit where it cannot.
+ */
+async function assertRunIsDue(
+    stack: HermeticHostStack,
+    identity: { project_root: string; harness: string; session: string },
+    length: number,
+): Promise<void> {
+    const { usage } = (await stack.contextRequest(identity, {
+        method: "session.status",
+        session_id: identity.session,
+    })) as { usage?: { current_total_input_tokens?: number; context_limit_tokens?: number } };
+    const { current_total_input_tokens: input = 0, context_limit_tokens: limit = 0 } = usage ?? {};
+    const last = (await storedSegments(stack, identity)).at(-1)?.range.split("-")[1];
+    if (!(input / limit >= 0.85) || last === undefined || Number(last) >= length)
+        throw new Error(
+            `no run is due: ${input} of ${limit} tokens, ${length} messages, summaries to ${last}`,
+        );
 }
 
 /** Waits until no summary is under way, so that what the next request holds does not hang on the machine. */
@@ -112,8 +183,9 @@ async function openCodeTalk(
     session: string,
     project: string,
     shape: Shape,
-    subagent = false,
+    { subagent = false, isFull = false } = {},
 ) {
+    const text = (n: number) => textFor(n, isFull ? 100 : 0);
     const { adapter, transport, maps } = await pluginModules();
     mkdirSync(project, { recursive: true });
     const identity = { project_root: project, harness: "opencode", session };
@@ -144,7 +216,7 @@ async function openCodeTalk(
                 ...(user ? {} : { providerID: "anthropic", modelID: "claude-sonnet-4-5" }),
             },
             parts: [
-                { id: `p${n}`, type: "text", text: body(n) },
+                { id: `p${n}`, type: "text", text: text(n) },
                 ...calls.map((call) => ({
                     id: `p${n}-${call}`,
                     sessionID: session,
@@ -206,13 +278,19 @@ async function openCodeTalk(
                     return answer;
                 },
             };
+            const contextUsageMap = new maps.BoundedSessionMap(8);
+            if (isFull) {
+                const { limit, input: inputTokens } = FULL_WINDOW;
+                const usage = { percentage: (inputTokens / limit) * 100, inputTokens };
+                contextUsageMap.set(session, { usage, updatedAt: Date.now() });
+            }
             transform = adapter.createRustModeTransform(
                 {
                     client: {
                         app: { agents: async () => ({ data: [] }) },
                         session: { get: async () => ({ data: { directory: project } }) },
                     },
-                    contextUsageMap: new maps.BoundedSessionMap(8),
+                    contextUsageMap,
                     clearReasoningAge: 50,
                     cacheTtl: "5m",
                     compactionOff,
@@ -238,6 +316,31 @@ async function openCodeTalk(
         /** Takes back what stands behind the first `count` messages, as `/undo` does with the next prompt. */
         undoTo(count: number): void {
             branch = branch.slice(0, count);
+            seen.moved();
+        },
+        /** The conversation as it stands, for a way back to it. */
+        tip: () => ({ branch: [...branch], gone, summary }),
+        /**
+         * Goes to another branch. OpenCode has the way back behind its own compaction alone, by an undo of that. For the
+         * daemon the array is one as Pi sends it from its tree.
+         */
+        async goTo(tip: { branch: Held[]; gone: Held[]; summary: number | undefined }) {
+            ({ gone, summary } = tip);
+            branch = [...tip.branch];
+            seen.moved();
+        },
+        async goOn(): Promise<void> {
+            this.write(80);
+            await this.ask();
+        },
+        /** Goes on until a request shows a summary that ends on a message written from here on. */
+        async foldsHere(): Promise<void> {
+            const from = newest;
+            for (let tries = 0; tries < 15; tries += 1) {
+                await this.goOn();
+                if (seen.shows(branch, await storedSegments(stack, identity), from)) return;
+            }
+            throw new Error("no request showed a summary of this branch");
         },
         /** OpenCode compacts by itself: a summary of its own stands for all but the newest `keep` messages. */
         compact(keep: number): void {
@@ -267,6 +370,7 @@ async function openCodeTalk(
             await settled(stack);
             seen.add(this.length(), talk, request, await storedSegments(stack, identity));
         },
+        assertRunIsDue: () => assertRunIsDue(stack, identity, branch.length),
         /** Whether the daemon left the conversation to OpenCode's own compaction at the last request. */
         native: () => native,
         recomp: () =>
@@ -316,8 +420,10 @@ async function piTalk(
     session: string,
     root: string,
     shape: Shape,
-    { met = 0, settings }: { met?: number; settings?: Json } = {},
+    { met = 0, settings, isFull = false }: { met?: number; settings?: Json; isFull?: boolean } = {},
 ) {
+    const text = (n: number) => textFor(n, isFull ? 300 : 0);
+    const input = isFull ? FULL_WINDOW.input : 0;
     const { agent, extension } = await pluginModules();
     const project = join(root, session);
     const configHome = join(root, `${session}-config`);
@@ -334,12 +440,10 @@ async function piTalk(
 
     const place = (n: number) => (shape === "plain" ? (n - 1) % 2 : (n - 1) % 5);
     const isResult = (n: number) => shape === "tools" && (place(n) === 2 || place(n) === 3);
-    for (let n = 1; shape === "tools" && n <= FULL + 50; n += 1)
-        if (isResult(n)) writeFileSync(join(project, `m${n}.txt`), body(n));
     const message = (n: number, timestamp: number): Json => {
         const calls = shape === "tools" && place(n) === 1 ? [n + 1, n + 2] : [];
         const content = [
-            { type: "text", text: body(n) },
+            { type: "text", text: text(n) },
             ...calls.map((result) => ({
                 type: "toolCall",
                 id: `call-${result}`,
@@ -364,11 +468,11 @@ async function piTalk(
             provider: "anthropic",
             model: "claude-sonnet-4-5",
             usage: {
-                input: 0,
+                input,
                 output: 0,
                 cacheRead: 0,
                 cacheWrite: 0,
-                totalTokens: 0,
+                totalTokens: input,
                 cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
             },
             stopReason: calls.length > 0 ? "toolUse" : "stop",
@@ -428,6 +532,17 @@ async function piTalk(
         return held;
     };
     const stored = () => storedSegments(stack, identity);
+    /** The scripted provider writes an estimate of its own over the usage of each answer. */
+    const countsUsage = (pi: {
+        on(event: "message_end", handler: (event: { message: Json }) => unknown): void;
+    }): void => {
+        if (!isFull) return;
+        pi.on("message_end", ({ message: answer }) =>
+            answer.role === "assistant"
+                ? { message: { ...answer, usage: message(2, 0).usage } }
+                : undefined,
+        );
+    };
 
     const talk = {
         seen,
@@ -442,9 +557,9 @@ async function piTalk(
             try {
                 harness = (await agent.createTestAgentSession({
                     cwd: project,
-                    extensionFactories: [extension.default],
+                    extensionFactories: [countsUsage, extension.default],
                     sessionManager,
-                    contextWindow: 1_000_000,
+                    contextWindow: isFull ? FULL_WINDOW.limit : 1_000_000,
                     settings,
                     ...(shape === "tools" ? { tools: ["read"] } : {}),
                 })) as PiSession;
@@ -461,9 +576,11 @@ async function piTalk(
             const first = newest + 1;
             newest += shape === "tools" ? 5 : 2;
             const answers = shape === "tools" ? [first + 1, first + 4] : [first + 1];
+            for (let n = first; n <= newest; n += 1)
+                if (isResult(n)) writeFileSync(join(project, `m${n}.txt`), text(n));
             running.respond(answers.map((n) => message(n, Date.now())));
             const before = running.requests.length;
-            await running.session.prompt(body(first));
+            await running.session.prompt(text(first));
             await settled(stack);
             const segments = await stored();
             const all = conversation(segments);
@@ -481,15 +598,36 @@ async function piTalk(
                 seen.add(length, then, { texts, raw }, segments);
             }
         },
-        /** Waits for the row with which Pi takes the folded messages out of its context. */
+        goOn: () => talk.turn(),
+        /**
+         * Goes on until a request shows a summary that ends on a message written from here on. Behind an early edit a
+         * full window begins a run once there is text ahead of its newest 10,000 tokens: some twenty turns.
+         */
+        async foldsHere(): Promise<void> {
+            const from = newest;
+            for (let turns = 0; turns < 150; turns += 1) {
+                await talk.turn();
+                const segments = await stored();
+                if (seen.shows(conversation(segments), segments, from)) return;
+            }
+            throw new Error("no request showed a summary of this branch");
+        },
+        /** Waits for the row with which Pi takes the folded messages of this branch out of its context. */
         async evicted(): Promise<void> {
-            const evicts = () => entries.getEntries().some(({ type }) => type === "compaction");
+            const evicts = () => entries.getBranch().some(({ type }) => type === "compaction");
             for (const end = Date.now() + 10_000; !evicts(); await Bun.sleep(10))
                 if (Date.now() > end) throw new Error("Pi evicted nothing");
         },
-        /** Goes to the prompt `id` to write another in its place. */
-        goTo: (id: string) => (harness as PiSession).session.navigateTree(id),
-        leaf: () => entries.getLeafId() as string,
+        /** Goes to the entry `id`. Where that is a prompt, the next one is written in its place. */
+        async goTo(id: string): Promise<void> {
+            await (harness as PiSession).session.navigateTree(id);
+            seen.moved();
+        },
+        tip: () => entries.getLeafId() as string,
+        async assertRunIsDue(): Promise<void> {
+            const own = conversation(await stored()).filter(({ tells }) => !tells);
+            await assertRunIsDue(stack, identity, own.length);
+        },
         async recomp(): Promise<void> {
             conversation(await stored());
             await stack.contextRequest(identity, {
@@ -515,7 +653,13 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     };
     /** Each message was told in each request, and each request had Eidnara's history. */
     const expectWhole = (seen: Findings, requests: number): void => {
+        expect(seen.lossesAtMoves).toEqual([]);
+        expectWholeBehindMoves(seen, requests);
+    };
+    /** The same, but for the request right behind a move. */
+    const expectWholeBehindMoves = (seen: Findings, requests: number): void => {
         expect(seen.losses).toEqual([]);
+        expect(seen.strangers).toEqual([]);
         expect(seen.plain).toEqual([]);
         expect(seen.requests).toBeGreaterThanOrEqual(requests);
     };
@@ -597,7 +741,9 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
 
     it("is told to a subagent of OpenCode, whose conversation is never folded", async () => {
         const { root, stack } = await start();
-        const talk = await openCodeTalk(stack, "oc-child", join(root, "oc-child"), "tools", true);
+        const talk = await openCodeTalk(stack, "oc-child", join(root, "oc-child"), "tools", {
+            subagent: true,
+        });
         try {
             while (talk.length() < 300) {
                 talk.write(1);
@@ -733,7 +879,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 await talk.turn();
                 if (settings) await talk.evicted();
                 await talk.turn();
-                const tip = talk.leaf();
+                const tip = talk.tip();
                 await talk.goTo("m1");
                 await talk.turn();
                 await talk.turn();
@@ -745,6 +891,125 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 await stack.stop();
             }
         }, 300_000);
+    }
+
+    // The other walks go back from a branch too short for a summary of its own, with a window that is far from full. Here
+    // each branch has one that a request has shown, so what the user left stands in the store as the newest when they come
+    // back, and the request behind the return is one that begins a run.
+    const MOVES = {
+        edit: "edits an early prompt",
+        fold: "goes on until a summary stands there",
+        anew: "starts the harness and the daemon anew",
+        back: "goes back to the first branch",
+        there: "goes to the branch of the last edit",
+    };
+    type Move = keyof typeof MOVES;
+    interface Talk<Tip> {
+        tip(): Tip;
+        goTo(tip: Tip): Promise<void>;
+        edit(): Promise<void>;
+        goOn(): Promise<void>;
+        foldsHere(): Promise<void>;
+        restart(): Promise<void>;
+        assertRunIsDue(): Promise<void>;
+    }
+    const walk = async <Tip>(talk: Talk<Tip>, moves: Move[], anew: () => Promise<void>) => {
+        const tips: { first?: Tip; last?: Tip } = {};
+        let on: "first" | "last" = "first";
+        const leave = (next: "first" | "last"): void => {
+            tips[on] = talk.tip();
+            on = next;
+        };
+        for (const move of moves) {
+            if (move === "fold") await talk.foldsHere();
+            if (move === "anew") {
+                await anew();
+                await talk.restart();
+            }
+            if (move === "edit") {
+                leave("last");
+                await talk.edit();
+            }
+            if (move === "back" || move === "there") {
+                leave(move === "back" ? "first" : "last");
+                await talk.goTo(tips[on] as Tip);
+                // The first branch is the long one.
+                if (move === "back") await talk.assertRunIsDue();
+                for (let request = 0; request < 4; request += 1) await talk.goOn();
+            }
+        }
+    };
+    const WALKS: Move[][] = [
+        ["edit", "fold", "back"],
+        ["edit", "fold", "anew", "back"],
+        ["edit", "fold", "back", "fold", "there", "fold", "back"],
+        ["edit", "fold", "edit", "fold", "back"],
+    ];
+    const told = (moves: Move[]): string => moves.map((move) => MOVES[move]).join(", ");
+
+    for (const [index, moves] of WALKS.entries())
+        it(`is told in the array of a user who ${told(moves)}`, async () => {
+            const session = `oc-walk-${index}`;
+            const { root, stack } = await start(session);
+            const array = await openCodeTalk(stack, session, join(root, session), "plain", {
+                isFull: true,
+            });
+            const talk = Object.assign(array, { edit: async () => array.undoTo(20) });
+            try {
+                talk.write(LONG + 1);
+                for (let request = 0; request < 3; request += 1) await talk.goOn();
+                await walk(talk, moves, async () => {
+                    await stack.restartHost();
+                    await awaitStore(stack, root);
+                });
+                expectWholeBehindMoves(talk.seen, 8);
+            } finally {
+                talk.close();
+                await stack.stop();
+            }
+        }, 600_000);
+
+    for (const [moves, settings] of [
+        [["edit", "fold", "back"], undefined],
+        [["edit", "fold", "back"], EVICTING],
+        [["edit", "fold", "anew", "back"], EVICTING],
+    ] as [Move[], Json | undefined][]) {
+        const evicts = settings ? ", with the folded messages evicted from each branch" : "";
+        const session = `pi-walk-${moves.length}-${settings ? "evicted" : "whole"}`;
+        it(`is told to a user of Pi who ${told(moves)}${evicts}`, async () => {
+            const { root, stack } = await start(session);
+            // At such a pressure the daemon takes old tool output out of the request, so there is none here.
+            const pi = await piTalk(stack, session, root, "plain", {
+                met: LONG,
+                settings,
+                isFull: true,
+            });
+            const evict = async (): Promise<void> => {
+                if (!settings) return;
+                await pi.turn();
+                await pi.evicted();
+                // Pi knows no usage behind its row until the next answer.
+                await pi.turn();
+            };
+            const talk = Object.assign(pi, { edit: () => pi.goTo("m21") });
+            const { foldsHere } = pi;
+            talk.foldsHere = async () => {
+                await foldsHere();
+                await evict();
+            };
+            try {
+                for (let turn = 0; turn < 3; turn += 1) await talk.turn();
+                await evict();
+                await walk(talk, moves, async () => {
+                    await stack.restartHost();
+                    await awaitStore(stack, root);
+                });
+                expectWholeBehindMoves(talk.seen, 12);
+            } finally {
+                await talk.close();
+                await stack.stop();
+            }
+        }, 900_000);
     }
 
     it("is told while OpenCode takes the compaction over and gives it back", async () => {
