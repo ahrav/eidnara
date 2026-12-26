@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { sessionLog } from "../../shared/logger";
 import {
     applyRecipe,
@@ -257,14 +258,18 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
     return isRecord(diagnostics) ? diagnostics.no_fire === "native_authority" : undefined;
 }
 
-/** Whether the daemon composed no project-memory block because it cannot use its Kernel store. */
-function reportsKernelStoreRefused(response: Record<string, unknown>): boolean {
+/**
+ * Why the daemon composed no project-memory block, where it did not serve its Kernel store and the user is told. The
+ * answer does not tell an open that failed from one read of an open store that failed: both can be
+ * `store_unavailable`. A read that met a lock is `store_busy`, which can pass by the next request and is not told.
+ */
+function reportsKernelStoreRefused(
+    response: Record<string, unknown>,
+): KernelStoreRefusal | undefined {
     const memory = response.project_memory;
-    return (
-        isRecord(memory) &&
-        memory.kind === "withheld" &&
-        memory.state === "unavailable:store_unsupported"
-    );
+    if (!isRecord(memory) || memory.kind !== "withheld") return undefined;
+    if (memory.state === "unavailable:store_unsupported") return "store_unsupported";
+    return memory.state === "unavailable:store_unavailable" ? "store_unavailable" : undefined;
 }
 
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
@@ -921,8 +926,8 @@ export type TransformPassOutcome =
           /** The daemon's output was published, and `boundary` is the rendered boundary it acknowledged. */
           readonly kind: "applied";
           readonly boundary: TransformBoundary | null | undefined;
-          /** The published output has no project-memory block, since the daemon cannot use its Kernel store. */
-          readonly kernelStoreRefused?: boolean;
+          /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
+          readonly kernelStoreRefused?: KernelStoreRefusal;
           /** The output is over the limit and went out only because its growth is small. */
           readonly grew?: true;
       }
@@ -2227,10 +2232,11 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;
+                const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
-                    ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
+                    ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                 };
                 deliveries.outcome = outcome;

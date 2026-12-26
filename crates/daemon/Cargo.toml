@@ -117,7 +117,7 @@ eval-runner = ["test-support"]
 test-support = ["host-runtime/test-support", "kernel/test-support", "memory-store/test-support"]
 
 [dev-dependencies]
-rustix = { workspace = true, features = ["event"] }
+rustix = { workspace = true, features = ["event", "stdio"] }
 storage = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
 chrono-tz = "0.10"

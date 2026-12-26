@@ -656,12 +656,17 @@ reads `project_docs.files` when a session's route binds, so an edited or emptied
 harness process restarts, at its next composition.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
-store (one of another baseline, or a foreign or corrupt one); context management keeps running. The first request that
-goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported`: in the OpenCode TUI at
-once, one for each plugin instance, and in Pi with a UI at the end of the turn, one per process. The plugin log has it
-too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice. The daemon log,
+store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a
+`kernel.sqlite` that the daemon may not read, or one that stays locked); context management keeps running. The first
+request that goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported` in the first
+case and `kernel_unavailable: store_unavailable` in the second: in the OpenCode TUI at once, one for each reason and
+plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. The plugin log
+has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
+`eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
-full, has the cause in its `kernel store open failed` line. Section 5 of
+full, has the cause in its `kernel store open failed` line. For `store_unavailable`, repair that cause and run
+`eidnara daemon restart`, since the daemon does not try the open again by itself. A single failed read of an open store
+can bring the same notice, writes no such line, and can pass by the next request. For `store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
