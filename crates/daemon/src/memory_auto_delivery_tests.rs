@@ -3335,6 +3335,56 @@ async fn a_reading_asks_the_model_an_extraction_in_its_place_would() {
     assert_eq!(work["model"], "chain/b");
 }
 
+/// One answer quotes a sentence of the message exactly and another in other
+/// words. At eight recorded failures it is the source's last attempt: the exact
+/// memory is stored and the source completes. At eight dispatches with no
+/// failure it is not: the source keeps its text and records its first failure.
+#[tokio::test]
+async fn a_partly_misquoted_answer_is_kept_on_the_last_attempt_by_failures_alone() {
+    for (failures, last) in [(8, true), (0, false)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let message = format!("{THURSDAY} {PNPM}");
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", &message)]).await;
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET attempts=8,failures={failures}"
+            ))
+            .unwrap();
+        let (work, _) = issue(&handler, FIRST, "s1").await;
+        let memories = [PNPM, "Release branches are cut on Thursdays."].map(|quote| {
+            json!({"category": "PROJECT_RULES", "content": quote, "quote": quote, "speaker": "user"})
+        });
+        let output = json!({"version": 1, "decisions": [
+            {"message_id": "source_1", "memories": memories},
+        ]});
+        let submission = json!({
+            "method": "memory.capture.submit",
+            "session_id": "s1",
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": output.to_string(),
+        });
+        handler
+            .handle_native_capture_submit(test_route(FIRST), &submission)
+            .await;
+        let stored: Vec<String> = memory_rows(&handler, &project)
+            .into_iter()
+            .map(|row| row.1)
+            .collect();
+        let (_, _, _, abandoned, text, _) = queue_row(&store, &jobs[0]);
+        assert_eq!(abandoned, None);
+        if last {
+            assert_eq!(stored, [stated(PNPM)]);
+            assert_eq!(job_outcome(&store, &jobs[0]), (true, 9, 8, None));
+        } else {
+            assert_eq!(stored, [""; 0]);
+            let refused = Some("extraction_failed".to_owned());
+            assert_eq!(job_outcome(&store, &jobs[0]), (false, 9, 1, refused));
+            assert_eq!(text, message);
+        }
+    }
+}
+
 /// A first model that no request can name gives way to none: a source with no
 /// failure waits, with nothing recorded, and is extracted once the chain is
 /// changed.
