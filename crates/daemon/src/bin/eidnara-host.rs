@@ -747,7 +747,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
 }
 
 fn gateway_error(reason: &str) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
+    errln!("eidnara-host gateway: {reason}");
 }
 
 const USAGE: &str = "\
@@ -1427,7 +1427,7 @@ fn start_phase(
         // Unix data-root paths can contain non-UTF-8 bytes that JSON cannot represent.
         Err(error) => {
             let root = &envelope.data_dir;
-            let _ = writeln!(std::io::stderr(), "eidnara-host: {root:?}: {error}");
+            errln!("eidnara-host: {root:?}: {error}");
             return resolved_but_failed("stopped", "internal_error");
         }
     };
