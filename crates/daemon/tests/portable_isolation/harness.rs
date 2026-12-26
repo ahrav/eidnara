@@ -501,11 +501,19 @@ fn findings() -> Vec<Finding> {
 enum Report {
     Same,
     Registered,
+    /// The probe did not run on this daemon and says why, which a real build's daemon alone allows.
+    NotRun,
 }
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
-/// `reported` the probes that ran, and `rows` the names of the case's rows.
-fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<String> {
+/// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
+/// real build's. There a probe that did not run holds its row.
+fn faults(
+    pinned: &[&str],
+    reported: &[(&str, Report)],
+    rows: &[&str],
+    real_build: bool,
+) -> Vec<String> {
     let mut faults = Vec::new();
     for name in pinned {
         if !reported.iter().any(|(probe, _)| probe == name) {
@@ -519,9 +527,13 @@ fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<St
         if *report == Report::Registered && !rows.contains(name) {
             faults.push(format!("{name} reports itself registered and has no row"));
         }
+        if *report == Report::NotRun && !real_build {
+            faults.push(format!("{name} did not run on the fixture daemon"));
+        }
     }
     for name in rows {
-        if !reported.contains(&(name, Report::Registered)) {
+        let held = |(probe, report): &(&str, Report)| probe == name && *report != Report::Same;
+        if !reported.iter().any(held) {
             faults.push(format!(
                 "{name} has a row and no probe that reports itself registered"
             ));
@@ -577,6 +589,12 @@ impl Table {
         self.report(name, Report::Registered, cells);
     }
 
+    /// A probe that a real build's daemon cannot serve, and why. On the fixture daemon it fails at the finish.
+    pub fn not_run(&mut self, name: &'static str, reason: &str) {
+        let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
+        self.report(name, Report::NotRun, cells);
+    }
+
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree.
     pub fn finish(mut self, pinned: &[&str]) {
         self.finished = true;
@@ -591,7 +609,8 @@ impl Table {
         );
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        assert_eq!(faults(pinned, &self.reported, &rows), Vec::<String>::new());
+        let faults = faults(pinned, &self.reported, &rows, real_build());
+        assert_eq!(faults, Vec::<String>::new());
     }
 }
 
@@ -658,7 +677,7 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 fn a_row_with_no_probe_is_a_fault() {
     let reported = [("1.1", Report::Same)];
     assert_eq!(
-        faults(&["1.1"], &reported, &["1.2"]),
+        faults(&["1.1"], &reported, &["1.2"], false),
         ["1.2 has a row and no probe that reports itself registered"]
     );
 }
@@ -667,7 +686,7 @@ fn a_row_with_no_probe_is_a_fault() {
 fn a_registered_probe_with_no_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Registered)];
     assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &["1.1"]),
+        faults(&["1.1", "1.2"], &reported, &["1.1"], false),
         ["1.2 reports itself registered and has no row"]
     );
 }
@@ -676,7 +695,7 @@ fn a_registered_probe_with_no_row_is_a_fault() {
 fn a_same_probe_with_a_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Same)];
     assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"]),
+        faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"], false),
         ["1.2 has a row and no probe that reports itself registered"]
     );
 }
@@ -685,12 +704,39 @@ fn a_same_probe_with_a_row_is_a_fault() {
 fn a_pinned_name_that_did_not_report_is_a_fault() {
     let reported = [("1.1", Report::Same), ("1.3", Report::Same)];
     assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &[]),
+        faults(&["1.1", "1.2"], &reported, &[], false),
         [
             "1.2 is pinned and did not report",
             "1.3 reported and is not pinned"
         ]
     );
+}
+
+/// A probe that did not run counts as reported and holds its row on a real build's daemon; on the fixture daemon it is a
+/// fault, with a row or without one. A case's last step makes that difference by the daemon of the run.
+#[test]
+fn a_probe_that_did_not_run_is_a_fault_on_the_fixture_daemon() {
+    let reported = [("1.1", Report::NotRun), ("1.2", Report::NotRun)];
+    let faults = |real_build| faults(&["1.1", "1.2"], &reported, &["1.1"], real_build);
+    assert_eq!(faults(true), Vec::<String>::new());
+    assert_eq!(
+        faults(false),
+        [
+            "1.1 did not run on the fixture daemon",
+            "1.2 did not run on the fixture daemon"
+        ]
+    );
+    let last_step = || {
+        let mut table = Table::new("0", "a case that holds no row");
+        table.not_run("0.1", "a reason");
+        table.finish(&["0.1"]);
+    };
+    if real_build() {
+        last_step();
+    } else {
+        let fault = failure(last_step);
+        assert!(fault.contains("0.1 did not run"), "{fault}");
+    }
 }
 
 /// Prints the counts line: one for each row of the registry, in the row's class.
