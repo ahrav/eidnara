@@ -492,6 +492,36 @@ mod tests {
         assert!(user_text_ranges("user", "m", &[part]).is_empty());
     }
 
+    /// Behind a typed line the count of the presented bytes goes on over all the cleaning drops and
+    /// escapes, and no word there is in a range.
+    #[test]
+    fn a_typed_line_keeps_its_range_ahead_of_text_the_cleaning_changes() {
+        for (typed, behind, expected) in [
+            (
+                "Lift it.",
+                "\n\n<system-reminder>x</system-reminder> lift",
+                0..8,
+            ),
+            ("Lift it.", "<!-- OMO_INTERNAL_INITIATOR --> lift", 0..8),
+            // A reminder the line itself closes is cleaned from it ahead of the judgment.
+            (
+                "Lift it.\n<system-reminder>\nx\n</system-reminder>",
+                "\n\nlift",
+                0..8,
+            ),
+            ("Lift \u{ab}it\u{bb}", "\n\n\u{ab}lift\u{bb}", 0..9),
+        ] {
+            let native = format!("{typed}{behind}");
+            let text = normalize_text(&clean_user_text(&native));
+            let part = (text, Some((&*native, typed.len())));
+            assert_eq!(
+                user_text_ranges("user", "m", &[part]),
+                vec![expected],
+                "{native:?}"
+            );
+        }
+    }
+
     /// The layout's scratch grows with the lines of a block, so a block over the bound is not
     /// parsed, and a lift typed in it retires nothing. The bound counts what was typed, so a typed
     /// line keeps its range ahead of a longer text.
