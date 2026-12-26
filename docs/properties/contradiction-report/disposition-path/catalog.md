@@ -594,7 +594,7 @@ Reachability: default-production - every `kernel.commit` carries an intent
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), and both
 command callers pass it in (in the current tree `command-handler.ts:534`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:123`). A user's command given again
+`pi-plugin/src/commands/eidnara-memory-mark.ts:131`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:342-353`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
