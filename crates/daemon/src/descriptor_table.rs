@@ -1,5 +1,9 @@
 //! The size of the process's descriptor table.
 
+/// The slots of the table that [`reserve`] asks for.
+#[cfg(unix)]
+const SLOTS: u64 = 1024;
+
 /// Grows the process's descriptor table once, to 1,024 slots, or under a lower soft limit on open files to the power
 /// of two that covers the limit, 64 at the least, by duplicating standard error at slot 1,023 or at the limit's last
 /// slot and closing the duplicate: Linux keeps a table at the size it has reached. The 1,024 slots are above the 864
@@ -13,7 +17,6 @@
 pub fn reserve() {
     #[cfg(unix)]
     {
-        const SLOTS: u64 = 1024;
         let limit = rustix::process::getrlimit(rustix::process::Resource::Nofile).current;
         let slots = limit.unwrap_or(u64::MAX).min(SLOTS);
         if let Some(last) = slots
@@ -22,5 +25,16 @@ pub fn reserve() {
         {
             let _ = rustix::io::fcntl_dupfd_cloexec(std::io::stderr(), last);
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    /// A default limit raised past the table would let the table grow again with the daemon's threads running.
+    #[test]
+    fn the_table_covers_the_descriptors_that_the_default_limits_count() {
+        let limits = host_runtime::HostLimits::default();
+        let needed = host_runtime::OpenFiles::read(&limits).needed;
+        assert!(needed <= super::SLOTS, "the limits count {needed}");
     }
 }
