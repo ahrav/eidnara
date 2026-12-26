@@ -201,6 +201,34 @@ describe("the capture executor at an endpoint that answers", () => {
         expect(await reported(url)).toBe("output_limit");
     });
 
+    // The status is the provider's, and the fault is the request's: the daemon has to send a smaller one.
+    it("reports a prompt over the model's window as model_failed, and a throttle that counts tokens as provider_unavailable", async () => {
+        const over = await peer(
+            anthropicError(
+                "400 Bad Request",
+                "invalid_request_error",
+                "prompt is too long: 213462 tokens > 200000 maximum",
+            ),
+        );
+        expect(await reported(over)).toBe("model_failed");
+        const throttled = await peer(
+            bedrockError(
+                "429 Too Many Requests",
+                "ThrottlingException",
+                "Too many tokens, please wait before trying again.",
+            ),
+        );
+        expect(await reported(throttled, 2_000, "bedrock")).toBe("provider_unavailable");
+        const quota = await peer(
+            anthropicError(
+                "429 Too Many Requests",
+                "too_many_tokens_error",
+                "Tokens per minute limit exceeded - too many tokens processed.",
+            ),
+        );
+        expect(await reported(quota)).toBe("provider_unavailable");
+    });
+
     // The provider ends the answer itself, so its end was seen, and it is neither whole nor cut.
     it("reports a refusal as model_failed", async () => {
         const url = await peer((socket) =>

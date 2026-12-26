@@ -1,3 +1,4 @@
+import { isContextOverflow } from "@earendil-works/pi-ai";
 import {
     type Api,
     type Context,
@@ -6,6 +7,7 @@ import {
     streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isThrottle } from "@eidnara/opencode/hooks/context/refusals";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
     NativeCaptureError,
@@ -15,12 +17,14 @@ import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
 
 /**
  * The `rawStopReason`s of a stream's `error` event that are no failure of the model's, as the adapters of
- * pi-ai 1.10.0 keep them: one that names a network or server error, and one of a whole or cut answer,
- * whose stream broke behind it. OpenRouter's own reason follows the other behind a dot. A reason that is
- * not listed counts as the model's, so a change of pi-ai's version reads its adapters again.
+ * pi-ai 1.10.0 keep them: one that names a network or server error (DeepSeek's
+ * `insufficient_system_resource` among them), and one of a whole or cut answer, whose stream broke behind
+ * it. OpenRouter's own reason follows the other behind a dot. A reason that is not listed counts as the
+ * model's. The user's Pi brings its own pi-ai, so a new version of it can keep words that have to be read
+ * again.
  */
-const PROVIDER_STOP =
-    /error|failed|^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete\.max_output_tokens)(?:\.|$)/i;
+const NOT_THE_MODELS_STOP =
+    /error|failed|insufficient_system_resource|^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
 
 type Payload = Record<string, unknown>;
 
@@ -117,9 +121,11 @@ async function leasedModel(
  *
  * The daemon counts a `model_failed` against the turn the user typed, so a failed call is the model's only
  * where its answer was seen to its end: the stream ended with a stop reason that is neither whole nor cut,
- * or the result names another provider or model. Every other failure is `provider_unavailable`: a status, a
- * stream that breaks, stalls or is no event stream, a thrown error, and the time limit, which this executor
- * holds from the stream's start. The pump bounds the waits ahead of the stream. No error's text is read.
+ * or the result names another provider or model. A prompt over the model's window is the model's as well,
+ * since the daemon then sends a smaller one; pi-ai's own test recognizes it, and takes some throttles that
+ * count tokens for one. Every other failure is `provider_unavailable`: a status, a stream that breaks,
+ * stalls or is no event stream, a thrown error, and the time limit, which this executor holds from the
+ * stream's start. The pump bounds the waits ahead of it.
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {
@@ -184,10 +190,12 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     }
                     if (event.type === "error") {
                         const reason = event.error.rawStopReason;
+                        const isModels =
+                            (reason && !NOT_THE_MODELS_STOP.test(reason)) ||
+                            (isContextOverflow(event.error) &&
+                                !isThrottle(event.error.errorMessage ?? ""));
                         throw new NativeCaptureError(
-                            reason && !PROVIDER_STOP.test(reason)
-                                ? "model_failed"
-                                : "provider_unavailable",
+                            isModels ? "model_failed" : "provider_unavailable",
                         );
                     }
                     if (event.type === "done" && event.reason !== "stop")
@@ -197,6 +205,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 }
                 if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
                 const result = await stream.result();
+                // A stream can end with a message and no `done` or `error` event, which reports no end.
                 if (result.stopReason !== "stop")
                     throw new NativeCaptureError("provider_unavailable");
                 if (result.provider !== model.provider || result.model !== model.id)

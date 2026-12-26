@@ -55,6 +55,8 @@ function harness(overrides: {
     finish?: string;
     /** OpenCode's recorded failure on the private session's answer. */
     error?: unknown;
+    /** The client answers the prompt with an HTTP error of OpenCode's own server. */
+    refused?: unknown;
     /** Settles before the private session's answer is returned. */
     answerGate?: Promise<void>;
     /** The prompt resolves with OpenCode's aborted-message error once the capture signal aborts. */
@@ -118,6 +120,7 @@ function harness(overrides: {
                     };
                 }
                 await overrides.answerGate;
+                if (overrides.refused) return { error: overrides.refused, response: {} };
                 return {
                     data: {
                         info: {
@@ -252,7 +255,52 @@ describe("OpenCode native memory capture executor", () => {
             { name: "APIError", data: { message: "400", statusCode: 400, isRetryable: false } },
             "provider_unavailable",
         ],
+        [
+            { name: "APIError", data: { message: "404", statusCode: 404, isRetryable: false } },
+            "provider_unavailable",
+        ],
+        [{ name: "APIError", data: { message: "refused", isRetryable: false } }, "model_failed"],
+        [
+            {
+                name: "APIError",
+                data: {
+                    message: "refused",
+                    isRetryable: false,
+                    responseBody: '{"type":"error","error":{"code":"insufficient_quota"}}',
+                },
+            },
+            "provider_unavailable",
+        ],
+        [
+            {
+                name: "APIError",
+                data: {
+                    message: "refused",
+                    isRetryable: false,
+                    responseBody: '{"type":"error","error":{"code":"usage_not_included"}}',
+                },
+            },
+            "provider_unavailable",
+        ],
+        [
+            {
+                name: "APIError",
+                data: {
+                    message: "refused",
+                    isRetryable: false,
+                    responseBody: '{"type":"error","error":{"code":"invalid_prompt"}}',
+                },
+            },
+            "model_failed",
+        ],
         [{ name: "ContextOverflowError", data: { message: "too long" } }, "model_failed"],
+        [
+            {
+                name: "ContextOverflowError",
+                data: { message: "Too many tokens, please wait before trying again." },
+            },
+            "provider_unavailable",
+        ],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
     ] as const)("maps recorded error %j to %s", async (error, outcome) => {
         const h = harness({ error });
@@ -767,6 +815,22 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         expect(await reported({ answerGate: new Promise(() => {}) }, 50)).toBe(
             "provider_unavailable",
         );
+    });
+
+    // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
+    it("reports a status of OpenCode's own server as provider_unavailable", async () => {
+        const refused = { name: "UnknownError", data: { message: "Internal server error" } };
+        expect(await reported({ refused })).toBe("provider_unavailable");
+    });
+
+    it("aborts the session of a prompt that its own time limit ends", async () => {
+        const h = harness({ answerGate: new Promise(() => {}) });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(
+            executor({ ...work, maxDurationMs: 50 }, new AbortController().signal),
+        ).rejects.toMatchObject({ code: "provider_unavailable" });
+        expect(h.cleanup).toEqual(["abort", "delete"]);
     });
 
     it("reports a prompt whose call throws as provider_unavailable", async () => {

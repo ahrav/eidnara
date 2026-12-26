@@ -13,12 +13,14 @@ import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
+import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
 import { readRegularFileSync } from "../../shared/regular-file";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
+import { isLengthRefusal } from "./refusals";
 
 const AGENT = "eidnara-memory-capture";
 const CLEANUP_MS = 10_000;
@@ -199,19 +201,41 @@ function describeFailure(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * The codes of an account's fault that OpenCode records without a status, where the provider sends the error
+ * inside its stream. The third code it records so, `invalid_prompt`, is a request that the model cannot take.
+ */
+const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usage_not_included"]);
+
 /** OpenCode records missing/expired credentials, provider transport failures and every status
  * the provider refuses a request with on the answer; they say nothing about the model's output,
  * so they must not spend the daemon's model-failure allowance. A recorded error without a
- * status is the model's unless OpenCode marks it retryable. */
+ * status is the model's unless OpenCode marks it retryable or it names an account's fault. A
+ * request that was too long stays the model's: the daemon then sends a smaller one. OpenCode
+ * gives that name to some throttles as well. */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
-        data?: { statusCode?: unknown; isRetryable?: unknown };
+        data?: { statusCode?: unknown; isRetryable?: unknown; responseBody?: unknown };
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
+    if (failure.name === "ContextOverflowError") return !isLengthRefusal(error);
     if (failure.name !== "APIError") return false;
-    return failure.data?.isRetryable === true || typeof failure.data?.statusCode === "number";
+    return (
+        failure.data?.isRetryable === true ||
+        typeof failure.data?.statusCode === "number" ||
+        ACCOUNT_FAULTS.has(errorCode(failure.data?.responseBody))
+    );
+}
+
+function errorCode(responseBody: unknown): unknown {
+    try {
+        return JSON.parse(String(responseBody)).error.code;
+    } catch {
+        // No body, or one in another form: it names no code.
+        return undefined;
+    }
 }
 
 /** Removes the directory; the guard outlives a directory that cannot be removed, and
@@ -416,7 +440,8 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * The daemon counts a `model_failed` against the turn the user typed. A failed call is the model's where
  * OpenCode finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that
  * `isProviderUnavailable` does not take, or answered without a usable result of the lease's model. A
- * status, a thrown error and this executor's own time limit are `provider_unavailable`.
+ * status, also one of OpenCode's own server, a thrown error and this executor's own time limit are
+ * `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -521,6 +546,7 @@ export function openCodeMemoryCaptureExecutor(
                 work.maxDurationMs,
                 "native capture timed out",
             );
+            if (resolvedSdkError(response)) throw new NativeCaptureError("provider_unavailable");
             const result = normalizeSDKResponse(
                 response,
                 null as {

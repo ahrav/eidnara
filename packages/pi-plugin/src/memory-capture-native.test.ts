@@ -306,20 +306,92 @@ it("takes a failed stream for the model's failure by its stop reason and never b
     for (const [code, reasons] of [
         [
             "model_failed",
-            ["refusal", "guardrail_intervened", "content_filter.refusal", "SAFETY", "tool_use"],
+            [
+                "refusal",
+                "guardrail_intervened",
+                "content_filter.refusal",
+                "incomplete.content_filter",
+                "SAFETY",
+                "tool_use",
+            ],
         ],
         // The answer was whole or cut, and its stream broke behind that.
         [
             "provider_unavailable",
-            ["end_turn", "stop", "stop.end_turn", "STOP", "completed", "max_tokens", "length"],
+            [
+                "end",
+                "end_turn",
+                "pause_turn",
+                "stop",
+                "stop.end_turn",
+                "STOP",
+                "stop_sequence",
+                "completed",
+                "in_progress",
+                "queued",
+                "length",
+                "model_length",
+                "max_tokens",
+                "model_context_window_exceeded",
+                "CONTINUATION",
+                "incomplete",
+                "incomplete.max_output_tokens",
+            ],
         ],
         // The reason names a failure of the network or of the server.
-        ["provider_unavailable", ["network_error", "server_error", "error", "failed"]],
+        [
+            "provider_unavailable",
+            ["network_error", "server_error", "error", "failed", "insufficient_system_resource"],
+        ],
     ] as const)
         for (const rawStopReason of reasons) {
             ended = { errorMessage, rawStopReason };
             expect([rawStopReason, await codeOf()]).toEqual([rawStopReason, code]);
         }
+});
+
+it("judges a stream by its last event, and one without a last event as broken", async () => {
+    let finish: (events: ReturnType<typeof createAssistantMessageEventStream>) => void = () => {};
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: () => {
+                const events = createAssistantMessageEventStream();
+                finish(events);
+                return events;
+            },
+        },
+    } as never);
+    const codeOf = async (end: typeof finish) => {
+        finish = end;
+        const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+        return executor(work, new AbortController().signal).then(
+            () => "resolved",
+            (error) => (error as { code: string }).code,
+        );
+    };
+    const whole = captureResult("ok");
+    expect(await codeOf((s) => s.push({ type: "done", reason: "stop", message: whole }))).toBe(
+        "resolved",
+    );
+    expect(
+        await codeOf((s) =>
+            s.push({
+                type: "done",
+                reason: "toolUse",
+                message: { ...whole, stopReason: "toolUse" },
+            }),
+        ),
+    ).toBe("model_failed");
+    const elsewhere = { ...whole, provider: "other" };
+    expect(await codeOf((s) => s.push({ type: "done", reason: "stop", message: elsewhere }))).toBe(
+        "model_failed",
+    );
+    // An extension's stream can end with a message and no last event.
+    expect(await codeOf((s) => s.end({ ...whole, stopReason: "error" }))).toBe(
+        "provider_unavailable",
+    );
 });
 
 it("ends a stream that still sends text at the time limit, and its request with it", async () => {
