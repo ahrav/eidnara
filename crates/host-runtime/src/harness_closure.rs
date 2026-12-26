@@ -27,10 +27,10 @@ use crate::instance::{
 use crate::lifecycle::is_canonical_payload_digest;
 use crate::store_fs::{
     HARDENED_DIR_FLAGS, HASH_BUFFER_BYTES, MAX_PATH_COMPONENTS, create_owned_dir, exchange_dirs,
-    fsync, hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name,
-    open_created_dir, open_dir_for_removal, open_or_create_parents, open_rel_nofollow,
-    path_names_descriptor, read_dir_names, read_dir_names_partitioned, remove_tree,
-    rename_no_replace, same_snapshot, write_new_file_unsynced,
+    hash_copy, hash_copy_with, hash_pipelined, is_stale_mtime, is_temp_name, open_created_dir,
+    open_dir_for_removal, open_or_create_parents, open_rel_nofollow, path_names_descriptor,
+    read_dir_names, read_dir_names_partitioned, remove_tree, rename_no_replace, same_snapshot,
+    write_new_file_unsynced,
 };
 
 const MANIFEST_NAME: &str = "manifest.json";
@@ -637,14 +637,12 @@ fn validate_hash(hash: &str) -> Result<(), HarnessClosureError> {
 pub struct HarnessClosureStore {
     root: PathBuf,
     root_fd: OwnedFd,
-    syncs: bool,
 }
 
 impl std::fmt::Debug for HarnessClosureStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HarnessClosureStore")
             .field("root", &self.root)
-            .field("syncs", &self.syncs)
             .finish_non_exhaustive()
     }
 }
@@ -661,40 +659,21 @@ impl HarnessClosureStore {
         let root_fd =
             secure_runtime_dir(&root).map_err(|_| invalid("closure store path is insecure"))?;
         verify_owned_directory(&root_fd)?;
-        Ok(Self {
-            root,
-            root_fd,
-            syncs: true,
-        })
+        Ok(Self { root, root_fd })
     }
 
-    /// The store without a wait for the disk, for a copy that a running daemon takes in. Pi has 1,503 files, and to
-    /// synchronize each took 3.1 to 3.4 seconds on an NVMe disk, against 0.1 without. A power failure can tear such a
-    /// copy, and it ends the daemon as well: the next start hashes each file of a copy before it selects one.
-    #[must_use]
-    pub fn without_sync(mut self) -> Self {
-        self.syncs = false;
-        self
-    }
-
-    fn sync(&self, fd: &OwnedFd, failure: &'static str) -> Result<(), HarnessClosureError> {
-        if !self.syncs {
-            return Ok(());
-        }
-        fsync(fd).map_err(|_| invalid(failure))
-    }
-
-    /// An existing digest directory that fails validation is a torn closure (crash between
-    /// promotion and durability, or later corruption). The replacement is staged in full before
+    /// Copies the closure and does not wait for the disk. Pi has 1,503 files, and to synchronize each took 3.1 to 3.4
+    /// seconds on an NVMe disk, against 0.1 without, while the session that starts the daemon waits. A power failure can
+    /// tear such a copy, and it ends the daemon as well: the next start hashes each file of a copy before it selects one.
+    ///
+    /// An existing digest directory that fails validation is a torn closure (power failure before the disk
+    /// had it whole, or later corruption). The replacement is staged in full before
     /// the occupant is touched and then swapped in atomically, so a staging failure leaves the
     /// store unchanged and the digest name is never absent. Because the caller holds
     /// `transaction.lock`, nothing else mutates the occupant during the swap.
     ///
     /// `protected` contains digests whose retained harness descriptors may still reference their trees.
     /// Repair unlinks the swapped-out tree, so a corrupt protected digest is refused rather than repaired; the caller decides when a retry is safe.
-    ///
-    /// A "closure store fsync failed" error after promotion means the digest may already be
-    /// named by the store but its durability is unproven; retrying revalidates it in place.
     pub fn materialize(
         &self,
         candidate: &ClosureCandidate,
@@ -704,23 +683,18 @@ impl HarnessClosureStore {
         validate_source_root_set(candidate)?;
         let digest = manifest_digest(&candidate.manifest)?;
         if let Ok(validated) = self.validate(&digest) {
-            // A prior run may have crashed between its rename and the root fsync, so the
-            // occupant's dirent is made durable before it is reported as materialized.
-            self.sync(&self.root_fd, "closure store fsync failed")?;
             self.verify_named_identity()?;
             return Ok(validated);
         }
 
         let (temp_name, temp_fd) = self.create_temp()?;
-        let promoted = self
-            .stage_candidate(&temp_fd, candidate)
+        let promoted = Self::stage_candidate(&temp_fd, candidate)
             .and_then(|()| self.promote_temp(&temp_name, &digest, protected));
         // After a successful exchange the torn tree sits at `temp_name`; after any failure the
         // staged tree does. Either way the temp is discarded, best effort: a survivor ages past
         // `STALE_TEMP_AFTER` and `prune` reclaims it.
         let _ = remove_tree(&self.root_fd, &temp_name);
         promoted?;
-        self.sync(&self.root_fd, "closure store fsync failed")?;
         self.verify_named_identity()?;
         self.validate(&digest)
     }
@@ -794,7 +768,6 @@ impl HarnessClosureStore {
                 first_error.get_or_insert(invalid("closure entry removal failed"));
             }
         }
-        self.sync(&self.root_fd, "closure store fsync failed")?;
         self.verify_named_identity()?;
         first_error.map_or(Ok(()), Err)
     }
@@ -907,43 +880,24 @@ impl HarnessClosureStore {
     }
 
     fn stage_candidate(
-        &self,
         temp_fd: &OwnedFd,
         candidate: &ClosureCandidate,
     ) -> Result<(), HarnessClosureError> {
         let files_fd = create_owned_dir(temp_fd, FILES_NAME)
             .map_err(|_| invalid("closure files directory creation failed"))?;
         let source_roots = open_source_roots(candidate)?;
-        // Fsyncing a file does not persist its dirent, so every directory that received an entry is fsynced below.
-        let mut dirs: BTreeSet<&str> = BTreeSet::new();
         for node in &candidate.manifest.nodes {
             let source_root = source_roots
                 .get(&node.source_root)
                 .ok_or_else(|| unfit_source("node source root is missing"))?;
-            let copied = copy_node(source_root, &files_fd, node)?;
-            self.sync(&copied, "closure node fsync failed")?;
-            let mut ancestor = node.path.as_str();
-            while let Some((parent, _)) = ancestor.rsplit_once('/') {
-                dirs.insert(parent);
-                ancestor = parent;
-            }
+            copy_node(source_root, &files_fd, node)?;
             // The temp root's mtime is `prune`'s liveness signal; node writes land under `files/` and would not refresh it.
             touch(temp_fd).map_err(|_| invalid("temporary closure touch failed"))?;
         }
-        // Reverse lexicographic order visits every child before its parent, so each directory's
-        // entries are durable before its own dirent.
-        for rel in dirs.iter().rev() {
-            let dir = open_rel_nofollow(&files_fd, rel, true)
-                .map_err(|_| invalid("closure layout directory reopen failed"))?;
-            self.sync(&dir, "closure layout directory fsync failed")?;
-        }
-        self.sync(&files_fd, "closure files fsync failed")?;
         let bytes = canonical_manifest(&candidate.manifest)?;
         let manifest_fd = write_new_file_unsynced(temp_fd, MANIFEST_NAME, &bytes, 0o600)
             .map_err(|_| invalid("closure metadata write failed"))?;
-        verify_secure_file(&manifest_fd, 0o600)?;
-        self.sync(&manifest_fd, "closure metadata write failed")?;
-        self.sync(temp_fd, "temporary closure fsync failed")
+        verify_secure_file(&manifest_fd, 0o600)
     }
 }
 
@@ -1023,7 +977,7 @@ fn copy_node(
     source_root: &SourceRoot,
     files_root: &OwnedFd,
     node: &ClosureNode,
-) -> Result<OwnedFd, HarnessClosureError> {
+) -> Result<(), HarnessClosureError> {
     // The rules for a path of the manifest are not those for a name on the user's disk.
     let source = match &source_root.file {
         Some(name) => open_direct_file(&source_root.directory, name),
@@ -1060,8 +1014,7 @@ fn copy_node(
     if !same_snapshot(&before, &after) || copied != node.size_bytes || sha256 != node.sha256 {
         return Err(unfit_source("source node bytes diverge from manifest"));
     }
-    verify_secure_file(&destination, node.mode)?;
-    Ok(destination)
+    verify_secure_file(&destination, node.mode)
 }
 
 fn create_parent_dirs(
@@ -1532,9 +1485,9 @@ mod tests {
     use super::*;
     use crate::store_fs::SYNCS;
 
-    /// A store without sync makes the same copy as one that waits for the disk at each file and directory.
+    /// The session that starts the daemon waits for the copy, so neither the copy nor the prune waits for the disk.
     #[test]
-    fn a_store_without_sync_copies_and_checks_without_one() {
+    fn a_copy_and_a_prune_wait_for_no_disk() {
         let temp = tempfile::tempdir().expect("tempdir");
         let source = temp.path().join("source");
         std::fs::create_dir_all(source.join("lib")).expect("source");
@@ -1565,24 +1518,15 @@ mod tests {
             },
             source_roots: BTreeMap::from([("install".to_owned(), source)]),
         };
-        let copied = |name: &str, syncs: bool| {
-            let root = temp.path().join(name);
-            let mut store = HarnessClosureStore::open(&root).expect("store");
-            if !syncs {
-                store = store.without_sync();
-            }
-            let before = SYNCS.get();
-            let closure = store
-                .materialize(&candidate, &BTreeSet::new())
-                .expect("a copy");
-            store
-                .prune(&BTreeSet::from([closure.digest().to_owned()]))
-                .expect("prune");
-            store.validate(closure.digest()).expect("the copy checks");
-            SYNCS.get() - before
-        };
-        // The file, its directory, `files`, the manifest, the copy, and the store behind the rename and the prune.
-        assert_eq!(copied("synced", true), 7);
-        assert_eq!(copied("unsynced", false), 0);
+        let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+        let before = SYNCS.get();
+        let closure = store
+            .materialize(&candidate, &BTreeSet::new())
+            .expect("a copy");
+        store
+            .prune(&BTreeSet::from([closure.digest().to_owned()]))
+            .expect("prune");
+        store.validate(closure.digest()).expect("the copy checks");
+        assert_eq!(SYNCS.get(), before);
     }
 }

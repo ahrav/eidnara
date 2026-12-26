@@ -371,7 +371,8 @@ impl LauncherEnvelope {
                 ..
             }
         );
-        let store = closure_store(&closure_root, joins)?;
+        let store = HarnessClosureStore::open(&closure_root)
+            .map_err(|_| "harness closure root is insecure")?;
         // The validator memoizes results because recorded, supplied, and merged selections can cite the same digest; each `validate` re-hashes the closure tree.
         // The recorded, supplied, and merged selections can cite the same digest.
         // Each `validate` re-hashes the entire closure tree.
@@ -554,14 +555,6 @@ impl LauncherEnvelope {
             left_out,
         })
     }
-}
-
-/// The store of a start. One that joins a running daemon has a session waiting that sends its first request without
-/// Eidnara where the start takes three seconds, so it does not wait for the disk.
-fn closure_store(closure_root: &Path, joins: bool) -> Result<HarnessClosureStore, &'static str> {
-    let store =
-        HarnessClosureStore::open(closure_root).map_err(|_| "harness closure root is insecure")?;
-    Ok(if joins { store.without_sync() } else { store })
 }
 
 /// A start that joins a running daemon goes on with the harnesses of its committed selection. One that the selection
@@ -3708,15 +3701,6 @@ mod tests {
             JoinedHarnesses::of(OWN_DAEMON, &closure_root),
             JoinedHarnesses::default()
         );
-    }
-
-    #[test]
-    fn a_join_alone_copies_without_a_wait_for_the_disk() {
-        let root = private_root();
-        for (joins, store) in [(true, "syncs: false"), (false, "syncs: true")] {
-            let opened = format!("{:?}", closure_store(root.path(), joins).expect("store"));
-            assert!(opened.contains(store), "{opened}");
-        }
     }
 
     /// A join that brings a harness it cannot copy stands without it and keeps the committed selection, also for a

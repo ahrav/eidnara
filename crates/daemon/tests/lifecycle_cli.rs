@@ -1835,6 +1835,78 @@ fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
     }
 }
 
+/// The power goes behind the selection of a fresh start and ahead of the disk: the selection is there, and the copy that
+/// it names has lost bytes. The next start finds that by the hash and makes the copy anew. It answers as any start does,
+/// with no word of it for the user.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_start_makes_a_copy_anew_that_a_power_failure_tore() {
+    use host_runtime::harness_closure::HarnessClosureStore;
+    require_debug_build();
+    let envelope = opencode_envelope();
+    let digest = locked_closure_digest("opencode");
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let copy = selection_path(&data).with_file_name(&digest);
+    let program = copy.join("files/bin/opencode");
+    let without_bytes = |path: &Path| {
+        let file = std::fs::OpenOptions::new().write(true).open(path);
+        let file = file.expect("a file of the copy");
+        file.set_len(0).expect("its bytes go");
+        file
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    for torn in ["nothing", "the program", "zeros", "the manifest"] {
+        match torn {
+            "nothing" => {}
+            "the program" => drop(without_bytes(&program)),
+            "zeros" => {
+                let length = std::fs::metadata(&program).expect("the program").len();
+                let program = without_bytes(&program);
+                program.set_len(length).expect("zeros in their place");
+            }
+            _ => drop(without_bytes(&copy.join("manifest.json"))),
+        }
+        let started = run_with_envelope(
+            &data,
+            &[
+                "start",
+                "--payload-dir",
+                payload.to_str().expect("payload path"),
+            ],
+            Some(&envelope),
+        )
+        .json();
+        janitor.active = true;
+        assert_result(&started, "start", true, "running", "started");
+        let checks = started["checks"].as_array().expect("checks");
+        assert!(
+            checks
+                .iter()
+                .all(|check| check["id"] != "artifact.harness_copy"),
+            "{torn}: {started}"
+        );
+        assert_eq!(
+            selected_and_joined(&data)["opencode"],
+            Value::from(digest.as_str()),
+            "{torn}"
+        );
+        HarnessClosureStore::open(copy.parent().expect("closure root"))
+            .and_then(|store| store.validate(&digest))
+            .unwrap_or_else(|error| panic!("{torn}: {error}"));
+        let daemon = observed(&data).record.expect("lifecycle record").pid;
+        kill_and_wait(i32::try_from(daemon).expect("a process id"));
+        await_state(&data, host_runtime::LifecycleState::Stopped);
+        janitor.active = false;
+    }
+}
+
 /// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
 /// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
 /// refused before the incumbent stops, and a start finds it refused with no daemon.
