@@ -522,11 +522,12 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
   status` until it reads `stopped`, and take a daemon that stays `stopping` for one that makes no progress. Where `host
   stop` or `host status` reads `wedged`, a build of this checkout's source says why in one line on standard error, and
-  the pinned build of release 1 can leave standard error empty: look then at `connection.json` in `eidnara/run` under
-  the root. Where the line names that file, or the file is open to group or others, the daemon can be in order: close the
-  file to both, and where another user could have read it, stop and start as under `discovery_insecure` above. Take a
-  `wedged` of another cause for a daemon that makes no progress. If it answers `running` with `lifecycle_busy`, nothing
-  was stopped: send it again, for up to 30 seconds.
+  the pinned build of release 1 can leave standard error empty: look then at `connection.json` and `host-lifecycle.json`
+  in `eidnara/run` under the root. Where one of the two, or the file or directory that the line names, is open to group
+  or others, the daemon can be in order: close that one to both, and where another user could have read
+  `connection.json`, stop and start as under `discovery_insecure` above. Take a `wedged` of another cause for a daemon
+  that makes no progress. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to
+  30 seconds.
 - **A daemon that makes no progress.** A daemon whose process is stopped by a signal, sits in a frozen container or waits
   in a read that does not end keeps its data root and answers nothing. `host status` then answers `running` with the
   warning `host_status_unobserved`, each new Bind answers `daemon_unreachable` after 2 seconds, `start` fails with
