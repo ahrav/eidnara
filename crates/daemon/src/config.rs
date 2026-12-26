@@ -177,7 +177,7 @@ pub struct MemoryReviewerConfig {
 pub struct StatementReadingConfig {
     /// Whether capture reads a user message that reaches it whole for its standing statements, in a request of its own before the message is extracted. User-only: the request sends the message's redacted text to the configured model, under the same consent as extraction (`memory.auto_capture`).
     pub enabled: bool,
-    /// The `provider/model` a reading request names; absent, the model that extracts the message.
+    /// The `provider/model` a reading request names; absent, the model that an extraction issued in place of the reading would name.
     pub model: Option<String>,
     /// Whether a user message that got a statement reading gets one more request, its change reading, which shows the message beside the statements the project delivers and names the words that replace or narrow one of them. It takes effect only with `enabled`.
     pub changes: bool,
@@ -1951,7 +1951,7 @@ fn apply_key(
                         cfg.statement_reading.model = model.map(ToOwned::to_owned);
                     }
                     _ => warnings.push(format!(
-                        "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; readings use the model that extracts the message"
+                        "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; a reading names the model that an extraction issued in its place would name"
                     )),
                 }
             }
@@ -7080,7 +7080,7 @@ mod verifier_parity {
         assert!(warnings.is_empty(), "{warnings:?}");
 
         // A model a capture work item cannot name leaves the reading on the
-        // model that extracts the message.
+        // model that an extraction issued in its place would name.
         for model in [
             "{env:READER}".to_owned(),
             "{file:reader.txt}".to_owned(),
