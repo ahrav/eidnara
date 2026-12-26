@@ -2888,13 +2888,13 @@ async fn shutdown_cancels_a_run_waiting_on_the_source_and_joins_the_refresh() {
         .expect("a settled refresh shuts down cleanly");
 }
 
+/// The name of a run directory that a host of another boot left behind.
+const ORPHANED_RUN_DIR: &str = "model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead";
+
 /// A run directory of another boot, which the startup sweep removes: it stands until the sweep has run.
 /// Its files keep the sweep at work far longer than a sweep test needs to look again, so a wait that ends with the sweep's start still finds the directory.
 fn orphaned_run_dir(root: &StateRoot) -> std::path::PathBuf {
-    let orphan = root
-        .run_root()
-        .expect("run root")
-        .join("model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead");
+    let orphan = root.run_root().expect("run root").join(ORPHANED_RUN_DIR);
     std::fs::create_dir(&orphan).expect("another boot's run directory");
     for file in 0..2_000 {
         std::fs::write(orphan.join(file.to_string()), []).expect("a file of the run directory");
@@ -3099,6 +3099,54 @@ fn a_sweep_whose_thread_could_not_start_neither_holds_the_failed_start_nor_runs_
         .block_on(async { tokio::task::spawn_blocking(|| ()).await })
         .expect("a later thread starts");
     assert!(orphan.exists(), "the sweep ran behind the failed start");
+}
+
+/// A sweep's error is the initialization's answer, through the job that waits for its token: a start fails where the sweep of process groups or the sweep of run directories could not clear the registry.
+#[tokio::test]
+async fn a_sweep_that_fails_fails_the_initialization() {
+    type Entry = fn(&StateRoot) -> std::path::PathBuf;
+    let cases: [(Entry, &str); 2] = [
+        // The entry's byte, 0xff, is not UTF-8, so the group sweep's read of the record fails: it keeps the file and answers an error.
+        (
+            |root| root.path().join("unreadable-record"),
+            "could not sweep crash-orphaned process groups",
+        ),
+        // A file under the name of another boot's run directory is not the run-directory sweep's to remove.
+        (
+            |root| root.run_root().expect("run root").join(ORPHANED_RUN_DIR),
+            "could not sweep crash-orphaned run directories",
+        ),
+    ];
+    for (entry, failure) in cases {
+        let (_dir, root) = own_state_root();
+        std::fs::write(entry(&root), [0xff]).expect("an entry the sweep fails on");
+        let component =
+            ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+        let answer = host_runtime::SecondaryComponent::initialize(&component).await;
+        assert!(
+            answer.as_ref().is_err_and(|err| err.0.contains(failure)),
+            "the start answered {answer:?}; expected an error holding {failure:?}"
+        );
+    }
+}
+
+/// A sweep job that never ran fails the initialization as well: a runtime that has shut down cancels the job.
+#[test]
+fn a_sweep_that_its_runtime_cancelled_fails_the_initialization() {
+    let (_dir, root) = own_state_root();
+    let component =
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let closed = runtime.handle().clone();
+    drop(runtime);
+    let answer = closed.block_on(host_runtime::SecondaryComponent::initialize(&component));
+    let failure = "crash-orphan sweep did not complete";
+    assert!(
+        answer.as_ref().is_err_and(|err| err.0.contains(failure)),
+        "the start answered {answer:?}; expected an error holding {failure:?}"
+    );
 }
 
 /// The M2 warm-acquisition gate: p99 at most 1 ms on the warm path alone, apart from
