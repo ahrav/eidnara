@@ -664,6 +664,36 @@ async fn a_second_model_that_takes_every_text_stores_the_one_the_first_refuses()
     );
 }
 
+/// One text under a chain of two models, the second of which this harness cannot reach. The first model's first
+/// answer is cut in its stream, one recorded failure, and it answers whole from then on. A source with one recorded
+/// failure is asked of the chain's second model.
+#[tokio::test]
+async fn a_statement_behind_one_cut_answer_reaches_a_model_that_answers() {
+    if ran_in_a_child_under(
+        "a_statement_behind_one_cut_answer_reaches_a_model_that_answers",
+        TWO_MODELS,
+    ) {
+        return;
+    }
+    let cut_once = |call, _: &[(String, String)]| (call == 1).then_some("model_failed");
+    let run = Run {
+        typed_at: [0, u32::MAX, u32::MAX],
+        drains: 48,
+        unreachable: &[SECOND_MODEL],
+        ..Run::default()
+    };
+    let cost = drained_against(cut_once, run).await;
+    print_cost(
+        "one text, its first answer cut, a chain of two models with the second out of reach, 48 drains:",
+        &cost,
+    );
+    assert_eq!(
+        cost.stored[0], 1,
+        "the statement is stored by a model that answers; {} calls:\n{}{}",
+        cost.calls, cost.first_requests, cost.table
+    );
+}
+
 const THIRD_MODEL: &str = "test/third";
 /// A user's file that names a second and a third model for the summarizer chain.
 const THREE_MODELS: &str = r#"{"history_summarizer": {"model": "test/model",
