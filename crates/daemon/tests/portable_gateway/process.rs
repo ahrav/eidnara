@@ -1630,6 +1630,42 @@ fn a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log() {
         [0, 0, 1, 0]
     );
     assert!(!long.exists());
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if !rustix::process::geteuid().is_root() {
+        let closed = parent.path().join("closed");
+        let root = closed.join("data");
+        std::fs::create_dir_all(&root).expect("a data root");
+        let set = |mode| {
+            let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+            std::fs::set_permissions(&closed, mode).expect("its mode");
+        };
+        set(0o000);
+        let mut gateway = Process::start(&root, &[]);
+        let answer = gateway.exchange(&bind("b-1", "ws-refused"));
+        let (status, _, log) = gateway.finish();
+        let left = std::fs::metadata(&closed).expect("metadata").permissions();
+        set(0o700);
+        assert_eq!(
+            answer,
+            json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        );
+        assert_eq!(status, 0, "{log}");
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&left) & 0o7777, 0);
+        assert_eq!(entries(&root), 0);
+        let mut lines = log.lines();
+        assert_eq!(
+            lines.next(),
+            Some(&*format!(
+                "eidnara-host gateway: refused data directory (instance open_component failed for {}: \
+                 Permission denied (os error 13)), so Bind answers daemon_unreachable",
+                closed.display()
+            ))
+        );
+        let refusal: Value =
+            serde_json::from_str(lines.next().expect("the Bind's line")).expect("a JSON line");
+        assert_eq!(refusal["cause"], "discovery_failed", "{log}");
+    }
 }
 
 /// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's

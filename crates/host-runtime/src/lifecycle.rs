@@ -662,6 +662,12 @@ impl Default for ProbeFreshness {
     }
 }
 
+/// The probe's reason where the lifecycle record failed the security check.
+pub const RECORD_INSECURE: &str = "lifecycle record failed security checks";
+
+/// The probe's reason where the connection file failed the security check.
+pub const PUBLICATION_INSECURE: &str = "publication failed security checks";
+
 #[derive(Debug)]
 pub struct LifecycleProbe {
     pub state: LifecycleState,
@@ -939,10 +945,10 @@ fn classify(
     }
 
     if sample.record == EvidenceFile::Insecure {
-        return wedged("lifecycle record failed security checks", record);
+        return wedged(RECORD_INSECURE, record);
     }
     if sample.publication == EvidenceFile::Insecure {
-        return wedged("publication failed security checks", record);
+        return wedged(PUBLICATION_INSECURE, record);
     }
     let Some(record) = record else {
         let reason = if sample.record == EvidenceFile::Absent {

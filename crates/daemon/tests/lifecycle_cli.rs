@@ -154,6 +154,19 @@ fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &s
     );
 }
 
+/// Standard error holds one line that says why a result has its `reason`: that word behind the prefix, and `path` last.
+#[cfg(target_os = "linux")]
+fn assert_cause_line(out: &CliOutput, reason: &str, path: &Path) {
+    assert!(
+        out.stderr.starts_with(&format!("eidnara-host: {reason}: "))
+            && out.stderr.ends_with(&format!(": {}\n", path.display()))
+            && out.stderr.lines().count() == 1,
+        "no one line of {reason} that ends in {}: {:?}",
+        path.display(),
+        out.stderr
+    );
+}
+
 #[cfg(target_os = "linux")]
 fn effects(value: &Value) -> (bool, bool) {
     (
@@ -521,6 +534,7 @@ fn emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedg
     let wedged = wedged_out.json();
     assert_result(&wedged, "stop", false, "wedged", "wedged");
     assert_eq!(wedged["remediation"], "inspect_daemon_process");
+    assert_cause_line(&wedged_out, "wedged", &data.join("eidnara/run"));
     // Cleanup must not unlink or signal; the quarantined lock file must survive.
     assert!(lock_path.exists());
     let wedged_checks = checks(&wedged);
@@ -3549,8 +3563,9 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     );
 }
 
-/// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
-/// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
+/// A standard error that is full and that nobody reads costs a command that answers an instance error, or a probe's
+/// `wedged`, neither its result nor its exit. `stop` writes both lines with the lifecycle lock held, so a command that
+/// waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 #[cfg(target_os = "linux")]
 #[test]
@@ -3566,6 +3581,16 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
     assert!(coordination_dir(&data).join("transaction.lock").exists());
 
+    // A held lifetime fence without a runtime directory is the probe's `wedged`.
+    let fenced = root.path().join("fenced");
+    assert_eq!(run(&fenced, &["stop"]).code, 0);
+    let fence = std::fs::File::open(coordination_dir(&fenced).join("lifetime.lock"))
+        .expect("the lifetime lock");
+    rustix::fs::flock(&fence, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+        .expect("the lifetime fence");
+    let wedged = run(&fenced, &["stop"]);
+    assert_result(&wedged.json(), "stop", false, "wedged", "wedged");
+
     let (_unread, mut writer) = std::io::pipe().expect("a pipe");
     fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
     let refused = loop {
@@ -3575,9 +3600,9 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     };
     assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
     fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
-    let stop = || {
+    let stop = |data: &Path, read: &CliOutput| {
         let began = Instant::now();
-        let mut child = host_command(&data, &["stop"])
+        let mut child = host_command(data, &["stop"])
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -3597,11 +3622,13 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         took
     };
     // A loaded host can slow a run, and a command that gives the line a second or more is never under one.
-    let took: Vec<Duration> = (0..3).map(|_| stop()).collect();
-    assert!(
-        took.iter().any(|took| *took < Duration::from_secs(1)),
-        "each of three commands took a second or more behind a full standard error: {took:?}"
-    );
+    for (data, read) in [(&data, &read), (&fenced, &wedged)] {
+        let took: Vec<Duration> = (0..3).map(|_| stop(data, read)).collect();
+        assert!(
+            took.iter().any(|took| *took < Duration::from_secs(1)),
+            "each of three commands took a second or more behind a full standard error: {took:?}"
+        );
+    }
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.
@@ -3907,6 +3934,133 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
         assert_result(&failed.json(), "start", false, state, reason);
         assert!(failed.stderr.contains(&cause), "{:?}", failed.stderr);
     }
+}
+
+/// A data root, or a directory above it, that the user closed stays closed under each command, nothing is written below it,
+/// and the answer names it. The superuser opens such a directory all the same.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_closed_directory_on_the_way_to_the_data_root_is_named_and_stays_closed() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let root = tempfile::tempdir().expect("root");
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+    };
+    // A repair by name alone opens the one that is named as the product's own directory is.
+    for (closed, data) in [
+        ("parent", "parent/data"),
+        ("eidnara", "eidnara/data"),
+        ("data", "data"),
+    ]
+    .map(|(closed, data)| (root.path().join(closed), root.path().join(data)))
+    {
+        std::fs::create_dir_all(&data).expect("data root");
+        for command in ["status", "probe", "start", "stop", "restart"] {
+            set(&closed, 0o000);
+            let out = run(&data, &[command]);
+            let mode = std::fs::metadata(&closed).expect("metadata").permissions();
+            set(&closed, 0o700);
+            assert_eq!(mode.mode() & 0o7777, 0, "{command} opened {closed:?}");
+            let written = std::fs::read_dir(&data).expect("data root").count();
+            assert_eq!(written, 0, "{command} wrote below {closed:?}");
+            assert_eq!(out.code, 1, "{command}: {}", out.stdout);
+            let answer = out.json();
+            let named = if command == "probe" {
+                "status"
+            } else {
+                command
+            };
+            assert_result(&answer, named, false, "unavailable", "data_dir_insecure");
+            assert_eq!(answer["remediation"], "secure_data_directory");
+            assert_cause_line(&out, "data_dir_insecure", &closed);
+        }
+    }
+}
+
+/// The product's own directory below the root, which a crash can leave closed, is no refusal of the root: a look names
+/// it and leaves it, and a command under the lock restores it and goes on.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_closed_coordination_directory_below_the_root_is_restored() {
+    let root = tempfile::tempdir().expect("root");
+    let coordination = coordination_dir(root.path());
+    std::fs::create_dir(&coordination).expect("coordination directory");
+    std::fs::set_permissions(&coordination, std::fs::Permissions::from_mode(0o000))
+        .expect("its mode");
+    let mode = || {
+        let metadata = std::fs::metadata(&coordination).expect("metadata");
+        metadata.permissions().mode() & 0o7777
+    };
+    // The superuser opens it all the same.
+    if !rustix::process::geteuid().is_root() {
+        let looked = run(root.path(), &["status"]);
+        assert_result(&looked.json(), "status", false, "wedged", "internal_error");
+        assert!(
+            looked.stderr.contains(coordination.to_str().expect("path"))
+                && !looked.stderr.contains("data_dir_insecure"),
+            "{:?}",
+            looked.stderr
+        );
+        assert_eq!(mode(), 0, "a look changes no mode");
+    }
+    let out = run(root.path(), &["stop"]);
+    assert_result(&out.json(), "stop", true, "stopped", "already_stopped");
+    assert_eq!(mode(), 0o700);
+}
+
+/// A file of a running daemon that others can read makes each command answer `wedged`, and the command names it. With the
+/// file closed the same daemon reads healthy: no command touched it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload = payload.to_str().expect("payload");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let incumbent = daemon_id(&data);
+
+    for name in [
+        host_runtime::CONNECTION_FILE_NAME,
+        host_runtime::LIFECYCLE_RECORD_NAME,
+    ] {
+        let file = data.join("eidnara/run").join(name);
+        let set = |mode| {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("mode");
+        };
+        // The mode goes back ahead of the checks, so the janitor's `stop` reaches the daemon.
+        set(0o644);
+        let outs = ["status", "probe", "stop", "start", "restart"]
+            .map(|command| (command, run(&data, &[command])));
+        set(0o600);
+        for (command, out) in outs {
+            assert_eq!(out.code, 1, "{command}: {}", out.stdout);
+            let answer = out.json();
+            let named = if command == "probe" {
+                "status"
+            } else {
+                command
+            };
+            assert_result(&answer, named, false, "wedged", "wedged");
+            assert_eq!(answer["remediation"], "inspect_daemon_process");
+            assert_cause_line(&out, "wedged", &file);
+        }
+        let healthy = run(&data, &["status"]).json();
+        assert_result(&healthy, "status", true, "running", "healthy");
+        assert_eq!(daemon_id(&data), incumbent, "another daemon");
+    }
+    let stopped = run(&data, &["stop"]);
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
 }
 
 /// Where no daemon runs, the look answers what a start answers on the same tree, and changes no mode. A coordination

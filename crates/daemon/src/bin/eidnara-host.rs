@@ -21,7 +21,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
 /// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
-/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
+/// under the lifecycle lock; [`bounded_line`] waits no longer than its bound.
 macro_rules! errln {
     ($($line:tt)*) => {{
         let _ = writeln!(std::io::stderr(), $($line)*);
@@ -995,24 +995,56 @@ fn look_within(
     looked.recv_timeout(bound).ok().flatten()
 }
 
-/// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
-/// what lies beneath the root.
+/// Whether the data root itself or a directory on the way to it is refused, and not what lies beneath the root: the rule
+/// of owner, mode and link refuses it, or the system denies its open.
 fn refuses_data_root(error: &InstanceError) -> bool {
-    matches!(error, InstanceError::Insecure { path, .. }
-        if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
+    let refused = match error {
+        InstanceError::Insecure { path, .. } => Some(path.as_path()),
+        _ => error.closed_directory(),
+    };
+    refused.is_some_and(|path| {
+        host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path))
+    })
+}
+
+/// The line that says on standard error why a result has its `reason`, with the path that the cause is about last. A
+/// cause holds a mode, an owner's id or closed words, and no byte of a file.
+fn cause_line(reason: &str, cause: &str, path: &Path) -> String {
+    format!("eidnara-host: {reason}: {cause}: {}", path.display())
+}
+
+/// Writes `line` to standard error and gives it up behind 100 ms: a standard error that is closed or that nobody reads
+/// must cost neither the result nor the held lock.
+fn bounded_line(line: &str) {
+    if let Ok(mut log) = QueuedLog::start() {
+        let _ = log.write_all(format!("{line}\n").as_bytes());
+        log.finish(Duration::from_millis(100));
+    }
+}
+
+/// The [`cause_line`] of a probe that found `wedged`: the probe's reason, and the file that failed the security check, or
+/// the runtime directory where the cause is no such file.
+fn wedged_line(observed: &LifecycleProbe) -> String {
+    let mut path = host_runtime::runtime_dir_path(None).unwrap_or_default();
+    match observed.reason {
+        host_runtime::PUBLICATION_INSECURE => path.push(host_runtime::CONNECTION_FILE_NAME),
+        host_runtime::RECORD_INSECURE => path.push(host_runtime::LIFECYCLE_RECORD_NAME),
+        _ => {}
+    }
+    cause_line("wedged", observed.reason, &path)
 }
 
 /// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
-/// refusal where the rule now refuses the root, `wedged` for a drift or for what lies beneath the root, and
-/// `internal_error` where a directory does not open. Its callers have committed nothing; the start phase's two
-/// checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+/// refusal where [`refuses_data_root`] now tells one, `wedged` for a drift or for what lies beneath the root, and
+/// `internal_error` where a directory beneath the root does not open. Its callers have committed nothing; the start
+/// phase's two checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
 fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
     anchor.verify().err().map(|error| instance_failure(&error))
 }
 
-/// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
+/// The command's refusal of a data root that [`refuses_data_root`] tells, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
     let refused = host_runtime::check_data_root(None).err();
@@ -1021,16 +1053,19 @@ fn refused_root(command: &'static str) -> Option<DaemonResult> {
 }
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
-    // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
-    if let Ok(mut log) = QueuedLog::start() {
-        let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish(Duration::from_millis(100));
-    }
+    let refused = refuses_data_root(error);
+    bounded_line(&match error.closed_directory() {
+        Some(directory) if refused => {
+            let cause = "permission denied on this directory or on its parent";
+            cause_line("data_dir_insecure", cause, directory)
+        }
+        _ => format!("eidnara-host: {error}"),
+    });
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
-        error if refuses_data_root(error) => ("unavailable", "data_dir_insecure"),
+        _ if refused => ("unavailable", "data_dir_insecure"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {
@@ -1094,12 +1129,18 @@ fn clear_stopped_selection() {
     }
 }
 
+/// The probe once no transition is under way, or the one at `deadline`, for a command under the lifecycle lock. A
+/// `wedged` writes its line here.
 fn settle_probe(deadline: Instant) -> Result<LifecycleProbe, InstanceError> {
     loop {
         let observed = probe()?;
         match observed.state {
             LifecycleState::Starting | LifecycleState::Stopping if Instant::now() < deadline => {
                 std::thread::sleep(REPROBE_INTERVAL);
+            }
+            LifecycleState::Wedged => {
+                bounded_line(&wedged_line(&observed));
+                return Ok(observed);
             }
             _ => return Ok(observed),
         }
@@ -1353,6 +1394,9 @@ fn probed() -> (DaemonResult, Option<String>) {
             return (DaemonResult::new(command, false, state, reason), None);
         }
     };
+    if observed.state == LifecycleState::Wedged {
+        errln!("{}", wedged_line(&observed));
+    }
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result.versions.daemon = publication_daemon_ver(&observed);
