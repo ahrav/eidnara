@@ -3720,6 +3720,8 @@ mod tests {
         /// Longer than `BOUND`, so a run that waits for this deadline fails its case.
         const LONG: Duration = Duration::from_secs(5);
         const BOUND: Duration = Duration::from_secs(3);
+        /// The grace of a run that holds the spawner. It is longer than the fixed waits of any case, about 5 s at the most, and its handshake ends within `run_marking`'s 10 s.
+        const HELD: Duration = Duration::from_secs(9);
 
         /// Runs `case` in a child process of `test`: the blocking slots, the spawner thread and the process limits belong to the process.
         fn in_a_child_of(test: &str, case: impl FnOnce(&Runtime, &Path)) {
@@ -3765,6 +3767,27 @@ mod tests {
         fn take_every_slot() -> tokio::sync::SemaphorePermit<'static> {
             let every = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32);
             every.expect("every slot is free")
+        }
+
+        /// Waits until `count` runs of this process hold a slot, or more do.
+        async fn until_slots_are_taken(count: usize) {
+            let taken = async {
+                while blocking_slots().available_permits() > BLOCKING_SLOTS - count {
+                    sleep(Duration::from_millis(5)).await;
+                }
+            };
+            timeout(BOUND, taken)
+                .await
+                .expect("no registrar takes its slot");
+        }
+
+        /// Waits until `count` slots are free, and holds the calling runtime's thread for that time.
+        fn hold_until_free(count: usize) {
+            let started = std::time::Instant::now();
+            while blocking_slots().available_permits() < count {
+                assert!(started.elapsed() < BOUND, "the registrar keeps its slot");
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
 
         /// Runs a harness that adds its working directory as a line to a file of `data` when it executes. It names the file by its whole path, so it leaves the line wherever it runs. The run ends within 10 s, so a case with no bound of its own fails in seconds.
@@ -4128,17 +4151,11 @@ mod tests {
                     _ = &mut run => panic!("the run ended ahead of its registrar"),
                     () = until_a_child_is_forked() => {}
                 }
-                while blocking_slots().available_permits() == BLOCKING_SLOTS {
-                    sleep(Duration::from_millis(5)).await;
-                }
+                until_slots_are_taken(1).await;
                 // The runtime's one thread is held from here until the registrar's job has ended.
                 end();
                 drop(release);
-                let started = std::time::Instant::now();
-                while blocking_slots().available_permits() < BLOCKING_SLOTS {
-                    assert!(started.elapsed() < BOUND, "the registrar keeps its slot");
-                    std::thread::sleep(Duration::from_millis(5));
-                }
+                hold_until_free(BLOCKING_SLOTS);
                 let reaped = async {
                     while has_a_child() {
                         sleep(Duration::from_millis(5)).await;
@@ -4200,7 +4217,7 @@ mod tests {
             assert!(took < Duration::from_secs(1), "{took:?}");
         }
 
-        /// Starts `case` behind a run that holds the spawner and one slot: its registrar waits for a thread of another runtime. The run ends when `case` cancels the token it is given.
+        /// Starts `case` behind a run that holds the spawner and one slot: its registrar waits for a thread of another runtime. The run ends when `case` cancels the token it is given or fails, and at the latest behind `HELD`, which fails the case.
         fn behind_a_held_spawner(
             runtime: &Runtime,
             data: &Path,
@@ -4211,15 +4228,14 @@ mod tests {
                 scope.spawn(|| {
                     let other = one_thread_runtime();
                     let _taken = take_the_pool(&other);
-                    let ended = other.block_on(run_marking(data, LONG, &held));
+                    let ended = other.block_on(run_marking(data, HELD, &held));
                     let end = ended.expect("a cancelled run is a result").end;
                     assert_eq!(end, SubprocessEnd::Cancelled);
                 });
+                let _failed = held.drop_guard_ref();
                 runtime.block_on(async {
                     until_a_child_is_forked().await;
-                    while blocking_slots().available_permits() == BLOCKING_SLOTS {
-                        sleep(Duration::from_millis(5)).await;
-                    }
+                    until_slots_are_taken(1).await;
                 });
                 case(&held);
             });
@@ -4232,7 +4248,7 @@ mod tests {
                 behind_a_held_spawner(runtime, data, |held| {
                     let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
                     let _rest = rest.expect("the held run has one slot");
-                    let short = SHORT * 4;
+                    let short = SHORT * 8;
                     runtime.block_on(async {
                         let cancelled = CancellationToken::new();
                         cancelled.cancel();
@@ -4398,14 +4414,10 @@ mod tests {
                             () = until_a_child_is_forked() => {}
                         }
                         // The runtime's one thread is held from here, so the waiter runs behind the registrar's job, which has its slot and gives it back when it ends.
-                        while blocking_slots().available_permits() == BLOCKING_SLOTS {
-                            sleep(Duration::from_millis(5)).await;
-                        }
+                        until_slots_are_taken(1).await;
                         std::thread::sleep(deadline);
                         drop(release);
-                        while blocking_slots().available_permits() < BLOCKING_SLOTS {
-                            std::thread::sleep(Duration::from_millis(5));
-                        }
+                        hold_until_free(BLOCKING_SLOTS);
                         assert_transient(run.await);
                     });
                     assert!(!has_a_child(), "the run's child is still at the spawner");
@@ -4434,9 +4446,7 @@ mod tests {
                             let pending = timeout(SHORT, &mut late).await;
                             assert!(pending.is_err(), "the fork was not late");
                             // The held run has one slot and this run's registrar the next. The runtime's one thread is held from there, so the registrar's job starts and ends ahead of its waiter.
-                            while blocking_slots().available_permits() > BLOCKING_SLOTS - 2 {
-                                sleep(Duration::from_millis(5)).await;
-                            }
+                            until_slots_are_taken(2).await;
                             let queued = descriptors(&numbers);
                             assert!(
                                 queued.iter().all(|end| end.starts_with("pipe:")),
@@ -4444,9 +4454,7 @@ mod tests {
                             );
                             std::thread::sleep(deadline);
                             drop(release);
-                            while blocking_slots().available_permits() < BLOCKING_SLOTS - 1 {
-                                std::thread::sleep(Duration::from_millis(5));
-                            }
+                            hold_until_free(BLOCKING_SLOTS - 1);
                             let left = descriptors(&numbers);
                             assert_eq!(left, queued, "an end closed ahead of the fork");
                             held.cancel();
@@ -4472,17 +4480,11 @@ mod tests {
                                 let mut late = std::pin::pin!(run_marking(data, LONG, &cancel));
                                 let pending = timeout(SHORT, &mut late).await;
                                 assert!(pending.is_err(), "the fork was not late");
-                                while blocking_slots().available_permits() > BLOCKING_SLOTS - 2 {
-                                    sleep(Duration::from_millis(5)).await;
-                                }
+                                until_slots_are_taken(2).await;
                             }
                             // The runtime's one thread is held from the drop on, so the registrar's job starts ahead of its waiter.
                             drop(release);
-                            let started = std::time::Instant::now();
-                            while blocking_slots().available_permits() < BLOCKING_SLOTS - 1 {
-                                assert!(started.elapsed() < BOUND, "the registrar keeps its slot");
-                                std::thread::sleep(Duration::from_millis(5));
-                            }
+                            hold_until_free(BLOCKING_SLOTS - 1);
                         });
                         held.cancel();
                     });
