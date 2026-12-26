@@ -33,8 +33,10 @@ impl SpawnError {
 
 /// `MAX_ENVELOPE_BYTES` matches pipe capacity so the post-fork write cannot block when the child never execs.
 pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
-/// Environment variables the served daemon inherits from the launcher: the two that locate the user-tier `eidnara.jsonc`.
-pub const CONFIG_ENV_NAMES: [&str; 2] = ["XDG_CONFIG_HOME", "HOME"];
+/// Environment variables the served daemon inherits from the launcher: the two that locate the
+/// user-tier `eidnara.jsonc`, and `TZ` when it is set and not empty. An empty `TZ` is not handed
+/// on, because the date library reads that as UTC.
+pub const CONFIG_ENV_NAMES: [&str; 3] = ["XDG_CONFIG_HOME", "HOME", "TZ"];
 
 /// The child places the executable at this descriptor and execs it through the descriptor path.
 const EXE_SLOT: libc::c_int = 3;
@@ -376,9 +378,9 @@ pub fn spawn_detached(
     #[cfg(target_os = "macos")]
     let exe_path = CString::new("/dev/fd/3").expect("static exe path");
     // The daemon's environment is otherwise empty: credentials travel in the envelope and
-    // the data root in the lifecycle record. Only the two variables that name the user
-    // configuration file pass through, because `daemon::config` resolves `eidnara.jsonc` from
-    // them and nothing else.
+    // the data root in the lifecycle record. The two variables that name the user configuration
+    // file pass through, and `TZ` when it is set, because the guidance date is the machine's
+    // zone unless the shell's zone is handed on.
     let config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var(name).ok())));
     let mut envp: Vec<*const libc::c_char> =
         config_env.iter().map(|entry| entry.as_ptr()).collect();
@@ -553,14 +555,17 @@ pub fn glibc_version() -> Option<String> {
     None
 }
 
-/// The `NAME=value` entries the served daemon inherits: only the configured names, only when
-/// set to an absolute path, in the order given.
+/// The `NAME=value` entries the served daemon inherits. The path names pass only when the value
+/// is an absolute path. `TZ` passes when it is set and not empty, including a name that is not a path.
 fn config_env(vars: [(&str, Option<String>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
     vars.into_iter()
         .filter_map(|(name, value)| {
             let value = value?;
-            let absolute = !value.is_empty() && Path::new(&value).is_absolute();
-            absolute
+            if value.is_empty() {
+                return None;
+            }
+            let allowed = name == "TZ" || Path::new(&value).is_absolute();
+            allowed
                 .then(|| CString::new(format!("{name}={value}")).ok())
                 .flatten()
         })
@@ -614,20 +619,29 @@ mod tests {
         let forwarded = config_env([
             ("XDG_CONFIG_HOME", Some("/etc/xdg".to_owned())),
             ("HOME", Some("/home/user".to_owned())),
+            ("TZ", Some("America/Los_Angeles".to_owned())),
         ]);
         assert_eq!(
             forwarded,
             [
                 CString::new("XDG_CONFIG_HOME=/etc/xdg").unwrap(),
-                CString::new("HOME=/home/user").unwrap()
+                CString::new("HOME=/home/user").unwrap(),
+                CString::new("TZ=America/Los_Angeles").unwrap()
             ]
         );
         let dropped = config_env([
             ("XDG_CONFIG_HOME", Some("relative/xdg".to_owned())),
             ("HOME", Some(String::new())),
+            ("TZ", Some(String::new())),
         ]);
         assert!(dropped.is_empty());
-        assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None)]).is_empty());
+        let zone_only = config_env([
+            ("XDG_CONFIG_HOME", None),
+            ("HOME", Some("relative".to_owned())),
+            ("TZ", Some("America/Los_Angeles".to_owned())),
+        ]);
+        assert_eq!(zone_only, [CString::new("TZ=America/Los_Angeles").unwrap()]);
+        assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None), ("TZ", None)]).is_empty());
         // The preparation-lead override reaches only fixture daemons, which inherit their parent's environment.
         assert!(!CONFIG_ENV_NAMES.contains(&daemon::boundary::PREPARE_LEAD_ENV));
     }
