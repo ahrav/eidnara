@@ -2943,12 +2943,12 @@ own links allow. Any other `replaces`, `also_replaces` or `contests` link to a
 later statement is released, a `replaces` with its `also_replaces` targets, and
 records no contest on that statement. To keep from making another quotation of
 the source longer over the words of a proposal that is dropped for a later
-statement, capture leaves two things as proposed: a cut quotation, when the
-sentence it would be widened to holds, at any place the message has that
-sentence, any of the text that such a proposal quotes; and a run of sentences,
-when its joined text holds the whole quotation of a proposal of the extractor, a
-member of the run or not, that is dropped for a later statement or would be if
-it quoted the joined text. A proposal that itself quotes the dropped words, and
+statement, capture leaves two things as proposed: a cut quotation that joins no
+run, when the sentence it would be widened to holds, at any place the message has
+that sentence, any of the text that such a proposal quotes; and a run of
+sentences, when its joined text holds the whole quotation of a proposal of the
+extractor, a member of the run or not, that would be dropped for a later
+statement if it quoted the joined text. A proposal that itself quotes the dropped words, and
 names no such `replaces`, is stored as its own links allow. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
