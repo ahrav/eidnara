@@ -3281,6 +3281,60 @@ async fn a_sources_requests_go_through_its_chain_again_behind_each_pause() {
     }
 }
 
+/// With no model of its own set, the reading of a source behind one recorded
+/// failure, and then its change reading, ask the model that the extraction in
+/// their place would.
+#[tokio::test]
+async fn a_reading_asks_the_model_an_extraction_in_its_place_would() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let config = DaemonConfig {
+        model_chain: vec!["chain/a".into(), "chain/b".into()],
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            model: None,
+            changes: true,
+        },
+        ..capture_config()
+    };
+    bind(&handler, SECOND, &project, "s2", config);
+    let moved = (
+        "m1",
+        "user",
+        "Release branches are cut from main every Tuesday now.",
+    );
+    enqueue_after_failures(&handler, &store, &project, (SECOND, "s2"), moved, 1).await;
+    for (system, answer) in [
+        (
+            crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT,
+            json!({"statements": []}),
+        ),
+        (
+            crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT,
+            json!({"changes": []}),
+        ),
+    ] {
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        assert_eq!(work["system"], system);
+        assert_eq!(work["model"], "chain/b");
+        let submission = json!({
+            "method": "memory.capture.submit",
+            "session_id": "s2",
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": answer.to_string(),
+        });
+        let settled = handler
+            .handle_native_capture_submit(test_route(SECOND), &submission)
+            .await;
+        assert_eq!(body(settled)["state"], "processed");
+    }
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(work["system"], crate::memory_capture::CAPTURE_SYSTEM_PROMPT);
+    assert_eq!(work["model"], "chain/b");
+}
+
 /// A first model that no request can name gives way to none: a source with no
 /// failure waits, with nothing recorded, and is extracted once the chain is
 /// changed.
