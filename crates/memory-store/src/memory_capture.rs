@@ -40,11 +40,14 @@ pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
 pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 /// The longest wait a dispatch, a failure or a refused commit stores in `retry_at_ms`:
 /// the cap of the daemon's `capture_retry_delay_ms`, which a daemon test holds to it.
+/// Every `retry_at_ms` a caller passes stands at most this far ahead of its clock. The
+/// writers store it unchecked, and a window reads one further ahead as over.
 pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
-/// How long a completed source keeps its replay identity, measured from its first
-/// enqueue, and an abandoned one, measured from its abandonment: text dropped late
-/// is not queued anew when its transcript is offered again. A pending source is
-/// retained until it finishes or expires.
+/// The age past which an enqueue that can expire sources deletes a replay identity,
+/// by the caller's clock: a completed source's from its first enqueue, an abandoned
+/// one's from its abandonment, so text dropped late is not queued anew when its
+/// transcript is offered again. The identity stays until such an enqueue runs. A
+/// pending source is retained until it finishes or expires.
 pub const CAPTURE_REPLAY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// How long a pending source that holds no frozen plan waits for extraction,
 /// measured from its first enqueue; a prune after that abandons it with
@@ -584,7 +587,8 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Records each dispatch, including interrupted ones, for replay and backoff.
+    /// Records each dispatch, including interrupted ones, for replay and backoff until
+    /// `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead.
     /// A deleted, completed, or abandoned job cannot acquire an attempt.
     pub fn begin_memory_capture_attempt(
         &self,
@@ -599,7 +603,8 @@ impl MemoryStore {
 
     /// Records one dispatch for a whole batch, or none: a source swept or
     /// prepared since the queue was read leaves every other member untouched.
-    /// Each `(row, retry_at_ms)` pair sets that source's own retry deadline.
+    /// Each `(row, retry_at_ms)` pair sets that source's own retry deadline, at most
+    /// [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead.
     pub fn begin_memory_capture_attempts(
         &self,
         jobs: &[(CaptureRow<'_>, i64)],
@@ -693,10 +698,10 @@ impl MemoryStore {
     /// A rejected kernel transaction made no write. When the job still holds
     /// `frozen` at the dispatch count `attempts` the commit read beside it,
     /// its plan is released and the source is extracted again after
-    /// `retry_at_ms`. Each extraction records a dispatch, so a conflict that
-    /// planning again cannot clear ends at [`MAX_CAPTURE_ATTEMPTS`]: the
-    /// source is abandoned, which releases its text and keeps its identity
-    /// and error. A committed source is immutable.
+    /// `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead. Each extraction
+    /// records a dispatch, so a conflict that planning again cannot clear ends at
+    /// [`MAX_CAPTURE_ATTEMPTS`]: the source is abandoned, which releases its text
+    /// and keeps its identity and error. A committed source is immutable.
     pub fn retry_memory_capture_reconciliation(
         &self,
         row: CaptureRow<'_>,
@@ -742,7 +747,8 @@ impl MemoryStore {
         })
     }
 
-    /// Failures retain the source and any frozen output for later recovery.
+    /// Failures retain the source and any frozen output for later recovery, which waits
+    /// until `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead.
     /// The caller supplies a closed error code, never a provider error body.
     /// Abandonment releases the text but keeps identity and error for status.
     pub fn fail_memory_capture(
@@ -772,8 +778,8 @@ impl MemoryStore {
 
     /// Records a failure that left the frozen plan `frozen`, read at the
     /// dispatch count `attempts`, unjudged: the job keeps the plan and waits
-    /// until `retry_at_ms`. A job that holds another plan, a later freeze of
-    /// the same bytes, or none is left as it is.
+    /// until `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead. A job that
+    /// holds another plan, a later freeze of the same bytes, or none is left as it is.
     pub fn retain_memory_capture_plan(
         &self,
         row: CaptureRow<'_>,
@@ -793,7 +799,8 @@ impl MemoryStore {
     }
 
     /// Records a kernel refusal of the frozen plan `frozen`, read at the
-    /// dispatch count `attempts`, as one dispatch.
+    /// dispatch count `attempts`, as one dispatch. The plan is tried again after
+    /// `retry_at_ms`, at most [`MAX_CAPTURE_RETRY_WAIT_MS`] ahead.
     /// The same plan meets the same refusal until canonical state changes, so
     /// it draws on the [`MAX_CAPTURE_ATTEMPTS`] allowance a model dispatch
     /// does. Reaching the allowance abandons the source, which releases its
