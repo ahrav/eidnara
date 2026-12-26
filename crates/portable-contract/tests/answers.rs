@@ -1668,9 +1668,10 @@ fn outside(base: &str, member: &str, written: &str) {
 /// each bound at its last value inside and its first outside, a member under an outcome that does not carry it, and
 /// a capability entry that is dropped. Rejects a decoder that leaves out one of the bounds, is off by one at either
 /// end, counts characters or a text's escapes in place of its decoded bytes, or holds a member it does not weigh to
-/// its bound; one that keeps a capability of an ill-formed source, or fails its line; one that gives an empty or a
-/// truncated `versions`; and one that passes over a dropped entry or such a member with no rule on its text and
-/// repeats, or that reads a value of another type there.
+/// its bound; one that keeps a capability of an ill-formed source, or fails its line, or takes a name of 64 bytes for
+/// none where an escape spells one of its letters; one that gives an empty or a truncated `versions`; and one that
+/// passes over a dropped entry or such a member with no rule on its text and repeats, or that reads a value of another
+/// type there.
 #[test]
 fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
     let text = |bytes: usize| "\u{e9}".repeat(bytes / 2) + &"x".repeat(bytes % 2);
@@ -1713,8 +1714,11 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         ("a", true),
         ("a_0", true),
         (&*longest, true),
+        // A first letter written as an escape counts for its one decoded byte.
+        (&*format!(r"\u0061{}", &longest[1..]), true),
         ("", false),
         (&*format!("{longest}a"), false),
+        (&*format!(r"\u0061{longest}"), false),
         ("Memory", false),
         ("a-b", false),
         ("\u{e9}", false),

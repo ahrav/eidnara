@@ -1583,8 +1583,9 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
 }
 
 /// A client that pairs an answer with its request and reads it by its type alone: it holds no member to a bound and no
-/// answer to its request. It takes the first line behind each request, which a run under a variation with no line of
-/// another id or no JSON ahead gives it, so that a line of another kind fails the test and leaves it waiting for none.
+/// answer to its request, but for what its two switches have it discard. With both off it takes the first line behind
+/// each request, which a run under a variation with no line of another id or no JSON ahead gives it, so that a line of
+/// another kind fails the test and leaves it waiting for none.
 struct Unchecked {
     answers: Answers,
     requests: Requests,
@@ -1593,6 +1594,9 @@ struct Unchecked {
     id: &'static str,
     /// Whether it discards a line that the contract's decoder refuses, as a client under `Unreadable` alone has to.
     decodes: bool,
+    /// Whether it discards `content` at another revision than its Read asked: the half of the rule on a Read's
+    /// answer that a client may keep without the half on `changed`.
+    holds_content: bool,
 }
 
 impl Unchecked {
@@ -1603,6 +1607,10 @@ impl Unchecked {
 
     fn exchange<T: Answer>(&mut self, request: portable_contract::Request) -> T {
         let id = request.request_id().to_owned();
+        let asked = match &request {
+            portable_contract::Request::Read(read) if self.holds_content => Some(read.revision),
+            _ => None,
+        };
         self.requests
             .write_all(&line_of(request))
             .expect("the line is written");
@@ -1611,7 +1619,11 @@ impl Unchecked {
             line.clear();
             let read = self.answers.read_until(b'\n', &mut line);
             assert!(read.is_ok_and(|read| read > 0), "an answer line");
-            if !self.decodes || decode_answer::<T>(&line).is_some() {
+            let elsewhere = asked.is_some_and(|asked| {
+                let answer: Value = serde_json::from_slice(&line).unwrap_or_default();
+                answer["outcome"] == "content" && answer["revision"] != asked
+            });
+            if !elsewhere && (!self.decodes || decode_answer::<T>(&line).is_some()) {
                 break;
             }
         }
@@ -1653,28 +1665,30 @@ impl CaseClient for Unchecked {
 /// A client that hands on a line that the far end wrote ahead of the true answer passes the release set as release 1
 /// sends its lines, and fails every case of it under that variation alone, in a sentence that names the client and
 /// the member at fault: one of its Bind or its Find, or of its Find or its Read where a Bind has no such line. That
-/// the planted readers pass as sent, the test above holds. Rejects an adapter that writes no such line, and one that
-/// leaves the failure to the suite's own words.
+/// the planted readers pass as sent, the test above holds. Rejects an adapter that writes no such line, one that
+/// leaves the failure to the suite's own words, and one that does not hold a client's `changed` against the pair that
+/// its own Read asked: the last row's client discards `content` at another revision and hands on that `changed`.
 #[test]
 fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named() {
     use Variation::{OutOfBounds, Unfit, Unreadable};
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
-    let unchecked = |vary: &[Variation]| {
-        let make = |answers, requests| {
+    let unchecked = |vary: &[Variation], holds_content: bool| {
+        let make = move |answers, requests| {
             Ok(Unchecked {
                 answers,
                 requests,
                 sent: 0,
                 id: "u",
                 decodes: false,
+                holds_content,
             })
         };
         let mut provider = ThroughClient::new(counted(), make).varied(vary);
         run(&mut provider, &cases, HOST_REVISION)
     };
-    assert!(unchecked(&[]).passed, "as sent");
+    assert!(unchecked(&[], false).passed, "as sent");
     assert!(
-        !unchecked(&[Variation::Entries]).passed,
+        !unchecked(&[Variation::Entries], false).passed,
         "an entry with an ill-formed source"
     );
     let wait = Some(Duration::from_secs(5));
@@ -1699,14 +1713,21 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
             ],
         ),
         (
-            unchecked(&[OutOfBounds]),
+            unchecked(&[OutOfBounds], false),
             ["handle, of no byte", "results[0].key, of no byte"],
         ),
         (
-            unchecked(&[Unfit]),
+            unchecked(&[Unfit], false),
             [
                 "results, one more than the limit",
                 "revision, of `content` at another than the one asked",
+            ],
+        ),
+        (
+            unchecked(&[Unfit], true),
+            [
+                "results, one more than the limit",
+                "key and revision, of `changed` to the pair that was asked",
             ],
         ),
     ] {
@@ -1821,6 +1842,7 @@ fn an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_c
             sent: 0,
             id: "varied key, held twice",
             decodes: true,
+            holds_content: false,
         })
     };
     let mut provider = ThroughClient::new(ScriptedProvider::new(), named).varied(&vary);

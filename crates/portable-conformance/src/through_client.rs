@@ -1151,8 +1151,27 @@ mod tests {
     /// Each variation alone writes the line worked by hand from `sent`, whose tokens `tokens` lists by their names:
     /// a far end that leaves one out, in a nested object or list or for one of the three words, fails at its entry.
     /// A line goes out varied at the line bound and as sent one byte past it, and reads as itself under all of them.
+    /// `ALL` holds the ten variations named here by hand, each once: a list that leaves one out holds no client to it
+    /// in a run under all.
     #[test]
     fn each_variation_writes_its_line_and_a_line_with_escapes_keeps_its_reading() {
+        use Variation::{
+            Discarded, Entries, Escapes, Members, Order, OutOfBounds, Space, Unfit, Unreadable,
+            Words,
+        };
+        let all = [
+            Order,
+            Space,
+            Escapes,
+            Members,
+            Words,
+            Entries,
+            Discarded,
+            Unreadable,
+            OutOfBounds,
+            Unfit,
+        ];
+        assert_eq!(Variation::ALL, all);
         let sent = br#"{"sources":[{"source":"stale","outcome":"unavailable","freshness":"stale"}],"label":"disputed","capabilities":[{"source":"m","operations":["find"]}]}"#;
         let tokens = r#"{ "capabilities" : [ { "operations" : [ "find" ] , "source" : "m" } ] , "label" : "disputed" , "sources" : [ { "freshness" : "stale" , "outcome" : "unavailable" , "source" : "stale" } ] }"#;
         let ordered = tokens.replace(' ', "");
@@ -1223,11 +1242,12 @@ mod tests {
 
     /// The far end sends the lines worked by hand here ahead of its one true answer, each under the pending id: for
     /// Finds of one source at a limit of 1 and of 4, of two at 2 and of three at 3, one of them the name that stands
-    /// for a source not asked; a Read of `k-1` at revision 4, and one whose key and id hold the capitals of the rows;
-    /// and Binds that offer version 1 alone, behind another version, and not at all. Rejects a far end that leaves a
-    /// line out, breaks another rule by it, writes it under another id or behind the answer, writes it under another
-    /// variation, or reads the request's own text as a row's. An answer read from one line is told by that line's
-    /// fault and by no other's, and the true one by none.
+    /// for a source not asked; a Read of `k-1` at revision 4, and one whose id holds the capitals of the rows and whose
+    /// key holds them beside a quote, a backslash and a control character; and Binds that offer version 1 alone, behind
+    /// another version, and not at all. Rejects a far end that leaves a line out, breaks another rule by it, writes it
+    /// under another id or behind the answer, writes it under another variation, reads the request's own text as a
+    /// row's, or writes or compares a key in another form than JSON's. An answer read from one line is told by that
+    /// line's fault and by no other's, and the true one by none.
     #[test]
     fn each_line_ahead_of_an_answer_is_the_one_worked_by_hand_under_the_pending_id() {
         let find = |sources: &str, limit: u32| {
@@ -1245,7 +1265,7 @@ mod tests {
         let three = find(r#"["memory","varied","notes"]"#, 3);
         let four = find(r#"["memory"]"#, 4);
         let read = r#"{"read":{"request_id":"q\"1","handle":"h","source":"memory","key":"k-1","revision":4,"deadline_ms":500}}"#.to_owned();
-        let capitals = r#"{"read":{"request_id":"RETURNED-1","handle":"h","source":"memory","key":"MARK KEY TURNED","revision":4,"deadline_ms":500}}"#.to_owned();
+        let capitals = r#"{"read":{"request_id":"RETURNED-1","handle":"h","source":"memory","key":"MARK \"KEY\" TURNED\\\u0001","revision":4,"deadline_ms":500}}"#.to_owned();
         let (first, last) = (bind("[9,1,4]"), bind("[1]"));
         let without = bind("[9,4]");
         let unmarked = [
@@ -1255,7 +1275,10 @@ mod tests {
             ),
             (r#""outcome":"changed","key":"","#, "key, of no byte"),
             (r#""key":"k-1","revision":4"#, ASKED_PAIR),
-            (r#""key":"MARK KEY TURNED","revision":4"#, ASKED_PAIR),
+            (
+                r#""key":"MARK \"KEY\" TURNED\\\u0001","revision":4"#,
+                ASKED_PAIR,
+            ),
         ];
         let filled = |line: &str, hyphens: usize| line.replace('@', &"-".repeat(hyphens));
         let own = |lines: &[&str]| {
@@ -1337,7 +1360,7 @@ mod tests {
             ])),
             (&capitals, Variation::Unfit, "", own(&[
                 r#"{"request_id":"RETURNED-1","outcome":"content","revision":5,"content":{"category":"FACT","summary":"varied revision, of `content` at another than the one asked","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#,
-                r#"{"request_id":"RETURNED-1","outcome":"changed","key":"MARK KEY TURNED","revision":4}"#,
+                r#"{"request_id":"RETURNED-1","outcome":"changed","key":"MARK \"KEY\" TURNED\\\u0001","revision":4}"#,
             ])),
             (&first, Variation::Unreadable, "", own(&[
                 r#"{"request_id":"q\"1","version":1,"handle":"varied handle, held twice","handle":"varied handle, held twice","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#,
