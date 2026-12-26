@@ -48569,6 +48569,61 @@ mod tests {
         assert!(handler.reattaching_sessions.lock().unwrap().is_empty());
     }
 
+    /// The pass read its clock a second before an end an hour ahead was stored: the end stands more than an hour from that clock, and within the hour of one read after the load.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reserved_firing_waits_out_an_hour_that_was_stored_behind_the_pass_s_clock() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::default(), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+        seed_retained_reservation(&store);
+        let parsed = transform_request(big_messages(), 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+
+        let stored_at = now_ms();
+        store_history_summarizer_backoff(&store, stored_at + 3_600_000);
+        let recovery = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            stored_at - 1_000,
+        );
+        assert_eq!(recovery, Some("backoff"));
+        assert!(handler.reattaching_sessions.lock().unwrap().is_empty());
+    }
+
+    /// As above, for the firing of a wrap-up's round, whose clock is the round's.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_firing_waits_out_an_hour_that_was_stored_behind_the_round_s_clock() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let parsed = transform_request(big_messages(), 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let plan = boundary::resolve_wrapup_boundary(&[], None, 5, 200_000.0, 65.0);
+
+        let stored_at = now_ms();
+        seed_abandoned_idle(&store, stored_at + 3_600_000, "producer failed");
+        let prepared = handler.prepare_wrapup_fire(
+            store,
+            &parsed,
+            &binding,
+            &projection,
+            &plan.boundary,
+            WrapupPrepareContext {
+                now: stored_at - 1_000,
+                project_path: project.to_str().unwrap().to_string(),
+                allow_unknown_module_retry: false,
+            },
+        );
+        assert!(
+            matches!(&prepared, PreparedWrapupAction::Failed(why) if why.contains("backoff active"))
+        );
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn stale_reattach_task_rechecks_idle_before_connecting() {
         let producer = Arc::new(ProducerState::default());
