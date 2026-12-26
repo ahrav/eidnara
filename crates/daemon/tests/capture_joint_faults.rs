@@ -452,6 +452,36 @@ async fn a_text_the_provider_refuses_by_a_status_costs_a_bounded_number_of_calls
     );
 }
 
+/// Pair 1 as a provider that is at fault as a whole and in turn: it answers the first request by a status, the
+/// second whole, the third by a status again and the fourth whole. Two texts are typed ahead of the first request
+/// and the third ahead of the third. A status on every text of a request tells nothing of any one of them, so each
+/// text is stored by the first whole answer that holds it: four requests, three statements, nothing left waiting.
+#[tokio::test]
+async fn a_provider_that_fails_and_answers_in_turn_stores_each_text_once() {
+    if ran_in_a_child("a_provider_that_fails_and_answers_in_turn_stores_each_text_once") {
+        return;
+    }
+    let in_turn =
+        |call: u32, _: &[(String, String)]| (call % 2 == 1).then_some("provider_unavailable");
+    let run = Run {
+        typed_at: [0, 0, 2],
+        drains: 8,
+        ..Run::default()
+    };
+    let cost = drained_against(in_turn, run).await;
+    print_cost(
+        "a status, a whole answer, a status and a whole answer, 8 drains:",
+        &cost,
+    );
+    assert_eq!(
+        (cost.stored, cost.calls, cost.completed_by),
+        ([1, 1, 1], 4, [Some(2), Some(2), Some(4)]),
+        "{}{}",
+        cost.first_requests,
+        cost.table
+    );
+}
+
 /// The first and the third text wait through an outage of twelve calls, and the second text is typed behind it. The
 /// provider then answers again, and refuses each request that holds the second text by a status. The texts that
 /// waited are ones the provider takes, so the first requests behind the outage that do not hold the refused text
