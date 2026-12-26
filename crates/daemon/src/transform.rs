@@ -5063,6 +5063,22 @@ fn apply_once(
     #[cfg(test)]
     run_transform_attempt_hook(&format!("fold_compose:{}", req.session_id));
 
+    // What the rebuild of m0 and the m0 of one answer compose from, but for the covered system messages.
+    let m0_inputs = crate::m0_compose::M0ComposeInputs {
+        session_id: &req.session_id,
+        project_path: ctx.project_path,
+        project_directory: ctx.project_directory,
+        now_ms: ctx.now_ms,
+        history_budget_tokens: ctx.history_budget_tokens,
+        covered_system_messages: &[],
+        inject_memory: ctx.injects_memory(),
+        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
+        inject_docs: ctx.inject_docs,
+        project_doc_files: ctx.project_doc_files,
+        document_reads: ctx.document_reads,
+        temporal_awareness: ctx.temporal_awareness,
+        legacy_history_segment_seqs: None,
+    };
     if req.is_subagent {
         if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
             core.step(PassInput {
@@ -5100,19 +5116,9 @@ fn apply_once(
                 let mut comp = compose_m0_for_context(
                     store,
                     &crate::m0_compose::M0ComposeInputs {
-                        session_id: &req.session_id,
-                        project_path: ctx.project_path,
-                        project_directory: ctx.project_directory,
-                        now_ms: ctx.now_ms,
-                        history_budget_tokens: ctx.history_budget_tokens,
                         covered_system_messages: &covered_system_messages,
-                        inject_memory: ctx.injects_memory(),
-                        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
-                        inject_docs: ctx.inject_docs,
-                        project_doc_files: ctx.project_doc_files,
-                        document_reads: ctx.document_reads,
-                        temporal_awareness: ctx.temporal_awareness,
                         legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+                        ..m0_inputs
                     },
                     estimate_tokens,
                     ctx,
@@ -5737,6 +5743,35 @@ fn apply_once(
         TagOverlayState::default()
     };
 
+    // A pass that defers leaves the rebuild that turning memory off owes to the first pass that does not.
+    // Until then each answer gets the pair which that rebuild freezes: an m0 composed without memory, which
+    // holds each summary of m1 too, and the notes of m1, whose rest is the user's profile. The stored pair
+    // is put back once the answer is built, and no document read for the answer goes to source capture.
+    let mut held = Vec::new();
+    if memory_disable_due(&loaded.meta, ctx)
+        && !req.is_subagent
+        && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard)
+    {
+        let covered = stored_covered_systems.iter();
+        let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
+        let inputs = crate::m0_compose::M0ComposeInputs {
+            covered_system_messages: &covered,
+            document_reads: None,
+            legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+            ..m0_inputs
+        };
+        let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
+        for unit in &mut core.frozen_units {
+            let served = match unit.key.as_str() {
+                // No commit bounds this text, so one too long to scan is a placeholder here.
+                "m0" => context_core::redaction::redact_durable_text(&m0).text,
+                "m1" => crate::m1_compose::notes_of(&unit.frozen_payload).to_string(),
+                _ => continue,
+            };
+            let payload = std::mem::replace(&mut unit.frozen_payload, served);
+            held.push((unit.key.clone(), payload));
+        }
+    }
     // From here to the end of the answer the units hold what the commit will store: the hygiene walk
     // measures what is served, and the next pass finds the same text.
     let composed = swap_in_stored_payloads(&mut core);
@@ -5920,6 +5955,7 @@ fn apply_once(
         timings: build_timings,
     } = built_output;
     put_back_payloads(&mut core, composed);
+    put_back_payloads(&mut core, held);
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
     timings.build_output = elapsed_ms(build_output_started_at);
@@ -6133,7 +6169,7 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: meta.project_memory.clone(),
+            project_memory: meta.project_memory.clone().filter(|_| ctx.memory_enabled),
             project_memory_epoch: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),

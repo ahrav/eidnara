@@ -176,6 +176,14 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     lines.join("\n")
 }
 
+/// The `<new-notes>` block of a stored m1 body, and the placeholder where it has none. Every block ahead of the notes is
+/// XML-escaped, so the first opening tag is theirs, also where a note quotes one.
+pub(crate) fn notes_of(m1: &str) -> &str {
+    m1.find("<new-notes>").map_or(M1_PLACEHOLDER, |at| {
+        m1[at..].trim_end_matches("\n</session-history-since>")
+    })
+}
+
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence
 /// sentence and one entry per claim on those rows, in `(sequence, idx)` order, each naming its
 /// key's live value among `segments`. Empty when the rows carry no claims.
