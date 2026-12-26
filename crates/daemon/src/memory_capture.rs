@@ -659,6 +659,8 @@ pub struct CapturedMessage {
 pub struct AsProposed {
     /// The proposal before a run joined it.
     memory: CapturedMemory,
+    /// Whether a run joined it.
+    joined: bool,
     /// The place, in the batch's rows, of the later statement the proposal
     /// named under `replaces`, a link the release dropped.
     later: Option<usize>,
@@ -1103,8 +1105,9 @@ fn parse_capture_batch(
                     outdated_words.push(written.quote);
                     dropped.push(memory);
                 } else {
+                    let joined = memory.quote != written.quote;
+                    proposed_as.push(AsProposed { memory: written, joined, later });
                     kept.push(memory);
-                    proposed_as.push(AsProposed { memory: written, later });
                 }
             }
             decision.memories = kept;
@@ -1462,9 +1465,9 @@ fn widened_beside<'t>(
 /// copy its proposal named and the links that still share a word with its
 /// own quotation, where the longer text holds a letter or digit of dropped
 /// words, or where its proposal named a later statement under `replaces` and
-/// the longer text states that statement's fact in its category. A proposal
-/// that quotes dropped words itself is stored by its own words. A lead that
-/// holds dropped words is not kept.
+/// the sentence it widened to states that statement's fact in its category.
+/// A proposal that quotes dropped words itself is stored by its own words. A
+/// lead that holds dropped words is not kept.
 fn leave_as_proposed(
     text: &str,
     memories: &mut [CapturedMemory],
@@ -1493,7 +1496,10 @@ fn leave_as_proposed(
             over = holds(at, at + memory.quote.len());
             !over
         });
-        let corrects = (written.later.and_then(|index| existing.get(index))).is_some_and(|later| {
+        // A run is judged where it joins ([`join_sentence_runs`]).
+        let later =
+            (written.later.filter(|_| !written.joined)).and_then(|index| existing.get(index));
+        let corrects = later.is_some_and(|later| {
             later.category == memory.category && same_fact(&memory.quote, later)
         });
         if !(over || corrects) {

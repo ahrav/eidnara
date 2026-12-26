@@ -717,6 +717,50 @@ async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
     daemon.shutdown().await;
 }
 
+/// Extracts and stores the correction `later` while the message `first` waits behind a failed call, then answers
+/// for `first` with the memories that `memories` gives for the id under which the correction is offered.
+async fn answer_behind_the_correction(
+    first: &str,
+    later: &str,
+    memories: impl Fn(&Value) -> Value,
+) -> KernelDaemon {
+    let offer = |id: &str, text: &str| {
+        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+            {"id": id, "role": "user", "text": text},
+        ]})
+    };
+    let submit = |work: &Value, output: String| {
+        json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": output})
+    };
+    let daemon = start().await;
+    daemon.call(offer("typed-1", first)).await;
+    fail_the_next_call(&daemon).await;
+    daemon.call(offer("typed-2", later)).await;
+    kernel::test_clock::step(-HOUR_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let output = whole_answer(&work).as_str().unwrap().to_owned();
+    let settled = daemon.call(submit(&work, output)).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, later).await, 1);
+
+    kernel::test_clock::step(HOUR_MS + PAST_THE_BACKOFF_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let offered = &prompt["existing_memories"][0];
+    assert!(
+        offered["content"].as_str().unwrap().contains(later),
+        "{prompt}"
+    );
+    let answer = json!({"version": 1, "decisions": [
+        {"message_id": prompt["messages"][0]["id"], "memories": memories(&offered["id"])}]});
+    let settled = daemon.call(submit(&work, answer.to_string())).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    daemon
+}
+
 /// The late answer for the first message quotes the value alone and names the correction as the statement it
 /// replaces. The value shares no word with the correction, so the link is released and the proposal stays. Its
 /// sentence states the value that the correction corrected, so the proposal is stored by its own words: a build
@@ -728,50 +772,12 @@ async fn a_cut_that_named_the_correction_is_not_stored_as_the_sentence_it_correc
     }
     const STATED: &str = "The staging port is 4321.";
     const LATER: &str = "The staging port is 5000.";
-    let offer = |id: &str, text: &str| {
-        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
-            {"id": id, "role": "user", "text": text},
-        ]})
-    };
-    let submit = |work: &Value, output: String| {
-        json!({"method": "memory.capture.submit", "session_id": SESSION,
-            "lease": work["lease"], "model": work["model"], "output": output})
-    };
-    let daemon = start().await;
-    daemon
-        .call(offer(
-            "typed-1",
-            &format!("{STATED} Nginx restarts nightly."),
-        ))
-        .await;
-    fail_the_next_call(&daemon).await;
-    daemon.call(offer("typed-2", LATER)).await;
-    kernel::test_clock::step(-HOUR_MS);
-    let work = next(&daemon).await;
-    assert_eq!(work["state"], "work", "{work}");
-    let output = whole_answer(&work).as_str().unwrap().to_owned();
-    let settled = daemon.call(submit(&work, output)).await;
-    assert_eq!(settled["state"], "processed", "{settled}");
-    assert_eq!(stored_of(&daemon, LATER).await, 1);
-
-    kernel::test_clock::step(HOUR_MS + PAST_THE_BACKOFF_MS);
-    let work = next(&daemon).await;
-    assert_eq!(work["state"], "work", "{work}");
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let offered = &prompt["existing_memories"][0];
-    assert!(
-        offered["content"].as_str().unwrap().contains(LATER),
-        "{prompt}"
-    );
-    let answer = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [{
-        "category": "PROJECT_RULES",
-        "content": "The staging port was 4321.",
-        "quote": "4321",
-        "speaker": "user",
-        "replaces": offered["id"],
-    }]}]});
-    let settled = daemon.call(submit(&work, answer.to_string())).await;
-    assert_eq!(settled["state"], "processed", "{settled}");
+    let first = format!("{STATED} Nginx restarts nightly.");
+    let daemon = answer_behind_the_correction(&first, LATER, |later| {
+        json!([{"category": "PROJECT_RULES", "content": "The staging port was 4321.",
+            "quote": "4321", "speaker": "user", "replaces": later}])
+    })
+    .await;
     let (old, later) = (
         stored_of(&daemon, STATED).await,
         stored_of(&daemon, LATER).await,
@@ -781,5 +787,39 @@ async fn a_cut_that_named_the_correction_is_not_stored_as_the_sentence_it_correc
         (old, later),
         (0, 1),
         "the sentence of the corrected value is stored {old} times beside the correction"
+    );
+}
+
+/// The late answer quotes the value that a failure line holds and names the correction as the statement it
+/// replaces, and quotes the line's first word beside it. The proposal of the value is dropped, and the line it
+/// stands in joins no memory: a build that places failure lines by the kept quotations alone stores the line,
+/// and the corrected value in it, beside its first word.
+#[tokio::test]
+async fn a_failure_line_of_a_dropped_value_joins_no_memory() {
+    if ran_in_a_child("a_failure_line_of_a_dropped_value_joins_no_memory") {
+        return;
+    }
+    const VALUE: &str = "the staging port is 4321";
+    const LATER: &str = "The staging port is 5000.";
+    let first = format!("error: {VALUE}\nNginx restarts nightly.");
+    let daemon = answer_behind_the_correction(&first, LATER, |later| {
+        json!([
+            {"category": "PROJECT_RULES", "content": "The staging port was 4321.",
+                "quote": VALUE, "speaker": "user", "replaces": later},
+            {"category": "PROJECT_RULES", "content": "The deploy reported an error.",
+                "quote": "error", "speaker": "user"},
+        ])
+    })
+    .await;
+    let (old, word, later) = (
+        stored_of(&daemon, VALUE).await,
+        stored_of(&daemon, "error").await,
+        stored_of(&daemon, LATER).await,
+    );
+    daemon.shutdown().await;
+    assert_eq!(
+        (old, word, later),
+        (0, 1, 1),
+        "the corrected value is stored {old} times beside the correction"
     );
 }
