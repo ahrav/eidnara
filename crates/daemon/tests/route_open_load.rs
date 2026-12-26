@@ -179,7 +179,7 @@ async fn assert_memory_is(on: bool, daemon: &KernelDaemon, channel: u16) {
     let expected = if on {
         "memory reads are served from canonical kernel state"
     } else {
-        "memory is disabled for this project"
+        "memory is off for this project"
     };
     assert!(answer.contains(expected), "route {channel}: {answer}");
 }

@@ -1,7 +1,7 @@
 //! A mapped Bind beside the memory switch. The contract maps a workspace to "the memory that the product's explicit
 //! memory tools use for a session started in that directory". Where the user's configuration or the project's own
 //! sets `memory.enabled` to `false`, those tools use none: the plugins' kernel client answers `disabled` before any
-//! call, and the daemon's memory tool answers "memory is disabled for this project". These tests hold the gateway
+//! call, and the daemon's memory tool answers "memory is off for this project". These tests hold the gateway
 //! to the same: a Bind that maps such a project finds no record of it and reads none.
 
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ const QUERY: &str = "plugin";
 
 /// The memory tool's answers on a route whose memory is on and on one whose memory is off.
 const TOOL_ON: &str = "memory reads are served";
-pub(super) const TOOL_OFF: &str = "memory is disabled for this project";
+pub(super) const TOOL_OFF: &str = "memory is off for this project";
 
 /// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
 /// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.

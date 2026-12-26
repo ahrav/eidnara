@@ -1142,7 +1142,7 @@ impl ConfigCache {
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if !whole && !stands_in => {
                     let file = tier.path.file_name().unwrap_or_default().display();
-                    format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
+                    format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made, or a session's route opened, under this configuration reaches no memory until it ends")
                 }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
@@ -5847,7 +5847,7 @@ mod memory_switch {
             std::fs::write(dir.join(unread), "{").unwrap();
             let (_, warnings) = load();
             let clauses = format!(
-                "; the last admitted document of the {name} tier stays in effect, and no whole version of {unread} is held, so a portable binding made under this configuration reaches no memory until it ends; no session newly takes Eidnara's folding"
+                "; the last admitted document of the {name} tier stays in effect, and no whole version of {unread} is held, so a portable binding made, or a session's route opened, under this configuration reaches no memory until it ends; no session newly takes Eidnara's folding"
             );
             let line = warnings.last().unwrap();
             assert!(line.ends_with(&clauses), "{line}");

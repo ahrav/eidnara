@@ -10529,7 +10529,7 @@ async fn others_are_served_beside(hold: Hold) {
             // A route serves under the config its open loaded, the project's own tier included: the tier leaves memory on by now, and a load at the request would find it so. A tier that was removed would not do, since its opt-out stands in for the missing file. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
             let expected = if memory_off {
                 fs::write(&tier, "{}").unwrap();
-                "memory is disabled for this project"
+                "memory is off for this project"
             } else {
                 "memory reads are served from canonical kernel state"
             };

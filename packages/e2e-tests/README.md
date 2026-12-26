@@ -326,8 +326,9 @@ The route in use is observable four ways:
 - each result the route ranks renders `match=fused lanes=<lanes>`. A search
   the route cannot serve, before admission or while the lane starts, carries
   `Memory: the fused search route is unavailable (<reason>); results come
-  from the legacy snapshot scan.`, as every search on the default fixture
-  does with the reason `disabled`.
+  from the legacy snapshot scan.`. Every search on the default fixture has the
+  reason `disabled`, and its note opens with `Memory: the daemon's ranking is
+  off for this session (disabled)`.
 
 ## Incident pool
 

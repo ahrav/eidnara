@@ -314,7 +314,9 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     const notes: string[] = [];
     if (routed?.kind === "fallback") {
         notes.push(
-            `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
+            routed.reason === "disabled"
+                ? "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off."
+                : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
         );
     }
     if (typeof snapshotQuery !== "string" && snapshotQuery.total > snapshotQuery.terms.length) {

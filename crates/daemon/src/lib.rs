@@ -13115,7 +13115,10 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         if !facade_scope.memory_enabled {
-            return tool_error_result("Error: memory is disabled for this project.".to_string());
+            return tool_error_result(
+                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
+                    .to_string(),
+            );
         }
         match action {
             // This module holds no memory plane of its own to answer from:
