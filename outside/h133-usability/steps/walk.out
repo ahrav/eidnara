@@ -1,0 +1,10 @@
+bind: {"kind":"bound","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"h133"}}
+gateway log: {"event":"answered","request_id":"c1","outcome":"bound","duration_us":1876,"wait_us":18}
+find: {"kind":"found","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"},{"source":"memory","key":"mem_200af797010eb55af5bde52598c9049e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway log: {"event":"answered","request_id":"c2","outcome":"complete","duration_us":1127,"wait_us":13}
+read: {"kind":"read","outcome":"content","revision":3,"content":{"category":"FACT","summary":"the harbor opens at eight","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","scope":"workspace","label":"inferred"}}
+gateway log: {"event":"answered","request_id":"c3","outcome":"content","duration_us":424,"wait_us":8}
+read: {"kind":"read","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor master is called Ines","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","scope":"workspace","label":"inferred"}}
+gateway log: {"event":"answered","request_id":"c4","outcome":"content","duration_us":367,"wait_us":5}
+gateway log: {"event":"input_ended"}
+gateway exit status: 0; 2 memories read

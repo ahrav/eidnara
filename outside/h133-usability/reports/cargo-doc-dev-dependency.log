@@ -1,0 +1,15 @@
+
+thread 'main' (20264) panicked at src/tools/cargo/src/cargo/core/resolver/features.rs:325:13:
+did not find features for (PackageId { name: "portable-conformance", version: "0.1.0", source: "https://github.com/ahrav/eidnara?tag=contract-release-1#9e3cff10" }, NormalOrDev) within activated_features:
+[
+    (
+        PackageId {
+            name: "second-host",
+            version: "0.0.0",
+            source: "/data/tsw/tmp/h133.vhCEBQ/second",
+        },
+        NormalOrDev,
+    ),
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101

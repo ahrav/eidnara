@@ -1,0 +1,18 @@
+{"bind":{"request_id":"b-0","versions":[2,3],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+{"bind":{"request_id":"b-00","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"],"existing_project":true}}
+{"bind":{"request_id":"b-01","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"],"directory":null}}
+{"bind":{"request_id":"b-1","versions":[1,7],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory","later_source"],"operations":["find","read","write"],"directory":"/nonexistent/dir","existing_project":false}}
+{"bind":{"request_id":"b-2","versions":[9],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"HANDLE","query":"","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-2","handle":"HANDLE","query":"HARBOR","sources":["memory","later_source","zzz"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-3","handle":"HANDLE","query":"the","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-4","handle":"HANDLE","query":"the nothing","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-5","handle":"HANDLE","query":"arbo","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-6","handle":"HANDLE","query":"!!! ---","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-7","handle":"HANDLE","query":"mem_d811162c9a5405c613b8bfdc92466aaf","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"find":{"request_id":"f-8","handle":"HANDLE","query":"FACT assistant eidnara_memory","sources":["memory"],"limit":3,"deadline_ms":500}}
+{"read":{"request_id":"r-1","handle":"HANDLE","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":2,"deadline_ms":500}}
+{"read":{"request_id":"r-2","handle":"HANDLE","source":"memory","key":"mem_00000000000000000000000000000000","revision":1,"deadline_ms":500}}
+{"read":{"request_id":"r-3","handle":"HANDLE","source":"later_source","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":500}}
+{"read":{"request_id":"r-4","handle":"HANDLE","source":"zzz","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":500}}
+{"read":{"request_id":"r-5","handle":"wrong","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":500}}

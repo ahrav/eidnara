@@ -1,0 +1,14 @@
+{"find":{"request_id":"f-0","handle":"h","query":"harbor","sources":["memory","other"],"limit":3,"deadline_ms":500}}
+{"read":{"request_id":"r-0","handle":"h","source":"memory","key":"k","revision":1,"deadline_ms":500}}
+{"find":{"request_id":"f-1","handle":"h","query":"harbor","sources":["memory"],"limit":3,"deadline_ms":500,"candidates":[]}}
+{"write":{"request_id":"w-1","anything":[1,2]}}
+
+   
+[1]
+{"find":{"request_id":"x"},"read":{"request_id":"y"}}
+{"find":{"request_id":"dup","request_id":"dup"}}
+{"find":{"request_id":"f-2","handle":"h","query":"q","sources":["memory"],"limit":1.0,"deadline_ms":500}}
+{"find":{"request_id":"f-3","handle":"h","query":"q","sources":["memory"],"limit":1,"deadline_ms":1e2}}
+{"find":{"request_id":"f-4","handle":"h","query":"\ud800","sources":["memory"],"limit":1,"deadline_ms":100}}
+{"find":{"request_id":"f-5","handle":"h","query":"\ud83d\ude00","sources":["memory"],"limit":1,"deadline_ms":100}}
+{"find":{"request_id":"f-6","handle":"h","query":"q","sources":["memory"],"limit":1,"deadline_ms":100,"x":{"a":1,"a":2}}}

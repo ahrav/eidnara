@@ -1,0 +1,10 @@
+find revision-2^53+1
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":9007199254740992,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find revision-2^64-1
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":18446744073709552000,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find result-source-65-bytes
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":1,"source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+3 of 41 rows differ

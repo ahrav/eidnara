@@ -1,0 +1,99 @@
+== silent
+-- the tag's filter over the contract crate's client:
+     30 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   2054 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3555 ms  {"request_id":"r-1","outcome":"unavailable"}
+   5057 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   6009 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   8060 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 0)
+-- filter.ts:
+     53 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   2055 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3557 ms  {"request_id":"r-1","outcome":"unavailable"}
+   5058 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   6009 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   8062 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 0)
+== wrong-id
+-- the tag's filter over the contract crate's client:
+     29 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   2054 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3555 ms  {"request_id":"r-1","outcome":"unavailable"}
+   5057 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   6009 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   8060 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 0)
+-- filter.ts:
+     53 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   2056 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3557 ms  {"request_id":"r-1","outcome":"unavailable"}
+   5058 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   6010 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   8061 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 0)
+== late
+-- the tag's filter over the contract crate's client:
+     29 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   2053 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3555 ms  {"request_id":"r-1","outcome":"unavailable"}
+   5057 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   6009 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   8060 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 0)
+-- filter.ts:
+     53 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   2056 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3557 ms  {"request_id":"r-1","outcome":"unavailable"}
+   5058 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   6010 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   8062 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 0)
+== twice
+-- the tag's filter over the contract crate's client:
+     29 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   1504 ms  {"request_id":"f-1","results":[{"source":"memory","key":"first","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+   3006 ms  {"request_id":"r-1","outcome":"missing"}
+   4507 ms  {"request_id":"f-2","results":[{"source":"memory","key":"first","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+   6009 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   7510 ms  {"request_id":"f-2","results":[{"source":"memory","key":"first","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+  (the filter's status: 0)
+-- filter.ts:
+     54 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   1506 ms  {"request_id":"f-1","results":[{"source":"memory","key":"first","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+   3007 ms  {"request_id":"r-1","outcome":"missing"}
+   4508 ms  {"request_id":"f-2","results":[{"source":"memory","key":"first","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+   6010 ms  {"request_id":"b-2","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   7512 ms  {"request_id":"f-2","results":[{"source":"memory","key":"first","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+  (the filter's status: 0)
+== die
+-- the tag's filter over the contract crate's client:
+     30 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   1506 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3005 ms  {"request_id":"r-1","outcome":"unavailable"}
+   4507 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 1)
+-- filter.ts:
+     53 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   1507 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3006 ms  {"request_id":"r-1","outcome":"unavailable"}
+   4508 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 1)
+== cut
+-- the tag's filter over the contract crate's client:
+     29 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   1506 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3005 ms  {"request_id":"r-1","outcome":"unavailable"}
+   4507 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 1)
+-- filter.ts:
+     53 ms  {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p
+   1507 ms  {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+   3006 ms  {"request_id":"r-1","outcome":"unavailable"}
+   4508 ms  {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+  (the filter's status: 1)
+== version
+-- the tag's filter over the contract crate's client:
+  (the filter's status: 1)
+-- filter.ts:
+  (the filter's status: 1)

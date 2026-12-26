@@ -1,0 +1,14 @@
+{"request_id":"f-0","results":[],"sources":[{"source":"memory","outcome":"denied"},{"source":"other","outcome":"denied"}]}
+{"request_id":"r-0","outcome":"denied"}
+{"request_id":"f-1","refusal":"malformed_request"}
+{"request_id":"w-1","refusal":"malformed_request"}
+{"refusal":"malformed_request"}
+{"refusal":"malformed_request"}
+{"refusal":"malformed_request"}
+{"refusal":"malformed_request"}
+{"refusal":"malformed_request"}
+{"request_id":"f-2","refusal":"malformed_request"}
+{"request_id":"f-3","refusal":"malformed_request"}
+{"request_id":"f-4","refusal":"malformed_request"}
+{"request_id":"f-5","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"f-6","refusal":"malformed_request"}

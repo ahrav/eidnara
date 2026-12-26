@@ -1,0 +1,70 @@
+bind handle-129-bytes
+  mine : undecodable
+  crate: {"capabilities":[{"operations":["find","read"],"source":"memory"}],"handle":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","request_id":"x","scope":{"principal":"p","workspace ... (279)
+bind handle-empty
+  mine : undecodable
+  crate: {"capabilities":[{"operations":["find","read"],"source":"memory"}],"handle":"","request_id":"x","scope":{"principal":"p","workspace":"w"},"version":1}
+bind scope-workspace-257-bytes
+  mine : undecodable
+  crate: {"capabilities":[{"operations":["find","read"],"source":"memory"}],"handle":"h","request_id":"x","scope":{"principal":"p","workspace":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ... (407)
+bind scope-workspace-empty
+  mine : undecodable
+  crate: {"capabilities":[{"operations":["find","read"],"source":"memory"}],"handle":"h","request_id":"x","scope":{"principal":"p","workspace":""},"version":1}
+bind refusal-versions-empty
+  mine : {"refusal":"unsupported_version","request_id":"x"}
+  crate: {"refusal":"unsupported_version","request_id":"x","versions":[]}
+bind refusal-versions-17
+  mine : {"refusal":"unsupported_version","request_id":"x"}
+  crate: {"refusal":"unsupported_version","request_id":"x","versions":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}
+bind refusal-unknown-word
+  mine : {"refusal":"later_word","request_id":"x"}
+  crate: debug BindAnswer { request_id: Some("x"), body: Refused { refusal: Unrecognized, versions: None } }
+bind refusal-empty-word
+  mine : {"refusal":"","request_id":"x"}
+  crate: debug BindAnswer { request_id: Some("x"), body: Refused { refusal: Unrecognized, versions: None } }
+find refusal-bind-word-on-find
+  mine : {"refusal":"daemon_busy","request_id":"x"}
+  crate: debug FindAnswer { request_id: Some("x"), body: Refused { refusal: Unrecognized } }
+find key-513-bytes
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ... (660)
+find key-empty
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find revision-2^53
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":9007199254740992,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find result-source-empty
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":1,"source":""}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find report-partial-gap-unknown
+  mine : {"request_id":"x","results":[],"sources":[{"freshness":"current","gap":"later","outcome":"partial","source":"memory"}]}
+  crate: debug FindAnswer { request_id: Some("x"), body: Found { results: [], sources: [SourceReport { source: "memory", coverage: Partial { gap: Unrecognized, freshness: Current } }] } }
+find report-source-empty
+  mine : undecodable
+  crate: {"request_id":"x","results":[],"sources":[{"outcome":"denied","source":""}]}
+read summary-524289-bytes
+  mine : undecodable
+  crate: {"content":{"category":"FACT","rationale":"","summary":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ... (524473)
+read scope-unknown-word
+  mine : {"content":{"category":"FACT","rationale":"","summary":"s"},"outcome":"content","provenance":{"lineage":"l","scope":"team","source_kind":"a"},"request_id":"x","revision":1}
+  crate: debug ReadAnswer { request_id: Some("x"), body: Answered(Content { revision: 1, content: MemoryContent { category: "FACT", summary: "s", rationale: "" }, provenance: Provenance { source_kind: "a", lineage: "l", label: None, scope: Unrecognized } }) }
+read scope-empty
+  mine : {"content":{"category":"FACT","rationale":"","summary":"s"},"outcome":"content","provenance":{"lineage":"l","scope":"","source_kind":"a"},"request_id":"x","revision":1}
+  crate: debug ReadAnswer { request_id: Some("x"), body: Answered(Content { revision: 1, content: MemoryContent { category: "FACT", summary: "s", rationale: "" }, provenance: Provenance { source_kind: "a", lineage: "l", label: None, scope: Unrecognized } }) }
+read source-kind-4097-bytes
+  mine : undecodable
+  crate: {"content":{"category":"FACT","rationale":"","summary":"s"},"outcome":"content","provenance":{"lineage":"l","scope":"workspace","source_kind":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ... (4273)
+read content-revision-2^53
+  mine : undecodable
+  crate: {"content":{"category":"FACT","rationale":"","summary":"s"},"outcome":"content","provenance":{"lineage":"l","scope":"workspace","source_kind":"assistant"},"request_id":"x","revision":9007199254740992}
+read changed-key-513-bytes
+  mine : undecodable
+  crate: {"key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ... (573)
+read changed-key-empty
+  mine : undecodable
+  crate: {"key":"","outcome":"changed","request_id":"x","revision":2}
+request bind-project-false-no-directory
+  mine : ok {"bind":{"existing_project":false,"host_session":"s","operations":["find","read"],"principal":"p","request_id":"b","sources":["memory"],"versions":[1],"workspace":"w"}}
+  crate: ok {"bind":{"host_session":"s","operations":["find","read"],"principal":"p","request_id":"b","sources":["memory"],"versions":[1],"workspace":"w"}}
+23 of 230 rows differ

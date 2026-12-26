@@ -1,0 +1,37 @@
+find revision-2^53+1
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":9007199254740992,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find revision-2^64-1
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":18446744073709552000,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+find result-source-65-bytes
+  mine : undecodable
+  crate: {"request_id":"x","results":[{"key":"k","revision":1,"source":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+read missing+content-summary-lone
+  mine : {"outcome":"missing","request_id":"x"}
+  crate: undecodable
+read missing+content-a-lone-string
+  mine : undecodable
+  crate: {"outcome":"missing","request_id":"x"}
+read missing+content-name-lone
+  mine : {"outcome":"missing","request_id":"x"}
+  crate: undecodable
+read missing+content-summary-twice
+  mine : {"outcome":"missing","request_id":"x"}
+  crate: undecodable
+read missing+provenance-label-lone
+  mine : {"outcome":"missing","request_id":"x"}
+  crate: undecodable
+read missing+revision-lone-string
+  mine : undecodable
+  crate: {"outcome":"missing","request_id":"x"}
+read changed+content-summary-lone
+  mine : {"key":"k","outcome":"changed","request_id":"x","revision":2}
+  crate: undecodable
+read unknown-outcome+content-summary-lone
+  mine : {"outcome":"unavailable","request_id":"x"}
+  crate: undecodable
+bind cap-dropped-entry-with-lone-operation
+  mine : {"capabilities":[],"handle":"h","request_id":"x","scope":{"principal":"p","workspace":"w"},"version":1}
+  crate: undecodable
+12 of 41 rows differ

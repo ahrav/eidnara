@@ -1,0 +1,37 @@
+> {"bind":{"request_id":"b-0","versions":[2,3],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-0","refusal":"unsupported_version","versions":[1]}
+> {"bind":{"request_id":"b-00","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"],"existing_project":true}}
+< {"request_id":"b-00","refusal":"malformed_request"}
+> {"bind":{"request_id":"b-01","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"],"directory":null}}
+< {"request_id":"b-01","refusal":"malformed_request"}
+> {"bind":{"request_id":"b-1","versions":[1,7],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory","later_source"],"operations":["find","read","write"],"directory":"/nonexistent/dir","existing_project":false}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"bind":{"request_id":"b-2","versions":[9],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-2","refusal":"already_bound"}
+> {"find":{"request_id":"f-1","handle":"…","query":"","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"…","query":"HARBOR","sources":["memory","later_source","zzz"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"},{"source":"memory","key":"mem_200af797010eb55af5bde52598c9049e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"later_source","outcome":"denied"},{"source":"zzz","outcome":"denied"}]}
+> {"find":{"request_id":"f-3","handle":"…","query":"the","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-3","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"},{"source":"memory","key":"mem_200af797010eb55af5bde52598c9049e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-4","handle":"…","query":"the nothing","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-4","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-5","handle":"…","query":"arbo","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-5","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"},{"source":"memory","key":"mem_200af797010eb55af5bde52598c9049e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-6","handle":"…","query":"!!! ---","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-6","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-7","handle":"…","query":"mem_d811162c9a5405c613b8bfdc92466aaf","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-7","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-8","handle":"…","query":"FACT assistant eidnara_memory","sources":["memory"],"limit":3,"deadline_ms":500}}
+< {"request_id":"f-8","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-1","handle":"…","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":2,"deadline_ms":500}}
+< {"request_id":"r-1","outcome":"changed","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3}
+> {"read":{"request_id":"r-2","handle":"…","source":"memory","key":"mem_00000000000000000000000000000000","revision":1,"deadline_ms":500}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"…","source":"later_source","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":500}}
+< {"request_id":"r-3","outcome":"denied"}
+> {"read":{"request_id":"r-4","handle":"…","source":"zzz","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":500}}
+< {"request_id":"r-4","outcome":"denied"}
+> {"read":{"request_id":"r-5","handle":"wrong","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":500}}
+< {"request_id":"r-5","outcome":"denied"}
+exit status 0

@@ -1,0 +1,25 @@
+== a result whose key holds 513 bytes
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"memory","key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+-- filter.ts:
+{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+== a result whose key is empty
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"memory","key":"","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+== a result whose revision is 2^53+1
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"memory","key":"k","revision":9007199254740993}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+== a Read answered changed, to an empty key
+-- the tag's filter over the contract crate's client:
+{"request_id":"r-1","outcome":"changed","key":"","revision":2}
+-- filter.ts:
+{"request_id":"r-1","outcome":"unavailable"}
+== a Read answered changed, to revision 2^64-1
+-- the tag's filter over the contract crate's client:
+{"request_id":"r-1","outcome":"changed","key":"k","revision":18446744073709551615}
+-- filter.ts:
+{"request_id":"r-1","outcome":"unavailable"}

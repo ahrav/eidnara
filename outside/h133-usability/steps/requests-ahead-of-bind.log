@@ -1,0 +1,15 @@
+{"event":"answered","request_id":"f-0","outcome":"denied","duration_us":76,"wait_us":424}
+{"event":"answered","request_id":"r-0","outcome":"denied","duration_us":7,"wait_us":388}
+{"event":"answered","request_id":"f-1","outcome":"malformed_request","fault":{"what":"not_served","member":"candidates"},"duration_us":7,"wait_us":396}
+{"event":"answered","request_id":"w-1","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":19,"wait_us":406}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"not_json"},"duration_us":3,"wait_us":429}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"not_json"},"duration_us":2,"wait_us":434}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":442}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"missing_member","member":"handle"},"duration_us":4,"wait_us":448}
+{"event":"answered","outcome":"malformed_request","fault":{"what":"repeated_member","member":"request_id"},"duration_us":4,"wait_us":458}
+{"event":"answered","request_id":"f-2","outcome":"malformed_request","fault":{"what":"wrong_type","member":"limit"},"duration_us":6,"wait_us":464}
+{"event":"answered","request_id":"f-3","outcome":"malformed_request","fault":{"what":"wrong_type","member":"deadline_ms"},"duration_us":4,"wait_us":474}
+{"event":"answered","request_id":"f-4","outcome":"malformed_request","fault":{"what":"not_json"},"duration_us":4,"wait_us":485}
+{"event":"answered","request_id":"f-5","outcome":"denied","duration_us":6,"wait_us":490}
+{"event":"answered","request_id":"f-6","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":5,"wait_us":500}
+{"event":"input_ended"}

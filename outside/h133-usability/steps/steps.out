@@ -1,0 +1,83 @@
+=== step: correct and retire (README lines 441 to 487; the contract's keys and revisions)
+$ host gateway --seed '{"workspace":"ws-run2","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":1}
+(status 0)
+$ host gateway --seed '{"workspace":"ws-run2","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":1},"memory":{"category":"FACT","summary":"the harbor opens at seven","rationale":"winter hours","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_d39595fa5e08427f892f8c5c2c66ff1a","revision":2}
+(status 0)
+--- the key the put printed: mem_b5f9d742a7e474d18b13ddb726cb17a7; the object_id the correct printed: mem_d39595fa5e08427f892f8c5c2c66ff1a
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-run2","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-1","handle":"…","source":"memory","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"changed","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2}
+> {"read":{"request_id":"r-2","handle":"…","source":"memory","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"FACT","summary":"the harbor opens at seven","rationale":"winter hours"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"…","source":"memory","key":"mem_d39595fa5e08427f892f8c5c2c66ff1a","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"changed","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2}
+> {"read":{"request_id":"r-4","handle":"…","source":"memory","key":"mem_d39595fa5e08427f892f8c5c2c66ff1a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"changed","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2}
+exit status 0
+--- the pair that Find and Read answer, given as the latest head
+$ host gateway --seed '{"workspace":"ws-run2","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2},"memory":{"category":"FACT","summary":"the harbor opens at eight","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written
+(status 1)
+$ host gateway --seed '{"workspace":"ws-run2","existing_project":false,"write":{"retire":{"memory":{"object_id":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":2}}}}'
+eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written
+(status 1)
+--- the pair the correct printed
+$ host gateway --seed '{"workspace":"ws-run2","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_d39595fa5e08427f892f8c5c2c66ff1a","revision":2},"memory":{"category":"FACT","summary":"the harbor opens at eight","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_3a66efd7cc58e3b2675efb9ee2a35874","revision":3}
+(status 0)
+$ host gateway --seed '{"workspace":"ws-run2","existing_project":false,"write":{"retire":{"memory":{"object_id":"mem_3a66efd7cc58e3b2675efb9ee2a35874","revision":3}}}}'
+{"object_id":"mem_3a66efd7cc58e3b2675efb9ee2a35874","revision":3}
+(status 0)
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-run2","principal":"p-1"}}
+> {"find":{"request_id":"f-2","handle":"…","query":"harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-5","handle":"…","source":"memory","key":"mem_b5f9d742a7e474d18b13ddb726cb17a7","revision":3,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+exit status 0
+
+=== step: a workspace mapped to an existing project (the contract's section on Bind)
+$ host gateway --seed '{"workspace":"ws-run2-m","directory":"<tmp>/proj/sub","existing_project":true,"write":{"put":{"name":"p1","memory":{"category":"FACT","summary":"the lighthouse keeper sleeps at noon","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_5c0eda054c9ab05fcab0e2a132bacddd","revision":1}
+(status 0)
+--- another workspace id, mapped to the project's root
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2-other","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"<tmp>/proj","existing_project":true}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-run2-other","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"lighthouse harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_5c0eda054c9ab05fcab0e2a132bacddd","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+exit status 0
+--- the same workspace id, mapped to a subdirectory
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2-m","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"<tmp>/proj/sub","existing_project":true}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-run2-m","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"lighthouse harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_5c0eda054c9ab05fcab0e2a132bacddd","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+exit status 0
+--- the same workspace id, the directory and no statement
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2-m","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"<tmp>/proj/sub"}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-run2-m","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"lighthouse harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+exit status 0
+--- the unmapped workspace's id, mapped to the project through ..
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"<tmp>/proj/sub/../sub","existing_project":true}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-run2","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"lighthouse harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_5c0eda054c9ab05fcab0e2a132bacddd","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+exit status 0
+--- a directory that does not resolve
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2-m","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"<tmp>/proj/nope","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"HANDLE","query":"lighthouse harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+exit status 0
+--- the home directory
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-run2-m","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"<home>","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"HANDLE","query":"lighthouse harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+exit status 0
