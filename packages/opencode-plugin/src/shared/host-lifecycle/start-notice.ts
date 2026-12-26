@@ -163,6 +163,22 @@ export const KERNEL_UNSUPPORTED_NOTICE =
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md describes backup, restore, " +
     "and how to begin again with an empty store.";
 
+/** The notice for a Kernel store that did not open for a reason that can pass, or for one read of an open store that failed. */
+export const KERNEL_UNAVAILABLE_NOTICE =
+    "Eidnara's project memory is off: the daemon runs, but the Kernel store that holds stored statements " +
+    "could not be opened or read (kernel_unavailable: store_unavailable), so this session goes on without " +
+    "them. `eidnara daemon doctor` shows the store's state. Where the store did not open, the `kernel store " +
+    "open failed` line in <data home>/.eidnara-coordination/eidnara.log has the cause; once that is " +
+    "repaired, run `eidnara daemon restart`.";
+
+/** Why the daemon composed no project memory where the user can do something about its Kernel store. */
+export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
+
+export const KERNEL_NOTICES: Readonly<Record<KernelStoreRefusal, string>> = {
+    store_unsupported: KERNEL_UNSUPPORTED_NOTICE,
+    store_unavailable: KERNEL_UNAVAILABLE_NOTICE,
+};
+
 /**
  * The advice for a start that a running daemon refused because the daemon is not confirmed as this
  * install's, as after an upgrade without `eidnara daemon stop`. Returns `undefined` for every other refusal.
@@ -219,7 +235,6 @@ export function createStartRefusalAnnouncer(
     const pending: [string, string][] = [];
     let deliver: ((notice: string, logged: string) => void) | undefined;
     let storageAnnounced = false;
-    let kernelAnnounced = false;
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -263,10 +278,10 @@ export function createStartRefusalAnnouncer(
             storageAnnounced = true;
             emit(STORAGE_UNAVAILABLE_NOTICE);
         },
-        kernelUnsupported(): void {
-            if (kernelAnnounced) return;
-            kernelAnnounced = true;
-            emit(KERNEL_UNSUPPORTED_NOTICE);
+        kernelRefused(refusal: KernelStoreRefusal): void {
+            if (announced.has(refusal)) return;
+            announced.add(refusal);
+            emit(KERNEL_NOTICES[refusal]);
         },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;

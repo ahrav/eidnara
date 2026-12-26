@@ -17,6 +17,7 @@ import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { isHostCallError } from "../../shared/host-client/errors";
+import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { flushLogger, log, sessionLog } from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -853,14 +854,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         { moduleClient },
     );
 
-    let kernelNoticeShown = false;
-    /** The output this pass published has no memory, since the daemon cannot use its Kernel store.
-     * One toast says so, and one the host refused is sent again at the next such pass. */
-    const noticeKernelRefusal = (): void => {
-        if (kernelNoticeShown) return;
-        kernelNoticeShown = true;
-        void showKernelRefusal(deps.client).then((shown) => {
-            kernelNoticeShown = shown;
+    const kernelNoticesShown = new Set<KernelStoreRefusal>();
+    /** The output this pass published has no memory, since the daemon did not serve its Kernel store.
+     * One toast for each reason says so, and one the host refused is sent again at the next such pass. */
+    const noticeKernelRefusal = (refusal: KernelStoreRefusal): void => {
+        if (kernelNoticesShown.has(refusal)) return;
+        kernelNoticesShown.add(refusal);
+        void showKernelRefusal(deps.client, refusal).then((shown) => {
+            if (!shown) kernelNoticesShown.delete(refusal);
         });
     };
     const messagesTransform = async (
@@ -874,7 +875,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
-        if (outcome?.kind === "applied" && outcome.kernelStoreRefused) noticeKernelRefusal();
+        if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
+            noticeKernelRefusal(outcome.kernelStoreRefused);
         if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
     };
 

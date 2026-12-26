@@ -403,12 +403,13 @@ describe("Rust mode transform request", () => {
         }
     });
 
-    it("says of an applied pass alone that the daemon refused its Kernel store", async () => {
+    it("says of an applied pass alone why the daemon did not serve its Kernel store", async () => {
         const sessionId = `rust-kernel-refused-${Date.now()}`;
         installRawRows(sessionId, rawRows(1));
         const memories = [
             { kind: "withheld", state: "unavailable:store_starting" },
             { kind: "withheld", state: "unavailable:store_unsupported" },
+            { kind: "withheld", state: "unavailable:store_unavailable" },
             { kind: "canonical", known_as_of: 1, truncated: false, revision: 7 },
         ];
         // The daemon leaves the member out where memory is off.
@@ -430,8 +431,8 @@ describe("Rust mode transform request", () => {
             outcomes.push(outcome?.kind === "applied" ? outcome.kernelStoreRefused : outcome?.kind);
         }
         expect(outcomes).toEqual([
-            ...[undefined, true, undefined, undefined],
-            ...["declined", "declined", "declined", "declined"],
+            ...[undefined, "store_unsupported", "store_unavailable", undefined, undefined],
+            ...Array(5).fill("declined"),
         ]);
         spyOn(captureAdmission, "admit").mockReturnValue({ declined: "pass_count" });
         expect(await pass()).toBeUndefined();

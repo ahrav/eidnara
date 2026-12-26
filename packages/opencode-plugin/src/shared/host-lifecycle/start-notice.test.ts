@@ -15,6 +15,7 @@ import {
     createStartRefusalAnnouncer,
     credentialProcessProfile,
     isPersistentStartRefusal,
+    KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
     STORAGE_UNAVAILABLE_NOTICE,
@@ -492,16 +493,29 @@ describe("managed start notice", () => {
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
 
-    it("announces the Kernel notice once and says what is in reach", () => {
+    it("announces each Kernel notice once and says what is in reach", () => {
         const announcer = createStartRefusalAnnouncer(() => ({}));
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
-        announcer.kernelUnsupported();
-        announcer.kernelUnsupported();
+        announcer.kernelRefused("store_unsupported");
+        announcer.kernelRefused("store_unsupported");
         expect(seen).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
         expect(seen[0]).toContain("(kernel_unavailable: store_unsupported)");
         expect(seen[0]).toContain("`eidnara daemon doctor` shows the store's state");
         expect(seen[0]).toContain("Section 5 of https://github.com/ahrav/eidnara/blob/main/docs/");
+
+        announcer.kernelRefused("store_unavailable");
+        announcer.kernelRefused("store_unavailable");
+        announcer.kernelRefused("store_unsupported");
+        expect(seen.slice(1)).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
+        expect(seen[1]).toContain(
+            "could not be opened or read (kernel_unavailable: store_unavailable)",
+        );
+        expect(seen[1]).toContain(
+            "Where the store did not open, the `kernel store open failed` line",
+        );
+        expect(seen[1]).toContain("run `eidnara daemon restart`");
+        expect(seen[1]).not.toContain("empty store");
     });
 
     it("lets no listener that rejects or throws reach the demand or the process", async () => {
@@ -522,7 +536,7 @@ describe("managed start notice", () => {
             };
             for (const listener of [rejects, throws]) {
                 const announcer = createStartRefusalAnnouncer(() => ({}));
-                announcer.kernelUnsupported();
+                announcer.kernelRefused("store_unsupported");
                 announcer.listen(listener);
                 announcer.storageUnavailable();
                 announcer.refused("harness_unavailable", null);
