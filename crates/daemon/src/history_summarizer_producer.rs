@@ -404,6 +404,13 @@ impl HistorySummarizerProducerError {
                 .is_some_and(|code| code.starts_with(Self::HOST_CODE_PREFIX))
     }
 
+    /// The client ended the request at the limit that the caller gave it. An answer of the host is terminal, whatever its
+    /// code.
+    fn is_own_deadline(&self) -> bool {
+        self.code() == Some("deadline_expired")
+            && self.send_outcome() != Some(HistorySummarizerSendOutcome::Terminal)
+    }
+
     pub fn is_idempotency_conflict(&self) -> bool {
         self.code() == Some(Self::IDEMPOTENCY_CONFLICT_CODE)
     }
@@ -1373,11 +1380,22 @@ impl HistorySummarizerProducer {
             "method": "session.subscribe",
             "params": { "from": "start" },
         }))?;
-        let mut stream = self
-            .connection
-            .request_stream(route, body, self.request_options(timeout))
-            .await?;
-        drain_subscribe(&mut *stream, run_id).await
+        let drained = async {
+            let mut stream = self
+                .connection
+                .request_stream(route, body, self.request_options(timeout))
+                .await?;
+            drain_subscribe(&mut *stream, run_id).await
+        }
+        .await;
+        // The request has the same limit as the wait around it, and either can end first.
+        drained.map_err(|error| {
+            if error.is_own_deadline() {
+                HistorySummarizerProducerError::TimedOut
+            } else {
+                error
+            }
+        })
     }
 
     /// Closes the cached routes without closing the connection.
@@ -1882,6 +1900,7 @@ mod tests {
         close_calls: usize,
         next_channel: u16,
         stall_stream: bool,
+        stream_error: Option<HistorySummarizerProducerError>,
         cancel_on_close: Option<CancellationToken>,
         cancel_on_open_route: Option<CancellationToken>,
     }
@@ -1934,10 +1953,12 @@ mod tests {
             _body: Vec<u8>,
             _options: RequestOptions,
         ) -> Result<Box<dyn ProducerStream>, HistorySummarizerProducerError> {
-            if self.state.lock().unwrap().stall_stream {
+            let mut state = self.state.lock().unwrap();
+            if state.stall_stream {
                 return Ok(Box::new(StallingStream));
             }
-            Ok(Box::new(FakeStream(VecDeque::new())))
+            let ends = state.stream_error.take().map(Err);
+            Ok(Box::new(FakeStream(ends.into_iter().collect())))
         }
 
         async fn close_route(
@@ -2866,6 +2887,36 @@ mod tests {
             matches!(error, HistorySummarizerProducerError::TimedOut),
             "expected TimedOut, got {error:?}"
         );
+    }
+
+    /// The timer of the request and that of the wait around it have one length. Where the request's ends first, the run
+    /// has met its limit all the same. An answer of the host is none, whatever its code.
+    #[tokio::test]
+    async fn an_attempt_whose_own_request_expires_first_reports_timed_out() {
+        use HistorySummarizerSendOutcome::{NotSent, OutcomeUnknown, Terminal};
+        for (outcome, code, timed_out) in [
+            (OutcomeUnknown, "deadline_expired", true),
+            (NotSent, "deadline_expired", true),
+            (Terminal, "deadline_expired", false),
+            (OutcomeUnknown, "cancelled", false),
+        ] {
+            let connection = connection(1, []);
+            connection.state.lock().unwrap().stream_error =
+                Some(HistorySummarizerProducerError::Call(
+                    HistorySummarizerCallFailure::untagged(outcome, code, "request stopped"),
+                ));
+            let (mut producer, _) = producer(connection, None).await;
+            producer.bind_session("session");
+            let error = producer
+                .await_output("run")
+                .await
+                .expect_err("the subscription ends with an error");
+            assert_eq!(
+                matches!(error, HistorySummarizerProducerError::TimedOut),
+                timed_out,
+                "{outcome:?} {code}: {error:?}"
+            );
+        }
     }
 
     #[test]
