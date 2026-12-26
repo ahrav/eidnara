@@ -341,6 +341,7 @@ impl QueryEmbedder for ScriptedEmbedder {
 struct UnyieldingEmbedder {
     outcome: EmbedResult,
     calls: AtomicUsize,
+    deadline: std::sync::OnceLock<tokio::time::Instant>,
     held: Duration,
 }
 
@@ -348,10 +349,11 @@ impl QueryEmbedder for UnyieldingEmbedder {
     fn embed<'a>(
         &'a self,
         _text: &'a str,
-        _deadline: tokio::time::Instant,
+        deadline: tokio::time::Instant,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = EmbedResult> + Send + 'a>> {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::SeqCst);
+            self.deadline.set(deadline).unwrap();
             std::thread::sleep(self.held);
             self.outcome.clone()
         })
@@ -466,12 +468,19 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         let unyielding = Arc::new(UnyieldingEmbedder {
             outcome,
             calls: AtomicUsize::new(0),
+            deadline: Default::default(),
             held: Duration::from_millis(2_100),
         });
         daemon
             .handler()
             .set_query_embedder_for_test(Some(Arc::clone(&unyielding) as Arc<dyn QueryEmbedder>));
+        let asked = tokio::time::Instant::now();
         let (outcome, units) = daemon.outcome_observed(late.clone(), false).await;
+        let handed = *unyielding.deadline.get().unwrap() - asked;
+        assert!(
+            (Duration::from_secs(4)..Duration::from_secs(10)).contains(&handed),
+            "the embedder is handed the request's deadline: {handed:?}"
+        );
         let answer = body(outcome);
         assert_eq!(answer["kind"], "fused", "{answer}");
         assert_eq!(answer["degraded"], true);
@@ -490,6 +499,7 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         let unyielding = Arc::new(UnyieldingEmbedder {
             outcome,
             calls: AtomicUsize::new(0),
+            deadline: Default::default(),
             held: Duration::from_millis(400),
         });
         daemon
@@ -576,6 +586,7 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
     let faulting = Arc::new(UnyieldingEmbedder {
         outcome: Err(EmbedFailure::Faulted),
         calls: AtomicUsize::new(0),
+        deadline: Default::default(),
         held: Duration::from_millis(1_500),
     });
     daemon
