@@ -539,7 +539,9 @@ fn faults(
         }
     }
     for name in rows {
-        let held = |(probe, report): &(&str, Report)| probe == name && *report != Report::Same;
+        let held = |(probe, report): &(&str, Report)| {
+            probe == name && matches!(report, Report::Registered | Report::NotRun)
+        };
         if !reported.iter().any(held) {
             faults.push(format!(
                 "{name} has a row and no probe that reports itself registered"
