@@ -765,8 +765,8 @@ fn cut_the_bridge_of(pid: u32, record: &Path) -> String {
 
 /// The connection is cut under the three held runs. Each run ends at once: the daemon's log names
 /// a failed judging run, the ledger a failed classify attempt, and the review a request that
-/// ended without an answer. A run that ends asks the host to end its model call (the judging run
-/// and the classify task delete their session, the review cancels its run). The test prints what
+/// ended without an answer. A run that ends asks the host to end its model call (each of the
+/// three deletes its session; a fold cancels its run). The test prints what
 /// each caller recorded, what the host holds of the three calls ten seconds behind the cut, and
 /// what a classify task that begins behind the cut meets.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
