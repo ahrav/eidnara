@@ -129,7 +129,7 @@
         {
             "path": "tests/opencode-emptied-project-file.test.ts",
             "tier": "rust-only",
-            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not",
+            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -180,7 +180,7 @@
         {
             "path": "tests/pi-emptied-project-file.test.ts",
             "tier": "pi-rust",
-            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory",
+            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
             "contract_refs": [
                 "U5-PORT"
             ]
