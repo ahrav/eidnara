@@ -2407,3 +2407,223 @@ async fn a_return_in_a_session_whose_window_ends_early_loses_no_prompt() {
         "in a session whose window ends early, the requests behind an edit or the return from it leave prompts out or hold summaries of the branch that the user left: {broken:#?}"
     );
 }
+
+/// The daemon process's user and system time so far, in clock ticks.
+fn cpu_ticks(pid: u32) -> u64 {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("process stat");
+    let fields: Vec<&str> = stat
+        .rsplit_once(") ")
+        .expect("stat fields")
+        .1
+        .split(' ')
+        .collect();
+    fields[11].parse::<u64>().expect("utime") + fields[12].parse::<u64>().expect("stime")
+}
+
+/// The model child's calls and the bytes of their prompts, from call `from` on.
+fn model_work(root: &Root, from: usize) -> (usize, u64) {
+    let calls = root.calls();
+    let bytes = calls[from..]
+        .iter()
+        .filter_map(|line| line.split(' ').nth(4)?.parse::<u64>().ok())
+        .sum();
+    (calls.len() - from, bytes)
+}
+
+/// What the memory store holds: used pages in bytes, and the session's segments and transcripts.
+fn store_weight(root: &Root) -> String {
+    let db = rusqlite::Connection::open_with_flags(
+        root.store_path(),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .expect("store opens for reading");
+    let number = |sql: &str| {
+        db.query_row(sql, [], |row| row.get::<_, i64>(0))
+            .expect(sql)
+    };
+    let used = (number("PRAGMA page_count") - number("PRAGMA freelist_count"))
+        * number("PRAGMA page_size");
+    format!(
+        "store used={used} segments={} transcripts={} transcript_bytes={} block_identities={}",
+        number("SELECT COUNT(*) FROM history_segments"),
+        number("SELECT COUNT(*) FROM chunk_transcripts"),
+        number("SELECT COALESCE(SUM(transcript_bytes),0) FROM chunk_transcripts"),
+        number("SELECT COUNT(*) FROM block_identities"),
+    )
+}
+
+/// Passes `rows` at 90 percent of the window until a pass starts no run, waiting for each run's end.
+/// Returns the last answer's reading and the passes made.
+async fn folded(
+    test: &str,
+    started: Instant,
+    root: &Root,
+    seat: &mut Seat,
+    rows: &[Value],
+) -> (Served, usize) {
+    let mut passes = 0;
+    loop {
+        passes += 1;
+        let response = seat.pass(rows, 90).await;
+        let fired = response["history_summarizer"]["fired"] == true;
+        assert!(
+            seat.run_ended(Duration::from_secs(120)).await,
+            "{test}: a run outlasted two minutes"
+        );
+        if !fired {
+            let served = served(rows, &response);
+            let lost = lost(rows, &served);
+            assert!(
+                lost.is_empty(),
+                "{test}: messages {lost:?} are neither kept nor summarized"
+            );
+            return (served, passes);
+        }
+        assert!(passes < 400, "{test}: the fold never settled");
+        let _ = started;
+        let _ = root;
+    }
+}
+
+/// The outside seat h148's measurement, on that seat's branch alone: in the fixture's daemon process, a
+/// session that folds as it grows, the `session.delete` that a session's end would send, and what the
+/// person's return then costs in runs of the summarizer's model, in the bytes of their prompts, in the
+/// process's time, and in what the first request behind the return carries.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "measurement"]
+async fn a_session_deleted_at_its_end_and_sent_again() {
+    let (test, started) = ("session-return", Instant::now());
+    let root = Root::new();
+    let mut fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let turns = env_count("H148_TURNS", 108);
+    let rows = session_rows(turns);
+    let text: usize = rows
+        .iter()
+        .map(|row| row["message"].to_string().len())
+        .sum();
+    record(
+        test,
+        started,
+        &format!(
+            "session of {} rows, {text} bytes of message JSON; empty {}",
+            rows.len(),
+            store_weight(&root)
+        ),
+    );
+
+    // The session as it grows: eight turns a step.
+    let (clock, cpu) = (Instant::now(), cpu_ticks(fixture.pid()));
+    let (mut end, mut passes) = (0, 0);
+    let mut last = None;
+    while end < rows.len() {
+        end = (end + 32).min(rows.len());
+        let (served, made) = folded(test, started, &root, &mut seat, &rows[..end]).await;
+        passes += made;
+        last = Some(served);
+    }
+    let grown = last.expect("a pass");
+    let (calls, prompt_bytes) = model_work(&root, 0);
+    record(
+        test,
+        started,
+        &format!(
+            "grown: {passes} passes, {calls} model runs, {prompt_bytes} bytes of prompts, {} ms, {} cpu ticks; summaries reach {:?}, {} rows kept; {}",
+            clock.elapsed().as_millis(),
+            cpu_ticks(fixture.pid()) - cpu,
+            grown.summarized.iter().map(|range| range.1).max(),
+            grown.rows.len(),
+            store_weight(&root)
+        ),
+    );
+
+    // The control: the session goes on with no delete.
+    let (clock, cpu, before) = (Instant::now(), cpu_ticks(fixture.pid()), root.calls().len());
+    let (kept_on, made) = folded(test, started, &root, &mut seat, &rows).await;
+    let (calls, prompt_bytes) = model_work(&root, before);
+    record(
+        test,
+        started,
+        &format!(
+            "kept: {made} passes, {calls} model runs, {prompt_bytes} bytes of prompts, {} ms, {} cpu ticks; summaries reach {:?}, {} rows kept",
+            clock.elapsed().as_millis(),
+            cpu_ticks(fixture.pid()) - cpu,
+            kept_on.summarized.iter().map(|range| range.1).max(),
+            kept_on.rows.len()
+        ),
+    );
+
+    // The session's end sends the delete.
+    let clock = Instant::now();
+    let deleted = request_json(
+        &seat.client,
+        seat.route,
+        json!({"method": "session.delete", "session_id": SESSION}),
+    )
+    .await;
+    record(
+        test,
+        started,
+        &format!(
+            "session.delete answered {deleted} in {} ms; {}",
+            clock.elapsed().as_millis(),
+            store_weight(&root)
+        ),
+    );
+
+    // `H148_RESTART=1`: the daemon is ended and started again between the delete and the return.
+    if env_count("H148_RESTART", 0) == 1 {
+        seat.close().await;
+        fixture.shutdown();
+        fixture = root.start();
+        seat = Seat::open(&fixture).await;
+        record(
+            test,
+            started,
+            "the daemon was ended and started again on the same data root",
+        );
+    }
+    // The person comes back: the harness sends the whole session again, pass after pass.
+    let grown_reach = grown.summarized.iter().map(|range| range.1).max();
+    let (clock, cpu, before) = (Instant::now(), cpu_ticks(fixture.pid()), root.calls().len());
+    let (mut passes, mut reached, mut kept_rows) = (0, None, 0);
+    for _ in 0..env_count("H148_RETURN_PASSES", 12) {
+        let pass_clock = Instant::now();
+        let served = held_pass(test, started, &root, &mut seat, &rows, 90).await;
+        let answered = pass_clock.elapsed().as_millis();
+        settled(test, started, &root, &seat, Duration::from_secs(120)).await;
+        passes += 1;
+        reached = served.summarized.iter().map(|range| range.1).max();
+        kept_rows = served.rows.len();
+        record(
+            test,
+            started,
+            &format!(
+                "return pass {passes}: answered in {answered} ms, summaries reach {reached:?}, {kept_rows} rows kept of {}, model runs behind the return {}",
+                rows.len(),
+                root.calls().len() - before
+            ),
+        );
+        if reached >= grown_reach {
+            break;
+        }
+        // A run that the host refused rests for a minute; the next pass behind the rest fires again.
+        if seat.status().await["history_summarizer"]["failure_backoff_at_ms"].is_i64() {
+            tokio::time::sleep(Duration::from_secs(61)).await;
+        }
+    }
+    let (calls, prompt_bytes) = model_work(&root, before);
+    record(
+        test,
+        started,
+        &format!(
+            "return: {passes} passes, {calls} model runs, {prompt_bytes} bytes of prompts, {} ms, {} cpu ticks; summaries reach {reached:?}, {kept_rows} rows kept; {}",
+            clock.elapsed().as_millis(),
+            cpu_ticks(fixture.pid()) - cpu,
+            store_weight(&root)
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    fixture.shutdown();
+}
