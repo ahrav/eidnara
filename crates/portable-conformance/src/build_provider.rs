@@ -63,8 +63,9 @@ const CLOSE_WAIT: Duration = Duration::from_secs(10);
 /// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the one
 /// long wait of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which is the host
 /// runtime client's `CLIENT_SHUTDOWN_TIMEOUT` of 5 s for the close of the gateway's client, and 1 s for the steps
-/// between it and the exit. The exit also waits up to 2 s for the writer of the gateway's log, which ends at its last
-/// line here: the provider starts its gateways with standard error on the null device, which takes each line at once.
+/// between it and the exit. The exit also waits for the writer of the gateway's log, up to 2 s in a build of this
+/// source and up to 100 ms in the pinned build of release 1. No reader can hold that writer here: the provider starts
+/// its gateways with standard error on the null device, which takes each line at once.
 const EXIT_PROBE: Duration = Duration::from_secs(6);
 const MAX_UNKNOWN_RESENDS: usize = 8;
 
