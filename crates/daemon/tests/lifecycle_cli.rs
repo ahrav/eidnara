@@ -4306,3 +4306,143 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
         janitor.active = false;
     }
 }
+
+/// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
+/// write with ENOSPC as a file on a full disk does. The exit code is `-1` where a signal ended the process.
+#[cfg(target_os = "linux")]
+fn run_with_refused_standard_error(root: &Path, args: &[&str]) -> CliOutput {
+    let refusing = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full opens for writing");
+    let output = Command::new(BIN)
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(refusing)
+        .output()
+        .expect("eidnara-host runs");
+    CliOutput {
+        code: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+        stderr: "standard error stood on /dev/full".to_owned(),
+    }
+}
+
+/// An outside seat's probe (h94, attack, hardening): a usage error exits 2 where standard error refuses its text.
+/// A command that writes the text with `eprintln!` panics on the refused write, and the panic's exit is 101.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_usage_error_exits_2_where_standard_error_refuses_its_text() {
+    let root = tempfile::tempdir().expect("root");
+    let out = run_with_refused_standard_error(root.path(), &["bogus"]);
+    assert_eq!(
+        (out.code, out.stdout.as_str()),
+        (2, ""),
+        "a usage error on a refused standard error"
+    );
+}
+
+/// An outside seat's probe (h94, attack, hardening): a `start` whose spawn fails answers its result line and
+/// exits 1 where standard error refuses the line that names the cause, as it does where standard error takes it
+/// (`spawn_failures_name_their_cause_on_stderr`). A command that writes the cause with `eprintln!`, ahead of the
+/// result, ends with exit 101 and no result on a full disk under the file that holds standard error.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the_cause() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let coordination = data.join(".eidnara-coordination");
+    std::fs::create_dir_all(coordination.join("eidnara.log")).expect("log path as a directory");
+    std::fs::set_permissions(&coordination, std::fs::Permissions::from_mode(0o700))
+        .expect("coordination mode");
+
+    let failed = run_with_refused_standard_error(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_eq!(
+        failed.code, 1,
+        "the exit of a start whose spawn failed; its standard output: {:?}",
+        failed.stdout
+    );
+    assert_result(&failed.json(), "start", false, "stopped", "internal_error");
+    assert_eq!(run(&data, &["probe"]).json()["state"], "stopped");
+}
+
+/// An outside seat's probe (h94, attack, hardening): a `restart` that has stopped the running daemon and whose
+/// successor does not spawn answers its result, with the stop it committed, where standard error refuses the line
+/// that names the cause. One that ends with exit 101 and no result leaves its caller untold that the daemon it
+/// asked to restart is stopped.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_standard_error_refuses_the_cause()
+ {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    let running = recorded_daemon(&data).expect("the running daemon's record");
+
+    // The running daemon keeps its open log under another name, and no successor can open a directory as its log.
+    let log = coordination_dir(&data).join("eidnara.log");
+    std::fs::rename(&log, log.with_extension("kept")).expect("the log is renamed");
+    std::fs::create_dir(&log).expect("a directory stands at the log's path");
+
+    let failed = run_with_refused_standard_error(&data, &["restart"]);
+    assert_eq!(
+        failed.code, 1,
+        "the exit of a restart whose successor did not spawn; its standard output: {:?}",
+        failed.stdout
+    );
+    let result = failed.json();
+    assert_result(&result, "restart", false, "stopped", "internal_error");
+    assert_eq!(
+        result["effects"],
+        serde_json::json!({"stop_committed": true, "start_committed": false})
+    );
+
+    // The effects are what the processes show: the daemon that ran has ended, and none runs in its place.
+    let process = format!("/proc/{running}/stat");
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    janitor.active = false;
+    assert_result(
+        &run(&data, &["status"]).json(),
+        "status",
+        false,
+        "stopped",
+        "not_running",
+    );
+}

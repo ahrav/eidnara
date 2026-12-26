@@ -10,12 +10,20 @@
 //! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
 //! its log's writer thread or the thread that reads its input, read input, or write output.
 
-#![deny(unsafe_code)]
+#![deny(unsafe_code, clippy::print_stderr)]
 
 /// A transform pass allocates and frees its window's strings across the unit thread and the
 /// per-block map's workers; mimalloc keeps those frees on per-thread pages.
 #[global_allocator]
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+/// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
+/// and its exit. `eprintln!` panics there.
+macro_rules! errln {
+    ($($line:tt)*) => {{
+        let _ = writeln!(std::io::stderr(), $($line)*);
+    }};
+}
 
 #[path = "eidnara_host/serve.rs"]
 mod serve;
@@ -538,7 +546,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             i32::from(answer["kind"] == "terminal")
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search {}: {reason}", operation.method());
+            errln!("eidnara-host: search {}: {reason}", operation.method());
             1
         }
     }
@@ -1427,8 +1435,8 @@ fn start_phase(
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
             match error.child_error {
-                Some(child) => eprintln!("eidnara-host: {} ({child})", error.message),
-                None => eprintln!("eidnara-host: {}", error.message),
+                Some(child) => errln!("eidnara-host: {} ({child})", error.message),
+                None => errln!("eidnara-host: {}", error.message),
             }
             return resolved_but_failed("stopped", "internal_error");
         }
@@ -1711,7 +1719,7 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
             0
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search admission not installed: {reason}");
+            errln!("eidnara-host: search admission not installed: {reason}");
             1
         }
     }
@@ -2038,9 +2046,7 @@ fn payload_sources(
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        eprintln!(
-            "eidnara-host: --payload-dir requires --payload-manifest-digest in a release build"
-        );
+        errln!("eidnara-host: --payload-dir requires --payload-manifest-digest in a release build");
         return Err(("stopped", "native_payload_invalid"));
     }
     Ok(PayloadSources {
@@ -2761,7 +2767,7 @@ fn emit(result: DaemonResult) -> i32 {
             if result.ok { 0 } else { 1 }
         }
         Err(_) => {
-            eprintln!("eidnara-host: result serialization failed");
+            errln!("eidnara-host: result serialization failed");
             1
         }
     }
@@ -2777,8 +2783,8 @@ fn real_main() -> i32 {
     let command = match parse_args(&args) {
         Ok(command) => command,
         Err(message) => {
-            eprintln!("eidnara-host: {message}");
-            eprintln!("{USAGE}");
+            errln!("eidnara-host: {message}");
+            errln!("{USAGE}");
             return 2;
         }
     };
@@ -2838,7 +2844,7 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    eprintln!("eidnara-host: {}", error.message());
+                    errln!("eidnara-host: {}", error.message());
                     emit(envelope_failure_result("start", &error))
                 }
             }
@@ -2859,7 +2865,7 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    eprintln!("eidnara-host: {}", error.message());
+                    errln!("eidnara-host: {}", error.message());
                     emit(
                         envelope_failure_result("restart", &error).with_effects(Effects {
                             stop_committed: false,
@@ -2872,7 +2878,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                eprintln!("eidnara-host serve: {message}");
+                errln!("eidnara-host serve: {message}");
                 1
             }
         },
