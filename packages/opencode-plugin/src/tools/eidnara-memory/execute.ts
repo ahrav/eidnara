@@ -23,6 +23,7 @@ import {
     SENSITIVITIES,
     type Sensitivity,
     type SourceKind,
+    stateKey,
 } from "../../shared/kernel-client";
 import {
     ANTI_MEMORY_CATEGORY,
@@ -717,6 +718,14 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, [target]);
+            }
+            const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
+            if (
+                refusal === "invalid:admission_policy" ||
+                refusal === "unavailable:outcome_unknown"
+            ) {
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so neither answer tells of the target or of an earlier delivery.
+                return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(
                 `memory not found or not visible from this project: ${target}`,

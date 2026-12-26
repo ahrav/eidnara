@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { userEidnaraConfigPath } from "../opencode-runner/spawn";
+import { isSensitiveEnvKey } from "../secret-env-keys";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
@@ -198,6 +199,14 @@ export interface PiRunnerOptions {
      * with the project trusted for the run (`--approve`); Pi otherwise starts with them off.
      */
     promptTemplates?: boolean;
+    /** The `ANTHROPIC_API_KEY` that the plugin shows the daemon. Pi itself takes the key of its command line. */
+    anthropicKey?: string;
+    /**
+     * The file that the user's `pi` command runs. Pi is started from it as the user starts it: the plugin comes from
+     * the `packages` of its settings and from no flag, and none of this process's credentials reaches it, as the
+     * OpenCode runner passes none.
+     */
+    command?: string;
     /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
@@ -334,7 +343,7 @@ const INHERITED_ROLE_MARKERS = new Set([
 
 export function childEnv(
     env: PiIsolatedEnv,
-    opts: Pick<PiRunnerOptions, "bedrock"> = {},
+    opts: Pick<PiRunnerOptions, "anthropicKey" | "bedrock" | "command"> = {},
 ): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -342,6 +351,7 @@ export function childEnv(
         if (key === "NODE_ENV") continue;
         if (INHERITED_ROLE_MARKERS.has(key)) continue;
         if (opts.bedrock && key.startsWith("AWS_")) continue;
+        if (opts.command !== undefined && isSensitiveEnvKey(key)) continue;
         result[key] = value;
     }
     result.PI_CODING_AGENT_DIR = env.agentDir;
@@ -353,7 +363,7 @@ export function childEnv(
     // a path under `baseDir` ties the log's lifetime to the isolated environment.
     result.EIDNARA_LOG_PATH = join(env.baseDir, "eidnara.log");
     if (opts.bedrock) Object.assign(result, opts.bedrock.env);
-    else result.ANTHROPIC_API_KEY = "test-key-not-real";
+    else result.ANTHROPIC_API_KEY = opts.anthropicKey ?? "test-key-not-real";
     result.PI_OFFLINE = "1";
     result.PI_SKIP_VERSION_CHECK = "1";
     return result;

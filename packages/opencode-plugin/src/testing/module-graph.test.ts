@@ -53,7 +53,6 @@ const AWAITING_CONSUMER = new Map<string, string>([
     ],
     ["plugin/types.ts", "type-only"],
     ["tui/types/opencode-plugin-tui.d.ts", "type-only"],
-    ["shared/context-limit-provenance.ts", "type-only"],
     ["shared/opencode-config-dir-types.ts", "type-only"],
     ["shared/format-bytes.ts", "no consumer; the TUI formats bytes with its own local helper"],
     ["shared/subagent-runner.ts", "context_researcher (U3)"],

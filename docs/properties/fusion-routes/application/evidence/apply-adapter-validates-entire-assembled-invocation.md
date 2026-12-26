@@ -18,18 +18,21 @@ again 2026-12-23 for the shared session client and Pi's transform.
   upward rounding, and labels the charge `heuristic` with fixed revision
   `utf8-bytes-div-3.5-v1`. Its comment states that this projection never
   substitutes for native token counting.
-- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1889-1913`
-  validates `application.lengths` against all `inputLengths` before
-  `source.publish` publishes the candidate. The OpenCode and Pi transforms both
-  run it, under their own profiles.
+- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts#judge`
+  validates the candidate's lengths against all `inputLengths`. A pass calls it
+  before `source.publish` publishes the candidate, and declines on a refusal. The
+  OpenCode and Pi transforms both run it, under their own profiles.
 - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-116`
   checks admission at the limit, refusal one below it, shrinking, small-growth,
   and unknown-limit admission.
-- `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
-  drives fitting, over-limit, shrinking, small-growth, and untrusted-limit
-  outcomes through the OpenCode publication path.
-- `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1172` drives fitting,
-  over-limit, and small-growth outcomes through a real Pi session.
+- `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` drives
+  fitting, over-limit, shrinking, small-growth, and untrusted-limit outcomes
+  through the OpenCode publication path, from "publishes when the whole invocation
+  fits the context limit with headroom" to "gates nothing for a model models.dev
+  cannot name, although its usage sample inverts to the 128k default".
+- `packages/pi-plugin/src/transform/pi-delivery.test.ts` drives a refusal through a
+  real Pi session, in "leaves Pi's array unchanged when an invocation budget refusal
+  declines the pass".
 - `crates/daemon/tests/edit_receipts.rs:842-858` checks append allowance and
   replacement capacity before preparation. This is daemon boundary evidence,
   not proof that a host adapter validates its assembled invocation.

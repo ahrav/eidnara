@@ -16,14 +16,14 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
-import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
+import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
-import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
+import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
@@ -164,8 +164,9 @@ function add(results: CheckResult[], status: CheckStatus, message: string): void
 }
 
 /**
- * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from the Pi that starts
- * it, so a daemon that another harness starts again in between has none. Behind a `connectionFile` Pi starts no daemon.
+ * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from a Pi session on that
+ * version, whether the session starts the daemon or joins it, and keeps its copy. Behind a `connectionFile` no session
+ * brings it one.
  */
 function addPiNode(
     results: CheckResult[],
@@ -179,14 +180,11 @@ function addPiNode(
     else if (node === pinned)
         add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
     else {
-        const restart =
-            connectionFile === undefined
-                ? ", close every harness, run `eidnara daemon stop`, and start Pi first"
-                : "";
+        const again = connectionFile === undefined ? ", and open Pi again" : "";
         add(
             results,
             "warn",
-            `Pi runs on Node.js ${node}, and ${need}. A daemon that this Pi starts folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${restart}.`,
+            `Pi runs on Node.js ${node}, and ${need}. Without a copy from before the daemon folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${again}.`,
         );
     }
 }
@@ -509,10 +507,7 @@ async function runHealthChecks(options: {
     const noSummaries = summarizerDoctorText(
         options.storage?.summarizerFailures,
         "Pi",
-        // A configuration that does not load or is refused has a chain that nobody knows.
-        loadedConfig === undefined || loadedConfig.admission.status === "unresolved"
-            ? undefined
-            : normalizeSummarizerChain(loadedConfig.config.history_summarizer),
+        configuredChain(loadedConfig),
     );
     if (noSummaries !== undefined) add(results, "warn", noSummaries);
     const openFiles = options.storage?.openFiles;
@@ -523,6 +518,24 @@ async function runHealthChecks(options: {
     }
 
     return { results, repairPlan, ...summarize(results) };
+}
+
+/** The model chain that `loaded` configures. A configuration that does not load or is refused has a chain that nobody knows. */
+function configuredChain(
+    loaded: ReturnType<typeof loadPiConfigDetailed> | undefined,
+): string[] | undefined {
+    return loaded === undefined || loaded.admission.status === "unresolved"
+        ? undefined
+        : normalizeSummarizerChain(loaded.config.history_summarizer);
+}
+
+/** `configuredChain` of the configuration that Pi reads in `cwd`. */
+function loadedChain(cwd: string): string[] | undefined {
+    try {
+        return configuredChain(loadPiConfigDetailed({ cwd }));
+    } catch {
+        return undefined;
+    }
 }
 
 interface RepairOutcome {
@@ -588,12 +601,18 @@ async function runIssueFlow(options: {
     cwd: string;
     prompts: PromptIO;
     deps: DoctorDeps;
+    /** The storage check of the daemon for a project, and what it tells of the summarizer. */
+    storage: (projectRoot: string) => Promise<DaemonStorageCheck | undefined>;
+    /** Where Pi reads the configuration of the project of `cwd`. */
+    projectRoot: string;
 }): Promise<number> {
     options.prompts.intro("Eidnara for Pi Issue Report");
-    const title = await options.prompts.text("Issue title", {
-        placeholder: "Short summary of the Pi problem",
-        validate: (value) => (value.trim() ? undefined : "Title is required"),
-    });
+    const title = titleOf(
+        await options.prompts.text("Issue title", {
+            placeholder: "Short summary of the Pi problem",
+            validate: (value) => (titleOf(value) ? undefined : "Title is required"),
+        }),
+    );
     const description = await options.prompts.text("Issue description", {
         placeholder: "Describe what happened, what you expected, and repro steps",
         validate: (value) => (value.trim() ? undefined : "Description is required"),
@@ -602,7 +621,7 @@ async function runIssueFlow(options: {
     const spinner = options.prompts.spinner();
     spinner.start("Collecting sanitized Pi diagnostics");
     try {
-        const report = await options.deps.collectDiagnostics(options.cwd);
+        const report = await options.deps.collectDiagnostics(options.projectRoot);
         spinner.stop("Diagnostics collected");
 
         // A lone discovered session still filters: the append-only log can hold older sessions' records.
@@ -645,66 +664,65 @@ async function runIssueFlow(options: {
             sessionFilter = choice === "__all__" ? null : choice;
         }
 
-        // A selected session from another project gets that project's config,
-        // loader warnings, and dumps, not the current directory's. A session whose
-        // JSONL header carried no absolute `cwd` is labelled with its raw slug,
-        // which names no directory, so the report collected from `options.cwd` stands.
+        // Every section tells of one project: that of the selected session, or else the current one. A session whose
+        // JSONL header carried no absolute `cwd` is labelled with its raw slug, which names no directory.
         const selected = report.recentSessions.find(
             (session) => session.sessionId === sessionFilter,
         );
+        const projectRoot =
+            selected !== undefined && isAbsolute(selected.directory)
+                ? resolveProjectRootDirectory(selected.directory)
+                : options.projectRoot;
         let reportForBundle = report;
-        if (
-            selected !== undefined &&
-            isAbsolute(selected.directory) &&
-            selected.directory !== options.cwd
-        ) {
+        if (projectRoot !== options.projectRoot) {
             spinner.start(
-                `Collecting diagnostics for ${printableLine(selected.directory, SESSION_LABEL_MAX_LENGTH)}`,
+                `Collecting diagnostics for ${printableLine(projectRoot, SESSION_LABEL_MAX_LENGTH)}`,
             );
-            reportForBundle = await options.deps.collectDiagnostics(selected.directory);
+            reportForBundle = await options.deps.collectDiagnostics(projectRoot);
             spinner.stop("Diagnostics collected for the selected session");
         }
 
         spinner.start("Bundling Pi issue report");
+        // This can take seconds.
+        const storage = await options.storage(projectRoot);
+        const chain = loadedChain(projectRoot);
         const bundled = await bundleIssueReport(reportForBundle, description, title, {
             directory: options.deps.reportDirectory(),
             now: options.deps.now(),
             sessionFilter,
+            startedIn: options.cwd,
+            daemon: {
+                storage,
+                chain,
+                lastFailedRun: lastFailedRun(storage?.summarizerFailures, "Pi", chain),
+            },
         });
         spinner.stop(`Report written to ${bundled.path}`);
 
-        if (ghAvailableAndAuthed(options.deps)) {
-            const shouldSubmit = await confirmPublicIssue(options.prompts, bundled.path);
-            if (shouldSubmit) {
-                const result = options.deps.spawnSync(
-                    "gh",
-                    [
-                        "issue",
-                        "create",
-                        "-R",
-                        PUBLIC_ISSUE_REPOSITORY,
-                        "--title",
-                        bundled.title,
-                        "--body-file",
-                        bundled.path,
-                    ],
-                    { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
-                );
-                if (result.status === 0) {
-                    options.prompts.log.success(String(result.stdout).trim());
-                    options.prompts.outro("Issue submitted — thanks for the report!");
-                    return 0;
-                }
-                options.prompts.log.warn(String(result.stderr).trim() || "gh issue create failed");
+        const canPost = ghAvailableAndAuthed(options.deps);
+        const agreed = canPost ? await confirmPublicIssue(options.prompts, bundled) : undefined;
+        if (agreed !== undefined) {
+            const result = options.deps.spawnSync("gh", publicIssueArguments(agreed.title), {
+                input: agreed.body,
+                encoding: "utf-8",
+                stdio: ["pipe", "pipe", "pipe"],
+            });
+            if (result.status === 0) {
+                options.prompts.log.success(String(result.stdout).trim());
+                options.prompts.outro("Issue submitted — thanks for the report!");
+                return 0;
             }
-        } else {
+            options.prompts.log.warn(String(result.stderr).trim() || "gh issue create failed");
+        } else if (!canPost) {
             options.prompts.log.warn(
                 "gh CLI is unavailable or not authenticated; printing report for manual issue creation",
             );
         }
 
-        // The file keeps the log bytes; the terminal copy cannot move the cursor or forge lines.
-        console.log(printableBlock(bundled.bodyMarkdown));
+        // What the user took out of the file, also ahead of a no, is not in this copy. It cannot move the cursor or forge lines.
+        const byHand = agreed ?? readReport(bundled.path);
+        if (byHand !== undefined)
+            console.log(printableBlock(byHand.body.toString("utf8").replace(/\n$/, "")));
         options.prompts.log.info(
             `Open https://github.com/ahrav/eidnara/issues/new and attach ${bundled.path}`,
         );
@@ -733,23 +751,24 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     const prompts = options.prompts ?? deps.prompts;
     const cwd = options.cwd ?? process.cwd();
 
-    if (options.issue) {
-        return runIssueFlow({ cwd, prompts, deps });
-    }
-
-    prompts.intro("Eidnara for Pi Doctor");
     // Pi's extension reads a project's configuration from the root of its checkout, wherever Pi was started.
     const projectRoot = resolveProjectRootDirectory(cwd);
     const observe = options.daemonStorage ?? observeDaemonStorage();
     // A repair can register the package beside this command, so the second pass asks for the plugin anew. The daemon is
     // looked at once.
-    const storage = () =>
-        harnessStorageCheck(observe, configuredConnectionFile(projectRoot), registeredPiPackage);
+    const storage = (root: string) =>
+        harnessStorageCheck(observe, configuredConnectionFile(root), registeredPiPackage);
+
+    if (options.issue) {
+        return runIssueFlow({ cwd, prompts, deps, storage, projectRoot });
+    }
+
+    prompts.intro("Eidnara for Pi Doctor");
     const first = await runHealthChecks({
         cwd: projectRoot,
         prompts,
         deps,
-        storage: await storage(),
+        storage: await storage(projectRoot),
     });
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
@@ -766,7 +785,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
             cwd: projectRoot,
             prompts,
             deps,
-            storage: await storage(),
+            storage: await storage(projectRoot),
         });
         console.log("");
         prompts.log.message(

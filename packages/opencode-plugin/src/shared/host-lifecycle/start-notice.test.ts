@@ -4,17 +4,18 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
-import { remediationForReason } from "./contract";
+import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
 import { startObstacle } from "./policy";
 import {
     CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     credentialProcessProfile,
-    isPersistentStartRefusal,
+    KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
     STORAGE_UNAVAILABLE_NOTICE,
@@ -246,13 +247,23 @@ describe("managed start notice", () => {
     });
 
     it("explains an inadmissible AWS source selection", () => {
-        const notice = managedStartNotice("harness_unavailable", null, {
-            HOME: "/home/u",
-            AWS_PROFILE: "corp",
-        });
-        expect(notice).toContain(
-            "The AWS source selection is not admissible (AWS_REGION: missing)",
-        );
+        for (const [env, said] of [
+            [{ HOME: "/home/u" }, "(AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE."],
+            [
+                { HOME: "/home/u", AWS_REGION: "" },
+                "(AWS_REGION: empty). Set AWS_REGION, or unset AWS_PROFILE.",
+            ],
+            [
+                { HOME: "home", AWS_REGION: "eu-west-1" },
+                "(HOME: home_not_absolute). Correct it, or unset AWS_PROFILE.",
+            ],
+        ] as const) {
+            const notice = managedStartNotice("harness_unavailable", null, {
+                ...env,
+                AWS_PROFILE: "corp",
+            });
+            expect(notice).toContain(`The AWS source selection is not admissible ${said}`);
+        }
     });
 
     it("stays silent for a compatibility probe that missed its budget after a start", () => {
@@ -266,6 +277,20 @@ describe("managed start notice", () => {
         announcer.listen((notice) => seen.push(notice));
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
         expect(seen).toEqual([]);
+    });
+
+    it("writes a fact for each reason that it announces", () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            announcer.refused("startup_timeout", null);
+            for (const _ of [1, 2]) announcer.refused("harness_unavailable", null);
+            expect(facts.mock.calls).toEqual([
+                ["start_refused", { reason: "harness_unavailable" }],
+            ]);
+        } finally {
+            facts.mockRestore();
+        }
     });
 
     it("announces a timeout reason once it repeats", () => {
@@ -529,16 +554,57 @@ describe("managed start notice", () => {
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
 
-    it("announces the Kernel notice once and says what is in reach", () => {
+    it("announces each Kernel notice once and says what is in reach", () => {
         const announcer = createStartRefusalAnnouncer(() => ({}));
         const seen: string[] = [];
         announcer.listen((notice) => seen.push(notice));
-        announcer.kernelUnsupported();
-        announcer.kernelUnsupported();
+        announcer.kernelRefused("store_unsupported");
+        announcer.kernelRefused("store_unsupported");
         expect(seen).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
         expect(seen[0]).toContain("(kernel_unavailable: store_unsupported)");
         expect(seen[0]).toContain("`eidnara daemon doctor` shows the store's state");
         expect(seen[0]).toContain("Section 5 of https://github.com/ahrav/eidnara/blob/main/docs/");
+
+        announcer.kernelRefused("store_unavailable");
+        announcer.kernelRefused("store_unavailable");
+        announcer.kernelRefused("store_unsupported");
+        expect(seen.slice(1)).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
+        expect(seen[1]).toContain(
+            "could not be opened or read (kernel_unavailable: store_unavailable)",
+        );
+        expect(seen[1]).toContain(
+            "Where the store did not open, the `kernel store open failed` line",
+        );
+        expect(seen[1]).toContain("run `eidnara daemon restart`");
+        expect(seen[1]).not.toContain("empty store");
+    });
+
+    it("announces a Kernel notice beside a start refusal of the same reason, in either order", () => {
+        const start = (a: ReturnType<typeof createStartRefusalAnnouncer>) =>
+            a.refused("store_unavailable", null);
+        const kernel = (a: ReturnType<typeof createStartRefusalAnnouncer>) =>
+            a.kernelRefused("store_unavailable");
+        for (const order of [
+            [start, kernel],
+            [kernel, start],
+        ]) {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const seen: string[] = [];
+            announcer.listen((notice) => seen.push(notice));
+            for (const announce of [...order, ...order]) announce(announcer);
+            expect(seen).toHaveLength(2);
+            expect(seen).toContain(managedStartNotice("store_unavailable", null, {}));
+            expect(seen).toContain(KERNEL_UNAVAILABLE_NOTICE);
+        }
+    });
+
+    it("tells once of the daemon's network settings, though each start finds them so", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.network("the first start's notice");
+        announcer.network("the second start's notice");
+        announcer.listen((notice) => seen.push(notice));
+        expect(seen).toEqual(["the first start's notice"]);
     });
 
     it("lets no listener that rejects or throws reach the demand or the process", async () => {
@@ -559,7 +625,7 @@ describe("managed start notice", () => {
             };
             for (const listener of [rejects, throws]) {
                 const announcer = createStartRefusalAnnouncer(() => ({}));
-                announcer.kernelUnsupported();
+                announcer.kernelRefused("store_unsupported");
                 announcer.listen(listener);
                 announcer.storageUnavailable();
                 announcer.refused("harness_unavailable", null);
@@ -578,7 +644,7 @@ describe("managed start notice", () => {
 
     it("reports only a daemon-reported unavailable store through onStorageUnavailable", async () => {
         const dir = root();
-        const started = { ok: true, reason: "started", remediation: null };
+        const started = { ok: true, reason: "started", remediation: null, checks: [] };
         const outcomes = [
             { result: started, storage: "ready", storageReported: true },
             { result: started, storage: "starting", storageReported: true },
@@ -594,6 +660,14 @@ describe("managed start notice", () => {
                 storage: null,
             },
             { result: started, storage: "unavailable", storageReported: true },
+            {
+                result: {
+                    ...started,
+                    checks: [{ id: "artifact.harness_copy", reason: "harness_copy_unwritable" }],
+                },
+                storage: "ready",
+            },
+            { result: started, storage: "ready" },
         ];
         const demands = outcomes.length;
         const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
@@ -601,6 +675,7 @@ describe("managed start notice", () => {
             obstacle: ({ reason }: { reason: string }) => `what ${reason} knew`,
         } as never);
         const events: string[] = [];
+        const leftOut: (string | undefined)[] = [];
         try {
             await withProcessEnv({ HOME: dir, XDG_DATA_HOME: join(dir, "data") }, async () => {
                 const start = createLazyManagedDemandStart({
@@ -612,6 +687,7 @@ describe("managed start notice", () => {
                 });
                 for (let demand = 0; demand < demands; demand += 1) {
                     await start({ origin: "managed-default", capability: "context" });
+                    leftOut.push(runnerLeftOut());
                 }
             });
         } finally {
@@ -623,6 +699,7 @@ describe("managed start notice", () => {
             "what harness_unavailable knew",
             "storage_unavailable",
         ]);
+        expect(leftOut.slice(-2)).toEqual(["harness_copy_unwritable", undefined]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

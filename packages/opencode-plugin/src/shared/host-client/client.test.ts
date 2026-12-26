@@ -112,6 +112,39 @@ async function connected(
 }
 
 describe("HostClient", () => {
+    test("a route handle carries the credential differences of its answer and no word it cannot read", async () => {
+        const { client, daemon } = await connected();
+        const open = async (member: Record<string, unknown>, channel: number) => {
+            const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);
+            const request = await daemon.nextRequest();
+            daemon.respond(request.header, {
+                op: "route.open",
+                route_channel: channel,
+                route_epoch: ROUTE_EPOCH,
+                ...member,
+            });
+            return (await opening).credentialDifferences;
+        };
+
+        expect(await open({}, 11)).toBeUndefined();
+        expect(await open({ credential_differences: null }, 12)).toBeUndefined();
+        expect(await open({ credential_differences: {} }, 13)).toEqual({});
+        expect(
+            await open(
+                {
+                    credential_differences: {
+                        anthropic: "differs",
+                        google: "absent_on_host",
+                        openai: "absent_on_route",
+                        "amazon-bedrock": "a_later_word",
+                        "a-later-provider": "differs",
+                    },
+                },
+                14,
+            ),
+        ).toEqual({ anthropic: "differs", google: "absent_on_host", openai: "absent_on_route" });
+    });
+
     test("plain Pi-style objects cannot collide with the serialized body identity", async () => {
         const { client, daemon } = await connected();
         const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);

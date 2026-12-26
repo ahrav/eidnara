@@ -101,12 +101,18 @@ describe("summarizerNotice", () => {
         expect(text("Pi", [model, "aws_login"])).toContain("Run `aws sso login`");
         const profile = text("Pi", [model, "aws_credentials"]);
         expect(profile).not.toContain("sso login");
-        expect(profile).toContain("tries again by itself. If this stays, correct the profile");
+        expect(profile).toContain(
+            "tries again by itself. If this stays, correct the profile or the proxy setting",
+        );
     });
 
     it("offers no other model where that is no way out", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
-        expect(harness).toContain("Install the release of Pi that Eidnara's README names");
+        // A session of the release brings a daemon that runs its copy. Other credentials need another daemon.
+        expect(harness).toEndWith(
+            "Install the release of Pi that Eidnara's README names, and open Pi again. If the daemon was started with other " +
+                "credentials, close every harness, run `eidnara daemon stop`, and start again.",
+        );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
             "Choose a model of one of these with `eidnara setup`.",
@@ -150,7 +156,7 @@ describe("summarizerNotice", () => {
             }
             if (pair.includes("aws_credentials"))
                 expect(shown).toContain(
-                    "tries again by itself. If this stays, correct the profile",
+                    "tries again by itself. If this stays, correct the profile or the proxy setting",
                 );
         }
         const keys = text(
@@ -171,7 +177,7 @@ describe("summarizerNotice", () => {
             undefined,
         );
         expect(unnamed).toContain("or put the key right. Eidnara tries again");
-        expect(unnamed).toContain("correct the profile, close every harness");
+        expect(unnamed).toContain("correct the profile or the proxy setting, close every harness");
         expect(count(unnamed, "close every harness")).toBe(1);
     });
 

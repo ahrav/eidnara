@@ -18,13 +18,16 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import * as path from "node:path";
+import type { BedrockSettings } from "../bedrock";
 import type { AwsProfileSource } from "../host-client/aws-source";
+import type { NetworkLeftOut } from "../network-report";
 import {
     ContractViolation,
     type DaemonResultV1,
     exitAgreesWithResult,
     parseDaemonResult,
 } from "./contract";
+import { EXTRA_CA_VARIABLE } from "./network-settings";
 
 /** The fixed collision-free child descriptor for the retained launcher. */
 export const LAUNCHER_CHILD_FD = 3;
@@ -114,18 +117,52 @@ export interface NativeHarnessCandidate {
     source_roots: Record<string, string>;
 }
 
+/** The user's proxy and certificates for the daemon's two children. The names are a closed set, and no value of them may reach a log. */
+export interface NativeNetworkSettings {
+    variables?: Record<string, string>;
+    extra_ca_file?: string;
+    /** The settings that did not fit, by name. */
+    left_out?: Record<
+        string,
+        Extract<NetworkLeftOut, "value_too_long" | "path_not_absolute" | "no_room">
+    >;
+}
+
 export interface NativeStartupEnvelope {
     schema: 2;
     opencode?: NativeHarnessCandidate;
     pi?: NativeHarnessCandidate;
     credentials?: Record<string, string>;
     aws_source?: AwsProfileSource;
+    bedrock?: BedrockSettings;
+    network?: NativeNetworkSettings;
 }
 
 const MAX_STDOUT_BYTES = 256 * 1024;
 const STDIO_FLUSH_GRACE_MS = 250;
 /** The host rejects stdin envelopes larger than 64 KiB (`spawn.rs` `MAX_ENVELOPE_BYTES`). */
 const MAX_ENVELOPE_BYTES = 64 * 1024;
+
+/**
+ * `envelope` with the user's network settings. Where they do not fit the launcher's bound beside the rest, each is left
+ * out by name, so that they stop no start that would go without them.
+ */
+export function withNetworkSettings(
+    envelope: NativeStartupEnvelope,
+    network: NativeNetworkSettings | undefined,
+): NativeStartupEnvelope {
+    if (network === undefined) return envelope;
+    const names = Object.keys(network.variables ?? {});
+    if (network.extra_ca_file !== undefined) names.push(EXTRA_CA_VARIABLE);
+    const noRoom = Object.fromEntries(names.map((name) => [name, "no_room" as const]));
+    const forms = [network, { left_out: { ...network.left_out, ...noRoom } }].map((settings) => ({
+        ...envelope,
+        network: settings,
+    }));
+    const fits = (form: NativeStartupEnvelope): boolean =>
+        Buffer.byteLength(JSON.stringify(form)) <= MAX_ENVELOPE_BYTES;
+    return forms.find(fits) ?? envelope;
+}
 /**
  * Largest delay `setTimeout` honors. Node and Bun coerce a larger value to 1ms
  * with a `TimeoutOverflowWarning`.
@@ -188,9 +225,7 @@ function collectChild(child: ChildProcess, deadlineAt: number): Promise<Collecte
         child.stderr?.on("error", () => {});
         // Stderr is tainted diagnostics: drain it so a child writing more than
         // one pipe buffer cannot block, and discard every byte — it never
-        // reaches an error or result. Draining keeps the read end open for the
-        // child's whole run; closing it early would make the next child-side
-        // write take EPIPE/SIGPIPE and turn a healthy run into a signal exit.
+        // reaches an error or result.
         child.stderr?.resume();
         // `error` also fires when a later `kill` cannot be delivered; by then a
         // process exists and may have begun its command.

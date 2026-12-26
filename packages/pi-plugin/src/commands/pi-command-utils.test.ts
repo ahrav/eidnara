@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+    answerCommand,
     CTX_STATUS_CUSTOM_TYPE,
     type CtxStatusEntryData,
     type PiMessageSender,
@@ -60,6 +61,34 @@ describe("eidnara-status entries", () => {
         expect(customType).toBe(CTX_STATUS_CUSTOM_TYPE);
         expect(renderer).toBeDefined();
         expect(renderer?.({ data: undefined }, { expanded: false }, {})).toBeUndefined();
+    });
+
+    it("draws an unstored text while the process has it, and the stored one from the session file", () => {
+        type Drawn = { render(width: number): string[] } | undefined;
+        type Renderer = (entry: { data: unknown }, options: unknown, theme: unknown) => Drawn;
+        let renderer: Renderer | undefined;
+        let appended: unknown;
+        const pi = {
+            registerEntryRenderer(_type: string, value: Renderer) {
+                renderer = value;
+            },
+            appendEntry(_type: string, data?: unknown) {
+                appended = data;
+            },
+        } as unknown as PiMessageSender;
+        const host = { pi, drawsEntries: registerCtxStatusEntryRenderer(pi) };
+        const ctx = { hasUI: true, mode: "tui" } as unknown as Parameters<typeof answerCommand>[1];
+        const content = { title: "List", text: "a listed memory", stored: "not kept" };
+        answerCommand(host, ctx, content, "listed");
+
+        const plain = (_color: string, text: string) => text;
+        const theme = { bold: (text: string) => text, fg: plain, bg: plain };
+        const draw = (data: unknown) => renderer?.({ data }, {}, theme)?.render(80).join("\n");
+        expect(draw(appended)).toContain("a listed memory");
+        expect(draw(appended)).not.toContain("not kept");
+        const reopened = draw(JSON.parse(JSON.stringify(appended)));
+        expect(reopened).toContain("not kept");
+        expect(reopened).not.toContain("a listed memory");
     });
 
     it("keeps statuses model-invisible on Pi 0.80.2 without entry renderers", () => {

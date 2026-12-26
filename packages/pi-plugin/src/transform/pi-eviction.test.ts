@@ -4,11 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
-import type {
-    CompactionEntry,
-    ExtensionFactory,
-    SessionBeforeCompactEvent,
-    SessionBeforeCompactResult,
+import {
+    type CompactionEntry,
+    type ExtensionFactory,
+    type SessionBeforeCompactEvent,
+    type SessionBeforeCompactResult,
+    SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { Type } from "typebox";
@@ -53,17 +54,22 @@ afterEach(async () => {
 
 const M0 = "<session-history>\n## 1-2 · folded\n</session-history>";
 const MEMORY = "\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+const SINCE =
+    "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 newer\n</new-history_segments>\n</session-history-since>";
 
 /**
  * A daemon that folds every pass through the second-newest row. A `fixed` daemon renders the
  * boundary of its first pass on every later pass, so the acknowledged boundary never moves.
- * `memory` is what its text holds behind the history.
+ * `memory` is what its text holds behind the history, `since` the message behind that text, and
+ * `ahead` what the text holds ahead of the history.
  */
 function foldingDaemon(
     fixed = false,
     otherCallMs = 0,
     headOf: (rows: { id: string; message?: Json }[]) => number = (rows) => rows.length - 2,
     memory = "",
+    since = "",
+    ahead = "",
 ) {
     const transforms: Json[] = [];
     const boundaries: (string | undefined)[] = [];
@@ -101,10 +107,22 @@ function foldingDaemon(
                             id: "eidnara:synthetic:m0",
                             message: {
                                 role: "user",
-                                content: [{ type: "text", text: `${M0}${memory}` }],
+                                content: [{ type: "text", text: `${ahead}${M0}${memory}` }],
                                 timestamp: 0,
                             },
                         },
+                        ...(since
+                            ? [
+                                  {
+                                      id: "eidnara:synthetic:m1",
+                                      message: {
+                                          role: "user",
+                                          content: [{ type: "text", text: since }],
+                                          timestamp: 0,
+                                      },
+                                  },
+                              ]
+                            : []),
                     ],
                 },
                 { op: "keep", source: "input", start: head, count: rows.length - head },
@@ -427,8 +445,10 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("keeps the project memory in the request and out of the session Pi stores", async () => {
-        const { call } = foldingDaemon(false, 0, undefined, MEMORY);
+    it("keeps the profile and the project memory in the request and out of the session Pi stores", async () => {
+        const docs = "<project-docs>\nThe project.\n</project-docs>\n\n";
+        const profile = "<user-profile>\n- Speaks Danish.\n</user-profile>\n\n";
+        const { call } = foldingDaemon(false, 0, undefined, MEMORY, "", `${docs}${profile}`);
         try {
             harness = await createTestAgentSession({
                 cwd: root,
@@ -438,16 +458,20 @@ describe("Pi eviction", () => {
             await harness.session.prompt(`one ${"x".repeat(400)}`);
             await harness.session.prompt(`two ${"x".repeat(400)}`);
             await eventually(() => compactions(harness as TestAgentSession).length > 0);
-            expect(textOf(harness.requests.at(-1)?.messages[0])).toBe(`${M0}${MEMORY}`);
-            expect(compactions(harness)[0]?.summary).toBe(M0);
-            expect(JSON.stringify(harness.sessionManager.getEntries())).not.toContain("mem_1");
+            expect(textOf(harness.requests.at(-1)?.messages[0])).toBe(
+                `${docs}${profile}${M0}${MEMORY}`,
+            );
+            expect(compactions(harness)[0]?.summary).toBe(`${docs}${M0}`);
+            const stored = JSON.stringify(harness.sessionManager.getEntries());
+            expect(stored).not.toContain("mem_1");
+            expect(stored).not.toContain("Danish");
         } finally {
             call.mockRestore();
         }
     });
 
-    it("sends Pi's own array, led by m0, when a pass after the eviction throws", async () => {
-        const { call } = foldingDaemon();
+    it("sends Pi's own array, led by every summary, when a pass after the eviction throws", async () => {
+        const { call } = foldingDaemon(false, 0, undefined, MEMORY, SINCE);
         try {
             harness = await createTestAgentSession({
                 cwd: root,
@@ -466,7 +490,8 @@ describe("Pi eviction", () => {
             await harness.session.prompt("after the failure");
             const served = textOf(harness.requests.at(-1)?.messages[0]);
             expect(served).toStartWith("The conversation history before this point was compacted");
-            expect(served).toContain(M0);
+            expect(served).toContain(`${M0}\n\n${SINCE}`);
+            expect(served).not.toContain("mem_1");
         } finally {
             call.mockRestore();
         }
@@ -526,6 +551,85 @@ describe("Pi eviction", () => {
             const [compaction] = compactions(harness);
             expect(compaction?.details).toMatchObject({ sequence: 1 });
             expect(ends.filter((end) => end.result !== undefined)).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("has Pi write the text of an earlier build once more, and shows no failed compaction before", async () => {
+        const sessionManager = SessionManager.inMemory(root);
+        const say = (text: string) =>
+            sessionManager.appendMessage({ role: "user", content: text, timestamp: Date.now() });
+        say("one");
+        const kept = say("two");
+        // That build wrote the history and left out what stood behind it.
+        const eidnaraSummarySha256 = createHash("sha256").update(M0).digest("hex");
+        sessionManager.appendCompaction(M0, kept, 42, { sequence: 1, eidnaraSummarySha256 }, true);
+        const headOf = (rows: { id: string }[]) => rows.findIndex(({ id }) => id === kept);
+        const { call } = foldingDaemon(true, 0, headOf, "", SINCE);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                sessionManager,
+                settings: { compaction: { enabled: true, keepRecentTokens: 20_000 } },
+            });
+            const ends = compactionEnds(harness);
+            for (const turn of [1, 2, 3]) {
+                await harness.session.prompt(`turn ${turn}`);
+                await Bun.sleep(5);
+            }
+            expect(ends).toEqual([]);
+            await harness.session.prompt(`long ${"x".repeat(80_000)}`);
+            await eventually(() => ends.length > 0);
+            await harness.session.prompt("the last turn");
+            await Bun.sleep(20);
+            expect(ends.map(({ errorMessage }) => errorMessage)).toEqual([undefined]);
+            const { summary, firstKeptEntryId } = compactions(harness).at(-1) ?? {};
+            expect({ summary, firstKeptEntryId }).toEqual({
+                summary: `${M0}\n\n${SINCE}`,
+                firstKeptEntryId: kept,
+            });
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("hands an overflow back to Pi over the text of an earlier build, however much stands behind it", async () => {
+        const sessionManager = SessionManager.inMemory(root);
+        const say = (text: string) =>
+            sessionManager.appendMessage({ role: "user", content: text, timestamp: Date.now() });
+        say("one");
+        const kept = say(`two ${"x".repeat(80_000)}`);
+        const eidnaraSummarySha256 = createHash("sha256").update(M0).digest("hex");
+        sessionManager.appendCompaction(M0, kept, 42, { sequence: 1, eidnaraSummarySha256 }, true);
+        const headOf = (rows: { id: string }[]) => rows.findIndex(({ id }) => id === kept);
+        const { call } = foldingDaemon(true, 0, headOf, "", SINCE);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                sessionManager,
+                settings: SETTINGS,
+            });
+            const ends = compactionEnds(harness);
+            await clockPastCompaction(harness);
+            harness.respond([
+                fauxAssistantMessage("", {
+                    stopReason: "error",
+                    errorMessage: "prompt is too long: 213462 tokens > 200000 maximum",
+                }),
+                fauxAssistantMessage("pi summary"),
+                fauxAssistantMessage("pi summary"),
+                fauxAssistantMessage("after the recovery"),
+            ]);
+            // The text written once more at its own place makes nothing shorter, and Pi tries an overflow once.
+            await harness.session.prompt(`overflowing ${"x".repeat(80_000)}`);
+            await eventually(() => ends.some((end) => end.reason === "overflow"));
+            const overflow = ends.find((end) => end.reason === "overflow");
+            expect(overflow?.errorMessage).toBeUndefined();
+            expect(overflow?.result?.summary).toContain("pi summary");
+            expect(overflow?.result?.firstKeptEntryId).not.toBe(kept);
         } finally {
             call.mockRestore();
         }

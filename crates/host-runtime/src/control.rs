@@ -5,8 +5,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::handler::{ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind};
-use crate::model_execution::source_health;
+use crate::handler::{
+    CredentialDifferences, ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind,
+};
+use crate::model_execution::{bedrock, network, source_health};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -494,13 +496,24 @@ enum ClientControlResponse {
     RouteOpen {
         route_channel: u16,
         route_epoch: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        credential_differences: Option<CredentialDifferences>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        harness_unavailable: Option<&'static str>,
     },
 }
 
-pub fn route_open_response_json(channel: u16, epoch: u32) -> Vec<u8> {
+pub fn route_open_response_json(
+    channel: u16,
+    epoch: u32,
+    credential_differences: Option<CredentialDifferences>,
+    harness_unavailable: Option<&'static str>,
+) -> Vec<u8> {
     serde_json::to_vec(&ClientControlResponse::RouteOpen {
         route_channel: channel,
         route_epoch: epoch,
+        credential_differences,
+        harness_unavailable,
     })
     .expect("route response serialization cannot fail")
 }
@@ -1042,6 +1055,13 @@ pub fn host_status_response_json(
             sanitize_context_metrics(metrics, &mut sanitized_metrics);
         }
         if module == MODEL_EXECUTION_COMPONENT
+            && let Some(network) = metrics
+                .and_then(|metrics| metrics.get(network::NETWORK_KEY))
+                .and_then(network::sanitize)
+        {
+            sanitized_metrics.insert(network::NETWORK_KEY.to_owned(), network);
+        }
+        if module == MODEL_EXECUTION_COMPONENT
             && let Some(aws_credentials) = metrics
                 .and_then(|metrics| metrics.get(source_health::AWS_CREDENTIALS_KEY))
                 .and_then(source_health::sanitize)
@@ -1050,6 +1070,13 @@ pub fn host_status_response_json(
                 source_health::AWS_CREDENTIALS_KEY.to_owned(),
                 aws_credentials,
             );
+        }
+        if module == MODEL_EXECUTION_COMPONENT
+            && let Some(shown) = metrics
+                .and_then(|metrics| metrics.get(bedrock::BEDROCK_ENDPOINT_KEY))
+                .and_then(bedrock::sanitize)
+        {
+            sanitized_metrics.insert(bedrock::BEDROCK_ENDPOINT_KEY.to_owned(), shown);
         }
         components.insert(
             module.to_owned(),
@@ -1645,6 +1672,72 @@ mod tests {
     }
 
     #[test]
+    fn host_status_shows_no_more_of_a_bedrock_address_than_its_host() {
+        let status = |address: &str| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "bedrock_endpoint": address,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"].clone()
+        };
+        assert_eq!(
+            status("https://gw.corp:8443")["bedrock_endpoint"],
+            "https://gw.corp:8443"
+        );
+        assert_eq!(
+            status("https://user:canary@gw.corp"),
+            serde_json::json!({"model_execution_state": "ready"})
+        );
+    }
+
+    #[test]
+    fn host_status_names_the_network_settings_and_holds_no_value() {
+        let status = |network: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "network": network,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"].clone()
+        };
+        let block = serde_json::json!({
+            "taken": ["HTTPS_PROXY"],
+            "left_out": {"NODE_EXTRA_CA_CERTS": "file_missing"},
+        });
+        assert_eq!(status(block.clone())["network"], block);
+        for other in [
+            serde_json::Value::Null,
+            serde_json::json!({"taken": ["http://user:canary@proxy"], "left_out": {}}),
+        ] {
+            assert_eq!(
+                status(other),
+                serde_json::json!({"model_execution_state": "ready"})
+            );
+        }
+    }
+
+    #[test]
     fn host_status_names_a_failing_component_without_metrics() {
         let report = crate::handler::HealthReport {
             status: crate::handler::HealthStatus::Failing,
@@ -1928,8 +2021,32 @@ mod tests {
 
     #[test]
     fn route_open_response_keeps_its_tag() {
+        // If the host compared no credentials and has a runner, the answer has the bytes that a host without the members sends.
+        assert_eq!(
+            route_open_response_json(7, 77, None, None),
+            br#"{"op":"route.open","route_channel":7,"route_epoch":77}"#
+        );
+        assert_eq!(
+            route_open_response_json(7, 77, None, Some("descriptor_absent")),
+            br#"{"op":"route.open","route_channel":7,"route_epoch":77,"harness_unavailable":"descriptor_absent"}"#
+        );
+        let differences = CredentialDifferences::from([
+            (
+                "anthropic",
+                crate::handler::CredentialDifference::AbsentOnHost,
+            ),
+            (
+                "openai",
+                crate::handler::CredentialDifference::AbsentOnRoute,
+            ),
+        ]);
         let decoded: serde_json::Value =
-            serde_json::from_slice(&route_open_response_json(7, 77)).unwrap();
+            serde_json::from_slice(&route_open_response_json(7, 77, Some(differences), None))
+                .unwrap();
+        assert_eq!(
+            decoded["credential_differences"],
+            serde_json::json!({"anthropic": "absent_on_host", "openai": "absent_on_route"})
+        );
         assert_eq!(decoded["op"], "route.open");
         assert_eq!(decoded["route_channel"], 7);
         assert_eq!(decoded["route_epoch"], 77);

@@ -210,6 +210,128 @@ async fn clean_close_returns_exact_single_connection_capacity() {
     host.shutdown_gracefully().await;
 }
 
+/// A client that comes while the one place is taken waits, and gets it when the other client closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connect_waits_for_a_place_that_is_taken_when_it_comes() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 1).await;
+    let path = host.publication_path();
+    let first = Client::connect(&path).await.expect("the one place");
+    let second = tokio::spawn(async move { Client::connect(path).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!second.is_finished(), "the second client waits");
+    first.close().await.unwrap();
+    let second = second.await.unwrap().expect("the place of the first");
+    second.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+/// The wait for a place runs while the client signs in, as the client's own two seconds do. One that signs in behind it
+/// hears at once that the daemon is full.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_wait_for_a_place_counts_from_the_accept() {
+    let _serial = serial_failure_test().await;
+    let wait = Duration::from_millis(1_900);
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 1;
+        config.timing.auth_deadline = BUDGET;
+        config.timing.place_wait = wait;
+    })
+    .await;
+    let path = host.publication_path();
+    let info = host_runtime::read_connection_file(&path).unwrap();
+    let first = Client::connect(&path).await.expect("the one place");
+    let late = tokio::net::UnixStream::connect(&info.setup_socket).await;
+    let mut late = late.expect("the accept");
+    tokio::time::sleep(wait).await;
+    let begun = tokio::time::Instant::now();
+    let signed_in = host_runtime::authenticate_client(&mut late, &info, BUDGET).await;
+    signed_in.expect("the proof exchange");
+    let answer = host_runtime::setup_socket::activate_client(&mut late, begun + BUDGET).await;
+    assert!(matches!(
+        answer,
+        Err(host_runtime::setup_socket::SetupError::Full)
+    ));
+    let waited = begun.elapsed();
+    assert!(waited < wait / 2, "{waited:?} behind the sign-in");
+    first.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+/// Twenty clients in a row take the one place, each right behind the close of the one ahead of it. The place is mostly back
+/// by the time the next one asks, so `a_connect_waits_for_a_place_that_is_taken_when_it_comes` holds the wait for the
+/// permit, and `a_place_whose_rings_a_peer_still_holds_is_told_as_full` the wait for the memory of the rings.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connect_right_behind_a_close_waits_for_the_place() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 1).await;
+    for turn in 0..20 {
+        let client = Client::connect(host.publication_path())
+            .await
+            .unwrap_or_else(|error| panic!("turn {turn}: {error}"));
+        client.close().await.unwrap();
+    }
+    host.shutdown_gracefully().await;
+}
+
+/// A peer that has left the setup socket and still holds its rings keeps their memory and no permit. The next client hears
+/// that the daemon is full, and no socket that closes without a word. One that still waits when they are let go of gets
+/// the place: a host that takes one look for their memory refuses it at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_whose_rings_a_peer_still_holds_is_told_as_full() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 1).await;
+    let mut setup = support::raw_client::RawClient::connect_setup_only(&host.info)
+        .await
+        .expect("the proof exchange")
+        .into_stream();
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let rings = host_runtime::setup_socket::activate_client(&mut setup, deadline)
+        .await
+        .expect("the grant");
+    drop(setup);
+    let refused = Client::connect(host.publication_path())
+        .await
+        .expect_err("the rings are held");
+    assert!(refused.is_daemon_full(), "{refused}");
+    let path = host.publication_path();
+    let next = tokio::spawn(async move { Client::connect(path).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!next.is_finished(), "the next client waits for the rings");
+    drop(rings);
+    let next = next.await.unwrap().expect("the rings are let go of");
+    next.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+/// A client in the process of the host has a place where every other one is taken, and takes none from the others. No
+/// other client gets that place, and a second client of the process has none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_of_the_hosts_own_process_has_a_place_beside_all_others() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 1;
+        config.limits.own_connections = 1;
+    })
+    .await;
+    let path = host.publication_path();
+    let own = Client::connect_own(&path).await.expect("its own place");
+    let other = Client::connect(&path).await.expect("the other place");
+    for taken in [
+        Client::connect_own(&path).await,
+        Client::connect(&path).await,
+    ] {
+        assert!(taken.expect_err("both are taken").is_daemon_full());
+    }
+    own.close().await.unwrap();
+    let refused = Client::connect(&path).await.expect_err("it is kept");
+    assert!(refused.is_daemon_full(), "{refused}");
+    let again = Client::connect_own(&path).await.expect("it is free again");
+    again.close().await.unwrap();
+    other.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn setup_active_and_idle_sigkill_each_return_exact_capacity() {
     let _serial = serial_failure_test().await;
@@ -383,6 +505,8 @@ async fn sixteen_connections_serve_side_by_side_and_one_more_is_refused() {
     }
     let (closed, _) = clients.pop().expect("sixteen clients");
     closed.close().await.unwrap();
-    let next = connect_after_reclamation(&host.publication).await;
+    let next = Client::connect(&host.publication)
+        .await
+        .expect("the place of the closed one");
     next.close().await.unwrap();
 }

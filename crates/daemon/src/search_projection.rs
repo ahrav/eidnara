@@ -79,6 +79,7 @@ pub(crate) fn classify_store_failure(error: &StoreError) -> StoreFailure {
     match error {
         StoreError::Deadline => StoreFailure::Deadline,
         StoreError::Baseline(_)
+        | StoreError::OtherBaseline { .. }
         | StoreError::FenceCorrupt { .. }
         | StoreError::FenceMissing
         | StoreError::FenceExhausted { .. } => StoreFailure::Integrity,
