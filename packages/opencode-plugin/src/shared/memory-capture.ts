@@ -15,11 +15,14 @@ const BATCH_BYTES = 64 * 1024;
 const BATCH_MESSAGES = 32;
 const ACK_CACHE_ENTRIES = 8192;
 
+/** Whether the daemon reads `text` as empty: its `trim` takes U+0085, which JavaScript's keeps. */
+const blank = (text: string) => !/[^\s\u0085]/.test(text);
+
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
  * identity includes the native message id and byte offset, never model output. Each text is
  * well-formed UTF-8: the daemon refuses a whole call for half of a surrogate pair in one message. */
 export function* captureFragments(message: CaptureMessage): Generator<CaptureMessage> {
-    if (!message.text.trim()) return;
+    if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
     if (bytes.length <= CHUNK_BYTES && Buffer.byteLength(message.id) <= 256) {
         yield { ...message, text: bytes.toString("utf8") };
@@ -30,7 +33,7 @@ export function* captureFragments(message: CaptureMessage): Generator<CaptureMes
         let end = Math.min(start + CHUNK_BYTES, bytes.length);
         while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
         const text = bytes.subarray(start, end).toString("utf8");
-        if (text.trim()) yield { id: `${source}:${start}`, role: message.role, text };
+        if (!blank(text)) yield { id: `${source}:${start}`, role: message.role, text };
         start = end;
     }
 }

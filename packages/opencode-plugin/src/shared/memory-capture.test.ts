@@ -106,6 +106,17 @@ describe("memory capture checkpoint", () => {
         ]);
     });
 
+    it("leaves out a text or a fragment of U+0085 and blanks alone, which the daemon refuses as empty", () => {
+        for (const text of ["\u0085", " \u0085\n"])
+            expect([...captureFragments({ ...message, text })]).toEqual([]);
+        const long = `${"x".repeat(16 * 1024)}\u0085 `;
+        expect([...captureFragments({ ...message, text: long })].map(({ text }) => text)).toEqual([
+            "x".repeat(16 * 1024),
+        ]);
+        const kept = { ...message, text: "Use port 4321.\u0085" };
+        expect([...captureFragments(kept)]).toEqual([kept]);
+    });
+
     it("does not silently accept malformed replies or transport failures", async () => {
         for (const response of [null, {}, { state: "something_secret" }]) {
             const capture = createMemoryCaptureCheckpoint({ call: async () => response });
