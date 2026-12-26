@@ -2627,6 +2627,38 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
     rows(&rows_of);
 }
 
+/// A restart of the store refuses the case where a gateway is bound at it and where it follows the loss of the store.
+/// Rejects a loader that takes either, one that looks at the last gateway alone, and one that also refuses a gateway a
+/// call started and no Bind bound, which may stand across the step and be closed behind it. Behind the step a case binds,
+/// writes and loses the store as ahead of it.
+#[test]
+fn l20_a_store_restarts_where_no_gateway_is_bound_and_not_behind_its_loss() {
+    const RESTARTED: &str = r#", {"store": "restarted"}"#;
+    const BOUND: &str = "a case closes each bound gateway ahead of it";
+    const LOST_FIRST: &str = "no restart follows the loss of the store";
+    let close = |gateway: &str| format!(r#", {{"close": {{"gateway": "{gateway}"}}}}"#);
+    let (g, h) = (close("g"), close("h"));
+    let bound = bind("h", "[1]", r#""expect": {"bound": {}}"#);
+    let unbound = bind(
+        "h",
+        "[7]",
+        r#""expect": {"refused": "unsupported_version"}"#,
+    );
+    let retired = r#", {"retire": {"memory": "kept"}}"#;
+    rows(&[
+        (base("", RESTARTED), Some(BOUND)),
+        (base("", &format!("{bound}{g}{RESTARTED}")), Some(BOUND)),
+        (base("", &format!("{bound}{h}{RESTARTED}")), Some(BOUND)),
+        (base("", &format!("{LOST}{g}{RESTARTED}")), Some(LOST_FIRST)),
+        (base("", &format!("{g}{RESTARTED}")), None),
+        (base("", &format!("{g}{unbound}{RESTARTED}{h}")), None),
+        (
+            base("", &format!("{g}{RESTARTED}{bound}{OTHER}{retired}{LOST}")),
+            None,
+        ),
+    ]);
+}
+
 #[test]
 fn l13_a_find_expects_no_rejected_approach_that_has_expired() {
     let put = |expires: &str| {

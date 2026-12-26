@@ -491,6 +491,10 @@ impl Provider for Library {
                 }
                 Ok(())
             }
+            StoreState::Restarted => {
+                self.restart();
+                Ok(())
+            }
             StoreState::Behind { .. } => Err(ProviderError(
                 "the library serves no derived state".to_owned(),
             )),
@@ -685,6 +689,17 @@ fn every_case_file_runs_through_the_library() {
     assert_eq!(report.not_served, not_served);
     assert!(report.listed_but_not_served.is_empty());
     assert!(report.passed);
+}
+
+/// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
+/// leaves its daemon in place, which passes every case file.
+#[test]
+fn a_restart_of_the_store_starts_another_daemon() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let ended = library.daemon_pid();
+    (library.set_store(&StoreState::Restarted)).expect("the store comes back");
+    assert_ne!(library.daemon_pid(), ended);
 }
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored

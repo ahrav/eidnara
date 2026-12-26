@@ -9,7 +9,8 @@
 //! serves one run with one daemon, which the first `open` starts with standard input closed. The daemon is ready
 //! when `search status` leaves `store_starting` with its status record and status 0, or the terminal record
 //! `unavailable` and status 1. Each case gets its own directory and fresh
-//! workspace IDs. If a case stops the daemon, the next `open` restarts it. A daemon that `start` reports
+//! workspace IDs. If a case stops the daemon, the next `open` restarts it; a case's restart of the store closes each
+//! gateway that stands open, stops the daemon and starts it again. A daemon that `start` reports
 //! `already_running` at the provider's first start stays running. [`BuildProvider::stop`] and the provider's `Drop`
 //! implementation both run `stop`, the latter also while a panic unwinds; a process that ends without unwinding
 //! leaves the daemon running, which `eidnara-host stop` under the data root ends.
@@ -482,9 +483,9 @@ impl BuildProvider {
         }
     }
 
-    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns. The
-    /// interface has no call at a case's end, so the failure names the case that left the gateway open by its
-    /// number among the provider's opens.
+    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop`, or a restart of
+    /// the store, returns. The interface has no call at a case's end, so the failure names the case that left the gateway
+    /// open by its number among the provider's opens.
     fn end_case(&mut self) -> Result<(), ProviderError> {
         let mut closed = Ok(());
         let case = self.cases;
@@ -737,6 +738,11 @@ impl Provider for BuildProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => self.stop_daemon(),
+            StoreState::Restarted => {
+                self.end_case()?;
+                self.stop_daemon()?;
+                self.start()
+            }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
         }
     }

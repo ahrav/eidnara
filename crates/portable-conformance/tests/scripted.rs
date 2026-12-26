@@ -81,13 +81,13 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
         .collect();
     assert!(!stale.is_empty(), "a case expects stale");
     assert_eq!(tagged, stale, "the cases that name the derived source");
-    // The cases that name the host's records are the three files of them.
+    // The cases that name the host's records are the four files of them.
     let hosted: HashSet<String> = (fixtures().into_iter())
         .filter(|case| case.capability == Some(host_records_find()))
         .map(|case| case.name)
         .collect();
     assert_eq!(hosted, HashSet::from(HOST_RECORDS_FILES.map(named_in)));
-    // The cases that state a caution or hide a memory are the cautions file, the hide file and one of those three, which
+    // The cases that state a caution or hide a memory are the cautions file, the hide file and one of those four, which
     // lacks the capability it names first.
     let marked: HashSet<String> = (fixtures().into_iter())
         .filter(marks)
@@ -134,7 +134,8 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
 }
 
 /// The case files of the host's own records.
-const HOST_RECORDS_FILES: [&str; 3] = [
+const HOST_RECORDS_FILES: [&str; 4] = [
+    "host-records-behind-a-restart.json",
     "host-records-withheld.json",
     "host-records-beside-memory.json",
     "host-records-beside-hidden.json",
@@ -522,6 +523,52 @@ fn correct(stored: &Stored, rationale: &str) -> Statement {
         summary: "kilo".into(),
         rationale: rationale.into(),
     }
+}
+
+/// A restart of the store ends the binding of a gateway, whose handle then answers `denied` and whose name a Bind takes
+/// again, and leaves the rest as it stood: a cautioned memory, a hidden one, and the derived source behind a correction
+/// answer the same Finds as before. Rejects a provider that takes the step and does nothing, and one that opens the
+/// store afresh or brings its derived source up to date.
+#[test]
+fn a_restart_of_the_store_ends_the_binding_and_leaves_each_answer_as_it_was() {
+    let mut provider = opened();
+    let cautioned = put(&mut provider, "a", "kilo");
+    let hidden = put(&mut provider, "a", "kilo");
+    let behind = StoreState::Behind {
+        source: DERIVED_SOURCE.into(),
+    };
+    provider.set_store(&behind).expect("the copy falls behind");
+    let cautioned = seed(&mut provider, correct(&cautioned, "kilo"));
+    for statement in [
+        Statement::Caution {
+            key: cautioned.key.clone(),
+            revision: cautioned.revision,
+            caution: Caution::Disputed,
+        },
+        Statement::Hide {
+            key: hidden.key,
+            revision: hidden.revision,
+        },
+    ] {
+        provider.seed(&statement).expect("the statement applies");
+    }
+    let sources = ["memory", DERIVED_SOURCE];
+    let answers = |provider: &mut ScriptedProvider, handle: &str| {
+        sources.map(|source| found_on(provider, handle, source, "kilo", 5))
+    };
+    let ended = handle_on(&mut provider, &sources);
+    let before = answers(&mut provider, &ended);
+    let [(memory, _), (_, derived)] = &before;
+    assert_eq!((memory.len(), memory[0].label), (1, Some(Label::Disputed)));
+    let freshness = Freshness::Stale;
+    let stale = reports(&[(DERIVED_SOURCE, Coverage::Complete { freshness })]);
+    assert_eq!(*derived, stale);
+
+    (provider.set_store(&StoreState::Restarted)).expect("the store comes back");
+    let denied = sources.map(|source| (Vec::new(), reports(&[(source, Coverage::Denied)])));
+    assert_eq!(answers(&mut provider, &ended), denied);
+    let handle = handle_on(&mut provider, &sources);
+    assert_eq!(answers(&mut provider, &handle), before);
 }
 
 /// A store stated unavailable takes no memory write: a put, a correction and a retirement behind the statement are

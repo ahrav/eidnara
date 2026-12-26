@@ -204,6 +204,11 @@ pub enum StoreState {
     /// passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
+    /// The store stops and comes back in this one step, with every record, pair, caution, hide and retirement as it
+    /// stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// gateway is bound, and behind [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
+    /// no binding may stand across it.
+    Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
     /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no

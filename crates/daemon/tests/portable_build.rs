@@ -2126,6 +2126,53 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     }
 }
 
+/// A restart of the store closes the gateway that stands open, runs the launcher's `stop` and then its `start`, and
+/// waits for the store as the first start does; the close behind it, of the gateway it ended, passes, and the next Bind
+/// starts another gateway. A gateway that does not end cleanly fails the restart. Rejects a provider that takes the step
+/// and leaves its daemon in place, which passes every case file, and one that stops the daemon under an open gateway.
+#[test]
+fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemon() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[
+        ("GATEWAY", "again"),
+        ("SEARCH", "starting"),
+        ("STARTING", " starting"),
+    ]);
+    provider.open(None).expect("the launcher starts");
+    let request = sent(bind_ws());
+    provider.bind("g", &request).expect("a Bind");
+    let ahead = recorded.calls().len();
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("the store comes back");
+    let real = std::fs::canonicalize(recorded.scratch.path().join("data")).unwrap();
+    let start = ["start", "/dev/null", real.to_str().unwrap()];
+    let expected = [&["stop"][..], &start, &["search status"; 2]].concat();
+    assert_eq!(recorded.calls()[ahead..], expected);
+    provider
+        .close("g")
+        .expect("the restart ended the gateway already");
+    provider
+        .bind("g", &request)
+        .expect("a Bind behind the restart");
+    assert_eq!(
+        recorded.calls()[ahead + expected.len()..],
+        ["gateway"],
+        "a new gateway"
+    );
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "exit3")]);
+    provider.open(None).expect("the launcher starts");
+    provider.bind("g", &request).expect("the gateway answers");
+    let failed = provider.set_store(&StoreState::Restarted).err();
+    assert!(
+        (failed.as_ref()).is_some_and(|error| error.0.contains("status: 3")),
+        "{failed:?}"
+    );
+    assert!(!recorded.calls().contains(&"stop".to_owned()));
+}
+
 /// `open` returns once the store leaves `store_starting`: a status read that still names it is read again.
 #[test]
 fn open_reads_the_status_again_while_the_store_is_starting() {
@@ -2274,7 +2321,7 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
 
 /// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
 /// cases, the cautions file and the two files that hide a memory not served in both runs, no step leaves its route, and
-/// the counts by route are 290 sent, 6 refused and 14 raw: the scripted provider's 371 steps less the 61 of the seven
+/// the counts by route are 310 sent, 6 refused and 14 raw: the scripted provider's 391 steps less the 61 of the seven
 /// cases not served, which stop at their first Bind (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`
 /// and 5 of `host-records-beside-hidden.json`).
 /// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
@@ -2320,7 +2367,7 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "steps where the client left its route"
     );
-    assert_eq!((routes.sent, routes.refused, routes.raw), (290, 6, 14));
+    assert_eq!((routes.sent, routes.refused, routes.raw), (310, 6, 14));
     let own = routes.unavailable;
     assert!(own <= 3, "{own} steps the client answered itself");
 }
@@ -2389,10 +2436,10 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
 /// behind the conformance crate's example `client_filter` and every other command, `gateway --seed` among them, on
 /// the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
 /// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
-/// count worked by hand from the case files: of the 371 Bind, Find and Read steps, the seven cases not served stop
+/// count worked by hand from the case files: of the 391 Bind, Find and Read steps, the seven cases not served stop
 /// behind their first Bind and leave 61 unsent (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json` and 5
-/// of `host-records-beside-hidden.json`); of the 310 lines left, the 14 with a member the contract does not define and
-/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 290 that go to its client, the three steps of
+/// of `host-records-beside-hidden.json`); of the 330 lines left, the 14 with a member the contract does not define and
+/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 310 that go to its client, the three steps of
 /// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
 /// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
 /// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
@@ -2445,8 +2492,8 @@ exec "$LAUNCHED_HOST" "$@"
     let words = std::fs::read_to_string(&log).expect("the filter's log");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (287, 20, 3), "the filter's lines");
-    assert_eq!(words.lines().count(), 310, "one word for each line sent");
+    assert_eq!(counted, (307, 20, 3), "the filter's lines");
+    assert_eq!(words.lines().count(), 330, "one word for each line sent");
 }
 
 /// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon

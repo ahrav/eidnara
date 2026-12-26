@@ -24,13 +24,14 @@ use serde_json::{Value, json};
 const HOST_REVISION: &str = "through-client";
 
 /// The release set gives every case the result of the run at the interface, no step leaves its route, and the
-/// counts by route are those worked by hand from the case files: 371 Bind, Find and Read steps (75, 194 and 102), of
-/// which the three files of the host's own records hold 22 (`host-records-withheld.json` 2, 8 and 1,
-/// `host-records-beside-memory.json` 1, 4 and 0, `host-records-beside-hidden.json` 1, 5 and 0) and the others 349 (71,
-/// 177 and 101). The 14 steps with a member the contract does not define are raw, the 6 of `out-of-range.json` with a
-/// limit or a deadline out of its range are refused by the client itself, and the other 351 are sent, each as one line
-/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 357, the sent
-/// and the refused steps, and the provider behind it is called 365 times, once for each sent and each raw step: an
+/// counts by route are those worked by hand from the case files: 391 Bind, Find and Read steps (80, 201 and 110), of
+/// which the four files of the host's own records hold 27 (`host-records-withheld.json` 2, 8 and 1,
+/// `host-records-beside-memory.json` 1, 4 and 0, `host-records-beside-hidden.json` 1, 5 and 0,
+/// `host-records-behind-a-restart.json` 2, 3 and 0), `retired-behind-a-restart.json` 15 (3, 4 and 8) and the others 349
+/// (71, 177 and 101). The 14 steps with a member the contract does not define are raw, the 6 of `out-of-range.json` with
+/// a limit or a deadline out of its range are refused by the client itself, and the other 371 are sent, each as one line
+/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 377, the sent
+/// and the refused steps, and the provider behind it is called 385 times, once for each sent and each raw step: an
 /// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it.
 #[test]
 fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider() {
@@ -58,13 +59,13 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
             .filter(|step| step.operation == operation)
             .count()
     };
-    assert_eq!((of("bind"), of("find"), of("read")), (75, 194, 102));
+    assert_eq!((of("bind"), of("find"), of("read")), (80, 201, 110));
     assert_eq!(
         (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (351, 6, 14, 0)
+        (371, 6, 14, 0)
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 357, "the client's calls");
-    assert_eq!(inner.calls, 365, "the provider's Bind, Find and Read calls");
+    assert_eq!(calls.load(Ordering::SeqCst), 377, "the client's calls");
+    assert_eq!(inner.calls, 385, "the provider's Bind, Find and Read calls");
 }
 
 /// The contract crate's client with a count of its Bind, Find and Read calls.
