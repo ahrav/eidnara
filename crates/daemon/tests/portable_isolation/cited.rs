@@ -1,5 +1,7 @@
 //! The sentences of `docs/portable-contract.md` that a `same` probe cites as the reason its answer stands, and the
-//! test that the document still holds each of them.
+//! tests that hold them against the document.
+
+use eval_core::carries;
 
 /// Leaves the mapping of probe 4.5 to the host.
 pub const HOST_SETS_THE_DIRECTORY: &str = "A host sets the directory and the statement from its own trusted \
@@ -27,23 +29,67 @@ pub const DAEMON_USER_READS_THE_KEY: &str = "every process that runs as the daem
      and with it reach every workspace and every existing project under that root, also where that user runs the \
      daemon of another organization's data root.";
 
-/// Each run of white space in the document counts as one space, since the document wraps its sentences.
+/// The contract's document with each run of white space as one space, since it wraps its sentences.
+fn contract() -> String {
+    let document = include_str!("../../../../docs/portable-contract.md");
+    document.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The cited sentences that do not stand in `document` as whole words.
+fn missing(document: &str) -> Vec<String> {
+    let mut cited = vec![
+        HOST_SETS_THE_DIRECTORY.to_owned(),
+        HOST_CLOSES_THE_INPUT.to_owned(),
+        HOST_SENDS_BIND.to_owned(),
+        ONE_ORGANIZATION.to_owned(),
+        // Two clauses of one sentence, held with what joins them, so that no words can enter between them.
+        format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}"),
+    ];
+    cited.retain(|sentence| !carries(document, sentence));
+    cited
+}
+
 #[test]
 fn each_cited_sentence_stands_in_the_contract() {
-    let document = include_str!("../../../../docs/portable-contract.md");
-    let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
-    // Two clauses of one sentence, held with what joins them, so that no words can enter between them.
-    let within_one_root = format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}");
-    for sentence in [
-        HOST_SETS_THE_DIRECTORY,
-        HOST_CLOSES_THE_INPUT,
-        HOST_SENDS_BIND,
-        ONE_ORGANIZATION,
-        &within_one_root,
+    let gone = missing(&contract());
+    assert!(
+        gone.is_empty(),
+        "docs/portable-contract.md no longer holds a sentence that a probe cites: {gone:?}"
+    );
+}
+
+/// Each of these edits at a cited sentence takes that sentence from the document and leaves the others.
+#[test]
+fn an_edit_at_a_cited_sentence_is_seen() {
+    let document = contract();
+    for (held, edited, cited) in [
+        // A letter behind a citation's last word, and a word whose end reads as the citation's first.
+        (
+            "a tool caller's input",
+            "a tool caller's inputs",
+            HOST_SETS_THE_DIRECTORY,
+        ),
+        (
+            "A host sets the directory",
+            "A QA host sets the directory",
+            HOST_SETS_THE_DIRECTORY,
+        ),
+        // Another word, and words between two clauses that both still stand.
+        (
+            "reach one memory, whichever",
+            "reach one store, whichever",
+            ONE_MEMORY,
+        ),
+        (
+            "each acts for; and every process",
+            "each acts for, unless a host says otherwise; and every process",
+            ONE_MEMORY,
+        ),
     ] {
+        let gone = missing(&document.replace(held, edited));
         assert!(
-            document.contains(sentence),
-            "docs/portable-contract.md no longer holds a sentence that a probe cites: {sentence:?}"
+            matches!(&gone[..], [sentence] if sentence.starts_with(cited)),
+            "{edited}: {gone:?}"
         );
     }
 }
