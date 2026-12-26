@@ -1302,3 +1302,90 @@ async fn a_classifier_request_that_is_answered_at_its_stated_bound() {
         );
     }
 }
+
+/// `memory_classifier.run_task` whose caller waits as long as the task's budget, or a little
+/// longer: the caller's request deadline is `timeout_ms` plus a margin of 0, 50, 200 and 1,000
+/// ms, over `H135_MARGIN_ROUNDS` (6) commands each, with the model held. Behind each command the
+/// test waits two seconds and prints what the caller was told, the attempt's terminal, the
+/// receipt's state, and whether the host still holds the model call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_classify_task_whose_caller_waits_as_long_as_the_budget() {
+    use host_runtime::RequestOptions;
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "classify-margin";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memories = seed_memories(&fixture, &client, route, session, 2).await;
+    let generation = module_authority(&client, route, session).await;
+    let budget_ms = env_count("H135_CLASSIFY_BUDGET_MS", 1_500) as u64;
+    let rounds = env_count("H135_MARGIN_ROUNDS", 6);
+    let mut left_behind = 0;
+    for margin_ms in [0_u64, 50, 200, 1_000] {
+        let mut told: std::collections::BTreeMap<String, usize> = Default::default();
+        for round in 0..rounds {
+            let id = 80_000 + margin_ms * 100 + round as u64 * 10;
+            let before = fixture.counters(id);
+            assert_eq!(fixture.control(id + 1, "block-next-call")["ok"], true);
+            let command_id = format!("margin-{margin_ms}-{round}");
+            let command = json!({
+                "method": "memory_classifier.run_task",
+                "session_id": session,
+                "task": "classify",
+                "command_id": command_id,
+                "authority_generation": generation,
+                "payload": {"object_ids": memories, "model_chain": ["test/first"], "timeout_ms": budget_ms},
+            });
+            let answered = client
+                .request(
+                    route,
+                    serde_json::to_vec(&command).expect("request serializes"),
+                    RequestOptions {
+                        timeout: Duration::from_millis(budget_ms + margin_ms),
+                        ..RequestOptions::default()
+                    },
+                )
+                .await;
+            let caller = match &answered {
+                Ok(_) => "an answer".to_owned(),
+                Err(error) => error.code().to_owned(),
+            };
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let after = fixture.counters(id + 2);
+            let held = after["started"].as_u64().unwrap_or(0)
+                - before["started"].as_u64().unwrap_or(0)
+                > after["cancelled"].as_u64().unwrap_or(0)
+                    - before["cancelled"].as_u64().unwrap_or(0);
+            if held {
+                left_behind += 1;
+                // Free the backend process for the rounds behind this one.
+                fixture.control(id + 3, "release-blocked-call");
+            }
+            let row = store_rows(
+                root.path(),
+                &format!(
+                    "SELECT COALESCE((SELECT terminal_kind FROM memory_classifier_attempts a WHERE a.operation_key = r.operation_key ORDER BY attempt_index DESC LIMIT 1),'(none)') || ' / ' || r.state || ' ' || COALESCE(r.terminal_kind,'(none)') FROM memory_classifier_receipts r WHERE r.command_id = '{command_id}'"
+                ),
+            )
+            .join(";");
+            *told
+                .entry(format!(
+                    "caller: {caller}; attempt / receipt: {row}; model call {}",
+                    if held { "still held" } else { "ended" }
+                ))
+                .or_default() += 1;
+        }
+        println!(
+            "MARGIN caller's deadline = budget {budget_ms} ms + {margin_ms} ms, {rounds} commands: {told:#?}"
+        );
+    }
+    drop(client);
+    fixture.shutdown();
+    assert_eq!(
+        left_behind, 0,
+        "{left_behind} commands whose caller waited at least the task's whole budget left their model call behind"
+    );
+}
