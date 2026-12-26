@@ -1113,6 +1113,26 @@ repository, on the evaluation host.
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
 
+### D62. Eidnara asks no model for a temperature
+
+- State: in force from 2026-12-24. It replaces the retry of a refused temperature.
+- Choice: the summarizer, the memory classifier, the judging and the memory reviewer send the output-token bound and no
+  sampling value. The `session.send` generation object has no `temperature`, and a request that names one is refused as
+  any unknown field is. `history_summarizer.temperature` stays an accepted key without effect, since the block refuses
+  unknown keys whole, and a configuration that holds this one would lose its summarizer.
+  `context_researcher.temperature` is the user's choice for an OpenCode agent and still reaches it. In OpenCode a call
+  can carry one all the same: for some models, such as Gemini and Kimi, OpenCode sets its own where nobody names any. It
+  does so in the user's session as well, so the daemon's calls get the same one and it is left.
+- Reason: ten current models on Bedrock were asked with a temperature of 0.1 on 24 December 2026, five Claude and five
+  GPT and Grok models. All ten refused the request, in three wordings, and all ten answered it without the value. A
+  user of such a model had each first call refused, or no folds at all where the wording was not known.
+- Cost: a model outside those ten that takes a temperature was asked at 0.1, or at 0 by the reviewer, and now decodes
+  at its provider's default. Nobody has measured folds or sorting on such a model either way. A memory classifier run
+  that began before the upgrade and is asked again after it ends with a conflict, because the request digest is of
+  version 4: one scheduled run of a project at the most.
+- Evidence: the runs behind the figures of D2, D3 and D5 used Opus 5.5, one of the ten, so the
+  answers they count were given without a temperature. Anthropic's and OpenAI's own endpoints were not asked.
+
 ### D67. The daemon's Pi reaches Bedrock by the address and the HTTP version that the user's harness was started with
 
 - State: in force from the pull request that lands owner-queue row 326.

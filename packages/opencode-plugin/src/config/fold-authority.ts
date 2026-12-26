@@ -17,9 +17,10 @@ function hasVariableReference(text: string): boolean {
     return text.includes("{env:") || text.includes("{file:");
 }
 
+/** The daemon's `model_name` in `crates/daemon/src/config.rs` takes the same white space away. */
 function literalChainModel(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
-    const model = value.trim();
+    const model = value.trim().replace(/^([^/]*?)\s*\/\s*/, "$1/");
     return model === "" || hasVariableReference(model) ? undefined : model;
 }
 

@@ -177,9 +177,6 @@ pub const MAX_OUTPUT_TOKENS_BOUND: u64 = 1_000_000;
 /// Bounding the probe keeps stalled sends from holding every reserved handler slot while cancel, delete, and status requests wait behind them.
 pub const AVAILABILITY_PROBE_BUDGET: Duration = Duration::from_secs(5);
 
-/// `TEMPERATURE_RANGE` accepts `generation.temperature` values from 0.0 through 2.0.
-pub const TEMPERATURE_RANGE: std::ops::RangeInclusive<f64> = 0.0..=2.0;
-
 /// `ModelExecutionLimits::default()` uses the fixed product-contract capacities.
 ///
 /// `ModelExecutionLimits` lets deterministic tests exercise eviction, overflow, and saturation with smaller capacities.
