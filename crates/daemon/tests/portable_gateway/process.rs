@@ -448,20 +448,30 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         .join("eidnara")
         .join("portable-seeding.marker");
     std::fs::write(other_marker, b"").expect("the other root's marker");
-    let foreign = |output: &Output| {
-        String::from_utf8_lossy(&output.stderr).contains("seeding_publication_foreign")
-    };
     let unpublished = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
-    assert!(foreign(&unpublished), "{unpublished:?}");
+    let word =
+        "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written";
+    let told = String::from_utf8_lossy(&unpublished.stderr);
+    let [refused, cause] = told.lines().collect::<Vec<_>>()[..] else {
+        panic!("{told}");
+    };
+    let publication = runtime.join("connection.json");
+    assert_eq!(refused, word);
+    assert!(
+        cause.starts_with("eidnara-host gateway: no daemon runs")
+            && cause.ends_with(publication.to_str().expect("UTF-8")),
+        "{told}"
+    );
     quiet(&unpublished);
     copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
     assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
-    assert!(foreign(&misplaced), "{misplaced:?}");
+    let told = String::from_utf8_lossy(&misplaced.stderr);
+    assert_eq!(told, format!("{word}\n"), "a daemon runs");
     quiet(&misplaced);
     assert_eq!(
         daemon.tip().await,
@@ -1831,6 +1841,32 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             portable_contract::Refusal::DaemonUnreachable
         ))
     );
+}
+
+/// No line says that no daemon runs beside one that does: a daemon whose connection file others may read refuses the
+/// statement with the word alone. A killed daemon leaves its connection file, and the statement is `daemon_unreachable`.
+#[tokio::test]
+async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemon_runs() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let publication = daemon.fixture.connection_file();
+    let root = daemon.fixture.root().to_owned();
+    let statement = put("ws-beside", "n", "s");
+    let told = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&publication, mode).expect("the publication's mode");
+        let output = run(&root, &["--seed", &statement], b"");
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        String::from_utf8(output.stderr).expect("UTF-8")
+    };
+    assert_eq!(
+        told(0o644),
+        "eidnara-host gateway: seeding rejected (seeding_publication_foreign); nothing was written\n"
+    );
+    daemon.fixture.kill();
+    let killed = told(0o600);
+    assert!(killed.contains("daemon_unreachable"), "{killed}");
+    assert_eq!(killed.lines().count(), 1, "{killed}");
 }
 
 /// CF3, C2: the latch's check and the dial read one publication. A publication of the marked root replaced behind

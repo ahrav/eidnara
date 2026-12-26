@@ -21,7 +21,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
 /// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
-/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
+/// under the lifecycle lock; `bounded_line` bounds its line with a [`QueuedLog`].
 macro_rules! errln {
     ($($line:tt)*) => {{
         let _ = writeln!(std::io::stderr(), $($line)*);
@@ -792,6 +792,17 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
                     marker.display()
                 ));
             }
+            // The word also stands for a publication that the client refused, beside which a daemon can run.
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::FOREIGN_PUBLICATION
+                && std::fs::symlink_metadata(config.connection_file())
+                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+            {
+                gateway_error(&format!(
+                    "no daemon runs under this data root, which holds no connection file: {}",
+                    config.connection_file().display()
+                ));
+            }
             return 1;
         }
     };
@@ -816,6 +827,7 @@ const USAGE: &str = "\
 usage: eidnara-host <command>
 
   serve
+      (the daemon's own process: start runs it and hands it a record on standard input; by hand, run start)
   start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
   stop
   restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
@@ -981,8 +993,50 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 
 // -------------------------------------------------------------------------
 // The process never serializes native error detail.
-// This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
+// This covers results, which carry only closed static reasons; `instance_failure` and `refused` write to standard error.
 // -------------------------------------------------------------------------
+
+/// Writes one line to standard error. A standard error that is closed or that nobody reads costs neither the result
+/// nor the held lock.
+fn bounded_line(line: impl std::fmt::Display) {
+    if let Ok(mut log) = QueuedLog::start() {
+        let _ = log.write_all(format!("eidnara-host: {line}\n").as_bytes());
+        log.finish(Duration::from_millis(100));
+    }
+}
+
+/// A result's state and reason.
+type Refusal = (&'static str, &'static str);
+
+const INVALID_PAYLOAD: Refusal = ("stopped", "native_payload_invalid");
+
+/// Answers `refusal` with its cause in one line on standard error: the reason, the `cause` and, last, the `path`, whose
+/// line breaks are escaped. The cause is static words, a mode or an owner's id, and never a byte of a file.
+fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refusal {
+    let path = path.to_string_lossy();
+    bounded_line(format_args!(
+        "{}: {cause}: {}",
+        refusal.1,
+        path.escape_debug()
+    ));
+    refusal
+}
+
+/// What one look reads at `path`, a link itself included: its type, its owner and its mode.
+fn stands_at(path: &Path) -> String {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let Ok(entry) = std::fs::symlink_metadata(path) else {
+        return "a second look could not read it".to_owned();
+    };
+    let kind = match (entry.is_dir(), entry.is_symlink()) {
+        (true, _) => "a directory",
+        (_, true) => "a symbolic link",
+        _ => "no directory",
+    };
+    let (owner, mode) = (entry.uid(), entry.mode() & 0o7777);
+    format!("{kind} of the user id {owner} with the mode {mode:04o}")
+}
 
 /// What `look` finds, or nothing where it gets no thread or takes longer than `bound`. Nothing joins its thread, so the
 /// end of a runtime does not wait for a file system that stalled it.
@@ -1021,16 +1075,18 @@ fn refused_root(command: &'static str) -> Option<DaemonResult> {
 }
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
-    // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
-    if let Ok(mut log) = QueuedLog::start() {
-        let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish(Duration::from_millis(100));
+    // The error's own text gives each walk's name for the directory and four possible causes.
+    if let InstanceError::Insecure { path, .. } = error
+        && refuses_data_root(error)
+    {
+        let refusal = ("unavailable", "data_dir_insecure");
+        return refused(refusal, stands_at(path), path);
     }
+    bounded_line(error);
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
-        error if refuses_data_root(error) => ("unavailable", "data_dir_insecure"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {
@@ -1042,10 +1098,19 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     }
 }
 
+/// The directory of the staged payloads, for a cause's line.
+fn staged_payloads() -> PathBuf {
+    host_runtime::lifecycle_dir_path(None).unwrap_or_default()
+}
+
+/// The words for a failed step of the generation store. An invalid payload's bounded detail, which names no file, goes
+/// to standard error.
 fn generation_failure(error: &GenerationError) -> (&'static str, &'static str) {
     match error {
         GenerationError::InsufficientStorage => ("stopped", "insufficient_storage"),
-        GenerationError::NativePayloadInvalid { .. } => ("stopped", "native_payload_invalid"),
+        GenerationError::NativePayloadInvalid { detail } => {
+            refused(INVALID_PAYLOAD, detail, &staged_payloads())
+        }
         GenerationError::UnsupportedStateSchema => ("stopped", "unsupported_state_schema"),
         GenerationError::Instance(inner) => instance_failure(inner),
     }
@@ -1824,18 +1889,19 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
     }
 }
 
-/// The validation confirms that the generation was staged by this release for this target.
+/// The validation confirms that the generation was staged by this release for this target. The error names the
+/// comparison that failed.
 ///
 /// `validate` does not verify that the generation matches the running binary.
 fn generation_identity_matches(
     manifest: &GenerationManifest,
     target: &str,
-) -> Result<(), (&'static str, &'static str)> {
+) -> Result<(), &'static str> {
     if manifest.target != target {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("target");
     }
     if manifest.release_contract_sha256 != release_contract::release_contract_sha256() {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("release contract");
     }
     // A generation records the production inputs lock its payload was built against, and that lock fixes the
     // harness closures and the Pi child's runtime switches the payload's executable applies. This launcher starts
@@ -1847,9 +1913,16 @@ fn generation_identity_matches(
     if !unqualified_debug
         && manifest.inputs_lock_sha256 != daemon::production_inputs::production_inputs_lock_sha256()
     {
-        return Err(("stopped", "native_payload_invalid"));
+        return Err("production inputs lock");
     }
     Ok(())
+}
+
+/// `refusal` of a whole generation that another build staged, by the comparison `differs` names.
+fn another_builds(refusal: Refusal, differs: &'static str) -> Refusal {
+    let cause =
+        format!("another build staged the current payload: its {differs} is not this build's");
+    refused(refusal, cause, &staged_payloads())
 }
 
 /// Validated generation identity and optional open launcher descriptor.
@@ -1879,13 +1952,14 @@ fn generation_launcher(
         {
             Ok(None)
         } else {
-            Err(("stopped", "native_payload_invalid"))
+            let cause = "the staged payload lists no launcher";
+            Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()))
         };
     }
     validated
         .open_verified_file(PRODUCTION_LAUNCHER)
         .map(Some)
-        .map_err(|_| ("stopped", "native_payload_invalid"))
+        .map_err(|e| generation_failure(&e))
 }
 
 /// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
@@ -1925,6 +1999,10 @@ fn settle_installed(
 ///
 /// `payload_manifest_digest` requires the resolved generation to have been staged from that digest; a mismatch returns `native_payload_invalid`.
 ///
+/// With neither argument, a whole current generation that another build staged returns `native_payload_missing`: nothing
+/// is to be installed again, and the root holds no payload that this build starts. Each `native_payload_invalid`, and
+/// this `native_payload_missing`, has one line on standard error.
+///
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
 ///
@@ -1948,8 +2026,8 @@ fn resolve_generation(
             if let Some(digest) = running_generation {
                 protected.insert(digest.to_owned());
             }
-            let data_home = host_runtime::data_dir_path(None)
-                .map_err(|_| ("stopped", "native_payload_invalid"))?;
+            let data_home =
+                host_runtime::data_dir_path(None).map_err(|e| refused(INVALID_PAYLOAD, e, dir))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
             let reclaims =
                 match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
@@ -2000,11 +2078,17 @@ fn resolve_generation(
             // match its manifest fails here.
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
-                .map_err(|e| generation_failure(&e))?;
+                .map_err(|e| match e {
+                    GenerationError::NativePayloadInvalid { detail } => {
+                        refused(INVALID_PAYLOAD, format!("staging it: {detail}"), dir)
+                    }
+                    e => generation_failure(&e),
+                })?;
             let validated = store
                 .validate(&digest)
                 .map_err(|e| generation_failure(&e))?;
-            generation_identity_matches(&validated.manifest, target)?;
+            generation_identity_matches(&validated.manifest, target)
+                .map_err(|differs| another_builds(INVALID_PAYLOAD, differs))?;
             let launcher = generation_launcher(&validated)?;
             Ok(ResolvedGeneration { digest, launcher })
         }
@@ -2017,13 +2101,20 @@ fn resolve_generation(
                     let validated = store
                         .validate(&digest)
                         .map_err(|e| generation_failure(&e))?;
-                    generation_identity_matches(&validated.manifest, target)?;
+                    // A digest names a payload, and the start keeps the answer for one that does not fit.
+                    let refusal = match payload_manifest_digest {
+                        Some(_) => INVALID_PAYLOAD,
+                        None => ("stopped", "native_payload_missing"),
+                    };
+                    generation_identity_matches(&validated.manifest, target)
+                        .map_err(|differs| another_builds(refusal, differs))?;
                     // When `payload_manifest_digest` is supplied, `resolve_generation` rejects a generation whose `source_payload_manifest_sha256` differs or is absent.
                     if payload_manifest_digest.is_some_and(|expected| {
                         validated.manifest.source_payload_manifest_sha256.as_deref()
                             != Some(expected)
                     }) {
-                        return Err(("stopped", "native_payload_invalid"));
+                        let cause = "the current payload is not the named one, and no directory is";
+                        return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
                     let launcher = generation_launcher(&validated)?;
                     Ok(ResolvedGeneration { digest, launcher })
@@ -2041,6 +2132,8 @@ fn resolve_generation(
 
 /// Schema identifier of the trusted payload manifest release tooling writes next to a staged payload.
 const PAYLOAD_MANIFEST_SCHEMA: &str = "eidnara.payload-manifest/v1";
+/// Its name in the directory that `--payload-dir` gives.
+const PAYLOAD_MANIFEST_NAME: &str = "payload-manifest.json";
 
 /// Checks whether the running generation was staged from payload manifest digest `expected`.
 ///
@@ -2050,16 +2143,16 @@ fn running_generation_matches(
     observed: &LifecycleProbe,
     expected: &str,
 ) -> Result<(), &'static str> {
-    let invalid = "native_payload_invalid";
+    let invalid = |cause| refused(INVALID_PAYLOAD, cause, &staged_payloads()).1;
     let running = observed
         .record
         .as_ref()
         .map(|record| record.payload_manifest_digest.as_str())
         .filter(|digest| !digest.is_empty())
-        .ok_or(invalid)?;
+        .ok_or_else(|| invalid("the running daemon's record names no payload"))?;
     let store = GenerationStore::open_probe(None)
         .map_err(|error| generation_failure(&error).1)?
-        .ok_or(invalid)?;
+        .ok_or_else(|| invalid("a daemon runs, and no payload is staged"))?;
     generation_staged_from(&store, running, expected)
 }
 
@@ -2108,7 +2201,8 @@ fn generation_staged_from(
         .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
     if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
-        return Err("native_payload_invalid");
+        let cause = "the running daemon has another payload than the named one";
+        return Err(refused(INVALID_PAYLOAD, cause, store.root()).1);
     }
     Ok(())
 }
@@ -2164,32 +2258,41 @@ fn payload_sources(
     expected_manifest_digest: Option<&str>,
 ) -> Result<PayloadSources, (&'static str, &'static str)> {
     if let Some(expected) = expected_manifest_digest {
-        return trusted_payload_sources(dir, expected);
+        return trusted_payload_sources(dir, expected)
+            .map_err(|cause| refused(INVALID_PAYLOAD, cause, &dir.join(PAYLOAD_MANIFEST_NAME)));
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        errln!("eidnara-host: --payload-dir requires --payload-manifest-digest in a release build");
-        return Err(("stopped", "native_payload_invalid"));
+        let cause = "--payload-dir requires --payload-manifest-digest in a release build";
+        return Err(refused(INVALID_PAYLOAD, cause, dir));
     }
     Ok(PayloadSources {
-        sources: unqualified_payload_sources(dir)?,
+        sources: unqualified_payload_sources(dir).map_err(|_| {
+            let cause = "the payload is no readable directory of plain files, or an empty one";
+            refused(INVALID_PAYLOAD, cause, dir)
+        })?,
         inputs_lock_sha256: host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256.to_owned(),
     })
 }
 
+/// The files that the payload manifest under `dir` binds, where the manifest is the one of the digest and of this
+/// build. The error is the cause in words of this file, since a decoder's own text quotes the manifest.
 fn trusted_payload_sources(
     dir: &Path,
     expected_manifest_digest: &str,
-) -> Result<PayloadSources, (&'static str, &'static str)> {
+) -> Result<PayloadSources, &'static str> {
     use sha2::Digest;
 
-    let invalid = ("stopped", "native_payload_invalid");
-    let manifest_path = dir.join("payload-manifest.json");
+    let invalid = "it is no readable file of 1 byte to 1 MiB";
+    let manifest_path = dir.join(PAYLOAD_MANIFEST_NAME);
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(&manifest_path)
-        .map_err(|_| invalid)?;
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => "the directory holds no payload manifest",
+            _ => invalid,
+        })?;
     const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
     let meta = file.metadata().map_err(|_| invalid)?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_MANIFEST_BYTES {
@@ -2207,8 +2310,9 @@ fn trusted_payload_sources(
     let canonical = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
     // The digest binds the manifest's exact bytes, so serialization must match the producer byte-for-byte.
     if format!("{:x}", sha2::Sha256::digest(canonical)) != expected_manifest_digest {
-        return Err(invalid);
+        return Err("its SHA-256 without the last newline is not the named digest");
     }
+    let invalid = "this build does not read it as a manifest of its product and platform";
     let manifest: TrustedPayloadManifest =
         serde_json::from_slice(canonical).map_err(|_| invalid)?;
     let Some(target) = build_target() else {
@@ -2220,23 +2324,30 @@ fn trusted_payload_sources(
     };
     // The enforced floor is the contract row `supported_target` reads; the manifest's copies are release-tooling output already bound by `release_contract_sha256` and carry no separate authority.
     let _ = (&manifest.platform_floor, &manifest.local_embeddings);
-    if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
-        || manifest.release.id != "eidnara-host-release"
-        || manifest.release.version != release_contract::RELEASE_VERSION
+    if manifest.release.version != release_contract::RELEASE_VERSION
         || manifest.release_contract_sha256 != release_contract::release_contract_sha256()
-        // A development manifest carries the debug launcher, so only a debug build stages one.
-        || !(manifest.mode == "production"
-            || (manifest.mode == "development" && cfg!(debug_assertions)))
-        || manifest.package.name != expected_package
-        || manifest.package.version != release_contract::RELEASE_VERSION
-        || manifest.package.target != target
-        || manifest.launcher != "payload/bin/eidnara-host"
         // `production_inputs_lock_sha256` must equal the lock compiled into the executable; hex validation alone would permit unrelated production inputs.
         || manifest.production_inputs_lock_sha256
             != daemon::production_inputs::production_inputs_lock_sha256()
     {
+        return Err("it is the manifest of another build's payload");
+    }
+    // A development manifest carries the debug launcher, so only a debug build stages one.
+    if !(manifest.mode == "production"
+        || (manifest.mode == "development" && cfg!(debug_assertions)))
+    {
+        return Err("this build starts no payload of its mode");
+    }
+    if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
+        || manifest.release.id != "eidnara-host-release"
+        || manifest.package.name != expected_package
+        || manifest.package.version != release_contract::RELEASE_VERSION
+        || manifest.package.target != target
+        || manifest.launcher != "payload/bin/eidnara-host"
+    {
         return Err(invalid);
     }
+    let invalid = "its list of files is out of form, or lacks an executable launcher";
     let mut sources = Vec::with_capacity(manifest.files.len());
     let mut previous: Option<&str> = None;
     let mut launcher_seen = false;
@@ -3058,13 +3169,22 @@ fn real_main() -> i32 {
                 }
             }
         }
-        Command::Serve => match serve::run() {
-            Ok(()) => 0,
-            Err(message) => {
-                errln!("eidnara-host serve: {message}");
-                1
+        Command::Serve => {
+            let record = serve::start_record();
+            let unread = record.is_err();
+            match record.and_then(serve::run) {
+                Ok(()) => 0,
+                Err(message) => {
+                    errln!("eidnara-host serve: {message}");
+                    if unread {
+                        errln!(
+                            "eidnara-host serve: start hands it that envelope; run: eidnara-host start"
+                        );
+                    }
+                    1
+                }
             }
-        },
+        }
     }
 }
 
@@ -3111,7 +3231,7 @@ mod tests {
                 source_payload_manifest_sha256: Some(source.to_owned()),
                 files: Vec::new(),
             };
-        let refused = Err(("stopped", "native_payload_invalid"));
+        let refused = Err("production inputs lock");
         let lock = daemon::production_inputs::production_inputs_lock_sha256();
         let source = "c".repeat(64);
         assert_eq!(

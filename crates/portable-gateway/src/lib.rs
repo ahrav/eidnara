@@ -175,7 +175,8 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
+    Written, seed,
 };
 pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
 

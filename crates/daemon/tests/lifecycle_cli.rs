@@ -2603,9 +2603,23 @@ fn a_start_makes_a_copy_anew_that_a_power_failure_tore() {
     }
 }
 
+/// The words between the reason and `path` in the one line that a refused command writes beside its JSON line.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn cause_of(refused: &CliOutput, path: &Path) -> String {
+    let answer = refused.json();
+    let reason = answer["reason"].as_str().expect("a reason");
+    let line = refused.stderr.strip_suffix('\n').expect("a whole line");
+    assert_eq!(line.lines().count(), 1, "{line}");
+    line.strip_prefix(&format!("eidnara-host: {reason}: "))
+        .and_then(|line| line.strip_suffix(&format!(": {}", path.display())))
+        .unwrap_or_else(|| panic!("no line of {reason} over {}: {line}", path.display()))
+        .to_owned()
+}
+
 /// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
 /// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
-/// refused before the incumbent stops, and a start finds it refused with no daemon.
+/// refused before the incumbent stops, and a start finds it refused with no daemon. The answer is the one for a missing
+/// payload, with the cause on standard error, and changes to the one for an invalid payload once a staged file changes.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_retained_generation_of_another_inputs_lock_is_refused() {
@@ -2669,8 +2683,11 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         "restart",
         false,
         "running",
-        "native_payload_invalid",
+        "native_payload_missing",
     );
+    assert_eq!(value["remediation"], "install_native_payload");
+    let store = data.join("eidnara/lifecycle");
+    let another_build = cause_of(&restarted, &store);
     assert_eq!(effects(&value), (false, false));
     assert_eq!(daemon_id(&data), first_id, "the incumbent keeps serving");
     let stopped = run(&data, &["stop"]);
@@ -2735,8 +2752,10 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         "start",
         false,
         "stopped",
-        "native_payload_invalid",
+        "native_payload_missing",
     );
+    assert_eq!(refused["remediation"], "install_native_payload");
+    assert_eq!(cause_of(&start, &store), another_build);
     assert!(
         refused["checks"]
             .as_array()
@@ -2744,10 +2763,33 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
             .iter()
             .any(|check| check["id"] == "artifact.current_generation"
                 && check["status"] == "fail"
-                && check["reason"] == "native_payload_invalid"),
+                && check["reason"] == "native_payload_missing"),
         "the refused start reports the failing generation check: {refused}"
     );
     janitor.active = false;
+
+    // A start that names a digest names a payload, so it keeps the answer for one that does not fit.
+    let named = run(
+        &data,
+        &["start", "--payload-manifest-digest", &"c".repeat(64)],
+    );
+    let invalid = |out: &CliOutput, command: &str| {
+        let value = out.json();
+        assert_result(&value, command, false, "stopped", "native_payload_invalid");
+        assert_eq!(value["remediation"], "reinstall_eidnara");
+        cause_of(out, &store)
+    };
+    assert_eq!(invalid(&named, "start"), another_build);
+    // With one staged file changed the generation is no whole one of another build.
+    let staged = store.join("generations").join(current_digest(&data));
+    let launcher = staged.join("payload/bin/eidnara-host");
+    let mut changed = std::fs::read(&launcher).expect("the staged launcher");
+    *changed.last_mut().expect("a byte") ^= 1;
+    std::fs::write(&launcher, changed).expect("a changed launcher of the same size");
+    for command in ["start", "restart"] {
+        let cause = invalid(&run(&data, &[command]), command);
+        assert!(cause.contains("hash diverges"), "{command}: {cause}");
+    }
     assert!(
         retained.0.validate(&retained.1).is_ok(),
         "a start refused for its generation keeps every retained closure"
@@ -3765,11 +3807,12 @@ fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
     if command == "restart" {
         assert_eq!(effects(&answer), (false, false));
     }
-    let named = format!(" at {}: ", directory.display());
+    // Each caller refuses a directory of its own user that everybody may write.
+    let cause = cause_of(refused, directory);
+    let owner = rustix::process::geteuid().as_raw().to_string();
     assert!(
-        refused.stderr.contains(&named),
-        "{command} names no refused directory: {:?}",
-        refused.stderr
+        cause.contains(&owner) && cause.contains("0777"),
+        "{command}: {cause}"
     );
 }
 
@@ -3834,9 +3877,19 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     );
 
     let others_write = OthersWrite::start(root.path());
-    for command in ["status", "stop", "start", "restart"] {
-        assert_insecure_root(&run(&data, &[command]), command, root.path());
+    let mut lines = std::collections::BTreeSet::new();
+    for (command, answered) in [
+        ("status", "status"),
+        ("probe", "status"),
+        ("stop", "stop"),
+        ("start", "start"),
+        ("restart", "restart"),
+    ] {
+        let refused = run(&data, &[command]);
+        assert_insecure_root(&refused, answered, root.path());
+        lines.insert(refused.stderr);
     }
+    assert_eq!(lines.len(), 1, "one line in every command: {lines:?}");
     let mut gateway = GatewayProcess::start(&data, &[]);
     assert_eq!(
         gateway.exchange(&bind("b-1", "ws-refused")),
@@ -4525,6 +4578,16 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         assert_eq!(daemon_id(&data), daemon, "the same daemon answers {when}");
     };
     warm("with intact staged files");
+    let zeros = "0".repeat(64);
+    let another = run(&data, &["start", "--payload-manifest-digest", &zeros]);
+    assert_result(
+        &another.json(),
+        "start",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
+    cause_of(&another, store.root());
     // Same size and mode, so the change is in content alone.
     std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
     warm("after a staged file changed");
@@ -4555,6 +4618,81 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         current,
         "the refused launch keeps the current selector"
     );
+}
+
+/// Each way in which a payload is refused has a cause of its own beside the one JSON line, with the path of what was
+/// refused, and no cause repeats a byte of the manifest. The digest is of the manifest without its last newline, so
+/// the sum of the whole file is refused as any other wrong digest, and the right one passes that check.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("source");
+    let digest = write_bound_payload(&payload);
+    let manifest_path = payload.join("payload-manifest.json");
+    let manifest = std::fs::read(&manifest_path).expect("manifest");
+    let cause = |dir: &Path, digest: &str, path: &Path| {
+        let dir = dir.to_str().expect("payload path");
+        let named = [
+            "start",
+            "--payload-dir",
+            dir,
+            "--payload-manifest-digest",
+            digest,
+        ];
+        let refused = run(&data, &named);
+        let answer = refused.json();
+        assert_result(&answer, "start", false, "stopped", "native_payload_invalid");
+        assert_eq!(answer["remediation"], "reinstall_eidnara");
+        cause_of(&refused, path)
+    };
+
+    let with_newline = [&manifest[..], b"\n"].concat();
+    std::fs::write(&manifest_path, &with_newline).expect("a manifest with its last newline");
+    let whole_file = cause(&payload, &sha256_hex(&with_newline), &manifest_path);
+    let zeros = cause(&payload, &"0".repeat(64), &manifest_path);
+    assert_eq!(whole_file, zeros);
+    let inner = payload.join("payload");
+    let no_manifest = cause(&inner, &digest, &inner.join("payload-manifest.json"));
+    let notices = payload.join("payload/notices.txt");
+    std::fs::write(&notices, b"BOUND NOTICES").expect("a changed file of the same size");
+    let changed = cause(&payload, &digest, &payload);
+    assert!(changed.contains("hash differs"), "{changed}");
+
+    let mut causes = vec![zeros, no_manifest, changed];
+    let bound: Value = serde_json::from_slice(&manifest).expect("manifest");
+    let canary = "zebrine";
+    for (member, value) in [
+        (canary, Value::from(1)),
+        ("production_inputs_lock_sha256", Value::from(canary)),
+        ("mode", Value::from(canary)),
+        ("files", serde_json::json!([])),
+    ] {
+        let mut manifest = bound.clone();
+        manifest[member] = value;
+        let bytes = serde_json::to_vec(&manifest).expect("manifest");
+        std::fs::write(&manifest_path, &bytes).expect("another manifest");
+        causes.push(cause(&payload, &sha256_hex(&bytes), &manifest_path));
+    }
+    let told = causes.join("\n");
+    assert!(!told.contains(canary), "{told}");
+    let distinct = causes.iter().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(distinct.len(), causes.len(), "{told}");
+}
+
+/// A `serve` that got no startup envelope says under its line which command starts a daemon.
+#[test]
+fn a_serve_with_nothing_on_its_standard_input_names_the_command_to_run() {
+    let root = tempfile::tempdir().expect("root");
+    let typed = run(root.path(), &["serve"]);
+    assert_eq!((typed.code, typed.stdout.as_str()), (1, ""));
+    let lines: Vec<&str> = typed.stderr.lines().collect();
+    let [failed, hint] = lines[..] else {
+        panic!("{}", typed.stderr);
+    };
+    assert_eq!(failed, "eidnara-host serve: startup envelope is malformed");
+    assert!(hint.ends_with(": eidnara-host start"), "{hint}");
 }
 
 /// A data home in which a start staged the payload of [`write_bound_payload`] and a stop ended its daemon: the
