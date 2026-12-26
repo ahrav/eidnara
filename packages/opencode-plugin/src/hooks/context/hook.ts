@@ -839,6 +839,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         minChars: deps.config.terse_text_compression.min_chars ?? 500,
                     }
                   : undefined,
+            memoryEnabled: deps.config.memory?.enabled,
             autoSearch: {
                 enabled: deps.config.memory?.auto_search?.enabled ?? true,
                 scoreThreshold: deps.config.memory?.auto_search?.score_threshold ?? 0.6,

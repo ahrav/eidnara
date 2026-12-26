@@ -209,6 +209,34 @@ fn a_disable_or_a_withdrawn_inventory_rebuilds_m0() {
     }
 }
 
+/// A pass that carries `memory_enabled` as `false` runs under these inputs: memory off and no read. The first rebuilds
+/// m0 without memory and a second rebuilds nothing; behind them a withheld read keeps that m0, and the first served
+/// read rebuilds it with the project's memory.
+#[test]
+fn memory_off_rebuilds_m0_once_and_the_first_served_read_behind_it_brings_memory_back() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        s.ctx.memory_enabled = false;
+        s.ctx.project_memory = None;
+        let off = s.pass(1_000);
+        assert_eq!(outcome(&off), HARD_EPOCH, "{profile}");
+        assert!(!served(&off).contains("First rule."), "{profile}");
+        let again = s.pass(1_000);
+        assert_eq!((outcome(&again), again.committed), (STEADY, false));
+        assert_eq!(served(&again), served(&off), "{profile}");
+
+        s.ctx.memory_enabled = true;
+        s.ctx.project_memory = withheld();
+        let kept = s.pass(1_000);
+        assert_eq!(kept.materialize_reason, None, "{profile}");
+        assert_eq!(served(&kept), served(&off), "{profile}");
+        s.ctx.project_memory = canonical_read(5, &[FIRST]);
+        let back = s.pass(1_000);
+        assert_eq!(outcome(&back), HARD_EPOCH, "{profile}");
+        assert!(served(&back).contains("First rule."), "{profile}");
+    }
+}
+
 #[test]
 fn a_withheld_read_rebuilds_an_m0_of_kernel_memory_once_and_keeps_a_pending_epoch() {
     for profile in NATIVE {

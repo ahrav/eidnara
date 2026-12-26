@@ -184,6 +184,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
     return transformPassFields({
         passInputs: {
             effective_execute_threshold: threshold,
+            memory_enabled: config.memory?.enabled,
             auto_search_enabled: config.memory?.auto_search?.enabled ?? true,
             auto_search_score_threshold: config.memory?.auto_search?.score_threshold ?? 0.6,
             auto_search_min_prompt_chars: config.memory?.auto_search?.min_prompt_chars ?? 20,

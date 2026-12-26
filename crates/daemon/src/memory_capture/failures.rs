@@ -1488,7 +1488,8 @@ impl HandlerCore {
     /// session whose configuration permits memory capture and consents to
     /// source capture: a record is a durable copy of part of a tool result,
     /// which source capture retains under that consent. The consent read is
-    /// the one the session's route saved when it was bound. The pass hands
+    /// the one the session's route saved when it was bound, off for a pass
+    /// that carries `memory_enabled` as `false`. The pass hands
     /// off the earliest [`MAX_RESULTS_PER_PASS`] unjudged results whose
     /// copies fit [`MAX_HANDOFF_BYTES`] together. Each result is measured
     /// where it stands in the window and copied once it fits (see

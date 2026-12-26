@@ -68,7 +68,7 @@ fn opencode_assistant_with_tools(id: &str, completed: u64) -> Value {
     })
 }
 
-fn transform_with(native: &[Value], base: &str) -> Value {
+pub(super) fn transform_with(native: &[Value], base: &str) -> Value {
     let decoded = codec::decode_opencode(native);
     let messages: Vec<IngressMessage> = decoded
         .messages
@@ -86,7 +86,7 @@ fn transform_with(native: &[Value], base: &str) -> Value {
 }
 
 /// Runs one pass as the transport does: the response settles, then its after-response work starts. Returns the response without its timings and its output revisions, which name the daemon incarnation that served them.
-async fn pass(handler: &Handler, request: Value) -> Value {
+pub(super) async fn pass(handler: &Handler, request: Value) -> Value {
     pass_on(handler, test_route(7), request).await
 }
 
@@ -112,7 +112,7 @@ async fn pass_on(handler: &Handler, route: RouteHandle, request: Value) -> Value
     response
 }
 
-async fn settle(handler: &Handler) {
+pub(super) async fn settle(handler: &Handler) {
     for _ in 0..500 {
         if handler.source_capture.is_idle() {
             return;
@@ -122,7 +122,7 @@ async fn settle(handler: &Handler) {
     panic!("the capture job never finished");
 }
 
-fn report(handler: &Handler) -> Value {
+pub(super) fn report(handler: &Handler) -> Value {
     handler.source_capture.report(false, now_ms())
 }
 
@@ -939,7 +939,7 @@ async fn a_pi_window_publishes_user_text_and_tool_results() {
     assert_eq!(identity_of(&tools[0])[3], ("parent_message_id", "pi-a1"));
 }
 
-fn pi_request(rows: &[Value], base: &str) -> Value {
+pub(super) fn pi_request(rows: &[Value], base: &str) -> Value {
     let decoded =
         codec::pi::decode_pi_rows(&rows.iter().cloned().map(Arc::new).collect::<Vec<_>>()).unwrap();
     let mut request = request_with_usage(decoded.messages, 1_000, 200_000);

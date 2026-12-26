@@ -5720,7 +5720,9 @@ impl HandlerCore {
         else {
             return Some("authority_project_resolution_failed");
         };
-        let config = self.effective_config(&binding.project_root);
+        let mut config = self.effective_config(&binding.project_root);
+        // The load is shared with the config cache, so a pass that carries `false` turns memory off in a copy of it.
+        Arc::make_mut(&mut config).memory_enabled &= parsed.memory_enabled;
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -9687,7 +9689,7 @@ impl HandlerCore {
                 };
             }
         };
-        let (binding, bind_seq) = match self.resolve_bound_route(channel, &parsed.session_id) {
+        let (mut binding, bind_seq) = match self.resolve_bound_route(channel, &parsed.session_id) {
             Ok(bound) => bound,
             Err(BindingError::Unbound) => {
                 return PreparedOutcome::Error {
@@ -9703,6 +9705,8 @@ impl HandlerCore {
                 };
             }
         };
+        // The pass's copy alone takes the consumer's reading; the route keeps its own for the passes behind this one.
+        binding.config.memory_enabled &= parsed.memory_enabled;
         let _admission = match self.admit_pass() {
             Ok(admission) => admission,
             Err(outcome) => return outcome,
@@ -10773,7 +10777,7 @@ impl HandlerCore {
     }
 
     /// Whether a committed pass's thread would touch the session's use-outcome records: a
-    /// Kernel is expected, the route has memory on, and no serve job took the touch.
+    /// Kernel is expected, the pass has memory on, and no serve job took the touch.
     fn touch_wanted(&self, env: &PassEnv) -> bool {
         self.kernel.expected()
             && env.binding.config.memory_enabled
@@ -48457,6 +48461,44 @@ mod tests {
         wait_for_reattach_to_finish(&handler).await;
         assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+    }
+
+    /// A pass that carries `memory_enabled` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers() {
+        for (loaded, member, settled) in [
+            (true, None, false),
+            (true, Some(false), true),
+            (false, Some(true), true),
+        ] {
+            let case = format!("load {loaded}, member {member:?}");
+            let config = DaemonConfig {
+                memory_enabled: loaded,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) = handler_with_store(producer, config);
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+            seed_retained_reservation(&store);
+            let mut pass = request(big_messages());
+            if let Some(member) = member {
+                pass["memory_enabled"] = json!(member);
+            }
+
+            let recovering = call_transform_request(&handler, pass).await;
+            assert_eq!(recovering["history_summarizer"]["no_fire"], "recovering");
+            wait_for_reattach_to_finish(&handler).await;
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let idle = run.state == HistorySummarizerPhase::Idle;
+            assert_eq!(idle, settled, "{case}");
+            assert_eq!(run.holds_reservation(), !settled, "{case}");
+            let told = format!("{:?}", run.last_failure);
+            assert_eq!(
+                told.contains("memory is disabled"),
+                settled,
+                "{case}: {told}"
+            );
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

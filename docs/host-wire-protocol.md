@@ -2295,14 +2295,24 @@ render-configuration change, the idle TTL, or the first render after a
 fold-authority change resets the session, shows what its own read selects.
 A memory that another session adds while m0 is held reaches this session at
 that next `HARD`.
-Turning memory off, a move to another project, a withheld read of an m0 that
-holds kernel memory, and an inventory line the pass's read does not show,
-such as a fact the read's caps push out or a file line of a read that cannot
-open the project root, rebuild m0 at the next pass as `HARD`, with
-`materialize_reason` `project_memory_epoch` unless a cause of higher priority
-names it. An m0 with no readable inventory, such as one a build before the
-inventory composed or one an earlier build stored, rebuilds once at the next
-pass on every additive profile, and that `HARD` records a readable inventory.
+Turning memory off by a route's configuration, a move to another project, a
+withheld read of an m0 that holds kernel memory, and an inventory line the
+pass's read does not show, such as a fact the read's caps push out or a file
+line of a read that cannot open the project root, rebuild m0 at the next pass
+as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of
+higher priority names it. A pass that carries `memory_enabled` as `false`
+(Section 7.10.3) turns memory off at that pass: it rebuilds m0 without memory
+as `HARD` for the same reason, and a later pass that carries `false` meets that
+m0 and rebuilds nothing for it. On a route whose memory is on, a pass that
+carries `true`, or no member, behind one that carried `false` meets an m0 that
+holds no memory and was composed from no read: while automatic injection is on,
+the first such pass whose read is served rebuilds m0 as `HARD` with the
+project's memory, and a withheld read leaves m0 as it is until then. The first
+pass of a route opened with memory on does the same behind a route of the
+session opened with memory off. An m0 with no readable inventory, such as one a
+build before the inventory composed or one an earlier build stored, rebuilds
+once at the next pass on every additive profile, and that `HARD` records a
+readable inventory.
 An inventory past 256 KiB, or one that lists an item and whose core
 would pass the 512 KiB that a lineage copy scans the whole core under after a
 `HARD` or a `SOFT`, is recorded as oversized: such
@@ -3639,6 +3649,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |
 | `effective_execute_threshold`, `history_budget_tokens` | optional | numbers |
 | `protected_tags` (default 20), `clear_reasoning_age`, `detected_context_limit` | optional | unsigned integers |
+| `memory_enabled` | optional, default `true` | boolean: the consumer's own reading of `memory.enabled`, which `pi` and `opencode-aisdk` send with every pass. For a pass that carries `false` the daemon composes no project memory and reads no record, as for a pass on a route whose memory is off (Section 7.12), and the first such pass rebuilds m0 without its memory (Section 7.9); and the pass hands nothing to capture. `true`, or no member, changes nothing and turns on no memory that the route's configuration turned off. A value that is not a boolean fails the request, and no pass is served. A daemon that predates the member ignores it as an unknown field and serves the pass by the route's configuration alone, and no answer tells the consumer so |
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
 | `prompt_surface_preset`, `prompt_surface_model_key`, `prompt_surface_config_identity`, `prompt_surface_tool_descriptions`, `prompt_surface_guidance_override` | optional | the prompt-surface selection; a blank tool description is `invalid_params` |
 | `channel2_nudge_state`, `channel2_delivered_id`, `emergency_recovery_armed`, `emergency_recovery_no_head_escape`, `detected_context_limit_model_key` | optional | host delivery and recovery state |

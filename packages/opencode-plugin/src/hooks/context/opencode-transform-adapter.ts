@@ -94,6 +94,7 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     promptSurface?: PromptSurfaceConfig;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     terse_text_compressionTextCompression?: { enabled: boolean; minChars: number };
+    memoryEnabled?: boolean;
     autoSearch?: { enabled: boolean; scoreThreshold: number; minPromptChars: number };
     cacheTtl: string | Record<string, string>;
     compactionOff?: boolean;
@@ -726,6 +727,7 @@ export function createRustModeTransform(
                 const requestObservedAtMs = Date.now();
                 const passInputs: Record<string, unknown> = {
                     effective_execute_threshold: threshold,
+                    memory_enabled: deps.memoryEnabled,
                     auto_search_enabled: deps.autoSearch?.enabled ?? true,
                     auto_search_score_threshold: deps.autoSearch?.scoreThreshold ?? 0.6,
                     auto_search_min_prompt_chars: deps.autoSearch?.minPromptChars ?? 20,

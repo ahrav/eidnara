@@ -178,6 +178,14 @@ describe("Pi pass working directory", () => {
 });
 
 describe("Pi pass capability fields", () => {
+    it("sends memory as off where the configuration says so and not where it says nothing", () => {
+        const sent = (memory: unknown) =>
+            fields([], undefined, { config: { ...config, memory } as typeof config })
+                .memory_enabled;
+        expect(sent({ enabled: false })).toBe(false);
+        expect([sent({ enabled: true }), sent({}), sent(undefined)]).toEqual([true, true, true]);
+    });
+
     it.each([
         [true, true],
         [true, false],

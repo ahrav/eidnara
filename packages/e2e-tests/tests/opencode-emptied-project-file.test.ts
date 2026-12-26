@@ -1,8 +1,8 @@
 // An OpenCode session beside the project's own configuration file, whose every whole version sets memory.enabled to
-// false and which a refused write left at 0 bytes. The setup follows rust-native-delivery.test.ts;
-// pi-emptied-project-file.test.ts holds the same states for Pi.
+// false: left at 0 bytes by a refused write, and held aside by a save while the session's first prompt runs. The
+// setup follows rust-native-delivery.test.ts; pi-emptied-project-file.test.ts holds the same states for Pi.
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryId, occurrences } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
@@ -15,13 +15,28 @@ const PROJECT_MEMORY = "<project-memory>";
 const RULE = { category: "PROJECT_RULES", text: "Serve every OpenCode message after m0 and m1." };
 const OFF = '{"memory":{"enabled":false}}';
 
-/** The project's own file when `opencode serve` starts, and whether the session's request is to carry project memory. */
+/**
+ * The project's own file when `opencode serve` starts, whether a save holds it aside while the first prompt runs,
+ * and whether the session's request is to carry project memory.
+ */
 const STATES = [
-    { name: "no file of its own", bytes: null, served: true },
-    { name: "a whole file that sets memory.enabled to false", bytes: OFF, served: false },
+    { name: "no file of its own", bytes: null, aside: false, served: true },
+    {
+        name: "a whole file that sets memory.enabled to false",
+        bytes: OFF,
+        aside: false,
+        served: false,
+    },
     {
         name: "the file left at 0 bytes by a refused write of that document",
         bytes: "",
+        aside: false,
+        served: false,
+    },
+    {
+        name: "that whole file, held aside by a save while the first prompt runs",
+        bytes: OFF,
+        aside: true,
         served: false,
     },
 ] as const;
@@ -75,14 +90,42 @@ describe.skipIf(!prereqs.ok)(
                         },
                     });
                     const sessionId = await h.createSession();
+                    if (state.aside) renameSync(file, `${file}~`);
                     await h.sendPrompt(sessionId, "turn one");
+                    if (state.aside) renameSync(`${file}~`, file);
                     // The system prompt names the block, so only the messages are searched.
                     const request = JSON.stringify(h.mainRequests().at(-1)?.body.messages ?? []);
                     expect(request).toContain("turn one");
+                    // The daemon served the pass: the request opens with the block it composes.
+                    expect(request).toContain("<session-history>");
+                    if (state.aside) {
+                        // The plugin read the whole file when it loaded: its own memory tool refuses, so a block in
+                        // the request is none of its doing.
+                        const probe = await runScriptedToolCall(h, await h.createSession(), {
+                            tool: "eidnara_memory",
+                            input: {
+                                action: "create",
+                                content: "a probe",
+                                category: RULE.category,
+                            },
+                            prompt: "Use the memory tool.",
+                        });
+                        expect(probe.resultText).toContain("Memory is disabled by configuration");
+                    }
                     expect(
                         [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
                         request.slice(0, 900),
                     ).toEqual(state.served ? [1, 1] : [0, 0]);
+                    if (state.aside) {
+                        // The save has ended, and the session's next request carries no block either.
+                        await h.sendPrompt(sessionId, "turn two");
+                        const behind = JSON.stringify(h.mainRequests().at(-1)?.body.messages ?? []);
+                        expect(behind).toContain("turn two");
+                        expect(
+                            [occurrences(behind, PROJECT_MEMORY), occurrences(behind, RULE.text)],
+                            behind.slice(0, 900),
+                        ).toEqual([0, 0]);
+                    }
                 } finally {
                     await h.dispose();
                 }

@@ -1,8 +1,11 @@
-//! What a session stores and what its wrap-up asks for, where the daemon cannot read a configuration file whole. The
-//! route is opened as the host opens one, over the project's own file on disk.
+//! What a session stores and what its wrap-up asks for, where the daemon cannot read a configuration file whole, and
+//! what a pass does whose consumer reads memory as off. The first route is opened as the host opens one, over the
+//! project's own file on disk.
 
+use super::source_capture_tests::{pass, pi_request, report, settle, transform_with};
 use super::use_outcome_writer_tests::seed_memories;
 use super::*;
+use crate::canonical_memory::Observed;
 
 /// The project's own file as a refused write leaves it, and as one that sets nothing.
 const EMPTIED: &str = "";
@@ -111,5 +114,127 @@ async fn a_wrapup_over_an_emptied_file_composes_no_memory_and_asks_for_no_fact()
             let asks = !prompt.contains("<fact_extraction>disabled</fact_extraction>");
             assert_eq!(asks, on, "{text:?}: {prompt}");
         }
+    }
+}
+
+/// The native request of a session of `harness` whose window holds `turns`, each an id, a role, and a text. Every
+/// window length has a render configuration of its own, so each such pass renders and commits.
+fn native_turns(harness: &str, turns: &[(&str, &str, &str)], member: Option<bool>) -> Value {
+    let mut rows: Vec<Value> = Vec::new();
+    for (index, (id, role, text)) in turns.iter().enumerate() {
+        let at = 1_700_000_000_000 + index as u64;
+        let content = json!([{ "type": "text", "text": text }]);
+        rows.push(if harness == "pi" {
+            let parent = rows.last().map_or(Value::Null, |row| row["id"].clone());
+            json!({ "id": id, "type": "message", "parentId": parent, "message": {
+                "role": role, "content": content, "timestamp": at, "usage": {}, "stopReason": "stop",
+            } })
+        } else {
+            json!({ "info": { "id": id, "sessionID": "ses", "role": role, "time": { "created": at } },
+                "parts": content })
+        });
+    }
+    let base = format!("base-{}", turns.len());
+    let mut request = if harness == "pi" {
+        pi_request(&rows, &base)
+    } else {
+        transform_with(&rows, &base)
+    };
+    request["render_config"] = json!(base);
+    if let Some(member) = member {
+        request["memory_enabled"] = json!(member);
+    }
+    request
+}
+
+/// On a route whose memory is on, a second pass renders behind one that composed the project's memory and recorded it.
+/// With `memory_enabled` as `false` it composes no memory, reads no store, hands nothing to source capture or to the
+/// capture queue, and leaves the use-outcome record as it was. With `true` or no member it does each of these, which
+/// shows that every observer here sees one, and the two are served alike. A pass queues on a route of Pi alone.
+#[tokio::test]
+async fn a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing() {
+    let config = DaemonConfig {
+        memory_auto_capture: true,
+        source_capture_enabled: true,
+        ..default_test_config()
+    };
+    let turns = [
+        ("a1b2c3d1", "user", "Run the suite."),
+        ("a1b2c3d2", "assistant", "The suite passes."),
+        ("a1b2c3d3", "user", "Cut the release."),
+    ];
+    for harness in ["pi", "opencode"] {
+        let mut answers = Vec::new();
+        for member in [None, Some(true), Some(false)] {
+            let case = format!("{harness} {member:?}");
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store_and_kernel(producer, config.clone()).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+            bound.config = config.clone();
+            let memory_project = bound.kernel_project.clone();
+            handler.bind_route(test_route(7), bound);
+            let kernel = handler.kernel.kernel_store().unwrap();
+            seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+            let records = || {
+                kernel
+                    .served_set(memory_project.digest(), harness, "ses")
+                    .unwrap()
+            };
+            let queued = || {
+                let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+                status.pending
+            };
+            // Marks the project's read report, which a served read clears, and tells whether one came since the last mark.
+            let take_read = || {
+                let marked = Observed::Withheld("no read behind this one".to_owned());
+                let reads = handler.kernel.memory_read_report();
+                reads.observe(&memory_project, marked).is_some()
+            };
+
+            let first = pass(&handler, native_turns(harness, &turns[..1], None)).await;
+            assert!(first.to_string().contains("Rule a."), "{case}: {first}");
+            settle(&handler).await;
+            let (recorded, sources) = (records(), report(&handler));
+            assert_eq!(recorded.as_ref().map(Vec::len), Some(1), "{case}");
+            assert_eq!(queued(), 0, "{case}");
+            // The first pass's own read.
+            take_read();
+
+            let answer = pass(&handler, native_turns(harness, &turns, member)).await;
+            assert_eq!(answer["action"], "HARD", "{case}: {answer}");
+            settle(&handler).await;
+            handler.tasks.close();
+            handler.tasks.wait().await;
+            let on = member != Some(false);
+            assert_eq!(answer.to_string().contains("Rule a."), on, "{case}");
+            assert_eq!(answer.get("project_memory").is_some(), on, "{case}");
+            assert_eq!(take_read(), on, "{case}: the store");
+            assert_eq!(records() != recorded, on, "{case}: the use-outcome record");
+            assert_eq!(report(&handler) != sources, on, "{case}: source capture");
+            let queues = i64::from(on && harness == "pi");
+            assert_eq!(queued(), queues, "{case}: the capture queue");
+            answers.push(answer);
+        }
+        assert_eq!(
+            answers[0], answers[1],
+            "{harness}: no member reads as `true`"
+        );
+    }
+}
+
+/// `null` is no boolean either: the consumer that has no reading leaves the member out.
+#[tokio::test]
+async fn a_pass_whose_memory_switch_is_no_boolean_is_refused() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+    for value in [json!("false"), json!(0), Value::Null] {
+        let mut body = request(vec![ck("m1", 1, "hello")]);
+        body["memory_enabled"] = value.clone();
+        match call_transform_outcome(&handler, body).await {
+            PreparedOutcome::Error { code, .. } => assert_eq!(code, "bad_request", "{value}"),
+            other => panic!("{value} was served: {other:?}"),
+        }
+        assert!(!store.has_cache_state("ses").unwrap(), "{value}");
     }
 }
