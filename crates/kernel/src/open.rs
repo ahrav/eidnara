@@ -1036,10 +1036,15 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
 }
 
-/// The main file at `path`, opened to read: a link in the file's own place is refused, and a FIFO is not waited on.
+/// The main file at `path`, opened to read: a link in the file's own place is refused, and a FIFO is not waited on. The
+/// opened entry is refused where it is no regular file: it may have taken the file's place since the check of its kind.
 fn open_main_file(path: &Path) -> std::io::Result<File> {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    Ok(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?.into())
+    let file = File::from(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?);
+    if !file.metadata()?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
 }
 
 /// The first 100 bytes of the file at `path`, SQLite's database header.
@@ -1051,8 +1056,7 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
 
 /// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
 /// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
-/// page cache. An entry that is no regular file is refused behind its open and not read: it may have taken the file's
-/// place since the check of its kind, and a stream need not end.
+/// page cache.
 ///
 /// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
 /// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
@@ -1061,11 +1065,8 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
 /// rebuilds the log's index.
 fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
     let file = open_main_file(path)?;
-    let opened = file.metadata()?;
-    if !opened.is_file() {
-        return Err(ErrorKind::InvalidInput.into());
-    }
-    let mut file = BufReader::with_capacity(1 << 20, file.take(opened.len()));
+    let length = file.metadata()?.len();
+    let mut file = BufReader::with_capacity(1 << 20, file.take(length));
     let mut taken = W::default();
     std::io::copy(&mut file, &mut taken)?;
     Ok(taken)
@@ -1877,6 +1878,24 @@ mod tests {
         std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// A FIFO that holds the bytes of a header is refused by its kind, and no byte of it is taken.
+    #[test]
+    fn a_fifo_that_holds_bytes_is_neither_read_as_a_header_nor_drained() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("fifo");
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+        let flags = OFlags::RDWR | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let mut held = File::from(rustix::fs::open(&fifo, flags, owner).unwrap());
+        std::io::Write::write_all(&mut held, &[7; 100]).unwrap();
+
+        assert!(read_header(&fifo).is_err());
+        assert!(read_through::<Sink>(&fifo).is_err());
+        let mut left = [0; 100];
+        held.read_exact(&mut left).unwrap();
+        assert_eq!(left, [7; 100]);
     }
 
     /// The classification runs the read it is given behind the refusal of a `-journal` that is no regular file and
