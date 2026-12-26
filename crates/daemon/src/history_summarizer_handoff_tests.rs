@@ -1265,7 +1265,7 @@ fn a_chunk_with_many_user_text_ranges_reserves_its_accepted_facts() {
     let cited = &mut aliases.aliases[0];
     let native = format!("{}\n{}", cited.presented, "<b>c</b>\na\n".repeat(25_000));
     cited.presented = normalize_text(&native);
-    let part = (cited.presented.clone(), Some((&*native, native.len())));
+    let part = (cited.presented.clone(), Some((&*native, &*native)));
     cited.user_text = user_text_ranges("user", "m2", &[part]);
     assert_eq!(cited.user_text.len(), 25_001);
     let bytes = serde_json::to_string(&aliases).unwrap().len();

@@ -86,7 +86,8 @@ the same function. `chunk_text::presented_prose` maps them through the
 cleaning, the normalization, and the marker escape in one pass, and gives no
 range for a text whose presented length it does not reproduce. A block of more
 than 1 MiB of native text is not parsed and has no range, since the layout
-asks for scratch by the line. The fold
+asks for scratch by the line; of a marked block the typed line alone is parsed
+and counted. The fold
 applies none of capture's rules for a statement. The reading has two limits of
 the layout, and capture's `quotes_user_written_text` reads the layout the same
 way. Set text can still lift: in the one text Pi stores for `/eidnara-aug`, where
@@ -120,7 +121,7 @@ a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing,
 a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline,
 a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
 `crates/daemon/src/codec/mod.rs::tests::a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash`,
-`crates/daemon/src/codec/pi.rs::tests::the_typed_line_is_read_on_the_rows_first_text_block`,
+`crates/daemon/src/codec/pi.rs#the_typed_line_is_read_on_the_rows_first_text_block`,
 `crates/daemon/src/chunk_text.rs::tests::{the_users_words_are_the_prose_outside_the_layouts_filled_runs,
 the_ranges_hold_each_word_of_the_prose_and_no_other,
 a_block_over_the_native_text_bound_has_no_range}`,
