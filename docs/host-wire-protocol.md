@@ -2948,7 +2948,9 @@ run, when the sentence it would be widened to holds, at any place the message ha
 that sentence, any of the text that such a proposal quotes; and a run of
 sentences, when its joined text holds the whole quotation of a proposal of the
 extractor, a member of the run or not, that would be dropped for a later
-statement if it quoted the joined text. A proposal that itself quotes the dropped words, and
+statement if it quoted the joined text; any other run is joined under the rules
+above, even where its joined text holds words of a proposal that is dropped. A
+proposal that itself quotes the dropped words, and
 names no such `replaces`, is stored as its own links allow. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
