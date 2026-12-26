@@ -19901,7 +19901,7 @@ mod tests {
             };
             let intent = crate::kernel_route_fixtures::intent(&self.next_key());
             let receipt = self.kernel.commit(intent, |envelope| {
-                record_reviewed_sentence(envelope, &self.project, &sentence, true)
+                record_reviewed_sentence(envelope, &self.project, &sentence, false)
             });
             self.stored(receipt.unwrap().result)
         }
@@ -19920,7 +19920,8 @@ mod tests {
         /// The fields of `stored` that the Kernel's redaction changed, by the notes it keeps.
         fn redacted(&self, stored: &kernel::DecisionRow) -> Vec<String> {
             let store = self.dir.path().join("kernel/kernel.sqlite");
-            let store = rusqlite::Connection::open(store).unwrap();
+            let read_only = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+            let store = rusqlite::Connection::open_with_flags(store, read_only).unwrap();
             store
                 .prepare("SELECT field_name FROM durable_text_redactions WHERE owner_id=?1")
                 .unwrap()
@@ -20331,7 +20332,7 @@ mod tests {
     }
 
     /// Words, punctuation, quotes, backslashes, control characters, and the names of fields with a made value or none,
-    /// and whether such a name stands in the text.
+    /// and whether such a name can stand in the text. The letters of the other words spell no field's name.
     fn quotation() -> impl proptest::strategy::Strategy<Value = (String, bool)> {
         use proptest::prelude::*;
         let field = (
@@ -20350,7 +20351,7 @@ mod tests {
             "\"", "\\", "\\t", "\t", "\n", "\r", "\u{b}", "\u{c}", "\u{1}", "\u{a0}", "\u{2028}",
         ];
         let piece = prop_oneof![
-            4 => "[a-z]{1,8} ".prop_map(|word| (word, false)),
+            4 => "[a-j]{1,8} ".prop_map(|word| (word, false)),
             2 => "[.,;:!?(){}\\[\\]'`=/-]".prop_map(|sign| (sign, false)),
             2 => prop::sample::select(signs).prop_map(|sign| (sign.to_owned(), false)),
             3 => field,
