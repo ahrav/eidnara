@@ -273,10 +273,44 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
 /// exited by then, and its queued lines have ended with it. One that a loaded host slows past that can still pass.
 #[test]
 fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_line() {
-    const SENT: usize = 8;
     let (log, full) = full_pipe();
     let root = tempfile::tempdir().expect("a data root");
-    let mut child = spawn_gateway(root.path(), full);
+    let ahead = a_late_reader_reads_every_queued_line(root.path(), log, full);
+    assert_eq!(ahead, Vec::<String>::new());
+}
+
+/// The same where the pipe's writer does not wait, as one that a host has set to `O_NONBLOCK`: a full pipe then refuses
+/// the log's writer at once. A gateway that drops the line there leaves the late reader none of the nine. The first line
+/// quotes a data root of 100,000 bytes, more than a pipe holds, so the pipe takes it in parts: a gateway that drops or
+/// repeats a part does not pass.
+#[test]
+fn a_late_reader_of_a_pipe_whose_writer_does_not_wait_reads_every_queued_line() {
+    let (log, full) = full_pipe();
+    let flags = rustix::fs::fcntl_getfl(&full).expect("the pipe's flags");
+    rustix::fs::fcntl_setfl(&full, flags | rustix::fs::OFlags::NONBLOCK)
+        .expect("a writer that fails at once");
+    let relative = "x".repeat(100_000);
+    let ahead = a_late_reader_reads_every_queued_line(Path::new(&relative), log, full);
+    let notice = format!(
+        "eidnara-host gateway: no data directory (XDG_DATA_HOME=\"{relative}\" is not an absolute path), so Bind \
+         answers daemon_unreachable"
+    );
+    assert!(
+        ahead == [notice],
+        "the notice arrived cut or not once: {:?} bytes",
+        ahead.iter().map(String::len).collect::<Vec<_>>()
+    );
+}
+
+/// Reads the log of a gateway from 300 ms behind the end of its input, holds its last nine lines to be the gateway's own
+/// and returns the plain lines ahead of them.
+fn a_late_reader_reads_every_queued_line(
+    root: &Path,
+    log: PipeReader,
+    full: PipeWriter,
+) -> Vec<String> {
+    const SENT: usize = 8;
+    let mut child = spawn_gateway(root, full);
     let mut input = child.stdin.take().expect("standard input");
     let answers = answers(child.stdout.take().expect("standard output"));
     let mut gateway = Gateway(child);
@@ -298,7 +332,9 @@ fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_lin
     });
     assert_eq!(gateway.exit().code(), Some(0));
 
-    let lines = reader.join().expect("the log's reader");
+    let mut ahead = reader.join().expect("the log's reader");
+    let own = ahead.iter().position(|line| line.starts_with('{'));
+    let lines = ahead.split_off(own.unwrap_or(ahead.len()));
     assert_eq!(lines.len(), SENT + 1, "{lines:?}");
     for (number, line) in lines[..SENT].iter().enumerate() {
         let note: Value = serde_json::from_str(line).expect("a log line is JSON");
@@ -306,6 +342,7 @@ fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_lin
         assert_eq!(note["request_id"], request_id(number), "{line}");
     }
     assert_eq!(lines[SENT], r#"{"event":"input_ended"}"#);
+    ahead
 }
 
 /// When the data directory is missing and standard error is a full pipe that nobody reads, the gateway answers Bind

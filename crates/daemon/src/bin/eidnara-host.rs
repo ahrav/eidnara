@@ -636,12 +636,25 @@ struct QueuedLog {
 
 impl QueuedLog {
     fn start() -> Result<Self, &'static str> {
+        use std::io::ErrorKind::{Interrupted, WouldBlock};
+
         let (queue, lines) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
         let (done, written) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .spawn(move || {
                 for line in lines {
-                    let _ = std::io::stderr().write_all(&line);
+                    let mut rest = line.as_slice();
+                    // Standard error can be a pipe whose writer does not wait. A full one takes the rest once somebody
+                    // reads, as one whose writer waits does; every other refusal drops it.
+                    while !rest.is_empty() {
+                        match std::io::stderr().write(rest) {
+                            Ok(taken @ 1..) => rest = &rest[taken..],
+                            Err(error) if matches!(error.kind(), WouldBlock | Interrupted) => {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            _ => break,
+                        }
+                    }
                 }
                 let _ = done.send(());
             })
