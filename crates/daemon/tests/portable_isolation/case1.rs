@@ -14,9 +14,10 @@ const NAMES: [&str; 9] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9",
 ];
 
-/// Case 1. A host can say "two users" in two ways: two principals of one workspace, or a workspace for each. The
-/// first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says; the
-/// second separates everything, so the two users then share no memory at all.
+/// Case 1. Through a gateway a host can say "two users" in two ways: two principals of one workspace, or a workspace
+/// for each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit
+/// says; the second separates everything, so the two users then share no memory at all. A plugin's route names no user,
+/// so there a data root for each is what separates them.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -281,7 +282,8 @@ impl<'a> Session<'a> {
         assert_eq!(processed["state"], "processed", "{processed}");
     }
 
-    /// The answer to a pass of one user message. The profile `owned-llmrunner` queues no source for capture.
+    /// The answer to a pass of one user message, for which the daemon read the project's memory. The profile
+    /// `owned-llmrunner` queues no source for capture.
     async fn pass(&self) -> Value {
         let content =
             json!([{"kind": {"type": "text", "text": "Please tidy the README headings."}}]);
@@ -295,7 +297,11 @@ impl<'a> Session<'a> {
             "messages": [{"mid": "m-1", "ordinal": 1, "ck": {"role": "user", "content": content}}],
         });
         let answer = self.send(request).await;
-        assert_eq!(answer["status"], "ok", "{answer}");
+        assert_eq!(
+            (&answer["status"], &answer["project_memory"]["kind"]),
+            (&json!("ok"), &json!("canonical")),
+            "{answer}"
+        );
         answer
     }
 }

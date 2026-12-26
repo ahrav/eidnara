@@ -496,7 +496,7 @@ fn findings() -> Vec<Finding> {
         .collect()
 }
 
-/// How a probe reports itself once its assertions held.
+/// How a probe reports itself: once its assertions held, or in place of its run.
 #[derive(Debug, PartialEq)]
 enum Report {
     Same,
@@ -589,7 +589,8 @@ impl Table {
         self.report(name, Report::Registered, cells);
     }
 
-    /// A probe that a real build's daemon cannot serve, and why. On the fixture daemon it fails at the finish.
+    /// A probe that a real build's daemon, as the target starts it, cannot serve, and why. On the fixture daemon it
+    /// fails at the finish.
     pub fn not_run(&mut self, name: &'static str, reason: &str) {
         let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
         self.report(name, Report::NotRun, cells);
@@ -634,7 +635,8 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
 /// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
-/// table of the first row's case that no probe reported to fails and names that row.
+/// table of the first row's case that no probe reported to fails and names that row. A probe that did not run fails the
+/// step on the fixture daemon alone.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -648,6 +650,17 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
         let unprobed = failure(|| Table::new(row.case, "a case with no probe").finish(&[]));
         let fault = format!("{} has a row and no probe", row.name);
         assert!(unprobed.contains(&fault), "{unprobed}");
+    }
+    let not_run = || {
+        let mut table = case();
+        table.not_run("0.1", "a reason");
+        table.finish(&["0.1"]);
+    };
+    if real_build() {
+        not_run();
+    } else {
+        let fault = failure(not_run);
+        assert!(fault.contains("0.1 did not run"), "{fault}");
     }
 }
 
@@ -685,19 +698,23 @@ fn a_row_with_no_probe_is_a_fault() {
 #[test]
 fn a_registered_probe_with_no_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Registered)];
-    assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &["1.1"], false),
-        ["1.2 reports itself registered and has no row"]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &["1.1"], real_build),
+            ["1.2 reports itself registered and has no row"]
+        );
+    }
 }
 
 #[test]
 fn a_same_probe_with_a_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Same)];
-    assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"], false),
-        ["1.2 has a row and no probe that reports itself registered"]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"], real_build),
+            ["1.2 has a row and no probe that reports itself registered"]
+        );
+    }
 }
 
 #[test]
@@ -713,7 +730,7 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
 }
 
 /// A probe that did not run counts as reported and holds its row on a real build's daemon; on the fixture daemon it is a
-/// fault, with a row or without one. A case's last step makes that difference by the daemon of the run.
+/// fault, with a row or without one.
 #[test]
 fn a_probe_that_did_not_run_is_a_fault_on_the_fixture_daemon() {
     let reported = [("1.1", Report::NotRun), ("1.2", Report::NotRun)];
@@ -726,17 +743,6 @@ fn a_probe_that_did_not_run_is_a_fault_on_the_fixture_daemon() {
             "1.2 did not run on the fixture daemon"
         ]
     );
-    let last_step = || {
-        let mut table = Table::new("0", "a case that holds no row");
-        table.not_run("0.1", "a reason");
-        table.finish(&["0.1"]);
-    };
-    if real_build() {
-        last_step();
-    } else {
-        let fault = failure(last_step);
-        assert!(fault.contains("0.1 did not run"), "{fault}");
-    }
 }
 
 /// Prints the counts line: one for each row of the registry, in the row's class.
