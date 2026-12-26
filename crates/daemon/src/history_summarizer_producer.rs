@@ -584,10 +584,6 @@ trait ProducerConnection: Send + Sync {
     /// open or a closed connection cannot fail spuriously.
     async fn close_route(&self, route: RouteHandle) -> Result<(), HistorySummarizerProducerError>;
     async fn close(&self) -> Result<(), HistorySummarizerProducerError>;
-    /// Whether the connection has ended under this run, so that nothing more can be sent over it.
-    fn ended(&self) -> bool {
-        false
-    }
 }
 
 /// `host_runtime::Client` fences every route to the connection generation that
@@ -759,12 +755,6 @@ impl ManagedConnection {
 
 #[async_trait]
 impl ProducerConnection for ManagedConnection {
-    fn ended(&self) -> bool {
-        lock(&self.client)
-            .as_ref()
-            .is_none_or(|client| !client.is_live())
-    }
-
     fn daemon_id(&self) -> [u8; 16] {
         self.daemon_id
     }
@@ -1139,36 +1129,13 @@ impl HistorySummarizerProducer {
     }
 
     pub async fn cancel(&mut self, run_id: &str) -> Result<(), HistorySummarizerProducerError> {
-        self.end_at_host(json!({ "method": "run.cancel", "params": { "run_id": run_id } }))
-            .await
-    }
-
-    /// Sends `body`, a request that ends a run or its session at the host. Where the connection has ended under this
-    /// run, it takes part in the daemon's connection anew and sends the request once more: the host runs a model call
-    /// on behind a connection that ended, and the request that the ended connection refused has not left the daemon.
-    async fn end_at_host(&mut self, body: Value) -> Result<(), HistorySummarizerProducerError> {
-        let first = self.command_json(body.clone()).await;
-        if first.is_ok() || !self.connection.ended() || self.stop_requested() {
-            return first;
-        }
-        let daemon = self.connection.daemon_id();
-        if let Err(error) = self.close_routes_and_connection().await {
-            reportln!("daemon: history_summarizer cleanup of an ended connection failed: {error}");
-        }
-        match self.connector.connect().await {
-            Ok(connection) if connection.daemon_id() == daemon => self.connection = connection,
-            Ok(connection) => {
-                let _ = connection.close().await;
-                return first;
-            }
-            Err(_) => return first,
-        }
-        self.command_json(body).await
-    }
-
-    async fn command_json(&mut self, body: Value) -> Result<(), HistorySummarizerProducerError> {
         let route = self.ensure_command_route().await?;
-        self.unary_json(route, body).await.map(|_| ())
+        self.unary_json(
+            route,
+            json!({ "method": "run.cancel", "params": { "run_id": run_id } }),
+        )
+        .await?;
+        Ok(())
     }
 
     pub async fn purge_session(
@@ -1178,9 +1145,13 @@ impl HistorySummarizerProducer {
         self.bind_session(session_id.to_owned());
         let budget = self.config.request_timeout;
         let purge = async {
-            let delete = self
-                .end_at_host(json!({ "method": "session.delete", "params": {} }))
-                .await;
+            let delete = async {
+                let route = self.ensure_command_route().await?;
+                self.unary_json(route, json!({ "method": "session.delete", "params": {} }))
+                    .await
+                    .map(|_| ())
+            }
+            .await;
             let close = self.close().await;
             with_cleanup(delete, close, "close")
         };
