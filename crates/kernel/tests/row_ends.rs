@@ -141,6 +141,21 @@ fn row_ends_of_a_commit() {
         .unwrap()
         .commit_seq;
     show("behind the object's retirement", root, &tables);
+    let bytes = |table: &str| -> i64 {
+        Connection::open_with_flags(root.join("kernel.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row(
+                &format!("SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM {table}"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    println!(
+        "KERNEL payload bytes behind three commits: change_event {}, outbox {}",
+        bytes("change_event"),
+        bytes("outbox")
+    );
 
     store.acknowledge_outbox("search", retired, now).unwrap();
     let pruned = store.prune_outbox().unwrap();
