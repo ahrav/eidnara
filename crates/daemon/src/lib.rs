@@ -3104,8 +3104,8 @@ pub trait HistorySummarizerProducerFactory: Send + Sync {
 }
 
 struct RealHistorySummarizerProducerFactory {
-    connection_file: PathBuf,
     cancellation: CancellationToken,
+    own: history_summarizer_producer::OwnConnection,
 }
 
 #[async_trait]
@@ -3118,15 +3118,14 @@ impl HistorySummarizerProducerFactory for RealHistorySummarizerProducerFactory {
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         Ok(Box::new(
-            HistorySummarizerProducer::connect(HistorySummarizerProducerConfig {
-                cancellation: Some(self.cancellation.clone()),
-                credential_fingerprints: credential_fingerprints.clone(),
-                ..HistorySummarizerProducerConfig::new(
-                    self.connection_file.clone(),
-                    project_root,
-                    harness,
-                )
-            })
+            HistorySummarizerProducer::connect_over(
+                HistorySummarizerProducerConfig {
+                    cancellation: Some(self.cancellation.clone()),
+                    credential_fingerprints: credential_fingerprints.clone(),
+                    ..HistorySummarizerProducerConfig::new(project_root, harness)
+                },
+                self.own.clone(),
+            )
             .await?,
         ))
     }
@@ -4045,8 +4044,8 @@ impl Handler {
         let cancel = CancellationToken::new();
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
             Some(path) => Arc::new(RealHistorySummarizerProducerFactory {
-                connection_file: path,
                 cancellation: cancel.clone(),
+                own: history_summarizer_producer::OwnConnection::new(path),
             }),
             None => Arc::new(MissingProducerFactory),
         };
@@ -8351,13 +8350,25 @@ impl HandlerCore {
         let (wrapup_context_limit, _, _) =
             usage_numbers(parsed.usage.as_ref(), parsed.geometry.as_ref());
         let wrapup_threshold = parsed.execute_threshold_or(wrapup_cfg.execute_threshold_percentage);
-        let plan = boundary::resolve_wrapup_boundary(
+        let mut plan = boundary::resolve_wrapup_boundary(
             &boundary_messages,
             initial_end,
             keep,
             wrapup_context_limit,
             wrapup_threshold,
         );
+        // The last request can stand behind the newest answer, which it kept no identity of: a
+        // summary that holds that answer is paid for and refused. It stays until the next request.
+        if let Some(ordinal) = transform::provisional_tail_ordinal(&parsed)
+            && ordinal >= plan.boundary.eligible_head.start
+        {
+            let end = &mut plan.boundary.eligible_head.end;
+            *end = ordinal.min(*end);
+            // A chunk that ends on a host summary message goes on past the end of the head, up to here.
+            let limit = &mut plan.boundary.protected_start_ordinal;
+            *limit = ordinal.min(*limit);
+            plan.target_protected_start_ordinal = ordinal.min(plan.target_protected_start_ordinal);
+        }
         let target = plan.target_protected_start_ordinal;
         match self.wrapup_snapshot_is_current(
             &store,
@@ -8379,7 +8390,8 @@ impl HandlerCore {
                 };
             }
         }
-        if plan.raw_messages_above_last_history_segment <= keep
+        let raw_messages = plan.raw_messages_above_last_history_segment;
+        if raw_messages <= keep
             || !wrapup_has_remaining_messages(&parsed.messages, initial_end, target)
         {
             return self.terminal_wrapup_response(
@@ -8391,10 +8403,15 @@ impl HandlerCore {
                 TerminalWrapupResponse {
                     disposition: "nothing_to_compact",
                     rounds: 0,
-                    summary: format!(
-                        "nothing to compact; {} raw messages already fit within the keep watermark of {keep}",
-                        plan.raw_messages_above_last_history_segment,
-                    ),
+                    summary: if raw_messages <= keep {
+                        format!(
+                            "nothing to compact; {raw_messages} raw messages already fit within the keep watermark of {keep}"
+                        )
+                    } else {
+                        format!(
+                            "nothing to compact yet; none of the {raw_messages} raw messages left can be summarized before your next message"
+                        )
+                    },
                     reason: None,
                     detail: None,
                     include_rounds_without_command: true,
@@ -14081,13 +14098,9 @@ impl HandlerCore {
                 let content = content.filter(|text| is_edit(text, Some(&current.content)));
                 let condition =
                     condition.filter(|text| is_edit(text, current.surface_condition.as_deref()));
-                // Only an update that introduces or CHANGES the condition needs a
-                // live evaluator, because that new condition must be compiled
-                // before it can ever surface. A content-only edit on an
-                // already-conditioned note resets the compiled artifact, which the
-                // evaluator recompiles once it is available again; refusing it here
-                // would make every conditioned note uneditable for as long as the
-                // evaluator is down.
+                // Only a new or changed condition needs a live evaluator. A
+                // content-only edit can wait for recompilation. The ready reason
+                // is no condition, so sending it as one is a change.
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
@@ -18723,6 +18736,23 @@ fn format_tag_numbers(numbers: &[u64]) -> String {
         .join(", ")
 }
 
+/// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
+/// update which sends the shown condition back is told from an edit.
+fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason: bool) {
+    if let Some(condition) = &note.surface_condition {
+        out.push_str("\n  Condition: ");
+        out.push_str(&served_text::served(condition));
+    }
+    if show_reason {
+        let reason = note
+            .ready_reason
+            .as_deref()
+            .unwrap_or("Condition satisfied");
+        out.push_str("\n  Ready reason: ");
+        out.push_str(&served_text::served(reason));
+    }
+}
+
 fn render_notes(
     session_notes: Vec<StoredNote>,
     conditional_notes: Vec<StoredNote>,
@@ -18745,34 +18775,11 @@ fn render_notes(
             .anchor_ordinal
             .map(|ordinal| format!(" ↳ @msg {ordinal}"))
             .unwrap_or_default();
+        let mut line = format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor);
         if note.type_name == "smart" {
-            let condition = if note.status == "ready" {
-                note.ready_reason
-                    .as_deref()
-                    .or(note.surface_condition.as_deref())
-                    .unwrap_or("Condition satisfied")
-            } else {
-                note.surface_condition
-                    .as_deref()
-                    .unwrap_or("No condition recorded")
-            };
-            let condition = served_text::served(condition);
-            format!(
-                "- **#{}**{}: {}{}\n  {}: {}",
-                note.id,
-                status_suffix,
-                content,
-                anchor,
-                if note.status == "ready" {
-                    "Condition met"
-                } else {
-                    "Condition"
-                },
-                condition
-            )
-        } else {
-            format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor)
+            append_note_condition_lines(&mut line, note, note.status == "ready");
         }
+        line
     };
     let footer = |total: usize, shown: usize| {
         let remaining = total.saturating_sub(offset.saturating_add(shown));
@@ -34880,6 +34887,81 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn ready_note_read_round_trips_the_condition_not_the_reason() {
+        let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+        let (handler, store, _dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        let route_root = project.to_str().unwrap();
+        let identity = activate_notes_module_authority_via_finish_prepare(&store, route_root);
+        let condition = "when the build passes";
+        let reason = "condition_true";
+        let check = "return { met: true };";
+        let note = insert_conditioned_note(&store, &identity, route_root, condition, None);
+        let NoteCasOutcome::Applied(ready) = store
+            .write_note_evaluation(NoteEvaluationInput {
+                project_path: &identity,
+                note_id: note.id,
+                source_revision: note.status_version,
+                verdict: true,
+                compiled_check: Some(check),
+                manifest_json: None,
+                check_hash: None,
+                next_due_at: None,
+                now_ms: 2,
+            })
+            .unwrap()
+        else {
+            panic!("expected a ready note");
+        };
+        assert_eq!(ready.status, "ready");
+        assert_eq!(ready.compiled_check.as_deref(), Some(check));
+
+        let read =
+            tool_text(call_facade(&handler, "eidnara_note", json!({"action": "read"})).await);
+        let shown_condition = read
+            .lines()
+            .find_map(|line| line.strip_prefix("  Condition: "))
+            .expect("the read must label the editable condition");
+        let shown_reason = read
+            .lines()
+            .find_map(|line| line.strip_prefix("  Ready reason: "))
+            .expect("the read must label the ready reason separately");
+        assert_eq!(shown_condition, condition);
+        assert_eq!(shown_reason, reason);
+
+        let update =
+            |text: &str| json!({"action": "update", "note_id": note.id, "surface_condition": text});
+        let load = || {
+            store
+                .get_note_by_id(&identity, "ses", note.id)
+                .unwrap()
+                .unwrap()
+        };
+        for live_evaluator in [false, true] {
+            if live_evaluator {
+                register_note_evaluator(&handler, 7, "eval-a", false).await;
+            }
+            assert_eq!(
+                handler.has_live_note_evaluator(&identity, now_ms()),
+                live_evaluator
+            );
+            let echoed = call_facade(&handler, "eidnara_note", update(shown_condition)).await;
+            assert!(!tool_is_error(echoed));
+            assert_eq!(load(), ready);
+        }
+
+        let edited = call_facade(&handler, "eidnara_note", update(shown_reason)).await;
+        assert!(!tool_is_error(edited));
+        let pending = load();
+        assert_eq!(pending.surface_condition.as_deref(), Some(reason));
+        assert_eq!(pending.status, "pending");
+        assert!(pending.compiled_check.is_none());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn note_evaluation_rejects_forged_oversized_and_phase_smuggled_completions() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
         let (handler, store, _dir, project) = handler_with_store_and_resolver(
@@ -37343,7 +37425,9 @@ mod tests {
             request(vec![ck("m0", 0, "live input")]),
         )
         .await;
-        assert!(synthetic_text(&rendered, 1).contains("identity note lifecycle"));
+        let delivered = synthetic_text(&rendered, 1);
+        assert!(delivered.contains("identity note lifecycle"));
+        assert!(delivered.contains("\n  Condition: when ready\n  Ready reason: condition_true\n"));
         let pass_id = rendered["note_deliveries"][0]["transform_pass_id"]
             .as_str()
             .unwrap();
@@ -46161,6 +46245,92 @@ mod tests {
             "{large}"
         );
         assert_eq!(producer_large.starts.load(Ordering::SeqCst), 0);
+    }
+
+    /// The last request of a plain chat stands behind its newest answer and in front of the one that the
+    /// user reads. No identity of the former is kept while the turn is under way, so a wrapup that keeps
+    /// one message has to leave it out as well, or its last summary is refused each time.
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_leaves_out_the_answer_whose_identity_is_not_kept() {
+        for (mid_turn, end, left) in [
+            (
+                false,
+                20,
+                "1 raw messages already fit within the keep watermark of 1",
+            ),
+            (
+                true,
+                19,
+                "none of the 2 raw messages left can be summarized before your next message",
+            ),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut messages = wrapup_messages(20, 400);
+            messages.push(ck("m21", 21, "and the next prompt"));
+            let mut request = request_with_usage(messages, 1, 200_000);
+            request["mid_turn"] = json!(mid_turn);
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+            assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 1 });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup.clone()).await);
+            assert_eq!(body["disposition"], json!("completed"), "{body}");
+            assert_eq!(
+                store
+                    .load_history_segments("ses")
+                    .unwrap()
+                    .last()
+                    .map(|segment| segment.end_message),
+                Some(end),
+                "mid_turn={mid_turn} {body}"
+            );
+
+            let starts = producer.starts.load(Ordering::SeqCst);
+            let again = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+            assert_eq!(again["disposition"], json!("nothing_to_compact"), "{again}");
+            assert!(again["summary"].as_str().unwrap().contains(left), "{again}");
+            assert_eq!(producer.starts.load(Ordering::SeqCst), starts);
+        }
+    }
+
+    /// Behind a host's own summary the chunk goes on to the first message that a segment can end on, past one
+    /// that holds a reminder alone. Where that is the answer whose identity is not kept, no summary is made.
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_behind_a_host_summary_leaves_out_the_answer_whose_identity_is_not_kept()
+    {
+        for (mid_turn, ends) in [(false, vec![4]), (true, vec![])] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let long = |what: &str| format!("{what} {}", "word ".repeat(400));
+            let mut compaction = ck("m1", 1, "");
+            compaction.ck.content_mut().clear();
+            let mut summary = wire_with_role("m2", 2, "assistant", &long("what came before"));
+            summary.ck.meta.summary = true;
+            let messages = vec![
+                compaction,
+                summary,
+                ck("m3", 3, "<system-reminder>unread</system-reminder>"),
+                wire_with_role("m4", 4, "assistant", &long("the answer")),
+                ck("m5", 5, "and the next prompt"),
+            ];
+            let mut request = request_with_usage(messages, 1, 200_000);
+            request["mid_turn"] = json!(mid_turn);
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 1 });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+
+            let segments = store.load_history_segments("ses").unwrap();
+            let stored: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
+            assert_eq!(stored, ends, "mid_turn={mid_turn} {body}");
+            let has_run = producer.starts.load(Ordering::SeqCst) > 0;
+            assert_eq!(has_run, !mid_turn, "mid_turn={mid_turn} {body}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -82,6 +82,21 @@ these hold on `main`:
   object (#1744). The daemon's own calls run on Pi 1.11.0 as well (#1720).
 - 2026-12-25: a long stretch of work is summarized in parts, each ending where the text that the summarizer was shown
   ends, and the model is told when the user ran a command (#1744).
+- 2026-12-25: a ranked page of `kernel.read` matches and ranks by the text that it shows, so whether a guess at a masked
+  secret is right does not show in the answer (#1749).
+- 2026-12-25: contract release 1 of the portable memory interface, tag `contract-release-1`, pins the build of 9e3cff10a
+  (#1598).
+- 2026-12-26: a user with umask 002 has a daemon, OpenCode may come from its own install script, and an upgrade of a
+  harness does not stop the folding by itself (#1753, D47).
+- 2026-12-26: a summary that was paid for is kept where a request commits at the same moment, no chunk ends between a
+  tool call and its result, and a refused summary leaves a rest (#1755).
+- 2026-12-26: the daemon serves sixteen terminals at once in place of five, and tells the next one so (#1756, D52).
+- 2026-12-26: each directory of one OpenCode has its own model limits and settings (#1757).
+- 2026-12-26: a text that an older build stored is masked on each road out of the daemon, and `eidnara_search` chooses,
+  orders and cuts by the masked text (#1758, D77).
+- 2026-12-26: a piece of a long message is scanned with the text beside it, so a secret that a cut runs through leaves
+  its mark on both sides (#1762, D45).
+- 2026-12-26: a full log is set aside, so each harness keeps two at most, and a line names the cause of an error (#1763).
 
 ## Next, in order
 
@@ -121,7 +136,10 @@ No build of `main` was read by an evaluator between the two runs, so no check co
 
 1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
    5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
-   244 for a step back. Its first two readings, of 2026-12-25: 1,485 on be305f87a and 1,651 on a1d471f5c.
+   244 for a step back. Its readings so far, all without a step back: 1,485 on be305f87a, 1,651 on a1d471f5c, 1,649 on
+   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1.
+   It reads the first request of a session in Pi. A loss that begins behind that request, or in OpenCode alone, does not
+   show in it, and tests of their own have to hold these.
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
    it before and after.
 3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
