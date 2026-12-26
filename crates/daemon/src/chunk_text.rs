@@ -6,9 +6,13 @@
 
 use std::sync::OnceLock;
 
-use context_core::redaction::redact_durable_text;
+use context_core::redaction::{
+    MAX_REDACTABLE_BYTES, SECRET_PLACEHOLDER, find_windowed_durable_text,
+};
 use regex::Regex;
 use serde_json::Value;
+
+use crate::plain_address::{plain_address, plain_end};
 
 pub(crate) const MAX_COMMITS_PER_BLOCK: usize = 5;
 pub(crate) const SYSTEM_DIRECTIVE_PREFIX: &str = "[SYSTEM DIRECTIVE: EIDNARA";
@@ -120,26 +124,58 @@ pub fn format_block_line(
 ///
 /// The value is redacted whole. A path shows its last 60 Unicode scalar values behind `…` if
 /// it is longer, since the end names the file, and a pattern or a query its first 60 ahead of
-/// `…`. Symbol-like keys are shown whole.
+/// `…`. Symbol-like keys are shown whole. Each ends at a web address that can hold a key
+/// ([`plain_end`]).
 /// Non-objects return `None`.
 pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     match crate::tool_vocabulary::display_arg(input)? {
-        crate::tool_vocabulary::DisplayArg::Path(value) => {
-            Some(end_of_path(&redact_durable_text(value).text))
-        }
+        crate::tool_vocabulary::DisplayArg::Path(value) => Some(end_of_path(&shown_text(value))),
         crate::tool_vocabulary::DisplayArg::Text(value) => {
-            Some(truncate_arg(&redact_durable_text(value).text, MAX_ARG))
+            Some(truncate_arg(&shown_text(value), MAX_ARG))
         }
-        crate::tool_vocabulary::DisplayArg::Symbol(value) => Some(redact_durable_text(value).text),
+        crate::tool_vocabulary::DisplayArg::Symbol(value) => Some(shown_text(value)),
     }
 }
 
+/// `text` up to a web address that can hold a key ([`plain_end`]), with a mark for each secret that
+/// the scan finds in that, and one mark for all of it where a scan fails or the text is longer than
+/// one reads.
+pub(crate) fn shown_text(text: &str) -> String {
+    if text.len() > MAX_REDACTABLE_BYTES {
+        return SECRET_PLACEHOLDER.to_owned();
+    }
+    let end = plain_end(text);
+    let Some(mut shown) = marked_start(text, end) else {
+        return SECRET_PLACEHOLDER.to_owned();
+    };
+    if end < text.len() {
+        shown.push('…');
+    }
+    shown
+}
+
+/// The first `end` bytes of `text` with a mark for each secret in them. The scan reads them by
+/// themselves and as the start of `text`, since a secret can go on behind `end`, and what stands
+/// there can tell it. `None` where a scan fails.
+fn marked_start(text: &str, end: usize) -> Option<String> {
+    let start = &text[..end];
+    let mut found = find_windowed_durable_text(text).ok()?;
+    if end < text.len() {
+        let alone = find_windowed_durable_text(start).ok()?;
+        found = found.within(0..end).join(alone);
+    }
+    Some(found.mark(start).ok()?.text)
+}
+
 /// The start of the command line of a shell call or of the address of a fetched page, on one
-/// line. It is redacted whole before it is cut.
+/// line. The address shows no query and no fragment, and a command ends at one that has more than
+/// a host and a path ([`crate::plain_address`]).
 pub(crate) fn extract_command(input: &Value) -> Option<String> {
-    let command = crate::tool_vocabulary::run_or_fetched(input)?;
-    let command = normalize_text(&redact_durable_text(command).text);
-    Some(truncate_arg(&command, 140))
+    let shown = match crate::tool_vocabulary::command_line(input) {
+        Some(command) => shown_text(command),
+        None => plain_address(crate::tool_vocabulary::page_address(input)?)?,
+    };
+    Some(truncate_arg(&normalize_text(&shown), 140))
 }
 
 /// The characters that a summary shows of a longer path, pattern, or query.

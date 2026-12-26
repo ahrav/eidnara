@@ -87,6 +87,7 @@ pub mod metered_decode;
 mod named_files;
 pub mod packing;
 mod parallel_map;
+mod plain_address;
 pub mod process_memory;
 pub(crate) mod project_docs;
 pub(crate) mod prompt_surface;

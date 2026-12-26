@@ -16,7 +16,9 @@ are golden-visible and `display_arg` had to reproduce them.
 - `extract_key_arg` (`crates/daemon/src/chunk_text.rs:122-127`) uses
   `display_arg`; a path shows its last 60 scalar values behind `…`
   (`crates/daemon/src/chunk_text.rs#end_of_path`), a pattern or a query its
-  first 60 ahead of `…` (`crates/daemon/src/chunk_text.rs#truncate_arg`).
+  first 60 ahead of `…` (`crates/daemon/src/chunk_text.rs#truncate_arg`). Each
+  ends first at a web address that is not plain
+  (`crates/daemon/src/plain_address.rs#plain_end`).
 - Callers: `history_summarizer_chunk.rs:1290`, `:1295` (through
   `call_summary`), `crates/daemon/src/boundary.rs:1860`, `:1867`,
   `crates/daemon/src/tool_outcome.rs:437`, `:456`.

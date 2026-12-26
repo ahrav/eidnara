@@ -48,7 +48,11 @@ or whose check U4 deleted says so.
 | `history_summarizer_chunk.rs:3581` `a_call_summary_holds_no_line_separator` | the description arm and a `filePath` key argument on separate inputs, with newlines collapsed | unaudited |
 | `crates/daemon/src/lib.rs:20142` `history_summarizer_boundary_construction_matches_owned_reference` | the bare-name arm: `TC: bash` for an input holding only `command` (`lib.rs:20405-20411`, `:27153`), and `TC: bash(printf output)` in its result's digest | unaudited |
 | `crates/daemon/src/history_summarizer_chunk.rs#a_shell_call_shows_its_command_beside_its_outcome` | a Pi shell call's `command` once, in the digest, for the summarizer and for the store | unaudited |
-| `crates/daemon/src/history_summarizer_chunk.rs#a_command_redacts_before_it_is_cut` | the command's cut, behind a password that the sign after it gives away | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_command_redacts_before_it_is_cut` | the command's cut, inside a token that its last characters give away | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#an_address_shows_no_key_of_its_own` | an address of a page and one inside a command, a path, a pattern, a query, a symbol, and a description, in the presented and the stored text, with a login, a query, a fragment, and a token over the cut | unaudited |
+| `crates/daemon/src/plain_address.rs#an_address_shows_its_host_and_its_path_alone` | which parts of a page's address are shown, by each sign at which its path ends, and what does not read as one | unaudited |
+| `crates/daemon/src/plain_address.rs#a_page_shows_no_part_of_what_the_scan_finds` | a token in the host, one in the path, and one that begins in the path and ends behind it | unaudited |
+| `crates/daemon/src/plain_address.rs#a_text_ends_at_an_address_that_holds_more_than_a_host_and_a_path` | at which address a text ends, by each sign, by a quote that does not close with it or closes twice, and by another quote ahead of it | unaudited |
 | `crates/daemon/testdata/history_summarizer-chunk-golden.json` | `TC:` lines from short arguments | unaudited |
 
 ## Wire and injection

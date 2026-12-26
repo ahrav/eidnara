@@ -1651,6 +1651,27 @@ repository, on the evaluation host.
 - Rejected: the end of a command beside its start. At equal length the start alone shows as many of the steps of a
   command. To leave the commands out of a chunk that is over its budget: words behind an earlier result can be cut
   sooner there, and none of 16,944 messages and calls with their results had any.
+- A command ends at its first web address that is not plain. So do a description, a file path, a pattern, a query and a
+  symbol. Plain is a host or a variable of the shell, with a port or without one, a path of letters, digits and
+  `/ . _ ~ + -`, and behind these the signs that close something. A quote right ahead of the address has to close in it,
+  and no other one stands ahead of it but around an earlier address: which quotes are open is for a shell to say, and a
+  count of them is wrong where one stands inside of another, in a comment or behind a backslash. A login, a query and a
+  fragment can be a key, and the scan for secrets does not know one there. The text ends with the scheme of that address
+  and `…`, and nothing behind it is shown: the rest of a command is lost behind a signed link, and behind any address
+  that follows a quoted word, as in `curl -H "..." https://...`. Of the commands that were counted two had an address at
+  all, and both ended at it, behind their first 140 characters.
+- What that does not hold: an address without `http://` or `https://`, or with its slashes escaped, is shown as it
+  stands.
+- Rejected: to name the signs that end an address, and take all others for plain. Each reading of such a list found one
+  more sign, or one more place of a quote, that still showed a part of a key. To leave the query out and go on behind
+  it: where an address ends is for a shell to say, and code that read its quotes still showed keys in made commands.
+- Of the page of a fetch the scheme, the host, the port and the path are shown, the path up to its first sign that is
+  not one of those above. The scan reads the whole address, and where it finds something in the part that would be
+  shown, the path is left out. Behind an address of whose path a part is not shown stands `…`, since `/release` in the
+  place of `/release%20notes.pdf` would read as another page. A page that only its query names loses that name without a
+  sign; its text stands in the output. Where an `@` stands anywhere in the address, as it is or as `%40`, also encoded
+  again, nothing is shown, since a login can be cut so that it reads as a host and a port. A page with an `@` in its path
+  loses its line by that, and so does one whose address is longer than the 512 KiB that a scan reads.
 - Known limits: the table says what a summary can name, and not what a model does name. It holds no OpenCode session.
   What an edit or a write changed is not shown, only its path. A summary that an earlier build wrote stays without the
   commands.

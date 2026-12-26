@@ -3,7 +3,7 @@
 use crate::chunk_text::{
     clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
     format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
-    user_text_ranges,
+    shown_text, user_text_ranges,
 };
 use std::collections::BTreeMap;
 
@@ -1570,8 +1570,7 @@ fn format_call(name: &str, input: &Value, argument: impl FnOnce() -> Option<Stri
         .and_then(Value::as_str)
         .filter(|v| !v.is_empty())
     {
-        let description = context_core::redaction::redact_durable_text(description).text;
-        format!("TC: {description}")
+        format!("TC: {}", shown_text(description))
     } else if let Some(key_arg) = argument() {
         format!("TC: {name}({key_arg})")
     } else {
@@ -4491,22 +4490,73 @@ mod digest_chunk_tests {
         assert_eq!(shown(&whole), format!("TC: bash({whole})"));
         assert_eq!(shown(&format!("{whole}z")), format!("TC: bash({whole}…)"));
         assert_eq!(shown(" \n"), "TC: bash");
-        let page = json!({ "url": "https://example.com/docs/a page", "format": "markdown" });
-        assert_eq!(
-            format_answered_call("webfetch", &page),
-            "TC: webfetch(https://example.com/docs/a page)"
-        );
-        assert_eq!(
-            format_answered_call("webfetch", &json!({ "url": " " })),
-            "TC: webfetch"
-        );
 
-        let chosen = ["Zx9", "!kq7"].concat();
-        let start = format!("{} git clone https://alice:{chosen}", "x".repeat(108));
-        assert_eq!(start.len(), 140);
-        let shown = shown(&format!("{start}@example.org/r.git"));
-        assert!(shown.ends_with("…)"), "{shown}");
-        assert!(!shown.contains(&chosen), "{shown}");
+        let start = format!("{} npm publish ", "x".repeat(107));
+        assert_eq!(start.len(), 120);
+        let shown = shown(&format!("{start}{} --tag next", npm_token()));
+        assert_eq!(shown, format!("TC: bash({start}<NPM_TOKEN_REDACTED>…)"));
+    }
+
+    /// The last six characters are the checksum of the 30 before them, so no part of it is a token to the scan.
+    fn npm_token() -> String {
+        ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
+    }
+
+    /// A key of an address is in no text of a chunk, neither where a page is fetched nor inside another argument of a call. The cut at 140 characters falls into the token of the last page.
+    #[test]
+    fn an_address_shows_no_key_of_its_own() {
+        let long = format!("https://example.com/{}/{}", "d".repeat(100), npm_token());
+        let calls = [
+            json!({ "url": "https://example.com/a.pdf?sig=canary#canary" }),
+            json!({ "url": "https://canary@example.com/a.pdf" }),
+            json!({ "command": "curl 'https://example.com/a.pdf?x=1&sig=canary' canary" }),
+            json!({ "filePath": "https://example.com/b.pdf?sig=canary" }),
+            json!({ "query": "a query http://example.com/a?sig=canary canary" }),
+            json!({ "pattern": "a pattern https://canary@example.com/a canary" }),
+            json!({ "module": "a module https://example.com/a#canary canary" }),
+            json!({ "description": "Get HTTPS://example.com/a;canary canary" }),
+            json!({ "url": long }),
+        ];
+        let mut messages = vec![msg("u1", 1, "user", vec![text("fetch them")])];
+        for (at, input) in (2..).step_by(2).zip(calls) {
+            let id = format!("call-{at}");
+            let call = BlockKind::ToolCall {
+                id: id.clone(),
+                name: "fetch".to_owned(),
+                input,
+                provider_executed: false,
+            };
+            let said = OutputKind::Text {
+                text: "done".to_owned(),
+            };
+            messages.push(msg(&format!("a{at}"), at, "assistant", vec![call]));
+            messages.push(msg(
+                &format!("t{at}"),
+                at + 1,
+                "tool",
+                vec![result(&id, said)],
+            ));
+        }
+        let built = build(&messages, 10_000);
+        let projection = project_messages(&messages).unwrap();
+        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
+        for shown in [&built.text, &stored] {
+            for call in [
+                "TC: fetch(https://example.com/a.pdf); completed",
+                "TC: fetch; completed",
+                "TC: fetch(curl 'https://…); completed",
+                "TC: fetch(https://…); completed",
+                "TC: fetch(a query http://…); completed",
+                "TC: fetch(a pattern https://…); completed",
+                "TC: fetch(a module https://…); completed",
+                "TC: Get HTTPS://…; completed",
+                "TC: fetch(https://example.com…); completed",
+            ] {
+                assert_eq!(shown.matches(call).count(), 1, "{call} in {shown}");
+            }
+            assert!(!shown.contains("canary"), "{shown}");
+            assert!(!shown.contains("A1b2"), "{shown}");
+        }
     }
 
     #[test]

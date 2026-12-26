@@ -43,7 +43,7 @@ const PATH_KEYS: &[&str] = &["filePath", "file_path", "path"];
 const DISPLAY_PATH_KEYS: &[&str] = &["filePath", "path"];
 /// Display keys of which a summary shows the start, consulted after [`DISPLAY_PATH_KEYS`].
 const DISPLAY_TEXT_KEYS: &[&str] = &["pattern", "query"];
-/// Display keys whose value is shown whole, consulted after [`DISPLAY_TEXT_KEYS`].
+/// Display keys whose value is not cut by its length, consulted after [`DISPLAY_TEXT_KEYS`].
 const DISPLAY_SYMBOL_KEYS: &[&str] = &["symbol", "module", "action"];
 /// Keys whose string values an edit marker clamps to a region hint.
 const DIFF_KEYS: &[&str] = &[
@@ -177,14 +177,15 @@ pub fn path_arg(input: &Value) -> Option<&str> {
     first_string(input, PATH_KEYS)
 }
 
-/// The argument a one-line tool summary shows.
+/// The argument a one-line tool summary shows. Each ends at a web address that can hold a key
+/// ([`crate::plain_address::plain_end`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DisplayArg<'v> {
     /// A path, of which a summary shows the end.
     Path(&'v str),
     /// A pattern or query, of which a summary shows the start.
     Text(&'v str),
-    /// A symbol, module, or action, which a summary shows whole.
+    /// A symbol, module, or action, which a summary does not cut by its length.
     Symbol(&'v str),
 }
 
@@ -252,10 +253,9 @@ pub(crate) fn command_line(input: &Value) -> Option<&str> {
         .find(|text| !text.trim().is_empty())
 }
 
-/// What a call runs or fetches: its command line, or else the address of a page.
-pub(crate) fn run_or_fetched(input: &Value) -> Option<&str> {
-    command_line(input)
-        .or_else(|| first_string(input, &["url"]).filter(|url| !url.trim().is_empty()))
+/// The address of the page a tool call fetches.
+pub(crate) fn page_address(input: &Value) -> Option<&str> {
+    first_string(input, &["url"])
 }
 
 /// What a call of one of Pi's built-in tools uses, for the named-file

@@ -184,11 +184,24 @@ arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
 not among the messages that the build reads. A call with neither a description
 nor a key argument shows its `command`, or else its `cmd`, up to 140
 characters. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
-no description, so without the command a summary cannot say what was run. The
-`url` of a fetched page is shown the same way. A call's summary on a message
-without the result shows neither, since the digest that follows does. The summary's whitespace runs collapse to single
-spaces, as normalized message text does, so a description or argument holding
-a newline stays on the summary's transcript line.
+no description, so without the command a summary cannot say what was run. A
+command is shown up to its first web address that is not plain
+(`crates/daemon/src/plain_address.rs#plain_end`): one that holds more than a
+host, a port, and a path, or one with a quote ahead of it that is not the one
+around it. A login, a query, and a fragment can be a key that the scan for
+secrets does not know. A description, a file path, a pattern, a query, and a
+symbol end at such an address too. The `url` of a fetched page is shown in the
+place of a command, with its scheme, host, port, and path
+(`crates/daemon/src/plain_address.rs#plain_address`), and without the path
+where the scan of the whole address finds something in it. Where a part of the
+path is not shown, a `…` stands behind it. One that does not read as a web
+address, or holds an `@`, as it is or as `%40`, also encoded again, is not
+shown. A command or a `url` that is longer than a scan reads is not shown
+either, and a longer description is one mark. A call's summary on a message
+without the result shows neither, since the digest that follows does. The
+summary's whitespace runs collapse to single spaces, as normalized message text
+does, so a description or argument holding a newline stays on the summary's
+transcript line.
 `crates/daemon/src/tool_outcome.rs` reads the result's
 status and text from its wire block with `from_output`, and `outcome_digest`
 and `digest` render the rest:
