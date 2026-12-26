@@ -3720,15 +3720,15 @@ mod tests {
             every.expect("every slot is free")
         }
 
-        /// The run ends within 10 s, so a case with no bound of its own fails in seconds.
-        async fn run_true(
+        /// Runs a harness that adds a line to a file of `data` when it executes. The run ends within 10 s, so a case with no bound of its own fails in seconds.
+        async fn run_marking(
             data: &Path,
             termination_grace: Duration,
             cancel: &CancellationToken,
         ) -> io::Result<SubprocessResult> {
             let spec = SubprocessSpec {
-                executable: "/bin/true".into(),
-                args: Vec::new(),
+                executable: "/bin/sh".into(),
+                args: vec!["-c".into(), "echo ran >> executed".into()],
                 env: Vec::new(),
                 working_dir: data.to_owned(),
                 stdin: Zeroizing::new(Vec::new()),
@@ -3744,6 +3744,12 @@ mod tests {
             timeout(Duration::from_secs(10), run)
                 .await
                 .expect("the run is still pending 10 s after its start")
+        }
+
+        /// How many runs under `data` executed their harness.
+        fn executions(data: &Path) -> usize {
+            let marks = fs::read_to_string(data.join("executed"));
+            marks.map_or(0, |marks| marks.lines().count())
         }
 
         fn assert_exits(run: io::Result<SubprocessResult>) {
@@ -3784,12 +3790,14 @@ mod tests {
         ) {
             let cancel = CancellationToken::new();
             let ended = runtime
-                .block_on(async { timeout(BOUND, run_true(data, SHORT, &cancel)).await })
+                .block_on(async { timeout(BOUND, run_marking(data, SHORT, &cancel)).await })
                 .expect("the handshake is still pending 3 s after its start, where its deadline is 200 ms");
             assert_transient(ended);
             assert!(!has_a_child(), "the run's child is still at the spawner");
+            assert_eq!(executions(data), 0, "the refused run executed");
             free();
-            assert_exits(runtime.block_on(run_true(data, LONG, &cancel)));
+            assert_exits(runtime.block_on(run_marking(data, LONG, &cancel)));
+            assert_eq!(executions(data), 1);
         }
 
         /// Rejects a handshake with no deadline of its own, which waits for a slot until the run deadline with its child ahead of `exec`.
@@ -3816,7 +3824,7 @@ mod tests {
             in_a_child_of("a_refused_fork_beside_taken_slots", |runtime, data| {
                 let cancel = CancellationToken::new();
                 // This run starts the spawner thread ahead of the lowered limit.
-                assert_exits(runtime.block_on(run_true(data, LONG, &cancel)));
+                assert_exits(runtime.block_on(run_marking(data, LONG, &cancel)));
                 let _slots = take_every_slot();
                 let short = Rlimit {
                     current: Some(1),
@@ -3829,7 +3837,7 @@ mod tests {
                     return eprintln!("{unbound}");
                 }
                 let refused = runtime
-                    .block_on(async { timeout(BOUND, run_true(data, LONG, &cancel)).await })
+                    .block_on(async { timeout(BOUND, run_marking(data, LONG, &cancel)).await })
                     .expect("the refused fork is still unanswered 3 s after it")
                     .err()
                     .expect("the fork is refused");
@@ -3853,7 +3861,7 @@ mod tests {
         fn assert_a_cancelled_run_leaves_no_child(runtime: &Runtime, data: &Path) {
             let cancel = CancellationToken::new();
             let (ended, took) = runtime.block_on(async {
-                let mut run = std::pin::pin!(run_true(data, Duration::from_secs(2), &cancel));
+                let mut run = std::pin::pin!(run_marking(data, Duration::from_secs(2), &cancel));
                 tokio::select! {
                     _ = &mut run => panic!("the run ended ahead of its cancellation"),
                     () = until_a_child_is_forked() => {}
@@ -3866,6 +3874,7 @@ mod tests {
             assert_eq!(result.end, SubprocessEnd::Cancelled);
             assert!(!result.record_retained);
             assert!(!has_a_child(), "the run's child is still at the spawner");
+            assert_eq!(executions(data), 0, "the cancelled run executed");
             assert!(took < Duration::from_secs(1), "{took:?}");
         }
 
@@ -3882,13 +3891,13 @@ mod tests {
                 let (spawned, handshake) = (spare(7), spare(4));
                 let cancel = CancellationToken::new();
                 runtime.block_on(async {
-                    let mut first = std::pin::pin!(run_true(data, SHORT * 5, &cancel));
+                    let mut first = std::pin::pin!(run_marking(data, SHORT * 5, &cancel));
                     tokio::select! {
                         _ = &mut first => panic!("the first run ended ahead of its deadline"),
                         () = until_a_child_is_forked() => {}
                     }
                     drop(handshake);
-                    let mut late = std::pin::pin!(run_true(data, SHORT, &cancel));
+                    let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
                     tokio::select! {
                         biased;
                         () = sleep(SHORT * 2) => {}
@@ -3913,7 +3922,7 @@ mod tests {
                         scope.spawn(|| {
                             let stalled = one_thread_runtime();
                             let _taken = take_the_pool(&stalled);
-                            assert_transient(stalled.block_on(run_true(
+                            assert_transient(stalled.block_on(run_marking(
                                 data,
                                 deadline * 2,
                                 &cancel,
@@ -3921,7 +3930,7 @@ mod tests {
                         });
                         runtime.block_on(until_a_child_is_forked());
                         let start = std::time::Instant::now();
-                        assert_exits(runtime.block_on(run_true(data, deadline, &cancel)));
+                        assert_exits(runtime.block_on(run_marking(data, deadline, &cancel)));
                         assert!(start.elapsed() > deadline, "the fork was not late");
                     });
                 },
