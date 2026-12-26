@@ -18,13 +18,15 @@
 //! such a descriptor, so the daemon grows its table once, while it is one thread, to 1,024 slots or to those that its
 //! soft limit on open files takes; a limit that it raises later can let the table grow again. The kernel reports the
 //! table's size as `FDSize` in `/proc/<pid>/status`. The tests' fixture daemon makes the same reservation and is held to
-//! the same table. Found by the outside seat `outside-explore-system` (h102) of the same campaign.
+//! the same table, and to a start that goes on where the reservation is refused. Found by the outside seat
+//! `outside-explore-system` (h102) of the same campaign.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
 mod support;
 
+use std::os::fd::AsRawFd as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -333,5 +335,30 @@ fn the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots() {
         started_with, 1024,
         "the fixture daemon started with a table of {started_with} descriptors"
     );
+    fixture.shutdown();
+}
+
+/// A daemon that is refused its slot starts with the table it was given. The fixture daemon starts under a soft limit
+/// of 128 with slot 127 taken, which it inherits from the test, so that the limit's last slot has no free one behind
+/// it: it gets ready, holds the 128 slots that a parent with descriptor 127 gives it, and ends with no error. A start
+/// that fails on the refused duplication writes no readiness.
+#[test]
+fn a_daemon_whose_reserved_slot_is_taken_starts_with_the_table_it_was_given() {
+    // Built ahead of the slot, so that no build inherits it.
+    support::direct_host::fixture_binary();
+    // The duplicate is made close-on-exec; without that flag the shell and the fixture inherit it.
+    let taken = rustix::io::fcntl_dupfd_cloexec(std::io::stderr(), 127).expect("a descriptor");
+    assert_eq!(taken.as_raw_fd(), 127, "slot 127 was not free");
+    rustix::io::fcntl_setfd(&taken, rustix::io::FdFlags::empty()).expect("the slot is inherited");
+    let root = tempfile::tempdir().expect("a state root");
+    let launch = Launch::at(root.path().to_owned());
+    let fixture = launch.descriptor_limit(128).start();
+    drop(taken);
+    let inherited = format!("/proc/{}/fd/127", fixture.pid());
+    assert!(
+        std::fs::symlink_metadata(&inherited).is_ok(),
+        "the fixture daemon does not hold {inherited}"
+    );
+    assert_eq!(table_slots(process_of(&fixture)), 128, "the table changed");
     fixture.shutdown();
 }
