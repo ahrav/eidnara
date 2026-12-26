@@ -6630,9 +6630,8 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
 /// [`put_back_payloads`] undoes the swap once the answer is built, so the commit redacts the text
 /// itself and records what it found.
 ///
-/// A payload past the store's bound stays, for the commit refuses it. So does one whose scan fails:
-/// the store keeps a placeholder for all of it, and what stands beside the text that the scanner
-/// could not read, the history in m0 before all, is not to be lost on this pass as well.
+/// Where the scan of a payload fails, the store keeps one placeholder for all of it, and this pass serves the same: what
+/// nobody could check goes out on no pass. A payload past the store's bound stays, for the commit refuses it.
 fn swap_in_stored_payloads(core: &mut CoreState) -> Vec<(String, String)> {
     let mut composed = Vec::new();
     for unit in &mut core.frozen_units {
@@ -6643,14 +6642,11 @@ fn swap_in_stored_payloads(core: &mut CoreState) -> Vec<(String, String)> {
         {
             continue;
         }
-        let Ok(stored) = context_core::redaction::try_redact_durable_text(&unit.frozen_payload)
-        else {
-            continue;
-        };
-        if stored.text == unit.frozen_payload {
+        let stored = context_core::redaction::redact_durable_text(&unit.frozen_payload).text;
+        if stored == unit.frozen_payload {
             note_clean(&("frozen", unit.frozen_payload.as_str()));
         } else {
-            let payload = std::mem::replace(&mut unit.frozen_payload, stored.text);
+            let payload = std::mem::replace(&mut unit.frozen_payload, stored);
             composed.push((unit.key.clone(), payload));
         }
     }
@@ -29664,34 +29660,60 @@ pub(crate) mod tests {
         assert_eq!(pairs[0], pairs[1]);
     }
 
-    /// The scanner gives up on a match past its limit, and the store then keeps a placeholder for all
-    /// of m0. The pass that freezes it still serves the history that stands beside the match.
+    /// `name=value`, joined here: a scan of this file takes the two in one line for a secret.
+    fn assigned(name: &str, value: &str) -> String {
+        [name, "=", value].concat()
+    }
+
+    /// The scanner gives up on a match past its limit, here in a memory, and the store then keeps a placeholder for all of
+    /// m0. The pass that freezes m0 serves the placeholder too: a secret that goes out once is out, and the document
+    /// beside the memory holds one that no scan got to.
     #[test]
-    fn an_m0_that_the_scanner_cannot_read_is_served_as_composed_on_the_pass_that_freezes_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        let document = format!("key={}\n", "a".repeat(33 * 1024));
-        assert!(context_core::redaction::try_redact_durable_text(&document).is_err());
-        std::fs::write(dir.path().join("ARCHITECTURE.md"), &document).unwrap();
-        store
-            .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+    fn an_m0_that_the_scanner_cannot_read_goes_out_on_no_pass() {
+        let secret = ["hunter", "two"].join("-");
+        let unread = assigned("key", &"a".repeat(33 * 1024));
+        assert!(context_core::redaction::try_redact_durable_text(&unread).is_err());
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            std::fs::write(
+                dir.path().join("ARCHITECTURE.md"),
+                assigned("password", &secret),
+            )
             .unwrap();
-        let ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
-        let request = req(
-            "ses",
-            "cfg0",
-            vec![item("a", 1, "raw"), item("tail", 2, "go on")],
-        );
-        let freezing = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(
-            (freezing.action.as_str(), freezing.committed),
-            ("HARD", true)
-        );
-        let served = served_bytes(&freezing);
-        assert!(served.contains("SUMMARY") && served.contains(document.trim_end()));
-        let units = store.load("ses").unwrap().core.frozen_units;
-        let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
-        assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+            if eidnara_folds {
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory =
+                canonical_read(42, &[("mem_long", "PROJECT_RULES", unread.as_str())]);
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(
+                (freezing.action.as_str(), freezing.committed),
+                ("HARD", true),
+                "folds: {eidnara_folds}"
+            );
+            assert_eq!(m0_bytes(&freezing), "<REDACTED:secret>");
+            let served = served_bytes(&freezing);
+            for text in [secret.as_str(), "aaaa", "SUMMARY"] {
+                assert!(!served.contains(text), "{text}, folds: {eidnara_folds}");
+            }
+            assert!(served.contains("go on"));
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
+            assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), served);
+        }
     }
 
     /// The todo pair is frozen in the metadata and in no unit, and the commit redacts it there.
@@ -29829,9 +29851,11 @@ pub(crate) mod tests {
         assert_eq!(run(&store, &request, &spine()).action, "SOFT+");
     }
 
+    /// What a scan masks, and what it cannot check, is swapped for what the store keeps of it, whatever the unit is.
     #[test]
     fn the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped() {
         let line = "password=hunter-two ";
+        let unread = assigned("key", &"a".repeat(33 * 1024));
         // The value is no shorter than its marker, so the longest text the store takes still fits.
         let mut exact = format!("password={} ", ["hunter-two"; 2].join("-"));
         exact.push_str(&"a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2));
@@ -29843,6 +29867,8 @@ pub(crate) mod tests {
                 red_unit("a#0", "skeleton", line),
                 red_unit("b#0", "skeleton", &over),
                 red_unit("c#0", "skeleton", &exact),
+                red_unit("d#0", "skeleton", &unread),
+                synth_region("m1", unread.clone()),
             ],
             ..CoreState::empty()
         };
@@ -29857,6 +29883,9 @@ pub(crate) mod tests {
         let swapped = &core.frozen_units[2].frozen_payload;
         assert!(swapped.starts_with("password=<REDACTED:password> a a "));
         assert_eq!(swapped.len(), exact.len() - 2, "the filler stays");
+        for unit in &core.frozen_units[3..] {
+            assert_eq!(unit.frozen_payload, "<REDACTED:secret>", "{}", unit.key);
+        }
         put_back_payloads(&mut core, composed);
         assert_eq!(core, frozen);
     }
