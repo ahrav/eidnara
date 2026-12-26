@@ -466,6 +466,22 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
         }
     });
 
+    // The Responses adapter's SDK throws the text of an `error` event that holds its error inside, or that has an
+    // `event:` line, and the code is lost with it.
+    it("reports a refused prompt as provider_unavailable where the SDK drops its code", async () => {
+        const error = { code: "invalid_prompt", message: "The model did not answer." };
+        for (const frame of [
+            `data: ${JSON.stringify({ type: "error", error })}\n\n`,
+            `event: error\ndata: ${JSON.stringify({ type: "error", ...error })}\n\n`,
+        ]) {
+            const url = await peer((socket) => socket.end(http200("text/event-stream") + frame));
+            expect([frame, await reported(url, "responses")]).toEqual([
+                frame,
+                "provider_unavailable",
+            ]);
+        }
+    });
+
     it("reports a proxy's page in the stream's place as provider_unavailable", async () => {
         const url = await peer((socket) =>
             socket.end(`${http200("text/html")}<html><body>Sign in to the network</body></html>`),

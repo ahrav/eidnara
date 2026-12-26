@@ -429,6 +429,26 @@ it.each([
     ],
     ["a prompt's numeric limit", "Prompt exceeds the limit of 64000 tokens", "model_failed"],
     [
+        "DashScope's window",
+        "Range of input length should be [1, 98304]. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Poolside's window",
+        "Input length 265330 exceeds the maximum allowed input length of 262144 tokens. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "OpenCode Go's size",
+        "decoded body exceeds 50331648 bytes. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Anthropic's size",
+        '{"error":{"type":"request_too_large","message":"See the page on rate limits."}}',
+        "model_failed",
+    ],
+    [
         "LiteLLM's window",
         "Context Window exceeded for given call. See the page on rate limits.",
         "model_failed",

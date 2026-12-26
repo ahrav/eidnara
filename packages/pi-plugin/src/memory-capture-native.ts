@@ -46,9 +46,9 @@ const isReason = (reason: unknown): reason is string =>
  * over the model's window or the size of a request. `model_failed` is the word by which the daemon can make a later
  * extraction smaller. `reported` is the last status that the adapter gave.
  *
- * A stop reason decides first, then a 413 or a 429, then the text. A text that names the window tells it, whatever
- * code or throttle's words stand beside it. pi-ai's own test knows more providers' texts. It also takes words that
- * count tokens, by which a throttle and a used-up quota are told as well, so those count with a 400 alone.
+ * A stop reason of neither list decides first, then a 413 or a 429, then the text. A text that names the window tells
+ * it, whatever code or throttle's words stand beside it. pi-ai's own test knows more providers' texts. It also takes
+ * words that count tokens, by which a throttle and a used-up quota are told as well, so those count with a 400 alone.
  */
 function isModelFailure(message: AssistantMessage, reported: number | undefined): boolean {
     const reason = message.rawStopReason;
@@ -169,11 +169,11 @@ async function leasedModel(
  * The daemon counts an extraction's `model_failed` against the turn the user typed, so a failed call is the
  * model's only where its answer was seen to its end, or its prompt was refused as one that the model cannot
  * take: a `done` event with a reason that is neither whole nor cut, an `error` event that `isModelFailure`
- * takes, or a result that names another provider or model. An answer over the byte limit and a `done` event
- * with the reason `length` are `output_limit`, and a call that the caller ended is `cancelled`. Every other
- * failure is `provider_unavailable`: any other status, a stream that breaks, also behind a cut answer, stalls
- * or is no event stream, a thrown error, and the time limit, which this executor holds from the stream's
- * start. The pump bounds the waits ahead of it.
+ * takes or whose provider's event names a refused prompt, or a result that names another provider or model.
+ * An answer over the byte limit and a `done` event with the reason `length` are `output_limit`, and a call that
+ * the caller ended is `cancelled`. Every other failure is `provider_unavailable`: any other status, a stream that
+ * breaks, also behind a cut answer, stalls or is no event stream, a thrown error, and the time limit, which this
+ * executor holds from the stream's start. The pump bounds the waits ahead of it.
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {
@@ -203,7 +203,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     status = response.status;
                 },
                 // The code of the Responses API's `response.failed` or `error` event alone can tell that the model
-                // cannot take the prompt. pi-ai's Codex adapter leaves it off the message.
+                // cannot take the prompt. pi-ai's Codex adapter leaves it off the message. Its Responses adapter gets
+                // an `error` event from the SDK in one form alone: flat, and with no `event:` line. Of the others the
+                // SDK throws the text, and the code is lost.
                 onProviderStreamEvent: (data) => {
                     const event = data as Failed | null;
                     const code = (event?.response?.error ?? event?.error ?? event)?.code;
