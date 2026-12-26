@@ -24,7 +24,7 @@ use crate::injection::{
     InjectionOutcome, advance_injection_from_meta, capture_todo_state_on_bust,
     injection_pending_after_capture, is_synthetic_todo_id,
 };
-use crate::m0_compose::{compose_m0, trim_user_profile_to_budget};
+use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1,
     m1_revision_signal_timed,
@@ -3217,6 +3217,7 @@ struct AdditiveM0Composition {
 
 fn compose_additive_m0(
     store: &MemoryStore,
+    session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
 ) -> Result<AdditiveM0Composition, TransformError> {
@@ -3253,7 +3254,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition { m0_bytes })
+    Ok(AdditiveM0Composition {
+        m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
+    })
 }
 
 fn apply_additive_only(
@@ -3559,7 +3562,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(store, ctx, estimate_tokens)?;
+            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -29713,6 +29716,147 @@ pub(crate) mod tests {
             let replay = transform(&store, &request, &ctx).unwrap();
             assert_eq!(replay.action, "SOFT+");
             assert_eq!(served_bytes(&replay), served);
+        }
+    }
+
+    /// A quoted value in a project document that is longer than the redactor follows costs the model
+    /// that section and no other one of m0.
+    #[test]
+    fn a_document_that_cannot_be_scanned_costs_no_other_section_of_m0() {
+        let value = "plain filler line without any credential words 0123\n".repeat(800);
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let write = |text: &str| {
+                std::fs::write(dir.path().join("ARCHITECTURE.md"), text).unwrap();
+            };
+            let unread = assigned("# Setup\n\ntoken", &format!("\"\n{value}\"\n"));
+            write(&unread);
+            if eidnara_folds {
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = canonical_read(
+                42,
+                &[("mem_rule", "PROJECT_RULES", "Keep the public contract.")],
+            );
+            let mut request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = served_bytes(&transform(&store, &request, &ctx).unwrap());
+            // m0 stays as it was frozen while the file changes, and the next fold reads the file.
+            write("# Setup\n\nRepaired document.\n");
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), freezing);
+            request.render_config = "cfg1".to_owned();
+            let repaired = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(repaired.action, "HARD");
+            let repaired = served_bytes(&repaired);
+            assert!(repaired.contains("Repaired document."), "{repaired}");
+            assert!(!repaired.contains("left the project documents out"));
+            write(&unread);
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), repaired);
+            for part in [
+                "<project-docs>\\nEidnara left the project documents out of this prompt",
+                "the prompt could not be checked for passwords and keys, or it was too long to be stored",
+                "A file that was mended counts in a new session, and in this one at the next fold.",
+                "and in this one at the next fold after a restart of the harness",
+                "can be enough.",
+                "mem_rule: Keep the public contract.",
+            ] {
+                assert!(freezing.contains(part), "{eidnara_folds}: {freezing}");
+            }
+            // The additive engine folds no history.
+            assert_eq!(freezing.contains("SUMMARY"), eidnara_folds, "{freezing}");
+            assert!(!freezing.contains("plain filler line"));
+        }
+    }
+
+    /// The rest of m0 goes to the redactor as it does where the project has no documents. So a secret
+    /// that stands in the history stays masked beside a document whose value the scanner cannot
+    /// follow, on the pass that freezes m0 and on every later one.
+    #[test]
+    fn a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned() {
+        let line = "plain filler line without any credential words 0123\n";
+        let filler = line.repeat(800);
+        let word = ["hunter", "two"].join("-");
+        let secret = assigned("password", &word);
+        // The first pass's answer, which the second repeats, and m0 as the store keeps it.
+        let session = |document: Option<&str>, more: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let project = dir.path().join("project");
+            std::fs::create_dir(&project).unwrap();
+            if let Some(text) = document {
+                std::fs::write(project.join("ARCHITECTURE.md"), text).unwrap();
+            }
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 2, "covered", "SUMMARY")])
+                .unwrap();
+            let ctx = pctx("git:proj", project.to_str().unwrap(), 0);
+            // The store masks a summary when it is written. A covered system message comes into m0 as
+            // the harness sent it, and the Claude Code profile is the one that has it there.
+            let request = cc_req(
+                "ses",
+                "cfg0",
+                vec![
+                    system_item(
+                        "sys",
+                        1,
+                        &[secret.as_str(), " and answer \"done\"", more].concat(),
+                    ),
+                    item("covered", 2, "x"),
+                    item("tail", 3, "go on"),
+                ],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(freezing.action, "SOFT+");
+            assert!(freezing.committed);
+            // m0 is frozen, so the replay does not ask for the document.
+            if document.is_some() {
+                std::fs::remove_file(project.join("ARCHITECTURE.md")).unwrap();
+            }
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            let served = served_bytes(&freezing);
+            assert_eq!(served_bytes(&replay), served);
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let m0 = units.into_iter().find(|unit| unit.key == "m0").unwrap();
+            (served, m0.frozen_payload)
+        };
+
+        // A message of the harness that leaves room for a document of 80 KiB, and not for one of 100 KiB.
+        let long = "one more covered word\n".repeat(20_000);
+        let mark = "<REDACTED:password>";
+        let masked = assigned("password", mark);
+        for (document, more) in [
+            // The value ends in the document, or at the first quotation mark of the history.
+            (
+                assigned("# Setup\n\ntoken", &format!("\"\n{filler}\"\n")),
+                "",
+            ),
+            (assigned("# Setup\n\ntoken", &format!("\"\n{filler}")), ""),
+            // Each text can be scanned, and m0 is longer than the store takes one.
+            (format!("# Setup\n\n{}", line.repeat(2_000)), long.as_str()),
+        ] {
+            let (_, bare) = session(None, more);
+            assert!(bare.contains(&masked));
+            let (served, m0) = session(Some(&document), more);
+            assert!(served.contains("SUMMARY"));
+            assert!(served.contains(&masked));
+            for text in [word.as_str(), "plain filler line"] {
+                assert!(!served.contains(text), "{text}");
+            }
+            let line = crate::project_docs::WITHHELD_PROJECT_DOCS;
+            assert!(m0 == format!("{line}\n\n{bare}"), "{} bytes", m0.len());
         }
     }
 

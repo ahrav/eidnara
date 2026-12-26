@@ -1064,3 +1064,29 @@ repository, on the evaluation host.
   (seen with 1.19.6).
 - Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
+
+### D82. The project documents give way where the session's first message cannot be scanned with them
+
+- State: in force from 2026-12-25.
+- Choice: the daemon asks of the session's first message (m0), as it composes it, what the store will ask: its length,
+  the scan of the whole in one piece, and the length behind the masks. Where m0 fails that and passes without the
+  project documents, the text of all of them is replaced by one line that says that they were left out, why, and what
+  brings them back, and the daemon's log names the session and the kind of the failure. Where the scan cannot finish
+  without them either, one placeholder stands for the whole message, from the first pass on. Where it is too long
+  without them too, the pass fails as before.
+- Reason: the store redacts m0 as one text and replaces all of it where the scan gives up, as it does on a match of more
+  than 32 KiB. So one long quoted value in one document took the history, the profile and every approved statement from
+  the agent, for as long as the file held it. A message over 512 KiB is refused, and the pass fails. What is served
+  without the documents is, byte for byte, what the same session has where `project_docs.files` names no file, behind
+  one more line.
+- Rejected: to lay the failure to the section in which it stood. The scan can say where a match begins that it could not
+  finish and not where it ends, so a match can run from a document into the history, and a scan of each section by
+  itself misses that.
+- Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
+  documents may have been one end of the match; the choice was made with that known. Every document goes, also those
+  without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
+  whole message. The block of what is new since the last fold (m1) is not cut in this way. The user gets no notice; the
+  line stands in the prompt, where the agent reads it.
+- Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
+  `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
+  `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
