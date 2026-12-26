@@ -73,8 +73,10 @@ const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_a
 /// table holds: the order of arrival, whatever the clock read. The inner select
 /// lists the numbers of the pair's pending rows from the pending index alone; the
 /// outer one reads those rows by number, needs no sorter and stops at the 32nd ripe
-/// one. The `NULL` test of the plan is a top-level term ahead of the
-/// deadline terms, so SQLite decides a row of the other window from its record
+/// one. It tests the pair and the pending state again on the row itself, each term
+/// under a `+` that leaves the index out of the read: a damaged index can list a row
+/// of another project, and the daemon checks a job against the project the job names.
+/// The `NULL` test of the plan is a top-level term ahead of the deadline terms, so SQLite decides a row of the other window from its record
 /// header and reads no plan bytes for it.
 ///
 /// A stored wait has ended once the reader's clock `?3` has reached it, and holds
@@ -91,7 +93,7 @@ fn pending_window_sql(prepared: bool) -> String {
         format!("prepared_json IS NULL AND {pause_ended}")
     };
     format!(
-        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}"
+        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND +project=?1 AND +harness=?2 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}"
     )
 }
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
@@ -1054,6 +1056,67 @@ mod tests {
             assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             // No terminal model error was recorded before this simulated crash.
         }
+    }
+
+    /// The pending index lists seven rows for the pair, and five of them no longer belong
+    /// to it: two hold another project, one another harness, one a finished source and one
+    /// an abandoned one. The file is damaged by changing the rows while the schema does not
+    /// hold the index.
+    #[test]
+    fn a_window_returns_no_row_that_a_damaged_index_lists_for_the_pair() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ids: Vec<String> = (0..7)
+            .map(|index| {
+                let source = numbered_source(index, "Keep this project fact.");
+                accepted(store.enqueue_memory_capture(source, 1).unwrap())
+            })
+            .collect();
+        let rows: Vec<_> = ids
+            .iter()
+            .map(|id| store.capture_row_for_test("/project", id))
+            .collect();
+        for row in &rows[..2] {
+            store.begin_memory_capture_attempt(*row, 0).unwrap();
+            store.prepare_memory_capture(*row, "[]").unwrap();
+        }
+        // Each connection reads the schema that the one before it left.
+        for sql in [
+            "PRAGMA writable_schema=ON;
+             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
+             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';"
+                .to_owned(),
+            format!(
+                "UPDATE memory_capture_jobs SET project='/other' WHERE job_id IN ('{}','{}');
+                 UPDATE memory_capture_jobs SET harness='opencode' WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE job_id='{}';
+                 UPDATE memory_capture_jobs SET abandoned_at_ms=7,text='',last_error='source_expired' WHERE job_id='{}';",
+                ids[0], ids[2], ids[3], ids[4], ids[6]
+            ),
+            "PRAGMA writable_schema=ON;
+             INSERT INTO sqlite_schema SELECT * FROM taken;
+             DROP TABLE taken;"
+                .to_owned(),
+        ] {
+            rusqlite::Connection::open(dir.path().join("memory.sqlite"))
+                .unwrap()
+                .execute_batch(&sql)
+                .unwrap();
+        }
+        assert_eq!(
+            store
+                .queued_memory_capture_rowids("/project", "pi")
+                .unwrap(),
+            rows.iter().map(|row| row.rowid).collect::<Vec<_>>(),
+            "the index still lists every row for the pair"
+        );
+        let offered: Vec<String> = store
+            .pending_memory_captures("/project", "pi", 1)
+            .unwrap()
+            .into_iter()
+            .map(|job| job.job_id)
+            .collect();
+        assert_eq!(offered, [ids[1].as_str(), ids[5].as_str()]);
     }
 
     /// The two windows at the edges of each stored wait. Every stamp stays as its writer
