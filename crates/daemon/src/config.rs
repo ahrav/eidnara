@@ -8464,11 +8464,7 @@ mod memory_switch_cases {
                         fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
                     }
                 }
-                FileSpec::Hex { hex } => {
-                    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
-                    let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(byte).collect();
-                    fs::write(&path, bytes).unwrap();
-                }
+                FileSpec::Hex { hex } => fs::write(&path, bytes_of(hex)).unwrap(),
                 FileSpec::Link { link } => symlink(link, &path).unwrap(),
                 FileSpec::Dir { dir } => {
                     assert!(dir, "{name}: a directory is written as true");
@@ -8486,11 +8482,11 @@ mod memory_switch_cases {
         let cache = Mutex::new(ConfigCache::default());
         let load = |user: &Files, files: &Files, suffix: &str| {
             // The contract's second sentence. Without its tier's key a whole object reads as one whose keys were dropped, whatever a loader does with them.
-            let mut unset = objects_without(user, "smart_drops", true);
-            unset.extend(objects_without(files, "temporal_awareness", false));
+            let user_unset = objects_without(user, "smart_drops", true);
+            let project_unset = objects_without(files, "temporal_awareness", false);
             assert!(
-                unset.is_empty(),
-                "{}{suffix}: a whole object without its tier's key in {unset:?}",
+                user_unset.is_empty() && project_unset.is_empty(),
+                "{}{suffix}: a whole object without its tier's key, the user's in {user_unset:?}, the project's in {project_unset:?}",
                 row.name
             );
             place(&home.path().join("eidnara"), user);
@@ -8520,15 +8516,22 @@ mod memory_switch_cases {
         )
     }
 
-    /// The files of `files` that hold a whole object which does not set `key` to `set`.
+    fn bytes_of(hex: &str) -> Vec<u8> {
+        let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+        (0..hex.len()).step_by(2).map(byte).collect()
+    }
+
+    /// The files of `files` that hold a whole object which does not set `key` to `set`. A file is read as a loader may read it: as JSONC, and bytes that are no UTF-8 with a replacement character, as the plugins decode them.
     fn objects_without<'a>(files: &'a Files, key: &str, set: bool) -> Vec<&'a String> {
         let set = Value::Bool(set);
         let lacks = |spec: &FileSpec| {
-            let FileSpec::Text { text, .. } = spec else {
-                return false;
+            let text = match spec {
+                FileSpec::Text { text, .. } => text.clone(),
+                FileSpec::Hex { hex } => String::from_utf8_lossy(&bytes_of(hex)).into_owned(),
+                FileSpec::Link { .. } | FileSpec::Dir { .. } => return false,
             };
-            let object = serde_json::from_str::<Value>(text).ok();
-            object.is_some_and(|object| object.is_object() && object.get(key) != Some(&set))
+            serde_json::from_str::<serde_json::Map<String, Value>>(&strip_jsonc(&text))
+                .is_ok_and(|object| object.get(key) != Some(&set))
         };
         let files = files.iter().filter(|(_, spec)| lacks(spec));
         files.map(|(name, _)| name).collect()

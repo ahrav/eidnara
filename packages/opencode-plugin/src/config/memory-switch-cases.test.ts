@@ -27,7 +27,6 @@ describe("memory switch cases", () => {
         );
         expect(stale).toEqual([]);
         // An entry says why its difference stands.
-        const unreasoned = PLUGIN_DIFFERS.filter(({ why }) => why.trim() === "");
-        expect(unreasoned.flatMap(({ rows }) => rows)).toEqual([]);
+        expect(PLUGIN_DIFFERS.filter(({ why }) => why.trim() === "")).toEqual([]);
     });
 });
