@@ -485,9 +485,11 @@ pub(crate) fn candidates(
     let lasts = || (!budget.left().is_zero()).then_some(());
     lasts()?;
     let (_, matcher) = query.terms();
-    let sent = (query.request.candidates.as_deref())
-        .filter(|_| !matcher.is_empty())
-        .unwrap_or_default();
+    if matcher.is_empty() {
+        // A query with no term reads no candidate.
+        return lasts().map(|()| Vec::new());
+    }
+    let sent = query.request.candidates.as_deref().unwrap_or_default();
     let mut counted = Vec::with_capacity(sent.len());
     for candidate in sent {
         lasts()?;
@@ -628,8 +630,8 @@ impl<'a> Budget<'a> {
     }
 }
 
-/// Searches the workspace's memory on `route` for `query`, and answers the memories ranked within its limit, best
-/// first, with the memory source's coverage, or [`Lost`]. The query's terms are those of [`scan_query`].
+/// Searches the workspace's memory on `route` for `query`, and answers the memories ranked within its limit beside
+/// `candidates`, best first, with the memory source's coverage, or [`Lost`]. The query's terms are those of [`scan_query`].
 /// The scan asks each page for the best `limit` of the memory rows whose served or answered text holds a term of the
 /// query and for their count, since no other row of the page can be among the best `limit` of the scan while it keeps
 /// each of those, and reads on
@@ -660,7 +662,9 @@ impl<'a> Budget<'a> {
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row
 /// and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
-/// expiry behind a page, `search` returns no memory, with `deadline` unless an earlier cause set the gap. A kept
+/// expiry inside the scan, `search` returns no memory, with `deadline`, and on expiry behind it each ranked memory with
+/// no result, with `deadline` unless an earlier cause set the gap. A memory that the candidates rank past the limit is no
+/// result: it is not looked up, and nothing that befalls it moves the coverage. A kept
 /// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup, with `deadline` where the
 /// budget is spent at that point and `read_interrupted` otherwise.
 /// Such a row, and one [`keys`] leaves out, stands in the list with no result, so nothing from below the limit takes its
@@ -672,6 +676,7 @@ pub(crate) async fn search<D: Daemon>(
     clock: &Clock,
     lost: &AtomicBool,
     query: &Query<'_>,
+    candidates: &[Ranked],
     scan_bound: usize,
 ) -> Result<(Vec<Ranked>, Coverage), Lost> {
     let Some(budget) = query.budget(clock, lost) else {
@@ -806,6 +811,12 @@ pub(crate) async fn search<D: Daemon>(
     }
     // When `search` omits a row, it preserves any gap cause already set.
     let mut kept = pass.kept;
+    let mut place = 0;
+    kept.retain(|memory| {
+        let ahead = (candidates.iter()).filter(|candidate| candidate.matched > memory.matched);
+        place += 1;
+        place + ahead.count() <= limit
+    });
     let ranked = kept.len();
     let asked: Vec<&mut Memory> = (kept.iter_mut())
         .filter(|memory| named(&memory.object_id))
@@ -813,13 +824,12 @@ pub(crate) async fn search<D: Daemon>(
     let gap = gap.or_else(|| (asked.len() < ranked).then(|| budget.gap()));
     let unkeyed = keys(daemon, route, &budget, asked, snapshot).await?;
     let gap = gap.or(unkeyed);
-    if budget.left().is_zero() {
-        return Ok((Vec::new(), partial(gap.unwrap_or(Gap::Deadline))));
-    }
+    let ended = budget.left().is_zero();
+    let gap = gap.or(ended.then_some(Gap::Deadline));
     let ranked = (kept.into_iter())
         .map(|memory| Ranked {
             matched: memory.matched,
-            result: memory.result,
+            result: memory.result.filter(|_| !ended),
         })
         .collect();
     Ok((ranked, gap.map_or(COMPLETE, partial)))

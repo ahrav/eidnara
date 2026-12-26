@@ -578,9 +578,10 @@ impl<D: Daemon> Gateway<D> {
     /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
     /// and the memory's are one list, cut once at the limit: more distinct terms first, then a memory ahead of a
-    /// candidate. A memory within the cut that the search leaves out leaves its place empty, but a search that the
-    /// deadline ends ranks no memory, and the candidates' results then stand alone. A daemon lost during the search
-    /// answers no result, the candidates' among them, and `unavailable` for both sources.
+    /// candidate. A memory within the cut that the search leaves out leaves its place empty; where the deadline ends the
+    /// scan no memory is ranked, and the candidates' results stand alone. A daemon lost during the search, or one that
+    /// refuses the binding's root, answers no result, the candidates' among them, and `unavailable` for each of the two
+    /// sources that was searched.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the
@@ -626,12 +627,11 @@ impl<D: Daemon> Gateway<D> {
         let query = find::Query::new(request, received);
         let ranked = searching(HOST_RECORDS_SOURCE)
             .map(|_| find::candidates(&query, &self.clock, &self.lost));
-        let mut of_candidates = match &ranked {
-            None => Coverage::Denied,
-            Some(None) => Coverage::Unavailable,
-            Some(Some(_)) => find::COMPLETE,
+        let (candidates, mut of_candidates) = match ranked {
+            None => (Vec::new(), Coverage::Denied),
+            Some(None) => (Vec::new(), Coverage::Unavailable),
+            Some(Some(ranked)) => (ranked, find::COMPLETE),
         };
-        let candidates = ranked.flatten().unwrap_or_default();
         let searched = match searching(MEMORY_SOURCE) {
             Some(binding) => {
                 find::search(
@@ -640,6 +640,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.clock,
                     &self.lost,
                     &query,
+                    &candidates,
                     self.scan_bound,
                 )
                 .await

@@ -126,8 +126,9 @@ impl ScriptedProvider {
         ])
     }
 
-    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases and
-    /// the cases that state a caution or hide a memory are not served on it, and it serves neither statement.
+    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
         Self::listing(vec![memory_capability()])
@@ -520,8 +521,9 @@ impl Provider for ScriptedProvider {
         let mut candidates: Vec<&Candidate> = Vec::new();
         let mut sources = Vec::new();
         for source in &request.sources {
-            let coverage = match binding {
-                Some(binding) if !self.serves(binding, source, Operation::Find) => Coverage::Denied,
+            let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
+            let coverage = match serving {
+                None => Coverage::Denied,
                 Some(_) if self.takes(source) => {
                     candidates.extend(request.candidates.iter().flatten());
                     let freshness = Freshness::Current;
@@ -532,7 +534,6 @@ impl Provider for ScriptedProvider {
                     scanned.extend(rows.into_iter().map(|row| (source.as_str(), row)));
                     coverage
                 }
-                None => Coverage::Denied,
             };
             let source = source.clone();
             sources.push(SourceReport { source, coverage });

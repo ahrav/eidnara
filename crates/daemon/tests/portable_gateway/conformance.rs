@@ -1,7 +1,7 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases, the cautions file and the hide file alone go unserved. The lane of draws (`draws.rs`) and the
+//! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 

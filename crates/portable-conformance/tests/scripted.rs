@@ -2514,4 +2514,9 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
         sources: reports(&[(hosted, COMPLETE)]),
     };
     assert_eq!(found(&[hosted], "kilo"), alone);
+    // A binding that leaves the source out answers `denied` for it, whatever the Find carries.
+    let mut provider = opened();
+    let handle = handle_on(&mut provider, &["memory"]);
+    let body = find_carrying(&mut provider, &handle, &[hosted], "kilo", 5, &carried);
+    assert_eq!(body, nothing(&[(hosted, Coverage::Denied)]));
 }

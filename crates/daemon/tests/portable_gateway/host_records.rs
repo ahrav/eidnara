@@ -53,7 +53,8 @@ fn answer(results: Vec<Value>) -> Value {
 async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_rows() {
     let daemon = Daemon::start().await;
     let kept = seeded(&daemon, "ws-alpha", &put("kept", "harbor lantern")).await;
-    let mut gateway = daemon.gateway().with_clock(start);
+    // The one row of the workspace fills the scan bound, so a row of another that counted would pass it.
+    let mut gateway = daemon.gateway().with_clock(start).with_scan_bound(1);
     let bound = gateway
         .bind(&of_both(bind_request("b-1", &[1], "ws-alpha", "p-1")))
         .await;

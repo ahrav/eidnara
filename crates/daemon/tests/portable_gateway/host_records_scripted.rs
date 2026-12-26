@@ -5,9 +5,14 @@ use super::*;
 
 /// Binds a workspace that allows Find and Read on `sources`, with the calls of the Bind taken.
 async fn bound_to(sources: &[&str]) -> (Fixture, String) {
+    bound_for(sources, &["find", "read"]).await
+}
+
+async fn bound_for(sources: &[&str], operations: &[&str]) -> (Fixture, String) {
     let mut fixture = Fixture::new();
     let request = BindRequest {
         sources: sources.iter().map(|&source| source.to_owned()).collect(),
+        operations: operations.iter().map(|&word| word.to_owned()).collect(),
         ..bind_request("b-1", &[1], "ws-alpha", "p-1")
     };
     let handle = fixture.bind(&request).await;
@@ -62,7 +67,8 @@ fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
 /// A Find of the candidates alone, with and without the member, and a Read of their source make no call, on a binding
 /// that also reaches the memory and on one of `host_records` alone, where a Find that also asks `memory` makes none
 /// either. A gateway that scans for a Find whatever it asks, or that looks a host's key up, meets a script that orders
-/// no call.
+/// no call. A binding that leaves the source out, or allows no Find, answers `denied` for it with no result and no call:
+/// a gateway that ranks candidates for every valid handle fails there.
 #[tokio::test]
 async fn a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_nothing() {
     for sources in [&["memory", "host_records"][..], &["host_records"]] {
@@ -97,6 +103,57 @@ async fn a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_n
         answers(vec![hosted("a")], &[denied("memory"), of_host(complete())])
     );
     assert_eq!(fixture.calls(), []);
+    for (sources, operations) in [
+        (&["memory"][..], &["find", "read"][..]),
+        (&["host_records"], &["read"]),
+    ] {
+        let (fixture, handle) = bound_for(sources, operations).await;
+        let request = carrying(&handle, &["host_records"], "alpha", 5, &[("a", "alpha")]);
+        let nothing = answers(vec![], &[denied("host_records")]);
+        assert_eq!(fixture.find(&request).await, nothing, "{sources:?}");
+        assert_eq!(fixture.calls(), [], "{sources:?}");
+    }
+}
+
+/// A candidate counts the terms the scan asks its pages for, each once, in any letter case and in any of its fields: the
+/// stop word `the` is none of them beside another term, and one alone. A gateway that counts a candidate against the
+/// whole query, sums the counts of its fields or matches the letters as sent orders these otherwise.
+#[tokio::test]
+async fn a_candidate_is_counted_against_the_terms_of_the_scan() {
+    let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
+    let fields = |key: &str, fields: &[&str]| Candidate {
+        fields: fields.iter().map(|&field| field.to_owned()).collect(),
+        ..candidate("host_records", key, "")
+    };
+    let request = FindRequest {
+        candidates: Some(vec![
+            fields("a", &["the harbor", "harbor"]),
+            fields("b", &["HARBOR", "lantern"]),
+            fields("c", &["the"]),
+        ]),
+        ..carrying(
+            &handle,
+            &["memory", "host_records"],
+            "the harbor lantern",
+            5,
+            &[],
+        )
+    };
+    fixture.script(scanned(vec![memory(9, "m-9", "harbor")], &["m-9"]));
+    assert_eq!(
+        fixture.find(&request).await,
+        answers(
+            vec![hosted("b"), result("m-9"), hosted("a")],
+            &[complete(), of_host(complete())]
+        )
+    );
+    let alone = FindRequest {
+        query: "the".to_owned(),
+        sources: vec!["host_records".to_owned()],
+        ..request
+    };
+    let found = answers(vec![hosted("a"), hosted("c")], &[of_host(complete())]);
+    assert_eq!(fixture.find(&alone).await, found);
 }
 
 /// The ranges step weighs the candidates against the build's capabilities ahead of the handle: under a handle no Bind
@@ -136,7 +193,8 @@ async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
 /// The budget is read before each candidate and once behind the ranking. The clock moves a millisecond at each reading,
 /// so of two candidates the first is weighed at 2 ms, the second at 3 ms and the ranking ends at 4 ms: a budget of 3 ms
 /// ends between the two, and only one of 5 ms or more outlasts the ranking. A gateway that reads the clock around the
-/// candidates alone answers `complete` at 3 ms and 4 ms.
+/// candidates alone answers `complete` at 3 ms and 4 ms. A query with no term reads no candidate: it is decided at 2 ms,
+/// with no result.
 #[tokio::test]
 async fn a_budget_that_ends_between_two_candidates_answers_unavailable() {
     let (fixture, handle) = bound_to(&["host_records"]).await;
@@ -158,6 +216,17 @@ async fn a_budget_that_ends_between_two_candidates_answers_unavailable() {
             answers(vec![hosted("a"), hosted("b")], &[of_host(complete())])
         };
         assert_eq!(fixture.find(&request).await, expected, "{deadline_ms} ms");
+        let termless = FindRequest {
+            query: "?".to_owned(),
+            ..request
+        };
+        let report = if deadline_ms < 3 {
+            outcome("unavailable")
+        } else {
+            complete()
+        };
+        let nothing = answers(vec![], &[of_host(report)]);
+        assert_eq!(fixture.find(&termless).await, nothing, "{deadline_ms} ms");
     }
     assert_eq!(fixture.calls(), []);
 }
@@ -167,13 +236,20 @@ fn scanned(rows: Vec<Value>, ids: &[&str]) -> Vec<Step> {
     vec![read(0, page(rows, false)), lookup(0, ids), heads(0, ids)]
 }
 
-/// One list, one cut: more distinct terms first, then a memory ahead of a candidate, then the lower key, whatever order
-/// the request gives. A gateway that joins the two without a cut, cuts each alone, or sets a candidate ahead of a memory
-/// of as many terms fails at one of the limits.
+/// One list, one cut: more distinct terms first, then a memory ahead of a candidate, the newest first, then the lower
+/// key, whatever order the request gives its sources and candidates. A memory past the cut is not looked up. A gateway
+/// that joins the two without a cut, cuts each alone, or sets a candidate ahead of a memory of as many terms, also where
+/// the request names its source first, fails at one of the limits.
 #[tokio::test]
 async fn a_find_of_both_sources_ranks_and_cuts_one_list() {
     let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
-    let rows = || vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha beta")];
+    let rows = || {
+        vec![
+            memory(9, "m-9", "alpha"),
+            memory(8, "m-8", "alpha beta"),
+            memory(7, "m-7", "alpha"),
+        ]
+    };
     let carried = [
         ("d", "alpha"),
         ("none", "delta"),
@@ -186,28 +262,39 @@ async fn a_find_of_both_sources_ranks_and_cuts_one_list() {
         result("m-8"),
         hosted("b"),
         result("m-9"),
+        result("m-7"),
         hosted("c"),
         hosted("d"),
     ];
-    let reports = [complete(), of_host(complete())];
-    for limit in [2, 3, 4, 5, 8] {
-        fixture.script(scanned(rows(), &["m-8", "m-9"]));
-        let request = carrying(
-            &handle,
-            &["memory", "host_records"],
-            "alpha beta gamma",
-            limit,
-            &carried,
-        );
-        let within = ranked[..ranked.len().min(limit as usize)].to_vec();
-        let found = fixture.find(&request).await;
-        assert_eq!(found, answers(within, &reports), "{limit}");
-        fixture.calls();
+    let mut sources = ["memory", "host_records"];
+    let mut reports = [complete(), of_host(complete())];
+    for _ in 0..2 {
+        for (limit, ids) in [
+            (1, &[][..]),
+            (2, &["m-8"]),
+            (3, &["m-8"]),
+            (4, &["m-8", "m-9"]),
+            (5, &["m-8", "m-9", "m-7"]),
+            (6, &["m-8", "m-9", "m-7"]),
+            (8, &["m-8", "m-9", "m-7"]),
+        ] {
+            let mut steps = scanned(rows(), ids);
+            steps.truncate(if ids.is_empty() { 1 } else { 3 });
+            fixture.script(steps);
+            let request = carrying(&handle, &sources, "alpha beta gamma", limit, &carried);
+            let within = ranked[..ranked.len().min(limit as usize)].to_vec();
+            let found = fixture.find(&request).await;
+            assert_eq!(found, answers(within, &reports), "{limit} of {sources:?}");
+        }
+        sources.reverse();
+        reports.reverse();
     }
 }
 
 /// A memory inside the cut that is left out behind the ranking, as one whose key leads to another head is, leaves its
-/// place empty: neither the next memory nor the next candidate moves up. So do all of them where the lookup fails.
+/// place empty: neither the next memory nor the next candidate moves up. So does one whose id is past a key's bound, and
+/// so do all of them where the lookup fails. One that the candidates rank past the cut is no result, so what befalls it
+/// changes nothing: a gateway that looks up or reports a memory outside the joint cut fails at the limit of one.
 #[tokio::test]
 async fn a_memory_left_out_leaves_its_place_empty() {
     let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
@@ -227,11 +314,33 @@ async fn a_memory_left_out_leaves_its_place_empty() {
     fixture.script(vec![read(0, page(rows(), false)), chain(0, None)]);
     let found = fixture.find(&request).await;
     assert_eq!(found, answers(vec![hosted("a")], &reports));
+    let long = "m".repeat(513);
+    let unnamed = vec![memory(9, &long, "alpha beta"), memory(8, "m-8", "alpha")];
+    fixture.script(scanned(unnamed, &["m-8"]));
+    let found = fixture.find(&request).await;
+    assert_eq!(found, answers(vec![hosted("a"), result("m-8")], &reports));
+    let two = FindRequest {
+        limit: 2,
+        ..request.clone()
+    };
+    fixture.script(vec![read(0, page(rows(), false)), lookup(0, &["moved"])]);
+    let found = fixture.find(&two).await;
+    assert_eq!(found, answers(vec![hosted("a")], &reports));
+    let one = FindRequest {
+        limit: 1,
+        ..request
+    };
+    fixture.script(vec![read(0, page(rows(), false))]);
+    let found = fixture.find(&one).await;
+    let whole = [complete(), of_host(complete())];
+    assert_eq!(found, answers(vec![hosted("a")], &whole));
 }
 
-/// The deadline ends the memory's work behind a page it read, in the scan or in the lookup: the memory reports the gap
-/// and has no result, and the candidates, decided before it, keep theirs beside `complete`. A gateway that answers one
-/// report for both sources, or that ranks the candidates behind the scan, fails.
+/// The deadline ends the memory's work behind a page it read: the memory reports the gap and has no result, and the
+/// candidates, decided before it, keep theirs beside `complete`. In the scan no memory is ranked yet, so both candidates
+/// stand within the limit of two; behind it the stronger memory is, and its place stays empty, also where its head moved
+/// ahead of the deadline. A gateway that answers one report for both sources, that ranks the candidates behind the scan
+/// or that gives a ranked memory's place away fails.
 #[tokio::test]
 async fn a_deadline_behind_a_page_leaves_the_candidates_results() {
     let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
@@ -244,29 +353,56 @@ async fn a_deadline_behind_a_page_leaves_the_candidates_results() {
         &carried,
     );
     let row = || vec![memory(9, "m-9", "alpha beta")];
-    let expected = answers(
-        vec![hosted("a"), hosted("b")],
-        &[partial("deadline"), of_host(complete())],
-    );
-    for script in [
-        vec![read(0, page(row(), true)), read(5000, None)],
-        vec![read(0, page(row(), false)), chain(5000, None)],
+    let moved = vec![
+        memory(9, "moved", "alpha beta"),
+        memory(8, "m-8", "alpha beta"),
+    ];
+    let late = || Step {
+        body: None,
+        took: limit_ms(5000),
+        ..heads_page(&[], false)
+    };
+    for (script, results, gap) in [
+        (
+            vec![read(0, page(row(), true)), read(5000, None)],
+            vec![hosted("a"), hosted("b")],
+            "deadline",
+        ),
+        (
+            vec![read(0, page(row(), false)), chain(5000, None)],
+            vec![hosted("a")],
+            "deadline",
+        ),
+        (
+            vec![
+                read(0, page(moved, false)),
+                lookup(0, &["moved", "m-8"]),
+                late(),
+            ],
+            vec![],
+            "read_interrupted",
+        ),
     ] {
         fixture.script(script);
+        let expected = answers(results, &[partial(gap), of_host(complete())]);
         assert_eq!(fixture.find(&request).await, expected);
     }
 }
 
 /// A daemon lost at any call of the scan takes the candidates' results with it, and each source that was searched
-/// reports `unavailable`, where a first page that fails with the daemon standing leaves them. The two answer apart, so a
-/// gateway that reads either as the other fails.
+/// reports `unavailable`, where a first page that fails with the daemon standing, one of a store that is still opening
+/// among them, leaves them. The two answer apart, so a gateway that reads either as the other fails. A daemon that
+/// refuses the binding's root answers the whole Find as a lost one does.
 #[tokio::test]
 async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leaves_them() {
     let row = || vec![memory(9, "m-9", "alpha")];
+    let state = |kind: &str, reason: &str| Some(json!({"state": {"kind": kind, "reason": reason}}));
     let sources = ["other", "memory", "host_records"];
     for (script, stands) in [
         (vec![lost(Kind::Read)], false),
         (vec![read(0, page(row(), false)), lost(Kind::Chain)], false),
+        (vec![read(0, state("invalid", "project_mismatch"))], false),
+        (vec![read(0, state("unavailable", "store_starting"))], true),
         (vec![read(0, None)], true),
         (vec![read(5000, None)], true),
     ] {
@@ -281,6 +417,16 @@ async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leav
         let reports = [denied("other"), outcome("unavailable"), report];
         assert_eq!(fixture.find(&request).await, answers(results, &reports));
     }
+    // A source refused at the binding check stays `denied` behind the loss.
+    let (fixture, handle) = bound_to(&["memory"]).await;
+    fixture.script(vec![lost(Kind::Read)]);
+    let request = carrying(&handle, &sources, "alpha", 5, &[("a", "alpha")]);
+    let reports = [
+        denied("other"),
+        outcome("unavailable"),
+        denied("host_records"),
+    ];
+    assert_eq!(fixture.find(&request).await, answers(vec![], &reports));
 }
 
 /// A Find's line of the log holds the least coverage among the sources it searched, wherever each stands in the

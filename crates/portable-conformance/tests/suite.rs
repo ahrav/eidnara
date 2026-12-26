@@ -2343,7 +2343,6 @@ fn the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider() {
         let mut wrong = Stub::new(host_records);
         wrong.fault = Some(fault);
         let result = alone(&mut wrong, &file(name));
-        println!("{name}, {fault:?}: {result:?}");
         assert!(
             matches!(&result, CaseResult::Fail { step: Some(step), .. } if *step == at),
             "{name}, {fault:?}: {result:?}"

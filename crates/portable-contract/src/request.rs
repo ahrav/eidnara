@@ -514,8 +514,8 @@ impl FindRequest {
 }
 
 impl Candidate {
-    /// The text a provider matches the query's terms against: the fields joined by a line feed. No term holds a line
-    /// feed, so none matches across two fields.
+    /// The text a provider matches the query's terms against: the fields joined by a line feed. No term of
+    /// [`query_terms`](crate::query_terms) holds a line feed, so none matches across two fields.
     #[must_use]
     pub fn matched_text(&self) -> String {
         self.fields.join("\n")
