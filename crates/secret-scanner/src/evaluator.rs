@@ -2400,16 +2400,46 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
 
 /// Where the value of a field's `word` ends when more text follows the word on its line, or `None`
 /// where the word is left: the text the gates read holds no mixed run, or it is a quoted section
-/// that holds a quote of the other kind. An apostrophe behind the name opens a section that runs
+/// that holds a quote of the other kind, or two double quotes stand ahead of the first run of a
+/// word that begins with no section. An apostrophe behind the name opens a section that runs
 /// over the end of a serialized string to the next apostrophe. Each byte is read a bounded number
 /// of times, and `read_word` has charged it.
+///
+/// A prototype of the clause the judges gave for a word that begins with no quoted section: the
+/// value is the word up to the first quote of either kind behind the first mixed run, every
+/// backslash directly ahead of that quote staying with it, or the word whole where no quote
+/// stands behind the run. Two double quotes ahead of the run can close one string and open the
+/// next, and such a word is left as written.
 fn mid_line_value_end(word: &[u8]) -> Option<usize> {
     let ValueText { text, quote, .. } = value_text(word);
     if !holds_a_mixed_run(text) {
         return None;
     }
     if quote == Quote::Bare {
-        return Some(string_closing_quote(word).unwrap_or(word.len()));
+        // The text is the word without what surrounds the value, so the first run of the word
+        // is the first run of its text.
+        let run = first_mixed_run(word)?;
+        if word[..run.start]
+            .iter()
+            .filter(|byte| **byte == b'"')
+            .count()
+            >= 2
+        {
+            return None;
+        }
+        let Some(quote) = word[run.end..]
+            .iter()
+            .position(|byte| matches!(byte, b'"' | b'\''))
+        else {
+            return Some(word.len());
+        };
+        let quote = run.end + quote;
+        let backslashes = word[run.end..quote]
+            .iter()
+            .rev()
+            .take_while(|byte| **byte == b'\\')
+            .count();
+        return Some(quote - backslashes);
     }
     let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
     let quote_len = if word[0] == b'\\' { 2 } else { 1 };
@@ -2421,13 +2451,30 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
 const MIN_MIXED_RUN_BYTES: usize = 12;
 
 fn holds_a_mixed_run(text: &[u8]) -> bool {
-    text.split(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'/' | b'=')))
-        .any(|run| {
-            run.len() >= MIN_MIXED_RUN_BYTES
-                && run.iter().any(u8::is_ascii_digit)
-                && run.iter().any(u8::is_ascii_uppercase)
-                && run.iter().any(u8::is_ascii_lowercase)
-        })
+    first_mixed_run(text).is_some()
+}
+
+/// The first run of `text` that the field form takes for a generated value.
+fn first_mixed_run(text: &[u8]) -> Option<std::ops::Range<usize>> {
+    let in_a_run =
+        |byte: &u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'/' | b'=');
+    let mut start = 0;
+    while start < text.len() {
+        let len = text[start..]
+            .iter()
+            .take_while(|byte| in_a_run(byte))
+            .count();
+        let run = &text[start..start + len];
+        if len >= MIN_MIXED_RUN_BYTES
+            && run.iter().any(u8::is_ascii_digit)
+            && run.iter().any(u8::is_ascii_uppercase)
+            && run.iter().any(u8::is_ascii_lowercase)
+        {
+            return Some(start..start + len);
+        }
+        start += len + 1;
+    }
+    None
 }
 
 const MAX_OPTION_BLANKS: usize = 8;
