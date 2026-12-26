@@ -334,6 +334,39 @@ impl std::fmt::Display for RingUnavailable {
 
 impl std::error::Error for RingUnavailable {}
 
+/// Why a connection gets no rings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PrepareError {
+    /// The other connections hold all that the limits give, also those that have ended and whose peers still hold
+    /// their rings.
+    NoRoom,
+    Unavailable,
+}
+
+impl PrepareError {
+    /// The room of another connection cures a limit that is reached, and no fault of the accounting.
+    fn of(error: shm_transport::profile::AdmissionError) -> Self {
+        use shm_transport::profile::AdmissionError as E;
+        match error {
+            E::PhysicalCoreBudgetExceeded
+            | E::PhysicalCoresUnverified
+            | E::ChargeOverflow
+            | E::ChargeUnderflow
+            | E::AccountingUnavailable => Self::Unavailable,
+            _ => Self::NoRoom,
+        }
+    }
+}
+
+impl From<RingUnavailable> for PrepareError {
+    fn from(_: RingUnavailable) -> Self {
+        Self::Unavailable
+    }
+}
+
+/// How often a connection that waits for the room of another one looks for it.
+const ROOM_LOOK: Duration = Duration::from_millis(10);
+
 impl RingTransport {
     /// Builds the process-wide transport with finite admission limits.
     pub fn for_ring_profile(limits: ShmHostLimits) -> Self {
@@ -530,7 +563,7 @@ impl RingTransport {
             .store(true, Ordering::Release);
     }
 
-    /// [`Self::prepare_held`] with no stall rule.
+    /// [`Self::prepare_held`] with no stall rule and no wait for room.
     #[cfg(test)]
     pub(crate) fn prepare(
         &self,
@@ -538,26 +571,44 @@ impl RingTransport {
         queue_frames: usize,
         frame_deadline: Duration,
     ) -> Result<PreparedRing, RingUnavailable> {
-        self.prepare_held(ingress, queue_frames, frame_deadline, None)
+        self.prepare_held(
+            ingress,
+            queue_frames,
+            frame_deadline,
+            None,
+            StdInstant::now(),
+        )
+        .map_err(|_| RingUnavailable)
     }
 
     /// Prepares one connection's rings and starts its endpoint. With `held` the writer runs under
     /// the rule that retires a holder of the shared egress budget; `None` leaves the frame
-    /// deadline as the only bound on a writer whose peer does not read.
+    /// deadline as the only bound on a writer whose peer does not read. Where the limits leave no room it waits for
+    /// that of a connection which ends, on the calling thread and until `room_by`.
     pub(crate) fn prepare_held(
         &self,
         ingress: ByteBudget,
         queue_frames: usize,
         frame_deadline: Duration,
         held: Option<HeldEgress>,
-    ) -> Result<PreparedRing, RingUnavailable> {
-        // A quarantined peer that has let go since the last pass gives its capacity back here.
-        self.backings.prune(|_| {});
-        let admission = self.admission.admit(&self.profile, None).map_err(|error| {
+        room_by: StdInstant,
+    ) -> Result<PreparedRing, PrepareError> {
+        let admission = loop {
+            // A quarantined peer that has let go since the last pass gives its capacity back here.
+            self.backings.prune(|_| {});
+            let error = match self.admission.admit(&self.profile, None) {
+                Ok(admission) => break admission,
+                Err(error) => error,
+            };
+            let refusal = PrepareError::of(error);
+            if refusal == PrepareError::NoRoom && StdInstant::now() < room_by {
+                std::thread::sleep(ROOM_LOOK);
+                continue;
+            }
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
             self.record_refusal(error);
-            RingUnavailable
-        })?;
+            return Err(refusal);
+        };
         // The worker charge ends with the endpoint thread; the backing charge ends with the
         // last owned lease of either direction, or moves to quarantine.
         let (worker_admission, backing_admission) = admission.split();
@@ -713,7 +764,7 @@ impl RingTransport {
                 drop(worker_admission);
             });
         if spawned.is_err() {
-            return Err(RingUnavailable);
+            return Err(PrepareError::Unavailable);
         }
         let (descriptor, descriptors) = initialized_rx.recv().map_err(|_| RingUnavailable)??;
         let receiver = ShmReceiver {
@@ -2315,7 +2366,13 @@ mod tests {
             budget_wait: frame_deadline,
         };
         let prepared = transport
-            .prepare_held(ingress, HELD_QUEUE_FRAMES, frame_deadline, Some(held))
+            .prepare_held(
+                ingress,
+                HELD_QUEUE_FRAMES,
+                frame_deadline,
+                Some(held),
+                StdInstant::now(),
+            )
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(
             &prepared.descriptor,
@@ -2888,7 +2945,13 @@ mod tests {
             io,
             ..
         } = transport
-            .prepare_held(ingress, HELD_QUEUE_FRAMES, frame_deadline, Some(held))
+            .prepare_held(
+                ingress,
+                HELD_QUEUE_FRAMES,
+                frame_deadline,
+                Some(held),
+                StdInstant::now(),
+            )
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
             .expect("peer attaches");
@@ -4496,6 +4559,37 @@ mod tests {
             .collect();
         assert!(prepare().is_err(), "no sixth connection is given");
         drop(given);
+    }
+
+    /// Rejects a prepare that gives up at its first look, one that counts each look as a refusal, and one that waits
+    /// past its time.
+    #[tokio::test]
+    async fn a_connection_waits_for_the_room_of_one_that_ends() {
+        let transport = Arc::new(RingTransport::for_ring_profile(per_connection_limits()));
+        let first = transport
+            .prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1))
+            .expect("ring prepares");
+        let prepare_within = |wait: Duration| {
+            let transport = Arc::clone(&transport);
+            let budget = ByteBudget::new(1 << 20);
+            let room_by = StdInstant::now() + wait;
+            tokio::task::spawn_blocking(move || {
+                transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by)
+            })
+        };
+        let begun = StdInstant::now();
+        let refused = prepare_within(Duration::from_millis(50)).await.unwrap();
+        assert!(matches!(refused, Err(PrepareError::NoRoom)));
+        assert!(begun.elapsed() >= Duration::from_millis(50));
+        assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
+
+        let waiting = prepare_within(Duration::from_secs(5));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!waiting.is_finished(), "the first one still has the room");
+        first.root.cancel();
+        drop(first);
+        assert!(waiting.await.unwrap().is_ok(), "the room came back");
+        assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
     }
 
     /// Rejects a pass that drops its record of a connection whose peer let go before the charge

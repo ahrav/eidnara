@@ -800,10 +800,11 @@ repository, on the evaluation host.
 - Not raised at all: the daemon takes sixteen passes at a time, four that run and twelve that wait, and refuses the next
   one at once. It writes the use records of four passes at a time, and the named files of four. A fifth writer drops its
   record, and no request waits for either.
-- One terminal more: the daemon tells it in one setup message that each connection is taken, and the notice there says
-  that Eidnara already serves sixteen terminals, in place of a failed authentication. A summary that runs and a daemon
-  command take a connection for their time too, so beside sixteen open terminals no new summary starts, and `eidnara
-  daemon stop` answers `connections_full` until one of them is closed.
+- One terminal more: the daemon waits a second for a place that another connection gives back, since a start check dials
+  and closes right ahead of the connection that stays. Then it tells the terminal in one setup message that each is
+  taken, and the notice there says that Eidnara already serves sixteen terminals, in place of a failed authentication. A
+  summary that runs and a daemon command take a connection for their time too, so beside sixteen open terminals no new
+  summary starts, and `eidnara daemon stop` answers `connections_full` until one of them is closed.
 - Open files: a connection holds fourteen descriptors in the daemon and twenty while it is set up, so sixteen take up to
   320. At its start the daemon raises its own soft limit to the 864 that it needs with everything else, as far as the
   hard limit lets it. Where that is too low it still admits sixteen, and its log and `eidnara doctor` give both numbers.

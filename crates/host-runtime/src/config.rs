@@ -259,6 +259,11 @@ pub struct HostTiming {
     pub lifecycle_callback_deadline: Duration,
     /// The route-close budget settles or cancels one route's admitted work.
     pub route_close_budget: Duration,
+    /// How long a client waits for a connection where each is taken, before it is told so, counted from the accept. A
+    /// connection that ends gives its place back a moment later. It is spent from the client's own two seconds for the
+    /// whole setup, so keep it well below them. It has to be shorter than `transport_setup_deadline`, which the wait for
+    /// the memory of the rings spends as well. Zero is no wait.
+    pub place_wait: Duration,
     pub transport_setup_deadline: Duration,
     /// The shutdown deadline covers the whole graceful-shutdown drain.
     pub shutdown_deadline: Duration,
@@ -288,6 +293,7 @@ impl Default for HostTiming {
             stall_bound: Duration::from_secs(2),
             lifecycle_callback_deadline: Duration::from_secs(30),
             route_close_budget: Duration::from_secs(5),
+            place_wait: Duration::from_secs(1),
             transport_setup_deadline: Duration::from_secs(2),
             shutdown_deadline: Duration::from_secs(10),
             health_interval: Duration::from_secs(30),
@@ -418,6 +424,9 @@ impl HostConfig {
                 return Err(ConfigError::DurationTooLarge { name });
             }
         }
+        if self.timing.place_wait >= self.timing.transport_setup_deadline {
+            return Err(ConfigError::PlaceWaitTooLong);
+        }
         if let Some(liveness) = &self.liveness {
             if liveness.ping_interval.is_zero() || liveness.pong_deadline.is_zero() {
                 return Err(ConfigError::ZeroDuration {
@@ -452,6 +461,8 @@ pub enum ConfigError {
     DurationTooLarge {
         name: &'static str,
     },
+    /// A setup whose deadline ends within the wait for a place closes the socket without a word.
+    PlaceWaitTooLong,
     EmptyDaemonVer,
     /// `daemon_ver` is bound into every handshake proof, so peers expect the published prefix.
     DaemonVerMissingPrefix {
@@ -494,6 +505,10 @@ impl std::fmt::Display for ConfigError {
                 f,
                 "host duration {name} exceeds the supported maximum of {} seconds",
                 MAX_CONFIG_DURATION.as_secs()
+            ),
+            Self::PlaceWaitTooLong => write!(
+                f,
+                "host duration place_wait must be shorter than transport_setup_deadline"
             ),
             Self::EmptyDaemonVer => write!(f, "daemon_ver must be nonempty"),
             Self::DaemonVerMissingPrefix { expected } => {
@@ -829,6 +844,23 @@ mod tests {
             timing.budget_wait(connections),
             Duration::from_millis(1_700)
         );
+    }
+
+    /// A host that waited for a place until its setup deadline would close the socket and say nothing.
+    #[test]
+    fn the_wait_for_a_place_ends_inside_the_deadline_of_the_setup() {
+        let mut config = HostConfig::default();
+        let setup = config.timing.transport_setup_deadline;
+        for (wait, valid) in [
+            (Duration::ZERO, true),
+            (setup - Duration::from_millis(1), true),
+            (setup, false),
+            (Duration::MAX, false),
+        ] {
+            config.timing.place_wait = wait;
+            let refused = (!valid).then_some(ConfigError::PlaceWaitTooLong);
+            assert_eq!(config.validate().err(), refused, "{wait:?}");
+        }
     }
 
     #[test]
