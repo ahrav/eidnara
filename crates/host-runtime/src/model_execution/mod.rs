@@ -567,7 +567,7 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 }
 
-/// The settle grace starts at shutdown, so time spent draining runs counts toward the grace for outstanding filesystem jobs.
+/// The settle grace starts at shutdown, once an abandoned startup sweep has ended, so time spent draining runs counts toward the grace for outstanding filesystem jobs.
 const RESIDUE_SETTLE_GRACE: Duration = Duration::from_secs(5);
 const RESIDUE_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// After runs stop, the registry read gets at least one second even if draining exhausted the settle grace.

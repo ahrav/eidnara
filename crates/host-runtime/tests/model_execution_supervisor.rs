@@ -2981,7 +2981,8 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
 }
 
 /// The component's shutdown waits for the sweep of an abandoned initialization with no deadline: it outwaits the settle grace that bounds its registry read.
-/// The runtime that started the sweep has shut down by then, which drops its tasks. A job in its pool's queue still runs once the busy thread is free.
+/// The runtime that started the sweep has shut down by then, which drops its tasks. The locked Tokio still runs a job in that pool's queue once the busy thread is free.
+/// Tokio's documentation leaves that open: a release that cancels the job instead voids this test's hold on the sweep, not the component's wait.
 #[test]
 fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
     let (_dir, root) = own_state_root();
