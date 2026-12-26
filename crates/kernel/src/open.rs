@@ -274,7 +274,8 @@ impl KernelStore {
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
     /// content is left untouched. Where the read of the store's header fails, but
-    /// for a link in its place and a file too short for a header, or the engine
+    /// for a link in its place, an entry there that is no regular file and a file
+    /// too short for a header, or the engine
     /// reports that an I/O failure, a lack of memory or a lock stopped a check
     /// of the identity, that is no verdict on the store and answers
     /// [`KernelError::Io`] or [`KernelError::Busy`]. A family that stands below its
