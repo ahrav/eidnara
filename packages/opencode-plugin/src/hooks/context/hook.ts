@@ -76,7 +76,11 @@ import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
 import { readOwnDataProperty } from "./transform-capture";
-import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+    type RustModeModuleClient,
+} from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
 
@@ -799,13 +803,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     });
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const noticeOverLimit = (sessionId: string): void => {
-        if (subagentSessions.has(sessionId) || overLimitNoticed.has(sessionId)) return;
-        overLimitNoticed.set(sessionId, true);
-        void showHostToast(deps.client, {
+    const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeOnce = (
+        noticed: BoundedSessionMap<true>,
+        sessionId: string,
+        message: string,
+    ): void => {
+        if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
+        noticed.set(sessionId, true);
+        const shown = showHostToast(deps.client, {
             title: "Eidnara memory",
-            message: OVER_LIMIT_NOTICE,
+            message,
             variant: "warning",
+        });
+        // A notice that OpenCode did not take is tried again at the next such request.
+        void shown.then((taken) => {
+            if (!taken) noticed.delete(sessionId);
         });
     };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
@@ -899,7 +912,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
             noticeKernelRefusal(outcome.kernelStoreRefused);
-        if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
+        if (outcome?.kind !== "declined") return;
+        if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
+        if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
     };
 
     const eventHandler = createEventHandler({
@@ -933,6 +948,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
+            bareNoticed.delete(sessionId);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);

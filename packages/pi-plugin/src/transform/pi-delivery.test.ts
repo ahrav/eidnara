@@ -10,7 +10,10 @@ import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/contex
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
-import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+} from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
 import {
     KERNEL_UNAVAILABLE_NOTICE,
@@ -1283,6 +1286,36 @@ describe("Pi context handler in compaction-off mode", () => {
 
             expect(harness.requests.map(served)).toEqual([["first"], ["first", "ok", "second"]]);
             expect(notices.filter((notice) => notice === OVER_LIMIT_NOTICE)).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("says once in a session that two requests in a row went out without the summary that it has", async () => {
+        writeUserConfig(CHAIN);
+        let isAnswered = true;
+        const { call } = daemon((body) => {
+            if (isAnswered) return additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 });
+            throw Object.assign(new Error("transform refused"), { code: "store_load_failed" });
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const said = () => notices.filter((notice) => notice === BARE_NOTICE).length;
+            for (const [prompt, answered, times] of [
+                ["first", true, 0],
+                ["second", false, 0],
+                ["third", false, 1],
+                ["fourth", false, 1],
+            ] as const) {
+                isAnswered = answered;
+                await harness.session.prompt(prompt);
+                expect([prompt, said()]).toEqual([prompt, times]);
+            }
         } finally {
             call.mockRestore();
         }

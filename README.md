@@ -103,9 +103,10 @@ sessions, and a long session keeps working inside its context window.
   fails for an outage, a key or the name of a model is not counted, and neither is one that the provider rejects for
   another reason than its length.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
-  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
-  conversation that is not summarized yet counts, its text as well, and other requests that are under way share the
-  limit. A later request can have both back, and a new session has.
+  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
+  not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
+  can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
+  another, though it has met a summary of the session since the harness was started, a notice says so once.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),

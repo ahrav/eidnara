@@ -2082,6 +2082,99 @@ describe("a request that the daemon does not answer", () => {
         expect(told).toEqual(["absent", "failed"]);
     });
 
+    describe("a second time in a row, though it fits", () => {
+        const bare = { kind: "declined", servedLastApplied: false } as const;
+        const again = { ...bare, isBareAgain: true } as const;
+        /** A session of nine messages, whose first pass is answered with a history up to the fourth. */
+        const known = async () => {
+            const host = longHost(9);
+            const bed = lone(host);
+            bed.looks.push(page);
+            bed.passes.push(foldReply({ mid: "m4", sequence: 1 }));
+            expect((await bed.send()).kind).toBe("applied");
+            /** One request more, which gets no answer. */
+            const goesOut = async (changes: Partial<TransformPassSource> = {}) => {
+                host.values.push({ id: `n${host.values.length}`, text: "go on" });
+                bed.passes.splice(0, bed.passes.length, lost);
+                return await bed.send(changes);
+            };
+            return { ...bed, host, goesOut };
+        };
+
+        it("says so of the second one, whatever the reason, and begins anew behind an answer", async () => {
+            const { goesOut, send, passes, host } = await known();
+            expect(await goesOut()).toEqual(bare);
+            // The harness sends the same request once more.
+            passes.push(refused("store_load_failed"));
+            expect(await send()).toEqual(bare);
+            expect(await goesOut()).toEqual(again);
+            expect(await goesOut()).toEqual(again);
+            passes.push(foldReply({ mid: "m5", sequence: 2 }));
+            expect((await send()).kind).toBe("applied");
+            // The retained answer is of another basis than the one that the next pass begins from.
+            expect(host.published.length).toBe(2);
+            expect(await goesOut()).toEqual(bare);
+            expect(await goesOut()).toEqual(again);
+        });
+
+        it("says nothing where no summary is missing", async () => {
+            // The daemon has named no summary of this session yet.
+            const host = longHost(9);
+            const { send, looks, passes } = lone(host);
+            for (let request = 0; request < 3; request += 1) {
+                host.values.push({ id: `n${request}`, text: "go on" });
+                looks.push(page);
+                passes.push(lost);
+                expect(await send()).toEqual(bare);
+            }
+            for (const changes of [
+                { summarizes: true },
+                { measure: () => undefined },
+                { isCompacted: () => true },
+            ]) {
+                const { goesOut } = await known();
+                for (let request = 0; request < 3; request += 1)
+                    expect(await goesOut(changes)).toEqual(bare);
+            }
+        });
+
+        it("counts no request that is told of as too long, and begins the row anew behind one", async () => {
+            const { goesOut, host, passes, send } = await known();
+            const long = { id: "long", text: HUNDRED.repeat(3) };
+            for (const id of ["x1", "x2"]) {
+                if (id === "x1") host.values.push(long);
+                host.values.push({ id, text: "go on" });
+                passes.splice(0, passes.length, refused("store_load_failed"));
+                expect(await send()).toEqual(bare);
+            }
+            host.values.splice(host.values.indexOf(long), 1);
+            expect(await goesOut()).toEqual(bare);
+            expect(await goesOut()).toEqual(again);
+        });
+
+        it("begins the row anew behind a request in which the harness's own row tells the history", async () => {
+            const { goesOut } = await known();
+            expect(await goesOut()).toEqual(bare);
+            expect(await goesOut({ isCompacted: () => true })).toEqual(bare);
+            expect(await goesOut()).toEqual(bare);
+            // A summary call of the harness is no request of the conversation.
+            expect(await goesOut({ summarizes: true })).toEqual(bare);
+            expect(await goesOut()).toEqual(again);
+        });
+
+        it("says nothing more behind a wait that was in vain", async () => {
+            const { goesOut, host, passes, send, told } = await known();
+            host.values.push({ id: "long", text: HUNDRED.repeat(3) });
+            passes.push(lost, refused("storage_unavailable"));
+            expect(await send()).toEqual(bare);
+            expect(told).toEqual(["absent", "failed"]);
+            // The next ones fit.
+            host.values.pop();
+            expect(await goesOut()).toEqual(bare);
+            expect(await goesOut()).toEqual(bare);
+        });
+    });
+
     it("counts no answer that ended in an error, where the harness does not send it again", async () => {
         const text = HUNDRED.repeat(3);
         const pi = (stopReason: string) => ({
