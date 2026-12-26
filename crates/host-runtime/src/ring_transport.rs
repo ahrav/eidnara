@@ -642,7 +642,9 @@ impl RingTransport {
             &self.admission
         };
         let admission = loop {
-            // Read ahead of the look, so an endpoint that gives its room back behind the look ends the wait below.
+            // Both are read ahead of the look: the look that refuses then starts at `room_by` or behind it, and an
+            // endpoint that ends behind the look ends the wait below.
+            let is_last = StdInstant::now() >= room_by;
             let given = *self.room_given.0.lock().expect("room lock");
             // A quarantined peer that has let go since the last pass gives its capacity back here.
             self.backings.prune(|_| {});
@@ -651,10 +653,13 @@ impl RingTransport {
                 Err(error) => error,
             };
             let refusal = PrepareError::of(error);
-            if refusal == PrepareError::NoRoom && StdInstant::now() < room_by {
+            if refusal == PrepareError::NoRoom && !is_last {
                 let (count, wake) = &*self.room_given;
                 let count = count.lock().expect("room lock");
-                drop(wake.wait_timeout_while(count, self.room_look, |now| *now == given));
+                // The wait ends at `room_by`, and the last look follows it at once.
+                let look = room_by.saturating_duration_since(StdInstant::now());
+                let look = look.min(self.room_look);
+                drop(wake.wait_timeout_while(count, look, |now| *now == given));
                 continue;
             }
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
@@ -4722,6 +4727,30 @@ mod tests {
             Some(true),
             "the end of the first one woke the wait"
         );
+    }
+
+    /// Rejects a wait that parks for a whole look where less is left until `room_by`: the look is an hour away here, and
+    /// the connection that waits is refused at its deadline, once.
+    #[test]
+    fn a_connection_that_waits_for_room_is_refused_at_its_deadline_and_not_at_its_next_look() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let waiter = Arc::clone(&transport);
+        let prepare = move |room_by: StdInstant| {
+            let budget = ByteBudget::new(1 << 20);
+            waiter.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+        };
+        let _first = prepare(StdInstant::now()).expect("ring prepares");
+        let (done, refused) = std::sync::mpsc::channel();
+        // A thread of its own: one that parks for the hour stays in its wait.
+        std::thread::spawn(move || {
+            let refused = prepare(StdInstant::now() + Duration::from_millis(50));
+            let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
+        });
+        let refused = refused.recv_timeout(Duration::from_secs(10));
+        assert_eq!(refused.ok(), Some(true), "the wait ended at its deadline");
+        assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
     }
 
     /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
