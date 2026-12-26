@@ -2011,38 +2011,46 @@ mod sqlite_backend {
     fn create_store_directory(directory: &Path) -> Result<(), StoreError> {
         // The lease refuses a directory another principal can rename in, so a directory
         // this crate creates is owner-only from the start rather than left to the umask.
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true);
         #[cfg(not(unix))]
-        return builder.create(directory).map_err(StoreError::Io);
+        return std::fs::create_dir_all(directory).map_err(StoreError::Io);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
+            let mut builder = std::fs::DirBuilder::new();
             builder.mode(0o700);
             let missing: Vec<&Path> = (directory.ancestors().skip(1))
                 .take_while(|path| !path.exists())
                 .collect();
+            let failed = |call: &str, holder: &Path, error: std::io::Error| {
+                let named = holder.canonicalize();
+                StoreError::Io(std::io::Error::new(
+                    error.kind(),
+                    format!(
+                        "{call} of {}, whose sync keeps the store's directory: {error}",
+                        named.as_deref().unwrap_or(holder).display()
+                    ),
+                ))
+            };
+            let open = |holder: &Path| {
+                let opened = std::fs::File::open(holder.join("."));
+                opened.map_err(|error| failed("open", holder, error))
+            };
             // A store's directory that stands goes the same way: its maker may have ended before the sync.
             for path in missing.into_iter().rev().chain([directory]) {
-                let Some(holder) = path.parent() else {
-                    continue;
-                };
-                let failed = |call: &str, error: std::io::Error| {
-                    StoreError::Io(std::io::Error::new(
-                        error.kind(),
-                        format!(
-                            "{call} of {}, whose sync keeps the store's directory: {error}",
-                            holder.display()
-                        ),
-                    ))
-                };
-                // The holder is opened ahead of the creation, so where it cannot be read nothing is made that the next
-                // open would take for a synced directory. The dot refuses a holder that is no directory; the open of a
-                // FIFO would wait.
-                let held =
-                    std::fs::File::open(holder.join(".")).map_err(|error| failed("open", error))?;
-                builder.create(path).map_err(StoreError::Io)?;
-                held.sync_all().map_err(|error| failed("sync", error))?;
+                // The holder is opened ahead of the creation too, so where it cannot be read nothing is made that the
+                // next open would take for a synced directory. The dot refuses a holder that is no directory; the open
+                // of a FIFO would wait.
+                open(path.parent().unwrap_or(path))?;
+                if let Err(error) = builder.create(path)
+                    && !path.is_dir()
+                {
+                    return Err(StoreError::Io(error));
+                }
+                // The dots of what stands there now hold its name also where `path` ends in dots itself, or where the
+                // holder was moved behind the open above.
+                let holder = path.join("..");
+                let synced = open(&holder)?.sync_all();
+                synced.map_err(|error| failed("sync", &holder, error))?;
             }
             Ok(())
         }
@@ -2083,7 +2091,8 @@ mod sqlite_backend {
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
     /// Returns [`StoreError::Io`] when the parent directory or file cannot be created; when the directory that
     /// holds the parent directory's name, or that of an ancestor made here, cannot be opened or synced, and that
-    /// error names the directory and the call; or when the copy
+    /// error names the directory and the call (on Unix alone: another system's open syncs no directory, so a power
+    /// cut there may take a directory it made); or when the copy
     /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
     /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the second inspection, where
     /// the refused copy's error is returned.
@@ -4400,7 +4409,10 @@ mod tests {
             match refused {
                 Err(StoreError::Io(error)) => {
                     assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-                    let named = format!("open of {}, ", holder.path().display());
+                    let named = format!(
+                        "open of {}, ",
+                        holder.path().canonicalize().unwrap().display()
+                    );
                     assert!(error.to_string().starts_with(&named), "{error}");
                 }
                 other => panic!("the open must be refused, got {other:?}"),

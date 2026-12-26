@@ -1,7 +1,7 @@
 //! A store's first open that ends between the sync of its lease file's temporary name and the rename. The synced
 //! temporary file stays in the directory, and a caller that removes the family needs the directory to hold the
 //! lease sidecar alone. A removal that leaves the temporary file keeps `verify_sqlite_family_removed` refusing the
-//! directory for good.
+//! directory for good. Other cases fail a call of an open or a removal with an injected error and kill nothing.
 //!
 //! The test needs `strace` on the `PATH` and leave to trace a child of its own; it fails and says so without them.
 
@@ -96,25 +96,33 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
 
 /// A first open whose sync of a holder fails is refused with nothing made below the name that sync is to keep, and its
 /// error names the holder: a sync behind the first entry there, and an error of it that is dropped, each fail here. The
-/// holders are those of the store's directory and of the one above it, which the open makes too.
+/// holders are those of the store's directory and of the two above it, which the open makes too, and that of a store's
+/// directory whose path ends in dots, which stands.
 #[test]
 fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
-    for (holder, name) in [("", "made"), ("made", "made/module")] {
+    for (stands, directory, holder, name) in [
+        ("", "made/twice/module", "", "made"),
+        ("", "made/twice/module", "made", "made/twice"),
+        ("", "made/twice/module", "made/twice", "made/twice/module"),
+        ("stands/below", "stands/below/..", "", "stands"),
+    ] {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         // `strace` matches a directory that does not stand yet by its path alone, which must hold no link.
         let base = scratch.path().canonicalize().expect("its path");
         let at = |path: &str| base.join(path);
+        std::fs::create_dir_all(at(stands)).expect("the directory that stands");
+        let entries = || std::fs::read_dir(at(name)).map_or(0, Iterator::count);
+        let before = entries();
         let holder = at(holder).components().as_path().to_owned();
         let holder = holder.to_str().expect("UTF-8");
         let fault = ["-P", holder, "-e", "inject=fsync:error=EIO"];
-        let (output, calls) = traced(OPENS, &at("made/module/store.db"), &fault);
+        let (output, calls) = traced(OPENS, &at(directory).join("store.db"), &fault);
         assert_eq!(calls.matches("(INJECTED)").count(), 1, "{name}: {calls}");
         let said = String::from_utf8_lossy(&output.stdout);
         for refused in ["the first open: Io(", &format!("sync of {holder}, ")] {
             assert!(said.contains(refused), "{name}: {said}");
         }
-        let below = std::fs::read_dir(at(name)).expect("the directory").count();
-        assert_eq!(below, 0, "entries below {name}, whose name is not synced");
+        assert_eq!(entries(), before, "entries below {name}, which is unsynced");
     }
 }
 

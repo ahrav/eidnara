@@ -300,10 +300,10 @@ impl KernelStore {
     /// fewer. A restore cut inside its own switch to WAL is resumed by its
     /// marker ahead of any such rollback.
     ///
-    /// The open answers [`KernelError::Io`] where the directory that holds
-    /// `root`, or an ancestor of it that this open makes, cannot be opened for
-    /// reading and synced: a commit answered there could go with that name
-    /// behind a power cut.
+    /// The open answers [`KernelError::Io`] where a directory that holds the
+    /// name of `root`, or the name of an ancestor that this open makes, cannot
+    /// be opened for reading and synced: a commit answered there could go with
+    /// that name behind a power cut.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -1696,16 +1696,17 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// Each directory made here and the root have a durable name before anything is
 /// made below them: see [`make_named`].
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
+    // The path above a relative root such as `.` is empty, and nothing opens or makes it.
     let root = &std::path::absolute(root).map_err(|_| KernelError::Io)?;
-    // Only the ancestors are created with `create_dir_all`. It would create the
-    // root itself under the process umask, and the owner-only creation in
-    // `prepare_private_dir` would then find it already present.
+    // The ancestors alone are created under the process umask; the root is created
+    // owner-only by `prepare_private_dir`.
     let missing: Vec<&Path> = (root.ancestors().skip(1))
         .take_while(|path| !path.exists())
         .collect();
     for path in missing.into_iter().rev() {
-        make_named(path, || {
-            fs::create_dir_all(path).map_err(|_| KernelError::Io)
+        make_named(path, || match fs::create_dir(path) {
+            Err(_) if !path.is_dir() => Err(KernelError::Io),
+            _ => Ok(()),
         })?;
     }
     // A root that stands goes the same way: its maker may have ended before the
@@ -1719,21 +1720,19 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
 /// name. A power cut keeps a name only once the directory that holds it is synced,
 /// and takes every synced file below a name it loses.
 ///
-/// The holder is opened ahead of `make`, so where it cannot be read nothing is made
-/// that the next open would take for a synced directory.
+/// The holder is opened ahead of `make` too, so where it cannot be read nothing is made
+/// that the next open would take for a synced directory. The one synced is the `..` of
+/// what stands at `path` behind `make`: it holds the name also where `path` ends in `..`
+/// itself, or where the first was moved meanwhile.
 fn make_named<T>(
     path: &Path,
     make: impl FnOnce() -> Result<T, KernelError>,
 ) -> Result<T, KernelError> {
     // The dot refuses a holder that is no directory; the open of a FIFO would wait.
-    let holder = (path.parent())
-        .map(|holder| File::open(holder.join(".")))
-        .transpose()
-        .map_err(|_| KernelError::Io)?;
+    File::open(path.parent().unwrap_or(path).join(".")).map_err(|_| KernelError::Io)?;
     let made = make()?;
-    if let Some(holder) = holder {
-        sync_directory(&holder).map_err(|_| KernelError::Io)?;
-    }
+    let holder = File::open(path.join("..")).map_err(|_| KernelError::Io)?;
+    sync_directory(&holder).map_err(|_| KernelError::Io)?;
     Ok(made)
 }
 
@@ -1829,6 +1828,26 @@ fn map_lease_error(error: LeaseError) -> KernelError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A holder that is moved between its open and the creation leaves the new directory under another one, whose sync
+    /// is the one that keeps the name.
+    #[cfg(feature = "test-support")]
+    #[test]
+    fn a_directory_made_under_a_holder_moved_meanwhile_is_kept_by_a_sync_of_the_new_one() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let [holder, moved] = ["holder", "moved"].map(|name| dir.path().join(name));
+        fs::create_dir(&holder).unwrap();
+        let path = holder.join("made");
+        make_named(&path, || {
+            fs::rename(&holder, &moved).unwrap();
+            fs::create_dir_all(&path).map_err(|_| KernelError::Io)
+        })
+        .unwrap();
+        let second = fs::metadata(&holder).unwrap();
+        let synced = crate::durable_fs::last_synced_directory_for_test();
+        assert_eq!(synced, Some((second.dev(), second.ino())));
+    }
 
     /// The header is read through no link and without a wait: a link or a FIFO put in the main file's place behind
     /// the check of its kind is refused at once.

@@ -6,7 +6,7 @@
 //!
 //! The tests end a child role of this binary at its N-th sync call, for each N the open reaches, with `strace`'s
 //! injection of SIGKILL, and open the root again. The kill takes no byte: every byte the child wrote stands, as behind
-//! a crash of the process.
+//! a crash of the process. One test kills nothing: it fails the sync of each directory that holds a name the open makes.
 //!
 //! The tests need `strace` 4.16 or later on the `PATH`, with leave to trace a child of its own; where it is missing
 //! they fail and say so.
@@ -147,20 +147,24 @@ fn a_root_whose_first_open_was_killed_at_a_sync_opens_again() {
 
 /// A first open whose sync of a holder fails is refused with nothing made below the name that sync is to keep: a sync
 /// behind the first entry there, and an error of it that is dropped, each fail here. The holders are those of the root
-/// and of the directory above it, which the open makes too, both under a relative path, and that of a root which the
-/// process stands in.
+/// and of the two directories above it, which the open makes too, all under a relative path; that of a root which the
+/// process stands in; and that of a root whose path ends in dots.
 #[test]
 fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
     for (stands_in, root, holder, name) in [
-        ("", "made/kernel", "", "made"),
-        ("", "made/kernel", "made", "made/kernel"),
+        ("", "made/twice/kernel", "", "made"),
+        ("", "made/twice/kernel", "made", "made/twice"),
+        ("", "made/twice/kernel", "made/twice", "made/twice/kernel"),
         ("stands", ".", "", "stands"),
+        ("stands/below", "..", "", "stands"),
     ] {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         // `strace` matches a directory that does not stand yet by its path alone, which must hold no link.
         let base = scratch.path().canonicalize().expect("its path");
         let at = |path: &str| base.join(path);
         std::fs::create_dir_all(at(stands_in)).expect("the working directory");
+        let entries = || std::fs::read_dir(at(name)).map_or(0, Iterator::count);
+        let before = entries();
         let output = Command::new("strace")
             .args(["-f", "-qq", "-e", "signal=none", "-P"])
             .arg(at(holder).components().as_path())
@@ -177,8 +181,7 @@ fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
         assert_eq!(trace.matches("(INJECTED)").count(), 1, "{name}: {trace}");
         let refused = format!("the open: {:?}", KernelError::Io);
         assert!(said.contains(&refused), "{name}: {said}");
-        let below = std::fs::read_dir(at(name)).expect("the directory").count();
-        assert_eq!(below, 0, "entries below {name}, whose name is not synced");
+        assert_eq!(entries(), before, "entries below {name}, which is unsynced");
     }
 }
 
