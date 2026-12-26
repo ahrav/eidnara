@@ -60,7 +60,7 @@ many() { # many <workspace> <prefix> <count>
 host_start > "$OUT/start.json" || { cat "$OUT/start.json"; exit 1; }
 touch "$ROOT/eidnara/portable-seeding.marker"
 FACT=$(put ws-a fact "the harbor opens at six")
-FACT_ID=$(printf '%s' "$FACT" | jq -r .object_id)
+FACT_ID=$(printf '%s' "$FACT" | jq -r .object_id) FACT_REV=$(printf '%s' "$FACT" | jq -r .revision)
 many ws-a base 3
 many ws-b base 3
 
@@ -83,7 +83,7 @@ rm -rf "$ROOT.copy" && cp -a "$ROOT" "$ROOT.copy"
 host_start > "$OUT/start-2.json"
 observe restarted
 
-correct ws-a "$FACT_ID" 1 "the harbor opens at seven" > "$OUT/correct-1.out"
+correct ws-a "$FACT_ID" "$FACT_REV" "the harbor opens at seven" > "$OUT/correct-1.out"
 observe corrected
 hold corrected
 
@@ -102,7 +102,7 @@ host_start > "$OUT/start-3.json"
 observe restored
 
 # The restored store is written on: the same fact corrected to other words.
-correct ws-a "$FACT_ID" 1 "the harbor opens at nine" > "$OUT/correct-2.out"
+correct ws-a "$FACT_ID" "$FACT_REV" "the harbor opens at nine" > "$OUT/correct-2.out"
 many ws-a after 120
 observe restored-written
 

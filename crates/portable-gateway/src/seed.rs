@@ -14,6 +14,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::find::{Page, Row, answered_revision, said};
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Route, Unreachable, Wire};
 use crate::{AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
@@ -103,8 +104,9 @@ impl fmt::Debug for SeedStatement<'_> {
     }
 }
 
-/// The memory a statement wrote, or retired. A correct writes at `revision` plus one whatever the stored row holds,
-/// so a predecessor is a value the seeding function returned.
+/// The memory a statement wrote, or retired, with the revision that Find and Read answer it under. A correct names
+/// its predecessor by such a value, which the seeding function returned, and writes at the predecessor's stored
+/// revision plus one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Written {
@@ -168,8 +170,11 @@ impl fmt::Display for SeedError {
 /// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
 /// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
 /// where that memory has since been corrected or retired. A request the contract's decoder would refuse is refused
-/// with `malformed_request` first, and a correct whose predecessor stands at the contract's highest revision is
-/// rejected next; neither sends anything.
+/// with `malformed_request` first and sends nothing. The revision the function returns is the one that Find and Read
+/// answer the memory under, read from the row the daemon serves for it behind the commit, and a correct or a retire
+/// names its memory by such a value. A correct reads its predecessor first, for the stored revision it writes
+/// behind, and one whose predecessor stands at the contract's highest stored revision is rejected ahead of its
+/// commit.
 ///
 /// # Panics
 ///
@@ -198,24 +203,104 @@ async fn seed_on(
     open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
     let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
-    if let SeedStatement::Correct { predecessor, .. } = statement
-        && predecessor.revision >= MAX_REVISION
-    {
-        return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
-    }
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
         .map_err(|(refusal, _cause)| SeedError::Refused(refusal))?;
-    let commit = commit_of(
-        &route.project_root().to_string_lossy(),
-        route.session(),
-        statement,
-    );
-    let answer = send(&route, &commit, writer_of(statement))
-        .await
-        .map(|()| commit.written);
+    let answer = written_on(&route, statement).await;
     route.close().await;
     answer
+}
+
+/// Writes `statement` through `route` and answers the memory it wrote under the revision it is answered under. A
+/// correct whose predecessor stands at the contract's highest stored revision is rejected ahead of its commit.
+async fn written_on(route: &Route, statement: &SeedStatement<'_>) -> Result<Written, SeedError> {
+    let stored = match statement {
+        SeedStatement::Correct { predecessor, .. } => stored_revision(route, predecessor).await?,
+        _ => 0,
+    };
+    if stored >= MAX_REVISION {
+        return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
+    }
+    let root = route.project_root().to_string_lossy();
+    let commit = commit_of(&root, route.session(), statement, stored);
+    send(route, &commit, writer_of(statement)).await?;
+    answered(route, statement, commit.written).await
+}
+
+/// The row a read by id answered for `id`, where it serves one.
+fn served(page: Value, id: &str) -> Option<Row> {
+    let page: Page = serde_json::from_value(page).ok()?;
+    page.rows.into_iter().find(|row| row.object.object_id == id)
+}
+
+/// The stored revision of `predecessor`, which names the revision it is answered under. The head is read by id: a
+/// row that is answered under another revision is not the memory the caller names. Where no read serves the id, as
+/// behind the first send of this statement, the id's chain names the head, and the predecessor of a head made by
+/// this statement stands one stored revision below it; the daemon then replays that commit or refuses another.
+async fn stored_revision(route: &Route, predecessor: &Written) -> Result<u64, SeedError> {
+    let unread = |failure| {
+        let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
+        SeedError::Rejected(worded(&code))
+    };
+    let not_found = || SeedError::Rejected("conflict: not_found".to_owned());
+    let id = predecessor.object_id.as_str();
+    let page = route.read_one(id).await.map_err(unread)?;
+    if let Some(row) = served(page, id) {
+        let stored = u64::try_from(row.object.source_revision).ok();
+        let answers = row.answers();
+        return match stored {
+            Some(stored) if answers == Some(predecessor.revision) => Ok(stored),
+            _ => Err(not_found()),
+        };
+    }
+    let chains = route.chain_one(id).await.map_err(unread)?;
+    let chain = &chains["chains"][0];
+    let head = (chain["state"] == "resolved")
+        .then(|| {
+            chain["head_id"]
+                .as_str()
+                .zip(chain["head_revision"].as_u64())
+        })
+        .flatten();
+    match head {
+        Some((head, revision)) if head != id && revision > 0 => Ok(revision - 1),
+        _ => Err(not_found()),
+    }
+}
+
+/// `written`, a put's or a correct's memory at its stored revision, under the revision it is answered under: the
+/// one of the row a read by id serves for it, and where none serves it, as behind a statement sent again whose
+/// memory was corrected since, the one of the statement's own texts. A retired memory is answered as it was named.
+async fn answered(
+    route: &Route,
+    statement: &SeedStatement<'_>,
+    written: Written,
+) -> Result<Written, SeedError> {
+    let (SeedStatement::Put { memory, .. } | SeedStatement::Correct { memory, .. }) = statement
+    else {
+        return Ok(written);
+    };
+    let page = route.read_one(&written.object_id).await;
+    let page = page.map_err(|failure| {
+        let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
+        SeedError::Unknown(worded(&code))
+    })?;
+    let read = served(page, &written.object_id).and_then(Row::answers);
+    let revision = read.unwrap_or_else(|| {
+        let rationale = said(memory.rationale).unwrap_or_else(|| memory.rationale.to_owned());
+        answered_revision(
+            written.revision,
+            memory.category,
+            memory.summary,
+            &rationale,
+            memory.source_kind,
+            memory.lineage,
+        )
+    });
+    Ok(Written {
+        object_id: written.object_id,
+        revision,
+    })
 }
 
 /// The writer a statement names.
@@ -236,8 +321,13 @@ struct Commit<'a> {
 
 /// The commit of `statement` under `root` and `session`, a route's own. Ids and keys derive from both, so they
 /// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
-/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
-fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Commit<'a> {
+/// correct's predecessor stands at the stored revision `predecessor_stored`, below `MAX_REVISION`.
+fn commit_of<'a>(
+    root: &str,
+    session: &str,
+    statement: &SeedStatement<'a>,
+    predecessor_stored: u64,
+) -> Commit<'a> {
     let digest = |parts: &[&str]| {
         let mut all = vec![root, session];
         all.extend_from_slice(parts);
@@ -260,7 +350,7 @@ fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Co
             memory,
             ..
         } => {
-            let revision = predecessor.revision + 1;
+            let revision = predecessor_stored + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
             let (spec, written) = decision(&key, &memory, revision);
             let operation = json!({
@@ -643,6 +733,7 @@ mod tests {
                 memory: SeedMemory::tool("DECISION", "kept"),
                 writer: "agent:test",
             },
+            0,
         );
         assert_eq!(
             put.key,
@@ -660,6 +751,7 @@ mod tests {
                 memory: SeedMemory::tool("DECISION", "kept, corrected"),
                 writer: "agent:test",
             },
+            put.written.revision,
         );
         assert_eq!(
             correct.key,
@@ -676,6 +768,7 @@ mod tests {
                 memory: &correct.written,
                 writer: "agent:test",
             },
+            0,
         );
         assert_eq!(
             retire.key,

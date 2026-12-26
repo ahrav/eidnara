@@ -316,6 +316,24 @@ impl Row {
     pub(crate) fn in_contract(&self) -> bool {
         self.ranks() && named(&self.object.object_id)
     }
+
+    /// The revision the row's record is answered under ([`answered_revision`]), where the row is a decision at a
+    /// stored revision that is no negative number.
+    pub(crate) fn answers(self) -> Option<u64> {
+        let stored = u64::try_from(self.object.source_revision).ok()?;
+        let decision = self.decision?;
+        let category = decision.decision_kind;
+        let (summary, rationale) = decision.payload.answered();
+        let (source_kind, lineage) = (&self.object.source_kind, &self.object.source_id);
+        Some(answered_revision(
+            stored,
+            &category,
+            &summary,
+            &rationale,
+            source_kind,
+            lineage,
+        ))
+    }
 }
 
 /// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's

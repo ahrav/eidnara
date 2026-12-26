@@ -532,6 +532,22 @@ impl Route {
         serde_json::from_slice(&body).map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
     }
 
+    /// The answer of the ungated `kernel.read` of the explicit-search surface for the one object `id`, at the tip.
+    pub(crate) async fn read_one(&self, id: &str) -> Result<Value, Failure> {
+        let mut body = self.body("kernel.read");
+        body["surface"] = json!(SURFACE);
+        body["gated"] = json!(false);
+        body["object_ids"] = json!([id]);
+        self.request(&body).await
+    }
+
+    /// The answer of `kernel.chain` for the one id `id`.
+    pub(crate) async fn chain_one(&self, id: &str) -> Result<Value, Failure> {
+        let mut body = self.body("kernel.chain");
+        body["ids"] = json!([id]);
+        self.request(&body).await
+    }
+
     /// Ends the route and its client.
     pub(crate) async fn close(self) {
         let _ = self.client.close().await;

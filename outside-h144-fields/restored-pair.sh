@@ -9,13 +9,14 @@ W=$(mktemp -d "${TMPDIR:-/tmp}/h144-pair.XXXXXX")
 
 host_start > /dev/null || exit 1
 touch "$ROOT/eidnara/portable-seeding.marker"
-ID=$(put ws-a fact "the harbor opens at six" | jq -r .object_id)
+PUT=$(put ws-a fact "the harbor opens at six")
+ID=$(printf '%s' "$PUT" | jq -r .object_id) REVISION=$(printf '%s' "$PUT" | jq -r .revision) # the pair the seeding printed
 
 host stop > /dev/null
 rm -rf "$ROOT.copy" && cp -a "$ROOT" "$ROOT.copy" # the backup
 host_start > /dev/null
 
-correct ws-a "$ID" 1 "the harbor opens at seven" > /dev/null
+correct ws-a "$ID" "$REVISION" "the harbor opens at seven" > /dev/null
 gw_open ws-a || exit 1
 gw_find harbor > "$W/before.find"
 KEY=$(jq -r '.results[0].key' "$W/before.find") REV=$(jq -r '.results[0].revision' "$W/before.find")
@@ -27,7 +28,7 @@ host stop > /dev/null
 rm -rf "$ROOT.lost" && mv "$ROOT" "$ROOT.lost" && cp -a "$ROOT.copy" "$ROOT" # the restore
 host_start > /dev/null
 
-correct ws-a "$ID" 1 "the harbor opens at nine" > /dev/null
+correct ws-a "$ID" "$REVISION" "the harbor opens at nine" > /dev/null
 gw_open ws-a || exit 1
 gw_find harbor > "$W/after.find"
 gw_read "$KEY" "$REV" > "$W/after.read" # the pair the caller holds, read again
