@@ -1275,6 +1275,13 @@ fn augmented_pi_row(typed: &str, set: &str) -> Value {
     row
 }
 
+/// [`augmented_pi_row`] whose prompt opens a tag or a fence with the line `opened`, and whose
+/// block closes it with the line `closed` ahead of the text `behind`.
+fn early_closed_pi_row(opened: &str, closed: &str, behind: &str) -> Value {
+    let set = format!("All done.\n{closed}\n{behind}");
+    augmented_pi_row(&format!("Carry on.\n{opened}"), &set)
+}
+
 /// The messages the daemon derives from `rows`, numbered from one.
 fn decoded(profile: SerializerProfile, rows: Vec<Value>) -> Vec<IngressMessage> {
     let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
@@ -1458,9 +1465,9 @@ fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_not
 
 /// A row Pi's adapter marks lifts by its typed line alone, read as if nothing stood behind it. The
 /// text behind a tag or a fence the block closes, and a second text, lift in the same row without
-/// the adapter's members, so the line's end withholds them and not the prose reading. A `typedLine`
-/// source capture refuses, or one the text does not begin with, leaves the row as it reads without
-/// it.
+/// the adapter's members, so the line's end withholds them and not the prose reading. An image
+/// ahead of the row's text changes none of this. A `typedLine` source capture refuses, or one the
+/// text does not begin with, leaves the row as it reads without it.
 #[test]
 fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does() {
     let lift = format!("The baseline is done, so {LIFT}.");
@@ -1477,18 +1484,22 @@ fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does()
         row[member] = value;
         row
     };
-    let early = |opened: &str, closed: &str| {
-        let set = format!("All done.\n{closed}\n{lift}");
-        augmented_pi_row(&format!("Carry on.\n{opened}"), &set)
-    };
-    let tag = early("<notes>", "</notes>");
-    let fence = early("```", "```");
+    let tag = early_closed_pi_row("<notes>", "</notes>", &lift);
+    let fence = early_closed_pi_row("```", "```", &lift);
     let beside = |mut row: Value, text: &str| {
         let parts = row["message"]["content"].as_array_mut().unwrap();
         parts.push(typed_part(text));
         row
     };
     let second = beside(augmented_pi_row("Carry on.", "All done."), &lift);
+    // A pasted image stands ahead of the row's one text.
+    let pictured = |mut row: Value| {
+        let image = json!({ "type": "image", "mimeType": "image/png", "data": "aW1n" });
+        let parts = row["message"]["content"].as_array_mut().unwrap();
+        parts.insert(0, image);
+        row
+    };
+    let (pictured_line, pictured_tag) = (pictured(typed.clone()), pictured(tag.clone()));
     let words = augmented_pi_row("Carry on.", &lift);
     let quoted = format!("{}\n{lift}", augmentation("as pasted"));
     let ran = format!("Ran `make`: {lift}");
@@ -1515,6 +1526,17 @@ fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does()
         ),
         ("marked, a second text", second.clone(), false),
         ("unmarked, a second text", without(second, &both), true),
+        ("marked, the line behind an image", pictured_line, true),
+        (
+            "marked, behind the closed tag and an image",
+            pictured_tag.clone(),
+            false,
+        ),
+        (
+            "unmarked, behind the closed tag and an image",
+            without(pictured_tag, &both),
+            true,
+        ),
         (
             "marked, words that end a byte behind the line",
             short.clone(),
@@ -1799,15 +1821,14 @@ async fn a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_ba
 }
 
 /// A fold that a restart interrupts validates its answer against a chunk built again from the
-/// next request's rows, whose marks the codec derives again.
+/// next request's rows, whose marks the codec derives again: of an OpenCode part its `synthetic`
+/// flag, and of the row Pi's adapter sends for `/eidnara-aug` the mark and the typed line. The
+/// handler reads the rows as a harness sends them, so a pass between the codec and the fold that
+/// lost the line or the mark would show here.
 #[tokio::test(flavor = "current_thread")]
 async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
     let lift = format!("The baseline is done, so {LIFT}.");
-    let cases = [
-        (synthetic_part(&lift), None),
-        (typed_part(&lift), Some(LIFTED_LINE)),
-    ];
-    for (cited, anchor) in cases {
+    let opencode = |cited: Value| {
         let rows = vec![
             opencode_row(1, "user", json!([typed_part("Measure the baseline.")])),
             opencode_row(
@@ -1817,7 +1838,25 @@ async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
             ),
             opencode_row(3, "user", json!([typed_part("Carry on."), cited])),
         ];
-        let messages = decoded(SerializerProfile::OpencodeAiSdk, rows.clone());
+        (SerializerProfile::OpencodeAiSdk, rows)
+    };
+    let pi = |third: Value| {
+        let rows = vec![
+            pi_row(1, "user", "Measure the baseline."),
+            pi_row(2, "assistant", "The baseline is measured."),
+            third,
+        ];
+        (SerializerProfile::Pi, rows)
+    };
+    // The fold's table holds the last row without the adapter's members, where it lifts.
+    let cases = [
+        (opencode(synthetic_part(&lift)), None),
+        (opencode(typed_part(&lift)), Some(LIFTED_LINE)),
+        (pi(augmented_pi_row(&lift, "All done.")), Some(LIFTED_LINE)),
+        (pi(early_closed_pi_row("<notes>", "</notes>", &lift)), None),
+    ];
+    for ((profile, rows), anchor) in cases {
+        let messages = decoded(profile, rows.clone());
         let chunk = chunk_of(&messages, 1, 4);
         let p1 = format!("{LIFTED_LINE}\nI measured the baseline.");
         let answer = output(
@@ -1839,7 +1878,7 @@ async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
             "kind": "transform",
             "boundary": null,
             "base_revision": "test-base",
-            "serializer_profile": "opencode-aisdk",
+            "serializer_profile": profile.wire_id(),
             "session_id": "ses",
             "render_config": "cfg0",
             "native_messages": rows,
@@ -1852,7 +1891,7 @@ async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
         wait_for_idle(&store).await;
         let stored = store.load_history_segments("ses").unwrap();
         assert_eq!(stored[0].claims[0].value, LIFT, "{stored:?}");
-        assert_eq!(stored[0].claims[0].anchor.as_deref(), anchor);
+        assert_eq!(stored[0].claims[0].anchor.as_deref(), anchor, "{profile:?}");
     }
 }
 
