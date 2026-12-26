@@ -234,7 +234,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where a lookup of the load found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load gave up a document that turns memory off to read its tier again, its last read of the tier found no file there, and what it read instead leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load gave up a document that turns memory off to read its tier again, its last read of the tier found no file there, and what it read instead leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -869,8 +869,9 @@ impl ConfigCache {
     ) -> Arc<DaemonConfig> {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
-        // Whether any read of the load missed the file of a held opt-out, whether its last read of a tier missed that of one it had read and given up, and the files of those.
-        let (mut missing, mut opt_out_gone, mut given_up) = (false, false, Vec::new());
+        // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out the load had read and given up, and the files of both kinds that an earlier read missed or gave up.
+        let (mut missing, mut opt_out_gone) = (false, false);
+        let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
         let user = loop {
             let began = Instant::now();
             let mut user = read(None, &held_user);
@@ -878,12 +879,14 @@ impl ConfigCache {
             let mut admitting = cache.lock().expect("config mutex");
             let begun = admitting.loads;
             if let (Some(held), Some((_, user))) = (&mut admitting.admitted_user, &mut user) {
-                missing |= held.misses_file(user, looked);
+                let missed = held.misses_file(user, looked);
                 if !held.takes_in(load, begun, user) {
+                    missed_before.extend(missed.then(|| held.tier.path.clone()));
                     given_up.extend(user.turns_memory_off().then(|| user.path.clone()));
                     (load, held_user, held_project) = admitting.begin_load();
                     continue;
                 }
+                missing |= missed || missed_before.iter().any(|path| user.misses(path));
                 opt_out_gone |= given_up.iter().any(|path| user.misses(path));
             }
             admitting.admit_user(load, user.as_ref());
@@ -902,8 +905,11 @@ impl ConfigCache {
             let mut admitted = cache.admitted_projects.iter_mut();
             let ordered = match admitted.find(|(root, _)| root == project_root) {
                 Some((_, held)) => {
-                    missing |= held.misses_file(&mut project.1, looked);
-                    held.takes_in(load, begun, &project.1)
+                    let missed = held.misses_file(&mut project.1, looked);
+                    let ordered = held.takes_in(load, begun, &project.1);
+                    missing |= missed && ordered;
+                    missed_before.extend((missed && !ordered).then(|| held.tier.path.clone()));
+                    ordered
                 }
                 None if project.1.is_absent() || project.1.gives_no_object() || load > absence => {
                     true
@@ -923,6 +929,7 @@ impl ConfigCache {
                 (load, _, held_project) = cache.begin_load();
                 continue;
             }
+            missing |= missed_before.iter().any(|path| project.1.misses(path));
             opt_out_gone |= given_up.iter().any(|path| project.1.misses(path));
             let absent = project.1.is_absent();
             let merged = cache.merge_load(load, user, project, project_root);
@@ -6337,10 +6344,14 @@ mod memory_switch {
         }
     }
 
-    /// A load finds the file of a held opt-out gone, past the wait, and reads again, since a load beside it saw the file ahead of that. Ahead of the reread another load admits the absence, which then stands against no opt-out. The load's open looks once more all the same, for what the first look found. The test ages the miss by hand in place of waiting.
+    /// A load finds the file of a held opt-out gone, past the wait, and reads again, since a load beside it saw the file ahead of that. Ahead of the reread another load admits the absence, which then stands against no opt-out. The load's open looks once more all the same, for what the first look found. Where the reread finds the file back, whole, the load answers it and its open looks no second time. The test ages the miss by hand in place of waiting.
     #[test]
     fn a_miss_ahead_of_a_reread_still_has_the_open_look_again() {
-        for user_tier in [true, false] {
+        for (user_tier, back) in [true, false]
+            .into_iter()
+            .flat_map(|user_tier| [None, Some("{}"), Some(OFF)].map(|back| (user_tier, back)))
+        {
+            let row = format!("user tier: {user_tier}, back: {back:?}");
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
             let dir = tier_dir(user_tier, home.path(), project.path());
@@ -6360,7 +6371,11 @@ mod memory_switch {
                 move |root: Option<&Path>, tier: &Arc<TierConfig>| {
                     if root.is_none() == user_tier {
                         let look = looks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                        assert_eq!(load().memory_enabled, look == 1, "user tier: {user_tier}");
+                        if look == 1 {
+                            write_tier(dir.clone(), back, 1_000);
+                        }
+                        let off = look == 0 || back == Some(OFF);
+                        assert_eq!(load().memory_enabled, !off, "look {look}");
                         if look == 0 {
                             std::fs::remove_dir_all(&dir).unwrap();
                             let mut cache = cache.lock().unwrap();
@@ -6374,9 +6389,9 @@ mod memory_switch {
                 }
             };
             let config = ConfigCache::effective_for_project(&cache, &reader, project.path());
-            assert_eq!(looks.load(std::sync::atomic::Ordering::SeqCst), 2);
-            assert!(config.memory_enabled, "user tier: {user_tier}");
-            assert!(config.opt_out_missing, "user tier: {user_tier}");
+            assert_eq!(looks.load(std::sync::atomic::Ordering::SeqCst), 2, "{row}");
+            assert_eq!(config.memory_enabled, back != Some(OFF), "{row}");
+            assert_eq!(config.opt_out_missing, back.is_none(), "{row}");
         }
     }
 
