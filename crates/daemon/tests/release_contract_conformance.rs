@@ -740,6 +740,35 @@ fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
     );
 }
 
+/// The portable contract's section on the default branch's build names the number of this daemon's connections, and one
+/// less for a host's gateways, since a stop by command connects too. Each sentence stands beside its number, so a
+/// changed bound fails here until both are changed.
+#[test]
+fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let (_, later) = document
+        .split_once("\n## What the default branch's build serves\n")
+        .expect("the section on the default branch's build");
+    let later = later.split("\n## ").next().unwrap_or_default();
+    let later = later.split_whitespace().collect::<Vec<_>>().join(" ");
+    let connections = host_runtime::HostLimits::default().max_connections;
+    for (count, number, stated) in [
+        (
+            connections,
+            16,
+            "Sixteen connections for the daemon's clients",
+        ),
+        (
+            connections - 1,
+            15,
+            "binds at most fifteen gateways at a time",
+        ),
+    ] {
+        assert_eq!(count, number, "{stated}");
+        assert!(later.contains(stated), "{stated}");
+    }
+}
+
 /// The portable contract's Deployment section pairs the reason of a data root that is too long, and of one the rule
 /// refuses, with the remediation the release file gives that reason. A sentence that names another remediation, or a
 /// reason the release file does not hold, fails here.
