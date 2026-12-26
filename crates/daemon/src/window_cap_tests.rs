@@ -95,6 +95,46 @@ async fn a_published_cap_firing_fires_again_only_once_the_uncovered_window_reach
     producer.notify.notify_waiters();
 }
 
+/// A run can be published while a request is on its way. The next window begins behind that one, so no run ends on the
+/// last message of this one, though no other message of it can end one.
+#[tokio::test(flavor = "current_thread")]
+async fn a_window_behind_an_older_summary_begins_no_run_that_ends_on_its_last_message() {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    store
+        .replace_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "S0")])
+        .unwrap();
+    let booted = pass(&handler, &window(4)).await;
+    assert_eq!(booted["boundary"]["mid"], "m2", "{booted}");
+    store
+        .append_history_segments("ses", &[stored_comp(2, 3, 4, "m4", "S1")])
+        .unwrap();
+
+    let mut messages = window(4);
+    messages.push(assistant_tool_call("call-5", 5));
+    messages.push(tool_result("result-5", 6, "ok"));
+    let sent = |from: usize, boundary: &Value| {
+        let mut request = request_with_usage(messages[from..].to_vec(), 1_000, 200_000);
+        request["boundary"] = boundary.clone();
+        request["suffix_follows"] = json!(true);
+        request
+    };
+    let older = call_transform_request(&handler, sent(1, &booted["boundary"])).await;
+    assert_eq!(older["boundary"]["mid"], "m4", "{older}");
+    assert_ne!(older["history_summarizer"]["fired"], true, "{older}");
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{older}");
+
+    let newest = call_transform_request(&handler, sent(3, &older["boundary"])).await;
+    assert_eq!(newest["history_summarizer"]["fired"], true, "{newest}");
+    wait_for_phase(&store, HistorySummarizerPhase::AwaitingProducer).await;
+    let range = chunk_range(&store);
+    assert_eq!((range.from_ordinal, range.to_ordinal), (5, 6));
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+}
+
 /// The first pass behind an undo still has the summaries of the messages that are gone, and a run that it began would
 /// count from their end. The next pass removes them and begins the run behind the summary that stays.
 #[tokio::test(flavor = "current_thread")]

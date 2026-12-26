@@ -187,7 +187,8 @@ pub fn cold_import_cut(
 
 /// The cut that keeps the newest messages within `keep`, and the newest one always. Where a suffix
 /// follows, the last message of the window is not the newest one of the session: the cut ends on it
-/// where no earlier message can end one, or that window would never move on.
+/// where no earlier message can end one, or that window would never move on. Such a window can fit
+/// within `keep` too, as the consumer counts by itself, and the cut leaves its last message alone then.
 fn cut_keeping(
     projection: &FlatProjection,
     covered_end: Option<u64>,
@@ -232,12 +233,10 @@ fn cut_keeping(
                 .iter()
                 .any(|invocation| *invocation >= live_open_from && *invocation <= ordinal)
     };
-    let cut = edge
-        .and_then(|edge| {
-            (edge..newest)
-                .find(|index| valid(*index))
-                .or_else(|| (first..edge).rev().find(|index| valid(*index)))
-        })
+    let from = edge.unwrap_or(newest);
+    let cut = (from..newest)
+        .find(|index| valid(*index))
+        .or_else(|| (first..from).rev().find(|index| valid(*index)))
         .or_else(|| (suffix_follows && valid(newest)).then_some(newest))?;
     Some(ArchiveCut {
         start: messages[first].ordinal,
@@ -519,9 +518,31 @@ mod tests {
         let open = window_with(2, |ordinal| {
             (ordinal == 1).then(|| assistant_tool_call("m1", 1, "open"))
         });
+        // One turn with as many calls, each answered by a message of its own: up to the last one a call has its answer behind.
+        let call_of = |ordinal: u64| assistant_tool_call("m1", 1, &format!("call-{ordinal}"));
+        let mut calls = call_of(2);
+        for ordinal in 3..=LAST {
+            let further = call_of(ordinal);
+            calls
+                .ck
+                .content_mut()
+                .extend(further.ck.content().iter().cloned());
+        }
+        let many = window_with(LAST, |ordinal| {
+            Some(match ordinal {
+                1 => calls.clone(),
+                _ => tool_result(
+                    &format!("m{ordinal}"),
+                    ordinal,
+                    &format!("call-{ordinal}"),
+                    "ok",
+                ),
+            })
+        });
         for (case, window, last) in [
             ("one message", &alone, Some((1, 1))),
             ("a call and its answer", &arc, Some((1, 2))),
+            ("a turn of some hundred calls", &many, Some((1, LAST))),
             ("a call without an answer", &open, None),
         ] {
             let cut_at = |suffix_follows, is_persisted: bool| {
@@ -536,6 +557,41 @@ mod tests {
             assert_eq!(cut_at(true, true), [last; 2], "{case}");
             assert_eq!(cut_at(true, false), [None; 2], "{case}");
             assert_eq!(cut_at(false, true), [None; 2], "{case}");
+        }
+    }
+
+    /// The consumer counts by itself, so what it takes for the cap can be less than half of it here.
+    #[test]
+    fn a_small_window_that_a_suffix_follows_keeps_its_last_message_where_it_can() {
+        let plain = window_with(3, |_| None);
+        let summary = window_with(3, |ordinal| {
+            (ordinal == 3).then(|| {
+                let mut message = text(3);
+                message.ck.meta.summary = true;
+                message
+            })
+        });
+        for (case, window, persisted, end) in [
+            ("each can end it", &plain, &["m1", "m2", "m3"][..], Some(2)),
+            (
+                "the last is a summary",
+                &summary,
+                &["m1", "m2", "m3"],
+                Some(2),
+            ),
+            ("the last is not stored", &plain, &["m1", "m2"], Some(2)),
+            ("only the first is stored", &plain, &["m1"], Some(1)),
+            ("only the last is stored", &plain, &["m3"], Some(3)),
+        ] {
+            let is_persisted = |mid: &str| persisted.contains(&mid);
+            let ends = [
+                archive_cut_through_last(window, None, is_persisted),
+                cold_import_cut(window, true, is_persisted),
+            ]
+            .map(|cut| cut.map(|cut| cut.end));
+            assert_eq!(ends, [end; 2], "{case}");
+            assert_eq!(archive_cut(window, None, is_persisted), None, "{case}");
+            assert_eq!(cold_import_cut(window, false, is_persisted), None, "{case}");
         }
     }
 
