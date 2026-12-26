@@ -494,9 +494,9 @@ impl MemoryStore {
     /// Reads two windows, each the first ripe jobs of its kind in the order of
     /// their arrival: frozen plans awaiting a kernel commit, then sources awaiting
     /// extraction. A stored wait further ahead of `now_ms` than its writer could
-    /// set it holds nothing, so the caller reads `now_ms` behind the pair's last
-    /// stored wait: the daemon's one lease per project and harness orders the two. A
-    /// window holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
+    /// set it holds nothing, so the caller reads `now_ms` after the pair's last
+    /// wait was stored: the daemon's one lease per project and harness orders the two.
+    /// A window holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
     /// extraction window also holds at most 64 KiB of source text. The windows are
     /// independent, so a plan whose commit keeps failing takes no slot from a source
     /// that has not reached the model. Prepared jobs respect commit retry deadlines
@@ -1112,14 +1112,12 @@ mod tests {
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let ids: Vec<String> = (0..34)
             .map(|index| {
-                let message_id = format!("native-{index}");
-                let source = CaptureSource {
-                    message_id: &message_id,
-                    ..source("Keep this project fact.")
-                };
                 accepted(
                     store
-                        .enqueue_memory_capture(source, NOW - index * 1_000)
+                        .enqueue_memory_capture(
+                            numbered_source(index, "Keep this project fact."),
+                            NOW - index as i64 * 1_000,
+                        )
                         .unwrap(),
                 )
             })
@@ -1136,6 +1134,17 @@ mod tests {
         let retry_at = |place: usize| NOW + 100_000 - place as i64 * 1_000;
 
         for (place, id) in ids[..32].iter().enumerate() {
+            store
+                .begin_memory_capture_attempt(row(id), retry_at(place))
+                .unwrap();
+        }
+        assert_eq!(
+            offered(NOW),
+            ids[32..],
+            "two ripe turns behind 32 whose retry alone runs"
+        );
+
+        for (place, id) in ids[..32].iter().enumerate() {
             for _ in 0..MAX_CAPTURE_FAILURES {
                 store
                     .fail_memory_capture(row(id), "extraction_failed", retry_at(place), true, NOW)
@@ -1143,14 +1152,9 @@ mod tests {
             }
         }
         assert_eq!(
-            offered(NOW),
-            ids[32..],
-            "two ripe turns behind 32 whose retry and pause both run"
-        );
-        assert_eq!(
             offered(NOW + 100_000),
             ids[32..],
-            "two ripe turns behind 32 whose pause alone still runs"
+            "two ripe turns behind 32 whose pause alone runs"
         );
         assert_eq!(
             offered(NOW + CAPTURE_FAILURE_PAUSE_MS),
@@ -2263,8 +2267,8 @@ mod tests {
 
     /// 1,024 sources fill the project's queue. The last row is the oldest, the
     /// harnesses alternate, and every third source failed and carries a retry stamp,
-    /// which the expiry does not read. A prune drops the 256 oldest and leaves the rest
-    /// to the next one.
+    /// a minute past the last prune, which the expiry does not read. A prune drops the
+    /// 256 oldest and leaves the rest to the next one.
     #[test]
     fn a_prune_expires_the_256_oldest_sources_and_the_enqueue_takes_a_freed_place() {
         let dir = tempfile::tempdir().unwrap();
@@ -2274,7 +2278,7 @@ mod tests {
                 "WITH RECURSIVE n(at) AS (SELECT 1024 UNION ALL SELECT at-1 FROM n WHERE at>1)
                  INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms,attempts,last_error,retry_at_ms)
                  SELECT 'job-'||at,'/project',iif(at%2,'pi','opencode'),'other','native-'||at,'user','A project fact.',at,
-                        iif(at%3,0,1),iif(at%3,NULL,'provider_unavailable'),iif(at%3,0,9000000000000000) FROM n",
+                        iif(at%3,0,1),iif(at%3,NULL,'provider_unavailable'),iif(at%3,0,612062000) FROM n",
             )
             .unwrap();
         let offer = |message_id: &str, now_ms: i64| {
