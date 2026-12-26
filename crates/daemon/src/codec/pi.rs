@@ -205,12 +205,14 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         let ordinal = (index as u64).saturating_add(1);
         let (mut content, block_metas) = decode_content(message, role, ordinal);
         // Capture offers a row's text as the user's only where the row carries no `userTyped`, so a value it refuses marks the row as `false` does.
-        let not_typed = crate::harness_sources::pi_not_typed(row, role.wire_id()) != Ok(false);
+        let mark = crate::harness_sources::pi_not_typed(row, role.wire_id());
+        let not_typed = mark != Ok(false);
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
         // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
-        if let Ok(Some(line)) = crate::harness_sources::pi_typed_line(row, role.wire_id())
+        if let Ok(Some(line)) =
+            mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
             && let Some(first) = content
                 .iter_mut()
                 .find(|block| matches!(block.kind(), BlockKind::Text { .. }))

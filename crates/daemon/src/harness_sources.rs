@@ -328,12 +328,8 @@ pub(crate) fn pi_not_typed(row: &Value, role: &str) -> Result<bool, AdapterRefus
     }
 }
 
-/// The typed line a Pi row names beside `"userTyped": false`, which the plugin reads at the start of the entry's stored text. Absent, the row names none. Any value but a nonempty string, or the member beside no such mark, is refused.
-pub(crate) fn pi_typed_line<'v>(
-    row: &'v Value,
-    role: &str,
-) -> Result<Option<&'v str>, AdapterRefusal> {
-    let not_typed = pi_not_typed(row, role)?;
+/// The typed line a Pi row names beside `"userTyped": false`, given that mark as [`pi_not_typed`] reads it, which the plugin reads at the start of the entry's stored text. Absent, the row names none. Any value but a nonempty string, or the member beside no such mark, is refused.
+pub(crate) fn pi_typed_line(row: &Value, not_typed: bool) -> Result<Option<&str>, AdapterRefusal> {
     match row.get("typedLine") {
         None => Ok(None),
         Some(Value::String(line)) if not_typed && !line.is_empty() => Ok(Some(line)),
@@ -505,7 +501,7 @@ pub fn pi_units_within(
         return Err(AdapterRefusal::UnsupportedShape("message.role"));
     }
     let not_typed = pi_not_typed(entry, role)?;
-    pi_typed_line(entry, role)?;
+    pi_typed_line(entry, not_typed)?;
     let stamp = revision(message.timestamp, "timestamp")?;
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
