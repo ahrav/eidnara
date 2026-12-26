@@ -304,24 +304,34 @@ async fn a_binding_made_inside_a_rewrite_in_place_behind_eight_other_projects_se
     a_binding_made_inside(Fault::Empty, project_tier, Before::WholeAndOthers(8)).await;
 }
 
-/// What a plugin's route is answered by the daemon's memory tool and by a read of the explicit search surface: the
-/// two calls behind the plugins' memory tool and explicit search. The route was opened at `root` for `session`.
+/// What a plugin's route is answered by the daemon's memory tool, by a read of the explicit search surface and at a
+/// commit of a memory: the calls behind the plugins' memory tool and explicit search. The commit is of the kind that
+/// `plugin_put` lands while memory is on. The route was opened at `root` for `session`.
 async fn plugin_answers(
     daemon: &Daemon,
     route: ClientRoute,
     root: &Path,
     session: &str,
-) -> [Value; 2] {
+) -> [Value; 3] {
     let tool = json!({"name": "eidnara_memory", "arguments": {"action": "get"}});
     let read = read_request(root, session, "explicit_search", None);
+    let write = vec![super::insert_decision(
+        "refused",
+        "written by a plugin",
+        json!({}),
+    )];
     [
         request_json(&daemon.client, route, tool).await,
         request_json(&daemon.client, route, read).await,
+        daemon
+            .commit_answer(route, root, session, "refused", write)
+            .await,
     ]
 }
 
 /// Opens a route as a session of OpenCode opens one, inside `fault` at the file of `tier`, and checks that the
-/// daemon's memory tool refuses it and its explicit search reads no row, as on a route opened behind the fault.
+/// daemon's memory tool and its commit refuse it and its explicit search reads no row, as on a route opened behind the
+/// fault.
 async fn a_plugins_route_opened_inside(
     fault: Fault,
     tier: fn(&Daemon, &Path) -> PathBuf,
@@ -351,6 +361,8 @@ async fn a_plugins_route_opened_inside(
     // The whole page: the store's tip is above 0, so an empty page that names it would tell that memory is held.
     let page = json!({"gated": false, "known_as_of": 0, "rows": [], "state": {"kind": "available"}, "tip": 0, "truncated": false});
     assert_eq!(of_behind[1], page);
+    let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+    assert_eq!(of_behind[2], refused);
     assert_eq!(
         of_inside, of_behind,
         "the route opened inside the fault is answered as the one opened behind it"
