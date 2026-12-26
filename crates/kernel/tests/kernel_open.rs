@@ -2221,6 +2221,66 @@ fn a_store_whose_file_cannot_be_read_is_an_io_failure_and_opens_once_it_can() {
     drop(KernelStore::open(&root).unwrap());
 }
 
+/// A page that the check of the whole file reads and finds damaged is a verdict on the store, which a failed read is
+/// not: the store is refused as one whose identity cannot be established, and keeps its bytes.
+#[test]
+fn a_store_with_a_damaged_page_is_inconclusive_and_keeps_its_bytes() {
+    use std::os::unix::fs::FileExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    drop(KernelStore::open(&root).unwrap());
+    let page: u32 = inspect(&root, |conn| {
+        let of = "SELECT rootpage FROM sqlite_schema WHERE name='commit_log'";
+        conn.query_row(of, [], |row| row.get(0)).unwrap()
+    });
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(core_path(&root))
+        .unwrap();
+    file.write_all_at(&[0x5a; 4_096], u64::from(page - 1) * 4_096)
+        .unwrap();
+    let damaged = fs::read(core_path(&root)).unwrap();
+    assert_eq!(
+        KernelStore::open(&root).map(drop).unwrap_err(),
+        KernelError::Inconclusive
+    );
+    assert_eq!(fs::read(core_path(&root)).unwrap(), damaged);
+}
+
+/// A page that the check of the whole file cannot read makes the store unavailable. SQLite reports such a page as a
+/// row of its check and not as an error. The log here ends ahead of a page that its index, which `holder` keeps,
+/// holds to be there. A change of the engine's words for the row fails this test.
+#[test]
+fn a_store_with_a_page_that_its_check_cannot_read_is_an_io_failure_and_opens_once_it_can() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    drop(KernelStore::open(&root).unwrap());
+    let holder = Connection::open(core_path(&root)).unwrap();
+    // The one page this writes is the fence's own, so the header and the schema are read from the main file.
+    let raised = "UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0";
+    assert_eq!(holder.execute(raised, []), Ok(1));
+    let log = fs::read(wal_path(&root)).unwrap();
+    let log_file = fs::OpenOptions::new()
+        .write(true)
+        .open(wal_path(&root))
+        .unwrap();
+    log_file.set_len(32).unwrap();
+    let report: String = Connection::open(core_path(&root))
+        .unwrap()
+        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+        .unwrap();
+    assert!(
+        report.contains(": unable to get the page. error code=522"),
+        "SQLITE_IOERR_SHORT_READ in the engine's row: {report}"
+    );
+    assert_eq!(
+        KernelStore::open(&root).map(drop).unwrap_err(),
+        KernelError::Io
+    );
+    fs::write(wal_path(&root), log).unwrap();
+    drop(KernelStore::open(&root).unwrap());
+}
+
 #[path = "support/wal_recovery_lock.rs"]
 mod wal_recovery_lock;
 

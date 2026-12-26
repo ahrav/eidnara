@@ -1386,7 +1386,9 @@ fn classify_open_kernel(
         .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
         .map_err(map_unread_identity)?;
     if quick_check != "ok" {
-        return Err(KernelError::Inconclusive);
+        return Err(
+            unread_page(&quick_check).map_or(KernelError::Inconclusive, map_unread_identity)
+        );
     }
     let marker = read_valid_marker(&tx)?;
     let application_id: u32 = tx
@@ -1411,6 +1413,21 @@ fn classify_open_kernel(
     } else {
         Ok(OpenIdentity::Mismatch)
     }
+}
+
+/// The engine's error behind the `report` of a `quick_check` that stopped at a page it could not read. SQLite answers
+/// it as a row of text beside the findings on pages it did read: with the error's code for a page of a tree, and with
+/// none for an overflow or a free page, whose number it has found to be in the file by then.
+fn unread_page(report: &str) -> Option<rusqlite::Error> {
+    let code = match report.rsplit_once("unable to get the page. error code=") {
+        Some((_, code)) => code.parse().ok()?,
+        None if report.contains(": failed to get page ") => rusqlite::ffi::SQLITE_IOERR,
+        None => return None,
+    };
+    Some(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(code),
+        None,
+    ))
 }
 
 fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
@@ -1859,6 +1876,63 @@ mod tests {
         }
         let no_row = rusqlite::Error::QueryReturnedNoRows;
         assert_eq!(map_unread_identity(no_row), KernelError::Inconclusive);
+    }
+
+    /// The rows are those of the bundled SQLite 3.51.3: each that a read failed for has a page number and is of a page
+    /// of the free list, of a tree, or of a long value, the last taken from the engine here over a log that ends ahead
+    /// of the value. A row that names a finding, or an error that is no failed read, is no such row.
+    #[test]
+    fn a_quick_check_that_could_not_read_a_page_is_no_finding() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.sqlite");
+        let holder = Connection::open(&path).unwrap();
+        holder
+            .execute_batch(
+                "PRAGMA journal_mode=WAL; CREATE TABLE long(value); INSERT INTO long VALUES(zeroblob(60000));
+                 PRAGMA wal_checkpoint(TRUNCATE); UPDATE long SET value=randomblob(60000);",
+            )
+            .unwrap();
+        // The log's header and its first frame, which holds the row's own page.
+        let log = suffix_path(&path, "-wal");
+        let log = fs::OpenOptions::new().write(true).open(log).unwrap();
+        log.set_len(32 + 24 + PAGE_BYTES as u64).unwrap();
+        let long_value: String = Connection::open(&path)
+            .unwrap()
+            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+            .unwrap();
+        assert!(
+            long_value.contains(" cell 0: failed to get page "),
+            "{long_value}"
+        );
+
+        let row = |text: &str| format!("*** in database main ***\n{text}");
+        for (report, expected) in [
+            (long_value, Some(KernelError::Io)),
+            (
+                row("Freelist: failed to get page 265"),
+                Some(KernelError::Io),
+            ),
+            (
+                row("Tree 193 page 193: unable to get the page. error code=266"),
+                Some(KernelError::Io),
+            ),
+            (
+                row("Tree 193 page 193: unable to get the page. error code=11"),
+                Some(KernelError::Inconclusive),
+            ),
+            (row("Tree 5 page 210 cell 3: invalid page number 900"), None),
+            (
+                row("Tree 5 page 210: btreeInitPage() returns error code 11"),
+                None,
+            ),
+            ("row 1 missing from index idx_commit_log".to_owned(), None),
+        ] {
+            assert_eq!(
+                unread_page(&report).map(map_unread_identity),
+                expected,
+                "{report}"
+            );
+        }
     }
 
     /// A link in the main file's place and a file cut below a header are no store's file; a file that cannot be read
