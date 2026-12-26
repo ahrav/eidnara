@@ -8,9 +8,19 @@ export interface CaptureMessage {
     id: string;
     role: "user" | "assistant";
     text: string;
+    // What was split once is split no more: it would get another id and lose the text beside it.
+    lead?: never;
+    tail?: never;
 }
 
+/** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
+ * directly before and directly behind it. */
+type OfferedMessage = Omit<CaptureMessage, "lead" | "tail"> & { lead?: string; tail?: string };
+
 const CHUNK_BYTES = 16 * 1024;
+/** How much of a message goes with a fragment on each side of it: more than the longest credential the
+ * daemon's scan reports and what a rule reads around one. */
+const CONTEXT_BYTES = 64 * 1024;
 const BATCH_BYTES = 64 * 1024;
 const BATCH_MESSAGES = 32;
 const ACK_CACHE_ENTRIES = 8192;
@@ -18,10 +28,19 @@ const ACK_CACHE_ENTRIES = 8192;
 /** Whether the daemon reads `text` as empty: its `trim` takes U+0085, which JavaScript's keeps. */
 const blank = (text: string) => !/[^\s\u0085]/.test(text);
 
+/** The start of a character at `at`, else the nearest one before it, or behind it for `step` 1. */
+function characterStart(bytes: Buffer, at: number, step: -1 | 1): number {
+    let start = at;
+    while (((bytes[start] ?? 0) & 0xc0) === 0x80) start += step;
+    return start;
+}
+
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
- * identity includes the native message id and byte offset, never model output. Each text is
- * well-formed UTF-8: the daemon refuses a whole call for half of a surrogate pair in one message. */
-export function* captureFragments(message: CaptureMessage): Generator<CaptureMessage> {
+ * identity includes the native message id and byte offset, never model output. The text around a
+ * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
+ * piece of it. Each text is well-formed UTF-8: the daemon refuses a whole call for half of a
+ * surrogate pair in one message. */
+export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
     if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
     if (bytes.length <= CHUNK_BYTES && Buffer.byteLength(message.id) <= 256) {
@@ -30,10 +49,21 @@ export function* captureFragments(message: CaptureMessage): Generator<CaptureMes
     }
     const source = createHash("sha256").update(message.id).digest("hex");
     for (let start = 0; start < bytes.length; ) {
-        let end = Math.min(start + CHUNK_BYTES, bytes.length);
-        while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+        const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
         const text = bytes.subarray(start, end).toString("utf8");
-        if (!blank(text)) yield { id: `${source}:${start}`, role: message.role, text };
+        if (!blank(text)) {
+            const from = characterStart(bytes, Math.max(start - CONTEXT_BYTES, 0), 1);
+            const to = characterStart(bytes, Math.min(end + CONTEXT_BYTES, bytes.length), -1);
+            const lead = bytes.subarray(from, start).toString("utf8");
+            const tail = bytes.subarray(end, to).toString("utf8");
+            yield {
+                id: `${source}:${start}`,
+                role: message.role,
+                text,
+                ...(lead ? { lead } : {}),
+                ...(tail ? { tail } : {}),
+            };
+        }
         start = end;
     }
 }
@@ -730,7 +760,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         let disabled = false;
         let stopped = false;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
-        let batch: CaptureMessage[] = [];
+        let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
         let bytes = 0;
         async function send(): Promise<void> {
@@ -802,14 +832,15 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         }
         for (const message of input.messages) {
             for (const fragment of captureFragments(message)) {
+                const { text, lead = "", tail = "" } = fragment;
                 const key = `${prefix}${fragment.id}`;
                 const digest = createHash("sha256")
                     .update(fragment.role)
                     .update("\0")
-                    .update(fragment.text)
+                    .update(JSON.stringify([text, lead, tail]))
                     .digest("hex");
                 if (acknowledged.get(key) === digest) continue;
-                const size = Buffer.byteLength(fragment.text);
+                const size = Buffer.byteLength(text) + Buffer.byteLength(lead + tail);
                 if (batch.length >= BATCH_MESSAGES || bytes + size > BATCH_BYTES) await send();
                 // The daemon's `disabled` is terminal for this checkpoint; later batches would repeat it.
                 if (disabled) return "disabled";

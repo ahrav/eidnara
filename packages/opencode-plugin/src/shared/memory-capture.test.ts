@@ -77,7 +77,8 @@ describe("memory capture checkpoint", () => {
     });
 
     it("preserves all UTF-8 text while bounding each request", async () => {
-        const large = { ...message, text: "abc🦀\n".repeat(20000) };
+        // Seven bytes a unit, so that a cut falls inside a character.
+        const large = { ...message, text: "ab🦀\n".repeat(20000) };
         const fragments = [...captureFragments(large)];
         expect(fragments.map((part) => part.text).join("")).toBe(large.text);
         expect(new Set(fragments.map((part) => part.id)).size).toBe(fragments.length);
@@ -115,6 +116,62 @@ describe("memory capture checkpoint", () => {
         ]);
         const kept = { ...message, text: "Use port 4321.\u0085" };
         expect([...captureFragments(kept)]).toEqual([kept]);
+    });
+
+    it("sends each fragment with the text on both sides of it", () => {
+        // Seven bytes a unit, so that a cut and the bound of each side fall inside a character.
+        const bytes = Buffer.from("ab🦀\n".repeat(46_000));
+        const context = 64 * 1024;
+        let start = 0;
+        for (const part of captureFragments({ ...message, text: bytes.toString() })) {
+            const { text, lead = "", tail = "" } = part;
+            const end = start + Buffer.byteLength(text);
+            const from = start - Buffer.byteLength(lead);
+            const to = end + Buffer.byteLength(tail);
+            expect(bytes.subarray(from, to).toString()).toBe(lead + text + tail);
+            // A character is four bytes at most, so a side is short of the bound by three at most.
+            for (const [side, whole] of [
+                [start - from, from === 0],
+                [to - end, to === bytes.length],
+            ] as const) {
+                expect(side).toBeLessThanOrEqual(context);
+                expect(whole || side >= context - 3).toBe(true);
+            }
+            start = end;
+        }
+        expect(start).toBe(bytes.length);
+        // A whole message has nothing beside it.
+        expect([...captureFragments(message)]).toEqual([message]);
+    });
+
+    it("offers a fragment again when the text beside it changed", async () => {
+        const offered: string[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async ({ body }) => {
+                const { messages } = body as { messages: CaptureMessage[] };
+                offered.push(...messages.map(({ id }) => id.replace(/^.*:/, "")));
+                return { state: "accepted" };
+            },
+        });
+        const first = "a".repeat(16_384);
+        const [b, c] = ["b".repeat(100), "c".repeat(100)];
+        // Behind the first round: nothing changed, then the text behind the cut, then the text ahead of it.
+        for (const text of [first + b, first + b, first + c, `x${first.slice(1)}${c}`])
+            await capture({ ...scope, messages: [{ ...message, text }] });
+        expect(offered).toEqual(["0", "16384", "0", "16384", "0", "16384"]);
+    });
+
+    it("keeps a request under the daemon's body limit when each character is escaped", async () => {
+        const sizes: number[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async ({ body }) => {
+                sizes.push(Buffer.byteLength(JSON.stringify(body)));
+                return { state: "accepted" };
+            },
+        });
+        await capture({ ...scope, messages: [{ ...message, text: "\u0001".repeat(300_000) }] });
+        expect(sizes.length).toBeGreaterThan(1);
+        expect(Math.max(...sizes)).toBeLessThan(1024 * 1024);
     });
 
     it("does not silently accept malformed replies or transport failures", async () => {

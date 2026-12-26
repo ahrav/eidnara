@@ -97,6 +97,15 @@ impl Scanner {
         )
     }
 
+    /// [`Self::scan`] of the beginning of a longer text. A named value in quotes that is still open
+    /// at the end of `input` is in [`ScanReport::skipped`] as one that closes there would be, where it
+    /// is over [`MAX_MATCH_BYTES`].
+    pub fn scan_cut(&self, input: &str) -> Result<ScanReport, ScanError> {
+        let mut report = self.scan(input)?;
+        evaluator::skip_open_values(&self.rules, self.profile, self.limits, input, &mut report)?;
+        Ok(report)
+    }
+
     /// Scans as the build before this one did, down to the limits it stops at. The report
     /// carries this scanner's digest.
     pub fn scan_earlier(&self, input: &str) -> Result<ScanReport, ScanError> {

@@ -337,7 +337,8 @@ What a fresh install does:
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
-  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`. The Memory Store reset in section 5 of
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or in `eidnara.log.1` beside it where a later start found that log
+  full and set it aside. The Memory Store reset in section 5 of
   [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
   earlier baseline and discards the Memory Store's stored memories for every project.
 
@@ -565,9 +566,10 @@ runs writes on. A daemon that `host.connection_file` names is stopped where it w
 there. Then delete what follows. There is no way back, and none to do it for one project.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
-- `~/.local/share/.eidnara-coordination`: the daemon's log.
-- In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, the reports of
-  `eidnara doctor --issue`, and what a run that was cut off left there.
+- `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
+- In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
+  an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
+  cut off left there.
 
 Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
@@ -634,7 +636,8 @@ store (one of another baseline, or a foreign or corrupt one); context management
 goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported`: in the OpenCode TUI at
 once, one for each plugin instance, and in Pi with a UI at the end of the turn, one per process. The plugin log has it
 too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice. The daemon log,
-`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line. Section 5 of
+`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
+full, has the cause in its `kernel store open failed` line. Section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
