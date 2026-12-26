@@ -22,6 +22,7 @@ use crate::memory_render::{
     render_memory_line_without_number,
 };
 use crate::project_docs::read_project_docs_canonical;
+use crate::served_text::served;
 
 /// Frozen m0 bytes and watermarks persisted atomically by a HARD pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -428,6 +429,8 @@ pub(crate) fn trim_user_profile_to_budget(
     let mut used = 0usize;
     profile
         .into_iter()
+        // The budget counts what is given out.
+        .map(|content| served(&content).into_owned())
         .filter(|content| {
             let cost = estimate_tokens(&format!("- {content}")) + 4;
             if (used + cost) as f64 > budget_tokens.max(1.0) {
@@ -503,7 +506,6 @@ pub fn compose_m0(
             fold_plan(&importances, inputs.history_budget_tokens)
         },
     )?;
-    let history_segments = fold.history_segments;
     let (boundary_id, coverage_ordinal, first_covered_ordinal, folded_history_segment_seq) =
         match (&fold.newest, &fold.oldest) {
             (Some(newest), Some(oldest)) => (
@@ -534,7 +536,8 @@ pub fn compose_m0(
     };
     crate::project_docs::leave_reads(inputs.document_reads, &mut docs);
 
-    let decay_history_segments = render_owned_rows(history_segments, inputs.temporal_awareness);
+    let decay_history_segments =
+        render_owned_rows(fold.history_segments, inputs.temporal_awareness);
     let mut m0_bytes = render_m0_with_decay_pressure_retry(
         &M0Inputs {
             project_docs: &docs.rendered_block,
@@ -1132,6 +1135,81 @@ mod bounded_read_tests {
             tokenizer::estimate_tokens,
         )
         .expect("compose m0")
+    }
+
+    /// A passphrase in quotes is told by both of its quotes, and the cut of a legacy body takes the second one along.
+    #[test]
+    fn a_history_segment_is_masked_ahead_of_the_cut_of_its_body() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        let segment = StoredHistorySegment {
+            sequence: 1,
+            start_message: 1,
+            end_message: 2,
+            start_message_id: "a#0".into(),
+            end_message_id: "b#0".into(),
+            title: "A title".into(),
+            content: "U: a body".into(),
+            legacy: 1,
+            ..Default::default()
+        };
+        store.replace_history_segments(SESSION, &[segment]).unwrap();
+        // The store masks what it takes in, so the older text is written past it.
+        let quoted = ["passphrase: \"correct", " horse battery\""].concat();
+        let body = format!("U: {}{quoted}", "word ".repeat(78));
+        store
+            .execute_tag_sql_for_test(&format!("UPDATE history_segments SET content='{body}'"))
+            .unwrap();
+        let m0 = bounded_m0(&store, 100_000.0, None).m0_bytes;
+        assert!(m0.contains("word word") && m0.contains('…'), "{m0}");
+        assert!(!m0.contains("correct"), "{m0}");
+    }
+
+    /// Where two dates begin alike, the second one is shortened by its first eight bytes, which can hold the name that
+    /// tells a secret.
+    #[test]
+    fn the_dates_of_a_history_segment_are_masked_ahead_of_their_shortening() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        let segment = StoredHistorySegment {
+            sequence: 1,
+            start_message: 1,
+            end_message: 2,
+            start_message_id: "a#0".into(),
+            end_message_id: "b#0".into(),
+            title: "A title".into(),
+            content: "a body".into(),
+            p1: Some("a body".into()),
+            start_date: Some("2026-06-08".into()),
+            end_date: Some("2026-06-09".into()),
+            ..Default::default()
+        };
+        store.replace_history_segments(SESSION, &[segment]).unwrap();
+        let m0 = || bounded_m0(&store, 100_000.0, None).m0_bytes;
+        assert!(m0().contains("2026-06-08→09"), "{}", m0());
+
+        let secret = crate::served_text::tests::secret();
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET start_date='GPG_PASSPHRASE={secret} set',
+                     end_date='GPG_PASSPHRASE={secret}8 late'"
+            ))
+            .unwrap();
+        let shown =
+            "GPG_PASSPHRASE=<REDACTED:password> set→GPG_PASSPHRASE=<REDACTED:password> late";
+        let m0 = m0();
+        assert!(m0.contains(shown) && !m0.contains(&secret), "{m0}");
+    }
+
+    #[test]
+    fn the_budget_of_the_user_profile_counts_what_is_given_out() {
+        let secret = "Zx9!kq7".repeat(20);
+        let stored = vec![format!("signs with GPG_PASSPHRASE={secret} set")];
+        let shown = "signs with GPG_PASSPHRASE=<REDACTED:password> set";
+        assert_eq!(
+            trim_user_profile_to_budget(stored, 80.0, str::len),
+            [shown.to_owned()]
+        );
     }
 
     fn assert_bounded_matches_full(store: &MemoryStore, budget: f64) -> M0Composition {

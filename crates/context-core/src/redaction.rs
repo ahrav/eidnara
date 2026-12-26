@@ -2,6 +2,8 @@
 
 mod scanner;
 
+use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use secret_scanner::{
@@ -550,6 +552,48 @@ pub fn redact_windowed_durable_text(
     redactor()?.redact_windowed(input, max_detections)
 }
 
+/// What scans of one text found, ahead of any mark. A text can be scanned in more than one setting, as by itself and
+/// behind its name. A mark that the first scan sets can hide a larger secret from the second one, so the findings of all
+/// of them are joined and the marks are set once.
+#[derive(Debug, Default)]
+pub struct Findings(Vec<scanner::Replacement>);
+
+impl Findings {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// What was found inside `range`, for the text that stands there by itself. A finding that reaches out of it is cut.
+    #[must_use]
+    pub fn within(&self, range: Range<usize>) -> Self {
+        Self((self.0.iter().filter_map(|found| found.within(&range))).collect())
+    }
+
+    /// The same findings in another spelling of the text, in which the byte at an offset stands `to` another one.
+    #[must_use]
+    pub fn moved(self, to: impl Fn(usize) -> usize) -> Self {
+        Self((self.0.into_iter().map(|found| found.moved(&to))).collect())
+    }
+
+    #[must_use]
+    pub fn join(mut self, more: Self) -> Self {
+        self.0.extend(more.0);
+        self
+    }
+
+    /// `input`, the text of the findings, with one mark for each group of them that overlap.
+    pub fn mark(self, input: &str) -> Result<Redaction, RedactionError> {
+        scanner::render(input, self.0)
+    }
+}
+
+/// The findings by which [`redact_windowed_durable_text`] marks `input`, under no limit of their number.
+pub fn find_windowed_durable_text(input: &str) -> Result<Findings, RedactionError> {
+    let found = WindowScan::new(redactor()?).replacements(input, usize::MAX)?;
+    Ok(Findings(found))
+}
+
 /// Windowed detection verdict; `Err` means the scan could not prove the input secret-free.
 ///
 /// Input length is unbounded on this path; the walk stops at the first finding.
@@ -798,6 +842,40 @@ pub fn contains_redaction_token(text: &str) -> bool {
         .any(|marker| text.contains(marker))
 }
 
+/// `text` with a blank in the place of each redaction marker of either shape, for a caller that asks what a text is about:
+/// the words of a marker say nothing of that. A marker that was cut stays.
+#[must_use]
+pub fn without_redaction_tokens(text: &str) -> Cow<'_, str> {
+    let mut kept = String::new();
+    let mut from = 0;
+    for (start, _) in text.match_indices('<') {
+        let Some(length) = redaction_token_length(&text[start..]) else {
+            continue;
+        };
+        kept.push_str(&text[from..start]);
+        kept.push(' ');
+        from = start + length;
+    }
+    if from == 0 {
+        return Cow::Borrowed(text);
+    }
+    kept.push_str(&text[from..]);
+    Cow::Owned(kept)
+}
+
+/// The length of the redaction marker that `text` begins with.
+fn redaction_token_length(text: &str) -> Option<usize> {
+    let body = text.strip_prefix('<')?;
+    let end = body.find(|character: char| {
+        !character.is_ascii_alphanumeric() && !matches!(character, '_' | ':')
+    })?;
+    let name = &body[..end];
+    let label = name
+        .strip_prefix("REDACTED:")
+        .or_else(|| name.strip_suffix("_REDACTED"))?;
+    (body[end..].starts_with('>') && !label.is_empty() && !label.contains(':')).then_some(end + 2)
+}
+
 /// Maximum UTF-8 byte length of a key-derived redaction label.
 pub const MAX_REDACTION_LABEL_BYTES: usize = 64;
 
@@ -855,6 +933,25 @@ fn is_label_segment(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marker_of_either_shape_leaves_a_text_without_its_words() {
+        for (text, plain) in [
+            ("a KEY=<REDACTED:api_key>, b", "a KEY= , b"),
+            ("a<GITHUB_PAT_REDACTED>b<REDACTED:password>", "a b "),
+            ("<<JWT_REDACTED>>", "< >"),
+        ] {
+            assert_eq!(without_redaction_tokens(text), plain);
+        }
+        for text in [
+            "",
+            "a < b, <REDACTED>, <_REDACTED>, <REDACTED:>",
+            "<REDACTED:a b>, <REDACTED:pass",
+            "a redacted password: <é_REDACTED>",
+        ] {
+            assert!(matches!(without_redaction_tokens(text), Cow::Borrowed(same) if same == text));
+        }
+    }
 
     fn check_windows(input: &str) -> Vec<(usize, usize)> {
         let windows = scan_windows(input).collect::<Vec<_>>();
