@@ -8,14 +8,13 @@ import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
 import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
-import { remediationForReason } from "./contract";
+import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
 import { startObstacle } from "./policy";
 import {
     CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     credentialProcessProfile,
-    isPersistentStartRefusal,
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
@@ -248,13 +247,23 @@ describe("managed start notice", () => {
     });
 
     it("explains an inadmissible AWS source selection", () => {
-        const notice = managedStartNotice("harness_unavailable", null, {
-            HOME: "/home/u",
-            AWS_PROFILE: "corp",
-        });
-        expect(notice).toContain(
-            "The AWS source selection is not admissible (AWS_REGION: missing)",
-        );
+        for (const [env, said] of [
+            [{ HOME: "/home/u" }, "(AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE."],
+            [
+                { HOME: "/home/u", AWS_REGION: "" },
+                "(AWS_REGION: empty). Set AWS_REGION, or unset AWS_PROFILE.",
+            ],
+            [
+                { HOME: "home", AWS_REGION: "eu-west-1" },
+                "(HOME: home_not_absolute). Correct it, or unset AWS_PROFILE.",
+            ],
+        ] as const) {
+            const notice = managedStartNotice("harness_unavailable", null, {
+                ...env,
+                AWS_PROFILE: "corp",
+            });
+            expect(notice).toContain(`The AWS source selection is not admissible ${said}`);
+        }
     });
 
     it("stays silent for a compatibility probe that missed its budget after a start", () => {
@@ -587,6 +596,15 @@ describe("managed start notice", () => {
             expect(seen).toContain(managedStartNotice("store_unavailable", null, {}));
             expect(seen).toContain(KERNEL_UNAVAILABLE_NOTICE);
         }
+    });
+
+    it("tells once of the daemon's network settings, though each start finds them so", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.network("the first start's notice");
+        announcer.network("the second start's notice");
+        announcer.listen((notice) => seen.push(notice));
+        expect(seen).toEqual(["the first start's notice"]);
     });
 
     it("lets no listener that rejects or throws reach the demand or the process", async () => {

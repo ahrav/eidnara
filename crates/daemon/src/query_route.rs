@@ -2411,14 +2411,19 @@ impl HandlerCore {
         Ok(())
     }
 
+    /// On a route whose memory is off the route answers `disabled` once the `project_root` has passed, ahead of the store's state, the harness claim and any ranking, so the answer tells nothing of the store.
     pub(crate) async fn handle_retrieval_query(
         &self,
         channel: RouteHandle,
         request: Value,
         runner: &dyn UnitRunner,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<QueryRequest>(channel, request, OPERATION)
-        {
+        let (scope, parsed) = match self.kernel_request_behind_switch::<QueryRequest>(
+            channel,
+            request,
+            OPERATION,
+            |_| Some(terminal_response(Terminal::Disabled)),
+        ) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
