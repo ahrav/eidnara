@@ -400,7 +400,7 @@ impl KernelOpenCoordinator {
 }
 
 /// Whether a later attempt may open the store behind `error`: another process holds its lease or a lock on it, or a call
-/// on its files failed.
+/// on its files failed. [`KernelError::is_retryable`] leaves the last out: it speaks of a request to an open store.
 fn open_failure_may_pass(error: KernelError) -> bool {
     matches!(
         error,
@@ -721,8 +721,7 @@ mod tests {
     fn policy(wait_window: Duration) -> StoreOpenPolicy {
         StoreOpenPolicy {
             wait_window,
-            initial_backoff: Duration::from_millis(250),
-            max_backoff: Duration::from_secs(1),
+            ..StoreOpenPolicy::default()
         }
     }
 
@@ -963,11 +962,81 @@ mod tests {
         let ended = tokio::time::timeout(Duration::from_secs(120), open).await;
         set_mode(&parent, 0o700);
         ended.expect("the open ends at its window");
+        assert_eq!(coordinator.state(), KernelState::Unavailable);
         assert_eq!(
             coordinator.unavailable_reason(),
             UnavailableReason::StoreUnavailable
         );
         assert_eq!(started.elapsed(), Duration::from_secs(60));
+    }
+
+    /// Opens the store while its parent directory is unreadable for `unreadable`, and says when the open ended and in
+    /// which state.
+    async fn open_behind_a_parent_unreadable_for(
+        parent: PathBuf,
+        root: PathBuf,
+        unreadable: Duration,
+    ) -> (Duration, KernelState, UnavailableReason) {
+        set_mode(&parent, 0o000);
+        let coordinator = Arc::new(KernelOpenCoordinator::new());
+        let started = tokio::time::Instant::now();
+        let task = tokio::spawn({
+            let coordinator = Arc::clone(&coordinator);
+            async move {
+                coordinator
+                    .open(root, StoreOpenPolicy::default(), CancellationToken::new())
+                    .await
+            }
+        });
+        tokio::time::sleep(unreadable).await;
+        let while_unreadable = coordinator.state();
+        set_mode(&parent, 0o700);
+        assert_eq!(while_unreadable, KernelState::Starting);
+        task.await.unwrap();
+        (
+            started.elapsed(),
+            coordinator.state(),
+            coordinator.unavailable_reason(),
+        )
+    }
+
+    /// The pauses double from a quarter of a second to one second: the attempts stand at 0, 250, 790 and 1790 ms, the
+    /// second pause being 540 ms by its jitter. A cause that goes a millisecond behind an attempt is met by the next.
+    #[tokio::test(start_paused = true)]
+    async fn the_pauses_between_the_attempts_double_up_to_one_second() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for (unreadable, opened) in [(1, 250), (251, 790), (791, 1790)] {
+            let (_dir, parent, root) = root_below_a_parent();
+            let unreadable = Duration::from_millis(unreadable);
+            let (ended, state, _) =
+                open_behind_a_parent_unreadable_for(parent, root, unreadable).await;
+            assert_eq!(
+                (ended, state),
+                (Duration::from_millis(opened), KernelState::Ready)
+            );
+        }
+    }
+
+    /// An open that is tried again ends at the first attempt that meets a cause no later one can pass, with that
+    /// cause's reason and not the first one's.
+    #[tokio::test(start_paused = true)]
+    async fn a_foreign_file_met_behind_a_failed_attempt_ends_the_open_there() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (_dir, parent, root) = root_below_a_parent();
+        std::fs::write(root.join("kernel.sqlite"), [b'x'; 200]).unwrap();
+        let unreadable = Duration::from_millis(1);
+        assert_eq!(
+            open_behind_a_parent_unreadable_for(parent, root, unreadable).await,
+            (
+                Duration::from_millis(250),
+                KernelState::Unavailable,
+                UnavailableReason::StoreUnsupported
+            )
+        );
     }
 
     #[tokio::test(start_paused = true)]
