@@ -305,7 +305,7 @@ impl<'a> Session<'a> {
             "serializer_profile": "owned-llmrunner",
             "session_id": self.id,
             "render_config": "config-1",
-            "messages": [{"mid": "m-1", "ordinal": 1, "ck": {"role": "user", "content": content}}],
+            "messages": [{"mid": "m-1", "ck": {"role": "user", "content": content}}],
         });
         let answer = self.send(request.clone()).await;
         assert_eq!(
