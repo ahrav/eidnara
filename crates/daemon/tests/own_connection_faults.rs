@@ -2174,7 +2174,7 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
     let stop = Duration::from_millis(env_count("H139_SHORT_STOP_MS", 3_000) as u64);
     let root = tempfile::tempdir().expect("fixture state root");
     let fixture = Arc::new(FixtureProcess::start_folding_at(root.path().to_path_buf()));
-    let client = fixture.client().await;
+    let client = Arc::new(fixture.client().await);
     let session = "stops-under-runs";
     let route = fixture
         .open_route(&client, "context", TargetKind::ToolProvider, session)
@@ -2182,6 +2182,28 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
     wait_for_store(&client, route, session).await;
     seed_memories(&fixture, &client, route, session, 1).await;
     let generation = module_authority(&client, route, session).await;
+    // With `H139_STOP_HOLDER` set, one classify task is held at the backend through the stops and keeps the
+    // connection, so that no later task dials and each stop falls into a task's traffic or its close.
+    let holder = (env_count("H139_STOP_HOLDER", 0) > 0).then(|| {
+        assert_eq!(fixture.control(98_000, "block-next-call")["ok"], true);
+        let holds = Arc::clone(&client);
+        tokio::spawn(async move {
+            let command = "held-through-the-stops".to_owned();
+            run_task(
+                &holds,
+                route,
+                session,
+                generation,
+                command,
+                &["test/held"],
+                900_000,
+            )
+            .await
+        })
+    });
+    if holder.is_some() {
+        wait_blocked(&fixture, 98_001, 1, "the held task").await;
+    }
     let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let stops = {
         let (running, fixture) = (Arc::clone(&running), Arc::clone(&fixture));
@@ -2241,6 +2263,18 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
     }
     running.store(false, std::sync::atomic::Ordering::SeqCst);
     let stops = stops.join().expect("the thread that stops the daemon");
+    if let Some(holder) = holder {
+        let _ = fixture.control(98_002, "release-blocked-call");
+        let told = tokio::time::timeout(Duration::from_secs(30), holder).await;
+        println!(
+            "STOPS the task that was held through the stops: caller told {:?}; its attempt {:?}",
+            told.map(|joined| joined.map(|told| short(&told))),
+            store_rows(
+                root.path(),
+                "SELECT terminal_kind FROM memory_classifier_attempts WHERE model = 'test/held'"
+            )
+        );
+    }
     println!(
         "STOPS {stops} stops of {stop:?} under {tasks} tasks: {reached} reached their model, {} did not; attempts by terminal {:?}",
         others.len(),
