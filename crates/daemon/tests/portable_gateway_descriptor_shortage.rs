@@ -13,7 +13,7 @@
 //! Found by the outside seat `outside-attack-faults` (h50) of the portable memory interface campaign.
 //!
 //! The file also holds the daemon to the descriptor table it starts with. Linux gives a process whose parent holds its
-//! descriptors low a table of 64, doubles it at the first descriptor past its end, and in a process of several threads
+//! descriptors low a table of 64, doubles it at the first descriptor past its end, and where threads share the table
 //! holds the call that opens that descriptor for an RCU grace period. One of the daemon's first three connections opens
 //! such a descriptor, so the daemon grows its table once, while it is one thread, to 1,024 slots or to those that its
 //! soft limit on open files takes; a limit that it raises later can let the table grow again. The kernel reports the
