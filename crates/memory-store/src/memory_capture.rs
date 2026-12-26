@@ -157,7 +157,8 @@ struct CapturePrune {
 }
 
 impl CapturePrune {
-    /// Whether sources may expire: never on one reading of the clock alone.
+    /// Whether sources may expire and finished ones lose their replay identity: never
+    /// on one reading of the clock alone.
     fn expires(self) -> bool {
         self.step_ms
             .is_some_and(|step| (0..=CAPTURE_EXPIRY_MAX_STEP_MS).contains(&step))
@@ -444,10 +445,8 @@ impl MemoryStore {
         let mut expired = 0;
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            if let Some(prune) = prune {
-                if prune.expires() {
-                    expired = expire_unprepared_captures(tx, now_ms)?;
-                }
+            if prune.is_some_and(CapturePrune::expires) {
+                expired = expire_unprepared_captures(tx, now_ms)?;
                 prune_terminal_captures(tx, now_ms)?;
             }
             // The earlier id first: an edit that this build queued beside that job can leave the
@@ -2085,8 +2084,23 @@ mod tests {
         );
         assert_eq!(
             store.memory_capture_status("/project").unwrap().completed,
+            1,
+            "an enqueue whose clock stands 30 days from the last reading prunes nothing"
+        );
+        let mut an_hour_on = source("A project fact an hour on.");
+        an_hour_on.message_id = "native-3";
+        accepted(
+            store
+                .enqueue_memory_capture(
+                    an_hour_on,
+                    2 + CAPTURE_REPLAY_RETENTION_MS + CAPTURE_PRUNE_INTERVAL_MS,
+                )
+                .unwrap(),
+        );
+        assert_eq!(
+            store.memory_capture_status("/project").unwrap().completed,
             0,
-            "an enqueue past the window prunes the expired identity on its own"
+            "the next enqueue an interval on prunes the expired identity on its own"
         );
     }
 

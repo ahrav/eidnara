@@ -10,6 +10,7 @@ const NOON: i64 = 1_700_000_000_000;
 const SECOND_MS: i64 = 1_000;
 const MINUTE_MS: i64 = 60 * SECOND_MS;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
 /// The longest wait the daemon writes behind a dispatch: `1_000 << 7` milliseconds
 /// (`capture_retry_delay_ms` in `crates/daemon/src/memory_capture.rs`).
 const LONGEST_DISPATCH_BACKOFF_MS: i64 = 128 * SECOND_MS;
@@ -112,5 +113,46 @@ fn turns_queued_across_a_clock_set_back_are_offered_in_the_order_they_were_typed
         ripe(&store, NOON + 2 * HOUR_MS),
         ["first-typed", "second-typed"],
         "the turns one drain offers, in its order"
+    );
+}
+
+/// The clock stands 31 days ahead at one enqueue and is then put right, the fault the store's own test
+/// `a_clock_that_was_ahead_at_one_enqueue_drops_no_source` holds for a waiting turn. That one enqueue deletes
+/// no replay identity of a turn whose capture had completed either: a delete on that one reading would have the
+/// transcript's next offer queue the turn anew, and the turn would be sent to the model a second time.
+#[test]
+fn a_clock_that_was_ahead_at_one_enqueue_sends_no_completed_turn_to_the_model_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "capture");
+    let completed = queued(&store, "completed", "Use tabs in Makefiles.", NOON);
+    let row = store.capture_row_for_test("/project", &completed);
+    assert!(
+        store
+            .begin_memory_capture_attempt(row, NOON + SECOND_MS)
+            .unwrap()
+    );
+    store.prepare_memory_capture(row, "[]").unwrap();
+    assert!(store.complete_memory_capture(row, 7).unwrap());
+
+    queued(
+        &store,
+        "typed-while-ahead",
+        "Another turn.",
+        NOON + 31 * DAY_MS,
+    );
+
+    // The clock is right again, and the harness offers the session's transcript once more.
+    assert_eq!(
+        store
+            .enqueue_memory_capture(
+                source("completed", "Use tabs in Makefiles."),
+                NOON + 2 * MINUTE_MS
+            )
+            .unwrap(),
+        CaptureEnqueue::Accepted {
+            job_id: completed,
+            replayed: true
+        },
+        "the completed turn, offered again two minutes of real time after its capture"
     );
 }
