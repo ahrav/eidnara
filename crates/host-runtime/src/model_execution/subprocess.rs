@@ -3994,7 +3994,7 @@ mod tests {
             });
         }
 
-        /// Rejects a waiter that takes a lasting error of its watch for a pipe that is not ready: it then holds the barrier for good, and a run whose spawn failed waits for it. A poll fails where the process's descriptor limit is lowered behind the pipe, and so does a spawn behind it.
+        /// Rejects a waiter that takes a lasting error of its watch for a pipe that is not ready: it then holds the barrier for good. A poll fails where the process's descriptor limit is lowered behind the pipe. A spawn fails there too, ahead of its fork: the second half rejects a waiter that takes the pipe's end for not ready, since the refused run waits for it.
         #[test]
         fn a_waiter_whose_poll_would_fail() {
             in_a_child_of("a_waiter_whose_poll_would_fail", |runtime, data| {
