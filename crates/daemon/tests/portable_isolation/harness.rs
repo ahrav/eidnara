@@ -511,7 +511,7 @@ const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", true), ("1.9", false)];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
 /// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
-/// real build's. There a probe that did not run holds its row.
+/// real build's. A probe that did not run holds its row on either daemon: where it is a fault, it is one and not two.
 fn faults(
     pinned: &[&str],
     reported: &[(&str, Report)],
@@ -605,7 +605,8 @@ impl Table {
         self.report(name, Report::NotRun, cells);
     }
 
-    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree.
+    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
+    /// did not run that this daemon does not leave out.
     pub fn finish(mut self, pinned: &[&str]) {
         self.finished = true;
         println!(

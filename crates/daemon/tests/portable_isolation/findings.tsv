@@ -1,14 +1,16 @@
 # The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
 # isolation requires, less those that are `same` by a sentence of the contract. Each case's test holds its probes
-# against its rows here: a registered probe with no row, and a row with no registered probe, fail it; on a real build's
-# daemon a probe that reports itself as not run there also holds its row. A pull request that fixes an answer changes
-# the probe's assertion, reports the probe `same` and removes its row.
+# against its rows here: a registered probe with no row, and a row with no registered probe, fail it. So does a probe
+# that did not run, but for two on a real build's daemon: 1.8, which holds its row there, and 1.9, which has none. A
+# pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
+# that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
+# and removes its row.
 #
-# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict (`DIFFERS`; `host alone`, right only
-# while every host, and every other process of the data root's user, declines to send the request; `no way to say`, no
-# member of Bind and no layout of data roots states the case); its class (`unauthorized_disclosure`,
-# `prohibited_retention`, `duplicate_effect` or `none`); the unit of issue #1622 whose pull request removes the row;
-# today's answer.
+# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the three words that the
+# target's reader takes (`DIFFERS`; `host alone`, right only while every host, and every other process of the data
+# root's user, declines to send the request; `no way to say`, no member of Bind and no layout of data roots states the
+# case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or `none`); the unit of issue
+# #1622 whose pull request removes the row; today's answer.
 # Sorted by case, then by the name's number as a number: 1.10 stands behind 1.9.
 #
 # Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \
