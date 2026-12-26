@@ -20,6 +20,7 @@ mod cargo_build;
 mod sequences;
 
 use std::collections::HashSet;
+use std::io::Write as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
@@ -239,8 +240,14 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
 /// The conformance crate's example `name`, such as the reference client, built here, since a test run of this crate
 /// alone builds no example of another package.
 fn example(name: &str) -> PathBuf {
+    example_of(&["-p", "portable-conformance"], name)
+}
+
+/// The example `name` of the packages, and with the features, that `selected` gives cargo.
+fn example_of(selected: &[&str], name: &str) -> PathBuf {
     let output = cargo_build::without_the_tests_package(Command::new(env!("CARGO")))
-        .args(["build", "--locked", "-p", "portable-conformance"])
+        .args(["build", "--locked"])
+        .args(selected)
         .args(["--example", name, "--message-format=json"])
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .output()
@@ -2333,6 +2340,217 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
     assert_eq!(passing, expected, "the faults under which the run passes");
 }
 
+/// The launcher that puts a program in a serving gateway's place, ahead of the binary's path and the gateway's
+/// arguments. Every other command, `gateway --seed` among them, runs on the binary.
+const PROGRAM_LAUNCHER: &str = r#"#!/bin/sh
+if [ "$1" = gateway ] && [ "$2" != --seed ]; then
+  exec "$LAUNCHED_PROGRAM" "$LAUNCHED_HOST" "$@"
+fi
+exec "$LAUNCHED_HOST" "$@"
+"#;
+
+/// One run of `cases` on a build of its own with `program` in each serving gateway's place, and the text of the log
+/// whose path the program reads in `log_variable`.
+fn through_a_program(
+    program: &Path,
+    log_variable: &str,
+    cases: &[portable_conformance::Case],
+) -> (portable_conformance::Report, String) {
+    let build = Build::new();
+    let (launcher, log) = (
+        build.scratch.path().join("launcher"),
+        build.scratch.path().join("program.log"),
+    );
+    std::fs::write(&launcher, PROGRAM_LAUNCHER).expect("the launcher");
+    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
+        .expect("the launcher's mode");
+    let mut launch = build.launch();
+    launch.launcher = launcher;
+    launch.env.extend([
+        ("LAUNCHED_HOST".into(), BIN.into()),
+        ("LAUNCHED_PROGRAM".into(), program.into()),
+        (log_variable.into(), log.clone().into_os_string()),
+    ]);
+    let mut provider =
+        BuildProvider::new(launch, &build.scratch.path().join("link")).expect("the provider");
+    let report = run(&mut provider, cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    let written = std::fs::read_to_string(&log).expect("the program's log");
+    (report, written)
+}
+
+/// Why a case file cannot run through the tool mode, from its steps alone; `None` for one that can.
+fn beyond_a_tool_call(case: &Value) -> Option<&'static str> {
+    let mut bound = HashSet::new();
+    let mut reason = None;
+    for step in case["steps"].as_array().expect("steps") {
+        if let Some(bind) = step.get("bind") {
+            if !bind["expect"]["refused"].is_null() {
+                return Some("a Bind expected refused");
+            }
+            bound.insert(bind["gateway"].as_str());
+        }
+        let Some(call) = step.get("find").or(step.get("read")) else {
+            continue;
+        };
+        let deadline = call["deadline_ms"].as_u64().expect("a deadline");
+        if !(1..=5000).contains(&deadline) {
+            reason = reason.or(Some("a deadline no call carries"));
+        }
+        if !call["handle_of"].is_null() || !bound.contains(&call["gateway"].as_str()) {
+            reason = reason.or(Some("a call under no binding of its own"));
+        }
+    }
+    reason
+}
+
+/// CF1 through the tool mode on a real build: 29 of the release's 37 case files run with the example `tool_caller` in
+/// each gateway's place, which starts `gateway --tools` with the case's Bind and sends each Find and Read as a tool
+/// call, and each gives the result it has at the interface and through the contract crate's client: 23 pass, the
+/// isolation cases of two servers at once among them, and 6 are not served, as by every build of release 1. The other 8
+/// stand here by name, each with its reason, which the files' own steps give. The program's log counts one call for each
+/// Find and Read of the 23.
+#[test]
+fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build() {
+    let left_out = [
+        ("authority", "a call under no binding of its own"),
+        ("behind-the-end", "a Bind expected refused"),
+        ("bind-second", "a Bind expected refused"),
+        ("bind-unknown-version", "a Bind expected refused"),
+        ("denied", "a call under no binding of its own"),
+        ("identity-project", "a Bind expected refused"),
+        ("out-of-range", "a deadline no call carries"),
+        ("unavailable", "a Bind expected refused"),
+    ];
+    let unserved = [
+        "find-stale",
+        "find-stale-corrected",
+        "find-stale-retired",
+        "find-stale-scan-bound",
+        "hide",
+        "label-cautioned",
+    ];
+    let mut files: Vec<(String, Value)> = std::fs::read_dir(fixtures_dir())
+        .expect("the case files' directory")
+        .map(|entry| {
+            let path = entry.expect("an entry").path();
+            let text = std::fs::read_to_string(&path).expect("a case file");
+            let name = path.file_stem().expect("a name").to_string_lossy();
+            (
+                name.into_owned(),
+                serde_json::from_str(&text).expect("a case"),
+            )
+        })
+        .collect();
+    files.sort_by(|one, other| one.0.cmp(&other.0));
+    let beyond: Vec<(&str, &str)> = files
+        .iter()
+        .filter_map(|(file, case)| Some((file.as_str(), beyond_a_tool_call(case)?)))
+        .collect();
+    assert_eq!(beyond, left_out);
+    files.retain(|(file, _)| !left_out.iter().any(|(left, _)| left == file));
+    let carried: HashSet<&str> = (files.iter())
+        .map(|(_, case)| case["name"].as_str().expect("a case name"))
+        .collect();
+    let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
+    cases.retain(|case| carried.contains(case.name.as_str()));
+    assert_eq!(cases.len(), 29);
+
+    let build = Build::new();
+    let mut provider = build.provider();
+    let direct = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    let (through_the_client, _) = through_client(&cases);
+    // The packages and features of the hosted run of the tests, so that it compiles no second daemon library.
+    let program = example_of(&["--workspace", "--all-features"], "tool_caller");
+    let (through, calls) = through_a_program(&program, "TOOL_CALLER_LOG", &cases);
+    assert!(through.passed, "{:#?}", through.cases);
+    for other in [&direct, &through_the_client] {
+        assert_eq!(comparison(other, &through), Vec::<String>::new());
+    }
+    let not_served: HashSet<String> = (through.not_served.iter())
+        .map(|case| case.case.clone())
+        .collect();
+    assert_eq!(not_served, case_names(&unserved).into_iter().collect());
+    let asked: usize = (files.iter())
+        .filter(|(file, _)| !unserved.contains(&file.as_str()))
+        .flat_map(|(_, case)| case["steps"].as_array().expect("steps"))
+        .filter(|step| step.get("find").or(step.get("read")).is_some())
+        .count();
+    assert_eq!(calls.lines().count(), asked, "one call for each step");
+}
+
+/// I1: a launch of the tool mode, a Find and a Read leave the daemon's active selection file and its connection record
+/// byte for byte as they stood.
+#[test]
+fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let workspace = "ws-kept".to_owned();
+    let statement = Statement::Workspace {
+        workspace: workspace.clone(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&statement).expect("the workspace is stated");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "the lantern rests".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "kept".to_owned(),
+    };
+    let stored = (provider.seed(&Statement::Put { workspace, memory }))
+        .expect("the memory is written")
+        .expect("its key and revision");
+    let files = [
+        "harness-closures/active-selection.json",
+        "run/connection.json",
+    ];
+    let read = || {
+        files.map(|file| {
+            let path = build.data_root().join("eidnara").join(file);
+            std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        })
+    };
+    let before = read();
+    let bind = serde_json::json!({"request_id": "launch", "versions": [1], "workspace": "ws-kept", "principal": "p",
+        "host_session": "s", "sources": ["memory"], "operations": ["find", "read"]});
+    let mut server = Command::new(BIN)
+        .args(["gateway", "--tools", &bind.to_string()])
+        .env_clear()
+        .env("XDG_DATA_HOME", build.data_root())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("the tool server starts");
+    let mut input = server.stdin.take().expect("the server's input");
+    let find = serde_json::json!({"query": "lantern", "sources": ["memory"], "limit": 5});
+    let get =
+        serde_json::json!({"source": "memory", "key": stored.key, "revision": stored.revision});
+    for (id, name, arguments) in [(1, "memory_find", find), (2, "memory_read", get)] {
+        let call = serde_json::json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments}});
+        writeln!(input, "{call}").expect("the call is written");
+    }
+    drop(input);
+    let output = server.wait_with_output().expect("the server ends");
+    assert!(output.status.success(), "{output:?}");
+    let replies = String::from_utf8(output.stdout).expect("UTF-8 replies");
+    let answers: Vec<Value> = (replies.lines())
+        .map(|line| serde_json::from_str::<Value>(line).expect("a reply"))
+        .map(|mut reply| reply["result"]["structuredContent"].take())
+        .collect();
+    assert_eq!(answers[0]["results"][0]["key"], stored.key, "{replies}");
+    assert_eq!(answers[1]["outcome"], "content", "{replies}");
+    assert!(read() == before, "a file of the daemon changed");
+    provider.stop().expect("the daemon stops");
+}
+
 /// CF1 through a client that is a program in a gateway's place on a real build, with no change to the provider: the
 /// build provider is given a launcher of the test's own, a shell script that runs `gateway` in its serving mode
 /// behind the conformance crate's example `client_filter` and every other command, `gateway --seed` among them, on
@@ -2355,43 +2573,16 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     let at_interface = run(&mut provider, &cases, HOST_REVISION);
     provider.stop().expect("the daemon stops");
     assert!(at_interface.passed, "the run at the interface passes");
-    let build = Build::new();
-    let (launcher, log) = (
-        build.scratch.path().join("launcher"),
-        build.scratch.path().join("filter.log"),
-    );
-    let filter = example("client_filter");
-    let script = r#"#!/bin/sh
-if [ "$1" = gateway ] && [ "$2" != --seed ]; then
-  exec "$LAUNCHED_FILTER" "$LAUNCHED_HOST" "$@"
-fi
-exec "$LAUNCHED_HOST" "$@"
-"#;
-    std::fs::write(&launcher, script).expect("the launcher");
-    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
-        .expect("the launcher's mode");
-    let mut launch = build.launch();
-    launch.launcher = launcher;
-    launch.env.extend([
-        ("LAUNCHED_HOST".into(), BIN.into()),
-        ("LAUNCHED_FILTER".into(), filter.into_os_string()),
-        ("CLIENT_FILTER_LOG".into(), log.clone().into_os_string()),
-    ]);
-    let mut provider =
-        BuildProvider::new(launch, &build.scratch.path().join("link")).expect("the provider");
-    let through = run(&mut provider, &cases, HOST_REVISION);
-    provider.stop().expect("the daemon stops");
+    let (through, words) =
+        through_a_program(&example("client_filter"), "CLIENT_FILTER_LOG", &cases);
     assert!(through.passed, "the run through the filter passes");
     assert_eq!(
         comparison(&at_interface, &through),
         Vec::<String>::new(),
         "cases whose results differ"
     );
-    assert_eq!(
-        through.build,
-        format!("{:x}", sha2::Sha256::digest(script.as_bytes()))
-    );
-    let words = std::fs::read_to_string(&log).expect("the filter's log");
+    let launcher = sha2::Sha256::digest(PROGRAM_LAUNCHER.as_bytes());
+    assert_eq!(through.build, format!("{launcher:x}"));
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
     assert_eq!(counted, (270, 20, 3), "the filter's lines");
