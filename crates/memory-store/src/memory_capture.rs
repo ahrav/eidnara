@@ -1177,6 +1177,19 @@ mod tests {
         }
         assert_eq!(offered(&store, PAUSE_MS), held_between, "a source's pause");
 
+        // A millisecond behind `NOW` one of the two stands too far ahead and the other runs.
+        for (running, retry_at_ms, failed_at_ms) in [
+            ("the retry", NOW + 4_000, NOW),
+            ("the pause", NOW + RETRY_MS, NOW - 2_000),
+        ] {
+            for _ in 0..MAX_CAPTURE_FAILURES {
+                store
+                    .fail_memory_capture(row, "extraction_failed", retry_at_ms, true, failed_at_ms)
+                    .unwrap();
+            }
+            assert!(!offered(&store, RETRY_MS)[0], "{running} holds the source");
+        }
+
         store.prepare_memory_capture(row, "[]").unwrap();
         store
             .fail_memory_capture(row, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
