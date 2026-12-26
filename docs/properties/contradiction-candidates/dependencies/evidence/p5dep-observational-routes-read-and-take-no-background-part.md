@@ -18,7 +18,8 @@ boundaries; lifecycle.
   project like any route and is excluded from every background view".
 - `lib.rs:296-297` `OBSERVATIONAL_HARNESS = "cli"`; "`harness` is scoping
   metadata the client claims on `route.open`, never authority: the value
-  selects observation and grants nothing."
+  selects observation, and that `kernel.commit` commits on a route whose memory
+  is off, where it refuses every other harness."
 - `lib.rs:409-416`: when judging whether another route shares a session, an
   observational binding is excluded.
 - `lib.rs:443-449` `RouteBindings::participating`: "Observational bindings

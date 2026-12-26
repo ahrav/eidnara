@@ -14,7 +14,7 @@ use kernel::{
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::kernel_daemon::{
-    DOMAIN, KernelDaemon, SESSION, StartOptions, insert_decision, state_kind,
+    DOMAIN, KernelDaemon, SESSION, StartOptions, commit_request, insert_decision, state_kind,
 };
 
 fn transform_request() -> Value {
@@ -344,6 +344,19 @@ async fn a_stalled_consumer_leaves_project_memory_served_from_current_canonical_
     daemon.shutdown().await;
 }
 
+/// Commits a decision in the daemon's project through a `cli` route, which commits also where memory is off.
+async fn commit_with_memory_off(daemon: &KernelDaemon) {
+    let route = daemon.bind_another(8, "cli").await;
+    let commit = commit_request(
+        daemon.project(),
+        "asserted",
+        "asserted",
+        vec![insert_decision(1)],
+    );
+    let asserted = daemon.call_on(route, commit).await;
+    assert_eq!(state_kind(&asserted), "available", "{asserted}");
+}
+
 /// With memory disabled no canonical read is taken: the pass records no
 /// composition at all, rather than a `canonical` record for a block it never
 /// rendered, and a store that would have withheld is never consulted.
@@ -351,8 +364,7 @@ async fn a_stalled_consumer_leaves_project_memory_served_from_current_canonical_
 async fn a_memory_disabled_pass_takes_no_canonical_read() {
     let daemon =
         KernelDaemon::start_with_project_config(Some(json!({"memory": {"enabled": false}}))).await;
-    let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
-    assert_eq!(state_kind(&asserted), "available");
+    commit_with_memory_off(&daemon).await;
     // `kernel.read` serves no row on this route, so the scope is the one of the project's root.
     let scope_id = format!("project:{}", daemon.project_digest());
     commit_verified_memory(
@@ -393,8 +405,7 @@ async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prom
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), text).unwrap();
         let daemon = KernelDaemon::start_in(data, None).await;
-        let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
-        assert_eq!(state_kind(&asserted), "available", "{name}");
+        commit_with_memory_off(&daemon).await;
         commit_verified_memory(
             &daemon.store(),
             "rule",

@@ -1292,11 +1292,18 @@ impl HandlerCore {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let (scope, mut parsed) =
-            match self.kernel_request::<CommitRequest>(channel, request, OPERATION) {
-                Ok(bound) => bound,
-                Err(outcome) => return outcome,
-            };
+        let (scope, mut parsed) = match self.kernel_request_behind_switch::<CommitRequest>(
+            channel,
+            request,
+            OPERATION,
+            |binding| {
+                (!binding.is_observational())
+                    .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
+            },
+        ) {
+            Ok(bound) => bound,
+            Err(outcome) => return outcome,
+        };
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} carries at most {MAX_OPERATIONS} operations"

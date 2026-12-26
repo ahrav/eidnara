@@ -284,12 +284,13 @@ Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
 `scope_harness_and_disable_are_decided_before_any_candidate_read`.
 Guarantee: A request naming another project root or an unbound session is
-refused before the body is parsed; a `harness` claim other than the route
-binding's is refused as soon as the body is parsed, before the limit set,
-the budget, any candidate row, or any payload byte is read; the binding is
-the only authority and no request field grants scope. The claim lives in the
-body, so a body that fails to parse is refused as `invalid_params` whatever
-harness it names, and no protected work runs on either path.
+refused before the body is parsed; on a route whose memory is on, a `harness`
+claim other than the route binding's is refused as soon as the body is parsed,
+before the limit set, the budget, any candidate row, or any payload byte is
+read; the binding is the only authority and no request field grants scope. The
+claim lives in the body, so on such a route a body that fails to parse is
+refused as `invalid_params` whatever harness it names, and no protected work
+runs on either path.
 Check: `always` - on a daemon whose kernel holds rows, a foreign
 `project_root` answers the kernel routes' `invalid`/`project_mismatch` state,
 an unknown `session_id` answers a transport error, and a `harness` claim other
@@ -302,9 +303,9 @@ Required faults and enabling state: A bound route with a known harness; a
 second project root under the same parent; an installed limit set so the
 harness check is the refusing stage.
 Confidence: high - [evidence](evidence/route-authorization-precedes-materialization.md).
-The route reuses `kernel_request`, whose scope check runs before body parse
-and whose `RouteScope` carries the harness from the same binding read, so the
-claim is compared against the binding the query then runs under, before the
+The route binds through `kernel_request_behind_switch`, whose scope check runs
+before body parse and whose `RouteScope` carries the harness from the same
+binding read, so the claim is compared against the binding the query then runs under, before the
 limit set or the budget is read.
 Existing check: `crates/daemon/tests/kernel_routes.rs` project-mismatch
 assertions for `kernel.read` and `kernel.commit`, status unaudited.
@@ -651,12 +652,15 @@ Type: safety
 Reachability: test-only
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
-`scope_harness_and_disable_are_decided_before_any_candidate_read` and
+`scope_harness_and_disable_are_decided_before_any_candidate_read`,
+`a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set` and
 `the_running_daemon_serves_the_route_from_its_converged_family`.
 Guarantee: The route is disabled by removing its limit set; while disabled
 every authorized request whose kernel store is ready receives the `disabled`
 terminal and no canonical, projection, or lifecycle state is read or written
-by the route; re-enabling installs a limit set and requires no data change.
+by the route; re-enabling installs a limit set and requires no data change. A
+route whose memory is off answers `disabled` to every request, with its limit
+set installed or not.
 Check: `always` - a fresh daemon answers `disabled`; a refused limit set
 installs nothing; after limits are installed it serves; after
 `set_query_route_limits(None)` it answers `disabled` again and the kernel's
@@ -666,8 +670,9 @@ equal to the one before the disable and the kernel is still unchanged.
 Fault/timing angle: A request that arrives while the kernel store is starting
 or unavailable is answered by the binding's `state` response before the limit
 set is consulted, as on the `kernel.*` routes whose scope
-`kernel_route_scope` takes; the tests run against a ready
-daemon and do not cover that window.
+`kernel_route_scope` takes; the tests of the limit set run against a ready
+daemon and do not cover that window. A route whose memory is off answers ahead
+of the store's state.
 Required faults and enabling state: A converged family so the enabled answer
 is `fused`.
 Confidence: high - [evidence](evidence/route-rollback-disables-without-mutating-canonical-truth.md).

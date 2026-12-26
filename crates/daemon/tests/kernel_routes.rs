@@ -9833,7 +9833,41 @@ impl Daemon {
             assert_state(&answer, "invalid", Some(reason));
             assert_eq!(units, 0, "{answer}");
         }
+        let ranking = |root| route_request("retrieval.query", SESSION, root);
+        let ranked = self.call_counting_units(route, ranking(root)).await;
+        assert_eq!(ranked, (disabled(), 0));
+        let foreign = self.call(route, ranking(&elsewhere)).await;
+        assert_state(&foreign, "invalid", Some("project_mismatch"));
     }
+
+    /// Checks that `route` refuses a commit, its preview and a body that holds no commit by the admission policy, and
+    /// that a root of another project is refused ahead of that.
+    async fn assert_refuses_a_commit(&self, route: RouteHandle) {
+        let commit = |root, operation| {
+            commit_request(root, SESSION, "with-memory-off", vec![operation], vec![])
+        };
+        let mut preview = commit(
+            &self.project,
+            disposition("decision-object-1", "mark_stale"),
+        );
+        preview["preview"] = json!(true);
+        for request in [
+            commit(&self.project, insert_decision(2)),
+            preview,
+            route_request("kernel.commit", SESSION, &self.project),
+        ] {
+            let answer = self.call(route, request).await;
+            assert_state(&answer, "invalid", Some("admission_policy"));
+        }
+        let foreign = commit(&self.project.join("elsewhere"), insert_decision(2));
+        let answer = self.call(route, foreign).await;
+        assert_state(&answer, "invalid", Some("project_mismatch"));
+    }
+}
+
+/// The answer of `retrieval.query` where the route is disabled.
+fn disabled() -> Value {
+    json!({"kind": "terminal", "terminal": "disabled"})
 }
 
 /// A chain request within its bounds that holds a member the route does not know.
@@ -9869,10 +9903,11 @@ fn read_with(root: &Path, members: &Value) -> Value {
 }
 
 /// On a route opened while the project's configuration turns memory off, `kernel.read` and `kernel.chain` answer as
-/// for a project with no memory, whatever harness opened it, and `kernel.commit` writes as before. A gate keyed on
+/// for a project with no memory, whatever harness opened it, and `retrieval.query` ranks nothing. A gate keyed on
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
-/// where it then drops what it read.
+/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone; one that writes ahead of its
+/// refusal moves the store's tip.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
@@ -9910,12 +9945,20 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     // The daemon's own passes take readers too. The first of them that finds the store open starts five seconds
     // behind the daemon's start at the earliest, and the requests below end well ahead of it.
     let before = readers();
-    let mut route = daemon.route;
+    let mut plugins = Vec::new();
     for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "another-harness")] {
-        route = daemon.bind_as(channel, harness).await;
+        let route = daemon.bind_as(channel, harness).await;
         daemon.assert_serves_no_memory(route).await;
+        plugins.push(route);
     }
+    let observer = daemon.bind_as(24, "cli").await;
+    daemon.assert_serves_no_memory(observer).await;
     assert_eq!(readers(), before, "a reader was taken with memory off");
+    let tip = store.tip().unwrap();
+    for route in plugins {
+        daemon.assert_refuses_a_commit(route).await;
+    }
+    assert_eq!(store.tip().unwrap(), tip, "a refused commit wrote");
 
     let write = commit_request(
         &daemon.project,
@@ -9924,7 +9967,7 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
         vec![insert_decision(2)],
         vec![],
     );
-    assert_state(&daemon.call(route, write).await, "available", None);
+    assert_state(&daemon.call(observer, write).await, "available", None);
     // The route opened while memory was on serves both rows.
     let read = daemon.read("explicit_search", None).await;
     assert_eq!(
@@ -9948,6 +9991,7 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
     turn_memory_off(&daemon.project);
     let off = daemon.bind_as(21, "opencode").await;
     daemon.assert_serves_no_memory(off).await;
+    daemon.assert_refuses_a_commit(off).await;
 
     for request in [
         read_with(&daemon.project, &json!({})),
@@ -9955,6 +9999,8 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
         chain_request(&daemon.project, SESSION, &["decision-object-1"]),
         chain_request(&daemon.project, SESSION, &[]),
         chain_with_an_unknown_member(&daemon.project),
+        route_request("retrieval.query", SESSION, &daemon.project),
+        route_request("kernel.commit", SESSION, &daemon.project),
     ] {
         let answer = daemon.call(daemon.route, request).await;
         assert_state(&answer, "unavailable", Some("store_unsupported"));

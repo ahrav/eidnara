@@ -174,6 +174,43 @@ async fn scope_harness_and_disable_are_decided_before_any_candidate_read() {
     daemon.shutdown().await;
 }
 
+/// An installed limit set does not serve a route whose memory is off, whatever harness opened it: it answers `disabled`
+/// to every request of its project, also to one whose body or harness claim another route refuses, and names a root of
+/// another project first. The route opened ahead of the switch is the control that the same requests answer otherwise.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set() {
+    let daemon = KernelDaemon::start().await;
+    let project = daemon.project().to_owned();
+    daemon
+        .handler()
+        .set_query_route_limits(Some(limits()))
+        .unwrap();
+    std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+    let off = r#"{"memory": {"enabled": false}}"#;
+    std::fs::write(project.join(".eidnara/eidnara.jsonc"), off).unwrap();
+    let plain = request(&project, "id:rule");
+    let mut claimed = plain.clone();
+    claimed["harness"] = json!("another-harness");
+    let mut malformed = plain.clone();
+    malformed["query"] = json!(7);
+
+    let on = |request| daemon.outcome(request);
+    assert_eq!(terminal(&body(on(plain.clone()).await)), "lane_unavailable");
+    assert_eq!(terminal(&body(on(claimed.clone()).await)), "unauthorized");
+    assert_eq!(error_code(on(malformed.clone()).await), "invalid_params");
+    for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "cli")] {
+        let route = daemon.bind_another(channel, harness).await;
+        for request in [&plain, &claimed, &malformed] {
+            let answer = body(daemon.outcome_on(route, request.clone()).await);
+            assert_eq!(terminal(&answer), "disabled", "{harness}: {request}");
+        }
+        let foreign = request(&project.join("elsewhere"), "id:rule");
+        let answer = body(daemon.outcome_on(route, foreign).await);
+        assert_eq!(answer["state"]["reason"], "project_mismatch", "{harness}");
+    }
+    daemon.shutdown().await;
+}
+
 fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -11,12 +11,13 @@ Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
 
 ## Evidence trail
 
-- `crates/daemon/src/kernel_routes/mod.rs` `kernel_request` runs
-  `kernel_route_scope` (session binding, `project_root`,
-  `ProjectBinding::accepts`) before `parse_request_body`, and carries the
-  bound `SessionBinding::harness` into `RouteScope::harness`.
+- `crates/daemon/src/kernel_routes/mod.rs#kernel_request_behind_switch` checks
+  the session binding and the `project_root`, then the memory switch, then the
+  store's state, all before `parse_request_body`, and carries the bound
+  `SessionBinding::harness` into `RouteScope::harness`.
 - `crates/daemon/src/query_route.rs` `handle_retrieval_query` calls
-  `kernel_request::<QueryRequest>`, then compares the optional `harness` claim
+  `kernel_request_behind_switch::<QueryRequest>`, which ends a request on a
+  route whose memory is off with `disabled`, then compares the optional `harness` claim
   with `RouteScope::harness`, then reads the limit set; the budget, the
   lifecycle pin, and every projection read come after.
 - `crates/daemon/tests/query_route_handler.rs`
