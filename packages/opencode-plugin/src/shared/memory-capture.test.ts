@@ -100,6 +100,24 @@ describe("memory capture checkpoint", () => {
         expect(received.map((part) => part.text).join("")).toBe(large.text);
     });
 
+    it("sends half of a surrogate pair as the replacement character, which the daemon's JSON reader takes", () => {
+        const cut = { ...message, text: "Use port 4321 \ud83d for staging 🦀." };
+        expect([...captureFragments(cut)]).toEqual([
+            { ...message, text: "Use port 4321 \ufffd for staging 🦀." },
+        ]);
+    });
+
+    it("leaves out a text or a fragment of characters alone that the daemon's trim or JavaScript's takes", () => {
+        for (const text of ["\u0085", " \u0085\n", "\u0085\ufeff"])
+            expect([...captureFragments({ ...message, text })]).toEqual([]);
+        const long = `${"x".repeat(16 * 1024)}\u0085 `;
+        expect([...captureFragments({ ...message, text: long })].map(({ text }) => text)).toEqual([
+            "x".repeat(16 * 1024),
+        ]);
+        const kept = { ...message, text: "Use port 4321.\u0085" };
+        expect([...captureFragments(kept)]).toEqual([kept]);
+    });
+
     it("sends each fragment with the text on both sides of it", () => {
         // Seven bytes a unit, so that a cut and the bound of each side fall inside a character.
         const bytes = Buffer.from("ab🦀\n".repeat(46_000));

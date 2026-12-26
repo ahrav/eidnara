@@ -37,6 +37,7 @@ const UNSENT: ReadonlySet<string> = new Set([
     "parentId",
     "sessionID",
     "snapshot",
+    "typedLine",
 ]);
 
 /** The arguments of a tool call, in OpenCode and in Pi. Their members are the model's own, and a provider is sent each. */

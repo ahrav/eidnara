@@ -11,7 +11,10 @@ import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-tran
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
-import { KERNEL_UNSUPPORTED_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    KERNEL_UNAVAILABLE_NOTICE,
+    KERNEL_UNSUPPORTED_NOTICE,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
@@ -631,7 +634,7 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    it("queues one notice once a pass is served without memory for a refused Kernel store", async () => {
+    it("queues one notice for each reason once a pass is served without memory for a Kernel store that is not served", async () => {
         writeUserConfig(CHAIN);
         let state = "unavailable:store_starting";
         let recipe: Json = {};
@@ -644,7 +647,7 @@ describe("Pi context handler in compaction-off mode", () => {
             const notices: string[] = [];
             const ui = { notify: (notice: string) => notices.push(notice) };
             showPendingStartNotices({ hasUI: true, ui } as never);
-            return notices.filter((notice) => notice === KERNEL_UNSUPPORTED_NOTICE);
+            return notices.filter((notice) => notice.includes("kernel_unavailable: "));
         };
         try {
             harness = await createTestAgentSession({
@@ -671,6 +674,11 @@ describe("Pi context handler in compaction-off mode", () => {
             showPendingStartNotices({ hasUI: true, ui: replaced } as never);
             expect(shown()).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
             expect(shown()).toEqual([]);
+
+            state = "unavailable:store_unavailable";
+            await harness.session.prompt("the store could not be read");
+            await harness.session.prompt("and still cannot");
+            expect(shown()).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
         } finally {
             call.mockRestore();
         }

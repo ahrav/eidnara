@@ -1049,7 +1049,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
-                startRefusals.kernelUnsupported();
+                startRefusals.kernelRefused(result.outcome.kernelStoreRefused);
             if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
                 taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };
@@ -1203,7 +1203,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const entry = reader.getEntry(branch.idAt(index) as string);
             if (!entry) break;
             const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
-            const stamp = entry.type === "message" ? Number(entry.message.timestamp) : NaN;
+            const raw: unknown = entry.type === "message" ? entry.message.timestamp : undefined;
+            const stamp = typeof raw === "number" ? raw : NaN;
             if (stop < 0 && time < notBefore && !(stamp >= notBefore)) {
                 if (past) continue;
                 break;
@@ -1466,24 +1467,59 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * Ahead of a model call, pairs the new user entries and returns the start of their offer, so
-     * that a run that never ends still has its typed text captured. The offer does not wait for
-     * the daemon; the run's end, a switch and the shutdown await it before they read the branch
-     * or close the session's routes, and the checkpoint's receipts then skip the same message.
+     * that a run that never ends still has its typed text captured. The offer first holds what the
+     * daemon may not have taken of the last 48 hours, so that its queue takes the messages in the
+     * branch's order: the entries behind the stored leaf, or from the branch's start where this
+     * process holds none, up to the one the pairing last read. The daemon can still extract out of
+     * that order: a source that waits for a retry lets later ones pass, and its clock, which dates
+     * each source, can step back between two. Where the branch no longer holds that leaf or that
+     * last entry, the offer is the new entries alone. Those carry no age bound: the run's end skips
+     * one that a clock's step put past 48 hours. Where the daemon refuses an offer for what it
+     * holds, the new entries go alone, so that an entry it never takes holds back no newly typed
+     * statement; a full queue, a failed store or a lost call keeps the order for a later offer. The
+     * offer does not wait for the daemon; the run's end, a switch and the shutdown await it before
+     * they read the branch or close the session's routes, and the checkpoint's receipts then skip
+     * the same message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
-        const entries = pairTypedSafely(sessionId, ctx.sessionManager);
-        if (entries.length === 0) return undefined;
+        // The pairing moves this mark past the entries it pairs.
+        const lastRead = typingBySession.get(sessionId)?.readLeaf;
+        const paired = pairTypedSafely(sessionId, ctx.sessionManager);
+        if (paired.length === 0) return undefined;
         try {
             const scope = captureScope(ctx);
             if (!scope) return undefined;
-            // The offer's texts are read now, while this process holds the pairing.
-            const messages = [...piCaptureMessages(entries, { typed: typedFor(sessionId) })];
+            const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const stored = checkpointedLeafBySession.get(sessionId);
+            // The pairing has synced the branch's index.
+            const switched =
+                stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
+            const entries = switched
+                ? []
+                : entriesAfter(sessionId, ctx.sessionManager, stored, notBefore).entries;
+            const end = entries.findIndex(({ id }) => id === lastRead) + 1;
+            // The offer's texts are read now, while this process holds the pairing. The mark bounds
+            // the messages, and not the records that say what the user typed in them.
+            const typed = typedFor(sessionId);
+            const waiting = entries.filter(({ type }, index) => index < end || type === "custom");
+            const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
+            const added = [...piCaptureMessages(paired, { typed })];
+            const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             return () => {
                 const previous = typedOffers.get(sessionId);
                 const offer = (async () => {
                     await previous;
                     try {
-                        await captureCheckpoint({ ...scope, messages });
+                        await send([...earlier, ...added]).catch((error) => {
+                            if (error?.code !== "invalid_params" || earlier.length === 0)
+                                throw error;
+                            warnFailed(
+                                sessionId,
+                                "memory capture refused; offering the new input alone:",
+                                error,
+                            );
+                            return send(added);
+                        });
                     } catch (error) {
                         warnFailed(sessionId, "memory capture of typed input pending:", error);
                         logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);

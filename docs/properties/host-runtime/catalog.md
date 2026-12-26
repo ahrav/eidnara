@@ -601,7 +601,7 @@ Status: active
 Exercised: not yet - practically unreachable by exhaustion.
 Guarantee: A correlation is never reused or wrapped; at exhaustion the sender
 retires the generation instead.
-Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4028`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
+Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4061`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
 Fault/timing angle: none. The ping counter uses an unbounded `fetch_add`, so the
 2^64-th ping wraps to correlation 0, and a ping with correlation 0 violates the
 frame-shape rule the host's own client-side matching enforces.
@@ -1170,7 +1170,7 @@ sole production consumer forwards one and collapses the rest to a bare "wedged".
 Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
 for what lies beneath the data root, also render as "wedged" in the result, erasing there the distinction between fence
 incoherence and those failures; `InstanceError::Io` is distinguishable, rendering as
-`internal_error` (evidence, `eidnara-host.rs:881-883`). Verified: the crate has no tracing or log
+`internal_error` (evidence, `eidnara-host.rs:923-925`). Verified: the crate has no tracing or log
 dependency, so there is no second channel for the classifier's reasons. Since #1504
 the host command writes the text of an `Insecure` error to standard error, best effort,
 where a classifier wedge writes nothing.
@@ -4891,7 +4891,7 @@ while the send site is instrumented.
 Confidence: high - [evidence](evidence/setup-a-no-descriptor-leaves-the-host-without-a-verified-client-proof.md). Verified: `authenticate_server` is called at `connection.rs:120-129` and its
 error return exits at `:130-133`; `activate_server` is reached only at `:170`;
 `send_grant` is `activate_server`'s first statement (`setup_socket.rs:249`).
-Existing check: `crates/host-runtime/tests/lifecycle.rs:1643-1673`
+Existing check: `crates/host-runtime/tests/lifecycle.rs:2075-2139`
 `shutdown_requires_authentication_and_a_valid_shape` and
 `crates/host-runtime/tests/protocol_vectors.rs:294`
 `malformed_and_wrong_proof_handshakes_close_without_envelope_traffic` both assert
@@ -5967,8 +5967,8 @@ their line references at that commit. Scope and CI findings come from
 line numbers win wherever the two differ.** All three are in the normative
 document and none changes a finding.
 
-- The client `Recovering` state is at `docs/host-wire-protocol.md:4153-4155`,
-  and the quoted string "bounded backoff, reread file" is at `:4154`. Lens A's
+- The client `Recovering` state is at `docs/host-wire-protocol.md:4186-4188`,
+  and the quoted string "bounded backoff, reread file" is at `:4187`. Lens A's
   earlier section cited `:12`, which is "This document is the direct-only wire
   authority". Lens A's own lead L4 cites section 12 correctly.
 - The shared queued-byte sentence is at `:745`, not `:746`. `:746` is blank.
@@ -6065,7 +6065,7 @@ enqueue are atomic under the correlations guard: `admit` takes it at `:1176` and
 holds it through allocation (`:1177`), frame encoding (`:1186`), and
 `data_tx.try_send` (`:1207`), with the `admission` and `pending` mutexes held too
 (`:1140-1141`). Enqueue order therefore equals allocation order, which is exactly
-what `docs/host-wire-protocol.md:4030` obliges of a sender. The rewind path
+what `docs/host-wire-protocol.md:4063` obliges of a sender. The rewind path
 cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs#restore`) only rewinds when
 `self.next == correlation.checked_add(1)`, or for the `u64::MAX` exhaustion case,
 and both call sites (`:1196`, `:1209`) precede any delivery to the writer.
@@ -6167,7 +6167,7 @@ were printed and confirmed.
    deleted `read_active_frame` and `read_exact_until` were what made the sentence
    true. `CLIENT_FRAME_TIMEOUT` (`:45`) survives as a real bound, but it bounds
    the *writer's* per-frame publication (`:1353`, `:1960`).
-2. `docs/host-wire-protocol.md:4123` - "frame completion after first header
+2. `docs/host-wire-protocol.md:4156` - "frame completion after first header
    byte | one 30 s absolute deadline; idle first-header wait is unbounded". The
    same mechanism, stated normatively for both managed clients, neither of which
    reads a byte stream any more.
@@ -6586,7 +6586,7 @@ Check: `always` - for every pair of `Request` frames the writer completes in
 order, the second correlation is strictly greater than the first, across control
 (`0/0`) and routed identities alike, since both draw from one `Correlations`
 (`client.rs:368`). `always` because the host evaluates it on every ingress frame
-(`docs/host-wire-protocol.md:4030`).
+(`docs/host-wire-protocol.md:4063`).
 Fault/timing angle: Two windows. First, `admit` must not release the
 `correlations` guard between allocation and enqueue; it does not (`:1176-1217`).
 Second, `restore` must never rewind past a frame already handed to the writer;
@@ -6604,7 +6604,7 @@ enforcement this satisfies.
 Existing check: `max_correlation_is_used_once_then_exhausted` (`:2328`); status
 `unaudited`.
 Impact: A violation is a host-side generation close before dispatch
-(`docs/host-wire-protocol.md:4281`, vector V44), taking every unrelated route
+(`docs/host-wire-protocol.md:4314`, vector V44), taking every unrelated route
 down. I found no path that produces one.
 Open questions: None.
 
@@ -6748,7 +6748,7 @@ cap.
 Confidence: high - [evidence](evidence/client-a-live-route-handles-are-bounded-only-by-the-host.md).
 Verified only two `CLIENT_MAX_*` constants exist (`:53`, `:55`) and that neither
 is consulted at `:507`. Contract side at
-`docs/host-wire-protocol.md:4032`, which names routes in its finite-limits
+`docs/host-wire-protocol.md:4065`, which names routes in its finite-limits
 list.
 Existing check: none.
 Impact: Unbounded caller-driven growth with no local reaper is the recurring
@@ -6758,7 +6758,7 @@ exhausts host resources rather than its own.
 Open questions:
 
 - Does the host cap concurrent routes per generation, and does it answer
-  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4032`
+  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4065`
   implies? If so the transitive bound is real, though undeclared on this side.
   (unresolved, needs the 2e or 2f route-admission figure)
 
@@ -6934,7 +6934,7 @@ Open questions:
   host's emitted code set? They are independent literals today, and one of the
   four has no producer. (needs human input)
 - Is `module_timeout` reserved for a host version not in this tree, or is it
-  vestigial? `docs/host-wire-protocol.md:4032` gives each code "exactly one
+  vestigial? `docs/host-wire-protocol.md:4065` gives each code "exactly one
   recovery rule in Section 10.2" but does not say which codes a host must be able
   to emit. (unresolved, needs the 2e or 2f control-vocabulary pass)
 
@@ -7528,7 +7528,7 @@ per METHOD rule 4.
 2. **`RouteClass::Reserved` is declared only by a composed component.** The
    comment at `runtime.rs:118-119` says the reserved pools are zero-permit when no
    module declares a reservation. In this tree the only declarer is
-   `ModelExecutionComponent::resources` (`model_execution/mod.rs:151`), and every `ModelExecutionComponent`
+   `ModelExecutionComponent::resources` (`model_execution/mod.rs:153`), and every `ModelExecutionComponent`
    constructor is called only from `crates/host-runtime/tests/`. `RouteClass` is
    read back by dispatch to pick a permit pair (`dispatch.rs:821`), so
    reserved-class dispatch is live code, but the state that saturates it is
@@ -8049,7 +8049,7 @@ must construct.
 ### req-a-handler-concurrency-is-bounded-by-two-class-scoped-permit-pairs
 
 Type: safety
-Reachability: default-production for the general-class pair, which every routed request through `host_runtime::run` takes; the reserved-class pair is declared only by `ModelExecutionComponent::resources` (`model_execution/mod.rs:151`), whose constructors have only test callers in this tree, so the reserved half of the bound is exercised only in tests until a production composition declares a reservation.
+Reachability: default-production for the general-class pair, which every routed request through `host_runtime::run` takes; the reserved-class pair is declared only by `ModelExecutionComponent::resources` (`model_execution/mod.rs:153`), whose constructors have only test callers in this tree, so the reserved half of the bound is exercised only in tests until a production composition declares a reservation.
 Status: active
 Exercised: partial - `tests/dispatch.rs:1005` and `:1103` prove the two classes
 cannot consume each other; `tests/handler_contract.rs:323` and `:636` prove the
@@ -8145,7 +8145,7 @@ Open questions:
 ### req-a-both-admission-classes-and-the-rejection-bound-saturate
 
 Type: reachability
-Reachability: test-only - the reserved class exists only when a composed component declares it, and the only declarer in this tree is `ModelExecutionComponent::resources` (`crates/host-runtime/src/model_execution/mod.rs:151`), whose constructors are called only from `crates/host-runtime/tests/`. Reserved-pending and reserved-task saturation are therefore reachable only in tests here; reclassify when a production composition declares a reservation.
+Reachability: test-only - the reserved class exists only when a composed component declares it, and the only declarer in this tree is `ModelExecutionComponent::resources` (`crates/host-runtime/src/model_execution/mod.rs:153`), whose constructors are called only from `crates/host-runtime/tests/`. Reserved-pending and reserved-task saturation are therefore reachable only in tests here; reclassify when a production composition declares a reservation.
 Status: active
 Exercised: partial - `tests/dispatch.rs:295`, `:1005`, and `:1103` saturate
 pending capacity in both classes. Task-permit saturation and `busy_rejects`
@@ -9305,9 +9305,9 @@ question".
 
 One asymmetry to state explicitly, because it is the opposite of what the
 `runtime.rs:118-119` comment implies. The reserved admission pools are
-**`default-production` reachable**, not dormant: `model_execution/mod.rs:164-177` returns a
+**`default-production` reachable**, not dormant: `model_execution/mod.rs:294-303` returns a
 `ResourceDeclaration` with `route_class: RouteClass::Reserved` and 96/96 counts
-(`model_execution/config.rs:185`, `:188`), the comment at `model_execution/mod.rs:169-170` makes it
+(`model_execution/config.rs:185`, `:188`), the comment at `model_execution/mod.rs:171-172` makes it
 deliberate and unconditional, `composite.rs:10-13` fixes the direct profile's
 tertiary as `model_execution/management_surface`; the daemon that would compose it (`serve.rs:575` in the source repository) is not in this tree, so in this checkout the reserved ModelExecution class is `test-only`, as the ModelExecution records below classify it. So the
 comment's second clause is false and its first clause is true only of a
@@ -9941,7 +9941,7 @@ Open questions: None.
 > written, but the comment at `runtime.rs:117-119` that it verifies against is
 > **false in the composed production host**. The comment says the reserved pools
 > are "Zero-permit when no module declared a reservation, and then unreachable
-> because every route is general-class". `model_execution/mod.rs:164-177` declares
+> because every route is general-class". `model_execution/mod.rs:294-303` declares
 > `route_class: RouteClass::Reserved` with 96/96 counts (`model_execution/config.rs:185`,
 > `:188`), `composite.rs:10-13` fixes the direct profile's tertiary as
 > `model_execution/management_surface`, and `serve.rs:575` composes it. So the second
@@ -10219,7 +10219,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - every incarnation materialises both lock files (`crates/host-runtime/src/lifecycle.rs:72-77`, re-verified) and takes `lifetime.lock` through `LifetimeLock::acquire` (`:191`, reached from `InstanceGuard::acquire` at `instance.rs:264` and `runtime.rs:674`). `LifecycleTransactionLock::acquire_exclusive` (`crates/host-runtime/src/lifecycle.rs:406`) has only test callers in this tree; the probe takes it shared (`crates/host-runtime/src/lifecycle.rs:817`) and the daemon that takes it exclusively is scheduled for U4. The path guarantee therefore reaches production through the lifetime lock and the directory, not through an exclusive transaction lock.
 Status: active
-Exercised: partial - the transaction lock path literal and the inode identity across a managed-subtree replacement are asserted, but the `lifetime.lock` half of the literal-path check is derived from the crate's own `COORDINATION_DIR_NAME` and `LIFETIME_LOCK_NAME` constants (`tests/lifecycle.rs:1802-1805`), so a change to either constant moves the oracle with it; the evidence names the missing test that spells the lifetime path independently.
+Exercised: partial - the transaction lock path literal and the inode identity across a managed-subtree replacement are asserted, but the `lifetime.lock` half of the literal-path check is derived from the crate's own `COORDINATION_DIR_NAME` and `LIFETIME_LOCK_NAME` constants (`tests/lifecycle.rs:1872-1875`), so a change to either constant moves the oracle with it; the evidence names the missing test that spells the lifetime path independently.
 Guarantee: The lifetime and transaction locks live at `<root>/.eidnara-coordination/{lifetime,transaction}.lock`, outside `<root>/eidnara`, so replacing the managed subtree neither moves nor splits the fence, and independent openers see one inode identity.
 Check: `always` - both lock files are created under the literal `<root>/.eidnara-coordination/` path on every incarnation, and the `(dev, ino)` of each is identical before and after the managed subtree is renamed away; the named test asserts this for `transaction.lock`, and `successive_incarnations_lock_the_same_coordination_inodes` for both.
 Fault/timing angle: A lock inside the replaceable subtree would let a replaced subtree admit a second incarnation.
@@ -10270,7 +10270,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:186`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:163-175`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:424-436`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.
@@ -10348,7 +10348,7 @@ Open questions:
 ### model_execution-child-environment-carries-only-the-provider-row
 
 Type: safety
-Reachability: test-only - `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:97`) and `ModelExecutionComponent::new_with_credentials` (`model_execution/mod.rs:82`) have no caller outside tests in this tree, and `OpenCodeBackend::new` and `PiBackend::new` have none at all; the spawn path is exercised by fixtures only. Reclassify when the daemon (U4) wires a real backend.
+Reachability: test-only - `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:97`) and `ModelExecutionComponent::new_with_credentials` (`model_execution/mod.rs:84`) have no caller outside tests in this tree, and `OpenCodeBackend::new` and `PiBackend::new` have none at all; the spawn path is exercised by fixtures only. Reclassify when the daemon (U4) wires a real backend.
 Status: active
 Exercised: partial - launch-identity stripping, per-entry overhead, ambient-credential exclusion, and the size caps are covered; the OpenCode and Pi argv contracts are covered by fixture executables.
 Guarantee: A snapshot admitted through `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:97`) has the launch identity stripped and is charged per entry and in aggregate, and the harness child spawned from it receives only the selected provider credential row plus adapter-owned variables.

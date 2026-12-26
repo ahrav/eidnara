@@ -14,7 +14,10 @@ import {
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
+import {
+    KERNEL_UNAVAILABLE_NOTICE,
+    KERNEL_UNSUPPORTED_NOTICE,
+} from "../../shared/host-lifecycle/start-notice";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
@@ -4495,7 +4498,7 @@ describe("eidnara hook", () => {
         expect(fake.calls.filter((call) => call.method === "transform")).toHaveLength(0);
     });
 
-    it("shows one toast when a pass is answered without memory for a refused Kernel store", async () => {
+    it("shows one toast for each reason when a pass is answered without memory for a Kernel store that is not served", async () => {
         useTempDataHome("hook-kernel-refused-");
         const sessionId = "ses-kernel-refused";
         let state = "unavailable:store_starting";
@@ -4509,6 +4512,8 @@ describe("eidnara hook", () => {
         const client = createClientMock();
         const answers = [
             () => Promise.reject(new Error("no client listens")),
+            () => ({ error: "no TUI" }),
+            () => ({ data: true }),
             () => ({ error: "no TUI" }),
             () => ({ data: true }),
         ];
@@ -4538,8 +4543,22 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        // A store that could not be opened or read is told in words of its own.
+        state = "unavailable:store_unavailable";
+        expect([await pass(), await pass(), await pass()]).toEqual([4, 5, 5]);
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: {
+                title: "Eidnara memory",
+                message: KERNEL_UNAVAILABLE_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
+        });
+        // Neither reason is told a second time, also behind the other.
+        state = "unavailable:store_unsupported";
+        expect(await pass()).toBe(5);
         // Nothing is asked of the daemon for it.
-        expect(fake.calls.map((call) => call.method)).toEqual(Array(6).fill("transform"));
+        expect(fake.calls.map((call) => call.method)).toEqual(Array(10).fill("transform"));
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {

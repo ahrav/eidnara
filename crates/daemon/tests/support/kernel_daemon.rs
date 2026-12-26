@@ -283,6 +283,17 @@ impl KernelDaemon {
             .await
     }
 
+    /// [`Handler::dispatch_value_for_test_cancellable`] on this daemon's route.
+    pub async fn outcome_cancellable(
+        &self,
+        request: Value,
+        cancel: tokio_util::sync::CancellationToken,
+    ) -> (PreparedOutcome, usize) {
+        self.handler
+            .dispatch_value_for_test_cancellable(self.route, request, cancel)
+            .await
+    }
+
     /// [`Handler::dispatch_value_for_test_gated`] on this daemon's route.
     pub async fn outcome_gated(
         &self,

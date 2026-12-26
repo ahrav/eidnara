@@ -736,6 +736,16 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
     serde_json::from_slice(&response.body).expect("status JSON")
 }
 
+/// The row of a process's status with the kernel's flag for transparent huge pages, which passes from a launcher to the
+/// daemon it starts. A kernel ahead of 5.0 has no such row.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn huge_page_flag(process: &str) -> Option<String> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"));
+    let status = status.expect("the process's status");
+    let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
+    row.map(str::to_owned)
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn full_dev_mode_lifecycle_roundtrip() {
@@ -803,6 +813,20 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         daemon::process_memory::C_HEAP_ARENAS,
         "the serve entry point sets the arena limit before it starts threads"
     );
+    let launcher_keeps_huge_pages = || {
+        let published = host_runtime::read_connection_file(&publication).expect("connection file");
+        assert_eq!(
+            huge_page_flag(&published.pid.to_string()),
+            huge_page_flag("self"),
+            "the launcher hands the daemon the huge-page setting it was started with"
+        );
+    };
+    launcher_keeps_huge_pages();
+    if huge_page_flag("self").as_deref() != Some("THP_enabled:\t1") {
+        let unexercised = "this test runs with huge pages off or on a kernel that does not say, so it shows nothing of the launcher's setting";
+        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
+        eprintln!("{unexercised}");
+    }
     client.close().await.expect("client closes");
     // The daemon's store sits under the contract layout, at the file the direct-host development descriptor opens.
     let contract = release_contract();
@@ -886,6 +910,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     let value = out.json();
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (true, true));
+    launcher_keeps_huge_pages();
 
     // `search status` reaches the running daemon over a `cli` route and prints one JSON answer: the lifecycle record, or `unavailable` while the daemon has no search lifecycle owner.
     // The successor can answer `search status` with reason `store_starting` while its Kernel store opens.
@@ -941,6 +966,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     let value = out.json();
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (false, true));
+    launcher_keeps_huge_pages();
 
     // Final teardown.
     let out = run(&data, &["stop"]);
@@ -2610,6 +2636,45 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     assert_eq!(
         String::from_utf8_lossy(&seeded.stderr),
         "eidnara-host gateway: no data directory\n"
+    );
+}
+
+/// The C library reads the first value of a name that stands twice in the environment, and the standard library's map,
+/// by which the gateway runs itself again, keeps the last. The gateway keeps both entries, and with them the first data
+/// root: it does not run again. The standard library starts no process with such an environment, so `execve` does.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_whose_environment_holds_a_name_twice_keeps_it() {
+    use std::ffi::CString;
+    use std::os::unix::process::CommandExt as _;
+    use support::gateway_process::{GatewayProcess, bind};
+
+    let root = tempfile::tempdir().expect("root");
+    let first = format!("XDG_DATA_HOME={}", root.path().display());
+    let given = format!("{first}\0XDG_DATA_HOME=relative\0");
+    let text = |text: &str| CString::new(text).expect("no NUL");
+    let (program, argument) = (text(BIN), text("gateway"));
+    let (first, second) = (text(&first), text("XDG_DATA_HOME=relative"));
+    let start = move || {
+        let end = std::ptr::null();
+        let arguments = [program.as_ptr(), argument.as_ptr(), end];
+        let environment = [first.as_ptr(), second.as_ptr(), end];
+        // SAFETY: each pointer names a string that outlives the call, and each list ends with a null pointer.
+        unsafe { libc::execve(program.as_ptr(), arguments.as_ptr(), environment.as_ptr()) };
+        Err(std::io::Error::last_os_error())
+    };
+    let mut command = Command::new("true");
+    // SAFETY: between `fork` and `exec` the closure makes one system call and allocates nothing.
+    unsafe { command.pre_exec(start) };
+    let mut gateway = GatewayProcess::spawn(command);
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-twice")),
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let environment = std::fs::read(format!("/proc/{}/environ", gateway.pid()));
+    assert_eq!(
+        String::from_utf8_lossy(&environment.expect("the environment")),
+        given
     );
 }
 
