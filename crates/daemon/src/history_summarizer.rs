@@ -4844,6 +4844,7 @@ mod tests {
                 NoFireReason::ContinuedOrdinalOffsetMissing,
             ),
             ("state_load_failed:x", NoFireReason::Other),
+            ("reconcile_pending", NoFireReason::Other),
         ] {
             let no_fire = classify_no_fire(text);
             assert_eq!(no_fire.reason, reason, "{text}");
