@@ -8,10 +8,11 @@
 
 mod support;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use tokio::time::Instant;
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
@@ -20,9 +21,9 @@ const HOUR_MS: i64 = 60 * MINUTE_MS;
 const ASKED_FOR: Duration = Duration::from_secs(8);
 
 /// Queues one turn, issues its extraction and answers that the provider could not be reached, the answer with the
-/// clock `ahead_ms` ahead of the host's. Then puts the clock right and asks for the queue's next work until it is
-/// the turn again or [`ASKED_FOR`] has passed. Returns the last answer's state.
-async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
+/// clock `ahead_ms` ahead of the host's. Then puts the clock right and asks for the queue's next work, which is the
+/// turn again before [`ASKED_FOR`] has passed and `pending` until then.
+async fn a_failed_dispatch_is_offered_again(ahead_ms: i64) {
     let daemon = KernelDaemon::start_with(StartOptions {
         harness: "pi".to_owned(),
         user_tier: true,
@@ -60,15 +61,23 @@ async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
     kernel::test_clock::step(MINUTE_MS - ahead_ms);
 
     let until = Instant::now() + ASKED_FOR;
-    let state = loop {
-        let state = daemon.call(next.clone()).await["state"].take();
-        if state == "work" || Instant::now() >= until {
-            break state;
+    let mut last = Value::Null;
+    loop {
+        let answer = tokio::time::timeout_at(until, daemon.call(next.clone())).await;
+        // An answer that is ready past the deadline still ends the call, so the clock is read behind it.
+        let (Ok(answer), true) = (answer, Instant::now() <= until) else {
+            panic!(
+                "no work within {ASKED_FOR:?} of a failure {ahead_ms} ms ahead; the last answer: {last}"
+            );
+        };
+        if answer["state"] == "work" {
+            break;
         }
+        assert_eq!(answer["state"], "pending", "{answer}");
+        last = answer;
         tokio::time::sleep(Duration::from_millis(250)).await;
-    };
+    }
     daemon.shutdown().await;
-    state
 }
 
 /// The clock reads an hour ahead when the provider fails a turn's extraction, and is put right before the retry:
@@ -104,14 +113,6 @@ async fn a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_s
         );
         return;
     }
-    assert_eq!(
-        state_behind_a_dispatch_that_failed(0).await,
-        "work",
-        "the control: a clock that does not move"
-    );
-    assert_eq!(
-        state_behind_a_dispatch_that_failed(HOUR_MS).await,
-        "work",
-        "a clock an hour ahead at the failure and put right behind it"
-    );
+    a_failed_dispatch_is_offered_again(0).await;
+    a_failed_dispatch_is_offered_again(HOUR_MS).await;
 }
