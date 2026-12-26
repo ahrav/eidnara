@@ -316,9 +316,14 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
     line
 }
 
-/// A provider that could not do what the suite asked; the case it served fails with this message.
+/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
+/// `ThroughProgram` finds in its client's program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError(pub String);
+
+/// How the message of a failure opens that a client's program made and no provider.
+pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

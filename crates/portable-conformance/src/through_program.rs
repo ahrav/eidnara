@@ -1,48 +1,4 @@
-//! A provider that puts a client that is a program between the suite and another provider.
-//!
-//! [`ThroughProgram`] wraps any provider and starts a client's program, in any language, once for each gateway a
-//! case names. The program speaks the contract on both sides, as the example `client_filter` does, and starts as
-//! its gateway the command that follows its own arguments. The form writes each step's line to the program as the
-//! suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
-//! program's that reaches the form ahead of a step's line, or behind its last answer, fails that step, the close,
-//! or, behind a case with no close of the gateway, the next `open` or [`ThroughProgram::into_inner`].
-//! The gateway command it hands the program is a relay, one shell line of two `cat` processes over a pair of named
-//! pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
-//! [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
-//! [`Provider::bind_wait`], and a Find or a Read its deadline, the client grace and 2 s. A failure of the wrapped
-//! provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
-//! program wrote or did; a close discards one behind the last answer. Behind every step that fails, the gateway's
-//! program is ended, and its next step starts it anew.
-//!
-//! The form's limits:
-//!
-//! - It is for Unix hosts: the relay runs under `sh` with `cat`, the pipes are made with `mkfifo`, and a program
-//!   is ended with `kill`. A far end that waits in a pipe's open is released by an open of that pipe for reading
-//!   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
-//!   provider's rule for a data root, for the running user, whom the form reads from `/proc/self`.
-//! - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
-//!   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
-//!   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
-//!   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
-//!   such lines of a client it holds.
-//! - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each Find or Read deadline from
-//!   its hand-off to the relay, and the wrapped provider's whole call runs inside that deadline.
-//! - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
-//!   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
-//!   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
-//!   gateway command costs that step the whole wait too. The line's write waits for space in the pipe: a line
-//!   longer than the pipe's capacity holds the write until the program reads enough of it.
-//! - The program leads a process group. `ThroughProgram` kills the group on the next `open`, after a step fails, or
-//!   on the provider's drop, through a guard: one more process a program, an `sh` the form starts as a member of
-//!   the group while the program is unreaped, so the kill finds the group, and no other, also once the program has
-//!   exited and the form has reaped it. A program whose guard does not start is killed and its step fails. `close`
-//!   fails a program that has ended with its input open, closes the input and waits up to `CLOSE_WAIT` for the
-//!   program to exit with status 0 and its output to end; where it passes, the group is not killed, and what the
-//!   program left in it stays. The interface has no call at a case's end, so the next `open` and `into_inner` end
-//!   a program that its case left open by the same check and return its failure; the drop ends it unchecked.
-//! - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), the report's build identity
-//!   is the launcher's digest, and the program ends as a gateway ends: with 0 at the end of its input and 1 behind
-//!   a lost daemon.
+//! The provider that puts a client that is a program between the suite and another provider, [`ThroughProgram`].
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -54,19 +10,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, DEADLINE_MS, FindAnswer, FindRequest,
-    MAX_LINE_BYTES, ReadAnswer, ReadRequest, decode_answer,
+    MAX_LINE_BYTES, ReadAnswer, ReadRequest, Request, decode_request,
 };
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::build_provider::{running_ids, usable_root};
-use crate::provider::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
+use crate::decoded::decoded;
+use crate::provider::{
+    Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+};
 use crate::through_client::{Seen, Variation, held, serve};
 
 /// How long the program has to end once its input closes, and its output behind that.
@@ -85,6 +43,11 @@ static MADE: AtomicU64 = AtomicU64::new(0);
 
 fn error(text: impl Into<String>) -> ProviderError {
     ProviderError(text.into())
+}
+
+/// A failure of the client's program, which the suite's report gives as it stands.
+fn by_program(text: impl std::fmt::Display) -> ProviderError {
+    error(format!("{PROGRAM_FAILED}{text}"))
 }
 
 fn failed(what: &str, cause: std::io::Error) -> ProviderError {
@@ -154,6 +117,15 @@ struct Running {
 }
 
 impl Running {
+    /// The failure of an end that went wrong for `cause`, with `left` ahead of it: the wrapped provider's where the far
+    /// end holds one, since a program may end behind its gateway, and else the program's.
+    fn failure(&self, left: &str, cause: String) -> ProviderError {
+        match held(&self.seen.failure).take() {
+            Some(ProviderError(failure)) => error(format!("{left}{failure}")),
+            None => by_program(format!("{left}{cause}")),
+        }
+    }
+
     /// Waits at most `bound` for the far end to open both pipes.
     fn started(&mut self, bound: Duration) -> Result<(), ProviderError> {
         let Some(opening) = &self.far.opening else {
@@ -164,7 +136,7 @@ impl Running {
                 self.far.opening = None;
                 Ok(())
             }
-            Err(RecvTimeoutError::Timeout) => Err(error(format!(
+            Err(RecvTimeoutError::Timeout) => Err(by_program(format!(
                 "the client's program did not start its gateway command within {bound:?}"
             ))),
             Err(RecvTimeoutError::Disconnected) => {
@@ -188,8 +160,60 @@ impl Drop for Running {
     }
 }
 
-/// A provider that sends every Bind, Find and Read through a client's program to the provider `P`, by the rules of
-/// the module's documentation.
+/// A provider that sends every Bind, Find and Read through a client's program to the provider `P`.
+///
+/// `ThroughProgram` wraps any provider and starts a client's program, in any language, once for each gateway a
+/// case names. The program speaks the contract on both sides, as the example `client_filter` does, and starts as
+/// its gateway the command that follows its own arguments. The form writes each step's line to the program as the
+/// suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
+/// program's that reaches the form ahead of a step's line, or behind its last answer, fails that step, the close,
+/// or, behind a case with no close of the gateway, the next `open` or [`ThroughProgram::into_inner`].
+/// The gateway command it hands the program is a relay, one shell line of two `cat` processes over a pair of named
+/// pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
+/// [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
+/// [`Provider::bind_wait`], and a Find or a Read its deadline, the client grace and 2 s. A failure of the wrapped
+/// provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
+/// program wrote or did; a close that finds nothing wrong discards one behind the last answer. Behind every step that
+/// fails, the gateway's program is ended, and its next step starts it anew.
+///
+/// A failure names its party. A step whose answer line holds a member or an entry that its decoding does not keep
+/// fails with a text that opens "the program failed: " and names the first such member or entry by its path, as
+/// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
+/// `open` or [`ThroughProgram::into_inner`], fails with the same opening. A failure of the wrapped provider opens
+/// "the provider failed: " in the suite's report, as it does with no program between, also where the program ended
+/// behind it and where the provider still holds a Bind at the end of its own [`Provider::bind_wait`] with the program
+/// waiting for it. So does what the form itself cannot do, such as a pipe it cannot make.
+///
+/// The form's limits:
+///
+/// - It is for Unix hosts: the relay runs under `sh` with `cat`, the pipes are made with `mkfifo`, and a program
+///   is ended with `kill`. A far end that waits in a pipe's open is released by an open of that pipe for reading
+///   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
+///   provider's rule for a data root, for the running user, whom the form reads from `/proc/self`.
+/// - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
+///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
+///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
+///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
+///   such lines of a client it holds.
+/// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each Find or Read deadline from
+///   its hand-off to the relay, and the wrapped provider's whole call runs inside that deadline.
+/// - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
+///   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
+///   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
+///   gateway command costs that step the whole wait too. The line's write waits for space in the pipe: a line
+///   longer than the pipe's capacity holds the write until the program reads enough of it.
+/// - The program leads a process group. `ThroughProgram` kills the group on the next `open`, after a step fails, or
+///   on the provider's drop, through a guard: one more process a program, an `sh` the form starts as a member of
+///   the group while the program is unreaped, so the kill finds the group, and no other, also once the program has
+///   exited and the form has reaped it. A program whose guard does not start is killed and its step fails. `close`
+///   fails a program that has ended with its input open, closes the input and waits up to 10 s for the
+///   program to exit with status 0 and its output to end; where it passes, the group is not killed, and what the
+///   program left in it stays. The interface has no call at a case's end, so the next `open` and `into_inner` end
+///   a program that its case left open by the same check and return its failure; the drop ends it unchecked.
+/// - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), whose calls
+///   [`Launch`](crate::Launch) lists, the report's build identity is the launcher's digest, and the program ends as a
+///   gateway ends: with 0 at the end of its input and 1 behind a lost daemon. There the program is the provider's
+///   gateway, so its failures open "the provider failed: ".
 pub struct ThroughProgram<P> {
     /// Rust drops fields in declaration order, so every program and far end goes before `inner`.
     running: HashMap<String, Running>,
@@ -228,7 +252,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     }
 
     /// As [`ThroughClient::varied`](crate::ThroughClient::varied). The form's rule on the program's own answer line
-    /// stands: a program that hands on a member, an entry or a word that a far end added fails its step.
+    /// stands: a program that hands on a member, an entry or a word that a far end added fails its step, in a text that
+    /// names the first such place, as [`ThroughProgram`] says.
     #[must_use]
     pub fn varied(mut self, vary: &[Variation]) -> Self {
         self.vary = vary.to_vec();
@@ -262,10 +287,10 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     fn end_case(&mut self) -> Result<(), ProviderError> {
         let mut left = Ok(());
         for (gateway, mut running) in self.running.drain() {
-            let ended = ended(&mut running).map_err(|ProviderError(cause)| {
+            let ended = ended(&mut running).map_err(|cause| {
                 let left =
-                    format!("the program of the gateway {gateway:?}, which its case left open");
-                error(format!("{left}: {cause}"))
+                    format!("the program of the gateway {gateway:?}, which its case left open: ");
+                running.failure(&left, cause)
             });
             left = left.and(ended);
         }
@@ -334,7 +359,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         command.process_group(0);
-        let mut child = (command.spawn()).map_err(|cause| failed("the client's program", cause))?;
+        let mut child = (command.spawn())
+            .map_err(|cause| by_program(format!("the client's program: {cause}")))?;
         let mut guard = Command::new("sh");
         guard.args(["-c", GUARD]).stdin(Stdio::piped());
         guard.process_group(i32::try_from(child.id()).unwrap_or(0));
@@ -379,7 +405,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         line: &[u8],
         wait: Duration,
     ) -> Result<A, ProviderError> {
-        let answer = (self.answer_line(gateway, line, wait)).and_then(|line| decoded(&line));
+        let answer = (self.answer_line(gateway, line, wait))
+            .and_then(|line| decoded(&line, "the program's").map_err(by_program));
         // The far end's failure is the step's, whatever the program wrote or did behind it.
         let failure =
             (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
@@ -405,27 +432,30 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let start_wait = self.start_wait;
         let running = self.running.get_mut(gateway).expect("started");
         if running.answers.try_recv().is_ok() {
-            return Err(error("the client's program wrote a line no step asked for"));
+            return Err(by_program(
+                "the client's program wrote a line no step asked for",
+            ));
         }
         let written = (running.child.stdin.as_mut())
             .is_some_and(|input| input.write_all(line).and_then(|()| input.flush()).is_ok());
         if !written {
-            return Err(error("the client's program took no line"));
+            return Err(by_program("the client's program took no line"));
         }
         running.started(start_wait)?;
-        (running.answers.recv_timeout(wait))
-            .map_err(|_| error("the client's program wrote no answer line"))
+        (running.answers.recv_timeout(wait)).map_err(|end| {
+            // A client owes a Find or a Read its own `unavailable` at the deadline; a Bind has none, so there the
+            // provider is late where it still holds the call at the wait's end.
+            let bind = matches!(decode_request(line), Ok(Request::Bind(_)));
+            let holds = matches!(self.inner.try_lock(), Err(TryLockError::WouldBlock));
+            if bind && holds && end == RecvTimeoutError::Timeout {
+                error(format!(
+                    "the wrapped provider did not answer the Bind within {wait:?}"
+                ))
+            } else {
+                by_program("the client's program wrote no answer line")
+            }
+        })
     }
-}
-
-/// The answer `line` holds, which must encode back to the line's own JSON value.
-fn decoded<A: Answer + Serialize>(line: &[u8]) -> Result<A, ProviderError> {
-    let answer: A =
-        decode_answer(line).ok_or_else(|| error("the program's answer does not decode"))?;
-    let kept = serde_json::to_value(&answer)
-        .is_ok_and(|value| serde_json::from_slice::<Value>(line).is_ok_and(|read| read == value));
-    kept.then_some(answer)
-        .ok_or_else(|| error("the program's answer holds what its decoding does not keep"))
 }
 
 /// The program's client answers a Find or a Read itself at the deadline and the grace; the margin is the
@@ -437,10 +467,10 @@ fn with_margin(deadline_ms: u32) -> Duration {
 
 /// Ends `running`'s program as a `close` asks: it has not ended with its input open, and once that closes it exits
 /// with status 0 within [`CLOSE_WAIT`] and its output ends behind its last answer.
-fn ended(running: &mut Running) -> Result<(), ProviderError> {
+fn ended(running: &mut Running) -> Result<(), String> {
     if let Ok(Some(status)) = running.child.try_wait() {
         let early = format!("the client's program ended on its own with {status}");
-        return Err(error(early));
+        return Err(early);
     }
     running.child.stdin = None;
     let until = Instant::now() + CLOSE_WAIT;
@@ -448,15 +478,15 @@ fn ended(running: &mut Running) -> Result<(), ProviderError> {
         match running.child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if running.answers.try_recv().is_ok() => {
-                return Err(error("the client's program wrote a line no step asked for"));
+                return Err("the client's program wrote a line no step asked for".to_owned());
             }
             Ok(None) if Instant::now() < until => thread::sleep(POLL),
             Ok(None) => {
-                return Err(error(format!(
+                return Err(format!(
                     "the client's program did not end within {CLOSE_WAIT:?} of its input's close"
-                )));
+                ));
             }
-            Err(cause) => return Err(failed("the client's program's status", cause)),
+            Err(cause) => return Err(format!("the client's program's status: {cause}")),
         }
     };
     match running
@@ -465,12 +495,12 @@ fn ended(running: &mut Running) -> Result<(), ProviderError> {
     {
         Err(RecvTimeoutError::Disconnected) if status.success() => Ok(()),
         Err(RecvTimeoutError::Disconnected) => {
-            Err(error(format!("the client's program ended with {status}")))
+            Err(format!("the client's program ended with {status}"))
         }
-        Ok(_) => Err(error("the client's program wrote a line no step asked for")),
-        Err(RecvTimeoutError::Timeout) => Err(error(
-            "the client's program's output stayed open behind its exit",
-        )),
+        Ok(_) => Err("the client's program wrote a line no step asked for".to_owned()),
+        Err(RecvTimeoutError::Timeout) => {
+            Err("the client's program's output stayed open behind its exit".to_owned())
+        }
     }
 }
 
@@ -519,13 +549,13 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         self.exchange(gateway, &request.line(), wait)
     }
 
-    /// Ends the program by the module's rule of a close, then closes the wrapped provider's gateway where a line of
-    /// the program's client reached it.
+    /// Ends the program by the rule of a close on [`ThroughProgram`], then closes the wrapped provider's gateway where
+    /// a line of the program's client reached it.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         let Some(mut running) = self.running.remove(gateway) else {
             return Ok(());
         };
-        let ended = ended(&mut running);
+        let ended = ended(&mut running).map_err(|cause| running.failure("", cause));
         running.spared = ended.is_ok();
         let seen = Arc::clone(&running.seen);
         // The drop retires the far end and waits for it to leave, so `called` holds its last line.

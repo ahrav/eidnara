@@ -162,6 +162,60 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
     assert_eq!(unread, [0, cases.len()], "unread, as sent and varied");
 }
 
+/// A program that hands on each answer line as its gateway wrote it, as `env` in the client's place does, fails its
+/// Bind behind far ends that add to the line, in a text that names the program and the first place of the addition: the
+/// third entry of the first capability's `operations`, behind `find` and `read`, and a member whose value a JSON reader
+/// refuses. A failure of the wrapped provider behind the example client stays the provider's. Rejects a form that
+/// calls the first two failures the provider's, that names no place, an empty one or another entry, and one that calls
+/// each failure behind a program the program's.
+#[test]
+fn a_varied_failure_names_the_member_and_the_program() {
+    let kept =
+        "the program failed: the program's answer holds what its decoding does not keep, first at";
+    let filter = client_filter().into_os_string();
+    let find = json!({"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5,
+        "deadline_ms": 1000, "expect": {"count": 0}}});
+    for (program, vary, at, expected) in [
+        (
+            "env".into(),
+            Variation::Entries,
+            1,
+            format!("{kept} `capabilities[0].operations[2]`"),
+        ),
+        (
+            "env".into(),
+            Variation::Members,
+            1,
+            format!("{kept} `varied_ahead`"),
+        ),
+        (
+            "/missing".into(),
+            Variation::Order,
+            1,
+            "the program failed: the client's program: No such file or directory (os error 2)"
+                .to_owned(),
+        ),
+        (
+            filter,
+            Variation::Entries,
+            2,
+            format!("the provider failed: {FAILED}"),
+        ),
+    ] {
+        let scratch = scratch("through-program-named");
+        let failing = failing(Duration::from_secs(120));
+        let provider = ThroughProgram::new(failing, vec![program], Vec::new(), scratch.clone());
+        let mut provider = provider.varied(&[vary]);
+        let report = run(&mut provider, &bind_and(find.clone()), HOST_REVISION);
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+        let result = &report.cases[0].result;
+        let CaseResult::Fail { step, reason } = result else {
+            panic!("the case does not fail: {result:?}");
+        };
+        assert_eq!((*step, reason), (Some(at), &expected));
+    }
+}
+
 /// A program that does not start its gateway command within the form's bound fails its gateway's first step at
 /// the bound, with an error that names it. The program sees both named pipes in a directory under the caller's,
 /// and starts its relay three seconds after its start, in a process of its own; behind the step no far end holds the
@@ -220,9 +274,9 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     assert_eq!(left, ["seen"], "what stays in the caller's directory");
 }
 
-/// The scripted provider, which fails every Find and Read, and a Bind on the gateway [`UNBOUND`], with [`FAILED`],
-/// waits its second field for a Bind's answer, lists in its third each Bind and each close it takes, and holds each
-/// Find and each Read for its fourth before it fails it.
+/// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
+/// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind and each
+/// close it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth before it answers.
 struct Failing(ScriptedProvider, Duration, Vec<&'static str>, Duration);
 
 /// A [`Failing`] with `bind_wait` that holds no call.
@@ -237,6 +291,8 @@ fn failing(bind_wait: Duration) -> Failing {
 
 const FAILED: &str = "a call the provider fails";
 const UNBOUND: &str = "a gateway whose Bind the provider fails";
+const HELD: &str = "a gateway whose Bind the provider holds";
+const UNCLOSED: &str = "a gateway whose close the provider fails";
 
 impl Provider for Failing {
     fn build_identity(&self) -> String {
@@ -264,6 +320,9 @@ impl Provider for Failing {
         if gateway == UNBOUND {
             return Err(ProviderError(FAILED.to_owned()));
         }
+        if gateway == HELD {
+            std::thread::sleep(self.3);
+        }
         self.0.bind(gateway, request)
     }
 
@@ -279,6 +338,9 @@ impl Provider for Failing {
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.2.push("close");
+        if gateway == UNCLOSED {
+            return Err(ProviderError(FAILED.to_owned()));
+        }
         self.0.close(gateway)
     }
 
@@ -433,7 +495,10 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
     let broken = [
         (
             r#""$0" "$@" | while IFS= read -r line; do printf '%s\n' "{\"via\":1,${line#?}"; done"#,
-            (1, "holds what its decoding does not keep"),
+            (
+                1,
+                "answer holds what its decoding does not keep, first at `via`",
+            ),
         ),
         (
             r#"sleep 30 > /dev/null 2>&1 & "$0" "$@"; exit 3"#,
@@ -468,7 +533,8 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
             panic!("{script}: {results:?}");
         };
         assert_eq!(*step, Some(at), "{script}: {reason}");
-        assert!(reason.contains(said), "{script}: {reason}");
+        let by_the_program = reason.starts_with("the program failed: ") && reason.contains(said);
+        assert!(by_the_program, "{script}: {reason}");
         assert_eq!(left, Vec::<String>::new(), "{script}: what stays");
         stayed.push((script, left_in(group, SETTLED), read_here(output.trim())));
     }
@@ -664,8 +730,8 @@ fn an_answer_line_past_the_contract_s_bound_fails_its_step_at_the_bound() {
     let [CaseResult::Fail { step, reason }] = results.as_slice() else {
         panic!("{results:?}");
     };
-    let said = reason.contains("does not decode");
-    assert_eq!((*step, said), (Some(1), true), "{reason}");
+    let said = "the program failed: the program's answer does not decode";
+    assert_eq!((*step, reason.as_str()), (Some(1), said));
     assert!(took < wait, "the Bind took {took:?}");
     assert_eq!(
         left,
@@ -701,7 +767,8 @@ fn failed_at_the_bound(result: &CaseResult, took: Duration, left: &[String]) {
     let CaseResult::Fail { step, reason } = result else {
         panic!("the case does not fail: {result:?}");
     };
-    let bound = reason.contains(&format!("within {START_BOUND:?}"));
+    let bound = reason.starts_with("the program failed: ")
+        && reason.contains(&format!("within {START_BOUND:?}"));
     assert_eq!((*step, bound), (Some(1), true), "{reason}");
     assert!(took < Duration::from_millis(2500), "the step took {took:?}");
     assert_eq!(
@@ -786,9 +853,9 @@ fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
     let Err(ProviderError(reason)) = second else {
         panic!("the second Bind is answered: {second:?}");
     };
-    assert!(
-        reason.contains("wrote a line no step asked for"),
-        "{reason}"
+    assert_eq!(
+        reason,
+        "the program failed: the client's program wrote a line no step asked for"
     );
 }
 
@@ -818,9 +885,9 @@ fn a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_
     else {
         panic!("{results:?}");
     };
-    let said = "the program of the gateway \"g\", which its case left open: the client's program wrote a \
-                line no step asked for";
-    assert_eq!((*step, reason.contains(said)), (None, true), "{reason}");
+    let said = "the program failed: the program of the gateway \"g\", which its case left open: the client's \
+                program wrote a line no step asked for";
+    assert_eq!((*step, reason.as_str()), (None, said));
     assert_eq!(apart, Some(ProviderError(said.to_owned())));
 }
 
@@ -945,6 +1012,72 @@ fn a_bind_the_wrapped_provider_fails_fails_with_its_error() {
     assert_eq!(bound.err(), Some(ProviderError(FAILED.to_owned())));
 }
 
+/// The wrapped provider's failure stays its own where no answer of a step carries it: a close it fails behind a
+/// program that ended well, a Bind it holds past its own wait, and a Find it fails behind the program's own answer, at
+/// the close, the next `open` or the take-apart that finds the program ended behind its gateway. Rejects a form that
+/// calls every failure of a close the program's, one that calls a late provider a silent program, and one that names
+/// the program's end with the provider's failure at hand. A program that ends while the provider holds its Bind is at
+/// fault itself: rejects a form that calls the provider late ahead of its wait.
+#[test]
+fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_s() {
+    let scratch = scratch("through-program-late-failure");
+    let filter = client_filter().into_os_string();
+    let of = |program: &[OsString], failing: Failing| {
+        ThroughProgram::new(failing, program.to_vec(), Vec::new(), scratch.clone())
+    };
+    let failed = Some(ProviderError(FAILED.to_owned()));
+
+    let mut provider = of(
+        std::slice::from_ref(&filter),
+        failing(Duration::from_secs(120)),
+    );
+    let bound = provider.bind(UNCLOSED, &a_bind());
+    bound.expect("the Bind is answered");
+    assert_eq!(provider.close(UNCLOSED).err(), failed);
+
+    let mut holding = failing(Duration::from_secs(1));
+    holding.3 = Duration::from_secs(3);
+    let mut provider = of(&[filter], holding);
+    let late = "the wrapped provider did not answer the Bind within 1s";
+    let bound = provider.bind(HELD, &a_bind()).err();
+    assert_eq!(bound, Some(ProviderError(late.to_owned())));
+
+    let mut holding = failing(Duration::from_secs(120));
+    holding.3 = Duration::from_secs(4);
+    let gone = r#"IFS= read -r line; { printf '%s\n' "$line"; exec sleep 30; } | "$@" > /dev/null & sleep 1; exit 1"#;
+    let mut provider = of(&["sh", "-c", gone, "sh"].map(OsString::from), holding);
+    let silent = "the program failed: the client's program wrote no answer line";
+    let bound = provider.bind(HELD, &a_bind()).err();
+    assert_eq!(bound, Some(ProviderError(silent.to_owned())));
+
+    // The program refuses the Find itself, hands it on all the same, and ends with 1 once its gateway's output ends.
+    let leaves = r#"IFS= read -r line; printf '%s\n' '{"request_id":"f-1","refusal":"malformed_request"}'
+        cat < <(exec "$@" < <(printf '%s\n' "$line"; exec sleep 30 > /dev/null)) > /dev/null; exit 1"#;
+    let leaves = ["bash", "-c", leaves, "bash"].map(OsString::from);
+    let Request::Find(request) = find("f-1") else {
+        panic!("a Find");
+    };
+    let extra = serde_json::Map::new();
+    let sent = Sent { request, extra };
+    let ends: [fn(ThroughProgram<Failing>) -> Option<ProviderError>; 3] = [
+        |mut provider| provider.close("g").err(),
+        |mut provider| provider.open(None).err(),
+        |provider| provider.into_inner().err(),
+    ];
+    let left = "the program of the gateway \"g\", which its case left open: ";
+    for (end, left) in ends.into_iter().zip(["", left, left]) {
+        let mut holding = failing(Duration::from_secs(120));
+        holding.3 = Duration::from_secs(1);
+        let mut provider = of(&leaves, holding);
+        provider.find("g", &sent).expect("the program's own answer");
+        assert_eq!(
+            end(provider),
+            Some(ProviderError(format!("{left}{FAILED}")))
+        );
+    }
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+}
+
 /// An answer line of the contract's longest, `MAX_LINE_BYTES` with its line feed, is read whole: the program pads
 /// its Bind's answer with spaces to that length, and the Bind behind it is answered too. A form that read one byte
 /// fewer would take the line with no line feed as its program's last and give the second Bind no answer.
@@ -1005,8 +1138,8 @@ fn silent_step(name: &str, cases: Vec<Case>) -> Duration {
     let [CaseResult::Fail { step, reason }] = results.as_slice() else {
         panic!("{results:?}");
     };
-    let silent = reason.contains("wrote no answer line");
-    assert_eq!((*step, silent), (Some(2), true), "{reason}");
+    let silent = "the program failed: the client's program wrote no answer line";
+    assert_eq!((*step, reason.as_str()), (Some(2), silent));
     assert_eq!(
         left,
         Vec::<String>::new(),

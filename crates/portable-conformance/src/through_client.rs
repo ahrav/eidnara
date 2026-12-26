@@ -303,7 +303,9 @@ pub enum Variation {
     Members,
     /// An unknown spelling of each word that is its own fallback. A word whose fallback is another stays as sent.
     Words,
-    /// Entries a client drops, behind the capabilities and behind each capability's operations.
+    /// Entries a client drops, behind the capabilities and behind each capability's operations: the string
+    /// `varied_word`, the number 7 and the object `{"source":"varied"}`, in this order. A client that keeps none reads
+    /// each list as it was sent.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
