@@ -71,6 +71,11 @@ const TAILS: [&str; 10] = [
 ];
 /// The tails that put words behind the value, so the value stands mid-line in every layout.
 const WORDS_FOLLOW: [u8; 2] = [1, 6];
+/// The tails that end the value's string: nothing, a period, an exclamation mark, and a line
+/// break of the text that the record writes as `\n`.
+const ENDS_ITS_STRING: [u8; 4] = [0, 2, 5, 7];
+/// The member whose apostrophe behind a quoted name opens a section that runs on to the next one.
+const NAME_IN_SINGLE: u8 = 3;
 
 // The other members of a record. `NUMBER` is the number 1 and `BARE_VALUE` the second value.
 const BYSTANDERS: [&str; 7] = [
@@ -770,6 +775,44 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
         .map(|line| format!("{line}\n"))
         .collect();
     assert!(!failing, "the first classes that fail:\n{lines}");
+}
+
+/// A value that ends its string stands at its line's end wherever the record puts nothing or
+/// a line break behind that string, and its word then holds the string's closing quote and
+/// what follows it. The value is replaced and the record stays whole: the mark ends ahead of
+/// the quote that closes the string, or ahead of the line break. A rule that reports the word
+/// whole fails here, and so does one that leaves the value. The apostrophe behind a quoted
+/// name beside the value is left out: its section runs on to the next apostrophe.
+#[test]
+#[ignore = "fails on the default branch: at a line's end the word goes whole, with the record's rest"]
+fn a_value_that_ends_its_string_is_replaced_and_its_record_stays_whole() {
+    let specs: Vec<Spec> = specs(false)
+        .into_iter()
+        .filter(|spec| {
+            matches!(spec.role(), FIELD..FIELD_SPLIT)
+                && ENDS_ITS_STRING.contains(&spec.field.tail)
+                && SEPS[spec.field.sep as usize] == ": "
+                && matches!(
+                    WRAPS[spec.field.wrap as usize],
+                    "bare" | "single" | "double"
+                )
+                && !spec.members.contains(&NAME_IN_SINGLE)
+        })
+        .collect();
+    let started = Instant::now();
+    let tally = census(&specs);
+    println!("{}", summary(&tally, started.elapsed().as_secs_f64()));
+    let lines: String = report(&tally)
+        .lines()
+        .filter(|line| !line.starts_with("coarse\tnone\t"))
+        .take(12)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    assert_eq!(
+        (tally.f1, tally.f4),
+        (0, 0),
+        "the first classes that fail:\n{lines}"
+    );
 }
 
 #[test]
