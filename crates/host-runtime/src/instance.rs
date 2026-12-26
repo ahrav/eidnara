@@ -1540,6 +1540,26 @@ mod tests {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("restore");
     }
 
+    /// The repair is for the components the product makes under the data root. A directory above the data root is its owner's: one closed with mode `0000` stays closed, and the start is refused. A walk that repairs every owner-owned component it cannot open, as the one at 51b5bd2e4 does, sets that directory to `0700` and starts.
+    #[test]
+    fn a_closed_directory_above_the_data_root_is_not_reopened() {
+        let outer = temp_root();
+        let closed = outer.path().join("closed");
+        let root = closed.join("data");
+        std::fs::create_dir_all(&root).expect("create dirs");
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+
+        let started = InstanceGuard::acquire(Some(&root), TEST_DIGEST).map(drop);
+        let mode = mode_of(&closed);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("restore");
+
+        assert_eq!(
+            mode, 0o000,
+            "a directory above the data root must not be chmodded"
+        );
+        assert!(started.is_err(), "the start must be refused");
+    }
+
     #[test]
     fn pre_existing_other_writable_dir_is_rejected() {
         let root = temp_root();
