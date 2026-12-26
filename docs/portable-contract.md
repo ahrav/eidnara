@@ -323,7 +323,10 @@ gateway process that issued it and nowhere else. A provider draws a handle's 256
 random source, independent of Bind's inputs.
 
 Bind carries no deadline, and the contract promises no bound on its time. A client bounds its own wait for Bind's
-answer, and at that bound it ends the gateway and starts a new one.
+answer, and at that bound it ends the gateway and starts a new one. For the release 1 pinned build, allow for up to
+37.06 s of staged waits as described in [What a build of release 1 serves](#what-a-build-of-release-1-serves), plus the
+time for the gateway's two identity resolutions where needed. This is not an end-to-end bound; the reference client
+waits 60 s.
 
 ```json
 {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-7","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}

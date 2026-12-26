@@ -439,7 +439,13 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   exits 0 at the end of its input. Start such a gateway anew.
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
-  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader while
+  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. The line of an answer holds
+  at least `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us`
+  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the coverage word of the source
+  `memory` for a Find (`denied` where the Find does not name `memory`), and the refusal word or the outcome word for a
+  Read. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds
+  `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The gateway waits for no reader while
   it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
   `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
   still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
@@ -491,7 +497,8 @@ touch "$contract/data/eidnara/portable-seeding.marker" &&
   host gateway --seed '{"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
 ```
 
-It prints the memory's `object_id` and `revision`. Right after a start the store may not be ready yet: the statement then
+It prints the memory's `object_id`, which is its key in Find and Read, and its `revision`.
+Right after a start the store may not be ready yet: the statement then
 answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it
 answers with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
@@ -526,8 +533,11 @@ A seeding statement is one JSON object:
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and the `lineage` are not blank, and the `source_kind` is a word the daemon takes, such as
   `assistant` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
-- The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` of the memory's
-  latest head, which is what the `put` or `correct` that last changed that memory printed. A statement sent again to the
+- The `predecessor` of a `correct` and the `memory` of a `retire` hold the `object_id` and the `revision` that the `put`
+  or `correct` that last changed that memory printed. A `put` prints the memory's key, which the memory keeps. A
+  `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key,
+  and a Read of the key with the printed revision answers the content. The key with that revision, as Find and Read give
+  them, is refused here with `not_found`. A `retire` prints the pair it was given. A statement sent again to the
   same project in the same store prints what its first send printed and names no newer head: any other `retire` or
   `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
@@ -541,7 +551,12 @@ commit request of the statement, and the daemon refuses a request over 1 MiB of 
 answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent again. To
 build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
 
-A second repository takes both crates at the release's tag and runs the suite against the pinned build:
+From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
+manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
+platform it passes without that run. It needs Rust 1.98, which the checkout's `rust-toolchain.toml` selects.
+
+A second repository, with Rust 1.98 or newer, takes both crates at the release's tag and runs the suite against the
+pinned build:
 
 ```toml
 [dev-dependencies]
@@ -553,23 +568,69 @@ portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contra
 use portable_conformance::{BuildProvider, fixtures_dir, run_dir};
 use std::os::unix::fs::DirBuilderExt;
 
-let data = std::env::temp_dir().join(format!("contract-{}", std::process::id())); // new for each run
-std::fs::DirBuilder::new().mode(0o700).create(&data).unwrap();
+// The data root is new for each call: the first of these names that the call itself can make, with mode 0700.
+let data = (0..1000)
+    .map(|n| std::env::temp_dir().join(format!("contract-{}-{n}", std::process::id())))
+    .find(|name| std::fs::DirBuilder::new().mode(0o700).create(name).is_ok())
+    .expect("a data root in the temporary directory");
 let fixtures = fixtures_dir();
-let repository = fixtures.ancestors().nth(3).unwrap(); // the checkout cargo made
+let repository = fixtures.ancestors().nth(3).unwrap(); // the checkout that cargo made for the git dependency
 let mut provider = BuildProvider::from_release(repository, &data).unwrap();
-let report = run_dir(&mut provider, &fixtures, "the revision of your host").unwrap();
-assert!(report.passed, "{:#?}", report.cases);
-provider.stop().unwrap();
+let report = run_dir(&mut provider, &fixtures, "the revision of your host");
+provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 std::fs::remove_dir_all(&data).unwrap();
+let report = report.unwrap();
+assert!(report.passed, "{:#?}", report.cases);
 ```
+
+The pinned build stands in the repository and not in the crates: `fixtures.ancestors().nth(3)` is the checkout that
+cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
+a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
+`payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+
+A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
+`contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
+`portable-conformance-<process id>-…`. For each such data root run
+`XDG_DATA_HOME=<the data root> <the unpacked build>/build/build/payload/bin/eidnara-host stop`, both as absolute paths,
+then the same with `status` until it reads `stopped`, and only then remove both directories.
 
 The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's `not_served` lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
-of your own implements `Provider`, and a client of yours runs through `ThroughClient` or `ThroughProgram`. The contract leaves
+of your own implements `Provider`. The contract leaves
 it to a provider which records a bounded scan reads; the cases with a scan bound hold a provider to the latest write first, a
 correction counting as a write.
+
+A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
+`let mut provider` to `provider.stop().unwrap();` become these.
+
+```rust
+let provider = BuildProvider::from_release(repository, &data).unwrap();
+let program = vec!["bun".into(), "run".into(), "/path/to/filter.ts".into()]; // your program and its own arguments
+let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()); // the last: a directory of yours for the named pipes
+let report = run_dir(&mut through, &fixtures, "the revision of your host");
+println!("{report:#?}");
+let mut provider = through.into_inner().unwrap(); // panics where a program that the last case left open ends wrongly: the daemon is stopped, and the data root stays for you to remove
+provider.stop().unwrap(); // a daemon that did not stop keeps its data root
+```
+
+`ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
+arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
+its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
+the contract does not define, and no other line. At the end of its input it ends its gateway and exits with 0 within 10
+seconds. Where its client has no answer for a Bind, it writes none and ends, and the step fails. A step that fails ends
+the program and its process group, and the gateway's next step starts the program anew. The same program stands in a
+gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the launcher runs a call
+whose first argument is `gateway` and whose second is not `--seed` through the program, with the build's `eidnara-host`
+and the call's arguments behind the program's own, and hands every other call (`start`, `search status`,
+`gateway --seed`, `stop`) to that `eidnara-host` unchanged. There the program ends as a gateway ends, with 0 at the end
+of its input and 1 behind a lost daemon, and the launcher runs with the `env` of its `Launch` and the data root as its
+whole environment. The `start_args` of that `Launch` are what follows `start` in this section's first block:
+`--payload-dir` and `--payload-manifest-digest`, each with its value. A client in Rust that implements `CaseClient` runs
+through `ThroughClient`.
+
+From the root of the `contract-release-1` checkout, not the second repository, run
+`cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.
 
 ## Turning Eidnara off
 
