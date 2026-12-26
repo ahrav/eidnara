@@ -395,7 +395,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 });
                 answer.unwrap_or_else(|_| String::from_utf8_lossy(&line).into_owned())
             };
-            // A line ahead holds a few KiB, so a longer line is none, and only the contract's decoder reads it.
+            // A line ahead holds a few KiB, so a longer line is none, and `decoded` alone reads it.
             if line.len() <= MOST_OF_A_LINE_AHEAD {
                 let seen = &self.running[gateway].seen;
                 seen.not_a_decoy(read, asked, "the client's program")?;

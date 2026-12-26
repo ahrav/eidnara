@@ -320,7 +320,8 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// may send it so, but for `Discarded`, the entries of `Entries` and the lines of the last three, which the contract
 /// has a client pass over. Each line of those three goes out ahead of the true one under the pending request's id and
 /// breaks the rule of the contract that its fault names; a client that hands one on fails its step with an error that
-/// names the member at fault and the client, or in the suite's own words where the true answer holds the fault's text.
+/// names the member at fault and the client, or the client's program, or in the suite's own words where the true
+/// answer holds the fault's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Variation {
@@ -353,8 +354,9 @@ pub enum Variation {
     /// members these are, gets none, and none of `Unreadable`.
     OutOfBounds,
     /// Lines that do not fit the Find or the Read they answer, for the parts of the client rule that holds an answer to
-    /// its request. A Bind gets none. No variation holds a client to what the rule lets fit: a result beside an
-    /// unknown outcome word is delivered, and the tests of `portable-contract` alone hold its own client to that.
+    /// its request. A Bind gets none. No variation holds a client to what the rule lets fit, that a result beside an
+    /// unknown outcome word is delivered: the suite fails such an answer whoever gives it. The test
+    /// `every_other_answer_of_a_find_or_a_read_fits_its_request` of `portable-contract` holds that crate's client to it.
     Unfit,
 }
 
