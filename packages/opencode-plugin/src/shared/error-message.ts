@@ -24,12 +24,12 @@ export interface ErrorDescription {
     causeName?: string;
     /** Contains the first four non-empty lines of `error.stack`, joined by `" | "`. */
     stackHead?: string;
-    /** `String(error)` clipped to 400 characters, or `"<unstringifiable>"`. */
+    /** `String(error)`, redacted and clipped to 400 characters, or `"<unstringifiable>"`. */
     stringForm: string;
     /**
      * One-line summary: `name`, then the non-empty `message`, `status`, `code`, and `cause` fields.
      * An empty `message` is replaced by `str="…"` holding `String(error)` unless `stringForm`
-     * equals `name`. Text components are clipped to 200 characters.
+     * equals `name`. Each component is redacted and clipped to 200 characters.
      */
     brief: string;
 }
@@ -46,53 +46,40 @@ function readString(value: unknown): string | undefined {
     return undefined;
 }
 
-/** What is shown of a text longer than `max` characters, and of a shorter one. */
-export type Excerpt = (value: string, max: number) => string;
+/** So much of a text is redacted for an excerpt, and an excerpt is far shorter. */
+export const CLIP_READS = 40_000;
 
-/**
- * The first `max` characters of `value` as they are. It is for Pi's log alone: the issue report
- * on Pi redacts a line of it by rules of its own, which read the line as it was.
- */
-export function cut(value: string, max: number): string {
-    if (value.length <= max) return value;
-    return `${value.slice(0, max)}…`;
+/** `text` up to `end`, without a word that goes on behind it. */
+function cutAt(text: string, end: number): string {
+    if (end >= text.length) return text;
+    let at = end;
+    if (!/\s/.test(text.charAt(at))) while (at > 0 && !/\s/.test(text.charAt(at - 1))) at -= 1;
+    return text.slice(0, at);
 }
 
 /**
- * The first `max` characters of `value`, redacted. The cut comes first: a marker is shorter than
- * many a value, and would bring text into view from behind the cut. A word that the cut goes
- * through is left off, since a part of a token is not known for one. It goes last: the single quote
- * that ends a value can stand in it.
+ * The first `max` characters of `value` as it reads redacted. The redaction comes ahead of the cut, and
+ * a word that the cut goes through is left off. Of a very long text the beginning alone is redacted.
  */
 export function clip(value: string, max: number): string {
-    if (value.length <= max) return redactSecretText(value);
-    const shown = redactSecretText(value.slice(0, max));
-    let end = shown.length;
-    if (!/\s/.test(value.charAt(max)))
-        while (end > 0 && !/\s/.test(shown.charAt(end - 1))) end -= 1;
-    return `${shown.slice(0, end)}…`;
+    const read = value.length > CLIP_READS ? cutAt(value, CLIP_READS) : value;
+    const redacted = redactSecretText(read);
+    if (read === value && redacted.length <= max) return redacted;
+    return `${cutAt(redacted, max)}…`;
 }
 
-/**
- * If error classification throws, return a description from `stringForm` alone. Each text is cut
- * from the error's own: a redacted one is shorter, and a second cut would show more of it.
- */
-export function describeError(error: unknown, excerpt: Excerpt = clip): ErrorDescription {
+/** If error classification throws, return a description from `stringForm` alone. */
+export function describeError(error: unknown): ErrorDescription {
     const text = safeString(error);
-    const stringForm = excerpt(text, 400);
+    const stringForm = clip(text, 400);
     try {
-        return describeErrorValue(error, text, stringForm, excerpt);
+        return describeErrorValue(error, text, stringForm);
     } catch {
         return { name: "Error", message: "", stringForm, brief: stringForm || "<empty>" };
     }
 }
 
-function describeErrorValue(
-    error: unknown,
-    text: string,
-    stringForm: string,
-    excerpt: Excerpt,
-): ErrorDescription {
+function describeErrorValue(error: unknown, text: string, stringForm: string): ErrorDescription {
     if (!(error instanceof Error) && !(error && typeof error === "object")) {
         return {
             name: typeof error,
@@ -126,15 +113,15 @@ function describeErrorValue(
         : undefined;
 
     const briefParts: string[] = [];
-    if (name) briefParts.push(name);
-    if (message) briefParts.push(`message="${excerpt(message, 200)}"`);
-    if (status) briefParts.push(`status=${status}`);
-    if (code) briefParts.push(`code=${code}`);
-    if (causeName) briefParts.push(`cause=${causeName}`);
+    if (name) briefParts.push(clip(name, 200));
+    if (message) briefParts.push(`message="${clip(message, 200)}"`);
+    if (status) briefParts.push(`status=${clip(status, 200)}`);
+    if (code) briefParts.push(`code=${clip(code, 200)}`);
+    if (causeName) briefParts.push(`cause=${clip(causeName, 200)}`);
     if (!message && stringForm && stringForm !== name) {
-        briefParts.push(`str="${excerpt(text, 200)}"`);
+        briefParts.push(`str="${clip(text, 200)}"`);
     }
-    const brief = briefParts.join(" ") || stringForm || name;
+    const brief = briefParts.join(" ") || stringForm;
 
     return {
         name,

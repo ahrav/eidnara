@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { clip, cut, describeError, getErrorMessage } from "./error-message";
+import { plain } from "../testing/plain";
+import { CLIP_READS, clip, describeError, getErrorMessage } from "./error-message";
 
 describe("describeError", () => {
     it("extracts name and message from standard Error", () => {
@@ -77,34 +78,81 @@ describe("describeError", () => {
         expect(desc.brief).toContain("cause=TypeError");
     });
 
-    it("clips ahead of the redaction, and leaves off a word that the cut goes through", () => {
+    it("redacts ahead of the cut, and leaves off a word that the cut goes through", () => {
         const token = `${["ghp", "_"].join("")}${"N".repeat(36)}`;
         const marker = "<GITHUB_TOKEN_REDACTED>";
         expect(clip(`for ${token}`, 100)).toBe(`for ${marker}`);
-        // 25 characters of the second token stand ahead of the cut, too few to know it by.
-        expect(clip(`for ${token} ${token}`, 70)).toBe(`for ${marker} …`);
+        // The second token goes on behind the 70 characters, and the two markers are shorter.
+        expect(clip(`for ${token} ${token}`, 70)).toBe(`for ${marker} ${marker}`);
+        expect(clip(`for ${token} ${token}`, 40)).toBe(`for ${marker} …`);
         expect(clip("one two three", 7)).toBe("one two…");
-        // The value is far longer than its marker. What stood behind the cut stays there.
-        const early = `password="${"p".repeat(100)}"`;
-        const shown = clip(`${early} then api_key="hunter2`, early.length);
-        expect(shown).toBe(clip(`${early} and`, early.length));
-        expect(shown).toContain("<REDACTED");
         expect(describeError(new Error(`for ${token}`)).brief).toContain(`message="for ${marker}"`);
         // The quote that ends the value stands in the word that the cut goes through.
         expect(clip(`for password='correct horse'${"z".repeat(20)}`, 30)).toBe("for …");
     });
 
-    it("cuts each text of a description from the error's own, and as it is for the log", () => {
-        const early = `password="${"p".repeat(188)}"`;
-        const text = `${early} LATE_DETAIL ${"more ".repeat(60)}`;
-        const thrown = { toString: () => text };
-        const shown = describeError(thrown);
-        expect(shown.stringForm).toContain("LATE_DETAIL");
-        expect(shown.brief).toContain('str="password="<REDACTED:password>" …"');
-        expect(shown.brief).not.toContain("LATE_DETAIL");
-        const logged = describeError(thrown, cut);
-        expect(logged.stringForm).toBe(`${text.slice(0, 400)}…`);
-        expect(logged.brief).toContain(`str="${early} …"`);
+    it.each(
+        plain([
+            ["double quotes", 'password¦="', '"'],
+            ["single quotes", "password¦='", "'"],
+            ["backticks", "password¦=`", "`"],
+            ["three quotes", 'password¦="""', '"""'],
+            ["the quotes of JSON", '{"password¦": "', '"}'],
+            ["the quotes behind a flag", '--password "', '"'],
+            ["a private key", "-----BEGIN ¦PRIVATE KEY-----\n", "\n-----END ¦PRIVATE KEY-----"],
+        ]),
+    )("shows no word of a secret in %s, wherever a cut goes through it", (_, open, close) => {
+        const hidden = /ALPHA|BRAVO|CHARLIE/;
+        const text = `refused for ${open}ALPHA BRAVO CHARLIE${close} at the end`;
+        expect(clip(text, 200)).toMatch(/^refused for .*REDACTED.* at the end$/s);
+        for (let at = "refused for ".length; at < text.length; at += 1) {
+            expect(clip(text, at)).toStartWith("refused for ");
+            expect(clip(text, at)).not.toMatch(hidden);
+        }
+    });
+
+    it("redacts the beginning of a very long text alone", () => {
+        const begun = performance.now();
+        expect(clip("word ".repeat(4_000_000), 200)).toBe(`${"word ".repeat(40)}…`);
+        // Without the first cut it takes seconds.
+        expect(performance.now() - begun).toBeLessThan(1_000);
+    });
+
+    it("leaves no word off where the redacted text is shorter than the excerpt", () => {
+        // The end of what is read is a blank here, so its last word is whole.
+        const named = plain('password¦="x x" ');
+        const text = `${named.repeat(CLIP_READS)}`.slice(0, CLIP_READS - 5).concat(" last goes on");
+        expect(text.charAt(CLIP_READS)).toBe(" ");
+        for (const max of [Number.POSITIVE_INFINITY, 10 * CLIP_READS])
+            expect(clip(text, max)).toEndWith(" last…");
+        expect(clip("all of it", Number.POSITIVE_INFINITY)).toBe("all of it");
+    });
+
+    it("redacts each text of a description ahead of its cut", () => {
+        for (const [shown, max] of [
+            ["stringForm", 400],
+            ["brief", 200],
+        ] as const) {
+            const words = "y ".repeat(max / 2 - 10);
+            const text = plain(`${words}password¦="ALPHA ${"b ".repeat(60)}"`);
+            const described = describeError({ toString: () => text });
+            expect(described[shown]).toContain(`${words}…`);
+            expect(JSON.stringify(described)).not.toContain("ALPHA");
+        }
+    });
+
+    it("redacts each field of the brief text", () => {
+        const minted = `${["ghp", "_"].join("")}${"N".repeat(36)}`;
+        const marker = "<GITHUB_TOKEN_REDACTED>";
+        const named = (name: string) => Object.assign(new Error("closed"), { name });
+        const error = Object.assign(named(`E ${minted}`), {
+            status: `s ${minted}`,
+            code: `c ${minted}`,
+            cause: named(`C ${minted}`),
+        });
+        expect(describeError(error).brief).toBe(
+            `E ${marker} message="closed" status=s ${marker} code=c ${marker} cause=C ${marker}`,
+        );
     });
 
     it("clips very long messages in brief", () => {
