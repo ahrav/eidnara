@@ -90,10 +90,12 @@ sessions, and a long session keeps working inside its context window.
   Repeat in a message what must still hold.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait.
-  Where eight tries that begin at the same message bring no usable summary, a note takes the place of the first
-  messages there and says which ones were not summarized. The later tries take in less where they can, and what stands
-  behind the note goes to the summarizer next. A try that fails for an outage, a key or the name of a model is not
-  counted, and neither is one that the provider rejects for another reason than its length.
+  Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
+  provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
+  not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
+  later tries take in less where they can, and what stands behind the note goes to the summarizer next. A try that
+  fails for an outage, a key or the name of a model is not counted, and neither is one that the provider rejects for
+  another reason than its length.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
   conversation that is not summarized yet counts, its text as well, and other requests that are under way share the

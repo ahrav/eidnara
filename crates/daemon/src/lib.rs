@@ -215,7 +215,7 @@ use classify::{
 use config::{ConfigCache, DaemonConfig, derive_history_summarizer_chunk_tokens};
 use healing::{SerializerProfile, tail_reclaim};
 use history_summarizer::{
-    HistorySummarizerProducerDriver, HoldsReservation, active_backoff_until,
+    HistorySummarizerProducerDriver, HoldsReservation, active_backoff_until, paused_backoff_until,
     reattach_history_summarizer_producer, run_history_summarizer_firing,
 };
 use history_summarizer_chunk::{
@@ -1912,6 +1912,11 @@ impl TransformRequest {
     fn serves_native(&self) -> bool {
         SerializerProfile::parse(&self.serializer_profile)
             .is_some_and(SerializerProfile::serves_native)
+    }
+
+    /// Whether the consumer keeps what no segment covers in its request: it serves its native messages, or ends its window ahead of its newest message.
+    fn keeps_unsummarized(&self) -> bool {
+        self.suffix_follows || self.serves_native()
     }
 
     /// As [`Self::execute_threshold_or`], computing the fallback only when the request omits its threshold.
@@ -6153,10 +6158,7 @@ impl HandlerCore {
         }
         // A consumer of native messages ends its window at the cap by itself and keeps what stands
         // behind it, so an archive would bound nothing there and only take messages away.
-        let is_bounded = parsed.suffix_follows
-            || SerializerProfile::parse(&parsed.serializer_profile)
-                .is_some_and(SerializerProfile::serves_native);
-        let archived = if is_bounded {
+        let archived = if parsed.keeps_unsummarized() {
             Ok(None)
         } else {
             history_summarizer_archive::archive_window(
@@ -6424,7 +6426,55 @@ impl HandlerCore {
                 ..not_fired
             });
         };
-        if active_backoff_until(&loaded.meta.history_summarizer, loaded_at).is_some() {
+        let summarizer = &loaded.meta.history_summarizer;
+        let is_exhausted = summarizer.chunk_retry.is_some()
+            && history_summarizer_chunk::next_chunk_start(
+                &parsed.messages,
+                last_history_segment_end_ordinal,
+            )
+            .is_some_and(|start| {
+                history_summarizer_chunk::chunk_failures(
+                    summarizer.chunk_retry.as_ref(),
+                    start,
+                    &cfg.model_chain,
+                    derive_history_summarizer_chunk_tokens(
+                        cfg.history_summarizer_context_limit_tokens,
+                    ),
+                ) >= history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
+            });
+        // The 95 percent are of the hard limit, the predicate the scheduler uses. A hard limit
+        // below the smallest plausible one falls back to the soft limit.
+        let hard_limit =
+            transform::effective_hard_context_limit_tokens(parsed.geometry.as_ref(), context_limit);
+        // A limit with no input count is not a count. Zero is what a missing field decodes as, and
+        // what Pi sends when the provider counted no input. A stored count stands in for this request.
+        let counted_input = |usage: &memory_store::ModuleUsage| {
+            (usage.current_total_input_tokens > 0)
+                .then_some(usage.current_total_input_tokens as f64)
+        };
+        let counted = parsed
+            .usage
+            .as_ref()
+            .and_then(counted_input)
+            .or_else(|| loaded.meta.last_usage.as_ref().and_then(counted_input));
+        let hard_wall_percentage = match counted {
+            Some(tokens) if hard_limit > 0.0 => tokens / hard_limit * 100.0,
+            _ => usage_percentage,
+        };
+        let at_emergency_wall = hard_wall_percentage >= scheduler::EMERGENCY_PERCENTAGE;
+        let usage_known = counted.is_some();
+        // No count, now or stored: the note follows the eighth failure.
+        // A known count below the wall never brings it.
+        let note_due = at_emergency_wall || (is_exhausted && !usage_known);
+        let pause = if is_exhausted && parsed.keeps_unsummarized() && !note_due {
+            history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
+        } else {
+            0
+        };
+        let placeholder_allowed = !parsed.keeps_unsummarized() || note_due;
+        // The note calls no model, so a live model cooldown does not hold it up.
+        let cooling = paused_backoff_until(summarizer, pause, loaded_at).is_some();
+        if cooling && !(is_exhausted && placeholder_allowed) {
             if !blocked("backoff") {
                 self.record_no_fire(&store, &parsed.session_id, &loaded, "backoff");
             }
@@ -6483,6 +6533,9 @@ impl HandlerCore {
                 fold_is_only_reclaim,
                 failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                 min_chunk_tokens: DEFAULT_HISTORY_SUMMARIZER_MIN_CHUNK_TOKENS,
+                // The note takes messages out of the request, so it waits for the hard wall, or for
+                // the eighth failure where no count of the request is known.
+                placeholder_allowed,
             },
             now,
         );
@@ -6515,6 +6568,17 @@ impl HandlerCore {
                 });
             }
         };
+        // Assembly can choose another chunk than the early check. A cooldown still blocks a model call.
+        if cooling && firing.placeholder_output.is_none() {
+            if !blocked("backoff") {
+                self.record_no_fire(&store, &parsed.session_id, &loaded, "backoff");
+            }
+            return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
+                reason: trigger_reason,
+                no_fire: Some("backoff".to_string()),
+                ..not_fired
+            });
+        }
         let diagnostics = HistorySummarizerDiagnostics {
             fired: true,
             reason: trigger_reason,
@@ -6699,6 +6763,7 @@ impl HandlerCore {
                 fold_is_only_reclaim: true,
                 failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                 min_chunk_tokens: DEFAULT_HISTORY_SUMMARIZER_MIN_CHUNK_TOKENS,
+                placeholder_allowed: !parsed.keeps_unsummarized(),
             },
             now,
         );
@@ -21075,6 +21140,7 @@ mod tests {
                         fold_is_only_reclaim: false,
                         failure_backoff_at_ms: 0,
                         min_chunk_tokens: 512,
+                        placeholder_allowed: true,
                     },
                     0,
                 )
@@ -50932,6 +50998,10 @@ mod tests {
     }
 
     async fn fire_and_settle(handler: &Handler, store: &MemoryStore, messages: &[IngressMessage]) {
+        fire_request_and_settle(handler, store, &request(messages.to_vec())).await;
+    }
+
+    async fn fire_request_and_settle(handler: &Handler, store: &MemoryStore, request: &Value) {
         let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
         loop {
             let firing_seq = match store.load("ses") {
@@ -50943,7 +51013,7 @@ mod tests {
             };
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             let response =
-                tokio::time::timeout(remaining, call_transform(handler, messages.to_vec()))
+                tokio::time::timeout(remaining, call_transform_request(handler, request.clone()))
                     .await
                     .expect("the transform answered within the wait budget");
             if response["history_summarizer"]["fired"] == true {
@@ -51068,6 +51138,236 @@ mod tests {
         let placeholder =
             |segment: &StoredHistorySegment| segment.title.starts_with("Unsummarized");
         assert!(!segments.iter().any(placeholder), "{segments:?}");
+    }
+
+    /// A request of `tokens` in 50,000 whose consumer keeps what no segment covers.
+    fn kept_request(messages: Vec<IngressMessage>, tokens: u64) -> Value {
+        let mut request = request_with_usage(messages, tokens, 50_000);
+        request["suffix_follows"] = json!(true);
+        request
+    }
+
+    /// Where the consumer keeps what no summary covers, the note takes messages out of the request, so it waits until the request is full.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        for number in 1..=tries {
+            fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
+            assert_eq!(calls(), number, "each try calls a model");
+        }
+
+        // The usual minute is over, and the longer wait is not.
+        expire_history_summarizer_backoff(&store);
+        let waiting = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        assert_eq!(waiting["history_summarizer"]["no_fire"], "backoff");
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.failure_backoff_at_ms =
+            Some(now_ms() - history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS - 1);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let fired = meta.history_summarizer.firing_seq;
+        let again = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        assert_eq!(again["history_summarizer"]["fired"], true, "{again}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.firing_seq > fired && state.state == HistorySummarizerPhase::Idle
+        })
+        .await;
+        assert_eq!(calls(), tries + 1, "one more try behind the longer wait");
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+
+        fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 48_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        let title = segments.first().map(|note| note.title.as_str());
+        assert!(
+            title.is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(calls(), tries + 1, "the note calls no model");
+    }
+
+    /// 78,000 of 80,000 soft and 100,000 hard is under 95 percent of the hard limit, so the messages stay.
+    /// At 95,000 of the hard limit the note is published even while the model cooldown is still live.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_note_uses_the_hard_limit_and_does_not_wait_out_a_model_cooldown() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        for _ in 0..tries {
+            fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
+        }
+        assert_eq!(calls(), tries);
+        let with_limits = |tokens: u64| {
+            let mut request = kept_request(big_messages(), tokens);
+            request["usage"]["context_limit_tokens"] = json!(80_000);
+            request["geometry"] = json!({
+                "usable_soft": 80_000,
+                "usable_hard": 100_000,
+                "derivation": "test"
+            });
+            request
+        };
+        let below = call_transform_request(&handler, with_limits(78_000)).await;
+        assert_eq!(below["history_summarizer"]["no_fire"], "backoff", "{below}");
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+        assert_eq!(calls(), tries, "a count under the hard wall calls no model");
+
+        let at_wall = call_transform_request(&handler, with_limits(95_000)).await;
+        assert_eq!(at_wall["history_summarizer"]["fired"], true, "{at_wall}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.state == HistorySummarizerPhase::Idle
+        })
+        .await;
+        let title = store
+            .load_history_segments("ses")
+            .unwrap()
+            .first()
+            .map(|note| note.title.clone());
+        assert!(
+            title
+                .as_deref()
+                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(calls(), tries, "the note at the hard wall calls no model");
+    }
+
+    /// No count of the request, now or stored: the note follows the eighth failure and calls no model.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_note_follows_the_eighth_failure_where_no_count_is_known() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        let uncounted = || {
+            let mut request = kept_request(big_messages(), 0);
+            request.as_object_mut().unwrap().remove("usage");
+            request
+        };
+        for _ in 0..tries {
+            fire_request_and_settle(&handler, &store, &uncounted()).await;
+        }
+        assert_eq!(calls(), tries, "each failure was a model call");
+        assert!(
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .last_usage
+                .as_ref()
+                .is_none_or(|usage| !usage.is_non_zero()),
+            "the session stored no count"
+        );
+        let noted = call_transform_request(&handler, uncounted()).await;
+        assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.state == HistorySummarizerPhase::Idle
+        })
+        .await;
+        let title = store
+            .load_history_segments("ses")
+            .unwrap()
+            .first()
+            .map(|note| note.title.clone());
+        assert!(
+            title
+                .as_deref()
+                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(calls(), tries, "the note calls no model");
+    }
+
+    /// A limit with the input count at zero is not a count, so the note follows the eighth failure.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_limit_without_a_count_does_not_hold_the_note_back() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        let uncounted = || {
+            let mut request = kept_request(big_messages(), 0);
+            request.as_object_mut().unwrap().remove("usage");
+            request
+        };
+        for _ in 0..tries {
+            fire_request_and_settle(&handler, &store, &uncounted()).await;
+        }
+        let mut limit_only = kept_request(big_messages(), 0);
+        limit_only["usage"]["context_limit_tokens"] = json!(80_000);
+        limit_only["geometry"] = json!({
+            "usable_soft": 80_000,
+            "usable_hard": 100_000,
+            "derivation": "test"
+        });
+        let noted = call_transform_request(&handler, limit_only).await;
+        assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
+        assert_eq!(calls(), tries, "a limit without a count calls no model");
+    }
+
+    /// A later request that brings a limit and no input count leaves the stored count where it was.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_limit_without_a_count_does_not_replace_a_stored_count() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 50_000)).await;
+        let mut limit_only = kept_request(big_messages(), 0);
+        limit_only["usage"]["context_limit_tokens"] = json!(80_000);
+        call_transform_request(&handler, limit_only).await;
+        let stored = store
+            .load("ses")
+            .unwrap()
+            .meta
+            .last_usage
+            .map(|usage| usage.current_total_input_tokens);
+        assert_eq!(stored, Some(50_000));
+    }
+
+    /// The count is of one first message. Where another stands first, before any summary, the longer wait is not for that part.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_that_begins_elsewhere_waits_no_longer_than_the_usual_minute() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((2, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let mut led = vec![wire_with_role("lead", 1, "system", "identity lead")];
+        led.extend(big_messages_from(2));
+        for _ in 0..history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES {
+            fire_request_and_settle(&handler, &store, &kept_request(led.clone(), 45_000)).await;
+        }
+        expire_history_summarizer_backoff(&store);
+        let waiting = call_transform_request(&handler, kept_request(led.clone(), 45_000)).await;
+        assert_eq!(waiting["history_summarizer"]["no_fire"], "backoff");
+
+        // Without the system message and the first ten, the same messages count from one again.
+        let mut rest = led.split_off(11);
+        for (message, ordinal) in rest.iter_mut().zip(1..) {
+            message.ordinal = ordinal;
+        }
+        fire_request_and_settle(&handler, &store, &kept_request(rest, 45_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        assert_eq!(segments.first().map(|first| first.start_message), Some(1));
     }
 
     /// `eidnara doctor` reads the last failed run of each harness from this report.

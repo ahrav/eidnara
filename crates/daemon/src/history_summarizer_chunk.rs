@@ -736,6 +736,8 @@ pub struct HistorySummarizerAssemblerConfig {
     pub fold_is_only_reclaim: bool,
     pub failure_backoff_at_ms: i64,
     pub min_chunk_tokens: usize,
+    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers.
+    pub placeholder_allowed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -794,8 +796,10 @@ pub struct AssembledHistorySummarizerFiring {
 pub const VARY_SEEDS_AFTER_FAILURES: u32 = 2;
 /// Failed firings on one chunk after which each further failure halves the chunk's token budget.
 pub const SHRINK_CHUNK_AFTER_FAILURES: u32 = 4;
-/// Failed firings on one chunk after which the daemon publishes a placeholder segment for the shrunken chunk instead of calling a model.
+/// Failed firings on one chunk after which the daemon publishes a placeholder segment for the shrunken chunk instead of calling a model, where [`HistorySummarizerAssemblerConfig::placeholder_allowed`] says so.
 pub const PLACEHOLDER_AFTER_FAILURES: u32 = 8;
+/// What a consumer that keeps the messages waits longer than the stored backoff, a minute, before one more firing on a chunk that a placeholder could have replaced. Each is a paid call, and the messages lose nothing by the wait.
+pub const EXHAUSTED_CHUNK_PAUSE_MS: i64 = 14 * 60_000;
 
 /// The seed hash key for a chunk retried after `failures` failed firings. Below [`VARY_SEEDS_AFTER_FAILURES`] it is the session id, so a first retry of a transient failure sends identical bytes; above it, each failure count selects its own deterministic seeds.
 fn seed_session_key(session_id: &str, failures: u32) -> String {
@@ -806,7 +810,7 @@ fn seed_session_key(session_id: &str, failures: u32) -> String {
     }
 }
 
-/// The chunk token budget after `failures` failed firings and `overruns` that ran into their time limit: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per overrun, since the same length would run as long again. Overruns alone take it no lower than a model is asked with behind failures.
+/// The chunk token budget after `failures` failed firings and `overruns` that ran into their time limit: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per overrun, since the same length would run as long again. Overruns alone take it no lower than the last try ahead of a placeholder. A model is asked at the size of the placeholder only where the consumer keeps the messages.
 fn retry_token_budget(token_budget: usize, failures: u32, overruns: u32) -> usize {
     const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
     let by_failures =
@@ -816,6 +820,19 @@ fn retry_token_budget(token_budget: usize, failures: u32, overruns: u32) -> usiz
         return token_budget;
     }
     (token_budget >> halvings).max(1)
+}
+
+/// The message that the next chunk starts at: the first one behind `last_end`, where the newest segment ends. While there is no segment, a system message starts none.
+pub fn next_chunk_start(messages: &[Arc<IngressMessage>], last_end: Option<u64>) -> Option<u64> {
+    messages
+        .iter()
+        .filter(|message| !message.ck.meta.synthetic)
+        .filter(|message| match last_end {
+            Some(end) => message.ordinal > end,
+            None => message.ck.role != "system",
+        })
+        .map(|message| message.ordinal)
+        .min()
 }
 
 /// The count kept for the chunk at `chunk_start` under `key`; one kept under another configuration does not apply.
@@ -1039,35 +1056,17 @@ pub fn assemble_history_summarizer_firing(
     let history_segment_set_generation = snapshot.history_segment_set_generation;
     let eligible_end = config.boundary.eligible_head.end;
     // Ranges are strictly increasing, so the newest rows carry the covered end.
-    let chunk_start =
-        if let Some(last_end) = history_segments.iter().map(|c| c.end_message as u64).max() {
-            let Some(next_present) = messages
-                .iter()
-                .filter(|message| !message.ck.meta.synthetic)
-                .map(|message| message.ordinal)
-                .filter(|ordinal| *ordinal > last_end && *ordinal < eligible_end)
-                .min()
-            else {
-                return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
-                    HistorySummarizerNoFireReason::EmptyChunk,
-                ));
-            };
-            next_present
-        } else {
-            let Some(first_live_eligible) = messages
-                .iter()
-                .filter(|message| !message.ck.meta.synthetic)
-                .filter(|message| message.ck.role != "system")
-                .map(|message| message.ordinal)
-                .filter(|ordinal| *ordinal < eligible_end)
-                .min()
-            else {
-                return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
-                    HistorySummarizerNoFireReason::EmptyChunk,
-                ));
-            };
-            first_live_eligible
-        };
+    let last_end = history_segments
+        .iter()
+        .map(|segment| segment.end_message as u64)
+        .max();
+    let Some(chunk_start) =
+        next_chunk_start(messages, last_end).filter(|start| *start < eligible_end)
+    else {
+        return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
+            HistorySummarizerNoFireReason::EmptyChunk,
+        ));
+    };
     if chunk_start >= eligible_end {
         return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
             HistorySummarizerNoFireReason::EmptyEligibleRange {
@@ -1089,6 +1088,7 @@ pub fn assemble_history_summarizer_firing(
         config.token_budget,
     );
     let token_budget = retry_token_budget(config.token_budget, chunk_failures, chunk_overruns);
+    let is_placeholder = config.placeholder_allowed && chunk_failures >= PLACEHOLDER_AFTER_FAILURES;
     let (mut chunk, mut identities) = build_chunk(
         messages,
         live,
@@ -1238,7 +1238,7 @@ pub fn assemble_history_summarizer_firing(
             now_ms,
             failure_backoff_at_ms: config.failure_backoff_at_ms,
             boundary_dates,
-            placeholder_output: (chunk_failures >= PLACEHOLDER_AFTER_FAILURES)
+            placeholder_output: is_placeholder
                 .then(|| placeholder_output(&chunk.chunk, chunk_failures)),
             chunk_failures,
             chunk_transcript: stored_chunk_transcript(messages, live, &chunk.chunk),
@@ -2495,6 +2495,7 @@ mod tests {
                     fold_is_only_reclaim: false,
                     failure_backoff_at_ms: 0,
                     min_chunk_tokens: 0,
+                    placeholder_allowed: true,
                 },
                 1,
             )
@@ -2851,6 +2852,7 @@ mod tests {
                 fold_is_only_reclaim: false,
                 failure_backoff_at_ms: 0,
                 min_chunk_tokens: 512,
+                placeholder_allowed: true,
             },
             1,
         )
@@ -2970,6 +2972,7 @@ mod tests {
                 fold_is_only_reclaim: true,
                 failure_backoff_at_ms: 0,
                 min_chunk_tokens: 512,
+                placeholder_allowed: true,
             },
             1,
         )
@@ -3051,6 +3054,7 @@ mod tests {
                 fold_is_only_reclaim: false,
                 failure_backoff_at_ms: 0,
                 min_chunk_tokens: 0,
+                placeholder_allowed: true,
             },
             1,
         )
@@ -3183,6 +3187,7 @@ mod tests {
                 fold_is_only_reclaim: false,
                 failure_backoff_at_ms: 0,
                 min_chunk_tokens: 2_000,
+                placeholder_allowed: true,
             },
             1,
         )
