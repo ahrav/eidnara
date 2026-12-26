@@ -53,14 +53,33 @@ fn client_filter() -> PathBuf {
     BUILT.get_or_init(built).clone()
 }
 
-/// A scratch directory of the test's own, which the test removes.
+/// A scratch directory of the test's own, which the test removes. A name that is taken is passed over, and what stands
+/// there is left alone: another run on a shared temporary directory can have this process's id.
 fn scratch(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
-    let made = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
-        .create(&path);
-    made.expect("a scratch directory");
-    path
+    let mut private = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+    let free = |place: u32| {
+        let path = std::env::temp_dir().join(format!("{name}-{}-{place}", std::process::id()));
+        match private.create(&path) {
+            Ok(()) => Some(path),
+            Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => None,
+            Err(error) => panic!("a scratch directory: {error}"),
+        }
+    };
+    (0..).find_map(free).expect("a free name")
+}
+
+/// A helper that cleared the name it is given would delete the first directory with what it holds.
+#[test]
+fn a_scratch_directory_leaves_what_stands_at_its_name() {
+    let first = scratch("through-program-scratch");
+    let kept = first.join("kept");
+    std::fs::write(&kept, b"kept").expect("a file in the first");
+    let second = scratch("through-program-scratch");
+    assert_ne!(first, second);
+    std::fs::remove_dir_all(&second).expect("the second goes");
+    assert!(kept.exists());
+    std::fs::remove_dir_all(&first).expect("the first goes");
 }
 
 /// The names in `dir`, sorted.
