@@ -2416,17 +2416,28 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
     mixed_run_start(text)?;
     if quote == Quote::Bare {
         let (ahead, value) = word.split_at(mixed_run_start(word)?);
-        if ahead.iter().filter(|byte| **byte == b'"').count() >= 2 {
+        let quotes = (0..ahead.len()).filter(|at| opens_with_a_double_quote(&ahead[*at..]));
+        if quotes.count() >= 2 {
             return None;
         }
-        let closing = value.iter().position(|byte| matches!(byte, b'"' | b'\''));
+        let closing = (0..value.len())
+            .find(|at| value[*at] == b'\'' || opens_with_a_double_quote(&value[*at..]));
         return Some(closing.map_or(word.len(), |at| {
             ahead.len() + trim_end(&value[..at], |byte| byte == b'\\').len()
         }));
     }
-    let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
+    let holds_the_other_kind = (0..text.len()).any(|at| match word[0] {
+        b'\'' => opens_with_a_double_quote(&text[at..]),
+        _ => text[at] == b'\'',
+    });
     let quote_len = if word[0] == b'\\' { 2 } else { 1 };
-    (!text.contains(&other_kind)).then_some(quote_len + text.len() + quote_len)
+    (!holds_the_other_kind).then_some(quote_len + text.len() + quote_len)
+}
+
+/// Whether `text` begins with a double quote, as a character or as some serializers write one in a
+/// string. An apostrophe closes no string of a record, so it counts as a character alone.
+fn opens_with_a_double_quote(text: &[u8]) -> bool {
+    text.starts_with(b"\"") || text.starts_with(b"\\u0022")
 }
 
 /// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a

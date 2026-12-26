@@ -1528,6 +1528,11 @@ fn quoted(text: &str) -> String {
     Value::from(text).to_string()
 }
 
+/// [`quoted`] as a serializer writes it that spells a quote as `\u0022`.
+fn quoted_with_escapes(text: &str) -> String {
+    quoted(&text.replace('"', "\u{e000}")).replace('\u{e000}', r"\u0022")
+}
+
 /// The record that `text` writes, where it writes one.
 fn record_in(text: &str) -> Option<Value> {
     serde_json::from_str(text)
@@ -1556,9 +1561,9 @@ fn keeps_its_members(before: &Value, after: &Value, value: &str) -> bool {
             before.len() == after.len()
                 && before.iter().zip(after).all(|(before, after)| {
                     // Another rule takes the whole string of a member that bears a secret's name.
-                    let is_a_secret = before.0 == "password: "
-                        && before.1.as_str().is_some_and(|text| text.contains(value))
-                        && after.1 == PASSWORD;
+                    let is_a_secret = (before.0 == "password: " && after.1 == PASSWORD
+                        || before.0 == "api_key: " && after.1 == "<REDACTED:api_key>")
+                        && before.1.as_str().is_some_and(|text| text.contains(value));
                     is_kept_around_a_mark(before.0, after.0, value)
                         && (is_a_secret || keeps_its_members(before.1, after.1, value))
                 })
@@ -1691,6 +1696,12 @@ fn a_record_whose_quotes_behind_a_fields_name_can_close_a_string_is_left_as_writ
     }
 }
 
+/// How a serializer writes a string, and the field's name in the records that it writes. The field
+/// form reads no plain `password`, `token`, or `secret` directly behind `\u0022`, whose digits join the
+/// name.
+type Writer = (fn(&str) -> String, &'static str);
+const WRITERS: [Writer; 2] = [(quoted, "password"), (quoted_with_escapes, "api_key")];
+
 /// A member of a record: a string or a number, or a scalar under a name of its own.
 struct Member {
     name: Option<String>,
@@ -1699,7 +1710,7 @@ struct Member {
     sentence: Option<bool>,
 }
 
-fn members(planted: &str, second: &str) -> Vec<Member> {
+fn members(planted: &str, second: &str, (quoted, field): Writer) -> Vec<Member> {
     let mut members: Vec<Member> = [
         "plain words",
         "Don't change it.",
@@ -1708,7 +1719,7 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
         "say \"hi\" twice",
         second,
     ]
-    .map(quoted)
+    .map(|text| quoted(&text.replace("password", field)))
     .into_iter()
     .chain(["1", "1234567890E1"].map(str::to_owned))
     .map(|value| Member {
@@ -1718,7 +1729,7 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
     })
     .collect();
     members.push(Member {
-        name: Some("Give the password: x".to_owned()),
+        name: Some(format!("Give the {field}: x")),
         value: "1234567890E1".to_owned(),
         sentence: None,
     });
@@ -1732,7 +1743,7 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
         ("password: ({})", false),
     ] {
         for behind in [" and more", " isn't it"] {
-            let sentence = sentence.replace("{}", planted) + behind;
+            let sentence = sentence.replace("password", field).replace("{}", planted) + behind;
             members.push(Member {
                 name: None,
                 value: quoted(&sentence),
@@ -1745,9 +1756,9 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
             }));
             // Split over the member, two quotes part the value from its name: the field form leaves
             // it, and another rule may take the whole string.
-            if let Some(value) = sentence.strip_prefix("password: ") {
+            if let Some(value) = sentence.strip_prefix(&format!("{field}: ")) {
                 members.push(Member {
-                    name: Some("password: ".to_owned()),
+                    name: Some(format!("{field}: ")),
                     value: quoted(value),
                     sentence: Some(false),
                 });
@@ -1768,7 +1779,11 @@ const STYLES: [[&str; 4]; 6] = [
     ["", ",\t", ":\t", " "],
 ];
 
-fn object(members: &[(&str, &str)], [open, between, colon, close]: [&str; 4]) -> String {
+fn object(
+    quoted: fn(&str) -> String,
+    members: &[(&str, &str)],
+    [open, between, colon, close]: [&str; 4],
+) -> String {
     let members: Vec<String> = members
         .iter()
         .map(|(name, value)| format!("{}{colon}{value}", quoted(name)))
@@ -1777,7 +1792,7 @@ fn object(members: &[(&str, &str)], [open, between, colon, close]: [&str; 4]) ->
 }
 
 /// Every record of `members`, by itself, in a record, and serialized once and twice into one.
-fn records(members: &[&Member]) -> Vec<String> {
+fn records(members: &[&Member], (quoted, _): Writer) -> Vec<String> {
     let mut records = Vec::new();
     for style in STYLES {
         let named: Vec<(&str, &str)> = members
@@ -1785,18 +1800,18 @@ fn records(members: &[&Member]) -> Vec<String> {
             .zip(["a", "b"])
             .map(|(member, name)| (member.name.as_deref().unwrap_or(name), &*member.value))
             .collect();
-        let mut written = vec![object(&named, style)];
+        let mut written = vec![object(quoted, &named, style)];
         if members.iter().all(|member| member.name.is_none()) {
             let [open, between, _, close] = style;
             let values: Vec<&str> = members.iter().map(|member| &*member.value).collect();
             written.push(format!("[{open}{}{close}]", values.join(between)));
         }
         for record in written {
-            let once = object(&[("a", &quoted(&record)), ("b", "1")], style);
+            let once = object(quoted, &[("a", &quoted(&record)), ("b", "1")], style);
             records.extend([
-                object(&[("a", &record), ("b", "1")], style),
-                object(&[("a", "1"), ("b", &quoted(&record))], style),
-                object(&[("a", &quoted(&once)), ("b", "1")], style),
+                object(quoted, &[("a", &record), ("b", "1")], style),
+                object(quoted, &[("a", "1"), ("b", &quoted(&record))], style),
+                object(quoted, &[("a", &quoted(&once)), ("b", "1")], style),
                 once,
                 record,
             ]);
@@ -1813,30 +1828,32 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
         generated(1, 12, &[UPPER, LOWER, DIGITS]),
         generated(2, 12, &[UPPER, LOWER, DIGITS]),
     );
-    let members = members(&planted, &second);
-    let pairs = members.iter().flat_map(|first| {
-        let first_is_a_sentence = first.sentence.is_some();
-        members
-            .iter()
-            .filter(move |second| !(first_is_a_sentence && second.sentence.is_some()))
-            .map(move |second| vec![first, second])
-    });
     let (mut read, mut failing) = (0, Vec::new());
-    for members in members.iter().map(|member| vec![member]).chain(pairs) {
-        let replaced = members.iter().any(|member| member.sentence == Some(true));
-        for text in records(&members) {
-            read += 1;
-            let output = redact_durable_text(&text).text;
-            let whole = record_in(&output).is_some_and(|after| {
-                keeps_its_members(&record_in(&text).unwrap(), &after, &planted)
-            });
-            if !whole || (replaced && output.contains(&planted)) {
-                failing.push(text);
+    for writer in WRITERS {
+        let members = members(&planted, &second, writer);
+        let pairs = members.iter().flat_map(|first| {
+            let first_is_a_sentence = first.sentence.is_some();
+            members
+                .iter()
+                .filter(move |second| !(first_is_a_sentence && second.sentence.is_some()))
+                .map(move |second| vec![first, second])
+        });
+        for members in members.iter().map(|member| vec![member]).chain(pairs) {
+            let replaced = members.iter().any(|member| member.sentence == Some(true));
+            for text in records(&members, writer) {
+                read += 1;
+                let output = redact_durable_text(&text).text;
+                let whole = record_in(&output).is_some_and(|after| {
+                    keeps_its_members(&record_in(&text).unwrap(), &after, &planted)
+                });
+                if !whole || (replaced && output.contains(&planted)) {
+                    failing.push(text);
+                }
             }
         }
     }
     failing.sort_by_key(String::len);
-    assert_eq!(read, 57_600);
+    assert_eq!(read, 115_200);
     assert!(
         failing.is_empty(),
         "{}: {:#?}",

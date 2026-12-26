@@ -868,6 +868,12 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         (r#"{\\\"a\\\":\\\"token: {}\\\" }"#, "{}"),
         (r"token: \t{} more", r"\t{}"),
         (r"token: '\\u0009{}' more", r"'\\u0009{}'"),
+        (r"{\u0022my token: {}\u0022:1 }", "{}"),
+        (r"{\\u0022a\\u0022:\\u0022my token: {}\\u0022 }", "{}"),
+        (r"token: {}\\\u0022 more", "{}"),
+        (r"token: \u0022{}\u0022 more", r"\u0022{}"),
+        (r#"token: "{}\u0027s" more"#, r#""{}\u0027s""#),
+        (r"token: {}\u0027s more", r"{}\u0027s"),
     ] {
         let input = template.replace("{}", value);
         assert_eq!(
@@ -941,6 +947,8 @@ fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_i
         r"token: \u002Fdocs\u002FOAuth2\u002Fsetup.md more",
         r"token: scope\u003dReadAll2 more",
         r"token: \u0022{-}\u0022 more",
+        r"{\u0022my token: \u0022:\u0022{} more\u0022}",
+        r"[\u0022'token: '\u0022,1,\u0022{} it's\u0022] more",
         "token: {}, more",
         "token: `{}` more",
         "token: [{}] more",
@@ -977,10 +985,10 @@ const LEADS: [&str; 12] = [
     "sshpass -p ",
     "docker login -u bob -p ",
 ];
-const WORD_PARTS: [&str; 36] = [
+const WORD_PARTS: [&str; 37] = [
     "Zx9", "kq7", "a", "9", "'", "\"", "`", "\\", "\\\"", "$", ";", "&", "|", "<", ">", "(", ")",
     "{", "}", "[", "]", ",", "=", "#", "!", "\\n", "\\ ", "-", " ", "\u{a0}", "\\\\", "\\'", " #",
-    "\\u000a", "\\t", MIXED_RUN,
+    "\\u000a", "\\t", "\\u0022", MIXED_RUN,
 ];
 /// Twelve letters and digits, the shortest run that makes a value of a word mid-line.
 const MIXED_RUN: &str = concat!("Zx9kq7", "Ab3cd4");
@@ -1006,7 +1014,7 @@ static FIELD_PATTERNS: LazyLock<[regex::Regex; 5]> = LazyLock::new(|| {
     let escaped_break = r"\\(?:[nr]|u000[aAdD])";
     let line_end = format!(r"^(?:[{BLK}]*(?:$|[{BRK}])|[{BLK}]+(?:#|\\{{0,7}}{escaped_break}))");
     let section = WORD_PATTERNS.0.as_str().strip_suffix('*').unwrap();
-    let quote = r#"\\*["']"#;
+    let quote = r#"\\*["']|\\+u0022"#;
     [
         escaped_break,
         &line_end,
@@ -1038,14 +1046,18 @@ fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usiz
                 && holds(u8::is_ascii_lowercase)
         })
         .expect(text);
+    let double_quotes = |text: &str| text.matches('"').count() + text.matches(r"\u0022").count();
     if let Some(section) = section.find(text) {
         assert_eq!(reported, section.end(), "{text:?}");
-        let other_kind = if text.starts_with('\'') { '"' } else { '\'' };
         let held = section.as_str().trim_start_matches('\\');
-        assert!(!held.contains(other_kind), "{text:?}");
+        let holds_the_other_kind = if held.starts_with('\'') {
+            double_quotes(held) > 0
+        } else {
+            held.contains('\'')
+        };
+        assert!(!holds_the_other_kind, "{text:?}");
     } else {
-        let ahead = &text[..run.start()];
-        assert!(ahead.matches('"').count() < 2, "{text:?}");
+        assert!(double_quotes(&text[..run.start()]) < 2, "{text:?}");
         let end = quote
             .find_at(&text[..word], run.end())
             .map_or(word, |quote| quote.start());
