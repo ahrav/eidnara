@@ -971,13 +971,13 @@ pub enum DenseLane<'a> {
 pub enum EmbedFailure {
     /// When the lane is starting, disabled, failing, busy, rejects the input, or serves another identity, the dense lane degrades.
     Unavailable(&'static str),
-    /// Inference ran and failed or broke an invariant; the request ends typed.
+    /// Inference ran and failed or broke an invariant; seen before the share ends, it ends the request typed.
     Faulted,
 }
 
-/// One query embedding, awaited by the route before it submits any blocking scan work.
+/// One query embedding. The route awaits it for at most the embedding's share of the request's budget and submits its blocking scan work once that wait ends, so the future can be dropped ahead of `deadline`.
 pub trait QueryEmbedder: Send + Sync {
-    /// Embeds `text`, finishing by `deadline`.
+    /// Embeds `text`, finishing by `deadline`, the request's own deadline and not the end of the share.
     fn embed<'a>(
         &'a self,
         text: &'a str,
@@ -985,7 +985,7 @@ pub trait QueryEmbedder: Send + Sync {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = EmbedResult> + Send + 'a>>;
 }
 
-/// The query waits for the inference slot ahead of background texts; a full query queue or a wait that reaches the deadline degrades the lane as busy.
+/// A full query queue degrades the lane as busy. A wait that reaches `deadline` reads as busy too, but the route ends its own wait earlier, at the embedding's share, and reports `slow`.
 impl QueryEmbedder for LocalEmbeddingsComponent {
     fn embed<'a>(
         &'a self,
