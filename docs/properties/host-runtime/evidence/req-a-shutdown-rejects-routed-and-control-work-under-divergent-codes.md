@@ -71,7 +71,9 @@ And a fourth, authoritative, under the registry lock:
 `handle_host_shutdown`'s write hook sets `draining` and calls `freeze_admission`
 together inside the writer task
 (`crates/host-runtime/src/dispatch.rs#handle_host_shutdown`), so the commit
-point and both fences coincide.
+point and both fences come together. The writer runs the hook once it has
+published the stop's response, so a client can read that response ahead of both
+fences.
 
 Protocol §10.2's two rows:
 
@@ -137,15 +139,21 @@ distinct reasons in one condition - frozen admission, a cancelled generation, or
 exhausted".
 
 Dependency: `handle_host_shutdown`'s commit hook is what makes the fence
-atomic with the commit point. If the hook is dropped unrun (every failure path of
+atomic with the commit point, though not with the response, which the peer can
+read before the hook starts. If the hook is dropped unrun (every failure path of
 `handle_host_shutdown` does drop it), `draining` is never set by that path and the
 fence only engages once the later shutdown sequence stores it.
 
 ## What a test must construct
 
-1. Start a host with a handler that can be held mid-request.
-2. Send `host.shutdown` and wait for its `Response`.
-3. On a second generation, send one routed `Request` and one `route.open`.
+1. Start a host whose `route_gone` callback is held, and open a second connection
+   and its route: the host registers no connection behind the commit. The held
+   callback keeps the drain open. A handler that waits does not, since the drain
+   cancels it.
+2. Send `host.shutdown` and wait until the publication file is gone, which the
+   shutdown sequence removes behind both fences. The `Response` is no such
+   barrier.
+3. On the second connection, send one routed `Request` and one `route.open`.
 4. Assert the routed request's terminal code is `server_busy` and the
    `route.open`'s is `target_unavailable`, and record that both were caused by
    the same fence.

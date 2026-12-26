@@ -7,11 +7,12 @@ loop in the file, so it is the only place where the answer can be yes.
 
 ## Evidence trail
 
-`crates/host-runtime/src/client.rs#open_route` holds the loop; without its
-`Ok` arm:
+`crates/host-runtime/src/client.rs#open_route` holds the loop; `{ ... }` stands
+for what is left out:
 
 ```
 let deadline = Instant::now() + CLIENT_ROUTE_OPEN_TIMEOUT;
+let body = match route_open_body(&target, &identity) { ... }; // a refused encoding returns here
 let mut backoff = Duration::from_millis(25);
 loop {
     let response = self
@@ -79,10 +80,10 @@ bound. The doc's clearest statement is in Section 8.3:
 > each code keeps exactly one recovery rule in Section 10.2.
 
 `target_unavailable` is described as a route-admission failure, which implies no
-bind. The other three are not characterised at that level of precision anywhere I
-found. `module_timeout` is the one whose name suggests a deadline rather than a
-completed rejection, and a deadline can expire while the operation it bounded is
-still running.
+bind. The document does not characterise the other three at that level of
+precision, and `module_timeout` is the one whose name suggests a deadline rather
+than a completed rejection. The host's code settles them for this host; see the
+first question of the investigation log.
 
 The client does have a partial mitigation for a late bind:
 
@@ -107,12 +108,15 @@ arrives while the generation is still live.
 
 ## Failure scenario
 
+This scenario needs a peer that breaks Section 8.2: the host of this tree sends no
+terminal for a bind whose callback is still running.
+
 A caller calls `open_route`. Attempt 1 is answered `Error{code:"module_timeout"}`.
-Suppose that is the host's own deadline on a module bind that is still in progress.
+Suppose that is such a peer's own deadline on a module bind that is still in progress.
 The client sleeps 25 ms and issues attempt 2 with a fresh correlation. Attempt 2
 succeeds and returns `(7, 77)`, which the caller caches.
 
-The module then completes attempt 1's bind. The host emits a `Response` on `0/0`
+The module then completes attempt 1's bind. The peer emits a `Response` on `0/0`
 for attempt 1's correlation, which is no longer pending.
 `crates/host-runtime/src/client.rs#dispatch` finds no entry, sees a channel-0
 `Response`, and calls `release_stranded_route`, which sends a route `Goodbye`
@@ -129,14 +133,16 @@ which is already ending, so the practical leak is bounded by the generation.
 
 The worse case is repetition. With 25 ms doubling to a 500 ms cap inside a 30-second
 deadline, a caller can make roughly 60 attempts. If each `module_timeout` leaves a
-bind in flight, the host accumulates up to 60 route and channel permits for one
+bind in flight, such a peer accumulates up to 60 route and channel permits for one
 `open_route` call, reclaimed only as their late responses arrive. Combined with
 `client-a-live-route-handles-are-bounded-only-by-the-host`, that pushes the host
 toward `target_unavailable`, which is itself a retried code, which produces more
 attempts.
 
-Whether any of this happens turns entirely on the open question. This record is
-worded as a dependency, not a defect, because I could not resolve it.
+None of this happens with the host of this tree, which sends no error for a bind
+that can still answer. This record is worded as a
+dependency, not a defect: the client rests on the host's order, a bind closed
+ahead of its error, and checks nothing of it itself.
 
 ## Timing windows and dependencies
 
@@ -153,7 +159,8 @@ arrive.
 
 ## What a test must construct
 
-1. A peer that answers the first `route.open` with `Error{code:"module_timeout"}`,
+1. A scripted peer that breaks the protocol: it answers the first `route.open` with
+   `Error{code:"module_timeout"}`,
    then also binds a route and emits a late `Response` on `0/0` naming a second
    handle, and answers the second `route.open` normally.
 2. Assert the caller received exactly one handle.
@@ -177,19 +184,25 @@ already builds most of the fixture for steps 1 through 3.
 - Sources examined: `docs/host-wire-protocol.md:4258` (the `server_busy` versus
   `target_unavailable` split and the claim that "each code keeps exactly one
   recovery rule in Section 10.2"), the loop's guard, `release_stranded_route`,
-  and the retry allowlist's four members.
+  the retry allowlist's four members, and the host's
+  `crates/host-runtime/src/dispatch.rs#open_route`.
 - Findings: the doc's design principle is that each code carries one recovery rule,
   which only works if each code's meaning is definite. `target_unavailable` is
   explicitly a route-admission failure. `unknown_module` and `module_reloading` are
   naturally pre-bind conditions. `module_timeout` is the outlier: a timeout is by
-  construction a statement about the observer, not about the observed. The doc does
-  not say whether the host cancels the underlying bind before emitting it.
-- Missing evidence: the host's `route.open` handler and its timeout path. That is
-  `control.rs` or `dispatch.rs`, sub-part 2e.
-- Conclusion: unresolved, needs the 2e control-handler pass. If the host cancels
-  the bind before emitting `module_timeout`, this record downgrades to a
-  positive record about a correctly-guarded retry. If it does not, the retry is
-  an effect-duplication path and the record's impact stands.
+  construction a statement about the observer, not about the observed. Section 8.2
+  releases a rejected bind ahead of its error and names no terminal for a timeout;
+  it does not say that no host sends one. The
+  host's code does: in `crates/host-runtime/src/dispatch.rs#open_route` a bind
+  callback past its deadline is fatal to the host and is answered by no terminal,
+  and a bind that the handler rejects is closed ahead of its error, whatever code
+  the handler chose.
+- Missing evidence: none for this host. The document leaves open which codes a
+  host may send.
+- Conclusion: resolved for the host of this tree, as the record of this name in
+  [the catalog](../catalog.md) says: no terminal that the client retries on leaves
+  a bind behind. Whether the client should rest on that order is a question of the
+  contract and stays open there.
 
 ### Q: Does the client ever retry a routed request?
 

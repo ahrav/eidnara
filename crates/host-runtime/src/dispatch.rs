@@ -843,7 +843,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
         )
         .await;
     // Earlier stalled frames can delay the committing response until the write deadline.
-    // The admission deadline covers write completion so stalled earlier frames cannot retain `ResponseInFlight` indefinitely.
+    // The task below holds the write to the admission deadline, so stalled earlier frames cannot retain `ResponseInFlight` indefinitely. It ends once a shutdown from another source begins; the drain's stall rule, the writer's own frame deadline and the shutdown deadline then bound the write.
     // Write-deadline expiry before commit retires the generation.
     // Retiring the generation drops `CommitOnAck` without committing and reopens the latch.
     let shutdown = shared.shutdown.clone();

@@ -39,7 +39,10 @@ connections, not by the pending permit pool.
 - `crates/host-runtime/src/dispatch.rs#handle_host_shutdown` ends by spawning a
   watchdog that cancels the generation token at the same absolute deadline,
   which retires the writer and drops a still-queued hook. This is what stops
-  `ResponseInFlight` from pinning the latch forever behind a slow reader.
+  `ResponseInFlight` from pinning the latch forever behind a slow reader while
+  the host serves. The watchdog ends once a shutdown from another source begins;
+  the drain's stall rule, the writer's own frame deadline and the shutdown
+  deadline bound the write then.
 - `crates/host-runtime/src/lifecycle.rs#commit` is unconditional while
   `crates/host-runtime/src/lifecycle.rs#reopen` is guarded on
   `ResponseInFlight`, so a late reopen after a commit is a no-op.
@@ -75,8 +78,12 @@ The property holds as written; the excluded scenario is a double stop.
 
 The exclusion window is the interval between `try_own` returning `Owner` and the
 hook running or dropping, which spans a charge acquisition, an encode, a queue
-admission, and a full-frame write - all bounded by the one absolute deadline
-that `handle_host_shutdown` takes behind the hook. Two requesters must overlap
+admission, and a full-frame write. The one absolute deadline that
+`handle_host_shutdown` takes behind the hook bounds the charge and the queue
+admission, and its watchdog holds the write to it by cancelling the connection,
+as the evidence trail says. The frame carries only the later deadline that its
+writer gives it, so a write can still commit where the watchdog is late or has
+ended. Two requesters must overlap
 inside it. Nothing here needs a fault to be reachable, but reaching the
 reopen-then-recommit sequence needs a pre-acknowledgement failure on the first
 owner (fault class H8 or H3 in the fault map). Multi-thread scheduling (H1) is
