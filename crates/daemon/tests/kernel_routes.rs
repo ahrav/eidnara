@@ -9884,6 +9884,31 @@ fn chain_with_an_unknown_member(root: &Path) -> Value {
     request
 }
 
+/// Runs `round` until one round leaves the two counts of `readers` where they stood. The daemon's own passes take
+/// readers too and stand five seconds apart at the least, so the rounds go on for twice that at the most. A request
+/// that takes a reader moves a count at every round. A round opens its routes from the channel it is given up.
+async fn assert_takes_no_reader(
+    readers: impl Fn() -> (usize, usize),
+    mut round: impl AsyncFnMut(u16),
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut channel = 21;
+    loop {
+        let before = readers();
+        round(channel).await;
+        let after = readers();
+        if after == before {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a reader was taken with memory off at each round, the last from {before:?} to {after:?}"
+        );
+        channel += 10;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 /// The members of the forms of `kernel.read`: plain, at a snapshot of each surface the gateway does not read, at a
 /// snapshot above any tip, which the store alone could refuse, at snapshot 0, the least a route serves, behind a
 /// position ahead of every row, gated, by ids and matching.
@@ -9966,22 +9991,22 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let applied = [kept, mark, mark_preview];
 
     turn_memory_off(&daemon.project);
-    // The daemon's own passes take readers too. The first of them that finds the store open starts five seconds
-    // behind the daemon's start at the earliest, and the requests below end well ahead of it.
     let tip = store.tip().unwrap();
-    let before = readers();
-    let mut plugins = Vec::new();
-    for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "another-harness")] {
-        let route = daemon.bind_as(channel, harness).await;
-        daemon.assert_serves_no_memory(route).await;
-        plugins.push(route);
-    }
-    let observer = daemon.bind_as(24, "cli").await;
-    daemon.assert_serves_no_memory(observer).await;
-    for route in plugins {
-        daemon.assert_refuses_a_commit(route, &applied).await;
-    }
-    assert_eq!(readers(), before, "a reader was taken with memory off");
+    assert_takes_no_reader(readers, async |channel| {
+        let mut plugins = Vec::new();
+        for (offset, harness) in [(0, "opencode"), (1, "pi"), (2, "another-harness")] {
+            let route = daemon.bind_as(channel + offset, harness).await;
+            daemon.assert_serves_no_memory(route).await;
+            plugins.push(route);
+        }
+        let observer = daemon.bind_as(channel + 3, "cli").await;
+        daemon.assert_serves_no_memory(observer).await;
+        for route in plugins {
+            daemon.assert_refuses_a_commit(route, &applied).await;
+        }
+    })
+    .await;
+    let observer = daemon.bind_as(20, "cli").await;
     assert_eq!(store.tip().unwrap(), tip, "a refused commit wrote");
 
     // The receipts are there to answer from: a route that may commit replays each of the three.
@@ -10055,10 +10080,11 @@ async fn a_gateways_route_over_an_unread_file_asks_nothing_of_the_store() {
         )
     };
     empty_the_file(&daemon.project);
-    let before = readers();
-    let gateway = daemon.bind_as(21, "cli").await;
-    daemon.assert_serves_no_memory(gateway).await;
-    assert_eq!(readers(), before, "a reader was taken over the unread file");
+    assert_takes_no_reader(readers, async |channel| {
+        let gateway = daemon.bind_as(channel, "cli").await;
+        daemon.assert_serves_no_memory(gateway).await;
+    })
+    .await;
     let request = read_with(&daemon.project, &json!({}));
     let (read, units) = daemon.call_counting_units(daemon.route, request).await;
     assert_eq!(
