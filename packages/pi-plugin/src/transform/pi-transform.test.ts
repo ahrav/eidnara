@@ -1892,7 +1892,7 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
             expect(byId.get(id)?.message).toEqual(stored);
             expect("userTyped" in (byId.get(id)?.message ?? {})).toBe(false);
         }
-        // `userTyped` has the one value `false`, and a typed line the stored text does not begin with, as a template's body does not, never reaches the daemon.
+        // `userTyped` has the one value `false`, and the request holds no typed line that the stored text does not begin with, as a template's body does not.
         expect(wire).not.toContain("/release v2");
         expect(wire).not.toContain('"userTyped":true');
         expect(wire).not.toContain('"typedLine"');
