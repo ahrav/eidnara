@@ -2792,12 +2792,12 @@ impl CaptureWork {
     /// frozen plan, the Kernel holds another receipt for the job, or a
     /// correction's successor id already holds a row: the plan
     /// is released and the source is extracted again after the dispatch
-    /// backoff, until the dispatch cap abandons it. A refusal of the plan as
-    /// frozen counts as a dispatch, so its backoff doubles and the source is
-    /// abandoned at the dispatch cap. Any other failure keeps the plan and
-    /// retries on the dispatch backoff. A failure before the plan was read
-    /// sets the backoff on the job as the queue read it. Returns how the
-    /// publication left the source.
+    /// backoff, or abandoned where it has nine dispatches or more. A refusal of
+    /// the plan as frozen counts as a dispatch, so its backoff doubles and the
+    /// source is abandoned where that count comes to nine or more. Any other
+    /// failure keeps the plan and retries on the dispatch backoff. A failure
+    /// before the plan was read sets the backoff on the job as the queue read
+    /// it. Returns how the publication left the source.
     fn publish_or_recover(
         &self,
         job: &CaptureJob,

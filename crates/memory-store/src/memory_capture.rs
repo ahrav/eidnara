@@ -739,9 +739,8 @@ impl MemoryStore {
     /// A rejected kernel transaction made no write. When the job still holds
     /// `frozen` at the dispatch count `attempts` the commit read beside it,
     /// its plan is released and the source is extracted again after
-    /// `retry_at_ms`. Each extraction records a dispatch, so a conflict that
-    /// planning again cannot clear ends at [`MAX_CAPTURE_ATTEMPTS`]: the
-    /// source is abandoned, which releases its text and keeps its identity
+    /// `retry_at_ms`. A conflict met at [`MAX_CAPTURE_ATTEMPTS`] dispatches or
+    /// more abandons the source, which releases its text and keeps its identity
     /// and error. A committed source is immutable.
     pub fn retry_memory_capture_reconciliation(
         &self,
@@ -845,9 +844,9 @@ impl MemoryStore {
     /// Records a kernel refusal of the frozen plan `frozen`, read at the
     /// dispatch count `attempts`, as one dispatch.
     /// The same plan meets the same refusal until canonical state changes, so
-    /// it is held to [`MAX_CAPTURE_ATTEMPTS`] dispatches, those of the model
-    /// included. Reaching them abandons the source, which releases its
-    /// text and plan and keeps its identity and `code`. A job that holds
+    /// the refusal that brings the source's dispatches, those of the model
+    /// included, to [`MAX_CAPTURE_ATTEMPTS`] or more abandons it, which releases
+    /// its text and plan and keeps its identity and `code`. A job that holds
     /// another plan, a later freeze of the same bytes, or none is left as it
     /// is.
     pub fn refuse_memory_capture_commit(
@@ -2085,7 +2084,7 @@ mod tests {
     }
 
     /// A conflict releases the plan and waits for its retry deadline. The
-    /// conflict met on the last dispatch of the allowance abandons the source.
+    /// conflict met at the ninth dispatch abandons the source.
     #[test]
     fn a_conflict_backs_off_and_is_abandoned_at_the_dispatch_cap() {
         let dir = tempfile::tempdir().unwrap();
