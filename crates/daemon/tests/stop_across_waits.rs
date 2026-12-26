@@ -1421,7 +1421,9 @@ async fn outage_run(given_back: u64) -> (Vec<String>, Vec<String>, String, usize
     let began = Instant::now();
     let mut steps = Vec::new();
     let (mut returned, mut failed) = (0, false);
-    while began.elapsed() < Duration::from_secs(900) {
+    // The harness flushes for `H142_OUTAGE_LIMIT_S` (900) seconds at most.
+    let limit = Duration::from_secs(env_count("H142_OUTAGE_LIMIT_S", 900));
+    while began.elapsed() < limit {
         let work = harness.next().await.expect("the next is answered");
         if work_kind(&work) != "extraction" {
             if work["state"] == "ready" {
@@ -1483,12 +1485,145 @@ async fn a_statement_whose_model_failed_once_is_stored() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "five minutes: the delays between nine dispatches double from one second to 128"]
 async fn a_statement_behind_a_provider_outage_survives_one_failure_of_its_model() {
-    let (steps, queue, status, stored) = outage_run(env_count("H142_OUTAGE_DISPATCHES", 8)).await;
+    let given_back = env_count("H142_OUTAGE_DISPATCHES", 8);
+    let (steps, queue, status, stored) = outage_run(given_back).await;
     println!(
-        "STOPWAIT outage, eight dispatches given back as provider_unavailable: steps {steps:?}; queue at the end {queue:?}; status {status}; stored {stored}"
+        "STOPWAIT outage, {given_back} dispatches given back as provider_unavailable: steps {steps:?}; queue at the end {queue:?}; status {status}; stored {stored}"
     );
     assert_eq!(
         stored, 1,
         "the statement is stored once behind the outage: {steps:?}"
     );
+}
+
+/// A typed correction whose target moves under its frozen plan, on the default configuration.
+/// One statement is stored. The user types its correction in an OpenCode session. The first
+/// `given_back` dispatches of the correction's extraction are given back as
+/// `provider_unavailable`. The next one is taken, and ahead of its answer a Pi session of the same
+/// project corrects the same statement (to a port of its own), so the answer's replacement names
+/// a statement that is gone and meets a conflict of the Kernel. Every later dispatch is answered.
+/// Returns the steps, the queue at the end, the status, and how many visible memories hold the
+/// statement's first port and how many the OpenCode session's corrected one.
+async fn conflict_run(given_back: u64) -> (Vec<String>, Vec<String>, String, (usize, usize)) {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let harness = Harness::start(root.path(), "conflict-behind-outage").await;
+    harness.offer(0, 1).await;
+    harness.drain(Duration::from_secs(60)).await;
+    let mut offer = harness.body("memory.capture");
+    offer["messages"] = json!([{"id": "fix-0", "role": "user", "text": correction(0)}]);
+    harness.call(offer).await.expect("the offer is answered");
+    let answer = |work: &Value| correcting_answer(work, 1);
+    let began = Instant::now();
+    let limit = Duration::from_secs(env_count("H142_OUTAGE_LIMIT_S", 900));
+    let mut steps = Vec::new();
+    let (mut returned, mut moved) = (0, false);
+    while began.elapsed() < limit {
+        let work = harness.next().await.expect("the next is answered");
+        if work_kind(&work) != "extraction" {
+            if work["state"] == "ready" {
+                steps.push(format!("{}s ready", began.elapsed().as_secs()));
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            continue;
+        }
+        let mut how = "answered".to_owned();
+        let body = if returned < given_back {
+            returned += 1;
+            how = "given back as provider_unavailable".to_owned();
+            let mut body = harness.body("memory.capture.submit");
+            body["lease"] = work["lease"].clone();
+            body["error"] = json!("provider_unavailable");
+            body
+        } else {
+            if !moved {
+                moved = true;
+                let corrected = pi_corrects(&harness).await;
+                how = format!(
+                    "answered behind a Pi session's correction of its target ({corrected})"
+                );
+            }
+            harness.submit_body(&work, answer(&work))
+        };
+        let told = match harness.call(body).await {
+            Ok(told) => told["state"].as_str().unwrap_or("none").to_owned(),
+            Err(code) => code,
+        };
+        steps.push(format!(
+            "{}s extraction {how}: {told}",
+            began.elapsed().as_secs()
+        ));
+    }
+    let status = harness
+        .call(harness.body("memory.capture.status"))
+        .await
+        .map_or_else(|code| code, |status| status.to_string());
+    let state = harness.state(1).await[0];
+    (steps, queue(root.path()), status, (state.1, state.2))
+}
+
+/// The comparison: with no outage, the correction whose target was retired under its plan is
+/// planned again and stored.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_correction_whose_target_moved_is_planned_again() {
+    let (steps, queue, status, (old, new)) = conflict_run(0).await;
+    println!(
+        "STOPWAIT conflict, no dispatch given back: steps {steps:?}; queue at the end {queue:?}; status {status}; visible under the first port {old}, under the corrected one {new}"
+    );
+    assert_eq!((old, new), (0, 1), "{steps:?}");
+}
+
+/// Eight dispatches are given back as `provider_unavailable` first. The correction is then
+/// planned again and stored, as in the comparison.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "seven minutes: the delays between the dispatches double from one second to 128"]
+async fn a_correction_behind_a_provider_outage_whose_target_moved_is_planned_again() {
+    let given_back = env_count("H142_OUTAGE_DISPATCHES", 8);
+    let (steps, queue, status, (old, new)) = conflict_run(given_back).await;
+    println!(
+        "STOPWAIT conflict, {given_back} dispatches given back as provider_unavailable: steps {steps:?}; queue at the end {queue:?}; status {status}; visible under the first port {old}, under the corrected one {new}"
+    );
+    assert_eq!(
+        (old, new),
+        (0, 1),
+        "the correction is stored behind the outage: {steps:?}"
+    );
+}
+
+/// A Pi session of the harness's project types a correction of statement 0, to port 6,000, and
+/// its extraction is claimed on Pi's own queue and answered with a replacement. Returns what the
+/// daemon answered the submission.
+async fn pi_corrects(harness: &Harness) -> String {
+    let session = "pi-corrects";
+    let route = harness
+        .client
+        .open_route(
+            host_runtime::RouteTarget {
+                module_id: "context".to_owned(),
+                kind: TargetKind::ToolProvider,
+            },
+            support::direct_host::identity(harness.fixture.root(), "pi", session),
+        )
+        .await
+        .expect("the Pi route opens");
+    let call = |body: Value| ask(&harness.client, route, body, EXCHANGE);
+    let text = format!(
+        "Correction: the service {} listens on port 6000 in staging now.",
+        token(0)
+    );
+    let offer = json!({"method": "memory.capture", "session_id": session, "messages": [
+        {"id": "fix-pi", "role": "user", "text": text},
+    ]});
+    call(offer).await.expect("Pi's offer is answered");
+    let next =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "test/model"});
+    let work = call(next).await.expect("Pi's next is answered");
+    if work_kind(&work) != "extraction" {
+        return format!("no work: {}", work["state"]);
+    }
+    let submit = json!({"method": "memory.capture.submit", "session_id": session,
+        "lease": work["lease"], "model": work["model"], "output": correcting_answer(&work, 1)});
+    call(submit)
+        .await
+        .map_or_else(|code| code, |told| told["state"].to_string())
 }
