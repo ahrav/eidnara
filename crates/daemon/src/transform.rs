@@ -2756,12 +2756,7 @@ fn newest_fold_below_an_edit(
     projection: &wire::MessageProjection<'_>,
     enforcement: &IdentityEnforcement,
 ) -> Result<Option<i64>, TransformError> {
-    let edited: BTreeSet<&str> = enforcement
-        .tail_re_adoptions
-        .iter()
-        .filter(|re_adoption| re_adoption.is_edit)
-        .map(|re_adoption| re_adoption.mid.as_str())
-        .collect();
+    let edited = enforcement.edited();
     if edited.is_empty() {
         return Ok(None);
     }
@@ -6301,10 +6296,25 @@ struct TailIdentityReAdoption {
 #[derive(Debug, Default)]
 struct IdentityEnforcement {
     tail_re_adoptions: Vec<TailIdentityReAdoption>,
+    /// The newest assistant message of a turn under way, where it is another than the one whose identity is stored.
+    /// Nothing is adopted for it.
+    edited_provisional: Option<String>,
     /// `None` when enforcement did not run, so the stored basis stamp is left alone.
     basis_re_adoptions: Option<Vec<String>>,
     /// The keys of the frozen units that were made of what a message held before it was edited.
     outdated_units: HashSet<String>,
+}
+
+impl IdentityEnforcement {
+    /// The messages that a fold which no request has held yet would hide the new content of.
+    fn edited(&self) -> BTreeSet<&str> {
+        let re_adopted = self.tail_re_adoptions.iter().filter(|one| one.is_edit);
+        let provisional = self.edited_provisional.as_deref();
+        re_adopted
+            .map(|one| one.mid.as_str())
+            .chain(provisional)
+            .collect()
+    }
 }
 
 /// A fingerprint basis change never alters a vector's length or block tags.
@@ -6448,10 +6458,15 @@ fn enforce_block_identity(
     let mut re_adoptions = Vec::new();
     let mut basis_re_adoptions = Vec::new();
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
+    let mut edited_provisional = None;
     for (mid, vector) in &projection.identity_by_mid {
-        if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
+        if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
+        // No pass keeps the identity of the message that the turn can still be writing. One that is stored is of a pass
+        // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
+        // that can compare the two: it takes the identity away.
+        let is_provisional = provisional_tail_mid == Some(mid.as_str());
         let Some(stored) = stored_identities.get(mid) else {
             continue;
         };
@@ -6459,7 +6474,9 @@ fn enforce_block_identity(
             continue;
         }
         if trailing_blank_identity_replays_stored(req, core, mid, stored) {
-            if latest_assistant_reasoning_mutation_exempt_mid(&req.projection) == Some(mid.as_str())
+            if !is_provisional
+                && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
+                    == Some(mid.as_str())
                 && frozen_trailing_blank_decision(core, mid)
                     == Some(FrozenTrailingBlankDecision::Strip)
             {
@@ -6473,9 +6490,12 @@ fn enforce_block_identity(
             continue;
         }
         // Replay and typed fingerprints can differ for identical block bytes.
-        // Matching tags on replay-basis rows indicate a basis change, not identity drift.
+        // Matching tags on replay-basis rows indicate a basis change, not identity drift. An edit that changes the
+        // text of such a row alone looks the same, so it is not seen.
         if replay_basis && same_block_tags(stored, vector) {
-            basis_re_adoptions.push(mid.clone());
+            if !is_provisional {
+                basis_re_adoptions.push(mid.clone());
+            }
             continue;
         }
         // A frozen payload is derived from its target's earlier content; rendering it over the
@@ -6492,6 +6512,10 @@ fn enforce_block_identity(
             };
             let outdated = core.frozen_units.iter().filter(is_outdated);
             outdated_units.extend(outdated.map(|unit| unit.key.clone()));
+        }
+        if is_provisional {
+            edited_provisional = Some(mid.clone());
+            continue;
         }
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
@@ -6526,6 +6550,7 @@ fn enforce_block_identity(
     }
     IdentityEnforcement {
         tail_re_adoptions: re_adoptions,
+        edited_provisional,
         basis_re_adoptions: Some(basis_re_adoptions),
         outdated_units,
     }
@@ -23058,6 +23083,59 @@ pub(crate) mod tests {
         }
     }
 
+    /// A pass keeps no identity of the newest answer of a turn under way. Where an earlier pass took it as settled, the
+    /// one of then is still there, and the first pass that finds it newest compares the two: a fold in no request yet
+    /// and what was frozen of the answer go where it was edited, and stay where it was not.
+    #[test]
+    fn the_newest_answer_is_compared_with_what_an_earlier_pass_took_for_settled() {
+        for answer in ["as sent", "edited"] {
+            for (has_fold, refreshes) in [(true, false), (true, true), (false, false)] {
+                let label = format!("{answer} {has_fold} {refreshes}");
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let window = |answer: &str| {
+                    vec![
+                        item("ask", 1, "a question"),
+                        wire_item("assistant", "answer", 2, &[answer]),
+                    ]
+                };
+                run(&s, &req("ses", "cfg0", window("as sent")), &spine());
+                let identities = s.all_block_identities_for_test("ses");
+                assert!(identities.contains_key("answer"), "enabling state: {label}");
+                if has_fold {
+                    s.append_history_segments("ses", &[comp(1, 1, 2, "answer", "S1")])
+                        .unwrap();
+                } else {
+                    let unit = red_unit("answer#0", "drop", "[dropped]");
+                    append_historical_frozen_reductions(&s, "ses", &[unit]);
+                }
+                if refreshes {
+                    s.arm_soft_refresh("ses").unwrap();
+                }
+
+                let mut messages = window(answer);
+                messages.push(item("next", 3, "what comes next"));
+                let mut request = req("ses", "cfg0", messages);
+                request.mid_turn = true;
+                let served = run(&s, &request, &spine());
+                let served = serde_json::to_string(&served.messages).unwrap();
+                let is_edited = answer == "edited";
+                assert_eq!(served.contains("edited"), is_edited, "{label}: {served}");
+                let is_left = if has_fold {
+                    !s.load_history_segments("ses").unwrap().is_empty()
+                } else {
+                    let units = s.load("ses").unwrap().core.frozen_units;
+                    units.iter().any(|unit| unit.key == "red:answer#0")
+                };
+                assert_eq!(is_left, !is_edited, "{label}");
+                if is_edited {
+                    let identities = s.all_block_identities_for_test("ses");
+                    assert!(!identities.contains_key("answer"), "{label}");
+                }
+            }
+        }
+    }
+
     /// Two changes of a stored identity are no edits: a late blank that a frozen decision strips, and another basis of
     /// the same bytes.
     #[test]
@@ -23080,6 +23158,7 @@ pub(crate) mod tests {
                     old_hash_prefix: String::new(),
                     new_hash_prefix: String::new(),
                 }],
+                edited_provisional: None,
                 basis_re_adoptions: Some(vec!["a".to_string()]),
                 outdated_units: HashSet::new(),
             };

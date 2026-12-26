@@ -1319,10 +1319,10 @@ repository, on the evaluation host.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen, and neither is one of an answer that was the newest of its turn when it was edited. The
-  plugin measures a window on from the size of the last one, and anew where a message of that one was edited. A run of
-  the summarizer that fails takes nothing out of the request of OpenCode or Pi either: the window stands still and the
-  next run starts at the same message.
+  use an edit is not seen. The newest answer of a turn is compared once with what an earlier pass had taken as settled,
+  and an edit behind that is not seen either. The plugin measures a window on from the size of the last one, and anew
+  where a message of that one was edited. A run of the summarizer that fails takes nothing out of the request of
+  OpenCode or Pi either: the window stands still and the next run starts at the same message.
   There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
   have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
   "Messages 5-9 were not summarized". It waits until the provider's count has reached 95 percent of the model's hard
