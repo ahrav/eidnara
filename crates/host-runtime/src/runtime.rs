@@ -1176,6 +1176,10 @@ async fn shutdown_sequence<H: HostHandler>(
     guard: &mut InstanceGuard,
 ) -> bool {
     let deadline = Instant::now() + shared.timing.shutdown_deadline;
+    // The drain waits for each writer to finish, so it is a wait of the stall rule, also where no other connection
+    // waits: a peer that leaves a frame with egress bytes, or its full pending set, unread for the stall bound is
+    // retired then. The deadline above still ends the whole drain, and comes first for a frame taken late.
+    let _drain = shared.egress_budget.wait_to_drain();
 
     // `accept_loop` has returned before shutdown freezes admission.
     // route opens and new routed dispatch observe `draining`.

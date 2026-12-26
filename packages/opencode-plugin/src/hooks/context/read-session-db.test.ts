@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import * as logger from "../../shared/logger";
 import { Database, type SqliteReader } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -808,10 +808,11 @@ describe("isMidTurnFromOpenCodeDb", () => {
     });
 });
 
-function useTempDataHome(prefix: string): void {
+function useTempDataHome(prefix: string): string {
     const dir = mkdtempSync(join(tmpdir(), prefix));
     tempDirs.push(dir);
     process.env.XDG_DATA_HOME = dir;
+    return dir;
 }
 
 interface MessageRow {
@@ -824,8 +825,10 @@ interface MessageRow {
     timeCreated: number;
 }
 
-function createOpenCodeDb(rows: MessageRow[]): void {
-    const dbPath = join(process.env.XDG_DATA_HOME!, "opencode", "opencode.db");
+function createOpenCodeDb(
+    rows: MessageRow[],
+    dbPath = join(process.env.XDG_DATA_HOME!, "opencode", "opencode.db"),
+): void {
     mkdirSync(dirname(dbPath), { recursive: true });
     const db = new Database(dbPath);
     try {
@@ -1160,6 +1163,32 @@ describe("OPENCODE_DB override", () => {
             messageID: "msg_override",
             providerID: "override-provider",
             modelID: "override-model",
+        });
+    });
+
+    it("resolves a relative OPENCODE_DB under the OpenCode data directory", () => {
+        const dataHome = useTempDataHome("read-session-db-relative-");
+        const override = `${basename(dataHome)}.db`;
+        expect(existsSync(override)).toBe(false);
+        createOpenCodeDb(
+            [
+                {
+                    id: "msg_relative",
+                    sessionId: "ses_A",
+                    role: "assistant",
+                    providerID: "fixture-provider",
+                    modelID: "fixture-model",
+                    timeCreated: 100,
+                },
+            ],
+            join(dataHome, "opencode", override),
+        );
+        process.env.OPENCODE_DB = override;
+        expect(refreshOpenCodeDbPresence()).toBe(true);
+        expect(findLastAssistantModelFromOpenCodeDb("ses_A")).toEqual({
+            messageID: "msg_relative",
+            providerID: "fixture-provider",
+            modelID: "fixture-model",
         });
     });
 
