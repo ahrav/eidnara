@@ -425,6 +425,16 @@ describe("runMemoryMarkCommand", () => {
         );
     });
 
+    test("the reply to an applied mark_stale does not read as a refusal", async () => {
+        const h = harness();
+        const applied = await run(h, args("mark_stale", "mem_verified"), async () => true);
+        expect(applied).toMatchObject({ kind: "applied", result: { disposition: "stale" } });
+        const reply = formatMemoryMarkOutcome(applied, args("mark_stale", "mem_verified"));
+        expect(reply.split("\n")[0]).toBe("## Eidnara Memory: Applied");
+        // The Kernel's admission word for a stale memory is `deny`; under "Applied" a user reads it as the verdict on the command just confirmed.
+        expect(reply).not.toMatch(/\bdeny\b/i);
+    });
+
     test("the reply to a rejection names the receipt and the command that takes it back", () => {
         for (const objectId of ["mem_rule", "my rule", "rule,", "42"]) {
             for (const replayed of [false, true]) {
