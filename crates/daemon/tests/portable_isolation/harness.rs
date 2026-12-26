@@ -698,10 +698,12 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 #[test]
 fn a_row_with_no_probe_is_a_fault() {
     let reported = [("1.1", Report::Same)];
-    assert_eq!(
-        faults(&["1.1"], &reported, &["1.2"], false),
-        ["1.2 has a row and no probe that reports itself registered"]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1"], &reported, &["1.2"], real_build),
+            ["1.2 has a row and no probe that reports itself registered"]
+        );
+    }
 }
 
 #[test]
@@ -729,13 +731,15 @@ fn a_same_probe_with_a_row_is_a_fault() {
 #[test]
 fn a_pinned_name_that_did_not_report_is_a_fault() {
     let reported = [("1.1", Report::Same), ("1.3", Report::Same)];
-    assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &[], false),
-        [
-            "1.2 is pinned and did not report",
-            "1.3 reported and is not pinned"
-        ]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &[], real_build),
+            [
+                "1.2 is pinned and did not report",
+                "1.3 reported and is not pinned"
+            ]
+        );
+    }
 }
 
 /// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon 1.8
