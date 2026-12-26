@@ -889,7 +889,7 @@ impl Tree {
     /// One number for the tree below `dir` as a reader of it would see it.
     fn mark(&self, is_dir: &[bool], dir: Ino, hasher: &mut std::hash::DefaultHasher) {
         for (name, ino) in self.entries(dir) {
-            (name, ino, self.modes.get(&ino)).hash(hasher);
+            (dir, name, ino, self.modes.get(&ino)).hash(hasher);
             if is_dir[ino] {
                 self.mark(is_dir, ino, hasher);
             } else {

@@ -156,6 +156,13 @@ fn a_store_that_answers_ahead_of_its_syncs_fails_in_each_kind_but_a_kill() {
 }
 
 #[test]
+fn two_layouts_of_the_same_files_are_two_states() {
+    let run_role = "a_store_that_moves_a_file_beside_its_directory";
+    let said = failure(run_role, "a_check_that_the_file_was_moved", 1).expect("a failure");
+    assert!(said.contains("behind states a cut may leave"), "{said}");
+}
+
+#[test]
 fn a_record_whose_answers_are_not_the_ones_given_fails() {
     let said = failure("a_store_whose_answer_is_recorded_in_parts", CHECK, 1).expect("a failure");
     assert!(said.contains("the record lacks a line"), "{said}");
