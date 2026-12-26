@@ -1,0 +1,946 @@
+//! Every wait on a model outside the History Summarizer's fold, with the model held, late or gone:
+//! the block-order judging runs, `memory_classifier.run_task`, the session review's stage-1
+//! classifier exchange, and memory capture's leases. Each test starts the direct-host fixture's
+//! daemon process on a data root of its own, on the real clock, and prints what the daemon
+//! recorded for the fault beside the time it took.
+//!
+//! Written by the outside seat h135 (`outside-attack-faults`) at `5416bc98a`.
+#![cfg(unix)]
+#![forbid(unsafe_code)]
+
+mod support;
+
+use std::time::{Duration, Instant};
+
+use host_runtime::{Client, ClientRoute, TargetKind};
+use serde_json::{Value, json};
+use support::direct_host::{FixtureProcess, request_json, try_request_json, wait_for_store};
+
+/// A count from the environment, for a run that asks for another size.
+fn env_count(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+fn live(fixture: &FixtureProcess, id: u64, name: &str) -> bool {
+    let control = fixture.control(id, name);
+    assert_eq!(control["ok"], true, "{control}");
+    control["result"]["live"]
+        .as_bool()
+        .unwrap_or_else(|| panic!("the control answers with a boolean: {control}"))
+}
+
+/// Commits one anchor decision and seeds `count` lasting memories beside it, as the tree's own
+/// judging test does for one.
+async fn seed_memories(
+    fixture: &FixtureProcess,
+    client: &Client,
+    route: ClientRoute,
+    session: &str,
+    count: usize,
+) -> Vec<String> {
+    use daemon::kernel_route_fixtures::commit_request;
+    let project = fixture.root().join("project");
+    let anchor = json!({
+        "decision_id": "anchor-decision",
+        "object_id": "anchor-object",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "A row that gives the project its scope.", "rationale": ""},
+        "source_id": "anchor-lineage",
+        "source_revision": 1,
+    });
+    let committed = request_json(
+        client,
+        route,
+        commit_request(
+            &project,
+            session,
+            "anchor",
+            vec![json!({"op": "insert_decision", "spec": anchor})],
+            vec![],
+        ),
+    )
+    .await;
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    let mut memories = Vec::new();
+    for index in 0..count {
+        let memory = format!("mem_{:032x}", 0x0a0a_0a0a_u64 + index as u64);
+        let seeded = fixture.control_raw(
+            format!(
+                "{}\n",
+                json!({"id": 100 + index, "command": {
+                    "name": "memory-seed",
+                    "anchor": "anchor-object",
+                    "object_id": memory,
+                    "category": "PROJECT_RULES",
+                    "text": format!("Tag release {index} from the main branch only."),
+                }})
+            )
+            .as_bytes(),
+        );
+        assert_eq!(seeded["ok"], true, "{seeded}");
+        memories.push(memory);
+    }
+    memories
+}
+
+/// The lines of the fixture's standard error that name the judging.
+fn judging_lines(stderr: &str) -> Vec<&str> {
+    stderr
+        .lines()
+        .filter(|line| line.contains("block order judging"))
+        .collect()
+}
+
+/// How one held judging run ended.
+struct HeldJudging {
+    /// How long the run held its slot, from the drain that began it.
+    held_for: Duration,
+    /// The classes the daemon's log names for the run.
+    classes: Vec<String>,
+    /// The backend's counters as the run left its slot.
+    counters: Value,
+    /// Model calls a drain behind the ended run began.
+    asked_again: u64,
+}
+
+/// One judging run whose model never answers, on a daemon of its own. The run's call waits
+/// `CALL_WAIT`, 90 seconds, from its connect; the request to the host carries what is left of
+/// those 90 seconds as its own deadline. The model call is held; the run ends by one of the two.
+async fn held_judging_run(label: &str) -> HeldJudging {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "judging-held";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    seed_memories(&fixture, &client, route, session, 1).await;
+
+    assert!(!live(&fixture, 2, "block-order-judging-live"));
+    assert_eq!(fixture.control(3, "block-next-call")["ok"], true);
+    let drain =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "fixture/model"});
+    let reply = request_json(&client, route, drain.clone()).await;
+    assert_eq!(reply["state"], "ready", "{reply}");
+    let began = Instant::now();
+    while fixture.counters(4)["blocked"] != 1 {
+        assert!(began.elapsed() < Duration::from_secs(20), "no judging call");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // A second drain while the first run waits: the project holds one slot, so no second call.
+    let reply = request_json(&client, route, drain.clone()).await;
+    println!("JUDGING {label}: a drain while the run waits answers {reply}");
+    let mut id = 10;
+    let held_for = loop {
+        id += 1;
+        if !live(&fixture, id, "block-order-judging-live") {
+            break began.elapsed();
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(200),
+            "the judging run holds its slot {:?} after its call began; counters {}",
+            began.elapsed(),
+            fixture.counters(id + 1_000)
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    let counters = fixture.counters(5_000);
+    // The model is whole again. Does a drain ask about the row once more?
+    let reply = request_json(&client, route, drain.clone()).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let after = fixture.counters(5_001);
+    let released = fixture.control(5_003, "release-blocked-call");
+    println!(
+        "JUDGING {label}: the run left its slot {held_for:?} after the drain, counters {counters}; a drain behind it answers {reply}, counters {after}; a release of the held call is accepted: {}",
+        released["result"]["accepted"]
+    );
+    drop(client);
+    let output = fixture.shutdown();
+    let classes: Vec<String> = judging_lines(&output.stderr)
+        .into_iter()
+        .map(|line| {
+            println!("JUDGING {label}: stderr: {line}");
+            line.rsplit(": ").next().unwrap_or_default().to_owned()
+        })
+        .collect();
+    HeldJudging {
+        held_for,
+        classes,
+        counters,
+        asked_again: after["started"].as_u64().unwrap_or(0).saturating_sub(1),
+    }
+}
+
+/// A judging run whose model never answers: how long the run holds its slot, the class the
+/// daemon's log names, what becomes of the held call at the host, and whether a later drain asks
+/// about the same row again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "two minutes: a judging call waits 90 seconds for its model"]
+async fn a_judging_run_whose_model_never_answers() {
+    let ended = held_judging_run("alone").await;
+    println!(
+        "JUDGING held for {:?}; classes {:?}; host call cancelled: {}; rows asked again behind the fault: {}",
+        ended.held_for, ended.classes, ended.counters["cancelled"], ended.asked_again
+    );
+    assert_eq!(
+        ended.counters["cancelled"], 1,
+        "the held call is ended at the host"
+    );
+}
+
+/// The same run `H135_JUDGING_RUNS` (16) times at once, each on a daemon of its own, with the
+/// host's processors busy from the 84th to the 98th second, around the moment the two timers of
+/// a call end. Every run meets the same fault; the test counts the classes the logs name.
+#[test]
+#[ignore = "two minutes: a judging call waits 90 seconds for its model"]
+fn judging_runs_whose_model_never_answers_are_logged_under_one_class() {
+    let runs = env_count("H135_JUDGING_RUNS", 16);
+    let threads: Vec<_> = (0..runs)
+        .map(|run| {
+            std::thread::spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .expect("a runtime")
+                    .block_on(held_judging_run(&format!("run {run}")))
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(84));
+    let busy = Busy::start();
+    std::thread::sleep(Duration::from_secs(14));
+    drop(busy);
+    let mut classes: std::collections::BTreeMap<String, usize> = Default::default();
+    for thread in threads {
+        let ended = thread.join().expect("a run ends");
+        *classes.entry(ended.classes.join(",")).or_default() += 1;
+    }
+    println!("JUDGING classes over {runs} held runs: {classes:?}");
+    assert_eq!(
+        classes.len(),
+        1,
+        "one fault, a model that never answers inside 90 seconds, is logged under {} classes: {classes:?}",
+        classes.len()
+    );
+}
+
+/// The rows of `sql` over the fixture's memory store, as the `sqlite3` program prints them.
+fn store_rows(root: &std::path::Path, sql: &str) -> Vec<String> {
+    let descriptor = daemon::managed_store_descriptor(root).expect("descriptor");
+    let storage::StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the fixture store is SQLite");
+    };
+    let path: std::path::PathBuf = path.clone().into();
+    let output = std::process::Command::new("sqlite3")
+        .arg("-readonly")
+        .arg(&path)
+        .arg(sql)
+        .output()
+        .expect("sqlite3 runs");
+    assert!(
+        output.status.success(),
+        "sqlite3: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Raises the route's `memories` authority to MODULE, which `memory_classifier.run_task` asks for,
+/// and returns its generation.
+async fn module_authority(client: &Client, route: ClientRoute, session: &str) -> u64 {
+    use sha2::{Digest, Sha256};
+    let key = |phase: &str| {
+        json!({
+            "method": "authority.prepare",
+            "session_id": session,
+            "context_store_uuid": "h135-model-waits",
+            "project": "h135-model-waits",
+            "domain": "memories",
+            "phase": phase,
+        })
+    };
+    let begun = request_json(client, route, key("begin")).await;
+    let generation = begun["authority"]["generation"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("begin answers a generation: {begun}"));
+    let mut complete = key("complete");
+    complete["generation"] = json!(generation);
+    complete["checksum_expected"] = json!(format!("{:x}", Sha256::digest(b"[]")));
+    let completed = request_json(client, route, complete).await;
+    let mut ack = key("ack");
+    ack["generation"] = json!(generation);
+    let acked = request_json(client, route, ack).await;
+    assert_eq!(acked["authority"]["state"], "MODULE", "{completed} {acked}");
+    acked["authority"]["generation"]
+        .as_u64()
+        .expect("the acked generation")
+}
+
+/// `memory_classifier.run_task` with a model that never answers. The request's `timeout_ms` is
+/// its budget; the wait for the model's output is `min(600 s, what is left of the budget)` on a
+/// timer of the daemon, and the request the daemon's client sends to the host carries the same
+/// length as its own deadline. Each round is one command with a chain of two models: the first
+/// model is held, the second would answer. The test prints what the caller is answered, how long
+/// the call took, what the attempt rows of the ledger hold, and what became of the held call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_classify_task_whose_model_never_answers() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "classify-held";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memories = seed_memories(&fixture, &client, route, session, 2).await;
+    let generation = module_authority(&client, route, session).await;
+    let budget_ms = env_count("H135_CLASSIFY_BUDGET_MS", 1_500) as u64;
+    let rounds = env_count("H135_CLASSIFY_ROUNDS", 24);
+    let mut answers = Vec::new();
+    let busy = Busy::start();
+    for round in 0..rounds {
+        let before = fixture.counters(20_000 + round as u64);
+        assert_eq!(
+            fixture.control(21_000 + round as u64, "block-next-call")["ok"],
+            true
+        );
+        let began = Instant::now();
+        let response = try_request_json(
+            &client,
+            route,
+            json!({
+                "method": "memory_classifier.run_task",
+                "session_id": session,
+                "task": "classify",
+                "command_id": format!("held-{round}"),
+                "authority_generation": generation,
+                "payload": {
+                    "object_ids": memories,
+                    "model_chain": ["test/first", "test/second"],
+                    "timeout_ms": budget_ms,
+                },
+            }),
+        )
+        .await;
+        let took = began.elapsed();
+        // The host hands a caller the code of a failed call and no message.
+        let response = match response {
+            Ok(answer) => answer.to_string(),
+            Err(error) => format!("error {}: {error}", error.code()),
+        };
+        let after = fixture.counters(22_000 + round as u64);
+        let released = fixture.control(23_000 + round as u64, "release-blocked-call");
+        println!(
+            "CLASSIFY round {round}: took {took:?}; answered {response}; backend started {} -> {}, cancelled {} -> {}; a release behind the answer is accepted: {}",
+            before["started"],
+            after["started"],
+            before["cancelled"],
+            after["cancelled"],
+            released["result"]["accepted"],
+        );
+        answers.push(response);
+    }
+    drop(busy);
+    drop(client);
+    let output = fixture.shutdown();
+    let attempts = store_rows(
+        root.path(),
+        "SELECT attempt_index, model, COALESCE(terminal_kind,'(none)'), run_handle IS NOT NULL FROM memory_classifier_attempts ORDER BY dispatched_at_ms, attempt_index",
+    );
+    for attempt in &attempts {
+        println!("CLASSIFY attempt row: {attempt}");
+    }
+    for receipt in store_rows(
+        root.path(),
+        "SELECT command_id, state, COALESCE(terminal_kind,'(none)'), result_json FROM memory_classifier_receipts ORDER BY created_at_ms",
+    ) {
+        println!("CLASSIFY receipt row: {receipt}");
+    }
+    let kinds: std::collections::BTreeMap<String, usize> =
+        attempts.iter().fold(Default::default(), |mut kinds, row| {
+            *kinds
+                .entry(row.split('|').nth(2).unwrap_or_default().to_owned())
+                .or_default() += 1;
+            kinds
+        });
+    let messages: std::collections::BTreeMap<String, usize> =
+        answers
+            .iter()
+            .fold(Default::default(), |mut messages, message| {
+                *messages.entry(message.clone()).or_default() += 1;
+                messages
+            });
+    println!("CLASSIFY terminal kinds over {rounds} held rounds: {kinds:?}");
+    println!("CLASSIFY messages over {rounds} held rounds: {messages:#?}");
+    for line in output
+        .stderr
+        .lines()
+        .filter(|line| line.contains("classif"))
+    {
+        println!("CLASSIFY stderr: {line}");
+    }
+    assert_eq!(
+        kinds.len(),
+        1,
+        "one fault, a model that never answers inside the budget, is recorded under {} terminal kinds: {kinds:?}",
+        kinds.len()
+    );
+}
+
+/// Spinning threads that keep the host's processors busy, as a build beside the daemon does.
+struct Busy {
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl Busy {
+    /// `H135_BUSY` spinning threads; one a processor where the variable is not set.
+    fn start() -> Self {
+        let count = env_count(
+            "H135_BUSY",
+            std::thread::available_parallelism().map_or(8, |cores| cores.get()),
+        );
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let threads = (0..count)
+            .map(|_| {
+                let done = std::sync::Arc::clone(&done);
+                std::thread::spawn(move || {
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+            })
+            .collect();
+        Self { done, threads }
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.done.store(true, std::sync::atomic::Ordering::Relaxed);
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The producer factory of the daemon over the fixture's host: each connect is the daemon's own
+/// client of the model execution, with the timeouts the daemon runs.
+struct HostFactory {
+    connection_file: std::path::PathBuf,
+}
+
+#[async_trait::async_trait]
+impl daemon::HistorySummarizerProducerFactory for HostFactory {
+    async fn connect(
+        &self,
+        project_root: &std::path::Path,
+        harness: &str,
+        credential_fingerprints: &std::collections::BTreeMap<String, String>,
+    ) -> Result<
+        Box<dyn daemon::history_summarizer::HistorySummarizerProducerDriver + Send>,
+        daemon::history_summarizer_producer::HistorySummarizerProducerError,
+    > {
+        use daemon::history_summarizer_producer::{
+            HistorySummarizerProducer, HistorySummarizerProducerConfig,
+        };
+        Ok(Box::new(
+            HistorySummarizerProducer::connect(HistorySummarizerProducerConfig {
+                credential_fingerprints: credential_fingerprints.clone(),
+                ..HistorySummarizerProducerConfig::new(
+                    self.connection_file.clone(),
+                    project_root,
+                    harness,
+                )
+            })
+            .await?,
+        ))
+    }
+}
+
+/// The session review's request to the review model (`HostExecution::complete`, which change
+/// detection calls with a wait of 90 seconds and the per-memory review with its attempt's
+/// deadline) with a model that never answers. The wait for the output is what is left to the
+/// deadline on a timer of the daemon, and the request to the host carries the same length. The
+/// test runs the request with a deadline of `H135_REVIEW_LIMIT_MS` and prints which failure the
+/// review is told for each round: `Deadline` or `Transport`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_review_request_whose_model_never_answers() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = HostExecution::new(
+        std::sync::Arc::new(HostFactory {
+            connection_file: fixture.connection_file(),
+        }),
+        root.path().join("project"),
+        "pi".to_owned(),
+        Default::default(),
+        "test/model".to_owned(),
+    )
+    .expect("a host route");
+    let limit = Duration::from_millis(env_count("H135_REVIEW_LIMIT_MS", 1_000) as u64);
+    let rounds = env_count("H135_REVIEW_ROUNDS", 24);
+    let busy = Busy::start();
+    let mut told: std::collections::BTreeMap<String, usize> = Default::default();
+    for round in 0..rounds {
+        assert_eq!(
+            fixture.control(30_000 + round as u64, "block-next-call")["ok"],
+            true
+        );
+        let session = HostExecution::child_session(&format!("h135-job-{round}"), 1, 0);
+        let mut accounting = ResponseAccounting::default();
+        let began = Instant::now();
+        let answered = host
+            .complete(
+                &session,
+                ("You answer one question.", "a prompt that no model answers"),
+                256,
+                tokio::time::Instant::now() + limit,
+                ResponseAllowance::FULL,
+                &mut accounting,
+            )
+            .await;
+        let took = began.elapsed();
+        let word = match answered {
+            Ok(text) => format!("answered {:?}", text.stop_reason),
+            Err(failure) => format!("{:?} sent={}", failure.error, failure.sent),
+        };
+        println!("REVIEW round {round}: took {took:?}; the review is told {word}");
+        *told.entry(word).or_default() += 1;
+    }
+    drop(busy);
+    // Each request's session is deleted by a task of its own; give the last one its time.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let counters = fixture.counters(31_000);
+    println!("REVIEW backend counters behind {rounds} held requests: {counters}");
+    fixture.shutdown();
+    println!("REVIEW what the review was told over {rounds} held rounds: {told:?}");
+    assert_eq!(
+        told.len(),
+        1,
+        "one fault, a model that never answers inside the wait, is told to the review as {} failures: {told:?}",
+        told.len()
+    );
+}
+
+/// Starts the fixture's daemon with `user_tier` as the user's configuration file.
+fn start_with_user_tier(root: &std::path::Path, user_tier: &str) -> FixtureProcess {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(config_home.join("eidnara").join("eidnara.jsonc"), user_tier)
+        .expect("user tier");
+    support::direct_host::Launch::at(root.to_path_buf())
+        .config_home(&config_home)
+        .start()
+}
+
+const STATEMENT: &str = "Always run the tests with --locked.";
+
+/// What kind of work a `memory.capture.next` answer hands out, by its instructions.
+fn work_kind(work: &Value) -> &'static str {
+    let system = work["system"].as_str().unwrap_or_default();
+    if work["state"] != "work" {
+        "none"
+    } else if system == daemon::memory_capture::STATEMENT_READING_SYSTEM_PROMPT {
+        "reading"
+    } else if system == daemon::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT {
+        "changes"
+    } else {
+        "extraction"
+    }
+}
+
+/// A whole extraction answer for every message of `work`'s prompt, each memory quoting its message.
+fn whole_answer(work: &Value) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().expect("a prompt"))
+        .expect("the extraction prompt is JSON");
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .expect("the prompt lists messages")
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
+/// The capture queue's rows, as the store holds them.
+fn capture_rows(root: &std::path::Path) -> Vec<String> {
+    store_rows(
+        root,
+        "SELECT message_id, attempts, failures, COALESCE(last_error,'(none)'), commit_seq IS NOT NULL, abandoned_at_ms IS NOT NULL, length(text) FROM memory_capture_jobs ORDER BY rowid",
+    )
+}
+
+/// The stored memories of the project that hold `statement`.
+async fn stored_of(
+    fixture: &FixtureProcess,
+    client: &Client,
+    route: ClientRoute,
+    session: &str,
+    statement: &str,
+) -> usize {
+    use daemon::kernel_route_fixtures::read_request;
+    let project = fixture.root().join("project");
+    let read = request_json(
+        client,
+        route,
+        read_request(&project, session, "explicit_search", None),
+    )
+    .await;
+    read["rows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+        .iter()
+        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(statement))
+        .count()
+}
+
+/// One typed statement whose extraction the harness holds past the daemon's lease. The daemon
+/// gives the harness `max_duration_ms` 90,000 and keeps the lease 180 seconds; the plugin ends its
+/// wait 120 seconds after the work is issued. The test stands in the harness's place: it takes the
+/// work, answers nothing for `H135_LEASE_HOLD_S` seconds (181), then submits the whole answer
+/// under the first lease, and prints what the daemon answers and records at each step.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "three minutes and more: a capture lease lasts 180 seconds"]
+async fn an_extraction_answer_that_arrives_behind_its_lease() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = start_with_user_tier(
+        root.path(),
+        r#"{ "history_summarizer": { "model": "test/model" } }"#,
+    );
+    let client = fixture.client().await;
+    let session = "capture-lease";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let call = |body: Value| request_json(&client, route, body);
+    let offered = call(
+        json!({"method": "memory.capture", "session_id": session, "messages": [
+            {"id": "typed-1", "role": "user", "text": STATEMENT},
+        ]}),
+    )
+    .await;
+    println!("LEASE offered: {offered}");
+    let next =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "test/model"});
+    let status = json!({"method": "memory.capture.status", "session_id": session});
+    let first = call(next.clone()).await;
+    let began = Instant::now();
+    println!(
+        "LEASE first work: kind={} max_duration_ms={} state={}",
+        work_kind(&first),
+        first["max_duration_ms"],
+        first["state"]
+    );
+    assert_eq!(work_kind(&first), "extraction", "{first}");
+    println!(
+        "LEASE queue behind the issue: {:?}",
+        capture_rows(root.path())
+    );
+    let hold = Duration::from_secs(env_count("H135_LEASE_HOLD_S", 181) as u64);
+    // The polls end fifteen seconds ahead of the lease's end, so that none of them takes the work again.
+    let polls_end = hold.saturating_sub(Duration::from_secs(15));
+    while began.elapsed() < hold {
+        let pause = if began.elapsed() + Duration::from_secs(30) < polls_end {
+            Duration::from_secs(30)
+        } else {
+            hold.saturating_sub(began.elapsed())
+        };
+        tokio::time::sleep(pause).await;
+        if began.elapsed() < polls_end {
+            let waiting = call(next.clone()).await;
+            println!(
+                "LEASE at {:?}: next answers {} ; status {}",
+                began.elapsed(),
+                waiting["state"],
+                call(status.clone()).await
+            );
+        }
+    }
+    // The model's answer arrives now, behind the lease.
+    let late = call(
+        json!({"method": "memory.capture.submit", "session_id": session,
+        "lease": first["lease"], "model": first["model"], "output": whole_answer(&first)}),
+    )
+    .await;
+    println!(
+        "LEASE at {:?}: the late answer under the first lease is answered {late}",
+        began.elapsed()
+    );
+    println!(
+        "LEASE queue behind the late answer: {:?}",
+        capture_rows(root.path())
+    );
+    println!(
+        "LEASE stored behind the late answer: {}",
+        stored_of(&fixture, &client, route, session, STATEMENT).await
+    );
+    // The harness drains again, as its next turn does.
+    let mut dispatches = 1;
+    let deadline = Instant::now() + Duration::from_secs(300);
+    loop {
+        let again = call(next.clone()).await;
+        println!(
+            "LEASE at {:?}: next answers {} ({})",
+            began.elapsed(),
+            again["state"],
+            work_kind(&again)
+        );
+        if work_kind(&again) == "extraction" {
+            dispatches += 1;
+            let settled = call(
+                json!({"method": "memory.capture.submit", "session_id": session,
+                "lease": again["lease"], "model": again["model"], "output": whole_answer(&again)}),
+            )
+            .await;
+            println!("LEASE the second answer is answered {settled}");
+            break;
+        }
+        if again["state"] == "ready" || Instant::now() > deadline {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let stored = stored_of(&fixture, &client, route, session, STATEMENT).await;
+    println!("LEASE queue at the end: {:?}", capture_rows(root.path()));
+    println!("LEASE status at the end: {}", call(status.clone()).await);
+    println!("LEASE dispatches={dispatches} stored={stored}");
+    drop(client);
+    fixture.shutdown();
+    assert_eq!(stored, 1, "the statement is stored once");
+}
+
+/// `memory_classifier.run_task` whose caller gives up before the model answers: the caller's own
+/// request deadline (`H135_CALLER_MS`, 2 s) ends ahead of the task's budget (`timeout_ms`,
+/// `H135_CLASSIFY_BUDGET_MS`, here 8 s by default) while the model is held. The test prints what
+/// the caller is told, what the daemon goes on to record for the command, and what a second
+/// send of the same command is answered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_classify_task_whose_caller_gives_up() {
+    use host_runtime::RequestOptions;
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "classify-gone";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memories = seed_memories(&fixture, &client, route, session, 2).await;
+    let generation = module_authority(&client, route, session).await;
+    let budget_ms = env_count("H135_CLASSIFY_BUDGET_MS", 8_000) as u64;
+    let caller = Duration::from_millis(env_count("H135_CALLER_MS", 2_000) as u64);
+    let command = json!({
+        "method": "memory_classifier.run_task",
+        "session_id": session,
+        "task": "classify",
+        "command_id": "gone-1",
+        "authority_generation": generation,
+        "payload": {"object_ids": memories, "model_chain": ["test/first"], "timeout_ms": budget_ms},
+    });
+    assert_eq!(fixture.control(40_000, "block-next-call")["ok"], true);
+    let began = Instant::now();
+    let first = client
+        .request(
+            route,
+            serde_json::to_vec(&command).expect("request serializes"),
+            RequestOptions {
+                timeout: caller,
+                ..RequestOptions::default()
+            },
+        )
+        .await;
+    println!(
+        "GONE at {:?}: the caller is told {}",
+        began.elapsed(),
+        match &first {
+            Ok(response) => String::from_utf8_lossy(&response.body).into_owned(),
+            Err(error) => format!("error {}: {error}", error.code()),
+        }
+    );
+    println!(
+        "GONE backend counters as the caller gives up: {}",
+        fixture.counters(40_001)
+    );
+    // The same command once more, while the first may still run.
+    let again = try_request_json(&client, route, command.clone()).await;
+    println!(
+        "GONE at {:?}: the same command sent again is answered {}",
+        began.elapsed(),
+        match &again {
+            Ok(answer) => answer.to_string(),
+            Err(error) => format!("error {}: {error}", error.code()),
+        }
+    );
+    println!(
+        "GONE backend counters behind the second send: {}",
+        fixture.counters(40_002)
+    );
+    tokio::time::sleep(Duration::from_millis(budget_ms) + Duration::from_secs(2)).await;
+    let later = try_request_json(&client, route, command.clone()).await;
+    println!(
+        "GONE at {:?}: the same command behind the task's budget is answered {}",
+        began.elapsed(),
+        match &later {
+            Ok(answer) => answer.to_string(),
+            Err(error) => format!("error {}: {error}", error.code()),
+        }
+    );
+    println!(
+        "GONE backend counters at the end: {}",
+        fixture.counters(40_003)
+    );
+    drop(client);
+    fixture.shutdown();
+    for row in store_rows(
+        root.path(),
+        "SELECT attempt_index, model, COALESCE(terminal_kind,'(none)'), run_handle IS NOT NULL FROM memory_classifier_attempts ORDER BY dispatched_at_ms, attempt_index",
+    ) {
+        println!("GONE attempt row: {row}");
+    }
+    for row in store_rows(
+        root.path(),
+        "SELECT command_id, state, generation, COALESCE(terminal_kind,'(none)'), COALESCE(result_json,'(none)') FROM memory_classifier_receipts ORDER BY created_at_ms",
+    ) {
+        println!("GONE receipt row: {row}");
+    }
+}
+
+/// Eight `memory_classifier.run_task` commands whose callers gave up while the model was held,
+/// and a ninth model call of the daemon behind them. The host's model execution runs eight
+/// backend processes at once (`MAX_BACKEND_PROCESSES`); a run admitted beyond them stays queued.
+/// Each command's caller ends its request after `H135_CALLER_MS` (1 s); the task's own budget
+/// is `H135_CLASSIFY_BUDGET_MS` (4 s). Behind the budget the test asks the review's host route
+/// for one answer from a model that answers at once, with a wait of `H135_REVIEW_LIMIT_MS` (5 s).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn classify_tasks_whose_callers_gave_up_keep_their_model_calls() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use host_runtime::RequestOptions;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "classify-orphans";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memories = seed_memories(&fixture, &client, route, session, 2).await;
+    let generation = module_authority(&client, route, session).await;
+    let budget_ms = env_count("H135_CLASSIFY_BUDGET_MS", 4_000) as u64;
+    let caller = Duration::from_millis(env_count("H135_CALLER_MS", 1_000) as u64);
+    let orphans = env_count("H135_ORPHANS", 8);
+    for orphan in 0..orphans {
+        assert_eq!(
+            fixture.control(50_000 + orphan as u64, "block-next-call")["ok"],
+            true
+        );
+        let command = json!({
+            "method": "memory_classifier.run_task",
+            "session_id": session,
+            "task": "classify",
+            "command_id": format!("orphan-{orphan}"),
+            "authority_generation": generation,
+            "payload": {"object_ids": memories, "model_chain": ["test/first"], "timeout_ms": budget_ms},
+        });
+        let told = client
+            .request(
+                route,
+                serde_json::to_vec(&command).expect("request serializes"),
+                RequestOptions {
+                    timeout: caller,
+                    ..RequestOptions::default()
+                },
+            )
+            .await;
+        println!(
+            "ORPHAN command {orphan}: the caller is told {}",
+            match &told {
+                Ok(response) => String::from_utf8_lossy(&response.body).into_owned(),
+                Err(error) => format!("error {}", error.code()),
+            }
+        );
+    }
+    // Every task's budget has passed.
+    tokio::time::sleep(Duration::from_millis(budget_ms) + Duration::from_secs(2)).await;
+    let held = fixture.counters(51_000);
+    println!("ORPHAN backend counters behind every task's budget: {held}");
+    let host = HostExecution::new(
+        std::sync::Arc::new(HostFactory {
+            connection_file: fixture.connection_file(),
+        }),
+        root.path().join("project"),
+        "pi".to_owned(),
+        Default::default(),
+        "test/model".to_owned(),
+    )
+    .expect("a host route");
+    let limit = Duration::from_millis(env_count("H135_REVIEW_LIMIT_MS", 5_000) as u64);
+    let mut accounting = ResponseAccounting::default();
+    let began = Instant::now();
+    let answered = host
+        .complete(
+            &HostExecution::child_session("h135-behind-the-orphans", 1, 0),
+            (
+                "You answer one question.",
+                "a prompt that the model answers at once",
+            ),
+            256,
+            tokio::time::Instant::now() + limit,
+            ResponseAllowance::FULL,
+            &mut accounting,
+        )
+        .await;
+    let word = match &answered {
+        Ok(text) => format!("an answer of {} bytes", text.text.len()),
+        Err(failure) => format!("{:?} sent={}", failure.error, failure.sent),
+    };
+    let after = fixture.counters(51_001);
+    println!(
+        "ORPHAN a review request behind them: took {:?}; the review is told {word}; backend counters {after}",
+        began.elapsed()
+    );
+    drop(client);
+    fixture.shutdown();
+    let open = store_rows(
+        root.path(),
+        "SELECT count(*) FROM memory_classifier_attempts WHERE terminal_kind IS NULL",
+    );
+    let receipts = store_rows(
+        root.path(),
+        "SELECT state, count(*) FROM memory_classifier_receipts GROUP BY state",
+    );
+    println!("ORPHAN attempt rows with no terminal: {open:?}; receipts by state: {receipts:?}");
+    assert_eq!(
+        held["cancelled"].as_u64(),
+        Some(orphans as u64),
+        "{orphans} tasks whose budget of {budget_ms} ms has passed still hold their model calls: {held}"
+    );
+    assert!(
+        answered.is_ok(),
+        "a model call of the daemon behind {orphans} such tasks is told {word}"
+    );
+}
