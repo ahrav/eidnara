@@ -20,6 +20,8 @@ const ALLOWED_READERS = new Set<string>([
     // `project-security.ts` only names `compaction.enabled` in a warning while deleting a raw project-tier key.
     "packages/opencode-plugin/src/config/project-security.ts",
     "packages/opencode-plugin/src/config/fold-authority.ts",
+    // `runner-notice.ts` only names `compaction.enabled` in the step that it gives the user; it is handed no configuration.
+    "packages/opencode-plugin/src/shared/runner-notice.ts",
 ]);
 
 function sourceFiles(directory: string): string[] {

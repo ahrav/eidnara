@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createdId } from "../src/memory-tool-results";
 import {
+    assistantTurn,
     awaitStore,
+    callTool,
     memoryId,
     occurrences,
     pluginModules,
@@ -31,26 +34,6 @@ const SECOND = {
     text: "A memory written mid-session waits for the session's next HARD.",
 };
 
-function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse") {
-    return {
-        role: "assistant",
-        content,
-        api: "faux",
-        provider: "faux",
-        model: "faux-model",
-        usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-        stopReason,
-        timestamp: Date.now(),
-    };
-}
-
 type PiHarness = {
     session: {
         prompt(text: string): Promise<void>;
@@ -62,37 +45,6 @@ type PiHarness = {
     respond(steps: unknown[]): void;
     dispose(): Promise<void>;
 };
-
-async function createdMemory(open: (options: Record<string, unknown>) => Promise<PiHarness>) {
-    const setup = await open({ tools: ["eidnara_memory"] });
-    try {
-        setup.respond([
-            assistantTurn(
-                [
-                    {
-                        type: "toolCall",
-                        id: "call-memory-create",
-                        name: "eidnara_memory",
-                        arguments: {
-                            action: "create",
-                            content: FIRST.text,
-                            category: FIRST.category,
-                        },
-                    },
-                ],
-                "toolUse",
-            ),
-            assistantTurn([{ type: "text", text: "recorded" }], "stop"),
-        ]);
-        await setup.session.prompt("Record this workspace convention as project memory.");
-        const result = setup.session.messages.find((message) => message.role === "toolResult");
-        const objectId = /"objectId":"(mem_[0-9a-f]{32})"/.exec(textOf(result))?.[1];
-        if (!objectId) throw new Error("eidnara_memory create returned no object id");
-        return objectId;
-    } finally {
-        await setup.dispose();
-    }
-}
 
 describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
     let fixtureBin: string;
@@ -140,7 +92,13 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
             };
             await awaitStore(stack, project);
 
-            const anchor = await createdMemory(open);
+            const anchor = createdId(
+                await callTool(open, "eidnara_memory", {
+                    action: "create",
+                    content: FIRST.text,
+                    category: FIRST.category,
+                }),
+            );
             const first = memoryId("pi-delivery-first");
             const admitted = await stack.memorySeed(anchor, first, FIRST.category, FIRST.text);
             expect([admitted.effectiveMaturity, admitted.visibility]).toEqual([

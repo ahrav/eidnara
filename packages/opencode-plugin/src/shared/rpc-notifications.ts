@@ -114,16 +114,18 @@ function notificationMatchesSink(notification: RpcNotification, sink: Notificati
     return scopeSeesSession(sink, notification.sessionId);
 }
 
-/** `fanOut` catches each `send` exception and continues to the remaining matching sinks. */
-function fanOut(notification: RpcNotification): void {
+/** Tries every matching sink and reports whether any accepted the frame. */
+function fanOut(notification: RpcNotification): boolean {
+    let taken = false;
     for (const sink of sinks) {
         if (!notificationMatchesSink(notification, sink)) continue;
         try {
-            sink.send(notification);
+            if (sink.send(notification) !== false) taken = true;
         } catch {
             // A queued notification stays queued for backlog delivery after a failed send.
         }
     }
+    return taken;
 }
 
 /** Live and queued notifications share the `nextNotificationId` counter. */
@@ -133,13 +135,10 @@ export function liveNotification(type: string, payload: Record<string, unknown>)
 
 /**
  * `broadcastLiveNotification` attempts live-only delivery of one session-less notification to
- * every registered sink. A true result means at least one sink was registered, even if every
- * `send` threw.
+ * every registered sink. True means at least one socket accepted the frame, not that a TUI drew it.
  */
 export function broadcastLiveNotification(type: string, payload: Record<string, unknown>): boolean {
-    if (sinks.size === 0) return false;
-    fanOut(liveNotification(type, payload));
-    return true;
+    return sinks.size > 0 && fanOut(liveNotification(type, payload));
 }
 
 /** An answer that no TUI has acknowledged. */

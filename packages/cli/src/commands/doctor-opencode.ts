@@ -29,7 +29,7 @@ import {
 } from "@eidnara/opencode/shared/fold-authority-status";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
-import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
+import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
 import {
     isDevPathPluginEntry,
@@ -43,7 +43,7 @@ import {
     registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
-import { confirmPublicIssue, PUBLIC_ISSUE_REPOSITORY } from "../lib/issue-body";
+import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
@@ -157,15 +157,16 @@ function isGhInstalled(): boolean {
 }
 
 function openBrowser(url: string): void {
+    const options = { env: process.env, stdio: "ignore" } as const;
     try {
         if (process.platform === "darwin") {
-            const child = spawnSync("open", [url], { stdio: "ignore" });
+            const child = spawnSync("open", [url], options);
             if (child.status === 0) return;
         } else if (process.platform === "linux") {
-            const child = spawnSync("xdg-open", [url], { stdio: "ignore" });
+            const child = spawnSync("xdg-open", [url], options);
             if (child.status === 0) return;
         } else if (process.platform === "win32") {
-            const child = spawnSync("cmd", ["/c", "start", "", url], { stdio: "ignore" });
+            const child = spawnSync("cmd", ["/c", "start", "", url], options);
             if (child.status === 0) return;
         }
     } catch {
@@ -173,27 +174,32 @@ function openBrowser(url: string): void {
     }
 }
 
-/** Why the last try to summarize a session of OpenCode failed, by the daemon's report, under the model chain that `loaded` configures. A configuration that does not load or is refused has a chain that nobody knows, which is not one without models. */
+/** The model chain that `loaded` configures. A configuration that does not load or is refused has a chain that nobody knows, which is not one without models. */
+function configuredChain(
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined,
+): string[] | undefined {
+    return loaded === undefined || loaded.admission.status === "unresolved"
+        ? undefined
+        : normalizeSummarizerChain(loaded.config.history_summarizer);
+}
+
+/** Why the last try to summarize a session of OpenCode failed, by the daemon's report. */
 function summarizerFailureText(
     storage: Awaited<ReturnType<DaemonStorageObservation>>,
     loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined,
 ): string | undefined {
-    return summarizerDoctorText(
-        storage?.summarizerFailures,
-        "OpenCode",
-        loaded === undefined || loaded.admission.status === "unresolved"
-            ? undefined
-            : normalizeSummarizerChain(loaded.config.history_summarizer),
-    );
+    return summarizerDoctorText(storage?.summarizerFailures, "OpenCode", configuredChain(loaded));
 }
 
 async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Promise<number> {
     intro("Eidnara Issue Report");
 
-    const title = await text("Issue title", {
-        placeholder: "Short summary of the problem",
-        validate: (value) => (value.trim() ? undefined : "Title is required"),
-    });
+    const title = titleOf(
+        await text("Issue title", {
+            placeholder: "Short summary of the problem",
+            validate: (value) => (titleOf(value) ? undefined : "Title is required"),
+        }),
+    );
     const description = await text("Issue description", {
         placeholder: "Describe what happened, what you expected, and repro steps",
         validate: (value) => (value.trim() ? undefined : "Description is required"),
@@ -238,53 +244,44 @@ async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Pro
             sessionFilter = choice === "__all__" ? null : choice;
         }
 
-        // A selected session from another project gets that project's config,
-        // effective modes, and conflicts, not the current directory's.
-        const selected = report.recentSessions.find(
-            (session) => session.sessionId === sessionFilter,
-        );
-        if (selected !== undefined && selected.directory !== cwd) {
-            s.start(`Collecting diagnostics for ${selected.directory}`);
-            report = await collectDiagnostics(selected.directory);
+        // Every section tells of one directory: that of the selected session, where OpenCode gives it to the plugin, or
+        // else the current one.
+        const directory =
+            report.recentSessions.find((session) => session.sessionId === sessionFilter)
+                ?.directory ?? cwd;
+        if (directory !== cwd) {
+            s.start(`Collecting diagnostics for ${directory}`);
+            report = await collectDiagnostics(directory);
             s.stop("Diagnostics collected for the selected session");
         }
 
         s.start("Bundling issue report");
-        // The daemon speaks of all sessions together, so only a report on all of them asks it, which can take seconds.
-        const summarizerFailure =
-            sessionFilter === null
-                ? summarizerFailureText(
-                      await harnessStorageCheck(observe, configuredConnectionFile(cwd), () =>
-                          registeredPluginRoot(cwd),
-                      ),
-                      resolveFoldAuthorityForDoctor(cwd).loaded,
-                  )
-                : undefined;
-        const bundled = await bundleIssueReport(
-            report,
-            description,
-            title,
-            sessionFilter,
-            summarizerFailure,
+        // This can take seconds.
+        const storage = await harnessStorageCheck(
+            observe,
+            configuredConnectionFile(directory),
+            () => registeredPluginRoot(directory),
         );
+        const chain = configuredChain(resolveFoldAuthorityForDoctor(directory).loaded);
+        const bundled = await bundleIssueReport(report, description, title, {
+            sessionFilter,
+            startedIn: cwd,
+            daemon: {
+                storage,
+                chain,
+                lastFailedRun: lastFailedRun(storage?.summarizerFailures, "OpenCode", chain),
+            },
+        });
         s.stop(`Report written to ${bundled.path}`);
 
-        const shouldSubmit = await confirmPublicIssue({ confirm }, bundled.path);
-        if (shouldSubmit && isGhInstalled()) {
-            const result = spawnSync(
-                "gh",
-                [
-                    "issue",
-                    "create",
-                    "-R",
-                    PUBLIC_ISSUE_REPOSITORY,
-                    "--title",
-                    bundled.title,
-                    "--body-file",
-                    bundled.path,
-                ],
-                { encoding: "utf-8", env: process.env, stdio: ["ignore", "pipe", "pipe"] },
-            );
+        const agreed = await confirmPublicIssue({ confirm, log }, bundled);
+        if (agreed !== undefined && isGhInstalled()) {
+            const result = spawnSync("gh", publicIssueArguments(agreed.title), {
+                input: agreed.body,
+                encoding: "utf-8",
+                env: process.env,
+                stdio: ["pipe", "pipe", "pipe"],
+            });
 
             if (result.status === 0) {
                 log.success(result.stdout.trim());
@@ -293,17 +290,19 @@ async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Pro
             }
 
             log.warn(result.stderr.trim() || "gh issue create failed");
-        } else if (shouldSubmit && !isGhInstalled()) {
+        } else if (agreed !== undefined) {
             log.warn("gh CLI not found — falling back to browser");
         }
 
-        const url = `https://github.com/ahrav/eidnara/issues/new?title=${encodeURIComponent(bundled.title)}&template=bug_report.yml`;
+        // Behind a no the file can have been changed as well.
+        const { title: byHand } = agreed ?? readReport(bundled.path) ?? {};
+        const url = `https://github.com/ahrav/eidnara/issues/new?${byHand === undefined ? "" : `title=${encodeURIComponent(byHand)}&`}template=bug_report.yml`;
         log.info(
             `Open this URL and paste the contents of ${bundled.path} into the Diagnostics field:`,
         );
         log.info(url);
         // A declined submission leaves the report on disk without launching anything.
-        if (shouldSubmit) {
+        if (agreed !== undefined) {
             openBrowser(url);
         }
         outro("Issue report ready");

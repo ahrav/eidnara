@@ -28,6 +28,7 @@ use super::config::{
 };
 use super::protocol::{self, ErrorScope, RequestError, SendRequest};
 use super::subprocess;
+use crate::handler::RunnerQuestion;
 use crate::wire::{ByteBudget, ByteCharge};
 
 /// `SessionKey` scopes route claims and grants no authority beyond the authenticated host bearer.
@@ -394,10 +395,14 @@ impl Supervisor {
         }
     }
 
-    /// The `harness_unavailable` subreason every run on `harness` would fail with, without
-    /// executing anything; `None` when the harness can run.
-    pub fn harness_unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
-        self.inner.backend.unavailable_reason(harness)
+    /// [`super::backend::LlmExecutionBackend::missing_runner`] of the host's backend.
+    pub fn missing_runner(&self, harness: Harness) -> Option<RunnerQuestion> {
+        self.inner.backend.missing_runner(harness)
+    }
+
+    /// The host's backend, for a probe that can outlast its caller: it then keeps this and not the supervisor.
+    pub(super) fn backend(&self) -> Arc<dyn LlmExecutionBackend> {
+        Arc::clone(&self.inner.backend)
     }
 
     pub fn metrics(&self) -> SupervisorMetrics {

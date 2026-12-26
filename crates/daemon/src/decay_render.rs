@@ -14,8 +14,10 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use context_core::decay::{Tier, compute_budget_pressure, rendered_tier};
-use context_core::redaction::redact_durable_text;
+use context_core::redaction::{contains_redaction_token, redact_durable_text};
 use memory_store::{Claim, StoredHistorySegment};
+
+use crate::served_text::served;
 
 /// Default hard budget measured by the caller's token estimator.
 pub const DEFAULT_HISTORY_BUDGET_TOKENS: u32 = 60_000;
@@ -139,8 +141,11 @@ fn corrections_where(
                     let splices = *splices
                         .entry(claim.key.as_str())
                         .or_insert_with(|| splice_passes_scanner(&claim.key, current));
+                    // Two spans can hide different secrets behind one mark, so a span with a mark is no place.
+                    let is_place =
+                        |anchor: &String| splices && !contains_redaction_token(&served(anchor));
                     Some(Correction {
-                        anchor: claim.anchor.clone().filter(|_| splices),
+                        anchor: claim.anchor.clone().filter(is_place),
                         key: claim.key.clone(),
                         live_value: current.value.clone(),
                         live_ordinal: current.ordinal,
@@ -158,16 +163,19 @@ fn splice_passes_scanner(key: &str, live: &Claim) -> bool {
         .is_empty()
 }
 
-/// Render rows for `segments` in their given order, each carrying its corrections and the
+/// Render rows for the stored `segments` in their given order, each carrying its corrections and the
 /// tiers that open-item retirement leaves. Both are computed here, once per compose, so every
-/// tier choice and pressure retry renders the same set.
+/// tier choice and pressure retry renders the same set. Each text of a row is masked here too, whole and by itself, ahead
+/// of the choice of a tier and of the cut of a legacy body. Which claim is live, which item is open and which span a claim
+/// states is asked of the stored texts, since two of them can look alike when they are masked.
 pub(crate) fn render_rows(
     segments: &[StoredHistorySegment],
     temporal_awareness: bool,
 ) -> Vec<DecayRenderHistorySegment> {
+    let mut corrections = corrections_for(segments);
     with_corrections(
-        crate::history_open_items::rows(segments),
-        crate::history_open_items::beside_open_lines(segments, corrections_for(segments)),
+        crate::history_open_items::owned_rows(segments.to_vec(), &mut corrections),
+        corrections,
         temporal_awareness,
     )
 }
@@ -219,8 +227,10 @@ pub(crate) enum MarkerForm {
 }
 
 /// The one correction grammar. A spliced marker reads `[corrected @N: key = value]` or
-/// `[retracted @N: key]`; a list entry reads `key = value @N` or `key retracted @N`.
+/// `[retracted @N: key]`; a list entry reads `key = value @N` or `key retracted @N`. The key and the
+/// value are masked here, where they are shown, since the stored key decides which claim is live.
 pub(crate) fn correction_marker(form: MarkerForm, key: &str, value: &str, ordinal: i64) -> String {
+    let (key, value) = (served(key), served(value));
     match (form, value.is_empty()) {
         (MarkerForm::Splice, false) => format!("[corrected @{ordinal}: {key} = {value}]"),
         (MarkerForm::Splice, true) => format!("[retracted @{ordinal}: {key}]"),
@@ -382,7 +392,9 @@ fn push_date_range(out: &mut String, start_date: Option<&str>, end_date: Option<
         return;
     }
     out.push('→');
+    // A mark is not cut.
     if start_date.get(..7) == end_date.get(..7)
+        && !contains_redaction_token(end_date)
         && let Some(end_day) = end_date.get(8..)
     {
         out.push_str(end_day);
@@ -1869,6 +1881,27 @@ mod tests {
         );
         let borrowed = apply_corrections(body, &[]);
         assert!(matches!(borrowed, Cow::Borrowed(text) if std::ptr::eq(text, body)));
+    }
+
+    #[test]
+    fn a_claim_key_that_an_older_build_stored_is_shown_masked() {
+        let (stored, shown) = crate::served_text::tests::older("a key");
+        for (form, value, expected) in [
+            (
+                MarkerForm::Splice,
+                "v",
+                format!("[corrected @3: {shown} = v]"),
+            ),
+            (MarkerForm::Splice, "", format!("[retracted @3: {shown}]")),
+            (MarkerForm::Entry, "v", format!("{shown} = v @3")),
+            (MarkerForm::Entry, "", format!("{shown} retracted @3")),
+        ] {
+            assert_eq!(correction_marker(form, &stored, value, 3), expected);
+        }
+        assert_eq!(
+            correction_marker(MarkerForm::Entry, "k", &stored, 3),
+            format!("k = {shown} @3")
+        );
     }
 
     #[test]

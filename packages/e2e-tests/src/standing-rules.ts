@@ -1,0 +1,207 @@
+/**
+ * What a user states once and wants to hold from then on, followed through a real harness: typed in one session,
+ * read for memory, approved, and shown in the requests of a later session, also behind a fold.
+ *
+ * Only a request that the provider got counts, and in it the `<project-memory>` block alone. The later session
+ * never says a rule again, so none can stand there from its own messages.
+ */
+
+import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
+import type { ScriptedCapture } from "./bedrock-peer/answers";
+import { waitFor } from "./bedrock-peer/scenario";
+import type { BedrockPeer, CapturedBedrockRequest } from "./bedrock-peer/server";
+import type { HermeticHostStack } from "./rust-runner/hermetic-host";
+
+export interface Rule {
+    /** What the user types. */
+    readonly typed: string;
+    /** The sentence that the extractor quotes from it. */
+    readonly quote: string;
+    /** What memory holds of it as the user's own statement, or `undefined` where that only the search may find it. */
+    readonly stated: string | undefined;
+}
+
+export const RULE: Rule = {
+    typed: "Name every temporary file with the prefix zq17.",
+    quote: "Name every temporary file with the prefix zq17.",
+    stated: "Name every temporary file with the prefix zq17.",
+};
+/** "May I push to main? Wait for the review." Its paragraph asks something, so the second sentence is no rule. */
+export const ASKED: Rule = {
+    typed: "mainに直接pushしてもいい？レビューを待ってください。",
+    quote: "レビューを待ってください。",
+    stated: undefined,
+};
+export const RULES: readonly Rule[] = [RULE, ASKED];
+
+export const scriptedCaptures = (rules: readonly Rule[]): ScriptedCapture[] =>
+    rules.map(({ quote }) => ({ category: "PROJECT_RULES", quote }));
+
+/** The line that a block shows for a rule that the user stated. */
+export const shownAs = (rule: Rule): string => `User stated: ${rule.stated ?? rule.quote}`;
+
+/** One harness with the product in it, and the peer that answers its session. */
+export interface Talk {
+    readonly host: HermeticHostStack;
+    readonly peer: BedrockPeer;
+    /** Begins a session of the same project and returns its id. */
+    open(): Promise<string>;
+    prompt(text: string): Promise<void>;
+    identity(sessionId: string): BindIdentity;
+    diagnostics(): string;
+}
+
+/** The last `<project-memory>` block of a request. The guidance in the system prompt names the tag as well. */
+export function memoryBlock(request: CapturedBedrockRequest): string {
+    const text = `${request.request?.system ?? ""}\n${request.request?.messages ?? ""}`;
+    const end = text.lastIndexOf("</project-memory>");
+    const start = text.lastIndexOf("<project-memory>", end);
+    return end < 0 || start < 0 ? "" : text.slice(start, end);
+}
+
+/**
+ * The rows of the section on rules in that block, each without the handle ahead of it. A rule counts there alone and
+ * whole: under work in progress, or named beside another row, it would no longer hold.
+ */
+export function standingRules(request: CapturedBedrockRequest): string[] {
+    const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
+        memoryBlock(request),
+    )?.[1];
+    return (section ?? "").split("\n").map((row) => row.replace(/^\S+: /, ""));
+}
+
+const FIRST_FILLER = "filler turn 1:";
+
+/**
+ * The range of the first segment in the history that a request shows, where that is a fold of this session: its
+ * title is of the form that the scripted summarizer gives, and the first filler stands behind it no more.
+ */
+export function foldHeading(request: CapturedBedrockRequest): string | undefined {
+    const messages = request.request?.messages ?? "";
+    const start = messages.indexOf("<session-history>");
+    const end = messages.indexOf("</session-history>", start);
+    if (start < 0 || end < 0) return undefined;
+    const heading = /^## (\d+)-(\d+) .*messages \d+ to \d+$/m.exec(messages.slice(start, end));
+    const isServedAsTyped = `${messages.slice(0, start)}${messages.slice(end)}`.includes(
+        FIRST_FILLER,
+    );
+    return heading && !isServedAsTyped ? `${heading[1]}-${heading[2]}` : undefined;
+}
+
+/** The session's requests for an answer to `prompt`. OpenCode's call for a title is none. */
+export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockRequest[] {
+    return peer.requests.filter(
+        ({ caller, request }) =>
+            caller === "conversation" &&
+            request !== undefined &&
+            !request.system.includes("You are a title generator") &&
+            request.lastUser.includes(prompt),
+    );
+}
+
+/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. */
+export async function storedStatements(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<Map<string, unknown>> {
+    const read = await host.contextRequest(identity, {
+        method: "kernel.read",
+        session_id: identity.session,
+        project_root: identity.project_root,
+        surface: "explicit_search",
+        gated: false,
+    });
+    const rows = (read.rows ?? []) as {
+        object?: { domain_id?: unknown };
+        visibility?: unknown;
+        decision?: { payload?: { summary?: unknown } } | null;
+    }[];
+    return new Map(
+        rows.flatMap(({ object, visibility, decision }) => {
+            const summary = decision?.payload?.summary;
+            return object?.domain_id === "memory" && typeof summary === "string"
+                ? [[summary, visibility] as const]
+                : [];
+        }),
+    );
+}
+
+/** Types each rule in a session of its own turn, and waits until each has been read for memory. */
+export async function state(talk: Talk, rules: readonly Rule[]): Promise<Map<string, unknown>> {
+    talk.peer.captures = scriptedCaptures(rules);
+    const sessionId = await talk.open();
+    const identity = talk.identity(sessionId);
+    for (const { typed } of rules) await talk.prompt(typed);
+    await waitFor(
+        "each rule read for memory",
+        async () => {
+            const status = await talk.host.contextRequest(identity, {
+                method: "memory.capture.status",
+                session_id: sessionId,
+            });
+            if (Number(status.failed) > 0)
+                throw new Error(`a message was not read: ${JSON.stringify(status)}`);
+            return status.pending === 0 && Number(status.completed) >= rules.length
+                ? status
+                : undefined;
+        },
+        180_000,
+        talk.diagnostics,
+    );
+    return storedStatements(talk.host, identity);
+}
+
+const BALLAST = "ballast words ".repeat(400);
+/** A fold of these sessions is there within two or three requests behind the one that starts it. */
+const MAX_REQUESTS_BEHIND = 8;
+
+export interface LaterSession {
+    readonly first: CapturedBedrockRequest;
+    /** The requests that show a fold, two of them at least, each with a message of its own at the end. */
+    readonly behindFold: readonly CapturedBedrockRequest[];
+}
+
+/**
+ * Begins a later session that restates nothing, asks once, and goes on until its history is folded and two
+ * requests have used the fold. It throws where no fold was reached: then nothing was read of the requests behind
+ * one, and that is no pass.
+ */
+export async function laterSession(talk: Talk): Promise<LaterSession> {
+    const sessionId = await talk.open();
+    const ask = async (text: string): Promise<CapturedBedrockRequest> => {
+        await talk.prompt(text);
+        const request = requestsFor(talk.peer, text).at(-1);
+        if (!request)
+            throw new Error(`the provider got no request for ${text}\n${talk.diagnostics()}`);
+        return request;
+    };
+    talk.peer.conversationInputTokens = 3_000;
+    const first = await ask("What is left to do here?");
+    for (let turn = 1; turn <= 10; turn += 1) await ask(`filler turn ${turn}: ${BALLAST}`);
+    talk.peer.conversationInputTokens = 27_000;
+    await ask(`the turn that fills the window: ${BALLAST}`);
+    talk.peer.conversationInputTokens = 500;
+    const behindFold: CapturedBedrockRequest[] = [];
+    for (let turn = 1; turn <= MAX_REQUESTS_BEHIND && behindFold.length < 2; turn += 1) {
+        const request = await ask(`behind the fold, turn ${turn}: go on.`);
+        if (foldHeading(request) !== undefined) behindFold.push(request);
+        if (turn === 1)
+            await waitFor(
+                "a published history segment",
+                async () => {
+                    const status = await talk.host.contextRequest(talk.identity(sessionId), {
+                        method: "session.status",
+                        session_id: sessionId,
+                    });
+                    return Number(status.history_segment_count ?? 0) > 0 ? status : undefined;
+                },
+                240_000,
+                talk.diagnostics,
+            );
+    }
+    if (behindFold.length < 2)
+        throw new Error(
+            `NOT READ: ${behindFold.length} of two requests used a fold\n${talk.diagnostics()}`,
+        );
+    return { first, behindFold };
+}

@@ -2273,10 +2273,14 @@ fn a_store_with_a_page_that_its_check_cannot_read_is_an_io_failure_and_opens_onc
         report.contains(": unable to get the page. error code=522"),
         "SQLITE_IOERR_SHORT_READ in the engine's row: {report}"
     );
+    let main = fs::read(core_path(&root)).unwrap();
+    let cut = fs::read(wal_path(&root)).unwrap();
     assert_eq!(
         KernelStore::open(&root).map(drop).unwrap_err(),
         KernelError::Io
     );
+    // `holder` stands, so no close here is the last and a checkpoint at a close is outside what this shows.
+    assert_family_bytes_unchanged(&root, &main, &cut, "a page that cannot be read");
     fs::write(wal_path(&root), log).unwrap();
     drop(KernelStore::open(&root).unwrap());
 }
@@ -2290,8 +2294,15 @@ fn a_store_whose_log_is_locked_past_the_busy_timeout_is_busy_and_opens_behind_th
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("kernel");
     drop(KernelStore::open(&root).unwrap());
+    let writer = Connection::open(core_path(&root)).unwrap();
+    let raised = "UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0";
+    assert_eq!(writer.execute(raised, []), Ok(1));
     let lock = wal_recovery_lock::WalRecoveryLock::hold(&root);
+    let main = fs::read(core_path(&root)).unwrap();
+    let log = fs::read(wal_path(&root)).unwrap();
+    assert!(!log.is_empty());
     let opened = KernelStore::open(&root).map(drop);
+    assert_family_bytes_unchanged(&root, &main, &log, "a log that is locked");
     lock.release();
     assert_eq!(opened.unwrap_err(), KernelError::Busy);
     drop(KernelStore::open(&root).unwrap());

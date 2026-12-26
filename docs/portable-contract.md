@@ -180,7 +180,9 @@ operations `find` and `read`.
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
-  store holds, and it may tell that memory is turned off. The configuration is read when the binding is made and at
+  store holds, and it may tell that memory is turned off. Here and wherever this document names
+  the setting, a `memory.enabled` that is no boolean and a `memory` that is no object, `null` among them, count as
+  `memory.enabled` set to `false`. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
   ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
@@ -191,9 +193,13 @@ operations `find` and `read`.
   Where the daemon holds none, as after its start or where the version that it holds was read under the
   configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
-  while memory was off. A file whose absence the daemon cannot establish, because its path or its link's target
-  cannot be looked up, counts as one that the daemon cannot read whole; a `false` that the `eidnara.json` beside
-  it sets still holds. Where a file is absent whose last whole version, as the daemon holds it, turned memory
+  while memory was off. Where the daemon reads a file whole and refuses it for another of its settings, the last
+  version that it accepted and still holds stands in its place, and a `false` in either version turns memory
+  off; where it holds none, a `false` in the refused file does. A file whose absence the daemon
+  cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
+  cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the
+  project's own is a symbolic link whose target is absent, that file counts as absent. Where a file is absent
+  whose last whole version, as the daemon holds it, turned memory
   off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
   for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
   yet tell its removal from such a save, in which case that version still withholds the project's memory from
@@ -1156,8 +1162,14 @@ Release 1 pins one build of this product. That build's gateway serves:
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
-  a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
-  free where it stops the daemon by command, and two where it restarts it by command.
+  a host that runs gateways beside the integrations ends each gateway it no longer needs, and keeps one connection
+  free where it stops or restarts the daemon by command. Where every connection is in use, the daemon waits for one
+  that is given back until one second after it accepted the connect. So the one that is kept free serves a `restart`
+  too, which connects twice in a row. A Bind that gets no connection within that second is answered after the window
+  for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
+  `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first. A build
+  of release 1 does not wait: for it, the section
+  [What a build of release 1 serves](#what-a-build-of-release-1-serves) says how many connections a host keeps free.
 - A start of the daemon reads the whole kernel database at most once for each try of its open, to check its structure,
   before the store is ready. Until then a Bind is bound, and each Find and Read that reads the store answers
   `unavailable`. The time grows with the size of the database, and where its file is not in the machine's memory, as

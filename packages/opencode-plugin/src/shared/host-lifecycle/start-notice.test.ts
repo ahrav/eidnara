@@ -4,17 +4,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
-import { remediationForReason } from "./contract";
+import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
 import { startObstacle } from "./policy";
 import {
     CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     credentialProcessProfile,
-    isPersistentStartRefusal,
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
@@ -247,13 +247,23 @@ describe("managed start notice", () => {
     });
 
     it("explains an inadmissible AWS source selection", () => {
-        const notice = managedStartNotice("harness_unavailable", null, {
-            HOME: "/home/u",
-            AWS_PROFILE: "corp",
-        });
-        expect(notice).toContain(
-            "The AWS source selection is not admissible (AWS_REGION: missing)",
-        );
+        for (const [env, said] of [
+            [{ HOME: "/home/u" }, "(AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE."],
+            [
+                { HOME: "/home/u", AWS_REGION: "" },
+                "(AWS_REGION: empty). Set AWS_REGION, or unset AWS_PROFILE.",
+            ],
+            [
+                { HOME: "home", AWS_REGION: "eu-west-1" },
+                "(HOME: home_not_absolute). Correct it, or unset AWS_PROFILE.",
+            ],
+        ] as const) {
+            const notice = managedStartNotice("harness_unavailable", null, {
+                ...env,
+                AWS_PROFILE: "corp",
+            });
+            expect(notice).toContain(`The AWS source selection is not admissible ${said}`);
+        }
     });
 
     it("stays silent for a compatibility probe that missed its budget after a start", () => {
@@ -267,6 +277,20 @@ describe("managed start notice", () => {
         announcer.listen((notice) => seen.push(notice));
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
         expect(seen).toEqual([]);
+    });
+
+    it("writes a fact for each reason that it announces", () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            announcer.refused("startup_timeout", null);
+            for (const _ of [1, 2]) announcer.refused("harness_unavailable", null);
+            expect(facts.mock.calls).toEqual([
+                ["start_refused", { reason: "harness_unavailable" }],
+            ]);
+        } finally {
+            facts.mockRestore();
+        }
     });
 
     it("announces a timeout reason once it repeats", () => {
@@ -340,12 +364,14 @@ describe("managed start notice", () => {
             if (!listening) listen();
             const lead =
                 "Eidnara is off in this process: its daemon did not start (data_dir_insecure).";
-            const advice =
-                "Suggested fix: secure data directory. Run `eidnara doctor` for details.";
+            const step = "Suggested fix: secure data directory.";
+            const remedy = "Run `eidnara doctor` for details.";
             // Pi writes a notice to the terminal as it is.
             const shown = obstacle?.replaceAll("\u001b", "\\u001b");
             expect(shown).toContain("'/srv/\\u001b[2Kdata'");
-            expect(seen).toEqual([[`${lead} ${shown} ${advice}`, `${lead} ${advice}`]]);
+            expect(seen).toEqual([
+                [`${lead} ${step} ${shown} ${remedy}`, `${lead} ${step} ${remedy}`],
+            ]);
         }
 
         // A new install would meet the same closed directory, so the notice advises no reinstall. The notice for a damaged package keeps that advice.
@@ -448,6 +474,41 @@ describe("managed start notice", () => {
             expect(startObstacle(reason, "/srv/data")).toBeUndefined();
     });
 
+    it("has the step, the place and the rule of a refused root among the 512 characters that a toast shows", () => {
+        const holder = `/srv/${"d".repeat(195)}`;
+        const fault = "others can write it, and it holds the link 'link'";
+        const open = { directory: holder, fault: "other users can write it", cure: "chmod g-w" };
+        const up = { directory: `${holder}/..`, fault: "its name goes up with `..`" };
+        for (const [root, at, ...wanted] of [
+            [
+                `${holder}/link`,
+                { directory: holder, fault },
+                `'${holder}': ${fault}.`,
+                "not in /tmp itself.",
+            ],
+            [`${holder}/link`, open, `${open.fault}. \`chmod g-w '${holder}'\` takes that away.`],
+            [up.directory, up, `'${up.directory}': ${up.fault}.`],
+        ] as const) {
+            const obstacle = startObstacle("data_dir_insecure", root, undefined, at) ?? "";
+            const notice = managedStartNotice(
+                "data_dir_insecure",
+                "secure_data_directory",
+                {},
+                1,
+                undefined,
+                obstacle,
+            );
+            const shown = notice.slice(0, 512);
+            expect(shown).toContain("Suggested fix: secure data directory.");
+            for (const text of wanted) expect(shown).toContain(text);
+        }
+        // Nothing stands behind a name that is wrong as it is spelled.
+        const spelled = { directory: "/srv/..", fault: "its name goes up with `..`" };
+        expect(startObstacle("data_dir_insecure", "/srv/..", undefined, spelled)).toBe(
+            "Eidnara refuses its data root '/srv/..': its name goes up with `..`.",
+        );
+    });
+
     it("gives no command for a path that is not shown as it is", () => {
         // A path that spells an escape is shown as it is, and one that holds the character is not.
         const spelled = startObstacle("data_dir_insecure", "/srv/\\u00a0data");
@@ -518,6 +579,34 @@ describe("managed start notice", () => {
         expect(seen[1]).not.toContain("empty store");
     });
 
+    it("announces a Kernel notice beside a start refusal of the same reason, in either order", () => {
+        const start = (a: ReturnType<typeof createStartRefusalAnnouncer>) =>
+            a.refused("store_unavailable", null);
+        const kernel = (a: ReturnType<typeof createStartRefusalAnnouncer>) =>
+            a.kernelRefused("store_unavailable");
+        for (const order of [
+            [start, kernel],
+            [kernel, start],
+        ]) {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const seen: string[] = [];
+            announcer.listen((notice) => seen.push(notice));
+            for (const announce of [...order, ...order]) announce(announcer);
+            expect(seen).toHaveLength(2);
+            expect(seen).toContain(managedStartNotice("store_unavailable", null, {}));
+            expect(seen).toContain(KERNEL_UNAVAILABLE_NOTICE);
+        }
+    });
+
+    it("tells once of the daemon's network settings, though each start finds them so", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.network("the first start's notice");
+        announcer.network("the second start's notice");
+        announcer.listen((notice) => seen.push(notice));
+        expect(seen).toEqual(["the first start's notice"]);
+    });
+
     it("lets no listener that rejects or throws reach the demand or the process", async () => {
         const rejections: unknown[] = [];
         const onRejection = (reason: unknown): void => {
@@ -555,7 +644,7 @@ describe("managed start notice", () => {
 
     it("reports only a daemon-reported unavailable store through onStorageUnavailable", async () => {
         const dir = root();
-        const started = { ok: true, reason: "started", remediation: null };
+        const started = { ok: true, reason: "started", remediation: null, checks: [] };
         const outcomes = [
             { result: started, storage: "ready", storageReported: true },
             { result: started, storage: "starting", storageReported: true },
@@ -571,6 +660,14 @@ describe("managed start notice", () => {
                 storage: null,
             },
             { result: started, storage: "unavailable", storageReported: true },
+            {
+                result: {
+                    ...started,
+                    checks: [{ id: "artifact.harness_copy", reason: "harness_copy_unwritable" }],
+                },
+                storage: "ready",
+            },
+            { result: started, storage: "ready" },
         ];
         const demands = outcomes.length;
         const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
@@ -578,6 +675,7 @@ describe("managed start notice", () => {
             obstacle: ({ reason }: { reason: string }) => `what ${reason} knew`,
         } as never);
         const events: string[] = [];
+        const leftOut: (string | undefined)[] = [];
         try {
             await withProcessEnv({ HOME: dir, XDG_DATA_HOME: join(dir, "data") }, async () => {
                 const start = createLazyManagedDemandStart({
@@ -589,6 +687,7 @@ describe("managed start notice", () => {
                 });
                 for (let demand = 0; demand < demands; demand += 1) {
                     await start({ origin: "managed-default", capability: "context" });
+                    leftOut.push(runnerLeftOut());
                 }
             });
         } finally {
@@ -600,6 +699,7 @@ describe("managed start notice", () => {
             "what harness_unavailable knew",
             "storage_unavailable",
         ]);
+        expect(leftOut.slice(-2)).toEqual(["harness_copy_unwritable", undefined]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

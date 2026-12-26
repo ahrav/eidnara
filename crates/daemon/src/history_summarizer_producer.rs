@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -19,11 +19,13 @@ use host_runtime::model_execution::protocol::{
     STATUS_RUNNING,
 };
 use host_runtime::{
-    CallError, Client, ClientError, ClientRoute, EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV,
+    CLIENT_CANCEL_QUEUE_FRAMES, CLIENT_CLEANUP_QUEUE_FRAMES, CLIENT_HANDSHAKE_TIMEOUT, CallError,
+    Client, ClientError, ClientRoute, EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV,
     RequestOptions, ResponseStream, RouteHandle, RouteIdentity, RouteTarget, SendOutcome,
     StreamItem, TargetKind,
 };
 use serde_json::{Value, json};
+use tokio::{runtime::Handle, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::json_string::push_json_string;
@@ -219,7 +221,6 @@ pub enum RunState {
 
 #[derive(Debug, Clone)]
 pub struct HistorySummarizerProducerConfig {
-    pub connection_file: PathBuf,
     pub project_root: PathBuf,
     pub harness: String,
     pub module_id: String,
@@ -230,13 +231,8 @@ pub struct HistorySummarizerProducerConfig {
 }
 
 impl HistorySummarizerProducerConfig {
-    pub fn new(
-        connection_file: impl Into<PathBuf>,
-        project_root: impl Into<PathBuf>,
-        harness: impl Into<String>,
-    ) -> Self {
+    pub fn new(project_root: impl Into<PathBuf>, harness: impl Into<String>) -> Self {
         Self {
-            connection_file: connection_file.into(),
             project_root: project_root.into(),
             harness: harness.into(),
             module_id: DEFAULT_RUNNER_MODULE_ID.to_owned(),
@@ -406,6 +402,13 @@ impl HistorySummarizerProducerError {
             && self
                 .code()
                 .is_some_and(|code| code.starts_with(Self::HOST_CODE_PREFIX))
+    }
+
+    /// The client ended the request at the limit that the caller gave it. An answer of the host is terminal, whatever its
+    /// code.
+    fn is_own_deadline(&self) -> bool {
+        self.code() == Some("deadline_expired")
+            && self.send_outcome() != Some(HistorySummarizerSendOutcome::Terminal)
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {
@@ -591,22 +594,149 @@ trait ProducerConnection: Send + Sync {
 /// route from another generation: a `route_not_live` call error whose outcome
 /// is `NotSent`.
 struct ManagedConnection {
-    client: Client,
+    daemon_id: [u8; 16],
+    /// This run's part in the connection, until it lets go of it.
+    client: Mutex<Option<Arc<Client>>>,
+    shared: OwnConnection,
+    /// Where the tasks of the connection run.
+    runtime: Handle,
     routes: Mutex<HashMap<RouteHandle, ClientRoute>>,
 }
 
-impl ManagedConnection {
-    fn new(client: Client) -> Self {
-        Self {
-            client,
-            routes: Mutex::new(HashMap::new()),
-        }
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The one connection of all the runs of this daemon, each with routes of its own on it. The host keeps a place for it
+/// (`HostLimits::own_connections`), so a run finds one while each terminal has its own, and takes none from them. The
+/// first run dials it, and the last one closes it. A connection that has ended is dialed anew by the next run, so a
+/// fault of it ends the runs that are on it and no others.
+#[derive(Clone)]
+pub struct OwnConnection(Arc<Shared>);
+
+struct Shared {
+    connection_file: PathBuf,
+    /// The connection that stands, with the runtime that dialed it.
+    standing: tokio::sync::Mutex<Option<(Weak<Client>, Handle)>>,
+    closing: tokio::sync::Semaphore,
+}
+
+/// The routes of the connection that are closed at once. The `Goodbye` of each stands in one of the client's places for
+/// cleanup until it is out, and one that finds no place ends the connection under every run. The cancels of the runs can
+/// hold sixteen of those places. Four are left for the routes that the host opens for a run that has gone by then.
+const ROUTES_CLOSED_AT_ONCE: usize = 8;
+const _: () =
+    assert!(ROUTES_CLOSED_AT_ONCE + 4 <= CLIENT_CLEANUP_QUEUE_FRAMES - CLIENT_CANCEL_QUEUE_FRAMES);
+
+impl OwnConnection {
+    pub fn new(connection_file: impl Into<PathBuf>) -> Self {
+        Self(Arc::new(Shared {
+            connection_file: connection_file.into(),
+            standing: tokio::sync::Mutex::new(None),
+            closing: tokio::sync::Semaphore::new(ROUTES_CLOSED_AT_ONCE),
+        }))
     }
 
-    fn routes(&self) -> std::sync::MutexGuard<'_, HashMap<RouteHandle, ClientRoute>> {
-        self.routes
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// Gives one run its part in the connection. All that can stand in its way spends the two seconds of one connect:
+    /// another run that dials, the last one's close, and its own dial. A run that has no part by then has sent nothing.
+    async fn take_part(&self) -> Result<ManagedConnection, HistorySummarizerProducerError> {
+        let found = tokio::time::timeout(CLIENT_HANDSHAKE_TIMEOUT, self.find_or_dial()).await;
+        let (client, runtime) = match found {
+            Ok(Ok(found)) => found,
+            // A dial that began at once can meet its own deadline of two seconds first.
+            Ok(Err(error)) if error.code() != "handshake_timeout" => {
+                return Err(map_client_error(error));
+            }
+            Ok(Err(_)) | Err(_) => {
+                return Err(HistorySummarizerProducerError::Call(
+                    HistorySummarizerCallFailure::untagged(
+                        HistorySummarizerSendOutcome::NotSent,
+                        "connect_timeout",
+                        "the daemon's own connection did not come in time",
+                    ),
+                ));
+            }
+        };
+        Ok(ManagedConnection {
+            daemon_id: client.daemon_id(),
+            client: Mutex::new(Some(client)),
+            shared: self.clone(),
+            runtime,
+            routes: Mutex::new(HashMap::new()),
+        })
+    }
+
+    async fn find_or_dial(&self) -> Result<(Arc<Client>, Handle), ClientError> {
+        let mut standing = self.0.standing.lock().await;
+        let found = standing
+            .as_ref()
+            .and_then(|(client, runtime)| Some((client.upgrade()?, runtime.clone())));
+        if let Some(found) = found.filter(|(client, _)| client.is_live()) {
+            return Ok(found);
+        }
+        let client = Arc::new(Client::connect_own(&self.0.connection_file).await?);
+        let runtime = Handle::current();
+        *standing = Some((Arc::downgrade(&client), runtime.clone()));
+        Ok((client, runtime))
+    }
+
+    async fn close_route(&self, client: &Client, route: ClientRoute) -> Result<(), ClientError> {
+        let _turn = self.0.closing.acquire().await.expect("it is never closed");
+        client.close_route(route).await
+    }
+
+    /// Ends one run's part in the connection: closes its `routes`, and the connection where no other run has a part in it.
+    async fn let_go(
+        &self,
+        client: Arc<Client>,
+        routes: HashMap<RouteHandle, ClientRoute>,
+    ) -> Result<(), ClientError> {
+        let mut result = Ok(());
+        for route in routes.into_values() {
+            result = result.and(self.close_route(&client, route).await);
+        }
+        // Under the lock no run takes part, and each that lets go drops its part before the next one counts. The wait for
+        // it has no deadline of its own: whoever holds the lock dials for two seconds or closes for five at the most.
+        let standing = self.0.standing.lock().await;
+        if Arc::strong_count(&client) == 1 {
+            result = result.and(client.close().await);
+        }
+        drop(client);
+        drop(standing);
+        result
+    }
+}
+
+/// A run that is dropped, as a cancelled one is, leaves routes that nobody else closes.
+impl Drop for ManagedConnection {
+    fn drop(&mut self) {
+        drop(self.let_go());
+    }
+}
+
+impl ManagedConnection {
+    /// Lets go of the connection in a task of its own, so a run that is cancelled in the middle of that leaves no route
+    /// behind. The task runs where the connection does, wherever the run is dropped. `None` where it has let go before.
+    fn let_go(&self) -> Option<JoinHandle<Result<(), ClientError>>> {
+        let client = lock(&self.client).take()?;
+        let routes = std::mem::take(&mut *self.routes());
+        let shared = self.shared.clone();
+        let ended = async move { shared.let_go(client, routes).await };
+        Some(self.runtime.spawn(ended))
+    }
+
+    fn client(&self) -> Result<Arc<Client>, HistorySummarizerProducerError> {
+        lock(&self.client).clone().ok_or_else(|| {
+            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                HistorySummarizerSendOutcome::NotSent,
+                "client_closed",
+                "the run has let go of its connection",
+            ))
+        })
+    }
+
+    fn routes(&self) -> MutexGuard<'_, HashMap<RouteHandle, ClientRoute>> {
+        lock(&self.routes)
     }
 
     fn fenced_route(
@@ -626,7 +756,7 @@ impl ManagedConnection {
 #[async_trait]
 impl ProducerConnection for ManagedConnection {
     fn daemon_id(&self) -> [u8; 16] {
-        self.client.daemon_id()
+        self.daemon_id
     }
 
     async fn open_route(
@@ -635,7 +765,7 @@ impl ProducerConnection for ManagedConnection {
         identity: RouteIdentity,
     ) -> Result<RouteHandle, HistorySummarizerProducerError> {
         let route = self
-            .client
+            .client()?
             .open_route(target, identity)
             .await
             .map_err(map_call_error)?;
@@ -650,7 +780,7 @@ impl ProducerConnection for ManagedConnection {
         options: RequestOptions,
     ) -> Result<Vec<u8>, HistorySummarizerProducerError> {
         let route = self.fenced_route(route)?;
-        self.client
+        self.client()?
             .request(route, body, options)
             .await
             .map(|response| response.body)
@@ -664,7 +794,7 @@ impl ProducerConnection for ManagedConnection {
         options: RequestOptions,
     ) -> Result<Box<dyn ProducerStream>, HistorySummarizerProducerError> {
         let route = self.fenced_route(route)?;
-        self.client
+        self.client()?
             .request_stream(route, body, options)
             .await
             .map(|stream| Box::new(ManagedStream(stream)) as Box<dyn ProducerStream>)
@@ -679,8 +809,9 @@ impl ProducerConnection for ManagedConnection {
         let Some(fenced) = self.routes().get(&route).copied() else {
             return Ok(());
         };
-        self.client
-            .close_route(fenced)
+        let client = self.client()?;
+        self.shared
+            .close_route(&client, fenced)
             .await
             .map_err(map_client_error)?;
         // Forgotten only once the client has closed it, so a failed close stays retryable.
@@ -689,8 +820,17 @@ impl ProducerConnection for ManagedConnection {
     }
 
     async fn close(&self) -> Result<(), HistorySummarizerProducerError> {
-        self.routes().clear();
-        self.client.close().await.map_err(map_client_error)
+        let Some(ended) = self.let_go() else {
+            return Ok(());
+        };
+        match ended.await {
+            Ok(result) => result.map_err(map_client_error),
+            Err(ended) => match ended.try_into_panic() {
+                Ok(panic) => std::panic::resume_unwind(panic),
+                // The runtime has ended, and the connection with it.
+                Err(_) => Ok(()),
+            },
+        }
     }
 }
 
@@ -701,39 +841,30 @@ struct Reconnected {
 
 #[async_trait]
 trait ProducerConnector: Send + Sync {
-    async fn connect(
-        &self,
-        config: &HistorySummarizerProducerConfig,
-    ) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError>;
+    async fn connect(&self) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError>;
 
     async fn reconnect(
         &self,
-        config: &HistorySummarizerProducerConfig,
         identity: &SemanticIdentity,
     ) -> Result<Reconnected, HistorySummarizerProducerError>;
 }
 
-struct ManagedConnector;
+struct ManagedConnector {
+    own: OwnConnection,
+}
 
 #[async_trait]
 impl ProducerConnector for ManagedConnector {
-    async fn connect(
-        &self,
-        config: &HistorySummarizerProducerConfig,
-    ) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError> {
-        Client::connect(&config.connection_file)
-            .await
-            .map(|client| Box::new(ManagedConnection::new(client)) as Box<dyn ProducerConnection>)
-            .map_err(map_client_error)
+    async fn connect(&self) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError> {
+        Ok(Box::new(self.own.take_part().await?))
     }
 
     async fn reconnect(
         &self,
-        config: &HistorySummarizerProducerConfig,
         identity: &SemanticIdentity,
     ) -> Result<Reconnected, HistorySummarizerProducerError> {
         Ok(Reconnected {
-            connection: self.connect(config).await?,
+            connection: self.connect().await?,
             identity: identity.clone(),
         })
     }
@@ -817,17 +948,19 @@ pub(crate) fn session_send_frame(
 }
 
 impl HistorySummarizerProducer {
-    pub async fn connect(
+    /// Connects over `own`, on which the other runs of this daemon are.
+    pub async fn connect_over(
         config: HistorySummarizerProducerConfig,
+        own: OwnConnection,
     ) -> Result<Self, HistorySummarizerProducerError> {
-        Self::connect_with(config, Arc::new(ManagedConnector)).await
+        Self::connect_with(config, Arc::new(ManagedConnector { own })).await
     }
 
     async fn connect_with(
         config: HistorySummarizerProducerConfig,
         connector: Arc<dyn ProducerConnector>,
     ) -> Result<Self, HistorySummarizerProducerError> {
-        let connection = connector.connect(&config).await?;
+        let connection = connector.connect().await?;
         Ok(Self {
             config,
             connector,
@@ -1070,8 +1203,9 @@ impl HistorySummarizerProducer {
         ambiguous: HistorySummarizerProducerError,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<Value, HistorySummarizerProducerError> {
-        // Release the old generation before reconnecting because both connections consume
-        // a host permit. This ordering also completes cleanup if reconnecting fails.
+        // Let go of the connection before reconnecting, since the host keeps one place for all runs of this daemon.
+        // Where another run is on it still and it counts as live, the reconnect gets that same connection. This
+        // ordering also completes cleanup if reconnecting fails.
         if let Err(error) = self.close_routes_and_connection().await {
             reportln!("daemon: history_summarizer replay cleanup failed: {error}");
         }
@@ -1082,11 +1216,7 @@ impl HistorySummarizerProducer {
             return Err(ambiguous);
         }
 
-        let reconnected = match self
-            .connector
-            .reconnect(&self.config, &frozen_identity)
-            .await
-        {
+        let reconnected = match self.connector.reconnect(&frozen_identity).await {
             Ok(reconnected) => reconnected,
             Err(error) => {
                 // Preserve the original `OutcomeUnknown`; the frozen request may have committed.
@@ -1168,7 +1298,7 @@ impl HistorySummarizerProducer {
         Ok(handle)
     }
 
-    /// Cancellation closes the connection, invalidating handles cached in
+    /// Cancellation ends this run's part in the connection, invalidating handles cached in
     /// `command_route` and `subscribe_route`; stale handles fail with
     /// `route_not_live` on the next call, not with a cancellation error.
     async fn open_bound_route(&self) -> Result<BoundRoute, HistorySummarizerProducerError> {
@@ -1250,11 +1380,22 @@ impl HistorySummarizerProducer {
             "method": "session.subscribe",
             "params": { "from": "start" },
         }))?;
-        let mut stream = self
-            .connection
-            .request_stream(route, body, self.request_options(timeout))
-            .await?;
-        drain_subscribe(&mut *stream, run_id).await
+        let drained = async {
+            let mut stream = self
+                .connection
+                .request_stream(route, body, self.request_options(timeout))
+                .await?;
+            drain_subscribe(&mut *stream, run_id).await
+        }
+        .await;
+        // The request has the same limit as the wait around it, and either can end first.
+        drained.map_err(|error| {
+            if error.is_own_deadline() {
+                HistorySummarizerProducerError::TimedOut
+            } else {
+                error
+            }
+        })
     }
 
     /// Closes the cached routes without closing the connection.
@@ -1278,7 +1419,7 @@ impl HistorySummarizerProducer {
         first_error.map_or(Ok(()), Err)
     }
 
-    /// Closing the connection retires every route it held, so the cached handles are
+    /// The close ends every route that this run opened, so the cached handles are
     /// cleared even when a route close or the connection close reports an error.
     async fn close_routes_and_connection(&mut self) -> Result<(), HistorySummarizerProducerError> {
         let mut result = self.close_routes().await;
@@ -1620,6 +1761,9 @@ fn retry_after_secs_from_value(value: &Value) -> Option<u64> {
 }
 
 #[cfg(test)]
+mod host_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
@@ -1756,6 +1900,7 @@ mod tests {
         close_calls: usize,
         next_channel: u16,
         stall_stream: bool,
+        stream_error: Option<HistorySummarizerProducerError>,
         cancel_on_close: Option<CancellationToken>,
         cancel_on_open_route: Option<CancellationToken>,
     }
@@ -1808,10 +1953,12 @@ mod tests {
             _body: Vec<u8>,
             _options: RequestOptions,
         ) -> Result<Box<dyn ProducerStream>, HistorySummarizerProducerError> {
-            if self.state.lock().unwrap().stall_stream {
+            let mut state = self.state.lock().unwrap();
+            if state.stall_stream {
                 return Ok(Box::new(StallingStream));
             }
-            Ok(Box::new(FakeStream(VecDeque::new())))
+            let ends = state.stream_error.take().map(Err);
+            Ok(Box::new(FakeStream(ends.into_iter().collect())))
         }
 
         async fn close_route(
@@ -1875,14 +2022,12 @@ mod tests {
     impl ProducerConnector for FakeConnector {
         async fn connect(
             &self,
-            _config: &HistorySummarizerProducerConfig,
         ) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError> {
             Ok(Box::new(self.initial.clone()))
         }
 
         async fn reconnect(
             &self,
-            _config: &HistorySummarizerProducerConfig,
             identity: &SemanticIdentity,
         ) -> Result<Reconnected, HistorySummarizerProducerError> {
             self.reconnect_calls.fetch_add(1, Ordering::SeqCst);
@@ -1951,7 +2096,7 @@ mod tests {
         let config = HistorySummarizerProducerConfig {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let connected = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2152,7 +2297,7 @@ mod tests {
                 request_timeout: Duration::from_secs(1),
                 await_timeout: Duration::from_secs(1),
                 cancellation: token,
-                ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+                ..HistorySummarizerProducerConfig::new("/project", "opencode")
             };
             let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
                 .await
@@ -2247,7 +2392,7 @@ mod tests {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
             cancellation: Some(cancelled),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2284,7 +2429,7 @@ mod tests {
         let config = HistorySummarizerProducerConfig {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2378,7 +2523,7 @@ mod tests {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
             cancellation: Some(cancelled),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2419,7 +2564,7 @@ mod tests {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
             cancellation: Some(cancelled.clone()),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2427,7 +2572,7 @@ mod tests {
         producer.bind_session("session");
         producer.ensure_command_route().await.unwrap();
 
-        // The cancelled subscribe open closes the connection, which retires
+        // The cancelled subscribe open ends the run's part in the connection, which retires
         // the command route the producer still holds a handle to.
         state.lock().unwrap().cancel_on_open_route = Some(cancelled);
         producer
@@ -2742,6 +2887,36 @@ mod tests {
             matches!(error, HistorySummarizerProducerError::TimedOut),
             "expected TimedOut, got {error:?}"
         );
+    }
+
+    /// The timer of the request and that of the wait around it have one length. Where the request's ends first, the run
+    /// has met its limit all the same. An answer of the host is none, whatever its code.
+    #[tokio::test]
+    async fn an_attempt_whose_own_request_expires_first_reports_timed_out() {
+        use HistorySummarizerSendOutcome::{NotSent, OutcomeUnknown, Terminal};
+        for (outcome, code, timed_out) in [
+            (OutcomeUnknown, "deadline_expired", true),
+            (NotSent, "deadline_expired", true),
+            (Terminal, "deadline_expired", false),
+            (OutcomeUnknown, "cancelled", false),
+        ] {
+            let connection = connection(1, []);
+            connection.state.lock().unwrap().stream_error =
+                Some(HistorySummarizerProducerError::Call(
+                    HistorySummarizerCallFailure::untagged(outcome, code, "request stopped"),
+                ));
+            let (mut producer, _) = producer(connection, None).await;
+            producer.bind_session("session");
+            let error = producer
+                .await_output("run")
+                .await
+                .expect_err("the subscription ends with an error");
+            assert_eq!(
+                matches!(error, HistorySummarizerProducerError::TimedOut),
+                timed_out,
+                "{outcome:?} {code}: {error:?}"
+            );
+        }
     }
 
     #[test]

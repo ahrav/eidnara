@@ -19,8 +19,6 @@
 /// A SOFT fold leaves m0 frozen while m1 carries these corrections.
 /// A docs-only edit does not evict the cached m0 prefix.
 /// Project docs fold into m0 during the next HARD fold caused by another change.
-/// docs_hash is persisted with rendered m0 bytes as a snapshot marker.
-/// docs_hash is a snapshot marker, not a HARD-fold trigger.
 ///
 /// Content-only staleness may defer until the next HARD fold; composition changes require a HARD.
 /// Changes to `upgrade_state` or the external memory epoch require a HARD because they alter m0 composition or format.

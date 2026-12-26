@@ -185,7 +185,7 @@ describe("setup's question on pasted blocks", () => {
             "A message that asks not to keep a block does not stop this",
             "no block goes to the agent by itself. It gets one by a search, or by its id",
             "The list of memories shows how each one starts",
-            "In Pi the answer with that list can stand in the session's file, and goes along when that session is shared or exported",
+            "Where Pi ran with `--mode json`, the answer with that list stands in the session's file, and goes along when that session is shared or exported",
             "If you turn on memory review, its model can read one as well",
             "/eidnara/context. Your answer holds for all projects, in OpenCode and in Pi",
             "without an end, also when its session is deleted, and no command erases a single one",

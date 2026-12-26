@@ -11,8 +11,10 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
+import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
+import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
 import { readRegularFileSync } from "../../shared/regular-file";
@@ -50,6 +52,8 @@ interface PrivateProject {
 interface CaptureState {
     /** Private project directories that exist on disk; hooks must not capture from them. */
     projects: Set<string>;
+    /** The output cap of each of `projects`, for the hooks that OpenCode loads there. */
+    outputCaps?: Map<string, number>;
     byKey: Map<string, PrivateProject>;
     inFlight: number;
 }
@@ -70,6 +74,9 @@ const state = (globals[CAPTURE_STATE] ??= (() => {
     });
     return created;
 })());
+// A copy of this plugin from an earlier release can have made the state, and it knows no caps.
+state.outputCaps ??= new Map();
+const outputCaps = state.outputCaps;
 
 /** This process alone registers owned private projects; repository configuration
  * cannot grant itself this guard or suppress normal capture. */
@@ -95,12 +102,17 @@ const INSTRUCTIONS_MAX_BYTES = 1024 * 1024;
  *   messages and memories. The user's MCP servers would each run once more, for a session that may call
  *   no tool; their entries stay, turned off, for a plugin that comes later and heeds what the user has
  *   turned off. OpenCode would read each file of `instructions`, and fetch each address, for every request.
+ * - `chat.params` lowers the output that OpenCode asks for to what the work asks for, and to a quarter of the
+ *   window that OpenCode names for the model in this project. The configuration that applies here is the user's own
+ *   and not that of the directory whose messages are read, so no other place knows these limits. A provider for
+ *   which OpenCode asks for no number takes none, and gets none here.
  * - The system prompt loses the user's global `AGENTS.md`, which OpenCode adds without the config. It is
  *   written for their conversations: one line on the form of an answer breaks the JSON that the daemon
  *   reads, and each call would pay for the whole file.
  */
 export function nativeCaptureHooks(directory: string): Hooks | undefined {
     if (!isNativeCaptureProject(directory)) return undefined;
+    const askedOutput = outputCaps.get(realpathSync(directory)) ?? Infinity;
     let reported = false;
     return {
         config: async (config) => {
@@ -112,6 +124,13 @@ export function nativeCaptureHooks(directory: string): Hooks | undefined {
                 ]),
             );
             config.instructions = [];
+        },
+        "chat.params": async (input, output) => {
+            if (typeof output.maxOutputTokens !== "number") return;
+            // A window of 0 is one that OpenCode does not know.
+            const window = input.model.limit?.context;
+            const quarter = window > 0 ? Math.max(1, Math.floor(window / 4)) : Infinity;
+            output.maxOutputTokens = Math.min(output.maxOutputTokens, askedOutput, quarter);
         },
         "experimental.chat.system.transform": async (_input, output) => {
             const own = authoredPrompt(directory);
@@ -182,19 +201,47 @@ function describeFailure(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/** OpenCode records missing/expired credentials and provider transport failures on the
- * answer; they say nothing about the model's output, so they must not spend the daemon's
- * model-failure allowance. Non-retryable HTTP errors other than auth are the model's. */
+/** The codes of an account's fault that OpenCode records without a status. It records `invalid_prompt` so as well. */
+const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usage_not_included"]);
+
+/**
+ * Whether an error that OpenCode recorded on the answer says nothing about the model's output, so that it must not
+ * spend the daemon's model-failure allowance. A `ProviderAuthError` always does. An `APIError` does where it has a
+ * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body. A 400 or 413 whose text or body names the
+ * window is the model's all the same: OpenCode's own list of such texts lacks some.
+ *
+ * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
+ * can make a later extraction smaller. OpenCode gives the name for a window's text or code, for a 413 and for
+ * words that count tokens, by which a throttle and a used-up quota are told as well. Such words are the provider's,
+ * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
+ * one request that is larger than a quota.
+ *
+ * An error of any other name is the model's.
+ */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
-        data?: { statusCode?: unknown; isRetryable?: unknown };
+        data?: Record<string, unknown>;
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
+    const text = String(failure.data?.message);
+    const body = String(failure.data?.responseBody);
+    const isWindow = namesWindow(text) || namesWindow(body);
+    if (failure.name === "ContextOverflowError") return countsTokens(text) && !isWindow;
     if (failure.name !== "APIError") return false;
     const status = failure.data?.statusCode;
-    return failure.data?.isRetryable === true || status === 401 || status === 403;
+    if (isWindow && (status === 400 || status === 413)) return false;
+    return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+function isAccountFault(responseBody: string): boolean {
+    try {
+        return ACCOUNT_FAULTS.has(JSON.parse(responseBody).error.code);
+    } catch {
+        // No body, or one in another form: it names nothing.
+        return false;
+    }
 }
 
 /** Removes the directory; the guard outlives a directory that cannot be removed, and
@@ -203,52 +250,10 @@ function removeDirectory(directory: string, failures: string[]): void {
     try {
         rmSync(directory, { recursive: true, force: true });
         state.projects.delete(directory);
+        outputCaps.delete(directory);
     } catch (error) {
         failures.push(`remove: ${describeFailure(error)}`);
     }
-}
-
-/** The model's native limits from OpenCode's provider metadata, or `undefined` when they are
- * unknown: metadata timed out, listed no such model, or carried no usable numbers. An unknown
- * limit is never replaced by a guess, since an override above the real output cap would make
- * the provider reject every request. */
-async function nativeLimits(
-    client: EidnaraDeps["client"],
-    providerID: string,
-    modelID: string,
-    maxOutputTokens: number,
-): Promise<{ contextLimit: number; outputLimit: number } | undefined> {
-    let limit: { context?: number; output?: number } | undefined;
-    try {
-        const response = await withTimeout(
-            Promise.resolve(client.config.providers()),
-            2000,
-            "native model metadata timed out",
-        );
-        const info = normalizeSDKResponse(
-            response,
-            null as {
-                providers?: Array<{
-                    id?: string;
-                    models?: Record<string, { limit?: { context?: number; output?: number } }>;
-                }>;
-            } | null,
-            { preferResponseOnMissingData: true },
-        );
-        limit = info?.providers?.find((provider) => provider.id === providerID)?.models?.[modelID]
-            ?.limit;
-    } catch {
-        // Metadata is advisory; without it the private project keeps OpenCode's own model limits.
-    }
-    const usable = (value: unknown): value is number =>
-        typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-    if (!usable(limit?.context) || !usable(limit?.output)) return undefined;
-    const contextLimit = limit.context;
-    const outputLimit = Math.max(
-        1,
-        Math.min(maxOutputTokens, limit.output, Math.floor(contextLimit / 4)),
-    );
-    return { contextLimit, outputLimit };
 }
 
 const OPENCODE_CONFIG_NAMES = ["opencode.json", "opencode.jsonc", ".opencode"];
@@ -285,21 +290,14 @@ function isolateRoot(directory: string): void {
 /** A private project inherits native user-level providers/auth, never the source
  * repository's provider overrides. The only project config is authored here. */
 async function prepareProject(
-    client: EidnaraDeps["client"],
     directory: string,
-    work: { model: string; system: string; maxOutputTokens: number },
+    work: { system: string },
     pluginUrl: string,
 ): Promise<void> {
-    const separator = work.model.indexOf("/");
-    const providerID = work.model.slice(0, separator);
-    const modelID = work.model.slice(separator + 1);
-    const limits = await nativeLimits(client, providerID, modelID, work.maxOutputTokens);
     // A real root prevents native config discovery from walking into an outer checkout.
     isolateRoot(directory);
     // The authored config lives at the root; a `.opencode` directory would make OpenCode's
-    // config loader install `@opencode-ai/plugin` into it from the npm registry. The output cap
-    // is written only when the native limits are known; a guess above the real cap would make
-    // the provider reject every request, while OpenCode's own limits already bound the model.
+    // config loader install `@opencode-ai/plugin` into it from the npm registry.
     writeFileSync(
         join(directory, "opencode.json"),
         JSON.stringify({
@@ -320,22 +318,6 @@ async function prepareProject(
                     permission: { "*": "deny" },
                 },
             },
-            ...(limits
-                ? {
-                      provider: {
-                          [providerID]: {
-                              models: {
-                                  [modelID]: {
-                                      limit: {
-                                          context: limits.contextLimit,
-                                          output: limits.outputLimit,
-                                      },
-                                  },
-                              },
-                          },
-                      },
-                  }
-                : {}),
         })
             .replaceAll("{env:", "\\u007benv:")
             .replaceAll("{file:", "\\u007bfile:"),
@@ -376,15 +358,16 @@ function evictIdleProjects(client: EidnaraDeps["client"]): void {
 }
 
 function projectFor(
-    client: EidnaraDeps["client"],
     work: { model: string; system: string; maxOutputTokens: number },
     pluginUrl: string,
 ): PrivateProject {
-    const key = `${work.model}\0${createHash("sha256").update(work.system).digest("hex")}\0${work.maxOutputTokens}`;
+    const system = createHash("sha256").update(work.system).digest("hex");
+    const key = `${work.model}\0${system}\0${work.maxOutputTokens}`;
     const existing = state.byKey.get(key);
     if (existing) return existing;
     const directory = realpathSync(mkdtempSync(join(privateRootParent(), "eidnara-capture-")));
     state.projects.add(directory);
+    outputCaps.set(directory, work.maxOutputTokens);
     const project: PrivateProject = {
         key,
         directory,
@@ -394,7 +377,7 @@ function projectFor(
         lastUsed: Date.now(),
         retired: false,
     };
-    project.ready = prepareProject(client, directory, work, pluginUrl).catch((error) => {
+    project.ready = prepareProject(directory, work, pluginUrl).catch((error) => {
         if (state.byKey.get(key) === project) state.byKey.delete(key);
         removeDirectory(directory, []);
         throw error;
@@ -459,6 +442,13 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * Captures run in a warm private project; only the session is per capture. `pluginUrl` is the address of
  * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
  * extracted, since the project would lack `nativeCaptureHooks`.
+ *
+ * The daemon counts an extraction's `model_failed` against the turn the user typed. A failed call is the
+ * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
+ * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
+ * take, or answered without a usable result. An answer cut at an output limit is `output_limit`, and one that
+ * the caller ended is `cancelled`. Any other status, also one of OpenCode's own server, a thrown error with no word of
+ * its own and this executor's own time limit are `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -475,7 +465,7 @@ export function openCodeMemoryCaptureExecutor(
         if (state.inFlight >= MAX_IN_FLIGHT) throw new NativeCaptureError("provider_unavailable");
         let project: PrivateProject;
         try {
-            project = projectFor(client, work, pluginUrl);
+            project = projectFor(work, pluginUrl);
         } catch (error) {
             // Allocating the private root precedes any model call; its failure is not the model's.
             log.warn("[eidnara] native memory capture project unavailable", describeFailure(error));
@@ -563,6 +553,7 @@ export function openCodeMemoryCaptureExecutor(
                 work.maxDurationMs,
                 "native capture timed out",
             );
+            if (resolvedSdkError(response)) throw new NativeCaptureError("provider_unavailable");
             const result = normalizeSDKResponse(
                 response,
                 null as {
@@ -576,7 +567,12 @@ export function openCodeMemoryCaptureExecutor(
                 } | null,
                 { preferResponseOnMissingData: true },
             );
-            if (isProviderUnavailable(result?.info?.error))
+            // Another model's or provider's answer is the model's failure, however it ended. One that names none is
+            // judged by its error.
+            const isOther =
+                (result?.info?.modelID ?? modelID) !== modelID ||
+                (result?.info?.providerID ?? providerID) !== providerID;
+            if (!isOther && isProviderUnavailable(result?.info?.error))
                 throw new NativeCaptureError("provider_unavailable");
             if (
                 !result ||
@@ -589,7 +585,7 @@ export function openCodeMemoryCaptureExecutor(
                 throw new NativeCaptureError("model_failed");
             }
             if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
-            if (FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
+            if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");
             const text = result.parts
                 .filter((part) => part.type === "text")
@@ -607,7 +603,7 @@ export function openCodeMemoryCaptureExecutor(
                 ? new NativeCaptureError("cancelled")
                 : error instanceof NativeCaptureError
                   ? error
-                  : new NativeCaptureError("model_failed");
+                  : new NativeCaptureError("provider_unavailable");
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)

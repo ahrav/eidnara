@@ -54,6 +54,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
+import { NO_HISTORY_ELSEWHERE_NOTICE, noHistoryNotice } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
@@ -61,7 +62,11 @@ import { SUMMARY_WAIT_NOTICES } from "./request-ahead";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
-import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+    type RustModeModuleClient,
+} from "./transform-session-client";
 
 type RecordedCall = {
     sessionId: string;
@@ -183,6 +188,15 @@ function createFakeModuleClient(
         closeSession,
     };
     return { client, calls, deleteSession, closeSession };
+}
+
+/** An error each of whose members throws where it is read. */
+function unreadableError(): Error {
+    return new Proxy(new Error("unreadable"), {
+        get: () => {
+            throw new TypeError("no member of this error can be read");
+        },
+    });
 }
 
 /** A session as OpenCode gives it whole, so that a missing parent says that it has none. */
@@ -815,6 +829,27 @@ describe("eidnara hook", () => {
                     throw new TypeError(`cannot send ${LINE}`);
                 },
                 `${UNCONFIRMED}TypeError`,
+                1,
+            ],
+            [
+                "an error of the daemon whose kind cannot be read",
+                () => {
+                    const error = new HostCallError("terminal", `cannot take ${LINE}`, LINE);
+                    throw Object.defineProperty(error, "kind", {
+                        get: () => {
+                            throw new TypeError("the kind cannot be read");
+                        },
+                    });
+                },
+                `${UNCONFIRMED}daemon call failed, and does not say how`,
+                1,
+            ],
+            [
+                "an error whose members cannot be read",
+                () => {
+                    throw unreadableError();
+                },
+                `${UNCONFIRMED}unknown error`,
                 1,
             ],
         ])("says what became of its line behind %s, without its words", async (_, respond, said, warnings) => {
@@ -2064,6 +2099,45 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
+        it("tells of a refused offer whose error cannot be read, and goes on", async () => {
+            useTempDataHome("capture-unreadable-error-");
+            const logSpy = spyOn(logger, "log");
+            const factSpy = spyOn(logger, "logFact");
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture") throw unreadableError();
+                return { state: "ready" };
+            });
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            await hook["chat.message"](
+                { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                {
+                    message: { id: "native-user", role: "user", sessionID: SESSION },
+                    parts: [{ type: "text", text: "A durable project fact." }],
+                },
+            );
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            const pending = logSpy.mock.calls
+                .map(([message]) => message)
+                .filter((message) => message.includes(" pending: "));
+            expect(pending.sort()).toEqual([
+                "memory capture checkpoint pending: unknown error",
+                "memory capture user checkpoint pending: unknown error",
+            ]);
+            const facts = factSpy.mock.calls.filter(([kind]) => kind === "capture");
+            expect(facts).toEqual([
+                ["capture", { event: "pending" }, SESSION],
+                ["capture", { event: "pending" }, SESSION],
+            ]);
+            expect(fake.calls.at(-1)?.method).toBe("memory.capture.next");
+            expect(client.tui.showToast).toHaveBeenCalled();
+        });
+
         it("isolates a toast that throws synchronously from the idle lifecycle hook", async () => {
             useTempDataHome("capture-toast-throws-");
             const fake = createFakeModuleClient(() => ({ state: "store_failed" }));
@@ -2967,6 +3041,249 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("says once in a session, and never for a subagent, that two requests in a row went out without its summary", async () => {
+        useTempDataHome("hook-bare-");
+        const client = createClientMock();
+        const liveSessionState = createLiveSessionState();
+        const answered = new Set<string>();
+        const fake = createFakeModuleClient(({ sessionId, body }) => {
+            const { native_messages: window } = body as { native_messages: MessageLike[] };
+            if (answered.has(sessionId)) throw new Error("the store is locked");
+            answered.add(sessionId);
+            const mid = window.at(-1)?.info?.id;
+            return recipeResponse(body, [message(sessionId, "m0"), ...window.slice(1)], {
+                boundary: { mid, sequence: 1 },
+            });
+        });
+        const message = (sessionID: string, id: string): MessageLike => ({
+            info: { id, role: "user", sessionID },
+            parts: [{ type: "text", text: id }],
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        liveSessionState.subagentSessions.add("ses-bare-child");
+        for (const [sessionId, told] of [
+            ["ses-bare-child", [0, 0, 0, 0]],
+            // The first notice is refused, so it comes again.
+            ["ses-bare", [0, 0, 1, 2, 2]],
+        ] as const) {
+            if (sessionId === "ses-bare")
+                client.tui.showToast.mockImplementationOnce(async () => {
+                    throw new Error("no terminal");
+                });
+            const messages = installOneRawMessage(sessionId);
+            for (const [index, times] of told.entries()) {
+                messages.push(message(sessionId, `m-${index + 2}`));
+                await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+                await Bun.sleep(0);
+                expect([index, client.tui.showToast.mock.calls.length]).toEqual([index, times]);
+            }
+        }
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: { title: "Eidnara memory", message: BARE_NOTICE, variant: "warning" },
+        });
+    });
+
+    it("sends its own messages for a history that no scan could read, and the daemon's answer where the model does not take them, with a word of it", async () => {
+        useTempDataHome("hook-no-history-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const refused = {
+            ...model,
+            role: "assistant",
+            time: { created: 1, completed: 2 },
+            error: { name: "ContextOverflowError", data: { message: "too long" } },
+        };
+        const disconnects: (() => void)[] = [];
+        try {
+            for (const [sessionID, length, info, isWhole] of [
+                ["ses-short", 10, { role: "user" }, true],
+                ["ses-long", 60_000, { role: "user" }, false],
+                ["ses-refused", 10, refused, false],
+                // Another start of OpenCode, in the same session.
+                ["ses-refused", 10, refused, false],
+            ] as const) {
+                const ahead = {
+                    info: { role: "user", sessionID },
+                    parts: [{ type: "text", text: "<REDACTED:secret>", synthetic: true }],
+                };
+                const fake = createFakeModuleClient(({ method, body }) => {
+                    if (method !== "transform") return { ok: true };
+                    const { native_messages: window } = body as { native_messages: MessageLike[] };
+                    const mid = window.at(-1)?.info?.id;
+                    const boundary = { mid, sequence: 1 };
+                    const parts = [{ type: "text", text: "§3§ go on\nwith it" }];
+                    const kept = { ...window.at(-1), parts };
+                    return recipeResponse(body, [ahead, kept], { boundary });
+                });
+                const client = createClientMock();
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const row = (id: string, info: Record<string, unknown>, text: string) => ({
+                    info: { id, sessionID, ...info },
+                    parts: [{ type: "text", text }],
+                });
+                const messages: unknown[] = [
+                    ...installOneRawMessage(sessionID),
+                    row("m-2", info, "abcd ".repeat(length)),
+                    row("m-3", { role: "user", model }, "go on\nwith it"),
+                ];
+                // A part that OpenCode or a plugin put there is no word of the user.
+                for (const mark of ["synthetic", "ignored"])
+                    (messages.at(-1) as { parts: unknown[] }).parts.unshift({
+                        type: "text",
+                        text: "a reminder",
+                        [mark]: true,
+                    });
+                const received: [string, Record<string, unknown>][] = [];
+                const sinkOf = (shown: string) =>
+                    registerNotificationSink({
+                        sessionId: shown,
+                        protocol: 2,
+                        send: ({ type, payload }) => received.push([`${shown} ${type}`, payload]),
+                    });
+                disconnects.push(sinkOf("ses-beside"));
+                for (const time of [1, 2, 3]) {
+                    // The terminal goes over to the session behind the first request.
+                    if (time === 2) disconnects.push(sinkOf(sessionID));
+                    // The third request comes behind a fold more.
+                    if (time === 3)
+                        messages.push(
+                            row("m-4", { ...model, role: "assistant" }, "an answer"),
+                            row("m-5", { role: "user", model }, "and the next"),
+                        );
+                    const output = { messages: [...messages] };
+                    await hook["experimental.chat.messages.transform"]({}, output as never);
+                    await Bun.sleep(0);
+                    expect(output.messages.slice(0, 1)).toEqual([isWhole ? messages[0] : ahead]);
+                    expect(output.messages).toHaveLength(isWhole ? messages.length : 2);
+                    const asked = fake.calls.filter(({ method }) => method === "transform");
+                    expect(asked).toHaveLength(time);
+                    const saidToAll = client.tui.showToast.mock.calls
+                        .map(([toast]) => (toast as { body: Record<string, unknown> }).body)
+                        .filter(({ message }) => String(message).includes("could not check"));
+                    const as = { title: "Eidnara memory", variant: "warning", duration: 20_000 };
+                    // The terminals of other sessions read no word of this one.
+                    expect(saidToAll).toEqual(
+                        isWhole ? [] : [{ ...as, message: NO_HISTORY_ELSEWHERE_NOTICE }],
+                    );
+                    expect(received).toHaveLength(isWhole ? 0 : time - 1);
+                    if (isWhole || time === 1) continue;
+                    const prompt = time === 3 ? "and the next" : "go on with it";
+                    const [to, own] = received.at(-1) ?? [];
+                    expect([to, own]).toEqual([
+                        `${sessionID} toast`,
+                        { ...as, message: own?.message },
+                    ]);
+                    expect(own?.message).toContain(
+                        `every message from your prompt “${prompt}” on, and not all of what came before.`,
+                    );
+                }
+                for (const disconnect of disconnects.splice(0)) disconnect();
+            }
+        } finally {
+            for (const disconnect of disconnects) disconnect();
+            limit.mockRestore();
+        }
+    });
+
+    it("says so again behind a request that went out whole, and not behind OpenCode's own summary call", async () => {
+        useTempDataHome("hook-no-history-again-");
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const sessionID = "ses-again";
+        const lost = "<REDACTED:secret>";
+        let history = lost;
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: MessageLike[] };
+            const boundary = { mid: window[0]?.info?.id, sequence: 1 };
+            const parts = [{ type: "text", text: history, synthetic: true }];
+            const ahead = { info: { role: "user", sessionID }, parts };
+            return recipeResponse(body, [ahead, window.at(-1)], { boundary });
+        });
+        const client = createClientMock();
+        try {
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const row = (id: string, words: number) => ({
+                info: { id, role: "user", sessionID, model },
+                parts: [{ type: "text", text: "abcd ".repeat(words) }],
+            });
+            const long = [...installOneRawMessage(sessionID), row("m-2", 60_000), row("m-3", 1)];
+            const said = () =>
+                client.tui.showToast.mock.calls.filter(([toast]) =>
+                    String((toast as { body: { message: string } }).body.message).includes(
+                        "could not check",
+                    ),
+                ).length;
+            const send = async (messages: unknown[]) => {
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                await Bun.sleep(0);
+                return output.messages.length === messages.length;
+            };
+            for (const [messages, answer, summarizes, isWhole, times] of [
+                [long, lost, false, false, 1],
+                [long, lost, false, false, 1],
+                [long, lost, true, true, 1],
+                [long, lost, false, false, 1],
+                [long.slice(0, 1), lost, false, true, 1],
+                [long, lost, false, false, 2],
+                [long, "the summaries", false, false, 2],
+                // Behind an edit what went out last cannot stand in.
+                [long.with(1, row("m-2", 61_000)), lost, false, false, 3],
+            ] as const) {
+                history = answer;
+                if (summarizes)
+                    await hook["experimental.session.compacting"]?.({ sessionID }, {
+                        context: [],
+                    } as never);
+                expect([await send(messages), said()]).toEqual([isWhole, times]);
+            }
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    it("takes the word of the placeholder in a prompt for a prompt", async () => {
+        useTempDataHome("hook-no-history-word-");
+        const sessionID = "ses-word";
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: MessageLike[] };
+            const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
+            const parts = [{ type: "text", text: "the summaries", synthetic: true }];
+            const ahead = { info: { role: "user", sessionID }, parts };
+            return recipeResponse(body, [ahead, window.at(-1)], { boundary });
+        });
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        const word = {
+            info: { id: "m-2", role: "user", sessionID },
+            parts: [{ type: "text", text: "<REDACTED:secret>" }],
+        };
+        const output = { messages: [...installOneRawMessage(sessionID), word] };
+        await hook["experimental.chat.messages.transform"]({}, output as never);
+        expect(output.messages.map(({ parts }) => parts?.map((part) => part.text))).toEqual([
+            ["the summaries"],
+            ["<REDACTED:secret>"],
+        ]);
+    });
+
+    it("names no prompt to a user whose last prompt the model lacks too", () => {
+        for (const prompt of [undefined, " \n"])
+            expect(noHistoryNotice(prompt)).toContain(
+                "The model has the last messages alone, and not all of what came before.",
+            );
+    });
+
     it("waits for a running summary at the limit of the model, says so, and stops with the turn", async () => {
         useTempDataHome("hook-summary-wait-");
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
@@ -2978,12 +3295,19 @@ describe("eidnara hook", () => {
                 ["session.error", aborted],
             ] as const) {
                 const sessionID = `ses-wait-${type}`;
+                let looks = 0;
                 const fake = createFakeModuleClient(({ method, body }) => {
                     if (method === "session.status") {
-                        // The user stops the turn while the run is waited for.
-                        setTimeout(() => {
-                            const event = { type, properties: { sessionID, ...properties } };
-                            void hook.event({ event } as never);
+                        looks += 1;
+                        // The end of the turn before is reported late. At the second look the user stops this turn.
+                        const id = looks === 1 ? "m-before" : "m-next";
+                        const info = { id, role: "user", sessionID };
+                        setTimeout(async () => {
+                            for (const event of [
+                                { type: "message.updated", properties: { info } },
+                                { type, properties: { sessionID, ...properties } },
+                            ])
+                                await hook.event({ event } as never);
                         }, 0);
                         return { ok: true, history_summarizer: { run_alive: true } };
                     }
@@ -3021,6 +3345,7 @@ describe("eidnara hook", () => {
                 expect(output.messages).toEqual(messages);
                 const asked = fake.calls.map(({ method }) => method);
                 expect(asked.slice(0, 2)).toEqual(["transform", "session.status"]);
+                expect(looks).toBe(2);
                 expect(asked.filter((method) => method === "transform")).toHaveLength(1);
                 const toasts = client.tui.showToast.mock.calls.map(
                     ([toast]) => (toast as { body: { message: string; duration?: number } }).body,
@@ -3096,17 +3421,20 @@ describe("eidnara hook", () => {
         }
     });
 
-    it("holds no prompt up behind a stopped pass that does not wait", async () => {
+    it("serves the prompt behind a stopped one from the daemon", async () => {
         useTempDataHome("hook-stopped-pass-");
         const sessionID = "ses-stopped-pass";
-        let answer = (_reply: unknown): void => {};
-        const fake = createFakeModuleClient(({ method }) =>
-            method === "transform"
-                ? new Promise((resolve) => {
-                      answer = resolve;
-                  })
-                : { ok: true },
-        );
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const fake = createFakeModuleClient(({ method, body, signal }) => {
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const passes = fake.calls.filter((call) => call.method === "transform").length;
+            if (passes > 1) return recipeResponse(body, [front, ...window]);
+            // The transport ends a call at its signal, whatever the daemon is at.
+            return new Promise((_, reject) =>
+                signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+            );
+        });
         const hook = requireHook(
             createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
         );
@@ -3122,11 +3450,10 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID } },
         } as never);
         const next = send();
-        // The first pass is still with the daemon, and the array of the next prompt stays as it is.
         await next.over;
-        expect(next.output.messages).toEqual(messages);
-        answer({ status: "session_busy" });
+        expect(next.output.messages).toEqual([front, ...messages]);
         await stopped.over;
+        expect(stopped.output.messages).toEqual(messages);
     });
 
     it("counts a request by a complete answer of its own model alone", async () => {
@@ -4820,6 +5147,28 @@ describe("eidnara hook", () => {
         expect(promptMock).not.toHaveBeenCalled();
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
+    });
+
+    it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {
+        useTempDataHome("hook-status-window-");
+        const fake = createFakeModuleClient(() => ({ result: {} }));
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.modelLimits.table = new Map([["local/m", { contextLimit: 32_000 }]]);
+        liveSessionState.liveModelBySession.set("ses-status-window", {
+            providerID: "local",
+            modelID: "m",
+        });
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client, liveSessionState })),
+        );
+
+        const answer = await answerOf(
+            hook["command.execute.before"](
+                { command: "eidnara-status", sessionID: "ses-status-window", arguments: "" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+        );
+        expect(answer).toContain("/ 32k usable");
     });
 
     it("routes ctx commands by the session's own directory like the transform", async () => {

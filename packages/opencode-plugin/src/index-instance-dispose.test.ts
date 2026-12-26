@@ -270,12 +270,14 @@ describe("daemon transport teardown on instance disposal", () => {
             try {
                 const { ending, staying } = await twoInstances();
                 const ended = () => resolvers.mock.calls.map(([, lifetime]) => lifetime?.aborted);
-                // The commands, the tools and the sidebar of each instance have a resolver.
-                expect(ended()).toEqual([false, false, false, false, false, false]);
+                // The commands, the tools and the sidebar of each instance have a resolver, and the sidebar has a
+                // second one, for a session that no instance here runs.
+                const four = (end: boolean) => [end, end, end, end];
+                expect(ended()).toEqual([...four(false), ...four(false)]);
                 await ending.dispose();
-                expect(ended()).toEqual([true, true, true, false, false, false]);
+                expect(ended()).toEqual([...four(true), ...four(false)]);
                 await staying.dispose();
-                expect(ended()).toEqual([true, true, true, true, true, true]);
+                expect(ended()).toEqual([...four(true), ...four(true)]);
             } finally {
                 resolvers.mockRestore();
             }

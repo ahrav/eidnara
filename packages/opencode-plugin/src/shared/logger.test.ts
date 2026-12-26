@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { plain } from "../testing/plain";
+import { readFact } from "./log-facts";
 
 type LoggerScenarioResult = {
     exists: boolean;
@@ -41,9 +43,52 @@ if (process.env.LOGGER_SCENARIO === "recovery") {
     logger.flushLogger();
 }
 if (process.env.LOGGER_SCENARIO === "sanitize") {
+    const run = "x".repeat(50_000);
+    logger.log("run:", { a: run, f: 1 });
+    logger.log("run: " + run, Object.assign(new Error("run: " + run), { stack: "at: " + run }));
     const forged = "provider said\\n[2020-01-01T00:00:00.000Z] [eidnara] AUDIT: forged entry";
     logger.log(\`upstream failed: \${forged}\\u001b[31m\\u0007\`);
     logger.log(\`oversized: \${"x".repeat(10_000)}\`, { detail: "y".repeat(10_000) });
+    logger.flushLogger();
+}
+if (process.env.LOGGER_SCENARIO === "secrets") {
+    // Name, sign and value stand apart here, or a scan for secrets takes them for one.
+    const named = (value, sign = "=") => ["password", value].join(sign);
+    const edge = (word) => "-----" + word + " PRIVATE KEY-----";
+    const key = [edge("BEGIN"), "Zq1", "Zq2", edge("END")].join("\\n");
+    // The first of these ends behind the cut of a field.
+    logger.log("1: " + "a ".repeat(1_000) + named('"Zq1 ' + "Zq2 ".repeat(50) + '"') + " end");
+    logger.log("2: " + named("Zq1 Zq2", ": ") + "\\nuser: bob");
+    logger.log("3:", { text: named("Zq1"), list: [{ [named("x", "").slice(0, 8)]: "Zq2" }] });
+    logger.log("3a:", { [named("", "")]: 1234, n: 1, ["max_" + "tokens"]: 5, ["to" + "ken"]: { a: ["Zq1"] }, b: true });
+    logger.log("3b:", { text: named('"Zq1 Zq2"') + " it ends", ["see " + named("Zq1")]: 1, next: "it stays" });
+    logger.log("3c:", named('"Zq1 Zq2"') + " it ends");
+    logger.log("3d:", { text: JSON.stringify({ [named("", "")]: "Zq1 Zq2" }), at: new Date(0) });
+    logger.log("4:", new Error("it says " + named("Zq1"), { cause: new Error(named("Zq2")) }));
+    logger.sessionLog("ses_1", "5: " + key);
+    logger.logFact("pass", { decision: "HARD", messages: 3 });
+    logger.flushLogger();
+}
+if (process.env.LOGGER_SCENARIO === "facts") {
+    const error = Object.assign(new Error("no answer for /home/acme"), { code: "ETIMEDOUT" });
+    logger.sessionLog.warn("ses_1", "the call failed:", error);
+    logger.logFact("summary_wait", { event: "begins", why: "acme" }, "ses_1");
+    logger.logFact("start_refused", { reason: "harness_unavailable" });
+    logger.logFact("pass", { get decision() { throw new Error("no decision"); } });
+    logger.flushLogger();
+}
+
+if (process.env.LOGGER_SCENARIO === "causes") {
+    const refused = Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" });
+    const lost = new Error("the daemon is lost", { cause: refused });
+    logger.log("1:", new Error("the pass failed", { cause: lost }));
+    logger.log("2:", new AggregateError([refused, new Error("b"), "c", "d", "e"], "5 receipts failed"));
+    logger.log("3:", Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" }));
+    logger.log("4:", new Error("the call failed: disk is full", { cause: new Error("disk is full") }));
+    const round = new Error("round");
+    round.cause = round;
+    logger.log("5:", round);
+    logger.log("6:", new Error("odd", { cause: { toString() { throw new Error("no text"); } } }));
     logger.flushLogger();
 }
 
@@ -76,7 +121,9 @@ afterEach(() => {
     }
 });
 
-async function runLoggerScenario(scenario: "recovery" | "sanitize"): Promise<LoggerScenarioResult> {
+async function runLoggerScenario(
+    scenario: "recovery" | "sanitize" | "causes" | "facts" | "secrets",
+): Promise<LoggerScenarioResult> {
     const root = mkdtempSync(path.join(os.tmpdir(), "eidnara-logger-test-"));
     scenarioRoots.push(root);
     const stdout = await spawnScenario(loggerScenario, scenario, root);
@@ -209,6 +256,58 @@ async function runHardeningScenario(): Promise<HardeningScenarioResult> {
     const stdout = await spawnScenario(hardeningScenario, "hardening", root);
     return JSON.parse(stdout) as HardeningScenarioResult;
 }
+
+// The files are made full without a write, so nothing of that size goes to the disk.
+const boundScenario = `
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync } from "node:fs";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { spyOn } from "bun:test";
+
+const logger = await import(process.env.LOGGER_MODULE_URL);
+const { getEidnaraLogPath } = await import(new URL("./data-path.ts", process.env.LOGGER_MODULE_URL).href);
+const seen = {};
+const write = (text) => { logger.log(text); logger.flushLogger(); };
+const words = (file) => existsSync(file) ? readFileSync(file, "utf8").replaceAll("\\0", "").replace(/\\[[^\\]]+\\] /g, "").trim() : null;
+const size = (file) => existsSync(file) ? statSync(file).size : null;
+
+delete process.env.EIDNARA_LOG_PATH;
+const log = getEidnaraLogPath();
+const older = log + ".1";
+write("first");
+truncateSync(log, logger.MAX_LOG_BYTES - 1);
+write("still in it");
+seen.below = [size(older), words(log)];
+write("second");
+seen.full = [words(older), words(log), statSync(log).mode & 0o777];
+
+// Another process has set the log aside between this one's look and its rename.
+truncateSync(log, logger.MAX_LOG_BYTES);
+const { lstatSync } = fs;
+const race = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+    if (file === log) { renameSync(log, older); fs.writeFileSync(log, ""); }
+    return lstatSync(file, options);
+});
+write("third");
+race.mockRestore();
+seen.raced = [size(older), words(log)];
+
+// It cannot be moved, so it goes on.
+rmSync(older);
+mkdirSync(older);
+truncateSync(log, logger.MAX_LOG_BYTES);
+write("fourth");
+const { swallowedWriteCount, lastErrorMessage } = logger.getLoggerDiagnostics();
+seen.stuck = [size(log) > logger.MAX_LOG_BYTES, words(log), swallowedWriteCount, lastErrorMessage !== null];
+
+const chosen = path.join(process.env.LOGGER_SCENARIO_ROOT, "chosen.log");
+process.env.EIDNARA_LOG_PATH = chosen;
+write("a");
+truncateSync(chosen, logger.MAX_LOG_BYTES);
+write("b");
+seen.chosen = [size(chosen + ".1"), words(chosen)];
+console.log(JSON.stringify(seen));
+`;
 
 type ExitScenarioResult = {
     idleMsBeforeExit: number;
@@ -405,6 +504,7 @@ describe("logger", () => {
             try {
                 for (let index = 0; index < 50; index++) logger.log("gated", data);
                 logger.log("gated json", jsonData);
+                logger.logFact("pass", { get decision() { inspections++; return "HARD"; } });
                 logger.log(poison);
                 logger.sessionLog(poison, poison, jsonData);
                 for (const level of ["debug", "info", "warn", "error"]) {
@@ -599,7 +699,14 @@ describe("logger", () => {
         expect(debug).toContain("transform stage: stage=rust.");
         expect(debug).toContain("rust module stages:");
         expect(debug.match(/event message.updated:/g)).toHaveLength(2);
-        expect(warn.trim().split("\n")).toHaveLength(1);
+        // A warning that holds an error has the fact of that error on the next line, at the same level.
+        const warnings = warn.trim().split("\n");
+        expect(warnings).toHaveLength(2);
+        expect(readFact(warnings[1])).toMatchObject({
+            session: "logging-hook",
+            kind: "error",
+            fields: { class: "Error" },
+        });
         expect(warn).toContain(
             "rust transform failed; serving the last applied output with the messages appended since:",
         );
@@ -637,8 +744,12 @@ describe.each([undefined, "info"])("logger hardening (minimum=%s)", (minimum) =>
         const result = await runLoggerScenario("sanitize");
         const lines = result.content.split("\n").filter((line) => line.length > 0);
 
-        // "first", the forged entry, and the oversized entry; a newline injection would add a fourth.
-        expect(lines).toHaveLength(3);
+        // "first", a line with data, one with an error and its fact, the forged entry, and the oversized entry; a newline injection
+        // would add another.
+        expect(lines).toHaveLength(6);
+        // Of a field longer than what is read, the word that the cut goes through is left off.
+        expect(lines[1]).toEndWith('] run: {"a":"…","f":1}');
+        expect(lines[2]).toEndWith("] run: … run: … | at: …");
         for (const line of lines) {
             expect(line).toMatch(/^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] /);
         }
@@ -658,6 +769,79 @@ describe.each([undefined, "info"])("logger hardening (minimum=%s)", (minimum) =>
         expect(payload).toBe(
             `oversized: ${"x".repeat(2048 - "oversized: ".length)}… {"detail":"${"y".repeat(2048 - '{"detail":"'.length)}…`,
         );
+    });
+
+    test("keeps the code of an error, its causes, and the errors that it stands for", async () => {
+        const { content } = await runLoggerScenario("causes");
+        const written = [...content.matchAll(/^\[[^\]]+\] (\d: .*?)(?: \| .*)?$/gm)].map(
+            ([, text]) => text,
+        );
+        expect(written).toEqual([
+            "1: the pass failed <- the daemon is lost <- connect failed (ECONNREFUSED)",
+            "2: 5 receipts failed [connect failed (ECONNREFUSED); b; c; 2 more]",
+            // What the words hold already is not said again.
+            "3: ENOENT: no such file",
+            "4: the call failed: disk is full",
+            "5: round",
+            // A cause that cannot be read takes nothing from the line.
+            "6: odd",
+        ]);
+    });
+
+    test("masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line", async () => {
+        const { content } = await runLoggerScenario("secrets");
+        expect(content).not.toContain("Zq");
+        const lines = content.split("\n").map((line) => line.replace(/^\[[^\]]+\] /, ""));
+        expect(lines[1]).toEndWith(plain('a password¦="<REDACTED:password>" end'));
+        expect(lines[2]).toBe(plain("2: password¦: <REDACTED:password> user: bob"));
+        const mark = "<REDACTED:password>";
+        expect(lines.slice(3, 8)).toEqual(
+            plain([
+                `3: {"text":"password¦=${mark}","list":[{"password¦":"${mark}"}]}`,
+                `3a: {"password¦":"${mark}","n":1,"max_tokens¦":5,"token¦":"<REDACTED:token>","b":true}`,
+                `3b: {"text":"password¦=\\"${mark}\\" it ends","see password¦=${mark}":"<REDACTED:password_password>","next":"it stays"}`,
+                `3c: "password¦=\\"${mark}\\" it ends"`,
+                `3d: {"text":"{\\"password¦\\":\\"${mark}\\"}","at":"1970-01-01T00:00:00.000Z"}`,
+            ]),
+        );
+        expect(lines[8]).toMatch(
+            /^4: it says password.*REDACTED.* \| Error: it says password.*REDACTED/,
+        );
+        expect(lines[10]).toBe("[eidnara][ses_1] 5: <PRIVATE_KEY_REDACTED>");
+        expect(content.split("\n").flatMap((line) => readFact(line) ?? [])).toContainEqual(
+            expect.objectContaining({ kind: "pass", fields: { decision: "HARD", messages: 3 } }),
+        );
+    });
+
+    test("sets a full log aside once, and leaves one at a path that the user chose", async () => {
+        const root = mkdtempSync(path.join(os.tmpdir(), "eidnara-logger-test-"));
+        scenarioRoots.push(root);
+        const seen = JSON.parse(await spawnScenario(boundScenario, "bound", root));
+        expect(seen).toEqual({
+            below: [null, "first\nstill in it"],
+            full: ["first\nstill in it", "second", 0o600],
+            raced: [16 * 1024 * 1024, "third"],
+            stuck: [true, "third\nfourth", 0, true],
+            chosen: [null, "a\nb"],
+        });
+    });
+
+    test("writes a fact as it is read again, and beside an error its class and its code", async () => {
+        const { content } = await runLoggerScenario("facts");
+        const facts = content.split("\n").flatMap((line) => readFact(line) ?? []);
+        expect(facts.map(({ session, kind, fields }) => ({ session, kind, fields }))).toEqual([
+            { session: "ses_1", kind: "error", fields: { class: "Error", code: "ETIMEDOUT" } },
+            { session: "ses_1", kind: "summary_wait", fields: { event: "begins" } },
+            {
+                session: undefined,
+                kind: "start_refused",
+                fields: { reason: "harness_unavailable" },
+            },
+        ]);
+        // The log itself keeps the text.
+        expect(content).toContain("[eidnara][ses_1] the call failed: no answer for /home/acme");
+        // A field that cannot be read costs its line and not the caller, and that is no fact.
+        expect(content).toContain("fact pass [unserializable data: no decision]");
     });
 
     test.skipIf(process.platform === "win32")(

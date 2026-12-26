@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertUserConfigUnchanged, takeUserConfig, writeUserConfig } from "./user-config";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import {
+    assertUserConfigUnchanged,
+    oversizeOf,
+    takeUserConfig,
+    writeUserConfig,
+} from "./user-config";
 
 describe("the user's configuration as setup takes it", () => {
     let root: string;
@@ -62,6 +68,14 @@ describe("the user's configuration as setup takes it", () => {
             `${other} became the user configuration in place of ${path} while setup was running`,
         );
         expect(() => check()).not.toThrow();
+    });
+
+    it("counts the size in bytes, and takes the limit itself", () => {
+        const half = "\u00e9".repeat(MAX_CONFIG_TIER_BYTES / 2);
+        expect(oversizeOf(path, half)).toBeUndefined();
+        expect(oversizeOf(path, `${half} `)).toContain(
+            `${path} would hold ${MAX_CONFIG_TIER_BYTES + 1} bytes`,
+        );
     });
 
     it("writes over the text that was taken alone, and not at all where nothing changes", () => {
