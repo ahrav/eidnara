@@ -18,6 +18,10 @@ const LAUNCHER = "payload/bin/eidnara-host";
 const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
 const PAYLOAD_MANIFEST = "payload-manifest.json";
 const MAX_LOG_BYTES = 16 * 1024;
+/** Longer than a start may take that copies the payload. */
+const LAUNCHER_MS = 300_000;
+/** For how long a stop that found a start under way is begun again. */
+const STOP_BUSY_MS = 60_000;
 
 export function missingPayloadFiles(payloadDir: string): string[] {
     return [LAUNCHER, BUNDLE_MANIFEST, PAYLOAD_MANIFEST].filter(
@@ -207,6 +211,11 @@ export class PayloadHost implements HarnessHost {
         return host;
     }
 
+    /** The host of a data root on which a harness starts the daemon itself, from its own install. */
+    static startedByHarness(dataDir: string, payloadDir: string): PayloadHost {
+        return new PayloadHost(resolve(dataDir), resolve(payloadDir));
+    }
+
     async installSearchAdmission(): Promise<void> {
         const generator = await buildDaemonExample(SEARCH_ADMISSION_RECORDS);
         const out = mkdtempSync(join(tmpdir(), "eidnara-admission-"));
@@ -263,7 +272,13 @@ export class PayloadHost implements HarnessHost {
     }
 
     async stop(): Promise<void> {
-        const stopped = this.lifecycle(["stop"]);
+        const deadline = Date.now() + STOP_BUSY_MS;
+        let stopped = this.lifecycle(["stop"]);
+        // A start holds the lifecycle lock to its end, and it can outlive the harness that asked for it.
+        while (stopped.stdout.includes('"reason":"lifecycle_busy"') && Date.now() < deadline) {
+            await Bun.sleep(500);
+            stopped = this.lifecycle(["stop"]);
+        }
         if (stopped.status !== 0) {
             throw new Error(`payload host did not stop: ${describe(stopped)}`);
         }
@@ -271,7 +286,11 @@ export class PayloadHost implements HarnessHost {
     }
 
     private lifecycle(args: string[]): CommandResult {
-        return spawnSync(this.launcher, args, { encoding: "utf8", env: this.env() });
+        return spawnSync(this.launcher, args, {
+            encoding: "utf8",
+            env: this.env(),
+            timeout: LAUNCHER_MS,
+        });
     }
 
     private env(): Record<string, string> {

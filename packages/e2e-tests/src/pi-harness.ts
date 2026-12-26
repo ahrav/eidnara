@@ -18,6 +18,8 @@ export interface PiTestHarnessOptions {
     mockDefault?: MockResponse;
     /** Loads the working directory's prompt templates, with the project trusted for the run. */
     promptTemplates?: boolean;
+    /** Starts Pi from this file as the user's `pi` command does; see `PiRunnerOptions.command`. */
+    command?: string;
     /** An isolated environment the caller owns and removes; a fresh one when unset. */
     env?: PiIsolatedEnv;
 }
@@ -64,6 +66,7 @@ export class PiTestHarness {
             piSettingsExtra: options.piSettingsExtra,
             modelContextLimit: options.modelContextLimit,
             promptTemplates: options.promptTemplates,
+            command: options.command,
         });
         const ownsEnv = options.env === undefined;
 

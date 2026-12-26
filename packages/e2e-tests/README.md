@@ -194,13 +194,13 @@ The shared part is `src/standing-rules.ts`.
 
 ## Prerequisites and skipping
 
-Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with three
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with four
 exceptions that are gated on the payload variable alone: the payload suites
-(`payload-fused-search`, `payload-gateway-memory`) and `fixture-production-search`. They skip
-only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an empty value names no payload and skips
-them as an unset one does). Once it names a directory, a missing payload file or a missing Rust
-prerequisite fails each of the three in `beforeAll`, and a missing OpenCode or Pi fails the
-payload suites.
+(`installed-start`, `payload-fused-search`, `payload-gateway-memory`) and
+`fixture-production-search`. They skip only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
+empty value names no payload and skips them as an unset one does). Once it names a directory, a
+missing payload file or a missing Rust prerequisite fails each of the four in `beforeAll`, and a
+missing OpenCode or Pi fails the payload suites.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
@@ -316,6 +316,19 @@ Environment:
   through a `gateway` process of the payload's launcher, whose Find must leave
   out a memory of another workspace that the launcher's seeding mode wrote. It
   needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+- The same variable runs `tests/installed-start.test.ts`, the one test in which
+  a harness starts its own daemon. It copies the files that the packages
+  publish into an install of its own, since a plugin takes the payload from a
+  real directory in its install and from no link, and writes no
+  `host.connection_file`. The plugins are registered as setup registers them:
+  OpenCode names the package directory, and Pi the `packages` of its settings.
+  OpenCode's first message starts the daemon, and Pi
+  and a second OpenCode join it; on a second data root Pi's first message
+  starts it, and OpenCode joins. The start of a harness that joins brings the daemon
+  the copy of that harness which it runs summaries with. The suite needs the OpenCode and Node
+  versions that `release/harness-closures/` names, and `npm`, which installs the Pi
+  named there once into the cache; the daemon can run no Pi of another layout. Each
+  of its two daemons copies the payload once more.
 
 ### Production search in the direct-host fixture
 
