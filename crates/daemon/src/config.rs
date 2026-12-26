@@ -5667,6 +5667,29 @@ mod memory_switch {
         assert!(misread.is_empty(), "{}", misread.join("\n"));
     }
 
+    /// A key that names the switch and is not the switch sets nothing, and the daemon says which key. The README writes the switch as `memory.enabled`, so `{ "memory.enabled": false }` is what a reader of it types into the file, and `enable` is the same slip inside `memory`. A loader that takes either key without a warning, as the one at 51b5bd2e4 does, leaves memory on in silence. Whether such a key also reads memory off is not held here.
+    #[test]
+    fn a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of() {
+        let cases = [
+            (r#"{ "memory.enabled": false }"#, "memory.enabled"),
+            (r#"{ "memory": { "enable": false } }"#, "enable"),
+        ];
+        for (text, key) in cases {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            write_tier(home.path().join("eidnara"), Some(text), 1_000);
+            let (_, warnings) = ConfigCache::default().effective_for_env(
+                home.path().to_str(),
+                None,
+                project.path(),
+            );
+            assert!(
+                warnings.iter().any(|warning| warning.contains(key)),
+                "{text}: no warning names the key {key}: {warnings:?}"
+            );
+        }
+    }
+
     /// A number other than 0, and the JSON types the table leaves out, as the value and as `memory`. Each follows a literal `true` of its tier, which a value that is no boolean does not keep.
     #[test]
     fn a_switch_of_any_other_json_type_reads_memory_off_behind_a_literal_true() {
