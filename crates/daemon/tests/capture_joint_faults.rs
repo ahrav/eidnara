@@ -1314,3 +1314,68 @@ async fn a_correction_behind_two_cut_answers_takes_the_place_of_the_statement_it
         kept.join("; ")
     );
 }
+
+/// Thirty-two short statements wait through an outage of `outage` requests, each behind the backoff of the one
+/// before, and the provider then answers every request whole. The queue's window holds 32 sources, so one request
+/// can hold them all.
+///
+/// Returns the requests behind the outage that it took to store all 32, and how many texts each of them showed.
+async fn requests_behind_an_outage(outage: u32) -> (usize, Vec<usize>) {
+    let daemon = start(None).await;
+    let statements: Vec<String> = (1..=32)
+        .map(|number| format!("Rule {number}: keep module {number} free of global state."))
+        .collect();
+    for (number, statement) in statements.iter().enumerate() {
+        offer(&daemon, &format!("typed-{number}"), statement).await;
+    }
+    for _ in 0..outage {
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "{work}");
+        report(&daemon, &work, "provider_unavailable").await;
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    let mut sizes = Vec::new();
+    // One flush of the harness: it asks for work until the daemon has none.
+    loop {
+        let work = next(&daemon).await;
+        if work["state"] != "work" {
+            break;
+        }
+        sizes.push(shown(&work).len());
+        let settled = answer(&daemon, &work, whole_answer(&work)).await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        assert!(sizes.len() <= 64, "the flush ends: {sizes:?}");
+    }
+    let stored = memories(&daemon).await.len();
+    daemon.shutdown().await;
+    assert_eq!(
+        stored, 32,
+        "each statement is stored behind the outage: {sizes:?}"
+    );
+    (sizes.len(), sizes)
+}
+
+/// What an outage costs once it is over. With no outage one request holds the 32 statements. A queue that asks for
+/// less behind each end with no answer starts small, and an answer can let it ask for more again: twice as much each
+/// time takes six requests from one statement to 32.
+#[tokio::test]
+async fn thirty_two_statements_behind_an_outage_cost_six_requests_at_the_most() {
+    if ran_in_a_child("thirty_two_statements_behind_an_outage_cost_six_requests_at_the_most") {
+        return;
+    }
+    let mut costly = Vec::new();
+    for outage in [0, 2, 4, 12] {
+        let (requests, sizes) = requests_behind_an_outage(outage).await;
+        println!(
+            "behind {outage} requests with no answer: {requests} requests of {sizes:?} statements"
+        );
+        if requests > 6 {
+            costly.push(format!("behind {outage}: {requests} requests of {sizes:?}"));
+        }
+    }
+    assert!(
+        costly.is_empty(),
+        "the 32 statements are stored in six requests at the most: {}",
+        costly.join("; ")
+    );
+}
