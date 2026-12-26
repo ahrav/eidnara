@@ -448,7 +448,7 @@ pub async fn run(
         .collect();
     // SAFETY: `pre_exec` runs after `fork` and before `exec`, so its closure must avoid allocation and locking.
     // Every error is built from a raw errno; `io::Error::other` would allocate.
-    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or no child was forked.
+    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or no child was forked. A dropped runtime or a failed epoll registration closes those two sooner; the child then ends ahead of `exec`.
     #[allow(unsafe_code)]
     unsafe {
         command.pre_exec(move || {
