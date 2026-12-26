@@ -1280,6 +1280,25 @@ async fn a_classifier_request_that_is_answered_at_its_stated_bound() {
         exchange.submit(project, classifier, &work.lease, Ok(answers.clone()))
     );
 
+    // Pulled at once; the harness ends the call at its own bound and reports the failure.
+    let review = park(Duration::from_secs(3));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let work = exchange
+        .next(project, classifier)
+        .expect("the request is handed out");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let taken = exchange.submit(
+        project,
+        classifier,
+        &work.lease,
+        Err("provider_unavailable".to_owned()),
+    );
+    let (took, told) = review.await.expect("the wait ends");
+    println!(
+        "EXCHANGE the harness reports provider_unavailable 1 s into a wait of 3 s: the report is taken: {taken}; the review is told {told:?} after {took:?}; present={}",
+        exchange.present(project, classifier)
+    );
+
     // Pulled late; the answer arrives at the bound the daemon stated, and in a second run 200 ms inside it.
     for inside in [Duration::ZERO, Duration::from_millis(200)] {
         let review = park(Duration::from_secs(3));
