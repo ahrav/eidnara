@@ -3068,7 +3068,7 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
     store
         .execute_tag_sql_for_test(&format!(
             "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",
-            i64::MAX
+            now_ms() + 60_000
         ))
         .unwrap();
     handler.native_capture.lock().unwrap().expire_all_for_test();
@@ -3156,7 +3156,8 @@ async fn answer_alone(handler: &Handler, channel: u16, session: &str, work: &Val
 }
 
 /// Sets the instant the retry delay of `jobs` ends: `0` for a delay that has
-/// passed, `i64::MAX` for one that is still running.
+/// passed, the clock's reading and a minute for one that is still running: a
+/// stamp further ahead than the longest delay a dispatch stores reads as over.
 fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
     let jobs = jobs
         .iter()
@@ -3217,7 +3218,7 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
     stop_answer(&handler, FIRST, "s1", &alone).await;
 
     // The stopped source waits out its longer delay; its batch-mates are ripe.
-    set_retry_at(&store, &[first], i64::MAX);
+    set_retry_at(&store, &[first], now_ms() + 60_000);
     set_retry_at(&store, &[second, third], 0);
     let (work, prompt) = issue(&handler, FIRST, "s1").await;
     assert_eq!(prompt_texts(&prompt), [THURSDAY]);

@@ -38,6 +38,9 @@ pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
 /// duration, then becomes dispatchable with a fresh failure allowance.
 /// Reopening the store clears the pause early.
 pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
+/// The longest wait a dispatch, a failure or a refused commit stores in `retry_at_ms`:
+/// the cap of the daemon's `capture_retry_delay_ms`, which a daemon test holds to it.
+pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
 /// How long a completed source keeps its replay identity, measured from its first
 /// enqueue, and an abandoned one, measured from its abandonment: text dropped late
 /// is not queued anew when its transcript is offered again. A pending source is
@@ -63,15 +66,34 @@ const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
 
 /// `pending` excludes abandoned jobs; they still count as failed.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL),0) FROM memory_capture_jobs WHERE project=?1";
-/// The frozen-plan window: the oldest 32 ripe jobs that hold a frozen plan.
-/// Index order is `(project,harness,created_at_ms,rowid)`, so the ORDER BY
-/// needs no sorter. The `NULL` test is a top-level term ahead of the deadline
-/// term, so SQLite decides a row of the other window from its record header
-/// and reads no plan bytes for it.
-const PENDING_PLANS_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NOT NULL AND retry_at_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
-/// The extraction window: the oldest 32 ripe sources that hold no plan and
-/// whose model-failure pause has ended.
-const PENDING_SOURCES_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND retry_at_ms<=?3 AND paused_until_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
+/// One window: the first 32 ripe jobs that hold a frozen plan (`prepared`), or
+/// that hold none and whose model-failure pause has ended.
+///
+/// They stand in the order of `rowid`, which an enqueue sets above every row the
+/// table holds: the order of arrival, whatever the clock read. The inner select
+/// finds the rows through the pending index and sorts their numbers alone; the
+/// outer one reads the chosen rows by number, so no sorter holds their text. The
+/// `NULL` test of the plan is a top-level term ahead of the deadline terms, so
+/// SQLite decides a row of the other window from its record header and reads no
+/// plan bytes for it.
+///
+/// A stored wait has ended once the reader's clock `?3` has reached it, and holds
+/// nothing while it stands further ahead of that clock than the longest wait its
+/// writer stores: a clock that read later wrote it.
+fn pending_window_sql(prepared: bool) -> String {
+    let ended =
+        |column: &str, longest_ms: i64| format!("({column}<=?3 OR {column}>?3+{longest_ms})");
+    let retry_ended = ended("retry_at_ms", MAX_CAPTURE_RETRY_WAIT_MS);
+    let kind = if prepared {
+        "prepared_json IS NOT NULL".to_owned()
+    } else {
+        let pause_ended = ended("paused_until_ms", CAPTURE_FAILURE_PAUSE_MS);
+        format!("prepared_json IS NULL AND {pause_ended}")
+    };
+    format!(
+        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN (SELECT rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}) ORDER BY rowid"
+    )
+}
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
@@ -469,13 +491,15 @@ impl MemoryStore {
         })
     }
 
-    /// Reads two windows, each the oldest ripe jobs of its kind: frozen plans
-    /// awaiting a kernel commit, then sources awaiting extraction. A window
-    /// holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
-    /// extraction window also holds at most 64 KiB of source text. The windows
-    /// are independent, so a plan whose commit keeps failing takes no slot
-    /// from a source that has not reached the model. Prepared jobs respect
-    /// commit retry deadlines but do not consume the model-failure allowance.
+    /// Reads two windows, each the first ripe jobs of its kind in the order of
+    /// their arrival: frozen plans awaiting a kernel commit, then sources awaiting
+    /// extraction. A stored wait further ahead of `now_ms` than its writer could
+    /// set it holds nothing. A window holds at most 32 jobs and 1 MiB of retained
+    /// text and plan bytes; the extraction window also holds at most 64 KiB of
+    /// source text. The windows are independent, so a plan whose commit keeps
+    /// failing takes no slot from a source that has not reached the model. Prepared
+    /// jobs respect commit retry deadlines but do not consume the model-failure
+    /// allowance.
     pub fn pending_memory_captures(
         &self,
         project: &str,
@@ -485,8 +509,8 @@ impl MemoryStore {
         self.inner
             .with_conn(|conn| {
                 let mut jobs = Vec::new();
-                for (prepared, sql) in [(true, PENDING_PLANS_SQL), (false, PENDING_SOURCES_SQL)] {
-                    let mut statement = conn.prepare_cached(sql)?;
+                for prepared in [true, false] {
+                    let mut statement = conn.prepare_cached(&pending_window_sql(prepared))?;
                     let rows = statement.query_map(params![project, harness, now_ms], |row| {
                         Ok(CaptureJob {
                             job_id: row.get(0)?,
@@ -1029,6 +1053,52 @@ mod tests {
             assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             // No terminal model error was recorded before this simulated crash.
         }
+    }
+
+    /// The two windows at the edges of each stored wait. Every stamp stays as its writer
+    /// stored it, 128 seconds or six hours past `NOW`, and the reader's clock moves: a
+    /// millisecond behind `NOW`, the stamp stands further ahead than any writer sets it.
+    #[test]
+    fn a_stored_wait_holds_up_to_the_longest_its_writer_stores_and_no_further_ahead() {
+        const NOW: i64 = 1_700_000_000_000;
+        const RETRY_MS: i64 = 128_000;
+        const PAUSE_MS: i64 = 21_600_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let id = accepted(
+            store
+                .enqueue_memory_capture(source("Keep this project fact."), NOW)
+                .unwrap(),
+        );
+        let row = store.capture_row_for_test("/project", &id);
+        // Whether the job is handed out at each edge of a wait of `longest_ms`.
+        let offered = |longest_ms: i64| {
+            [-1, 0, longest_ms - 1, longest_ms].map(|since_now_ms| {
+                let jobs = store
+                    .pending_memory_captures("/project", "pi", NOW + since_now_ms)
+                    .unwrap();
+                jobs.len() == 1
+            })
+        };
+        let held_between = [true, false, false, true];
+
+        store
+            .begin_memory_capture_attempt(row, NOW + RETRY_MS)
+            .unwrap();
+        assert_eq!(offered(RETRY_MS), held_between, "a source's retry");
+
+        for _ in 0..MAX_CAPTURE_FAILURES {
+            store
+                .fail_memory_capture(row, "extraction_failed", 0, true, NOW)
+                .unwrap();
+        }
+        assert_eq!(offered(PAUSE_MS), held_between, "a source's pause");
+
+        store.prepare_memory_capture(row, "[]").unwrap();
+        store
+            .fail_memory_capture(row, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
+            .unwrap();
+        assert_eq!(offered(RETRY_MS), held_between, "a frozen plan's retry");
     }
 
     #[test]
@@ -1898,13 +1968,16 @@ mod tests {
                 .any(|step| step.contains("SCAN memory_capture_jobs")),
             "{status:?}"
         );
-        for window in [PENDING_PLANS_SQL, PENDING_SOURCES_SQL] {
+        for window in [true, false].map(pending_window_sql) {
             assert_eq!(
-                plan(window, &["", "pi", "0"]),
+                plan(&window, &["", "pi", "0"]),
                 [
-                    "SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?)"
+                    "SEARCH memory_capture_jobs USING INTEGER PRIMARY KEY (rowid=?)",
+                    "LIST SUBQUERY 1",
+                    "SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?)",
+                    "USE TEMP B-TREE FOR ORDER BY",
                 ],
-                "the partial index must supply the ORDER BY without a sorter"
+                "the pending index must find the rows, and the one sorter must hold their numbers alone"
             );
         }
         let counts = plan(PENDING_COUNTS_SQL, &[""]);

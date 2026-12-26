@@ -1064,7 +1064,7 @@ issues no lease, and a call that finds a source waiting answers `pending`.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
-Each call reads two windows of the pair's ripe sources, oldest first: at
+Each call reads two windows of the pair's ripe sources in the order in which they were first queued, whatever the host's clock read at each enqueue: at
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
@@ -1072,7 +1072,7 @@ extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's oldest source; when that stage is one or two failures, the oldest source alone is issued.
+window's first source; when that stage is one or two failures, the first source alone is issued.
 
 A `work` response contains:
 
@@ -1172,7 +1172,7 @@ unchanged. While the daemon holds the source's reading (below) it is issued
 at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
-source among the sources at the failure stage of the window's oldest source
+source among the sources at the failure stage of the window's first source
 (that source alone after a failure) or, once each is read, the change
 reading of a source among them that awaits one, and, once each is settled,
 an extraction of as many of them as its prompt holds, so a
@@ -1832,7 +1832,7 @@ included, are equal up to the attribution label, edge whitespace, and closing `.
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A new store owner clears pauses and resets failures only for
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses and resets failures only for
 unfinished, unprepared sources while preserving dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
