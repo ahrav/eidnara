@@ -1627,3 +1627,118 @@ async fn pi_corrects(harness: &Harness) -> String {
         .await
         .map_or_else(|code| code, |told| told["state"].to_string())
 }
+
+/// The file named `name` under `root`, wherever it stands.
+fn file_under(root: &Path, name: &str) -> Option<std::path::PathBuf> {
+    let mut open = vec![root.to_path_buf()];
+    while let Some(dir) = open.pop() {
+        for entry in std::fs::read_dir(&dir).ok()?.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                open.push(path);
+            } else if path.file_name().is_some_and(|file| file == name) {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// The scene of `a_stop_of_the_daemon_inside_a_submission_of_corrections`, with another
+/// connection's write lock on a store in the stop's place: `H142_STATEMENTS` (12) typed
+/// statements are stored, the user types a correction of each of the first half and as many new
+/// statements, and their one extraction is answered. First with no lock, as the comparison; then,
+/// for the memory store and for the Kernel's store and for each delay of `H142_DELAYS_MS`, a
+/// fixture of its own in which a second connection takes the store's write lock that many
+/// milliseconds after the submit is sent and holds it for `H142_LOCK_MS` (7,000, past the five
+/// seconds a writer waits). The harness then flushes again. The project's visible memories at
+/// the end are those of the run with no lock.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_write_lock_of_a_store_inside_a_submission_of_corrections() {
+    let count = env_count("H142_STATEMENTS", 12);
+    let hold = Duration::from_millis(env_count("H142_LOCK_MS", 7_000));
+    let delays = env_list("H142_DELAYS_MS", "0,5,15,30,60");
+    let answer = move |work: &Value| correcting_answer(work, count);
+    let cases = std::iter::once(None).chain(
+        ["memory", "kernel"]
+            .into_iter()
+            .flat_map(|store| delays.iter().map(move |delay| Some((store, *delay)))),
+    );
+    let mut unlocked: Option<Vec<(usize, usize, usize)>> = None;
+    let mut wrong = Vec::new();
+    for case in cases {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let mut harness = Harness::start(root.path(), "lock-inside-corrections").await;
+        harness.offer(0, count).await;
+        harness.drain(Duration::from_secs(60)).await;
+        let corrections = (0..count / 2)
+            .map(|index| json!({"id": format!("fix-{index}"), "role": "user", "text": correction(index)}));
+        let additions = (count..count + count / 2)
+            .map(|index| json!({"id": format!("typed-{index}"), "role": "user", "text": statement(index)}));
+        let mut offer = harness.body("memory.capture");
+        offer["messages"] = json!(corrections.chain(additions).collect::<Vec<Value>>());
+        harness
+            .call(offer)
+            .await
+            .expect("the second offer is answered");
+        let work = harness.next().await.expect("the next is answered");
+        assert_eq!(work_kind(&work), "extraction", "{work}");
+        let body = harness.submit_body(&work, answer(&work));
+        let (client, route) = (std::sync::Arc::clone(&harness.client), harness.route);
+        let sent = Instant::now();
+        let submit = tokio::spawn(async move {
+            let told = ask(&client, route, body, EXCHANGE).await;
+            (told, sent.elapsed())
+        });
+        let mut locked = "no lock".to_owned();
+        if let Some((store, delay)) = case {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            let path = match store {
+                "memory" => {
+                    let descriptor =
+                        daemon::managed_store_descriptor(root.path()).expect("descriptor");
+                    let storage::StorageBackend::Sqlite { path } = &descriptor.backend else {
+                        panic!("the fixture store is SQLite");
+                    };
+                    std::path::PathBuf::from(path.clone())
+                }
+                _ => file_under(root.path(), "kernel.sqlite").expect("the Kernel's store"),
+            };
+            let lock = rusqlite::Connection::open(&path).expect("the store opens");
+            // The lock is asked for until the daemon's own write of that instant has ended.
+            let mut tries = 0;
+            while lock.execute_batch("BEGIN IMMEDIATE").is_err() && tries < 2_000 {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            locked = format!(
+                "the {store} store's write lock taken {:?} after the send (behind {tries} refusals) and held for {hold:?}; queue then {:?}",
+                sent.elapsed(),
+                queue(root.path())
+            );
+            tokio::time::sleep(hold).await;
+            let _ = lock.execute_batch("ROLLBACK");
+        }
+        let (told, took) = submit.await.expect("the submit task");
+        let told = told.map(|told| told.to_string());
+        harness.revive().await;
+        let behind = queue(root.path());
+        let steps = harness.drain_with(Duration::from_secs(180), &answer).await;
+        let state = harness.state(count + count / 2).await;
+        println!(
+            "STOPWAIT lock, {locked}: the submit was told {told:?} after {took:?}; queue behind it {behind:?}; the next flush: {steps:?}; queue at the end {:?}; memories at the end (held, under the first port, under the new port) {state:?}",
+            queue(root.path())
+        );
+        match &unlocked {
+            None => unlocked = Some(state),
+            Some(expected) if *expected != state => {
+                wrong.push(format!("{case:?}: {state:?} against {expected:?}"));
+            }
+            Some(_) => {}
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "the memories differ from the run with no lock: {wrong:?}"
+    );
+}
