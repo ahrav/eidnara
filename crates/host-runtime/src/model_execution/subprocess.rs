@@ -4108,11 +4108,11 @@ mod tests {
                 };
                 // The lowest free numbers go to the late run: seven to its child's stdio and to `spawn`'s half of the socket for the child's error, and the next four to its handshake. A handshake number freed early then goes to the child's half.
                 let (spawned, handshake) = (spare(7), spare(4));
-                let cancel = CancellationToken::new();
+                let (held, cancel) = (CancellationToken::new(), CancellationToken::new());
                 runtime.block_on(async {
-                    let mut first = std::pin::pin!(run_marking(data, SHORT * 5, &cancel));
+                    let mut first = std::pin::pin!(run_marking(data, LONG, &held));
                     tokio::select! {
-                        _ = &mut first => panic!("the first run ended ahead of its deadline"),
+                        _ = &mut first => panic!("the first run ended ahead of its cancellation"),
                         () = until_a_child_is_forked() => {}
                     }
                     let numbers = handshake.iter().map(AsRawFd::as_raw_fd).collect::<Vec<_>>();
@@ -4144,7 +4144,9 @@ mod tests {
                         () = behind_the_deadline => {}
                     }
                     drop(spawned);
-                    assert_transient(first.await);
+                    held.cancel();
+                    let first = first.await.expect("a cancelled run is a result");
+                    assert_eq!(first.end, SubprocessEnd::Cancelled);
                     assert_transient(late.await);
                 });
             });
@@ -4182,22 +4184,15 @@ mod tests {
             in_a_child_of(
                 "a_started_registrar_outlasts_the_deadline",
                 |runtime, data| {
-                    let cancel = CancellationToken::new();
-                    let deadline = SHORT * 5;
-                    std::thread::scope(|scope| {
-                        scope.spawn(|| {
-                            let stalled = one_thread_runtime();
-                            let _taken = take_the_pool(&stalled);
-                            assert_transient(stalled.block_on(run_marking(
-                                data,
-                                deadline * 2,
-                                &cancel,
-                            )));
-                        });
-                        runtime.block_on(until_a_child_is_forked());
-                        let start = std::time::Instant::now();
-                        assert_exits(runtime.block_on(run_marking(data, deadline, &cancel)));
-                        assert!(start.elapsed() > deadline, "the fork was not late");
+                    behind_a_held_spawner(runtime, data, |held| {
+                        let (deadline, cancel) = (SHORT * 5, CancellationToken::new());
+                        assert_exits(runtime.block_on(async {
+                            let mut late = std::pin::pin!(run_marking(data, deadline, &cancel));
+                            let pending = timeout(deadline * 2, &mut late).await;
+                            assert!(pending.is_err(), "the run ended ahead of its fork");
+                            held.cancel();
+                            late.await
+                        }));
                     });
                 },
             );
