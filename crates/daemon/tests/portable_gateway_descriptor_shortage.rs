@@ -262,7 +262,7 @@ fn table_slots(process: Pid) -> u64 {
 }
 
 /// The daemon starts with a table of 1,024 descriptors, above what it holds with every connection it admits taken
-/// and each of the 256 fan-out directories of its artifact store open. Three bound gateways, whose connections take
+/// and each of the 256 shard directories of its artifact store open. Three bound gateways, whose connections take
 /// the daemon past the 64 descriptors a process starts with, leave the table as it was: no call of their Binds waited
 /// for the table to grow. A daemon that grows no table starts with 64 and fails the first assertion, as does one that
 /// takes the whole of a higher limit.
