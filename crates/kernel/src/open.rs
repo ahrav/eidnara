@@ -1092,9 +1092,11 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     Ok(header)
 }
 
-/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
+/// Reads the main file once from its start to the length it had at its open, or to the end of the pages its header
+/// counts where that comes first, in pieces of 1 MiB, and returns
 /// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
-/// page cache.
+/// page cache. Past the header's pages a file holds nothing the check reads: a tail that some tool left there is a
+/// hole as long as the tool chose.
 ///
 /// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
 /// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
@@ -1107,7 +1109,7 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
 /// advice left out.
 fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
     let file = open_main_file(path)?;
-    let length = file.metadata()?.len();
+    let length = file.metadata()?.len().min(database_end(&file));
     let mut file = file.take(length);
     let mut taken = W::default();
     let mut piece = vec![0_u8; 1 << 20];
@@ -1136,6 +1138,29 @@ const ASKED_AHEAD: u64 = 8 << 20;
 /// readahead window and its largest request, and what it names past that is not read ahead at all; 128 KiB is the
 /// readahead window where nothing has set another.
 const ADVICE_BYTES: u64 = 128 << 10;
+
+/// Where the database in `file` ends by its header's page size and count of pages. SQLite goes by that count where
+/// it is not 0 and the header's two change counters agree, and by the file's length otherwise; so does this, which
+/// then gives no bound.
+fn database_end(file: &File) -> u64 {
+    let mut header = [0_u8; 100];
+    if file.read_exact_at(&mut header, 0).is_err() || header[24..28] != header[92..96] {
+        return u64::MAX;
+    }
+    let field = |at: std::ops::Range<usize>| {
+        let bytes = header[at].iter();
+        bytes.fold(0, |value, byte| value << 8 | u64::from(*byte))
+    };
+    // A page size of 65,536 bytes is written as 1.
+    let page = match field(16..18) {
+        1 => 65_536,
+        bytes => bytes,
+    };
+    match field(28..32) {
+        0 => u64::MAX,
+        pages => pages * page,
+    }
+}
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
 fn classify_header(header: &[u8]) -> Result<HeaderState, KernelError> {
@@ -1980,6 +2005,36 @@ mod tests {
         std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// The read ahead of the page check ends with the pages that the file's header counts, where SQLite goes by that
+    /// count: it is not 0, and the header's change counter stands in its "version valid for" field too. Past those
+    /// pages the check reads nothing, so a tail there, a hole of any length among them, is not read. Where SQLite goes
+    /// by the file's length the read does too, and a count past the file's end bounds nothing.
+    #[test]
+    fn the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts() {
+        const WRITTEN: usize = 100_000;
+        // The page size as the header holds it, the change counter, the count of pages, the counter that the count
+        // is valid for, and the bytes that the read takes.
+        let cases: [(&str, u16, u32, u32, u32, usize); 5] = [
+            ("three pages of 4,096 bytes", 4_096, 7, 3, 7, 12_288),
+            ("one page of 65,536 bytes", 1, 7, 1, 7, 65_536),
+            ("a count of no page", 4_096, 7, 0, 7, WRITTEN),
+            ("a count of another change", 4_096, 8, 3, 7, WRITTEN),
+            ("a count past the file's end", 4_096, 7, 25, 7, WRITTEN),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        for (case, page, change, pages, valid_for, taken) in cases {
+            let mut bytes: Vec<u8> = (0..WRITTEN).map(|at| (at % 251) as u8).collect();
+            bytes[16..18].copy_from_slice(&page.to_be_bytes());
+            bytes[24..28].copy_from_slice(&change.to_be_bytes());
+            bytes[28..32].copy_from_slice(&pages.to_be_bytes());
+            bytes[92..96].copy_from_slice(&valid_for.to_be_bytes());
+            fs::write(&file, &bytes).unwrap();
+            let read: Vec<u8> = read_through(&file).unwrap();
+            assert!(read == bytes[..taken], "{case}: {} bytes read", read.len());
+        }
     }
 
     /// A FIFO that holds the bytes of a header is refused by its kind, and no byte of it is taken.
