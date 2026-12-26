@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     lstatSync,
@@ -378,13 +378,13 @@ describe("verdict vocabulary", () => {
             admitLifecycleFilesystem("/data", {
                 platform: "linux",
                 readMounts: () => "remote:/x / nfs4 rw 0 0\n",
-                lstat: () => ({ uid: 0, mode: 0o755, isDirectory: () => true }),
+                lstat: () => ({ uid: 0, gid: 0, mode: 0o755, isDirectory: () => true }),
             }),
             admitLifecycleFilesystem("/data", { platform: "win32", readMounts: () => "" }),
             admitLifecycleFilesystem("/data", {
                 platform: "linux",
                 readMounts: () => "",
-                lstat: () => ({ uid: 0, mode: 0o755, isDirectory: () => false }),
+                lstat: () => ({ uid: 0, gid: 0, mode: 0o755, isDirectory: () => false }),
             }),
         ];
         for (const verdict of verdicts) {
@@ -400,7 +400,7 @@ describe("verdict vocabulary", () => {
 });
 
 describe("filesystem admission (KTD11)", () => {
-    const ordinaryDirectory = () => ({ uid: 0, mode: 0o755, isDirectory: () => true });
+    const ordinaryDirectory = () => ({ uid: 0, gid: 0, mode: 0o755, isDirectory: () => true });
     const mounts = (
         text: string,
         lstat: (value: string) => ReturnType<typeof ordinaryDirectory> = ordinaryDirectory,
@@ -599,6 +599,36 @@ describe("filesystem admission (KTD11)", () => {
         if (!verdict.ok) expect(verdict.detail).toBe("unsupported filesystem type nfs4");
     });
 
+    test("the group's write bit passes in the user's private group alone, not on the file system's root, and below no directory of Eidnara's name", () => {
+        const spies = [
+            spyOn(process, "geteuid").mockReturnValue(1000),
+            spyOn(process, "getegid").mockReturnValue(1000),
+        ];
+        try {
+            const admitted = (root: string, gid: number, has = (at: string) => at !== "/") => {
+                const shared = (at: string) => ({
+                    ...ordinaryDirectory(),
+                    gid,
+                    mode: has(at) ? 0o775 : 0o755,
+                });
+                return admitLifecycleFilesystem(root, mounts("/dev/root / ext4 rw 0 0\n", shared));
+            };
+            expect(admitted("/home/user/.local/share", 1000)).toEqual({ ok: true });
+            for (const [verdict, directory] of [
+                [admitted("/home/user/.local/share", 100), "/home"],
+                [admitted("/home/user/.local/share", 1000, (at) => at === "/"), "/"],
+                [admitted("/home/eidnara/.local/share", 1000), "/home/eidnara"],
+            ] as const)
+                expect(verdict).toMatchObject({
+                    ok: false,
+                    reason: "data_dir_insecure",
+                    refused: { directory, fault: "other users can write it", cure: "chmod g-w" },
+                });
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+
     test("mount lookup refuses a non-directory component without inspecting its descendants", () => {
         const visited: string[] = [];
         const verdict = admitLifecycleFilesystem("/local/nondirectory/share", {
@@ -614,7 +644,11 @@ describe("filesystem admission (KTD11)", () => {
                 throw new Error("the mount table must not be read");
             },
         });
-        expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+        expect(verdict).toMatchObject({
+            ok: false,
+            reason: "data_dir_insecure",
+            refused: { directory: "/local/nondirectory", fault: "it is a link or no directory" },
+        });
         expect(visited).toEqual(["/", "/local", "/local/nondirectory"]);
     });
 
@@ -661,8 +695,11 @@ describe("filesystem admission (KTD11)", () => {
                 throw error;
             }),
         );
-        expect(verdict.ok).toBe(false);
-        expect(verdict).toMatchObject({ ok: false, reason: "data_dir_insecure" });
+        expect(verdict).toMatchObject({
+            ok: false,
+            reason: "data_dir_insecure",
+            refused: { directory: "/", fault: "EACCES" },
+        });
     });
 
     test("the latest mount at a shared point governs, shadowing earlier entries", () => {

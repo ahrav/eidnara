@@ -419,6 +419,66 @@ fn traversal_and_symlink_sources_are_rejected() {
     );
 }
 
+/// A closure of one program is copied from the program's own path, whatever its install calls it, also by a name that
+/// no manifest may hold. The bytes decide, a link is refused, and a closure that takes more files from the root still
+/// wants a directory.
+#[test]
+fn a_source_root_can_be_the_one_file_that_the_closure_takes_from_it() {
+    let (temp, source, many) = setup();
+    let program = b"opencode-program".as_slice();
+    let candidate = |root: PathBuf| ClosureCandidate {
+        manifest: ClosureManifest {
+            harness: "opencode".to_owned(),
+            package: "opencode-ai".to_owned(),
+            version: "1.19.6".to_owned(),
+            executable: Some("bin/opencode".to_owned()),
+            interpreter: None,
+            entrypoint: None,
+            extensions: vec![],
+            nodes: vec![node(
+                "bin/opencode",
+                "opencode.exe",
+                NodeKind::Executable,
+                program,
+                vec![],
+            )],
+            ..many.manifest.clone()
+        },
+        source_roots: BTreeMap::from([("install".to_owned(), root)]),
+    };
+    let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+    let refusal = |candidate: &ClosureCandidate| {
+        let refused = store.materialize(candidate, &BTreeSet::new());
+        refused.expect_err("refused").detail().to_owned()
+    };
+
+    let other = source.join("other-release");
+    std::fs::write(&other, b"opencode-PROGRAM").expect("another program");
+    assert_eq!(
+        refusal(&candidate(other)),
+        "source node bytes diverge from manifest"
+    );
+    let installed = source.join(r"open\code");
+    std::fs::write(&installed, program).expect("the program");
+    let link = source.join("link");
+    std::os::unix::fs::symlink(&installed, &link).expect("link");
+    assert_eq!(
+        refusal(&candidate(link)),
+        "source node is missing or insecure"
+    );
+    let mut whole_install = many.clone();
+    whole_install
+        .source_roots
+        .insert("install".to_owned(), source.join("bin/node"));
+    assert_eq!(refusal(&whole_install), "source root open failed");
+
+    let closure = store
+        .materialize(&candidate(installed), &BTreeSet::new())
+        .expect("materialize from the file");
+    let copy = std::fs::read(closure.path().join("files/bin/opencode")).expect("the copy");
+    assert_eq!(copy, program);
+}
+
 #[test]
 fn missing_dependency_and_unreachable_nodes_are_rejected() {
     let (_temp, _source, candidate) = setup();

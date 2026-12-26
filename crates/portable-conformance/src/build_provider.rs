@@ -4,7 +4,8 @@
 //! Every child of the launcher gets the caller's environment alone and the data root's real path, so which links the
 //! product follows plays no part. Before startup, the provider takes a lock on the data root for its life and
 //! rejects a data root that contains a managed directory or has a directory at or above it that a user other than
-//! the running one and root owns or that its group or others can write with the sticky bit clear. One provider
+//! the running one and root owns or that its group or others can write with the sticky bit clear. The write bit of the
+//! running user's own private group passes, by the rule of the product. One provider
 //! serves one run with one daemon, which the first `open` starts with standard input closed. The daemon is ready
 //! when `search status` leaves `store_starting` with its status record and status 0, or the terminal record
 //! `unavailable` and status 1. Each case gets its own directory and fresh
@@ -37,6 +38,7 @@ use portable_contract::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -323,7 +325,7 @@ impl BuildProvider {
         identity: String,
         scratch: Scratch,
     ) -> Result<Self, ProviderError> {
-        let data_root = usable_root(data_root, scratch.user, "the data root")?;
+        let data_root = usable_root(data_root, scratch.ids, "the data root")?;
         // The lock keeps a second provider off the root, so a failed start stops no daemon of another's.
         let lease =
             std::fs::File::open(&data_root).map_err(|cause| failed("the data root", cause))?;
@@ -1140,7 +1142,19 @@ fn sha256(path: &Path) -> Result<String, ProviderError> {
     Ok(String::from_utf8_lossy(digest).to_ascii_lowercase())
 }
 
-pub(crate) fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderError> {
+/// The effective user and group of this process, which own `/proc/self`.
+pub(crate) fn running_ids() -> Result<(u32, u32), ProviderError> {
+    let own = std::fs::metadata("/proc/self").map_err(|cause| failed("the running user", cause))?;
+    Ok((own.uid(), own.gid()))
+}
+
+/// The real path of `root` where no other account can rename it or a directory above it. `ids` are those of
+/// [`running_ids`].
+pub(crate) fn usable_root(
+    root: &Path,
+    ids: (u32, u32),
+    what: &str,
+) -> Result<PathBuf, ProviderError> {
     let shown = root.display();
     let unusable = |why: String| error(format!("{what} {shown} is unusable: {why}"));
     let resolved = std::fs::canonicalize(root).map_err(|cause| unusable(cause.to_string()))?;
@@ -1150,10 +1164,11 @@ pub(crate) fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf,
     for directory in resolved.ancestors() {
         let metadata = std::fs::metadata(directory).map_err(|cause| unusable(cause.to_string()))?;
         let (owner, mode, shown) = (metadata.uid(), metadata.mode(), directory.display());
-        if owner != user && owner != 0 {
+        if owner != ids.0 && owner != 0 {
             return Err(unusable(format!("{shown} is owned by uid {owner}")));
         }
-        if mode & 0o022 != 0 && mode & 0o1000 == 0 {
+        let strict = is_held_strictly(directory);
+        if !others_cannot_rename(mode, (owner, metadata.gid()), ids, strict) {
             let mode = mode & 0o7777;
             return Err(unusable(format!(
                 "its group or others may write {shown}, mode {mode:o}"
@@ -1167,7 +1182,7 @@ pub(crate) fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf,
 /// user, who must then own it.
 struct Scratch {
     path: PathBuf,
-    user: u32,
+    ids: (u32, u32),
 }
 
 impl Scratch {
@@ -1180,21 +1195,18 @@ impl Scratch {
             "portable-conformance-{}-{nanos}-{count}",
             std::process::id()
         );
-        // `/proc/self` is owned by the process's effective user.
-        let user =
-            std::fs::metadata("/proc/self").map_err(|cause| failed("the running user", cause));
-        let user = user?.uid();
-        let path = usable_root(&std::env::temp_dir(), user, "the temporary directory")?.join(name);
+        let ids = running_ids()?;
+        let path = usable_root(&std::env::temp_dir(), ids, "the temporary directory")?.join(name);
         let mut directory = std::fs::DirBuilder::new();
         (directory.mode(0o700).create(&path))
             .map_err(|cause| failed("the scratch directory", cause))?;
         let made = std::fs::symlink_metadata(&path)
             .map_err(|cause| failed("the scratch directory", cause))?;
-        if !(made.is_dir() && made.uid() == user) {
+        if !(made.is_dir() && made.uid() == ids.0) {
             let _ = std::fs::remove_dir(&path);
             return Err(error("the scratch directory is not the running user's own"));
         }
-        Ok(Self { path, user })
+        Ok(Self { path, ids })
     }
 }
 

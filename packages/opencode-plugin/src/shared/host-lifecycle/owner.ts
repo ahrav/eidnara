@@ -142,9 +142,9 @@ function checkManifestFile(packageDir: string, raw: unknown, previous: string | 
     } catch {
         fail("payload file is absent or not reachable");
     }
-    // The installer's umask clears archive permission bits (644 lands as 600 under umask 077). The on-disk file may omit declared bits but cannot add any.
-    const declaredMode = Number.parseInt(entry.mode, 8);
-    if (!stat.isFile() || stat.size !== entry.size || (stat.mode & 0o777 & ~declaredMode) !== 0) {
+    // npm leaves the permission bits to the installer's umask: 644 lands as 600 under 077 and as 664 under 002. A file may lack declared bits and may have the group's write bit, and no other bit beyond them. Whoever uses the bytes hashes them, as said above.
+    const admittedMode = Number.parseInt(entry.mode, 8) | 0o020;
+    if (!stat.isFile() || stat.size !== entry.size || (stat.mode & 0o777 & ~admittedMode) !== 0) {
         fail("payload file metadata does not match its manifest");
     }
     return path;

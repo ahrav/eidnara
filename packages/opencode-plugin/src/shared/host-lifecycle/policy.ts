@@ -18,6 +18,7 @@
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { isHeldStrictly } from "../safe-ancestor";
 import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
@@ -438,14 +439,25 @@ export function startObstacle(
         paths.some((at) => DISPLAY_UNSAFE.test(at))
             ? "A path in question holds characters that cannot be shown, so no command stands here."
             : `\`namei -l ${paths.map(shellQuote).join(" ")}\` shows owners, modes and links.`;
+    // What the walk of a start asks of `directory` and of each one above it.
+    const owned = (directory: string): string =>
+        `belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. ${
+            isHeldStrictly(directory)
+                ? "Above the first one named eidnara or .eidnara-coordination the"
+                : "The"
+        } group may write too if its id is your user id and you are not root.`;
+    const cure =
+        staging?.cure === undefined || DISPLAY_UNSAFE.test(staging.directory)
+            ? ""
+            : ` \`${staging.cure} ${shellQuote(staging.directory)}\` takes that away.`;
     if (staging !== undefined && (reason === "native_payload_invalid" || reason === "wedged")) {
         const cannot = reason === "wedged" ? "use" : "put its launcher into";
-        return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
+        return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
     }
     if (reason === "data_dir_insecure" && staging !== undefined)
-        return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}. ${look(staging.directory)} It and each directory above it must be a directory and no link, belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is.`;
+        return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} It and each directory above it must be a directory and no link, ${owned(staging.directory)}`;
     if (reason === "data_dir_insecure")
-        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Each must belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that nobody else can write, so not in /tmp itself.`;
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.`;
     if (reason === "wedged") {
         const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
         const three = own.map((at) => at(dataRoot));
@@ -464,6 +476,8 @@ export class HostLifecyclePolicy {
     private readonly launchTarget: NativeLaunchTarget | null;
     private readonly bootstrapFailure: LifecycleFailureReason | undefined;
     private readonly stagingFault: StagingFault | undefined;
+    /** The directory at which a command's look at the data root ended, under the refusal that this command answered. */
+    private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -562,7 +576,11 @@ export class HostLifecyclePolicy {
     obstacle(result: DaemonResultV1): string | undefined {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok || !data.ok) return undefined;
-        return startObstacle(result.reason, data.root, this.stagingFault);
+        return startObstacle(
+            result.reason,
+            data.root,
+            this.rootFaults.get(result) ?? this.stagingFault,
+        );
     }
 
     /**
@@ -917,10 +935,9 @@ export class HostLifecyclePolicy {
             const state =
                 fixedStateForReason(admission.reason) ??
                 preNativeState(classifyPreNativeRoots(root));
-            return {
-                ok: false,
-                result: localResult(command, false, state, admission.reason),
-            };
+            const result = localResult(command, false, state, admission.reason);
+            if ("refused" in admission) this.rootFaults.set(result, admission.refused);
+            return { ok: false, result };
         }
         const platform = this.platformGate();
         if (!platform.ok) {

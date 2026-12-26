@@ -1212,7 +1212,7 @@ fn installation_creates_missing_roots_only_beneath_admitted_parents() {
     }
     let unsafe_ancestor = sandbox.path().join("shared");
     fs::create_dir(&unsafe_ancestor).unwrap();
-    fs::set_permissions(&unsafe_ancestor, fs::Permissions::from_mode(0o770)).unwrap();
+    fs::set_permissions(&unsafe_ancestor, fs::Permissions::from_mode(0o777)).unwrap();
     let refused = install(&unsafe_ancestor.join("data"), &manifest, &campaign).unwrap_err();
     let InstallRefusal::Directory(detail) = refused else {
         panic!("expected a directory refusal, got {refused:?}");
@@ -1228,7 +1228,7 @@ fn installation_creates_missing_roots_only_beneath_admitted_parents() {
     assert!(fs::read_dir(&unsafe_ancestor).unwrap().next().is_none());
     assert_eq!(
         fs::metadata(&unsafe_ancestor).unwrap().permissions().mode() & 0o777,
-        0o770,
+        0o777,
     );
 
     let home = sandbox.path().join("new").join("data");

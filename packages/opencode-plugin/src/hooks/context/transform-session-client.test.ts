@@ -1529,6 +1529,7 @@ const CLIENT_MODULES = [
     "shared/path-spelling.ts",
     "shared/record-type-guard.ts",
     "shared/regular-file.ts",
+    "shared/safe-ancestor.ts",
     "shared/shell-quote.ts",
     "shared/source-health.ts",
     "shared/stable-json.ts",

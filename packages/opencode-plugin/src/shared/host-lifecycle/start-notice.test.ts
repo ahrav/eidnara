@@ -375,14 +375,39 @@ describe("managed start notice", () => {
         expect(above).toStartWith(
             `Eidnara cannot use ${at}: EACCES: permission denied. ${shows(at)} It and each directory above it `,
         );
+        const counts = "group may write too if its id is your user id and you are not root.";
+        const others = "writable for nobody else, unless it is sticky as /tmp is. ";
+        expect(above).toEndWith(`${others}The ${counts}`);
+        // One of ours keeps the bit from the private group too, wherever its name stands in the path.
+        const strict = `${others}Above the first one named eidnara or .eidnara-coordination the ${counts}`;
+        const ours = { directory: "/srv/data/eidnara/host-bootstrap", fault: "it is open" };
+        expect(startObstacle("data_dir_insecure", "/srv/data", ours)).toEndWith(strict);
+        // A mode at fault has its own command with the directory that was refused, ahead of the one that looks.
+        for (const [reason, rest] of [
+            ["data_dir_insecure", "It and each directory above it "],
+            ["wedged", "Eidnara's directories are right "],
+        ] as const)
+            expect(
+                startObstacle(reason, "/srv/it's here", {
+                    directory: "/srv/it's here",
+                    fault: "other users can write it",
+                    cure: "chmod g-w",
+                }),
+            ).toStartWith(
+                `Eidnara cannot use ${at}: other users can write it. \`chmod g-w ${at}\` takes that away. ${shows(at)} ${rest}`,
+            );
+        expect(startObstacle("data_dir_insecure", "/home/eidnara/data")).toContain(strict);
 
         const root = startObstacle("data_dir_insecure", "/srv/data");
         // The command stands ahead of the rule, so a notice that is cut still holds it.
         expect(root).toStartWith(
             `Eidnara refuses its data root '/srv/data' or a directory above it. ${shows("'/srv/data'")} ` +
-                "Each must belong to you or to root",
+                "Where a group may write one and must not, `chmod g-w <directory>` takes that away. " +
+                `Each must belong to you or to root, and be ${others}The ${counts} ` +
+                "That does not hold for a directory with an access list of its own, which `getfacl` shows. ",
         );
         expect(root).toContain("A symbolic link among them is followed only where it belongs");
+        expect(root).toEndWith("on the way to it no group may write.");
         // The three directories below the root whose refusal the host answers with `wedged`.
         const three = [
             "'/srv/data/.eidnara-coordination'",
@@ -404,13 +429,15 @@ describe("managed start notice", () => {
         const spelled = startObstacle("data_dir_insecure", "/srv/\\u00a0data");
         expect(spelled).toContain("`namei -l '/srv/\\u00a0data'`");
         for (const root of ["/srv/\u00a0data", "/srv/\tdata", "/srv/\u202edata"]) {
+            const staging = { directory: root, fault: "x", cure: "chmod g-w" };
             for (const obstacle of [
                 startObstacle("data_dir_insecure", root),
                 startObstacle("wedged", root),
-                startObstacle("data_dir_insecure", root, { directory: root, fault: "x" }),
-                startObstacle("native_payload_invalid", root, { directory: root, fault: "x" }),
+                startObstacle("data_dir_insecure", root, staging),
+                startObstacle("native_payload_invalid", root, staging),
             ]) {
                 expect(obstacle).not.toContain("namei");
+                expect(obstacle).not.toContain("chmod g-w '");
                 expect(obstacle).toContain("holds characters that cannot be shown");
             }
             // No command names the three directories, so the text does, with the root once.

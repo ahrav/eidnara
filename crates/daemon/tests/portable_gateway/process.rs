@@ -1282,7 +1282,7 @@ fn a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log() {
     let beneath = parent.path().join("beneath");
     let run = beneath.join("eidnara").join("run");
     for (directory, mode) in [
-        (&shared, 0o775),
+        (&shared, 0o777),
         (&empty, 0o700),
         (&beneath, 0o700),
         (&beneath.join("eidnara"), 0o700),

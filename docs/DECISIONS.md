@@ -685,6 +685,55 @@ repository, on the evaluation host.
   `a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip` and
   `a_receipt_that_names_evidence_of_another_commit_replays_no_ingest` in `crates/kernel/tests/kernel_cas.rs`.
 
+### D47. The group's write bit passes on the installed package, and on a directory above in the user's private group
+
+- State: in force from the pull request that lands owner-queue row 282.
+- Choice: two checks let the group's write bit pass. The plugin takes a payload package whose files the group may write.
+  The host, the plugin and the lease store take a directory above their own whose group is the user's private one: the
+  group's id is the primary group of the process and equals the user's id, and the user is neither root nor the id
+  65534, which Linux shows for every id that a user namespace does not map. The host and the lease store also ask the
+  directory that they have opened for an access list (`system.posix_acl_access`), and hold one that carries a list to
+  the rule without the exception: the group bits of its mode are the mask of the list, and another account can have an
+  entry of its own. A directory without the attribute has no list, nor has one on a file system that keeps none, and
+  every other error counts as a list. The write bit of others is refused in both places, and so is every other
+  permission bit that the package's manifest does not name. The numbers alone let the bit pass, and never the spelling
+  of a path. A directory named `eidnara` or `.eidnara-coordination` and what lies below it are held to the rule without
+  the exception, since Eidnara makes those with no such bit; so are the file system's root, the directory that holds a
+  connection file, the one that holds leases, and each directory that the host walks to by a relative path, which does
+  not name what lies above it.
+- Reason: a umask of 002 leaves that bit on each file that npm unpacks and on each directory that a program makes,
+  `~/.local/share` among them. Such a user followed the README and got no daemon, and the advice to install again led to
+  the same refusal. Each of the installed payload files is hashed where it is used: the launcher as it is staged, the
+  addon against the package's manifest immediately before it is loaded, and every file as the daemon copies it. The copy
+  has a mode of its own. A hash shows that a file is the one that the manifest beside it names, and not where the two
+  came from. The check of the modes did not show it either: it looked at no manifest and at no directory above, and the
+  plugin's own JavaScript lies in the same tree with the same bits and runs first. The exception for a directory opens
+  no new way in. A user with that umask gives the group the write bit on every file, `~/.bashrc` and what lies in
+  `~/.local/bin` among them, so whoever an administrator adds to the private group has the account already. Ubuntu gives
+  a user with a private group that umask by default.
+- Rejected: `umask 022` in the README and in each notice, which leaves whoever installs otherwise without a daemon and
+  does nothing for the directories above the store. Debian's OpenSSH reads the user database and takes a group-writable
+  file only where the group has no other member. Node has no call for a group's members, so the plugin could not hold
+  the same rule as the host. The exception for the data root alone: the store and the lease are given a path and know no
+  root, a root read out of the spelling proves nothing, and whoever is kept out by that bound is the same user in the
+  same group.
+- Known limits: an account that an administrator adds to the user's private group can rename the directories above the
+  store, and the rule does not see it. The plugin has no call that reads an access list. It takes a directory that
+  carries one, puts its launcher below it, and the host decides in the end. A list of another kind, such as NFSv4 keeps,
+  is asked for by neither. A directory that the user named `eidnara`, a home of that name among them, and all below it
+  get no exception, since the name alone is read and only ever as a reason to be strict. Where a link gives a directory
+  that Eidnara made another name, the exception holds below that name. The walk to the AWS files keeps the rule without
+  the exception, so a group-writable `~/.aws` is refused as before. So does the walk of the links to the data root:
+  where `~/.local` has the bit and `~/.local/share` is a link, the root is refused until the bit is off `~/.local`. The
+  host and the clients share one table of cases for links, and no case in it depends on the account.
+- Evidence: `/etc/login.defs` and `pam_umask` in the packages `login` and `libpam-runtime` of Ubuntu 22.04 and 24.04,
+  read on 23 December 2026: a login whose user id equals its group id, whose name is the group's and who is not root
+  gets 002 in place of 022, and `adduser` makes such a group. npm 11.21.3 lays a file that was packed as 0644 as 0664
+  under umask 002, run on the same day; pacote's `lib/fetcher.js` in npm 11.19.1, which leaves the mode to the umask;
+  `secure_permissions` in Debian's `user-group-modes.patch`, read on the same day;
+  `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
+  of `scripts/smoke-tarball-install.ts` under both umasks.
+
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 
 - State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its

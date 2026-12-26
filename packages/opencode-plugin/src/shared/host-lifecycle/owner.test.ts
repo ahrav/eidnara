@@ -201,7 +201,7 @@ describe("managed lifecycle owner", () => {
                 );
                 const saved = process.env.XDG_DATA_HOME;
                 process.env.XDG_DATA_HOME = f.dataRoot;
-                if (fault === "unsafe ancestor") chmodSync(f.root, 0o775);
+                if (fault === "unsafe ancestor") chmodSync(f.root, 0o777);
                 let failedReads = 0;
                 const lstat = fs.lstatSync;
                 const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
@@ -441,7 +441,7 @@ describe("managed lifecycle owner", () => {
         const link = join(holder, "data");
         if (shape !== "an unsafe real ancestor") symlinkSync(target, link);
         // Sticky allows traversal, not link following; Bun's chmodSync masks the sticky bit.
-        const mode = shape === "an unsafe real ancestor" ? 0o770 : 0o1777;
+        const mode = shape === "an unsafe real ancestor" ? 0o777 : 0o1777;
         execFileSync("chmod", [mode.toString(8), holder]);
         expect(fs.lstatSync(holder).mode & 0o7777).toBe(mode);
         const dataRoot = shape === "a link at the root" ? link : join(link, "new");
@@ -549,27 +549,44 @@ describe("managed lifecycle owner", () => {
         mkdirSync(directory, { recursive: true, mode: 0o700 });
         expect(prepare(f, false)).toBeNull();
 
-        for (const mode of [0o750, 0o770]) {
+        // The command itself, as the shell takes it, ends the refusal.
+        const cured = (cure: string, at: string): void => {
+            execFileSync("sh", ["-c", `${cure} "$0"`, at]);
+            expect(prepare(f, false)).toBeNull();
+        };
+        for (const [mode, cure] of [
+            [0o750, "chmod go-rwx"],
+            [0o770, "chmod go-rwx"],
+            [0o720, "chmod g-w"],
+        ] as const) {
             chmodSync(directory, mode);
             for (const staging of [true, false]) {
                 const { reason, staging: fault } = refusal(staging);
                 expect([reason, fault]).toEqual([
                     "native_payload_invalid",
-                    { directory, fault: "it is open to other users" },
+                    { directory, fault: "it is open to other users", cure },
                 ]);
             }
+            cured(cure, directory);
         }
         chmodSync(directory, 0o700);
 
         // A directory of ours above it is named itself.
         const above = join(f.dataRoot, "eidnara");
-        chmodSync(above, 0o770);
-        for (const staging of [true, false]) {
-            const { reason, staging: fault } = refusal(staging);
-            expect([reason, fault]).toEqual([
-                "wedged",
-                { directory: above, fault: "other users can write it" },
-            ]);
+        for (const [mode, cure] of [
+            [0o770, "chmod g-w"],
+            [0o757, "chmod o-w"],
+            [0o777, "chmod go-w"],
+        ] as const) {
+            chmodSync(above, mode);
+            for (const staging of [true, false]) {
+                const { reason, staging: fault } = refusal(staging);
+                expect([reason, fault]).toEqual([
+                    "wedged",
+                    { directory: above, fault: "other users can write it", cure },
+                ]);
+            }
+            cured(cure, above);
         }
         chmodSync(above, 0o700);
 
@@ -710,26 +727,15 @@ describe("managed lifecycle owner", () => {
         mkdirSync(directory, { recursive: true, mode: 0o700 });
         const open = "it is open to other users";
         const writable = "other users can write it";
-        for (const [at, mode, reason, text] of [
-            [
-                directory,
-                0o750,
-                "native_payload_invalid",
-                `put its launcher into '${directory}': ${open}`,
-            ],
-            [
-                dirname(directory),
-                0o770,
-                "data_dir_insecure",
-                `use '${dirname(directory)}': ${writable}`,
-            ],
-            [
-                join(f.dataRoot, "eidnara"),
-                0o770,
-                "wedged",
-                `use '${f.dataRoot}/eidnara': ${writable}`,
-            ],
+        // The data root and what lies above it are refused by an earlier step, which staging never follows.
+        for (const [at, mode, reason, text, cure] of [
+            [directory, 0o750, "native_payload_invalid", "put its launcher into", "chmod go-rwx"],
+            [dirname(directory), 0o770, "data_dir_insecure", "use", "chmod g-w"],
+            [join(f.dataRoot, "eidnara"), 0o770, "wedged", "use", "chmod g-w"],
+            [f.dataRoot, 0o757, "data_dir_insecure", "use", "chmod o-w"],
+            [f.root, 0o777, "data_dir_insecure", "use", "chmod go-w"],
         ] as const) {
+            const fault = at === directory ? open : writable;
             chmodSync(at, mode);
             const starting = managedPolicy(f, f.dataRoot);
             const looking = managedPolicy(f, f.dataRoot, "observational");
@@ -738,10 +744,47 @@ describe("managed lifecycle owner", () => {
                 [looking, await looking.doctor()],
             ] as const) {
                 expect(result.reason).toBe(reason);
-                expect(policy.obstacle(result)).toStartWith(`Eidnara cannot ${text}.`);
+                expect(policy.obstacle(result)).toStartWith(
+                    `Eidnara cannot ${text} '${at}': ${fault}. \`${cure} '${at}'\` takes that away. `,
+                );
             }
             chmodSync(at, 0o700);
         }
+    });
+
+    test("each refusal of one policy names the directory that its own look refused", async () => {
+        const f = fixture();
+        mkdirSync(f.dataRoot, { mode: 0o700 });
+        let writable = f.root;
+        const policy = managedPolicy(f, f.dataRoot, "observational", {
+            platform: "linux",
+            readMounts: () => "/dev/root / ext4 rw 0 0\n",
+            lstat: (name) => {
+                const stat = fs.lstatSync(name);
+                if (name === writable) {
+                    // The group is not the private one of any account that runs the test.
+                    stat.mode |= 0o020;
+                    stat.gid = 1 + (process.getegid?.() ?? 0);
+                }
+                return stat;
+            },
+        });
+        const first = await policy.status();
+        writable = f.dataRoot;
+        const second = await policy.doctor();
+        writable = "";
+        const third = await policy.status();
+        expect([first.reason, second.reason]).toEqual(["data_dir_insecure", "data_dir_insecure"]);
+        expect(third.reason).toBe("not_running");
+        // Asked last to first, behind a look that refused nothing.
+        expect(policy.obstacle(third)).toBeUndefined();
+        for (const [result, at] of [
+            [second, f.dataRoot],
+            [first, f.root],
+        ] as const)
+            expect(policy.obstacle(result)).toStartWith(
+                `Eidnara cannot use '${at}': other users can write it. \`chmod g-w '${at}'\` `,
+            );
     });
 
     test("doctor refuses the root that a start refuses, with no launcher in place", async () => {
@@ -761,7 +804,7 @@ describe("managed lifecycle owner", () => {
         }
         const open = join(f.root, "open");
         mkdirSync(open);
-        chmodSync(open, 0o775);
+        chmodSync(open, 0o777);
         expect(await doctor(open)).toBe("data_dir_insecure");
         expect(await doctor(join(open, "below"))).toBe("data_dir_insecure");
         // The setup socket below the root bounds its length, and the bound counts bytes.
@@ -771,6 +814,21 @@ describe("managed lifecycle owner", () => {
         expect(await doctor(`${longest}a`)).toBe("data_dir_too_long");
         expect(readdirSync(open)).toEqual([]);
         expect(existsSync(longest)).toBe(false);
+    });
+
+    test("a data root that its group may write serves a user with a private group alone", async () => {
+        const f = fixture();
+        mkdirSync(f.dataRoot);
+        chmodSync(f.dataRoot, 0o775);
+        // The ids of the account that runs the test decide which answer is right.
+        const uid = process.geteuid?.();
+        const { gid } = fs.statSync(f.dataRoot);
+        const privateGroup =
+            uid !== 0 && uid !== 65_534 && uid === gid && uid === process.getegid?.();
+        const looked = await managedPolicy(f, f.dataRoot, "observational").doctor();
+        expect(looked.reason).toBe(privateGroup ? "not_running" : "data_dir_insecure");
+        if (privateGroup) expect(prepare(f, true)?.kind).toBe("retained-fd");
+        else expect(() => prepare(f, true)).toThrow(/ancestor is not a safe directory/);
     });
 
     test("a plugin is asked for the payload that it finds itself", () => {
@@ -1001,7 +1059,7 @@ describe("managed lifecycle owner", () => {
         expect(() => prepare(f, true)).toThrow(/nests deeper/);
     });
 
-    test("umask-stripped source modes are accepted; extra permission bits are not", () => {
+    test("source modes under any umask are accepted; every other added permission bit is not", () => {
         const f = fixture();
         const launcherPath = join(f.packageDir, "payload", "bin", "eidnara-host");
         const modelPath = join(f.packageDir, "payload", "model", "model.onnx");
@@ -1010,8 +1068,14 @@ describe("managed lifecycle owner", () => {
         chmodSync(modelPath, 0o600);
         expect(prepare(f, true)?.kind).toBe("retained-fd");
 
+        chmodSync(launcherPath, 0o775);
         chmodSync(modelPath, 0o664);
-        expect(() => prepare(f, true)).toThrow(/metadata does not match/);
+        expect(prepare(f, true)?.kind).toBe("retained-fd");
+
+        for (const mode of [0o666, 0o646, 0o645, 0o654, 0o744]) {
+            chmodSync(modelPath, mode);
+            expect(() => prepare(f, true), mode.toString(8)).toThrow(/metadata does not match/);
+        }
     });
 
     test("a payload path deeper than the daemon's staging limit is invalid", () => {

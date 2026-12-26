@@ -11,6 +11,8 @@ import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
+import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
+import type { StagingFault } from "./bootstrap";
 import type { FailingReason, Remediation } from "./contract-vocabulary";
 
 /** Canonical publication filename (version-2 literal). */
@@ -78,14 +80,39 @@ function rootSpellingRefusal(root: string): RefusedRoot | null {
     return root.includes("\uFFFD") || hasParentPathComponent(root) ? refusedRoot(root) : null;
 }
 
-const S_ISVTX = 0o1000;
 const GROUP_OR_OTHER_WRITABLE = 0o022;
 
-/** A safe ancestor is owned by the caller or root and is not group- or other-writable unless sticky. */
-export function isSafeAncestor(stat: { uid: number; mode: number }): boolean {
-    const ours = process.geteuid?.();
-    if (ours !== undefined && stat.uid !== ours && stat.uid !== 0) return false;
-    return (stat.mode & GROUP_OR_OTHER_WRITABLE) === 0 || (stat.mode & S_ISVTX) !== 0;
+/**
+ * A safe ancestor is owned by the caller or root, and nobody else can rename its entries. `strict` takes the exception
+ * for the user's private group away, as in {@link othersCanRename}.
+ */
+export function isSafeAncestor(
+    stat: { uid: number; gid: number; mode: number },
+    strict: boolean,
+): boolean {
+    const uid = process.geteuid?.();
+    if (uid !== undefined && stat.uid !== uid && stat.uid !== 0) return false;
+    return !othersCanRename(stat, { uid, gid: process.getegid?.() }, strict);
+}
+
+/**
+ * What keeps the walk of a start from passing `directory`, and the command against it where a change of the mode ends it.
+ * `undefined` where the walk passes: a safe ancestor by {@link isSafeAncestor}.
+ */
+export function ancestorFault(
+    directory: string,
+    stat: { uid: number; gid: number; mode: number },
+): StagingFault | undefined {
+    if (isSafeAncestor(stat, isHeldStrictly(directory))) return undefined;
+    if (stat.uid !== process.geteuid?.() && stat.uid !== 0)
+        return { directory, fault: `it belongs to user id ${stat.uid}` };
+    const writers = `${stat.mode & 0o020 ? "g" : ""}${stat.mode & 0o002 ? "o" : ""}`;
+    return { directory, fault: "other users can write it", cure: `chmod ${writers}-w` };
+}
+
+/** The words of a failed system call, such as `EACCES: permission denied`, without its path. */
+export function faultOf(error: unknown): string {
+    return String((error as Error | null)?.message).split(",", 1)[0] as string;
 }
 
 /** A path with more links than this is taken for a loop, as Linux takes it. */
@@ -98,7 +125,8 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * `root` with its links followed, where each of them counts: the current user or root owns the link, its target is
  * UTF-8, every part passed on the way to it is a directory and a safe ancestor, and the directory that holds it is
  * writable by its owner alone, with the sticky bit or without it. A parent segment asks that the parts ahead of it,
- * which the path that is found no longer names, are safe ancestors. With no link, the root keeps its spelling.
+ * which the path that is found no longer names, are safe ancestors. The exception for the user's private group does not
+ * count for a link. With no link, the root keeps its spelling.
  * A link that cannot be followed returns a refusal with that spelling for diagnostics.
  *
  * The host uses the same selection rule in `crates/host-runtime/src/data_root.rs`. The shared cases in
@@ -115,7 +143,7 @@ export function followLinks(
     let found = "/";
     let links = 0;
     try {
-        let safe = isSafeAncestor(lstatSync(found));
+        let safe = isSafeAncestor(lstatSync(found), true);
         for (let name = rest.pop(); name !== undefined; name = rest.pop()) {
             if (name === "..") {
                 if (!safe) return refused;
@@ -134,7 +162,7 @@ export function followLinks(
                 if (!entry.isDirectory() && rest.length > 0) {
                     return links === 0 ? unchanged : refused;
                 }
-                safe &&= entry.isDirectory() && isSafeAncestor(entry);
+                safe &&= entry.isDirectory() && isSafeAncestor(entry, true);
                 found = next;
                 continue;
             }
@@ -283,6 +311,8 @@ export type FilesystemAdmission =
           reason: Extract<FailingReason, "data_dir_insecure">;
           remediation: Extract<Remediation, "secure_data_directory">;
           detail: string;
+          /** The first directory that the walk refused. It names a path, so it stays inside the process. */
+          refused: StagingFault;
       };
 
 /**
@@ -387,13 +417,13 @@ function longestMountFor(root: string, mounts: MountEntry[]): MountEntry | null 
     return best;
 }
 
-type DirectoryStat = (name: string) => Pick<Stats, "isDirectory" | "uid" | "mode">;
+type DirectoryStat = (name: string) => Pick<Stats, "isDirectory" | "uid" | "gid" | "mode">;
 
 /** Inspect each existing component of a settled pathname, stopping before any refused component's descendants. */
 function inspectSettledDirectory(
     directory: string,
     inspect: DirectoryStat = lstatSync,
-): "directory" | "missing" | "refused" {
+): "directory" | "missing" | StagingFault {
     const absolute = path.resolve(directory);
     let current = path.parse(absolute).root;
     const names = path.relative(current, absolute).split(path.sep).filter(Boolean);
@@ -401,9 +431,13 @@ function inspectSettledDirectory(
         current = path.join(current, child);
         try {
             const stat = inspect(current);
-            if (!stat.isDirectory() || !isSafeAncestor(stat)) return "refused";
+            if (!stat.isDirectory())
+                return { directory: current, fault: "it is a link or no directory" };
+            const fault = ancestorFault(current, stat);
+            if (fault !== undefined) return fault;
         } catch (error) {
-            return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "refused";
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+            return { directory: current, fault: faultOf(error) };
         }
     }
     return "directory";
@@ -505,12 +539,14 @@ export function admitLifecycleFilesystem(
     }
     // Inspect before reading the mount table so it includes any mounts triggered by visiting the path.
     const lookupRoot = path.resolve(dataRoot);
-    if (inspectSettledDirectory(lookupRoot, io.lstat) === "refused") {
+    const looked = inspectSettledDirectory(lookupRoot, io.lstat);
+    if (typeof looked !== "string") {
         return {
             ok: false,
             reason: "data_dir_insecure",
             remediation: "secure_data_directory",
             detail: "data root or ancestor is not a safe directory",
+            refused: looked,
         };
     }
     let mounts: MountEntry[];

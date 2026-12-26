@@ -21,7 +21,7 @@ mod sequences;
 
 use std::collections::HashSet;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
@@ -1054,7 +1054,8 @@ fn no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics() {
 }
 
 /// The product refuses a data root below a directory that group or others may write without the sticky bit, so the
-/// provider names such a root as unusable before any daemon starts, and takes it once the directory is sticky. A
+/// provider names such a root as unusable before any daemon starts, and takes it once the directory is sticky. Whether
+/// the group's bit alone passes hangs on the account that runs the test, and the product's own rule says it. A
 /// root that holds a managed directory already is not the provider's own, and is refused too.
 #[test]
 fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
@@ -1065,9 +1066,16 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
         launcher: BIN.into(),
         ..Launch::default()
     };
+    let ids = |path: &Path| {
+        let owner = std::fs::metadata(path).expect("its owner");
+        (owner.uid(), owner.gid())
+    };
+    let user = ids(Path::new("/proc/self"));
+    let strict = lease::is_held_strictly(&open);
+    let by_the_group = lease::others_cannot_rename(0o770, ids(&open), user, strict);
     for (mode, usable) in [
         (0o777, false),
-        (0o770, false),
+        (0o770, by_the_group),
         (0o1777, true),
         (0o1770, true),
         (0o755, true),

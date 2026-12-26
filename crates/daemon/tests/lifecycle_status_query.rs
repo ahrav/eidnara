@@ -1183,9 +1183,9 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
 
 /// A data root that turns insecure behind a command's first look at it is refused by the command's later check of its
 /// namespace in the root's own words. A gate holds `start` and `restart` ahead of that check, under a running daemon,
-/// while the root gets a group's write bit: each answers `unavailable` with `data_dir_insecure` and
+/// while everybody gets to write the root: each answers `unavailable` with `data_dir_insecure` and
 /// `secure_data_directory`, names the root in one line of standard error and commits nothing, and the daemon still
-/// stands. A check that drops its error answers `wedged` with nothing on standard error. With the group's write bit
+/// stands. A check that drops its error answers `wedged` with nothing on standard error. With that write bit
 /// on the managed directory beneath the root instead, each keeps `wedged` and names that directory: a check that lets
 /// the root's refusal alone through answers `already_running` there, or goes on to its stop.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
@@ -1220,7 +1220,7 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
             .spawn()
             .expect("the command starts");
         let held = hold_at(&gate, &mut command);
-        set_mode(directory, 0o775);
+        set_mode(directory, 0o777);
         drop(held);
         let output = command.wait_with_output().expect("the command ends");
         set_mode(directory, 0o700);

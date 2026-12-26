@@ -1,4 +1,5 @@
 import {
+    chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -20,6 +21,7 @@ import {
     prebuiltOverride,
     workspaceExampleBinary,
 } from "../packages/e2e-tests/src/rust-runner/daemon-examples";
+import { othersCanRename } from "../packages/opencode-plugin/src/shared/safe-ancestor";
 import { canonicalJson } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
 
@@ -232,6 +234,8 @@ function assert(
 interface RunOptions {
     cwd?: string;
     env?: Record<string, string>;
+    /** The command and all that it starts run under this umask in place of the one of this process. */
+    umask?: string;
     inherit?: boolean;
     timeoutMs?: number;
 }
@@ -244,8 +248,9 @@ interface RunResult {
 }
 
 function run(cmd: string[], options: RunOptions = {}): RunResult {
+    const { umask } = options;
     const result = Bun.spawnSync({
-        cmd,
+        cmd: umask === undefined ? cmd : ["sh", "-c", 'umask "$0" && exec "$@"', umask, ...cmd],
         cwd: options.cwd ?? rootDir,
         env: options.env ?? scratchEnv(),
         stdin: "ignore",
@@ -268,13 +273,12 @@ function run(cmd: string[], options: RunOptions = {}): RunResult {
 let tmpRoot = "";
 
 /** Install and run steps see only PATH plus a scratch HOME so user bunfig, npmrc, and XDG state cannot leak in. */
-function scratchEnv(): {
+function scratchEnv(home = join(tmpRoot, "home")): {
     PATH: string;
     HOME: string;
     XDG_DATA_HOME: string;
     XDG_CONFIG_HOME: string;
 } {
-    const home = join(tmpRoot, "home");
     return {
         PATH: process.env.PATH ?? "",
         HOME: home,
@@ -457,9 +461,13 @@ function daemon(
     project: string,
     action: string,
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    env = scratchEnv(),
+    umask?: string,
 ) {
     const result = run([cli, "daemon", action, "--json"], {
         cwd: project,
+        env,
+        umask,
         timeoutMs,
     });
     return { result, parsed: parseJson(result.stdout) };
@@ -493,6 +501,145 @@ function assertDaemon(
         `eidnara daemon ${action} --json exits ${code} with ${summary}`,
         describe(got.result),
     );
+}
+
+/**
+ * The `package.json` and the install command that README's Install section shows, with `T` replaced by `packsDir`. A
+ * section that shows two of either is refused, since nothing says which one a user takes.
+ */
+export function readmeInstall(
+    readme: string,
+    packsDir: string,
+): { manifest: string; command: string } {
+    const section = /^## Install\n([\s\S]*?)^## /m.exec(readme)?.[1] ?? "";
+    const only = (what: string, pattern: RegExp): string => {
+        const found = [...section.matchAll(pattern)].map((match) => match[1] ?? "");
+        const [first] = found;
+        if (first === undefined || found.length > 1)
+            throw new Error(`README's Install shows ${found.length} of: ${what}`);
+        return first;
+    };
+    const manifest = only("a package.json", /^```json\n([\s\S]*?)^```$/gm);
+    const command = only("an install command", /^(.*\bnpm install\b.*)\nexport PATH=/gm);
+    return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
+}
+
+/** A daemon whose stop nobody confirmed can still use its files, so the scratch root stays then. */
+let keepRoot = process.argv.includes("--keep");
+
+/** Whether `daemon stop` says that the daemon is gone. An exit of 0 alone does not. */
+function saysStopped({ result, parsed }: ReturnType<typeof daemon>): boolean {
+    return result.code === 0 && parsed.ok === true && parsed.state === "stopped";
+}
+
+/** Stops what a failed step may have left running. */
+function stopLeftover(cli: string, project: string, env = scratchEnv(), umask?: string): void {
+    const asked = keepRoot;
+    // Until the answer is read, and where asking for it throws, the root stays.
+    keepRoot = true;
+    const stop = daemon(cli, project, "stop", DEFAULT_TIMEOUT_MS, env, umask);
+    if (saysStopped(stop)) {
+        keepRoot = asked;
+        return;
+    }
+    const answer = describe(stop.result);
+    console.error(`no confirmed stop of a daemon started from ${project}: ${answer}`);
+}
+
+/** Each store checks the directories above it by itself, so a running daemon alone does not show that they opened. */
+function assertStoresOpen(
+    cli: string,
+    project: string,
+    env: ReturnType<typeof scratchEnv>,
+    umask: string,
+): void {
+    const started = Date.now();
+    for (;;) {
+        const { parsed } = daemon(cli, project, "status", DEFAULT_TIMEOUT_MS, env, umask);
+        const readiness = record(parsed.readiness);
+        const states = ["storage", "kernel"].map((store) => record(readiness?.[store])?.state);
+        const pending = states.some((state) => state === undefined || state === "starting");
+        if (!pending || Date.now() - started > START_TIMEOUT_MS) {
+            assert(
+                states.every((state) => state === "ready"),
+                `the memory store and the Kernel store open after an install under umask ${umask}`,
+                JSON.stringify(parsed),
+            );
+            return;
+        }
+        Bun.sleepSync(250);
+    }
+}
+
+/**
+ * Whether an account can show the case of a home that its group may write: Eidnara takes one from a user whose group is a
+ * private one, with the user's own number. On GitHub nobody reads that a case was left out, so there an account that
+ * cannot show it fails the run.
+ */
+export function showsGroupWritableHome(
+    { uid, gid, group }: { uid: number | undefined; gid: number | undefined; group: number },
+    onGitHub: boolean,
+): boolean {
+    if (!othersCanRename({ mode: 0o775, gid: group }, { uid, gid }, false)) return true;
+    const left = `a home that the group may write (uid ${uid}, gid ${gid}, its group ${group})`;
+    if (onGitHub) assert(false, "this account can show the case under umask 002", left);
+    console.log(`  --  not shown: ${left}`);
+    return false;
+}
+
+/**
+ * Installs as README says and starts the daemon from there, with every command and the home under `umask`. npm leaves
+ * the permission bits to the umask, and so do the programs that make `~/.local/share`: under 002 the group may write both.
+ */
+function checkReadmeInstall(packsDir: string, umask: "022" | "002"): void {
+    const project = join(tmpRoot, "readme-project");
+    const env = scratchEnv(join(tmpRoot, "readme-home"));
+    // The home and all below it get their modes from the umask, as they do from the programs of a user who has it.
+    const made = run(["mkdir", "-p", project, env.XDG_DATA_HOME], { cwd: tmpRoot, env, umask });
+    const home = [env.HOME, dirname(env.XDG_DATA_HOME), env.XDG_DATA_HOME];
+    const modes = made.code === 0 ? home.map((dir) => statSync(dir).mode & 0o777) : [];
+    const wanted = 0o777 & ~Number.parseInt(umask, 8);
+    assert(
+        made.code === 0 && modes.every((mode) => mode === wanted),
+        `a home made under umask ${umask} has the mode ${wanted.toString(8)} down to its data directory`,
+        `${modes.map((mode) => mode.toString(8)).join(", ")} ${describe(made)}`,
+    );
+    if (umask === "002") {
+        const { gid: group } = statSync(env.XDG_DATA_HOME);
+        const ids = { uid: process.geteuid?.(), gid: process.getegid?.(), group };
+        if (!showsGroupWritableHome(ids, process.env.GITHUB_ACTIONS === "true"))
+            for (const dir of home) chmodSync(dir, 0o755);
+    }
+    const { manifest, command } = readmeInstall(
+        readFileSync(join(rootDir, "README.md"), "utf8"),
+        packsDir,
+    );
+    writeFileSync(join(project, "package.json"), manifest);
+    const install = run(["sh", "-c", command], {
+        cwd: project,
+        env,
+        umask,
+        timeoutMs: 600_000,
+    });
+    assert(install.code === 0, `README's install under umask ${umask}`, describe(install));
+    const cli = join(project, "node_modules", ".bin", "eidnara");
+    let stopped = false;
+    try {
+        const start = daemon(cli, project, "start", START_TIMEOUT_MS, env, umask);
+        assertDaemon(`start from README's install under umask ${umask}`, start, 0, {
+            ok: true,
+            state: "running",
+        });
+        assertStoresOpen(cli, project, env, umask);
+        const stop = daemon(cli, project, "stop", DEFAULT_TIMEOUT_MS, env, umask);
+        stopped = saysStopped(stop);
+        assertDaemon("stop from README's install", stop, 0, { ok: true, state: "stopped" });
+    } finally {
+        // A start that timed out can have left a daemon behind.
+        if (!stopped) stopLeftover(cli, project, env, umask);
+    }
+    // Both hold a copy of the payload, and the install that follows needs the room.
+    for (const dir of [project, env.HOME]) rmSync(dir, { recursive: true, force: true });
 }
 
 function certificationBudgetMs(): number {
@@ -604,7 +751,6 @@ function breakInstalledRuntime(installedPayload: string): void {
 }
 
 function main(): void {
-    const keep = process.argv.includes("--keep");
     const payloadDir = join(rootDir, PACKAGE_DIRS[PAYLOAD_PACKAGE] ?? "");
     for (const rel of PAYLOAD_FILES) {
         if (!existsSync(join(payloadDir, rel))) {
@@ -734,6 +880,11 @@ function main(): void {
             "no predecessor tokens in extracted tarballs",
             `\n${tokenHits.join("\n")}`,
         );
+
+        console.log(
+            `      uid ${process.getuid?.()}, gid ${process.getgid?.()}, umask ${process.umask().toString(8)}`,
+        );
+        for (const umask of ["022", "002"] as const) checkReadmeInstall(packsDir, umask);
 
         const fileDeps = Object.fromEntries(
             Object.entries(tarballs).map(([name, path]) => [
@@ -914,7 +1065,7 @@ function main(): void {
             );
         }
         const stop = daemon(cli, project, "stop");
-        stopped = stop.result.code === 0;
+        stopped = saysStopped(stop);
         assertDaemon("stop", stop, 0, {
             ok: true,
             state: "stopped",
@@ -942,11 +1093,10 @@ function main(): void {
             "a validated payload whose embedding component fails reports degraded in daemon status and daemon doctor",
             JSON.stringify({ status: degraded.status.parsed.readiness, check: degraded.check }),
         );
-        stopped = daemon(cli, project, "stop").result.code === 0;
+        stopped = saysStopped(daemon(cli, project, "stop"));
     } finally {
-        if (startAttempted && !stopped)
-            run([cli, "daemon", "stop", "--json"], { cwd: project });
-        if (keep) console.log(`kept ${tmpRoot}`);
+        if (startAttempted && !stopped) stopLeftover(cli, project);
+        if (keepRoot) console.log(`kept ${tmpRoot}`);
         else rmSync(tmpRoot, { recursive: true, force: true });
     }
 }
