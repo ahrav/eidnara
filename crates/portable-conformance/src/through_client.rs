@@ -38,7 +38,7 @@
 //! follows the client's `unavailable`, and an answer that a run at the interface accepts can reach the client past
 //! its wait. A client fault, a provider answer that misses the client's deadline, or one that the client discards by
 //! the contract's rules, outside a bound or no fit for its request, can produce the client's own `unavailable`; the
-//! run at the interface names the member of the last.
+//! run at the interface fails on the last by a reason of its own.
 //!
 //! A far end forwards lines to the wrapped provider during its client's lifetime only. The adapter retires the far
 //! end on the client's drop, at a `close`, at the next `open`, when the run's routes are taken, on the adapter's own
@@ -307,8 +307,8 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// decide. A client reads the line under each as it reads the line release 1 sends. A later build of version 1
 /// may send it so, but for `Discarded`, the entries of `Entries` and the lines of the last three, which the contract
 /// has a client pass over. Each line of those three goes out ahead of the true one under the pending request's id and
-/// breaks one rule of the contract; a client that hands one on fails its step with an error that names the member at
-/// fault and the client.
+/// breaks the rule of the contract that its fault names; a client that hands one on fails its step with an error that
+/// names the member at fault and the client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Variation {
     /// The keys in the order of their names. Every varied line holds it, one under another variation alone too:
@@ -1146,7 +1146,7 @@ mod tests {
             r#""sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#,
             r#""sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
         );
-        for (request, vary, reports, expected) in [
+        let rows = [
             (find, Variation::Unreadable, both, own(&[
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, held twice","key":"varied results[0].key, held twice","revision":1}],SOURCES"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, with the escape of a lone surrogate\ud800","revision":1}],SOURCES"#,
@@ -1211,12 +1211,20 @@ mod tests {
             ]),
             (bind, Variation::Unfit, "", vec![]),
             (find, Variation::Order, both, vec![]),
-        ] {
+        ];
+        for (request, vary, reports, expected) in rows {
             let mut provider = ScriptedProvider::new();
             provider.open(None).expect("the provider opens");
             let (provider, mut answers) = (std::sync::Mutex::new(provider), Vec::new());
             let (line, seen) = (format!("{request}\n"), Seen::default());
-            serve(&provider, "g", line.as_bytes(), &mut answers, &seen, &[vary]);
+            serve(
+                &provider,
+                "g",
+                line.as_bytes(),
+                &mut answers,
+                &seen,
+                &[vary],
+            );
             let sent = String::from_utf8(answers).expect("UTF-8 lines");
             let sent: Vec<&str> = sent.lines().collect();
             let (last, ahead) = sent.split_last().expect("the true answer");
@@ -1229,12 +1237,19 @@ mod tests {
                 let told = seen.not_a_decoy(&as_read(line), "it");
                 told.map_err(|ProviderError(said)| said)
             };
-            let faults: Vec<_> = (held(&seen.decoys).iter()).map(|decoy| decoy.fault).collect();
+            let faults: Vec<_> = (held(&seen.decoys).iter())
+                .map(|decoy| decoy.fault)
+                .collect();
             for (line, fault) in ahead.iter().zip(faults) {
                 let by_hand = |(part, named): (&str, &str)| line.contains(part) && named == fault;
                 let named = line.contains(&format!("\"varied {fault}"));
-                assert!(named || unmarked.into_iter().any(by_hand), "{fault}: {line}");
-                let said = format!("it delivered an answer that the contract has it discard, for its {fault}");
+                assert!(
+                    named || unmarked.into_iter().any(by_hand),
+                    "{fault}: {line}"
+                );
+                let said = format!(
+                    "it delivered an answer that the contract has it discard, for its {fault}"
+                );
                 assert_eq!(told(line), Err(said), "{line}");
             }
             assert_eq!(told(last), Ok(()), "{last}");
