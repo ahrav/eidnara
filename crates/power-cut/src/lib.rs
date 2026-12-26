@@ -37,6 +37,7 @@
 //! record too long to check whole is thinned to the states behind every n-th operation: a test gives
 //! [`check_the_states`] its own n, and `EIDNARA_TEST_POWER_CUT_EVERY=n` stands in its place.
 
+#![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
