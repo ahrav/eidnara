@@ -11,21 +11,32 @@
 //! limit and a full table of the system (`ENFILE`) are left out.
 //!
 //! Found by the outside seat `outside-attack-faults` (h50) of the portable memory interface campaign.
+//!
+//! The file also holds the daemon to the descriptor table it starts with. Linux gives a process whose parent holds its
+//! descriptors low a table of 64, doubles it at the first descriptor past its end, and where threads share the table
+//! holds the call that opens that descriptor for an RCU grace period. One of the daemon's first three connections opens
+//! such a descriptor, so the daemon grows its table once, while it is one thread, to 1,024 slots or to those that its
+//! soft limit on open files takes; a limit that it raises later can let the table grow again. The kernel reports the
+//! table's size as `FDSize` in `/proc/<pid>/status`. The tests' fixture daemon makes the same reservation and is held to
+//! the same table, and to a start that goes on where the reservation is refused. Found by the outside seat
+//! `outside-explore-system` (h102) of the same campaign.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
 mod support;
 
+use std::os::fd::AsRawFd as _;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Resource, Rlimit, getrlimit, prlimit};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
-use support::gateway_process::{gateway_command, put};
+use support::direct_host::{FixtureProcess, Launch, under_descriptor_limit};
+use support::gateway_process::{GatewayProcess, bind, gateway_command, handle_of, put};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -43,6 +54,11 @@ struct Host {
 
 impl Host {
     fn start() -> Self {
+        Self::start_under(None)
+    }
+
+    /// A host whose `start` runs under the soft limit `descriptors` on open files, which its daemon inherits.
+    fn start_under(descriptors: Option<u64>) -> Self {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let payload = scratch.path().join("payload");
         std::fs::create_dir_all(payload.join("bin")).expect("the payload's directory");
@@ -57,7 +73,7 @@ impl Host {
             data,
         };
         let payload = payload.to_str().expect("a UTF-8 path");
-        let started = host.run(&["start", "--payload-dir", payload]);
+        let started = host.run_under(descriptors, &["start", "--payload-dir", payload]);
         assert_eq!(started["state"], "running", "start answered {started}");
         let open = within(Duration::from_secs(60), || {
             let status = host.run(&["search", "status"]);
@@ -71,7 +87,16 @@ impl Host {
 
     /// Runs a command of the host and returns its record.
     fn run(&self, args: &[&str]) -> Value {
-        let output = Command::new(BIN)
+        self.run_under(None, args)
+    }
+
+    /// [`Self::run`] under the soft limit `descriptors` on open files, set by a shell ahead of the host.
+    fn run_under(&self, descriptors: Option<u64>, args: &[&str]) -> Value {
+        let mut command = match descriptors {
+            None => Command::new(BIN),
+            Some(limit) => under_descriptor_limit(limit, Path::new(BIN)),
+        };
+        let output = command
             .args(args)
             .env_clear()
             .env("XDG_DATA_HOME", &self.data)
@@ -224,4 +249,116 @@ fn sources_committed_around_a_descriptor_shortage_are_published_without_a_restar
         host.said()
     );
     assert_eq!(host.daemon(), daemon, "the daemon was started again");
+}
+
+/// The size of `process`'s descriptor table, as the kernel reports it.
+fn table_slots(process: Pid) -> u64 {
+    let status = std::fs::read_to_string(format!("/proc/{}/status", process.as_raw_nonzero()));
+    let status = status.expect("the process's status");
+    let slots = status.lines().find_map(|line| line.strip_prefix("FDSize:"));
+    slots
+        .and_then(|slots| slots.trim().parse().ok())
+        .expect("the table's size")
+}
+
+/// The daemon starts with a table of 1,024 descriptors, above what it holds with every connection it admits taken
+/// and each of the 256 shard directories of its artifact store open. Three bound gateways, whose connections take
+/// the daemon past the 64 descriptors a process starts with, leave the table as it was: no call of their Binds waited
+/// for the table to grow. A daemon that grows no table starts with 64 and fails the first assertion, as does one that
+/// takes the whole of a higher limit.
+#[test]
+fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow() {
+    // Only a limit above 1,024 tells a table of 1,024 from one of the whole limit.
+    let host = Host::start_under(Some(2048));
+    let daemon = host.daemon();
+    let started_with = table_slots(daemon);
+    assert_eq!(
+        started_with, 1024,
+        "the daemon started with a table of {started_with} descriptors"
+    );
+
+    let gateways: Vec<GatewayProcess> = (0..3)
+        .map(|place| {
+            let mut gateway = GatewayProcess::start(&host.data, &[]);
+            let request = format!("b-{place}");
+            let answer = gateway.exchange(&bind(&request, &format!("ws-{place}")));
+            handle_of(&answer, &request);
+            gateway
+        })
+        .collect();
+    let held = std::fs::read_dir(format!("/proc/{}/fd", daemon.as_raw_nonzero()))
+        .expect("the daemon's descriptors")
+        .count();
+    assert!(
+        held > 64,
+        "three connections left the daemon at {held} descriptors, inside the table a process starts with"
+    );
+    assert_eq!(table_slots(daemon), started_with, "the table grew");
+    drop(gateways);
+}
+
+/// The daemon starts with the table that covers a soft limit on open files below 1,024: the power of two at or above
+/// the limit, 256 for a limit of 256 and 512 for one of 257. A start that asked for a descriptor past the limit would be
+/// refused it and leave the table at 64, and one that asked for the last but one would leave it at 256 under 257. The
+/// slot that the daemon asked for, the limit's last, is closed again.
+#[test]
+fn a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit() {
+    for (limit, slots) in [(256, 256), (257, 512)] {
+        let host = Host::start_under(Some(limit));
+        let daemon = host.daemon();
+        let started_with = table_slots(daemon);
+        assert_eq!(started_with, slots, "under a soft limit of {limit}");
+        let last = format!("/proc/{}/fd/{}", daemon.as_raw_nonzero(), limit - 1);
+        let read = std::fs::symlink_metadata(&last).map_err(|error| error.kind());
+        assert!(
+            matches!(read, Err(std::io::ErrorKind::NotFound)),
+            "the daemon holds {last}: {read:?}"
+        );
+    }
+}
+
+/// The fixture daemon's process.
+fn process_of(fixture: &FixtureProcess) -> Pid {
+    Pid::from_raw(fixture.pid().cast_signed()).expect("a process id")
+}
+
+/// The tests' fixture daemon starts with a table of 1,024 descriptors, as the shipped daemon does, under a soft limit
+/// above them that the test sets on its own child. A fixture that grows no table starts with the 64 of a process whose
+/// parent holds its descriptors low.
+#[test]
+fn the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots() {
+    let root = tempfile::tempdir().expect("a state root");
+    let launch = Launch::at(root.path().to_owned());
+    let fixture = launch.descriptor_limit(2048).start();
+    let started_with = table_slots(process_of(&fixture));
+    assert_eq!(
+        started_with, 1024,
+        "the fixture daemon started with a table of {started_with} descriptors"
+    );
+    fixture.shutdown();
+}
+
+/// A daemon that is refused its slot starts with the table it was given. The fixture daemon starts under a soft limit
+/// of 128 with slot 127 taken, which it inherits from the test, so that the limit's last slot has no free one behind
+/// it: it gets ready, holds the 128 slots that a parent with descriptor 127 gives it, and ends with no error. A start
+/// that fails on the refused duplication writes no readiness.
+#[test]
+fn a_daemon_whose_reserved_slot_is_taken_starts_with_the_table_it_was_given() {
+    // Built ahead of the slot, so that no build inherits it.
+    support::direct_host::fixture_binary();
+    // The duplicate is made close-on-exec; without that flag the shell and the fixture inherit it.
+    let taken = rustix::io::fcntl_dupfd_cloexec(std::io::stderr(), 127).expect("a descriptor");
+    assert_eq!(taken.as_raw_fd(), 127, "slot 127 was not free");
+    rustix::io::fcntl_setfd(&taken, rustix::io::FdFlags::empty()).expect("the slot is inherited");
+    let root = tempfile::tempdir().expect("a state root");
+    let launch = Launch::at(root.path().to_owned());
+    let fixture = launch.descriptor_limit(128).start();
+    drop(taken);
+    let inherited = format!("/proc/{}/fd/127", fixture.pid());
+    assert!(
+        std::fs::symlink_metadata(&inherited).is_ok(),
+        "the fixture daemon does not hold {inherited}"
+    );
+    assert_eq!(table_slots(process_of(&fixture)), 128, "the table changed");
+    fixture.shutdown();
 }

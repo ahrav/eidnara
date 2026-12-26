@@ -22,6 +22,7 @@ pub mod contradiction_candidates;
 pub mod coverage;
 pub mod decay_render;
 mod derived_state;
+pub mod descriptor_table;
 pub mod dispatch;
 pub(crate) mod divergence;
 pub mod edit_receipts;

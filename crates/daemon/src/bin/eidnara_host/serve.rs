@@ -1324,6 +1324,7 @@ fn log_cause(error: &impl std::fmt::Display) {
 /// host. Initialization, signal setup, and host failures return stable errors.
 pub fn run() -> Result<(), &'static str> {
     daemon::process_memory::limit_c_heap_arenas();
+    daemon::descriptor_table::reserve();
     let envelope = read_envelope()?;
     let root = envelope.data_dir.clone();
 
