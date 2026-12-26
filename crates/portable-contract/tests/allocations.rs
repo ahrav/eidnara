@@ -127,9 +127,9 @@ fn a_line_at_the_bound_costs_its_answer_alone_whatever_its_other_members_hold() 
     assert_eq!(bytes, 3 + grown(vec![0u64; 3]));
     // A member the outcome does not carry, at its full size and with escapes, and a word spelled with escapes:
     // nothing is taken of the one, and the other is compared where it stands.
-    let text = "x".repeat(MAX_TEXT_FIELD_BYTES);
+    let (key, text) = ("x".repeat(511), "x".repeat(MAX_TEXT_FIELD_BYTES - 1));
     let line = format!(
-        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{text}\n","content":{{"summary":"{text}\n"}}}}"#
+        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{key}\n","content":{{"summary":"{text}\n"}}}}"#
     );
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
     assert_eq!(answer, missing());
@@ -195,7 +195,7 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
 fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
     let result = |key: &str| format!(r#"{{"source":"memory","key":"{key}","revision":1}}"#);
     let small = vec![result("k"); 100_000].join(",");
-    for results in [result(&"k".repeat(15 * 1024 * 1024)), small] {
+    for results in [result(&"k".repeat(512)), small] {
         let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
         assert_eq!(as_each(line.as_bytes()), [(false, 0); 3]);
     }

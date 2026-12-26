@@ -484,6 +484,20 @@ fn held_content_stands_beside_a_result_of_a_source_reported_current_alone() {
             ]),
             true,
         ),
+        (
+            json!([
+                {"source": "notes", "outcome": "complete", "freshness": "current"},
+                {"source": "memory", "outcome": "complete", "freshness": "stale"},
+            ]),
+            false,
+        ),
+        (
+            json!([
+                {"source": "notes", "outcome": "complete", "freshness": "stale"},
+                {"source": "memory", "outcome": "complete", "freshness": "current"},
+            ]),
+            true,
+        ),
     ] {
         let mut answers = vec![content(4, "port 4321")];
         if !stands {

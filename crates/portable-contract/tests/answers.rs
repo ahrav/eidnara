@@ -365,7 +365,8 @@ fn each_unknown_word_decodes_to_its_fallback() {
         ReadOutcome::Unavailable,
         "a known word with a NUL behind it is another word"
     );
-    let refused: BindAnswer = decoded(r#"{"request_id":"b-1","refusal":"quota_exceeded"}"#);
+    let refused: BindAnswer =
+        decoded(&r#"{"request_id":"b-1","refusal":"LONG"}"#.replace("LONG", &long));
     let BindBody::Refused { refusal, .. } = refused.body else {
         panic!("a refusal decodes as refused")
     };
@@ -1779,6 +1780,21 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         let written = format!(r#"[{entry},{{"source":"memory""#);
         reads(BOUND, whole, &written, dropped.then_some(whole));
     }
+    // Bounds that rest on the request: an id of no byte or of 129 decodes and is kept, for each reader of one, and so
+    // does a found answer of more results than any limit.
+    for (base, id) in [
+        (BOUND, "b-1"),
+        (REFUSED, "b-1"),
+        (FOUND, "r-1"),
+        (MISSING, "r-1"),
+    ] {
+        for bytes in [0, 129] {
+            let written = format!(r#""request_id":"{}""#, text(bytes));
+            inside(base, &format!(r#""request_id":"{id}""#), &written);
+        }
+    }
+    let result = r#"{"source":"memory","key":"k","revision":1}"#;
+    inside(FOUND, result, &vec![result; 33].join(","));
     // An unknown word keeps its fallback past the length of a name.
     let label = format!(r#""scope":"workspace","label":"{}""#, "x".repeat(65));
     let disputed = Some(r#""scope":"workspace","label":"disputed""#);

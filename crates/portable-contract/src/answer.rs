@@ -30,8 +30,12 @@ use crate::{
 /// member with no value fails the answer only where the answer reads that member. A string or a number outside the
 /// bound its table states is no value of its member either, and so is a source outside the name form; a word this
 /// crate does not know keeps its fallback at any length. Bounds that rest on the request (its id, its versions,
-/// its limit) are not weighed here, since the line does not hold them: [`Client`](crate::Client) holds an answer to
-/// its request. A capability entry that is no object, lacks `source` or `operations`, or holds a defined
+/// its limit) are not weighed here, since the line does not hold them, and an id of any length decodes:
+/// [`Client`](crate::Client) holds an answer to its request, but for a binding's scope, which it does not compare with
+/// what Bind named. A found answer's typed form does not settle whether it fits: [`Coverage::Unavailable`] is both the
+/// word `unavailable`, beside which no result fits, and the fallback of an unknown word or of a value that is no
+/// string, beside which one does. A transport of its own weighs the decoded string of `outcome` on the line.
+/// A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
 /// from the capabilities alone, and the answer still decodes.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
@@ -56,6 +60,9 @@ use crate::{
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     decode_noted(line).map(|(answer, _)| answer)
 }
+
+// Each source that a request may ask has a bit of `decode_noted`'s mask.
+const _: () = assert!(MAX_LIST_ENTRIES <= u32::BITS as usize);
 
 /// [`decode_answer`], with what the typed answer does not tell: one bit for each report of a found answer, the first
 /// report's lowest, set where its `outcome` spells `denied` or `unavailable`. An outcome that reads as `unavailable`
@@ -169,18 +176,19 @@ fn entries<'a, T>(
 /// fallback at any length, and a source, whose form [`is_name`] weighs.
 const ANY_LENGTH: (usize, usize) = (0, usize::MAX);
 
-/// Reads the value of a member defined as an object whose defined members are strings, each a name with its fewest
-/// and most bytes. For each it gives `None` where the object holds no such member, and `None` within where the
-/// member holds no string within its bounds. A value that is no object is passed over and reads as an object with
-/// no member.
+/// Reads the value of a member defined as an object whose defined members are strings, each of `names` with its
+/// fewest and most bytes in `bounds`. For each it gives `None` where the object holds no such member, and `None`
+/// within where the member holds no string within its bounds. A value that is no object is passed over and reads as
+/// an object with no member.
 fn strings<'a, const N: usize>(
     line: &mut Reader<'a>,
-    defined: [(&str, (usize, usize)); N],
+    names: [&str; N],
+    bounds: [(usize, usize); N],
 ) -> Option<[Option<Option<Text<'a>>>; N]> {
     let mut strings = [None; N];
-    line.object(&defined.map(|(name, _)| name), |line, member| {
-        let within = |text: &Text| text.within(defined[member].1);
-        strings[member] = Some(line.string()?.filter(within));
+    line.object(&names, |line, member| {
+        let text = line.string()?;
+        strings[member] = Some(text.filter(|text| text.within(bounds[member])));
         Some(())
     })?;
     Some(strings)
@@ -215,7 +223,7 @@ impl Sealed for BindAnswer {
                 1 => version = line.raw()?.parse().ok(),
                 2 => handle = line.string()?.filter(|handle| handle.within(HANDLE_BYTES)),
                 3 => capabilities = entries(line, false, capability)?,
-                4 => scope = strings(line, [("workspace", NAME_BYTES), ("principal", NAME_BYTES)])?,
+                4 => scope = strings(line, ["workspace", "principal"], [NAME_BYTES; 2])?,
                 _ => return None,
             }
             Some(())
@@ -353,15 +361,8 @@ fn source_report(
     unsearched: &mut u32,
     place: u32,
 ) -> Option<Option<SourceReport>> {
-    let [source, outcome, gap, freshness] = strings(
-        line,
-        [
-            ("source", ANY_LENGTH),
-            ("outcome", ANY_LENGTH),
-            ("gap", ANY_LENGTH),
-            ("freshness", ANY_LENGTH),
-        ],
-    )?;
+    let names = ["source", "outcome", "gap", "freshness"];
+    let [source, outcome, gap, freshness] = strings(line, names, [ANY_LENGTH; 4])?;
     let (Some(source), Some(outcome)) = (source.flatten().filter(is_name), outcome) else {
         return Some(None);
     };
@@ -409,19 +410,13 @@ impl Sealed for ReadAnswer {
                 2 => revision = self::revision(line)?,
                 3 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
                 4 => {
-                    let texts = ["category", "summary", "rationale"];
-                    content = strings(line, texts.map(|text| (text, (0, MAX_TEXT_FIELD_BYTES))))?;
+                    let names = ["category", "summary", "rationale"];
+                    content = strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
                 }
                 5 => {
-                    provenance = strings(
-                        line,
-                        [
-                            ("source_kind", (0, MAX_SOURCE_KIND_BYTES)),
-                            ("lineage", (0, MAX_LINEAGE_BYTES)),
-                            ("label", ANY_LENGTH),
-                            ("scope", ANY_LENGTH),
-                        ],
-                    )?;
+                    let names = ["source_kind", "lineage", "label", "scope"];
+                    let (kind, lineage) = ((0, MAX_SOURCE_KIND_BYTES), (0, MAX_LINEAGE_BYTES));
+                    provenance = strings(line, names, [kind, lineage, ANY_LENGTH, ANY_LENGTH])?;
                 }
                 _ => return None,
             }
@@ -667,7 +662,8 @@ pub enum Coverage {
     /// Bind's `sources` does not list the source, the build does not serve it or serves it for another operation
     /// than Find, or, for every source, the handle is unknown, no Bind came first or the binding allows no Find.
     Denied,
-    /// Decoded also from an outcome word this crate does not know.
+    /// Decoded also from an outcome word this crate does not know. The typed answer does not tell the two apart, which
+    /// matters for the answer's fit, as [`decode_answer`] says.
     #[serde(other)]
     Unavailable,
 }

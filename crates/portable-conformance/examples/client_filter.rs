@@ -16,9 +16,11 @@
 //! ends its gateway with `Client::close` and exits with 0 where the close reports that the gateway exited with 0,
 //! and with 1 otherwise: a gateway that ended by itself has no status left to report.
 //!
-//! The filter writes each word that its client does not know as the word's fallback, or ends at one that has no
-//! spelling. So a result beside an unknown outcome, which its client delivers, reads as one beside `unavailable`
-//! behind the filter, and a second client there discards that answer.
+//! The filter writes each answer as its client decoded it. An operation word that the client does not know is left
+//! out of its capability, which is written also with no word left. Any other unknown word is written as its fallback,
+//! or ends the filter where a gap, a scope or a refusal has no spelling. Beside an unknown outcome the client delivers
+//! the source's results, and beside its fallback `unavailable` no result fits, so the filter leaves those results out:
+//! a client behind it reads the source as `unavailable` and the other sources' results whole.
 //!
 //! The filter holds no key: its gateway does. Where `CLIENT_FILTER_LOG` names a file, the filter appends one word
 //! for each line it answers: `client` for an answer of its client's gateway, `itself` for its own refusal, and
@@ -83,6 +85,14 @@ fn served(client: &mut Client, request: Request) -> bool {
                 Reply::Answer(mut answer) => {
                     note("client");
                     answer.request_id = Some(id);
+                    if let FindBody::Found { results, sources } = &mut answer.body {
+                        results.retain(|result| {
+                            !sources.iter().any(|report| {
+                                report.source == result.source
+                                    && report.coverage == Coverage::Unavailable
+                            })
+                        });
+                    }
                     answer
                 }
                 Reply::Unavailable => {

@@ -31,9 +31,10 @@ pub enum Reply<T> {
     /// The gateway's answer to this request, or the client's own `malformed_request` for a request the contract
     /// refuses, which the client never writes.
     Answer(T),
-    /// The client's own `unavailable`: no answer came within the deadline and the grace, the caller cancelled,
-    /// or the gateway has ended. The caller acts on it as on the outcome `unavailable`; [`Client::take_end`] tells
-    /// an end of the gateway apart.
+    /// The client's own `unavailable`: no answer that the client delivers came within the deadline and the grace, the
+    /// caller cancelled, or the gateway has ended. A line that does not decode or does not fit its request is
+    /// discarded, as [`Client`] states, so a gateway that answered in time can stand behind this reply. The caller
+    /// acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an end of the gateway apart.
     Unavailable,
 }
 
@@ -51,9 +52,9 @@ pub enum BindReply {
     /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
     /// See the client rule on `version` in `docs/portable-contract.md` for the next Bind.
     UnofferedVersion,
-    /// The gateway gave no answer within the caller's wait, the caller cancelled, or, while the Bind was pending,
-    /// the gateway's output ended, a read or a write failed, or a thread of the client ended. The client treats the
-    /// gateway as ended, so the caller starts a new gateway and binds again.
+    /// The gateway gave no answer that decodes within the caller's wait, the caller cancelled, or, while the Bind was
+    /// pending, the gateway's output ended, a read or a write failed, or a thread of the client ended. The client
+    /// treats the gateway as ended, so the caller starts a new gateway and binds again.
     NoAnswer,
     /// The gateway had ended before the client took the Bind up. A Bind pending when the gateway ends answers
     /// [`BindReply::NoAnswer`].
@@ -263,8 +264,8 @@ impl Client {
     }
 
     /// Sends a Bind under a request id of the client's own and waits for its answer at most `wait` from when it
-    /// hands the line to its writer, since Bind carries no deadline. With no answer in that time it returns
-    /// [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound. A binding
+    /// hands the line to its writer, since Bind carries no deadline. With no answer that decodes in that time it
+    /// returns [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound. A binding
     /// of a version the request's `versions` do not list is not taken: the call returns
     /// [`BindReply::UnofferedVersion`] and ends the gateway. Every call drops what the client held for
     /// [`Client::held`].
@@ -732,7 +733,8 @@ trait Paired: Answer {
 
     /// Whether the answer fits `request`, by the client rule in `docs/portable-contract.md` that holds an answer to
     /// the request whose id it carries; `unsearched` is what [`decode_noted`] gives beside the answer. A Bind's
-    /// answer always does: its one bound that rests on the request is `version`'s, which [`unoffered`] reads.
+    /// answer always does: of the members that rest on its request, [`unoffered`] reads `version`, and no client rule
+    /// compares `scope` with what the Bind named.
     fn fits(&self, request: &Request, unsearched: u32) -> bool;
 }
 

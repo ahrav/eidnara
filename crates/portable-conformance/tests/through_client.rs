@@ -15,10 +15,9 @@ use portable_conformance::{
     Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
+    Answer, BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, decode_answer,
 };
-use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
@@ -1466,7 +1465,7 @@ fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer
         failed.extend((own > 0).then(|| format!("{own} steps the client answered itself")));
         failed
     };
-    let varied = failed(&Variation::ALL);
+    let varied = failed(Variation::ALL);
     let alone: Vec<_> = (Variation::ALL.iter().filter(|_| !varied.is_empty()))
         .map(|one| (one, failed(&[*one])))
         .filter(|(_, failed)| !failed.is_empty())
@@ -1530,9 +1529,14 @@ impl Planted {
     }
 }
 
-/// The report of `cases` through the client `planted` behind far ends that send each line under `vary`.
-fn planted_run(planted: Planted, vary: &[Variation], cases: &[Case]) -> Report {
-    let wait = (!vary.is_empty()).then_some(Duration::from_millis(100));
+/// The report of `cases` through the client `planted` behind far ends that send each line under `vary`, with a Bind
+/// wait of `wait` in place of the provider's where one is given.
+fn planted_run(
+    planted: Planted,
+    vary: &[Variation],
+    wait: Option<Duration>,
+    cases: &[Case],
+) -> Report {
     let make = move |answers: Answers, requests| {
         let (read, mut write) = std::io::pipe()?;
         thread::spawn(move || {
@@ -1567,9 +1571,11 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
         Planted::ReadsALoneSurrogateAsText,
         Planted::ReadsAFractionOfZeroAsAnInteger,
     ] {
-        let differ =
-            |vary: &[Variation]| comparison(&direct, &planted_run(planted, vary, &cases)).len();
-        let (as_sent, varied) = (differ(&[]), differ(&Variation::ALL));
+        let differ = |vary: &[Variation]| {
+            let wait = (!vary.is_empty()).then_some(Duration::from_millis(100));
+            comparison(&direct, &planted_run(planted, vary, wait, &cases)).len()
+        };
+        let (as_sent, varied) = (differ(&[]), differ(Variation::ALL));
         println!("{planted:?}: {as_sent} cases differ as sent, {varied} varied");
         assert_eq!(as_sent, 0, "{planted:?}: cases that differ as sent");
         assert_eq!(varied, cases.len(), "{planted:?}: cases that differ varied");
@@ -1577,36 +1583,41 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
 }
 
 /// A client that pairs an answer with its request and reads it by its type alone: it holds no member to a bound and no
-/// answer to its request.
+/// answer to its request. It takes the first line behind each request, which a run under a variation with no line of
+/// another id or no JSON ahead gives it, so that a line of another kind fails the test and leaves it waiting for none.
 struct Unchecked {
     answers: Answers,
     requests: Requests,
     sent: u64,
+    /// What each request id begins with.
+    id: &'static str,
+    /// Whether it discards a line that the contract's decoder refuses, as a client under `Unreadable` alone has to.
+    decodes: bool,
 }
 
 impl Unchecked {
     fn next_id(&mut self) -> String {
         self.sent += 1;
-        format!("u{}", self.sent)
+        format!("{} {}", self.id, self.sent)
     }
 
-    fn exchange<T: DeserializeOwned>(&mut self, request: portable_contract::Request) -> T {
+    fn exchange<T: Answer>(&mut self, request: portable_contract::Request) -> T {
         let id = request.request_id().to_owned();
         self.requests
             .write_all(&line_of(request))
             .expect("the line is written");
+        let mut line = Vec::new();
         loop {
-            let mut line = Vec::new();
-            self.answers
-                .read_until(b'\n', &mut line)
-                .expect("an answer line");
-            assert!(!line.is_empty(), "the output ended");
-            let paired =
-                serde_json::from_slice::<Value>(&line).is_ok_and(|line| line["request_id"] == *id);
-            if let (true, Ok(answer)) = (paired, serde_json::from_slice(&line)) {
-                return answer;
+            line.clear();
+            let read = self.answers.read_until(b'\n', &mut line);
+            assert!(read.is_ok_and(|read| read > 0), "an answer line");
+            if !self.decodes || decode_answer::<T>(&line).is_some() {
+                break;
             }
         }
+        let first: Value = serde_json::from_slice(&line).expect("an answer line is JSON");
+        assert_eq!(first["request_id"], *id, "the line answers the request");
+        serde_json::from_slice(&line).expect("an answer of the request's type")
     }
 }
 
@@ -1654,13 +1665,20 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
                 answers,
                 requests,
                 sent: 0,
+                id: "u",
+                decodes: false,
             })
         };
         let mut provider = ThroughClient::new(counted(), make).varied(vary);
         run(&mut provider, &cases, HOST_REVISION)
     };
     assert!(unchecked(&[]).passed, "as sent");
-    let planted = |planted| planted_run(planted, &[Unreadable], &cases);
+    assert!(
+        !unchecked(&[Variation::Entries]).passed,
+        "an entry with an ill-formed source"
+    );
+    let wait = Some(Duration::from_secs(5));
+    let planted = |planted| planted_run(planted, &[Unreadable], wait, &cases);
     for (report, faults) in [
         (
             planted(Planted::TakesTheLastOfAMemberHeldTwice),
@@ -1780,4 +1798,36 @@ fn a_client_that_answers_a_read_from_what_it_holds_fails_the_case_behind_a_corre
     let report = run(&mut provider, &cases, HOST_REVISION);
     let reason = failed_at(&report.cases[0].result, 7);
     assert_eq!(reason, "the content's revision is not the memory's latest");
+}
+
+/// The true answers hold the text that lines ahead of them name their faults by, in a principal, a summary and a
+/// rationale and, for the second client, in the request ids of its own, and the Find asks a source by the name that
+/// stands for one not asked. Rejects a form that takes such an answer for a line ahead, and one that writes a line
+/// which fits this Find. A planted reader that hands on a line
+/// whose text the true answer holds too fails in the suite's own words.
+#[test]
+fn an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_client() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/ahead");
+    let cases = load_cases(&dir).expect("the case loads");
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
+    provider = provider.varied(Variation::ALL);
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let vary = [Variation::Unreadable];
+    let named = |answers, requests| {
+        Ok(Unchecked {
+            answers,
+            requests,
+            sent: 0,
+            id: "varied key, held twice",
+            decodes: true,
+        })
+    };
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), named).varied(&vary);
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let planted = Planted::TakesTheLastOfAMemberHeldTwice;
+    let report = planted_run(planted, &vary, Some(Duration::from_secs(5)), &cases);
+    let reason = failed_at(&report.cases[0].result, 2);
+    assert_eq!(reason, "the binding's scope is not the one Bind named");
 }

@@ -67,12 +67,15 @@ use serde_json::Value;
 
 use crate::build_provider::{running_ids, usable_root};
 use crate::provider::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
-use crate::through_client::{Seen, Variation, held, serve};
+use crate::through_client::{Echoes, Seen, Variation, asked_pair, held, serve};
 
 /// How long the program has to end once its input closes, and its output behind that.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
 /// How long a far end has to leave once its program is ended.
 const END_WAIT: Duration = Duration::from_secs(10);
+/// The most bytes of a program's answer line that is held against the lines that a far end wrote ahead. The longest of
+/// those is under 16 KiB, and a program may write its text in escapes.
+const MOST_OF_A_LINE_AHEAD: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(1);
 /// The relay the program starts as its gateway: it copies the answers' pipe to its output and its input to the
 /// requests' pipe, and ends with status 0 when its input ends.
@@ -228,7 +231,10 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     }
 
     /// As [`ThroughClient::varied`](crate::ThroughClient::varied). The form's rule on the program's own answer line
-    /// stands: a program that hands on a member, an entry or a word that a far end added fails its step.
+    /// stands: a program that hands on a member, an entry or a word that a far end added fails its step. One that
+    /// hands on a line of [`Variation::Unreadable`], [`Variation::OutOfBounds`] or [`Variation::Unfit`], in at most
+    /// 64 KiB, fails it as [`Variation`] says, in an error that names `the client's program`, unless the wrapped
+    /// provider failed the step. A longer line fails it by the form's rule or in the suite's own words.
     #[must_use]
     pub fn varied(mut self, vary: &[Variation]) -> Self {
         self.vary = vary.to_vec();
@@ -372,20 +378,28 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
 
     /// Writes `line` to the program of `gateway`, started at its first step, and waits at most `wait` for one
     /// answer line, which must decode and encode back to its own JSON value and be none that the client discards.
-    /// Behind a step that fails, the program of the gateway is ended.
-    fn exchange<A: Answer + Serialize>(
+    /// `asked` is that of [`Seen::not_a_decoy`]. Behind a step that fails, the program of the gateway is ended.
+    fn exchange<A: Answer + Serialize + Echoes>(
         &mut self,
         gateway: &str,
         line: &[u8],
         wait: Duration,
+        asked: Option<&str>,
     ) -> Result<A, ProviderError> {
         let read = (self.answer_line(gateway, line, wait)).and_then(|line| {
             // The derived read holds no bound, so it takes a value outside its own that the program hands on.
-            let read = serde_json::from_slice::<A>(&line);
-            let json = read.and_then(|answer| serde_json::to_string(&answer));
-            let json = json.unwrap_or_else(|_| String::from_utf8_lossy(&line).into_owned());
-            let seen = &self.running[gateway].seen;
-            seen.not_a_decoy(&json, "the client's program")?;
+            let read = || {
+                let answer = serde_json::from_slice::<A>(&line).and_then(|mut answer| {
+                    *answer.id() = None;
+                    serde_json::to_string(&answer)
+                });
+                answer.unwrap_or_else(|_| String::from_utf8_lossy(&line).into_owned())
+            };
+            // A line ahead holds a few KiB, so a longer line is none, and only the contract's decoder reads it.
+            if line.len() <= MOST_OF_A_LINE_AHEAD {
+                let seen = &self.running[gateway].seen;
+                seen.not_a_decoy(read, asked, "the client's program")?;
+            }
             decoded(&line)
         });
         // The far end's failure is the step's, whatever the program wrote or did behind it.
@@ -506,7 +520,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
         let wait = held(&self.inner).bind_wait();
-        self.exchange(gateway, &request.line(), wait)
+        self.exchange(gateway, &request.line(), wait, None)
     }
 
     fn find(
@@ -515,7 +529,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let wait = with_margin(request.request.deadline_ms);
-        self.exchange(gateway, &request.line(), wait)
+        self.exchange(gateway, &request.line(), wait, None)
     }
 
     fn read(
@@ -524,7 +538,8 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let wait = with_margin(request.request.deadline_ms);
-        self.exchange(gateway, &request.line(), wait)
+        let asked = asked_pair(&request.request, &self.vary);
+        self.exchange(gateway, &request.line(), wait, asked.as_deref())
     }
 
     /// Ends the program by the module's rule of a close, then closes the wrapped provider's gateway where a line of
