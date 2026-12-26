@@ -1,0 +1,21 @@
+== gateway --scan-bound 1
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"}],"sources":[{"source":"memory","outcome":"partial","gap":"scan_bound","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"…","query":"harbor","sources":["memory"],"limit":1,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+exit status 0
+== gateway --scan-bound 2
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"…","query":"harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"},{"source":"memory","key":"mem_200af797010eb55af5bde52598c9049e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"…","query":"harbor","sources":["memory"],"limit":1,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":3,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+exit status 0
+== gateway --scan-bound 0
+eidnara-host: --scan-bound requires a positive number of rows
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+< (the gateway's output ended)
+> {"find":{"request_id":"f-1","handle":"HANDLE","query":"harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}

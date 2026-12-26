@@ -1,0 +1,3 @@
+{"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"HANDLE","query":"harbor","sources":["memory"],"limit":8,"deadline_ms":5000}}
+{"find":{"request_id":"f-2","handle":"HANDLE","query":"harbor","sources":["memory"],"limit":1,"deadline_ms":5000}}
