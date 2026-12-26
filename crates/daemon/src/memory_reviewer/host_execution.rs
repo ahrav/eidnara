@@ -137,7 +137,7 @@ impl HostExecution {
         &self.model_ref
     }
 
-    /// The model id an answer must report for its text to be released: the `model` of the route's `provider/model`.
+    /// The model an answer must name for its text to be released, in any spelling that `is_requested_model` takes: the `model` of the route's `provider/model`.
     pub fn expected_model(&self) -> &str {
         self.model_ref
             .split_once('/')
@@ -147,7 +147,7 @@ impl HostExecution {
     /// Whether an answer that reports `reported` came from the model the route names. An OpenCode child's transcript carries no model id; there the dispatch, which names the pair, is the binding. On every other harness an answer without a model id is held.
     pub fn answered_by_requested(&self, reported: Option<&str>) -> bool {
         match reported {
-            Some(model) => model == self.expected_model(),
+            Some(model) => is_requested_model(self.expected_model(), model),
             None => self.harness == OPENCODE_HARNESS,
         }
     }
@@ -343,9 +343,196 @@ impl HostExecution {
     }
 }
 
+/// Whether an answer under the model id `reported` is one of the model `requested`. A provider can put a region and a vendor ahead of a model's name, and a date and a version behind it: `claude-haiku-4-5` is `us.anthropic.claude-haiku-4-5-20251001-v1:0` on Bedrock. Two ids name one model where the names between these parts are the same to the letter, and each part that both ids carry is the same too. The region alone may differ: it says where a model runs, not which one it is. Pi takes a name in capital letters as well, and one with a thinking level behind it (`claude-haiku-4-5:high`), and answers under the id alone.
+pub(crate) fn is_requested_model(requested: &str, reported: &str) -> bool {
+    let reported = reported.to_ascii_lowercase();
+    let without_level = requested
+        .rsplit_once(':')
+        .filter(|(_, level)| THINKING_LEVELS.contains(level))
+        .map(|(name, _)| name);
+    // Pi looks for the whole name first, too.
+    [Some(requested), without_level]
+        .into_iter()
+        .flatten()
+        .any(|requested| {
+            let requested = requested.to_ascii_lowercase();
+            ModelName::read(&requested).agrees_with(&ModelName::read(&reported))
+        })
+}
+
+/// What Pi takes behind the colon of a model's name for the level of its thinking.
+const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// A model id, in small letters, in its parts.
+struct ModelName<'a> {
+    vendor: Option<&'a str>,
+    name: &'a str,
+    /// `20251001`, also where the id writes `2025-10-01`.
+    date: Option<u32>,
+    /// The two numbers of `-v1:0`. `gpt-oss-120b-1:0` has no `v`; behind a digit such a number belongs to the name, as `claude-fable-5-1` is another model than `claude-fable-5`. Without the second number only `-v1` is a version: any other `-v2` belongs to a name.
+    version: Option<u32>,
+    revision: Option<u32>,
+}
+
+impl<'a> ModelName<'a> {
+    fn read(id: &'a str) -> Self {
+        let (mut name, mut vendor) = (id, None);
+        // A region and a vendor hold no digit, and each name that has a point of its own holds one ahead of it, as `gpt-5.4` does.
+        for _ in 0..2 {
+            let Some((ahead, behind)) = name.split_once('.') else {
+                break;
+            };
+            let is_word = |byte: u8| byte.is_ascii_lowercase() || byte == b'-';
+            if ahead.is_empty() || !ahead.bytes().all(is_word) {
+                break;
+            }
+            (vendor, name) = (Some(ahead), behind);
+        }
+        let (mut version, mut revision) = (None, None);
+        if let Some((ahead, behind)) = name.rsplit_once('-') {
+            if let Some((first, second)) = behind.split_once(':') {
+                let marked = first.strip_prefix('v');
+                let is_version =
+                    marked.is_some() || !ahead.ends_with(|last: char| last.is_ascii_digit());
+                if let Some(first) = number(marked.unwrap_or(first)).filter(|_| is_version)
+                    && let Some(second) = number(second)
+                {
+                    (name, version, revision) = (ahead, Some(first), Some(second));
+                }
+            } else if behind == "v1" {
+                (name, version) = (ahead, Some(1));
+            }
+        }
+        let mut date = None;
+        for length in ["-20251001".len(), "-2025-10-01".len()] {
+            let split = name.len().checked_sub(length);
+            if let Some((ahead, behind)) = split.and_then(|at| name.split_at_checked(at))
+                && let Some(found) = behind.strip_prefix('-').and_then(date_number)
+            {
+                (name, date) = (ahead, Some(found));
+                break;
+            }
+        }
+        Self {
+            vendor,
+            name,
+            date,
+            version,
+            revision,
+        }
+    }
+
+    /// Whether the names are the same and no part that both carry differs.
+    fn agrees_with(&self, other: &Self) -> bool {
+        fn agree<Part: PartialEq>(one: Option<Part>, other: Option<Part>) -> bool {
+            one.zip(other).is_none_or(|(one, other)| one == other)
+        }
+        self.name == other.name
+            && agree(self.vendor, other.vendor)
+            && agree(self.date, other.date)
+            && agree(self.version, other.version)
+            && agree(self.revision, other.revision)
+    }
+}
+
+/// The date of `20251001` or `2025-10-01` as one number of eight digits.
+fn date_number(text: &str) -> Option<u32> {
+    let parts: Vec<&str> = text.split('-').collect();
+    match parts.as_slice() {
+        [day] if day.len() == 8 => number(day),
+        [year, month, day] if (year.len(), month.len(), day.len()) == (4, 2, 2) => {
+            number(&parts.concat())
+        }
+        _ => None,
+    }
+}
+
+fn number(text: &str) -> Option<u32> {
+    let is_digits = text.bytes().all(|byte| byte.is_ascii_digit());
+    text.parse().ok().filter(|_| is_digits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Pairs of ids that name one model, and pairs that do not, whichever of the two was asked for.
+    #[test]
+    fn two_ids_name_one_model_where_no_part_of_them_disagrees() {
+        const HAIKU: &str = "claude-haiku-4-5";
+        for (one, other) in [
+            (HAIKU, HAIKU),
+            (HAIKU, "claude-haiku-4-5-20251001"),
+            (HAIKU, "Claude-Haiku-4-5"),
+            (HAIKU, "us.anthropic.claude-haiku-4-5-20251001-v1:0"),
+            (
+                "claude-haiku-4-5-20251001",
+                "anthropic.claude-haiku-4-5-20251001-v1:0",
+            ),
+            ("claude-opus-4-6", "us.anthropic.claude-opus-4-6-v1"),
+            (
+                "anthropic.claude-opus-4-6-v1",
+                "global.anthropic.claude-opus-4-6-v1:0",
+            ),
+            (
+                "us.anthropic.claude-sonnet-5",
+                "apac.anthropic.claude-sonnet-5",
+            ),
+            ("gpt-4o", "gpt-4o-2024-08-06"),
+            ("gpt-4o-20240806", "gpt-4o-2024-08-06"),
+            ("gpt-5.4", "us.openai.gpt-5.4"),
+            ("openai.gpt-oss-120b", "us-gov.openai.gpt-oss-120b-1:0"),
+            ("v3.2", "deepseek.v3.2"),
+        ] {
+            assert!(is_requested_model(one, other), "{one} and {other}");
+            assert!(is_requested_model(other, one), "{other} and {one}");
+        }
+        for (one, other) in [
+            ("claude-opus-4-6", "claude-opus-4-5"),
+            (
+                "claude-opus-4-6",
+                "us.anthropic.claude-opus-4-5-20251101-v1:0",
+            ),
+            ("gpt-4o", "gpt-4o-mini"),
+            ("gpt-5", "gpt-5.4"),
+            (HAIKU, "claude-haiku-4-5-fast"),
+            (HAIKU, "claude-haiku-4-5-fast-20251001"),
+            ("claude-haiku-4-5-20251001", "claude-haiku-4-5-20260101"),
+            ("gpt-4o-2024-08-06", "gpt-4o-2024-11-20"),
+            (
+                "anthropic.claude-sonnet-4-5-v1:0",
+                "anthropic.claude-sonnet-4-5-v2:0",
+            ),
+            (
+                "anthropic.claude-sonnet-4-5-v1:0",
+                "anthropic.claude-sonnet-4-5-v1:1",
+            ),
+            ("nvidia.nemotron-nano-12b", "nvidia.nemotron-nano-12b-v2"),
+            ("claude-fable-5", "anthropic.claude-fable-5-1:0"),
+            ("openai.gpt-oss-20b", "google.gpt-oss-20b"),
+            (HAIKU, "claude-haiku-4-5-2025100"),
+            (HAIKU, "claude-haiku-4-5-202510011"),
+            (HAIKU, "claude-haiku-4-520251001"),
+            (HAIKU, "claude-haiku-4-5-2025-1001"),
+            (HAIKU, "claude-haiku-4-5-"),
+            (HAIKU, "claude-haiku-4-5-é20251001"),
+            (HAIKU, ""),
+        ] {
+            assert!(!is_requested_model(one, other), "{one} and {other}");
+            assert!(!is_requested_model(other, one), "{other} and {one}");
+        }
+        // A thinking level is of the name that was asked for, and no part of the id that answers.
+        for (asked, answers) in [
+            ("claude-haiku-4-5:high", true),
+            ("us.anthropic.claude-haiku-4-5-20251001-v1:0:off", true),
+            ("claude-haiku-4-5:fast", false),
+            ("claude-opus-4-5:high", false),
+        ] {
+            assert_eq!(is_requested_model(asked, HAIKU), answers, "{asked}");
+            assert!(!is_requested_model(HAIKU, asked), "{asked}");
+            assert!(is_requested_model(asked, asked), "{asked}");
+        }
+    }
 
     /// A request waits a short while for its session's deletion and never into the last second before its attempt's deadline, where the ledger still takes the attempt's terminal.
     #[test]
