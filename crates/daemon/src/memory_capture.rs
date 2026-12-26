@@ -5754,26 +5754,30 @@ pub(crate) fn end_reviewed_work(
 
 /// `text` of a message as a record holds it, with what the scanner finds in it masked. A record spells a tab as `\t`,
 /// so the Kernel's redaction of the record reads the value ahead of one where a scan of the typed text finds none. The
-/// text is scanned twice more with each tab as the end of a line, but for those in the blanks around a colon. Such a
-/// tab is a blank of a field, behind its name or ahead of its value, or it ends a value: ahead of the next colon, or
-/// behind the colon that the value ends in. A field's value stands between the blanks around its colon and the next
-/// blanks around a colon that hold a tab. So the blanks that hold a tab are taken in turn as blanks and as the end of a
-/// line, from the first of them in the one reading and from the second in the other: one of the two reads a field's own
-/// as blanks and the next as the end of its value. The value is found, and the word behind the tab stays. A blank and
-/// a line's end take one byte each, as the tab does, so what a reading finds stands at the same place in the text.
-/// Every scan reads the typed text, since a mark that one sets can hide a value from the other, and a text with no tab
-/// is scanned once. Where a scan fails, the placeholder stands for all of the text. The page's `masked_token` scans a
-/// member behind its name instead.
+/// text is scanned up to three times more with each tab as the end of a line, but for those in the blanks around a
+/// colon: spaces of any kind and tabs. Such a tab is a blank of a field, behind its name or ahead of its value, or it
+/// ends a value: ahead of the next colon, or behind the colon that the value ends in. A field's value stands between
+/// the blanks around its colon and the next blanks around a colon that hold a tab. So the blanks that hold a tab are
+/// taken in turn as blanks and as the end of a line, from the first of them in one reading and from the second in
+/// another: one of the two reads a field's own as blanks and the next as the end of its value. A value in quotation
+/// marks can hold a colon with such blanks, which end nothing: a third reading takes all of them as blanks. The value
+/// is found, and the word behind the tab stays. A blank and a line's end take one byte each, as the tab does, so what
+/// a reading finds stands at the same place in the text.
+/// Every scan reads the typed text, since a mark that one sets can hide a value from the other. Equal readings are
+/// scanned once, so a text with no tab is. Where a scan fails, the placeholder stands for all of the text. The page's
+/// `masked_token` scans a member behind its name instead.
 fn masked_member(text: &str) -> String {
-    static COLON: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new("[ \t]*(\t *:|: *\t)[ \t]*").unwrap());
-    let read = |first: usize| {
-        let mut turns = [" ", "\n"].into_iter().cycle().skip(first);
+    static COLON: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"[\t\p{Zs}]*(\t\p{Zs}*:|:\p{Zs}*\t)[\t\p{Zs}]*").unwrap()
+    });
+    let read = |turns: [&str; 2]| {
+        let mut turns = turns.into_iter().cycle();
         let turn = |at: &regex::Captures<'_>| at[0].replace('\t', turns.next().unwrap_or(" "));
         COLON.replace_all(text, turn).replace('\t', "\n")
     };
+    let reads = BTreeSet::from([[" ", "\n"], [" ", " "], ["\n", " "]].map(read));
     let scan = find_windowed_durable_text;
-    let found = ([read(0), read(1)].iter().filter(|read| *read != text))
+    let found = (reads.iter().filter(|read| *read != text))
         .fold(scan(text), |all, read| Ok(all?.join(scan(read)?)));
     found
         .and_then(|found| found.mark(text))
@@ -20288,6 +20292,9 @@ mod tests {
             "\t:\t",
             " \t : \t ",
             "\t\t:  ",
+            ":\u{a0}\t",
+            "\t\u{a0}: ",
+            "\u{2003}\t:\u{3000}\t",
         ];
         for (index, colon) in blanks.into_iter().enumerate() {
             let typed = format!("The staging api_key{colon}{}\tprod", made_value());
@@ -20342,6 +20349,13 @@ mod tests {
         let typed = format!("api_key\t: {value}\ttoken\t:\t{value}9\t: api_key:\t{value}\tprod");
         for (stored, names) in records.of_both_writers(&typed) {
             let masked = "api_key\t: <REDACTED:api_key>\ttoken\t:\t<REDACTED:token>\t: api_key:\t<REDACTED:api_key>\tprod";
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
+        }
+        // A value in quotation marks holds a colon and a tab. Those blanks are no field's own and end no value, so the
+        // readings that take them and the field's own in turn cut the value at its tab, and its end stays.
+        let typed = format!("The staging api_key:\t\"{value}:\t{value}\"\tprod");
+        for (stored, names) in records.of_both_writers(&typed) {
+            let masked = "The staging api_key:\t<REDACTED:api_key>\tprod";
             assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
     }
