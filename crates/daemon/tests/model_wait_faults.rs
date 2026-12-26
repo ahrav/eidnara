@@ -1976,3 +1976,85 @@ async fn a_session_review_behind_a_full_queue_does_not_give_the_session_up() {
         "the session's messages are recorded covered with no answer though no request reached a model: {lines:#?}"
     );
 }
+
+/// `memory_classifier.run_task` whose caller leaves: the caller would wait 60 seconds, the task's
+/// budget is `H135_CLASSIFY_BUDGET_MS` (4 s), the model is held, and one second into the wait
+/// the caller ends as `H135_LEAVES` says: `cancel` (its cancellation token, the default) or
+/// `close` (its connection). The test prints what the host holds two seconds behind the budget.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_classify_task_whose_caller_leaves() {
+    use host_runtime::RequestOptions;
+    use tokio_util::sync::CancellationToken;
+    let mut left_behind = Vec::new();
+    for leaves in ["cancel", "close"] {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+        let client = std::sync::Arc::new(fixture.client().await);
+        let session = "classify-leaves";
+        let route = fixture
+            .open_route(&client, "context", TargetKind::ToolProvider, session)
+            .await;
+        wait_for_store(&client, route, session).await;
+        let memories = seed_memories(&fixture, &client, route, session, 2).await;
+        let generation = module_authority(&client, route, session).await;
+        let budget_ms = env_count("H135_CLASSIFY_BUDGET_MS", 4_000) as u64;
+        assert_eq!(fixture.control(95_000, "block-next-call")["ok"], true);
+        let cancel = CancellationToken::new();
+        let command = serde_json::to_vec(&json!({
+            "method": "memory_classifier.run_task",
+            "session_id": session,
+            "task": "classify",
+            "command_id": format!("leaves-{leaves}"),
+            "authority_generation": generation,
+            "payload": {"object_ids": memories, "model_chain": ["test/first"], "timeout_ms": budget_ms},
+        }))
+        .expect("request serializes");
+        let request = {
+            let client = std::sync::Arc::clone(&client);
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                client
+                    .request(
+                        route,
+                        command,
+                        RequestOptions {
+                            timeout: Duration::from_secs(60),
+                            cancellation: Some(cancel),
+                            ..RequestOptions::default()
+                        },
+                    )
+                    .await
+                    .map(|response| String::from_utf8_lossy(&response.body).into_owned())
+                    .map_err(|error| error.code().to_owned())
+            })
+        };
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if leaves == "cancel" {
+            cancel.cancel();
+        } else {
+            let _ = client.close().await;
+        }
+        let told = request.await.expect("the request ends");
+        tokio::time::sleep(Duration::from_millis(budget_ms) + Duration::from_secs(1)).await;
+        let counters = fixture.counters(95_001);
+        println!(
+            "LEAVES by {leaves}: the caller is told {told:?}; two seconds behind the task's budget the backend holds {counters}"
+        );
+        if counters["cancelled"] != 1 {
+            left_behind.push(leaves);
+            fixture.control(95_002, "release-blocked-call");
+        }
+        drop(client);
+        fixture.shutdown();
+        for row in store_rows(
+            root.path(),
+            "SELECT COALESCE((SELECT terminal_kind FROM memory_classifier_attempts a WHERE a.operation_key = r.operation_key),'(none)') || ' / ' || r.state || ' ' || COALESCE(r.terminal_kind,'(none)') FROM memory_classifier_receipts r",
+        ) {
+            println!("LEAVES by {leaves}: attempt / receipt: {row}");
+        }
+    }
+    assert!(
+        left_behind.is_empty(),
+        "a classify task whose caller left by {left_behind:?} keeps its model call behind the task's budget"
+    );
+}
