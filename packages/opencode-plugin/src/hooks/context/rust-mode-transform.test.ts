@@ -706,7 +706,8 @@ describe("Rust mode transform request", () => {
         ];
         const anchored = scenario === "anchored" || intervening > 0;
         const { client, bodies } = recordingClient(
-            (request) => recipeResponse(request, []),
+            (request) =>
+                recipeResponse(request, [], scenario === "compactor" ? LEFT_TO_OPENCODE : {}),
             undefined,
             () => ({ anchors: anchored ? [{ mid: "m-3", sequence: 1 }] : [] }),
         );
@@ -719,7 +720,11 @@ describe("Rust mode transform request", () => {
         deps.modelLimits = limits;
         deps.executeThresholdTokens = { [key(parent)]: 64_000, [key(worker)]: 36_000 };
         const transform = createRustModeTransform(deps, { moduleClient: client });
-        if (scenario === "compactor") transform.compacting(sessionId);
+        if (scenario === "compactor") {
+            await transform.run(sessionId, { messages: makeMessages(sessionId) });
+            bodies.length = 0;
+            transform.compacting(sessionId);
+        }
         // Model selection must work without a live usage sample, even when the pass uses transcript usage.
         expect(deps.contextUsageMap.get(sessionId)).toBeUndefined();
         await transform.run(sessionId, { messages: [...messages] });
