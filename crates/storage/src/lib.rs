@@ -2686,10 +2686,11 @@ mod sqlite_backend {
         }
     }
 
-    /// `sqlite_schema` of `conn`'s main database in a fixed order.
+    /// `sqlite_schema` of `conn`'s main database, by kind and then by name. SQLite orders text by the bytes of the
+    /// file's own encoding, so the rows are sorted here.
     pub fn schema_inventory(conn: &Connection) -> Result<Vec<SchemaObject>, StoreError> {
         let mut statement = conn
-            .prepare("SELECT type, name, tbl_name, sql FROM main.sqlite_schema ORDER BY type, name")
+            .prepare("SELECT type, name, tbl_name, sql FROM main.sqlite_schema")
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         let rows = statement
             .query_map([], |row| {
@@ -2701,8 +2702,11 @@ mod sqlite_backend {
                 })
             })
             .map_err(|e| StoreError::Backend(e.to_string()))?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| StoreError::Backend(e.to_string()))
+        let mut objects = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        objects.sort_unstable();
+        Ok(objects)
     }
 
     /// The names a group of [`object_differences`] prints before it counts the rest.
@@ -4319,6 +4323,42 @@ mod tests {
             let refused = open_claimed(&path, &expected, None, 2).map(|_| ());
             assert_eq!(refused.expect_err("the open").to_string(), line, "the open");
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A store whose text SQLite holds in UTF-16 has the objects of its baseline in another order of bytes, and opens.
+    ///
+    /// Fails an inventory in SQLite's own order, which refuses such a store and names no object that differs.
+    #[test]
+    fn a_store_in_utf_16_opens_again_under_its_own_baseline() {
+        let (root, d) = tmp();
+        std::fs::create_dir_all(&root).expect("root");
+        rusqlite::Connection::open(sqlite_path(&d))
+            .and_then(|raw| {
+                raw.execute_batch(
+                    "PRAGMA encoding='UTF-16le'; CREATE TABLE t (k TEXT); DROP TABLE t;",
+                )
+            })
+            .expect("an empty file in UTF-16");
+        let baseline = "CREATE TABLE a (k TEXT); CREATE TABLE \"\u{100}\" (k TEXT);";
+        drop(open_sqlite(&d, baseline).expect("first open"));
+        let raw = rusqlite::Connection::open(sqlite_path(&d)).expect("a connection");
+        let encoding: String = raw
+            .query_row("PRAGMA encoding", [], |row| row.get(0))
+            .expect("the encoding");
+        assert_eq!(encoding, "UTF-16le");
+        let order: String = raw
+            .query_row(
+                "SELECT group_concat(name, ' ') FROM
+                 (SELECT name FROM sqlite_schema WHERE name IN ('a', char(256)) ORDER BY name)",
+                [],
+                |row| row.get(0),
+            )
+            .expect("the names");
+        assert_eq!(order, "\u{100} a", "SQLite's own order of the two names");
+        verify_baseline(&raw, baseline).expect("the baseline");
+        drop(raw);
+        drop(open_sqlite(&d, baseline).expect("the second open"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
