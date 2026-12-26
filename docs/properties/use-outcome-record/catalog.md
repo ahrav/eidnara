@@ -131,7 +131,7 @@ pass.
 Confidence: high -
 [evidence](evidence/uo-served-rows-are-the-frozen-m0-rows-between-hard-folds.md).
 the m0 unit is built only in `Hard | MigrateHard` arms
-(`crates/daemon/src/transform.rs:3573-3574`); the per-pass Kernel read feeds the
+(`crates/daemon/src/transform.rs:3620-3621`); the per-pass Kernel read feeds the
 revision signal that requests a HARD fold
 (`project_memory_revision_change_requests_a_hard_fold`
 (`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`)).
@@ -239,9 +239,9 @@ Required faults and enabling state: A HARD fold on each engine, a pressure
 refold on the folding engine, and a CAS conflict inside one pass.
 Confidence: high -
 [evidence](evidence/uo-composition-freeze-persists-at-every-hard-fold-site.md).
-the three assignments are `crates/daemon/src/transform.rs:3625`,
-`crates/daemon/src/transform.rs:5303`, and
-`crates/daemon/src/transform.rs:5458`. Reachability per site: the additive site
+the three assignments are `crates/daemon/src/transform.rs:3672`,
+`crates/daemon/src/transform.rs:5379`, and
+`crates/daemon/src/transform.rs:5535`. Reachability per site: the additive site
 is default-production; the two folding sites are explicit-config-only
 (`eidnara_folds`).
 Existing check:
@@ -281,9 +281,9 @@ a model chain) and a subagent request; the same request under native authority.
 Confidence: medium -
 [evidence](evidence/uo-subagent-pass-serves-no-composition-under-eidnara-folds.md).
 the folding engine sets the subagent plan at
-`crates/daemon/src/transform.rs:4794-4799` and steps Soft with reduction units at
-`crates/daemon/src/transform.rs:5033-5039`; the additive engine reads `is_subagent`
-only as scheduler inputs (`crates/daemon/src/transform.rs:3460-3476`), so a subagent
+`crates/daemon/src/transform.rs:4839-4844` and steps Soft with reduction units at
+`crates/daemon/src/transform.rs:5080-5086`; the additive engine reads `is_subagent`
+only as scheduler inputs (`crates/daemon/src/transform.rs:3507-3523`), so a subagent
 pass on the default engine can enter a HARD arm (lead L1).
 Existing check:
 `a_subagent_pass_under_native_authority_reports_native_authority`
@@ -297,8 +297,8 @@ Open questions:
 - OQ3-13: is the additive engine's subagent serve intended? Owner: product owner
   with #1142 (needs human input).
 - Correction: a native subagent lineage switch routes to `apply_once`
-  (`crates/daemon/src/transform.rs:3894`) and answers a passthrough
-  (`crates/daemon/src/transform.rs:3909-3915`), so "no subagent
+  (`crates/daemon/src/transform.rs:3941`) and answers a passthrough
+  (`crates/daemon/src/transform.rs:3956-3962`), so "no subagent
   rule applies under native authority" holds for the plan, not for routing.
 
 ### uo-known-as-of-is-the-tip-bound-read-sequence
@@ -381,9 +381,9 @@ that turns it off (and the reverse), then a pass and a wrapup; a route bound wit
 memory on, then a pass that carries `memory_enabled` as `false`.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:14249-14257`);
+freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:4882-4890`);
 a pass joins the member into its own copy of that binding
-(`crates/daemon/src/lib.rs:9711`); wrapup reads the live config (`prepare_wrapup_fire`
+(`crates/daemon/src/lib.rs:9991`); wrapup reads the live config (`prepare_wrapup_fire`
 (`crates/daemon/src/lib.rs#prepare_wrapup_fire`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
@@ -400,15 +400,15 @@ Open questions:
 - Lead L5: the pass and the wrapup read consent from different sources. Owner:
   daemon owner (needs human input).
 - Gap G4: the summarizer reattach path reads `memory_enabled` from the live
-  effective config (`crates/daemon/src/lib.rs:5723`, used at
-  `crates/daemon/src/lib.rs:5877`), a third consent source beside the frozen
+  effective config (`crates/daemon/src/lib.rs:5930`, used at
+  `crates/daemon/src/lib.rs:6080`), a third consent source beside the frozen
   binding and the live wrapup config; a recovering pass that carries
   `memory_enabled` as `false` turns memory off in its copy of that load
-  (`crates/daemon/src/lib.rs:5725-5727`), which
+  (`crates/daemon/src/lib.rs:5932-5934`), which
   `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
   (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
   checks; the fire path states the frozen-config rule in its own comment
-  (`crates/daemon/src/lib.rs:6451`). Recorded, not fixed; whether the reattach
+  (`crates/daemon/src/lib.rs:6706`). Recorded, not fixed; whether the reattach
   should follow the frozen config is an owner decision (needs human input).
 
 ### uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search
@@ -581,9 +581,9 @@ Required faults and enabling state: A session with captured sources; the
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
-`crates/daemon/src/lib.rs:2906`; Kernel step `retire_captured_sources`
+`crates/daemon/src/lib.rs:2998`; Kernel step `retire_captured_sources`
 (`crates/daemon/src/lib.rs#retire_captured_sources`); memory delete
-`crates/daemon/src/lib.rs:7600-7601`.
+`crates/daemon/src/lib.rs:7871-7872`.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
@@ -646,7 +646,7 @@ Required faults and enabling state: A session with committed passes, then
 Confidence: high -
 [evidence](evidence/uo-per-session-pass-timestamps-die-with-the-session.md).
 field `crates/memory-store/src/lib.rs:2547`; writes
-`crates/daemon/src/transform.rs:3786`; delete `delete_session`
+`crates/daemon/src/transform.rs:3833`; delete `delete_session`
 (`crates/memory-store/src/lib.rs:9037`).
 Existing check:
 `delete_session_sweeps_every_session_table_once_and_scopes_notes`
@@ -769,7 +769,7 @@ Confidence: medium -
 `source_capture` block has no state flag
 (`crates/daemon/src/source_capture.rs:695`).
 Existing check: `the_capture_report_reaches_host_status_field_for_field`
-(`crates/daemon/src/source_capture_tests.rs:861`);
+(`crates/daemon/src/source_capture_tests.rs:897`);
 `packages/cli/src/commands/review.test.ts:901`;
 `packages/cli/src/commands/review.test.ts:952`. Status: unaudited.
 Impact: A zero read as "no harm observed" when the store was not ready.

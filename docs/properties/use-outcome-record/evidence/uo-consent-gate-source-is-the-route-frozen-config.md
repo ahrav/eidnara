@@ -13,11 +13,11 @@ References were first verified at the #1157 branch tip. Those into
 `crates/daemon/src/lib.rs`, and what this record says of a pass that carries
 `memory_enabled`, are verified at the tree of #1718.
 
-- Bind: `crates/daemon/src/lib.rs:14249-14257`.
+- Bind: `crates/daemon/src/lib.rs:4882-4890`.
 - Pass: the member the pass carries is joined into its own copy of the binding at
-  `crates/daemon/src/lib.rs:9711`, ahead of the pass's first read of the switch.
+  `crates/daemon/src/lib.rs:9991`, ahead of the pass's first read of the switch.
 - Wrapup: `prepare_wrapup_fire` (`crates/daemon/src/lib.rs#prepare_wrapup_fire`) reads
-  `self.effective_config` at `crates/daemon/src/lib.rs:6634`.
+  `self.effective_config` at `crates/daemon/src/lib.rs:6904`.
 - Correction: the spec cited `config.rs:2630, 2753, 2762`, which are config
   tests at this tip.
 
@@ -68,15 +68,15 @@ memory on, then a pass that carries `memory_enabled` as `false`.
 
 - Sources examined: the specification (#1145) open questions and the code cited above.
 - Findings: Gap G4: the summarizer reattach path reads `memory_enabled` from the
-  live effective config (`crates/daemon/src/lib.rs:5723`, used at
-  `crates/daemon/src/lib.rs:5877`), a third consent source beside the frozen
+  live effective config (`crates/daemon/src/lib.rs:5930`, used at
+  `crates/daemon/src/lib.rs:6080`), a third consent source beside the frozen
   binding and the live wrapup config; a recovering pass that carries
   `memory_enabled` as `false` turns memory off in its copy of that load
-  (`crates/daemon/src/lib.rs:5725-5727`), which
+  (`crates/daemon/src/lib.rs:5932-5934`), which
   `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
   (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
   checks; the fire path states the frozen-config rule in its own comment
-  (`crates/daemon/src/lib.rs:6451`). Recorded, not fixed; whether the reattach
+  (`crates/daemon/src/lib.rs:6706`). Recorded, not fixed; whether the reattach
   should follow the frozen config is an owner decision (needs human input).
 - Missing evidence: an owner decision or the named read.
 - Conclusion: needs human input.
