@@ -21942,6 +21942,28 @@ mod tests {
         );
     }
 
+    /// Standard error in a file, put back at the drop with what the file took, a panic's words among them.
+    struct StandardErrorIn<'a> {
+        log: &'a Path,
+        before: std::os::fd::OwnedFd,
+    }
+
+    impl<'a> StandardErrorIn<'a> {
+        fn file(log: &'a Path) -> Self {
+            let before = rustix::io::dup(rustix::stdio::stderr()).unwrap();
+            rustix::stdio::dup2_stderr(std::fs::File::create(log).unwrap()).unwrap();
+            Self { log, before }
+        }
+    }
+
+    impl Drop for StandardErrorIn<'_> {
+        fn drop(&mut self) {
+            let _ = rustix::stdio::dup2_stderr(&self.before);
+            let taken = std::fs::read(self.log).unwrap_or_default();
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &taken);
+        }
+    }
+
     /// Both lines of a store that another baseline laid down, the first attempt's and the one behind the wait for the
     /// earlier build's daemon, say what the operator can do. A store refused for another reason, though its words begin
     /// alike, gets its own words alone, which fails a clause keyed on the words.
@@ -21965,8 +21987,7 @@ mod tests {
         // The daemon's log is its standard error, which goes to a file for the rest of the opens. Another test of this
         // process may write to it too, and names no store of this path.
         let log = dir.path().join("log");
-        let standard_error = rustix::io::dup(rustix::stdio::stderr()).unwrap();
-        rustix::stdio::dup2_stderr(std::fs::File::create(&log).unwrap()).unwrap();
+        let standard_error = StandardErrorIn::file(&log);
         let failures = async |count: usize| -> Vec<String> {
             loop {
                 let text = std::fs::read_to_string(&log).unwrap();
@@ -21988,7 +22009,7 @@ mod tests {
             failures(3).await
         })
         .await;
-        rustix::stdio::dup2_stderr(&standard_error).unwrap();
+        drop(standard_error);
 
         let lines = lines.expect("a line for each open");
         let refused = format!(
