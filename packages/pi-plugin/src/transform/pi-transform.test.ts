@@ -1717,6 +1717,31 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
     });
 
+    it("writes an eviction that lacks a summary once more, unasked once Pi would do it", async () => {
+        const history = (...ranges: string[]) =>
+            `<session-history>\n${ranges.map((range) => `## ${range} \u00b7 Row\nTags ship.\n ## 9-9 \u00b7 quoted`).join("\n\n")}\n</session-history>`;
+        const whole = history("1-2", "3-4");
+        const { manager, kept, last, transform, run } = sessionServed(whole);
+        expect((await run()).outcome?.kind).toBe("applied");
+        const offersOver = (summary: string, behind: string, details = mark(summary)) => {
+            manager.branch(last);
+            manager.appendCompaction(summary, kept, 42, details, true);
+            manager.appendMessage(user(behind));
+            return (["asked", "unasked", "overflow"] as const).map(
+                (cause) => transform.eviction("ses", manager, 42, cause)?.summary === whole,
+            );
+        };
+        const [short, long] = ["x", "x".repeat(80_000)];
+        expect(offersOver(history("1-2"), short)).toEqual([true, false, false]);
+        expect(offersOver(history("1-2"), long)).toEqual([true, true, false]);
+        // A text that tells each of them, and the ones that a budget leaves out by now.
+        expect(offersOver(history("1-2", "3-4", "5-6"), long)).toEqual([false, false, false]);
+        expect(offersOver(whole, long)).toEqual([false, false, false]);
+        // Nothing says that Pi refuses the first eviction through a boundary, and that one shortens an overflow.
+        const older = { ...mark(history("1-2")), sequence: 2 };
+        expect(offersOver(history("1-2"), short, older)).toEqual([true, true, true]);
+    });
+
     it("compares a fold without the project memory of either side", async () => {
         const newer = MEMORY.replace("Deploy from main.", "Deploy from a tag.");
         const { manager, kept, last, transform, run } = sessionServed(`${HISTORY}${newer}`);

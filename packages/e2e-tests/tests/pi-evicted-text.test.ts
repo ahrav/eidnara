@@ -11,10 +11,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+    awaitStore,
     type Binaries,
     body,
     buildBinaries,
     COVERED,
+    compactAsEarlierBuild,
     pluginModules,
     segmentRanges,
     startFixture,
@@ -145,8 +147,11 @@ describe.skipIf(!active)("the text that Pi keeps of folded turns", () => {
                     settings: EVICTING,
                 })) as Harness;
             },
-            /** One turn. The texts of the request, and the messages up to its prompt that it does not tell. */
-            async turn(): Promise<{ texts: string[]; lost: number[] }> {
+            /**
+             * One turn, whose prompt has `more` sentences than another. The texts of the request, and the messages up to its
+             * prompt that it does not tell.
+             */
+            async turn(more = 0): Promise<{ texts: string[]; lost: number[] }> {
                 const pi = harness as Harness;
                 const prompt = newest + 1;
                 newest += 2;
@@ -161,12 +166,32 @@ describe.skipIf(!active)("the text that Pi keeps of folded turns", () => {
                     timestamp: Date.now(),
                 };
                 pi.respond([answer]);
-                await pi.session.prompt(textFor(prompt));
+                await pi.session.prompt(SENTENCE.repeat(more) + textFor(prompt));
                 const request = pi.requests.at(-1);
                 return {
                     texts: (request?.messages ?? []).map(textOf),
                     lost: untold(request, prompt),
                 };
+            },
+            compaction: () =>
+                (harness as Harness).sessionManager
+                    .getBranch()
+                    .filter(({ type }) => type === "compaction")
+                    .at(-1),
+            /**
+             * Closes Pi and leaves its file as an earlier build would have. Returns the messages that Pi's row tells no
+             * more. It keeps from the last one under those summaries on, so that one is not among them.
+             */
+            async leftByEarlierBuild(): Promise<number[]> {
+                await harness?.dispose();
+                harness = undefined;
+                const written = readFileSync(file, "utf8").trimEnd().split("\n");
+                const entries = written.map((line) => JSON.parse(line) as Json);
+                const since = segmentRanges(compactAsEarlierBuild(entries));
+                writeFileSync(file, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+                const from = Number(since[0]?.split("-")[0]);
+                const end = Number(since.at(-1)?.split("-")[1]);
+                return Array.from({ length: end - from }, (_, index) => from + index);
             },
             async close(): Promise<void> {
                 await harness?.dispose();
@@ -218,6 +243,36 @@ describe.skipIf(!active)("the text that Pi keeps of folded turns", () => {
             await talk.stack.stop().catch(() => undefined);
         }
     }, 300_000);
+
+    it("tells every message again once Pi has compacted anew what an earlier build left", async () => {
+        const talk = await evicted("pi-earlier-build");
+        const { root, stack } = talk;
+        const comesBack = async (): Promise<void> => {
+            await stack.restartHost();
+            await awaitStore(stack, root);
+            await talk.open(stack);
+        };
+        try {
+            const cut = await talk.leftByEarlierBuild();
+            expect(cut).not.toEqual([]);
+            // Where the daemon does not answer, the row is all there is. An answered pass can already mend it, so none stands
+            // ahead of this one.
+            await talk.open(stack);
+            await stack.crashHost();
+            expect((await talk.turn()).lost).toEqual(cut);
+            // It has every summary, so nothing is missing while it answers.
+            await comesBack();
+            const before = talk.compaction()?.id;
+            // With 50,000 characters more behind its row, Pi compacts again.
+            expect((await talk.turn(640)).lost).toEqual([]);
+            await eventually(() => talk.compaction()?.id !== before, "Pi wrote no other row");
+            await stack.crashHost();
+            expect((await talk.turn()).lost).toEqual([]);
+        } finally {
+            await talk.close();
+            await stack.stop();
+        }
+    }, 600_000);
 
     it("tells every message where the session's file is opened over a daemon that never saw it", async () => {
         const talk = await evicted("pi-elsewhere");

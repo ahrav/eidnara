@@ -4,11 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
-import type {
-    CompactionEntry,
-    ExtensionFactory,
-    SessionBeforeCompactEvent,
-    SessionBeforeCompactResult,
+import {
+    type CompactionEntry,
+    type ExtensionFactory,
+    type SessionBeforeCompactEvent,
+    type SessionBeforeCompactResult,
+    SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { Type } from "typebox";
@@ -542,6 +543,85 @@ describe("Pi eviction", () => {
             const [compaction] = compactions(harness);
             expect(compaction?.details).toMatchObject({ sequence: 1 });
             expect(ends.filter((end) => end.result !== undefined)).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("has Pi write the text of an earlier build once more, and shows no failed compaction before", async () => {
+        const sessionManager = SessionManager.inMemory(root);
+        const say = (text: string) =>
+            sessionManager.appendMessage({ role: "user", content: text, timestamp: Date.now() });
+        say("one");
+        const kept = say("two");
+        // That build wrote the history and left out what stood behind it.
+        const eidnaraSummarySha256 = createHash("sha256").update(M0).digest("hex");
+        sessionManager.appendCompaction(M0, kept, 42, { sequence: 1, eidnaraSummarySha256 }, true);
+        const headOf = (rows: { id: string }[]) => rows.findIndex(({ id }) => id === kept);
+        const { call } = foldingDaemon(true, 0, headOf, "", SINCE);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                sessionManager,
+                settings: { compaction: { enabled: true, keepRecentTokens: 20_000 } },
+            });
+            const ends = compactionEnds(harness);
+            for (const turn of [1, 2, 3]) {
+                await harness.session.prompt(`turn ${turn}`);
+                await Bun.sleep(5);
+            }
+            expect(ends).toEqual([]);
+            await harness.session.prompt(`long ${"x".repeat(80_000)}`);
+            await eventually(() => ends.length > 0);
+            await harness.session.prompt("the last turn");
+            await Bun.sleep(20);
+            expect(ends.map(({ errorMessage }) => errorMessage)).toEqual([undefined]);
+            const { summary, firstKeptEntryId } = compactions(harness).at(-1) ?? {};
+            expect({ summary, firstKeptEntryId }).toEqual({
+                summary: `${M0}\n\n${SINCE}`,
+                firstKeptEntryId: kept,
+            });
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("hands an overflow back to Pi over the text of an earlier build, however much stands behind it", async () => {
+        const sessionManager = SessionManager.inMemory(root);
+        const say = (text: string) =>
+            sessionManager.appendMessage({ role: "user", content: text, timestamp: Date.now() });
+        say("one");
+        const kept = say(`two ${"x".repeat(80_000)}`);
+        const eidnaraSummarySha256 = createHash("sha256").update(M0).digest("hex");
+        sessionManager.appendCompaction(M0, kept, 42, { sequence: 1, eidnaraSummarySha256 }, true);
+        const headOf = (rows: { id: string }[]) => rows.findIndex(({ id }) => id === kept);
+        const { call } = foldingDaemon(true, 0, headOf, "", SINCE);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                sessionManager,
+                settings: SETTINGS,
+            });
+            const ends = compactionEnds(harness);
+            await clockPastCompaction(harness);
+            harness.respond([
+                fauxAssistantMessage("", {
+                    stopReason: "error",
+                    errorMessage: "prompt is too long: 213462 tokens > 200000 maximum",
+                }),
+                fauxAssistantMessage("pi summary"),
+                fauxAssistantMessage("pi summary"),
+                fauxAssistantMessage("after the recovery"),
+            ]);
+            // The text written once more at its own place makes nothing shorter, and Pi tries an overflow once.
+            await harness.session.prompt(`overflowing ${"x".repeat(80_000)}`);
+            await eventually(() => ends.some((end) => end.reason === "overflow"));
+            const overflow = ends.find((end) => end.reason === "overflow");
+            expect(overflow?.errorMessage).toBeUndefined();
+            expect(overflow?.result?.summary).toContain("pi summary");
+            expect(overflow?.result?.firstKeptEntryId).not.toBe(kept);
         } finally {
             call.mockRestore();
         }

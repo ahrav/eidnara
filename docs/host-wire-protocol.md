@@ -2298,7 +2298,9 @@ The summaries that a pass serves behind the ones in m0 stand in the next message
 line of its own; the user's changed profile and notes follow them. The daemon escapes what stands in these two blocks,
 and not the text of a note, which can hold the same tags. So the Pi plugin reads the two at their places alone. It writes
 m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1 without that
-block.
+block. Each summary in m0 and in that block begins with a line `## <first>-<last> · `, the numbers of its messages, and
+the daemon indents such a line inside one. By these numbers the plugin finds a text of an earlier build in the session
+file that lacks a summary, and writes it once more.
 A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
