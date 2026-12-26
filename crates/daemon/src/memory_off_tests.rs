@@ -8,6 +8,13 @@ use super::*;
 const EMPTIED: &str = "";
 const WHOLE: &str = "{}";
 
+/// Opens the Pi session's route at `project` as the host opens one, in the place of the route it had.
+async fn bind_session(handler: &Handler, project: &Path) {
+    let identity = kernel_route_fixtures::route_identity(project, "pi", "ses");
+    let bound = handler.bind(test_route(7), identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+}
+
 /// A Pi session's route in a project whose own file holds `text`, under a user's file that names a model and turns
 /// capture on. The project holds one verified memory.
 async fn session_over(
@@ -20,7 +27,8 @@ async fn session_over(
     PathBuf,
 ) {
     let producer = Arc::new(ProducerState::default());
-    let (_, store, dir, project) = handler_with_store(Arc::clone(&producer), default_test_config());
+    let (mut handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
     let user = dir.path().join("user");
     for (root, text) in [
         (
@@ -32,31 +40,16 @@ async fn session_over(
         std::fs::create_dir_all(root.join(".eidnara")).unwrap();
         std::fs::write(root.join(".eidnara/eidnara.jsonc"), text).unwrap();
     }
-    let mut handler = Handler::with_producer_factory_and_config(
-        Arc::new(TestProducerFactory {
-            state: Arc::clone(&producer),
-        }),
-        default_test_config(),
-    );
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     core.fixed_config = None;
     core.tier_reader =
         Arc::new(move |root, held| config::read_tier(Some(root.unwrap_or(&user)), held));
-    handler.install_store_for_test(Arc::clone(&store));
-    handler.kernel.set_expected(true);
-    let kernel = dir.path().join("kernel");
-    handler
-        .kernel
-        .open(kernel, StoreOpenPolicy::default(), handler.cancel.clone())
-        .await;
     seed_memories(
         &handler.kernel.kernel_store().unwrap(),
         &project,
         &[("mem-a", "Rule a.")],
     );
-    let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses");
-    let bound = handler.bind(test_route(7), identity).await;
-    assert!(matches!(bound, BindOutcome::Accept));
+    bind_session(&handler, &project).await;
     (handler, producer, store, dir, project)
 }
 
