@@ -23,14 +23,11 @@ async fn summarizer_behind_a_failed_fold(ahead_ms: i64) -> Value {
     let mut clock = ClockSteps::default();
     let data = tempfile::tempdir().unwrap();
     let config_home = write_summarizer_user_tier(data.path());
-    // SAFETY: `CLOCK` holds every other test of this binary, and this test's daemon has yet to start, so no thread
-    // reads the environment outside the standard library's own lock.
-    unsafe { std::env::set_var("XDG_CONFIG_HOME", &config_home) };
 
     clock.step(ahead_ms);
     let daemon = KernelDaemon::start_with(StartOptions {
         data: Some(data),
-        user_tier: true,
+        config_home: Some(config_home),
         ..StartOptions::default()
     })
     .await;

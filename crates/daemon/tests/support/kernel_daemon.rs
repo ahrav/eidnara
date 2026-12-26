@@ -70,6 +70,8 @@ pub struct StartOptions {
     pub claim_sources: bool,
     /// Loads the user tier of the process's environment into a route's configuration; off by default so a test holds whatever the invoking user's own file sets. A daemon with a `before_tier_read` loads it also where this is off.
     pub user_tier: bool,
+    /// Loads the user tier under this directory into a route's configuration, in place of the environment's. A daemon with a `before_tier_read` loads the environment's all the same.
+    pub config_home: Option<PathBuf>,
     /// Runs ahead of each tier read of a config load; see `Handler::with_tier_read_hook_for_test`.
     pub before_tier_read: Option<BeforeTierRead>,
     /// How long a route's open waits for its load, in place of the daemon's own bound.
@@ -90,6 +92,7 @@ impl Default for StartOptions {
             capability_source: None,
             claim_sources: false,
             user_tier: false,
+            config_home: None,
             before_tier_read: None,
             open_load_bound: None,
             lane: None,
@@ -143,6 +146,9 @@ impl KernelDaemon {
         let mut handler = Handler::new().with_local_embeddings(lane);
         if !options.user_tier {
             handler = handler.without_user_tier_for_test();
+        }
+        if let Some(config_home) = &options.config_home {
+            handler = handler.with_user_tier_in_for_test(config_home);
         }
         if let Some(source) = options.capability_source {
             handler = handler.with_capability_source(source);
