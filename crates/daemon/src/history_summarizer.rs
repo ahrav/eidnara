@@ -2145,6 +2145,16 @@ fn tells_the_runs_end(err: &HistorySummarizerProducerError) -> bool {
     }
 }
 
+/// What a run says of its chunk whose first wait met its limit, where `err` is what the second look gave. One that does not tell the run's end leaves what the first wait has shown. A pause does tell why there is no answer, and it is no matter of the length.
+fn fault_behind_a_limit(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
+    let is_paused = matches!(
+        without_cleanup(err),
+        HistorySummarizerProducerError::RunPaused { .. }
+    );
+    let is_told = is_paused || tells_the_runs_end(err);
+    chunk_fault(err).or_else(|| (!is_told).then_some(ChunkFault::Overran))
+}
+
 /// The models of a firing that gave no summary, up to [`MODEL_FAILURES_CAPACITY`]. Each keeps its place in the chain from the attempt on, since the name in the record can be redacted or cut and finds no model again.
 struct FailedAttempts {
     model_chain_digest: String,
@@ -2650,7 +2660,7 @@ where
                                 Some(detail),
                                 AbandonClass::ProducerFailed,
                             ),
-                            chunk_fault(&recovery_err),
+                            fault_behind_a_limit(&recovery_err),
                         );
                         if let Err(error) = written {
                             return Err(leave_unwritten_run(
@@ -2892,11 +2902,12 @@ where
 
     let loaded = request.store.load(request.session_id)?;
     let awaiting = loaded.meta.history_summarizer.clone();
-    let awaited = match producer.await_output(&producer_run_id).await {
-        Err(HistorySummarizerProducerError::TimedOut) => {
-            producer.redrain_output(&producer_run_id).await
-        }
-        other => other,
+    let first = producer.await_output(&producer_run_id).await;
+    let met_its_limit = matches!(first, Err(HistorySummarizerProducerError::TimedOut));
+    let awaited = if met_its_limit {
+        producer.redrain_output(&producer_run_id).await
+    } else {
+        first
     };
     let output = match awaited {
         Ok(output) => output,
@@ -2929,7 +2940,11 @@ where
                     format!("producer reattach output ({producer_run_id}): {err:?}"),
                 )),
                 AbandonClass::ProducerFailed,
-                chunk_fault(&err),
+                if met_its_limit {
+                    fault_behind_a_limit(&err)
+                } else {
+                    chunk_fault(&err)
+                },
             );
             if let Err(error) = written {
                 return Err(leave_unwritten_run(
@@ -4844,6 +4859,7 @@ mod tests {
                 NoFireReason::ContinuedOrdinalOffsetMissing,
             ),
             ("state_load_failed:x", NoFireReason::Other),
+            ("reconcile_pending", NoFireReason::Other),
         ] {
             let no_fire = classify_no_fire(text);
             assert_eq!(no_fire.reason, reason, "{text}");
@@ -5309,6 +5325,31 @@ mod tests {
         ]
     }
 
+    /// Ends a run with an error, one that this process began or one that it takes up behind a restart.
+    async fn end_run(
+        producer: ScriptedProducer,
+        store: &MemoryStore,
+        behind_a_restart: bool,
+    ) -> HistorySummarizerDriveError {
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_string()];
+        if behind_a_restart {
+            seed_awaiting_history_summarizer(store);
+            let mut producer = producer.with_status(Ok(RunState::Active));
+            let request = reattach_request(store, &chunk, &prior);
+            reattach_history_summarizer_producer(&mut producer, request)
+                .await
+                .unwrap_err()
+        } else {
+            let mut producer = producer.with_start(Ok(run_handle("run-1")));
+            let request = fire_request(store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err()
+        }
+    }
+
     fn refused_by_the_provider() -> RunEnds {
         vec![Err(provider_rejection(ErrorScope::Model))]
     }
@@ -5329,27 +5370,11 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let store = std::sync::Arc::new(store(dir.path()));
                 seed_prior_history_segment(&store);
-                let chunk = history_summarizer_chunk();
-                let prior = prior_ranges();
-                let models = vec!["prov/model-a".to_string()];
                 let (mut producer, at_close) = counts_at_close(ScriptedProducer::default(), &store);
                 for output in outputs() {
                     producer = producer.with_output(output);
                 }
-                let error = if behind_a_restart {
-                    seed_awaiting_history_summarizer(&store);
-                    let mut producer = producer.with_status(Ok(RunState::Terminal));
-                    let request = reattach_request(&store, &chunk, &prior);
-                    reattach_history_summarizer_producer(&mut producer, request)
-                        .await
-                        .unwrap_err()
-                } else {
-                    let mut producer = producer.with_start(Ok(run_handle("run-1")));
-                    let request = fire_request(&store, "prompt", &models, &chunk, &prior);
-                    run_history_summarizer_firing(&mut producer, request)
-                        .await
-                        .unwrap_err()
-                };
+                let error = end_run(producer, &store, behind_a_restart).await;
                 let ended = (HistorySummarizerPhase::Idle, Some(counts));
                 let seen = at_close.lock().unwrap().take();
                 assert_eq!(
@@ -5361,11 +5386,77 @@ mod tests {
                 let state = store.load("ses").unwrap().meta.history_summarizer;
                 assert_eq!(state.retry_key, None, "no firing is in flight");
                 let counted = state.chunk_retry.unwrap();
-                let key = retry_key(&models, 8_000);
+                let key = retry_key(&["prov/model-a".to_string()], 8_000);
                 assert_eq!(counted.model_chain_digest, key.model_chain_digest);
                 assert_eq!(
                     (counted.chunk_start, counted.chunk_end, counted.token_budget),
                     (2, 4, 8_000)
+                );
+            }
+        }
+    }
+
+    /// A run whose first wait met its limit is counted once, also where the second look finds no end of it. One that tells the end, or why there is none, has the last word. A first wait that failed otherwise met no limit.
+    #[tokio::test]
+    async fn a_run_that_met_its_limit_is_counted_where_the_second_look_fails() {
+        let timed_out = || HistorySummarizerProducerError::TimedOut;
+        let call = |outcome, code: &str| {
+            HistorySummarizerProducerError::Call(
+                crate::history_summarizer_producer::HistorySummarizerCallFailure::untagged(
+                    outcome,
+                    code,
+                    "it failed",
+                ),
+            )
+        };
+        let lost = || call(HistorySummarizerSendOutcome::OutcomeUnknown, "disconnected");
+        let cut_off = || HistorySummarizerProducerError::UnexpectedStreamEnd;
+        let transient = || ErrorClassification {
+            class: ErrorClass::Transient,
+            retry_after_secs: None,
+            scope: ErrorScope::Model,
+        };
+        let failed = || HistorySummarizerProducerError::RunFailed {
+            run_id: "run-1".into(),
+            detail: "the provider is overloaded".into(),
+            classification: Some(transient()),
+            class_field_present: true,
+        };
+        let paused = || HistorySummarizerProducerError::RunPaused {
+            run_id: "run-1".into(),
+            reason: Some("retry".into()),
+            classification: Some(transient()),
+            class_field_present: true,
+        };
+        let missing = || call(HistorySummarizerSendOutcome::Terminal, RUN_MISSING_CODE);
+        let lost_twice = || attach_cleanup(lost(), Err(lost()), "close");
+        type End<'a> = &'a dyn Fn() -> HistorySummarizerProducerError;
+        type Case<'a> = (&'a [End<'a>], Option<(u32, u32)>);
+        let overran = Some((0, 1));
+        let cases: [Case<'_>; 8] = [
+            (&[&timed_out, &lost], overran),
+            (&[&timed_out, &cut_off], overran),
+            (&[&timed_out, &lost_twice], overran),
+            (&[&timed_out, &failed], None),
+            (&[&timed_out, &paused], None),
+            (&[&timed_out, &missing], None),
+            (&[&lost], None),
+            (&[&cut_off], None),
+        ];
+        for (looks, counts) in cases {
+            for behind_a_restart in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                seed_prior_history_segment(&store);
+                let mut producer = ScriptedProducer::default();
+                for look in looks {
+                    producer = producer.with_output(Err(look()));
+                }
+                let error = end_run(producer, &store, behind_a_restart).await;
+                assert_eq!(
+                    phase_and_counts(&store),
+                    (HistorySummarizerPhase::Idle, counts),
+                    "{error:?}, behind a restart: {behind_a_restart}"
                 );
             }
         }

@@ -781,30 +781,43 @@ repository, on the evaluation host.
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
 - State: in force from the pull request that lands owner-queue row 301.
-- Choice: `MAX_RING_COMMITTED_BYTES` is 3 GiB in place of 1 GiB, so the daemon admits 16 connections in place of 5. The
-  blocks of a connection stay as they are, and so does what the wire promises.
+- Choice: `MAX_RING_COMMITTED_BYTES` is 3,136 MiB in place of 1 GiB, so the daemon admits 16 connections in place of 5,
+  and has one more for its own runs. The blocks of a connection stay as they are, and so does what the wire promises.
 - Reason: each harness process holds one connection until it ends, so the sixth terminal ran without Eidnara. The old
   number was no choice about users. It divided 1 GiB by the 191,668,296 bytes that one connection could fill, and 70 of
   every 100 of those bytes are two blocks of 64 MiB that an ordinary session does not touch.
 - What stands behind it: a page of the shared memory is real once it is touched. In the count of 2026-12-24, with the
   built daemon and plugin, one connection mapped 192 MB and held 0.4 MB after a hundred passes, and sixteen held 1.8 MB
   after twenty passes each.
-- Cost: sixteen processes could fill 3,066,692,736 bytes, if each had sent and received a body of 64 MiB and filled
-  every smaller class beside it. Pages are not given back while a connection lasts, so a large pass stays with it.
+- Cost: sixteen processes and the daemon's own connection could fill 3,258,361,032 bytes, if each had sent and received
+  a body of 64 MiB and filled every smaller class beside it. Pages are not given back while a connection lasts, so a
+  large pass stays with it.
 - Not raised with it: the budgets that all connections share for requests on their way in, for parsing them, and for
   answers on their way out. Several large answers at a time wait for each other, as before. How long a request or an
-  answer waits for its bytes does grow with the connections, since each of fifteen others can hold them for two seconds
-  before it is closed: 62 seconds in place of 30, two for each connection and the 30 that a frame's own peer has. Behind
-  fifteen stalled terminals a healthy one could reach the 30 seconds and lose its connection. One shared budget does
-  grow with the number of connections, the one in which errors and other short final answers are encoded: from 8,136,320
-  to 26,036,224 bytes. It is a limit, and no memory is taken for it at the start.
+  answer waits for its bytes does grow with the connections, since each other one can hold them for two seconds before
+  it is closed: 62 seconds in place of 30, two for each of sixteen others, the daemon's own among them, and the 30 that a
+  frame's own peer has. Behind fifteen stalled terminals a healthy one could reach the 30 seconds and lose its
+  connection. One shared budget does grow with the number of connections, the one in which errors and other short final
+  answers are encoded: from 8,136,320 to 27,663,488 bytes. It is a limit, and no memory is taken for it at the start.
 - Not raised at all: the daemon takes sixteen passes at a time, four that run and twelve that wait, and refuses the next
   one at once. It writes the use records of four passes at a time, and the named files of four. A fifth writer drops its
   record, and no request waits for either.
-- One terminal more: the daemon tells it in one setup message that each connection is taken, and the notice there says
-  that Eidnara already serves sixteen terminals, in place of a failed authentication. A summary that runs and a daemon
-  command take a connection for their time too, so beside sixteen open terminals no new summary starts, and `eidnara
-  daemon stop` answers `connections_full` until one of them is closed.
+- One terminal more: the daemon waits a second for a place that another connection gives back, since a start check dials
+  and closes right ahead of the connection that stays. Then it tells the terminal in one setup message that each is
+  taken, and the notice there says that Eidnara already serves sixteen terminals, in place of a failed authentication. A
+  daemon command takes a connection for its time too, so beside sixteen open terminals `eidnara daemon stop` answers
+  `connections_full` until one of them is closed.
+- The daemon's own runs: a summary, the judging of block order, the reviewer and the classifier reach a model through a
+  connection of the daemon to itself. Each had one for its time, out of the sixteen, so with sixteen terminals open no
+  session was folded. A rule to keep fifteen open is one that nobody reads in time. They share one connection now, each
+  with routes of its own on it, and the host keeps a place for it beside the sixteen, with its memory: a terminal that
+  has ended can hold the memory of its connection a while longer, and another one must not get that of the daemon in its
+  stead. The host knows its own client by the nonce of its hello, which only its own process can have put down, so the
+  wire has no word for it. It costs 191,668,296 bytes on the ceiling while a run goes on. A fault of that connection
+  ends each run that is on it, where it ended one. A run whose first send had no answer sends the same bytes once more,
+  over a fresh connection before. While another run is on the connection it gets the same one now, and can meet the same
+  stall. It then ends with the outcome unknown, as a first send that is not repeated does. A run that gets no connection
+  within two seconds, since another one dials it or closes it, fails as one that has sent nothing.
 - Open files: a connection holds fourteen descriptors in the daemon and twenty while it is set up, so sixteen take up to
   320. At its start the daemon raises its own soft limit to the 864 that it needs with everything else, as far as the
   hard limit lets it. Where that is too low it still admits sixteen, and its log and `eidnara doctor` give both numbers.
@@ -818,7 +831,10 @@ repository, on the evaluation host.
   `a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not` in `crates/daemon/tests/lifecycle_cli.rs`. For
   one terminal more, `stop_says_that_each_connection_of_the_daemon_is_taken` and
   `start_and_restart_say_that_each_connection_of_the_daemon_is_taken` in
-  `crates/daemon/tests/lifecycle_status_query.rs`.
+  `crates/daemon/tests/lifecycle_status_query.rs`. For the daemon's own runs,
+  `the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients` there, the three tests in
+  `crates/daemon/src/history_summarizer_producer/host_tests.rs`, and
+  `no_other_client_takes_the_room_of_the_hosts_own_process` in `crates/host-runtime/src/ring_transport.rs`.
 
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 
@@ -882,6 +898,46 @@ repository, on the evaluation host.
   `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
+
+### D70. Pi reads what the last session left when a session opens, and no request waits for it
+
+- State: in force from 2026-12-25.
+- Choice: a quarter of a second behind the opening of a session, and once more at two and a half seconds, Pi claims the
+  capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
+  session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
+  batch and bring its answer have a lane of their own in the module transport of both harnesses, so no other call of the
+  session queues behind one. A lease whose claiming route is gone goes to the next claim of its queue that gets work and
+  does not run out its 180 seconds first. A claim that gets none leaves it, so a harness that comes back can still
+  answer.
+- Reason: the model call of a capture runs in Pi, so the end of Pi cancels it, and the next session asked again only
+  beside its first request. In 14 projects with 17 labelled statements in the last message ahead of the end, the first
+  request of the next session held none of the 17 on three builds. The product keeps 8 of the 17 once they are read
+  (6 on the build of 2026-12-24), so 8 is what an earlier reading can bring, and not 17.
+- Not taken: a wait at the first request. With Haiku one extraction takes 14.5 seconds in the median and 22.9 at the
+  90th percentile, over 4,186 jobs of a replay, from the arrival of the call to the settled row. Opus 5.5 answered in
+  about 4.3 seconds, the median of 25 bench results. A wait that a user would bear ends ahead of the answer. Also not
+  taken: a block that is made anew once where Pi folds. It changes text ahead of signed thinking, which a provider can
+  refuse.
+- Known limits: it helps a user who types longer than one extraction takes. A message that is sent sooner, and `pi -p`,
+  go out without the statement. Where a Pi lost its route with a batch out and is still there, the claim of another Pi
+  has the same text read a second time. A batch that was handed back three times or more waits longer than the second
+  claim does. A session that ends while the model call of its opening runs has spent that call. An extraction counts as
+  one of the nine dispatches of each message in its batch, and behind the ninth a failure of the model or of its output
+  drops the text, which the end of a session alone never does. A batch that was given out rests first, for a second and
+  twice as long each time, up to 128. Where `memory.statement_reading` is on, a reading counts as one of the two that a
+  message gets, and behind the second it is extracted without one; the daemon forgets this count when it ends. The
+  daemon takes no count back on `cancelled`, since a claim and a cancel in turn would then never rest. A Pi that ends
+  without a word costs the same, and sooner than behind the 180 seconds. A claim also publishes what an earlier answer
+  left unpublished, and a request that does not wait for it goes out without that, so such a statement can come one turn
+  later. OpenCode asks as before.
+- Evidence: owner-queue row 367, and the tests
+  `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
+  `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
+  `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,
+  `a_lease_stays_where_another_route_ends_and_while_its_answer_is_stored` and
+  `an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch` in `crates/daemon/src/lib.rs`, and "behind a
+  session's opening tries the queue at both opening deadlines under a summarizer model" and "sends the first prompt's
+  pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`.
 
 ### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
 
@@ -1005,12 +1061,20 @@ repository, on the evaluation host.
   where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
   length; before, the front of its window was left out and nothing said so. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
-  itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon still leaves the
-  summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+  itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps the
+  summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
+  stands further back and is still left out. Where a user edited an early prompt, worked on and went back, the request
+  behind the return could begin a run before the summaries of the other branch were removed. They then stayed, and the
+  prompts that stood under their numbers were lost. No request begins such a run any more, and the next one removes its
+  summary where an earlier build has stored it. A session that has sent that next request already stays as it is until
+  the user goes back ahead of that summary, since the daemon cannot tell it from a sound one: its newest summary ends on
+  a message that the harness holds.
 - Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
-  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
-  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in
-  `crates/daemon/src/transform/window_admission.rs`.
+  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
+  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
+  `a_revert_removes_a_summary_that_was_published_behind_the_undone_segments` in
+  `crates/daemon/src/transform/window_admission.rs`, and
+  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
@@ -1049,3 +1113,29 @@ repository, on the evaluation host.
   (seen with 1.19.6).
 - Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
+
+### D82. The project documents give way where the session's first message cannot be scanned with them
+
+- State: in force from 2026-12-25.
+- Choice: the daemon asks of the session's first message (m0), as it composes it, what the store will ask: its length,
+  the scan of the whole in one piece, and the length behind the masks. Where m0 fails that and passes without the
+  project documents, the text of all of them is replaced by one line that says that they were left out, why, and what
+  brings them back, and the daemon's log names the session and the kind of the failure. Where the scan cannot finish
+  without them either, one placeholder stands for the whole message, from the first pass on. Where it is too long
+  without them too, the pass fails as before.
+- Reason: the store redacts m0 as one text and replaces all of it where the scan gives up, as it does on a match of more
+  than 32 KiB. So one long quoted value in one document took the history, the profile and every approved statement from
+  the agent, for as long as the file held it. A message over 512 KiB is refused, and the pass fails. What is served
+  without the documents is, byte for byte, what the same session has where `project_docs.files` names no file, behind
+  one more line.
+- Rejected: to lay the failure to the section in which it stood. The scan can say where a match begins that it could not
+  finish and not where it ends, so a match can run from a document into the history, and a scan of each section by
+  itself misses that.
+- Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
+  documents may have been one end of the match; the choice was made with that known. Every document goes, also those
+  without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
+  whole message. The block of what is new since the last fold (m1) is not cut in this way. The user gets no notice; the
+  line stands in the prompt, where the agent reads it.
+- Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
+  `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
+  `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
