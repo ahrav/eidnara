@@ -73,8 +73,8 @@ The embedding's share of the request's budget ends while the native call runs.
 - A selector-only request against a ready lane, and through the handler a
   counting embedder.
 - Through the handler, a prose query of more atoms than `probes` that names no
-  object, beside a scripted embedder that refuses it and one that answers behind
-  the share.
+  object, beside a scripted embedder that answers `busy` and one that answers
+  behind the share.
 
 ## Investigation log
 
@@ -125,7 +125,8 @@ as `LaneBusy` at the deadline it is given
 passes the request deadline and ends its own wait earlier, at the embedding's share
 of the budget, or on cancellation
 (`crates/daemon/src/query_route.rs#handle_retrieval_query`). A query still waiting at
-the share, for the slot or for its own native call, is `slow`, and the exact and
-lexical lanes answer. A budget that has lapsed by the time the wait ends, or that
+the share, for the slot or for its own native call, is `slow`; the exact and
+lexical lanes answer where one of them serves, and the request is `no_lane` where
+neither does. A budget that has lapsed by the time the wait ends, or that
 lapses in the scan, is `deadline`: that is the request's own exhaustion, not a lane
 degradation.

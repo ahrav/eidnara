@@ -788,7 +788,8 @@ whose call has not returned at the end of the embedding's share of the request's
 budget, is reported `unavailable` with a closed reason, `slow` for that call and
 otherwise taken from the lane's typed refusal, and never as dense completion; the
 exact and lexical fusion serves that request within the original deadline where
-one of the two lanes serves; a budget that has lapsed when the wait ends, or
+one of the two lanes serves, and the request is `no_lane` where neither does; a
+budget that has lapsed when the wait ends, or
 that lapses in the scan, is still `deadline`; a request without prose outside its
 selector mentions is never embedded and leaves a ready dense lane `undeclared`;
 inference whose failure the handler sees before the share ends, including an
@@ -807,12 +808,12 @@ level with a ready lane and through the handler with a counting embedder,
 reports the dense lane `undeclared`, carries no dense contribution, and makes
 no embedding or producer call; punctuation alone outside the mentions is not
 prose (`!!!` is refused as no probe, `id:rule,id:other` serves with the dense
-lane `undeclared`); a request over the probe bound and one
+lane `undeclared`); a request of more `id:` selectors than `probes` and one
 cancelled before its embedding step starts make no embedding call; no producer
 runs when the lane is unavailable; a prose query the lexical lane refuses is
 served by a ready dense lane alone, `degraded`, and is `no_lane` only when
 every declared lane fails, which through the handler includes a dense lane
-that refuses the query and one that is `slow`; a live
+that is `busy` and one that is `slow`; a live
 row without a vector leaves the lane `incomplete` with reason
 `coverage_shortfall` and a `max_rows` of one leaves it `row_bound`, both
 degraded; a NaN tolerance is refused at installation; a budget that has lapsed
