@@ -446,11 +446,11 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * extracted, since the project would lack `nativeCaptureHooks`.
  *
  * The daemon counts an extraction's `model_failed` against the turn the user typed. A failed call is the
- * model's where OpenCode finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that
- * `isProviderUnavailable` does not take, or answered without a usable result of the lease's model. An
- * answer cut at an output limit is `output_limit`, and one that the caller ended is `cancelled`. A status,
- * also one of OpenCode's own server, a thrown error with no word of its own and this executor's own time
- * limit are `provider_unavailable`.
+ * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
+ * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
+ * take, or answered without a usable result. An answer cut at an output limit is `output_limit`, and one that
+ * the caller ended is `cancelled`. A status, also one of OpenCode's own server, a thrown error with no word of
+ * its own and this executor's own time limit are `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -569,7 +569,11 @@ export function openCodeMemoryCaptureExecutor(
                 } | null,
                 { preferResponseOnMissingData: true },
             );
-            if (isProviderUnavailable(result?.info?.error))
+            // Another model's or provider's answer is the model's failure, however it ended.
+            const isOther =
+                (result?.info?.modelID ?? modelID) !== modelID ||
+                (result?.info?.providerID ?? providerID) !== providerID;
+            if (!isOther && isProviderUnavailable(result?.info?.error))
                 throw new NativeCaptureError("provider_unavailable");
             if (
                 !result ||

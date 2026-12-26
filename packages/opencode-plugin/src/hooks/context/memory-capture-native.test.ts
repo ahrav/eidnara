@@ -222,6 +222,10 @@ const answerOf = (info: object, more: object[] = []) => ({
     },
 });
 
+const REFUSED = {
+    name: "APIError",
+    data: { message: "400", statusCode: 400, isRetryable: false },
+};
 const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
 const RATES = "See the page on rate limits.";
 const LONG = "x".repeat(5_000);
@@ -446,6 +450,23 @@ describe("OpenCode native memory capture executor", () => {
             "output_limit",
         ],
         ["an answer with a tool part", answerOf({}, [{ type: "tool" }]), "model_failed"],
+        // An error with a status is the endpoint's, but on an answer that names another model than the lease.
+        ["a refused call", answerOf({ error: REFUSED }), "provider_unavailable"],
+        [
+            "a refused call that names no model",
+            answerOf({ error: REFUSED, modelID: undefined, providerID: undefined }),
+            "provider_unavailable",
+        ],
+        [
+            "another model's refused call",
+            answerOf({ error: REFUSED, modelID: "other" }),
+            "model_failed",
+        ],
+        [
+            "another provider's refused call",
+            answerOf({ error: REFUSED, providerID: "other" }),
+            "model_failed",
+        ],
     ])("reports %s by its word", async (_name, answered, code) => {
         const h = harness({ answered });
         lastClient = h.client;
