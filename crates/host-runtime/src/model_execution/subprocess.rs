@@ -567,19 +567,24 @@ pub async fn run(
     let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
     let handshake_deadline = limits.termination_grace;
     let handshake_abort = abort_registration.clone();
+    // The registrar runs as a task of its own. Tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends. Behind the deadline a slot that is freed for it still passes through it to the next job.
+    let mut registrar_job = tokio::spawn(registrar);
     let registrar = tokio::spawn(async move {
-        tokio::pin!(registrar);
-        tokio::select! {
+        let ended = tokio::select! {
             biased;
-            registered = &mut registrar => return registered,
-            () = handshake_abort.cancelled() => {}
-            () = tokio::time::sleep(handshake_deadline) => {}
-        }
-        // A job that has started keeps its ends, and its record is awaited.
+            ended = &mut registrar_job => Some(ended),
+            () = handshake_abort.cancelled() => None,
+            () = tokio::time::sleep(handshake_deadline) => None,
+        };
         let Some((pid_report_read, _exec_barrier_write, _pid_reported_send)) =
             take_ends(&unstarted_ends)
         else {
-            return registrar.await;
+            // A job that has started keeps its ends, and its record is awaited.
+            let ended = match ended {
+                Some(ended) => ended,
+                None => registrar_job.await,
+            };
+            return ended.unwrap_or(Ok(None));
         };
         // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The report turns readable with the pid, or when no child was forked. The poll needs no slot, no pool thread and no epoll watch, which the system can refuse.
         let mut report = [PollFd::new(&pid_report_read, PollFlags::IN)];
@@ -3785,11 +3790,7 @@ mod tests {
             timeout(BOUND, forked).await.expect("no child is forked");
         }
 
-        fn assert_the_deadline_ends_the_handshake(
-            runtime: &Runtime,
-            data: &Path,
-            free: impl FnOnce(),
-        ) {
+        fn assert_the_deadline_refuses(runtime: &Runtime, data: &Path) {
             let cancel = CancellationToken::new();
             let ended = runtime
                 .block_on(async { timeout(BOUND, run_marking(data, SHORT, &cancel)).await })
@@ -3797,6 +3798,15 @@ mod tests {
             assert_transient(ended);
             assert!(!has_a_child(), "the run's child is still at the spawner");
             assert_eq!(executions(data), 0, "the refused run executed");
+        }
+
+        fn assert_the_deadline_ends_the_handshake(
+            runtime: &Runtime,
+            data: &Path,
+            free: impl FnOnce(),
+        ) {
+            let cancel = CancellationToken::new();
+            assert_the_deadline_refuses(runtime, data);
             free();
             assert_exits(runtime.block_on(run_marking(data, LONG, &cancel)));
             assert_eq!(executions(data), 1);
@@ -3817,6 +3827,18 @@ mod tests {
             in_a_child_of("every_pool_thread_taken", |runtime, data| {
                 let release = take_the_pool(runtime);
                 assert_the_deadline_ends_the_handshake(runtime, data, || drop(release));
+            });
+        }
+
+        /// Rejects a waiter that ends with its registrar's panic: tokio panics where the system refuses the pool its first thread, and the queued job keeps the pipe ends.
+        #[test]
+        fn a_pool_without_a_thread() {
+            in_a_child_of("a_pool_without_a_thread", |_, data| {
+                let mut builder = tokio::runtime::Builder::new_current_thread();
+                // No address space holds this stack, so the system refuses the thread and still forks.
+                builder.enable_all().thread_stack_size(1 << 50);
+                let runtime = builder.build().expect("runtime");
+                assert_the_deadline_refuses(&runtime, data);
             });
         }
 
@@ -3878,6 +3900,55 @@ mod tests {
             assert!(!has_a_child(), "the run's child is still at the spawner");
             assert_eq!(executions(data), 0, "the cancelled run executed");
             assert!(took < Duration::from_secs(1), "{took:?}");
+        }
+
+        /// Starts `case` behind a run that holds the spawner and one slot: its registrar waits for a thread of another runtime. The run ends when `case` cancels the token it is given.
+        fn behind_a_held_spawner(
+            runtime: &Runtime,
+            data: &Path,
+            case: impl FnOnce(&CancellationToken),
+        ) {
+            let held = CancellationToken::new();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let other = one_thread_runtime();
+                    let _taken = take_the_pool(&other);
+                    let ended = other.block_on(run_marking(data, LONG, &held));
+                    let end = ended.expect("a cancelled run is a result").end;
+                    assert_eq!(end, SubprocessEnd::Cancelled);
+                });
+                runtime.block_on(async {
+                    until_a_child_is_forked().await;
+                    while blocking_slots().available_permits() == BLOCKING_SLOTS {
+                        sleep(Duration::from_millis(5)).await;
+                    }
+                });
+                case(&held);
+            });
+        }
+
+        /// Rejects a waiter that stops polling its registrar's wait for a slot behind the deadline: the next free slot then serves no job until the late fork.
+        #[test]
+        fn a_slot_freed_behind_the_deadline() {
+            in_a_child_of("a_slot_freed_behind_the_deadline", |runtime, data| {
+                behind_a_held_spawner(runtime, data, |held| {
+                    let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
+                    let mut rest = rest.expect("the held run has one slot");
+                    let cancel = CancellationToken::new();
+                    runtime.block_on(async {
+                        let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
+                        let pending = timeout(SHORT * 2, &mut late).await;
+                        assert!(pending.is_err(), "the fork was not late");
+                        drop(rest.split(1));
+                        let served = timeout(BOUND, off_runtime(|| ())).await;
+                        served
+                            .expect("the freed slot serves no job")
+                            .expect("the job runs");
+                        held.cancel();
+                        assert_transient(late.await);
+                    });
+                });
+            });
         }
 
         /// Rejects a pipe end, either of the two, that closes at the deadline ahead of the run's fork, also where epoll refuses to watch the pid pipe: the child's error then never reaches `spawn`, and the run ends with an unproven teardown.
