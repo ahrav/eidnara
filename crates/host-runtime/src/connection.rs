@@ -382,6 +382,12 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 return ReadExit::Peer;
             }
         };
+        // Once a close is seen here, what the endpoint had received ahead of it is dispatched no more (protocol §12); the
+        // request in hand may still be, where the close comes behind this look. A graceful drain cancels `read_cancel`
+        // alone and still serves what it had received.
+        if generation.token.is_cancelled() {
+            return ReadExit::Peer;
+        }
 
         match event {
             InboundEvent::Rejected(RejectedFrame { corr }) => {

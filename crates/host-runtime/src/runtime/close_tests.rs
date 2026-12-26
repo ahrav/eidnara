@@ -1226,6 +1226,83 @@ async fn a_pure_header_frame_with_a_failed_return_wake_ends_the_read_loop() {
     drop(leases);
 }
 
+/// A request that a connection's full bound of rejections closes it on is the last one read: one received behind it,
+/// for a live route, is not admitted. A reader that looks at no token registers it and starts its handler.
+#[tokio::test]
+async fn a_request_received_behind_the_one_that_closed_its_connection_is_not_dispatched() {
+    let (exit, admitted, closed) = read_two_requests(false).await;
+    assert!(
+        closed && matches!(exit, crate::connection::ReadExit::Peer),
+        "the full bound closes the connection: {exit:?}"
+    );
+    assert!(!admitted, "the request behind the close is not admitted");
+}
+
+/// The same request ahead of a graceful drain, which cancels `read_cancel` alone, is admitted, and the connection stands
+/// for its answers and its `Goodbye`. A reader that takes the drain for a close drops them.
+#[tokio::test]
+async fn a_request_received_ahead_of_a_drain_is_still_dispatched() {
+    let (exit, admitted, closed) = read_two_requests(true).await;
+    assert!(
+        !closed && matches!(exit, crate::connection::ReadExit::HostCancelled),
+        "the drain keeps the connection: {exit:?}"
+    );
+    assert!(admitted, "the request ahead of the drain is admitted");
+}
+
+/// Has the read loop take a request to no route and then one for a live route, both received ahead of its first look,
+/// with the connection's bound of rejections full, or in a drain where `drained`. Returns the loop's exit, whether the
+/// second was admitted, and whether the connection was closed.
+async fn read_two_requests(drained: bool) -> (crate::connection::ReadExit, bool, bool) {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let live = shared
+        .registry
+        .reserve(&generation, RouteClass::General)
+        .unwrap();
+    shared.registry.install_bound(live);
+    if drained {
+        generation.read_cancel.cancel();
+    } else {
+        generation.busy_rejects.close();
+    }
+    let budget = crate::wire::ByteBudget::new(16);
+    let (tx, rx) = tokio::sync::mpsc::channel(4);
+    let mut rings = Vec::new();
+    // No route has the first one's channel, so it needs a place under the bound.
+    for (channel, corr) in [(live.channel + 1, 7), (live.channel, 8)] {
+        let header = crate::wire::EnvelopeHeader {
+            len: 1,
+            ty: crate::wire::FrameType::Request,
+            flags: crate::wire::response_flags(false, true),
+            channel,
+            epoch: live.epoch,
+            corr,
+        };
+        let (ring, lease) = lease_whose_return_succeeds();
+        rings.push(ring);
+        let frame =
+            crate::frame_channel::InboundFrame::new(header, lease, budget.try_charge(1).unwrap());
+        tx.try_send(Ok(crate::frame_channel::InboundEvent::Frame(frame)))
+            .unwrap();
+    }
+    tx.try_send(Err(crate::frame_channel::ReadClose::Cancelled))
+        .unwrap();
+    let exit = crate::connection::read_loop(
+        &shared,
+        &generation,
+        crate::ring_transport::ShmReceiver::from_channel(rx),
+    )
+    .await;
+    let admitted = generation
+        .pending
+        .lock()
+        .unwrap()
+        .contains_key(&(live.channel, live.epoch, 8));
+    (exit, admitted, generation.token.is_cancelled())
+}
+
 /// A request refused before its copy still returns its lease; a failed return doorbell must
 /// retire the generation instead of queueing a rejection over a broken transport.
 #[tokio::test]
