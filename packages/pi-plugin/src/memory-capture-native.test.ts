@@ -268,27 +268,40 @@ it("resolves a google-antigravity lease in a registry that holds google-antigrav
     expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
 });
 
-it("takes a failed stream for the model's failure by its stop reason, whatever its text says of auth or the network", async () => {
-    let ended: Pick<AssistantMessage, "errorMessage" | "rawStopReason"> = {};
-    let thrown = false;
+/**
+ * The word for a stream that ends with an `error` event of `end`, or for a request that throws its text. The adapter
+ * reports the answer's status where one is given.
+ */
+function failedAs(
+    end: { errorMessage?: unknown; rawStopReason?: unknown },
+    { status, thrown }: { status?: number; thrown?: boolean } = {},
+): Promise<string> {
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
             find: () => captureModel,
             getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
-            streamSimple: () => {
-                if (thrown) throw new Error(ended.errorMessage);
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { onResponse(response: object): void },
+            ) => {
+                if (thrown) throw new Error(String(end.errorMessage));
+                if (status) options.onResponse({ status, headers: {} });
                 const events = createAssistantMessageEventStream();
-                const error = { ...captureResult(""), stopReason: "error" as const, ...ended };
+                const error = { ...captureResult(""), stopReason: "error", ...end } as never;
                 events.push({ type: "error", reason: "error", error });
                 return events;
             },
         },
     } as never);
-    const codeOf = () =>
-        executor({ ...CAPTURE_WORK, model: "custom-native/m" }, new AbortController().signal).then(
-            () => "resolved",
-            (error) => (error as { code: string }).code,
-        );
+    const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+    return executor(work, new AbortController().signal).then(
+        () => "resolved",
+        (error) => (error as { code: string }).code,
+    );
+}
+
+it("takes a failed stream for the model's failure by its stop reason, whatever its text says of auth or the network", async () => {
     for (const errorMessage of [
         "401 Unauthorized: invalid API key",
         "fetch failed: ECONNREFUSED",
@@ -297,11 +310,12 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
         "invalid_request_error: unsupported parameter",
         "The model refused to complete the request",
     ]) {
-        ended = { errorMessage };
-        for (thrown of [false, true])
-            expect([errorMessage, await codeOf()]).toEqual([errorMessage, "provider_unavailable"]);
+        for (const thrown of [false, true])
+            expect([errorMessage, await failedAs({ errorMessage }, { thrown })]).toEqual([
+                errorMessage,
+                "provider_unavailable",
+            ]);
     }
-    thrown = false;
     const errorMessage = "401 Unauthorized: network connection timed out";
     for (const [code, reasons] of [
         [
@@ -371,42 +385,120 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
             ],
         ],
     ] as const)
-        for (const rawStopReason of reasons) {
-            ended = { errorMessage, rawStopReason };
-            expect([rawStopReason, await codeOf()]).toEqual([rawStopReason, code]);
-        }
-    // An adapter keeps what its peer sent, and a value that is no text is no reason.
-    ended = { errorMessage, rawStopReason: 3 as never };
-    expect(await codeOf()).toBe("provider_unavailable");
-    const overflow = "prompt is too long: 213462 tokens > 200000 maximum";
-    const throttle = "Too many tokens, please wait before trying again.";
-    const long = "x".repeat(5_000);
-    for (const [text, code] of [
-        [`${overflow}. Requests can be throttled.`, "model_failed"],
-        [`${overflow}. See the page on rate limits.`, "model_failed"],
-        [`server_error: ${overflow}`, "model_failed"],
-        // pi-ai's test alone knows the first of these, and takes the others for the window as well.
-        ["Prompt exceeds max length", "model_failed"],
-        ["Error Code rate_limit_exceeded: Too many tokens", "provider_unavailable"],
-        ['{"type":"rate_limit_error","message":"Too many tokens"}', "provider_unavailable"],
-        ['{"code":"usage_not_included","message":"Too many tokens"}', "provider_unavailable"],
-        [
-            '403: {"code":"insufficient_quota","message":"Token limit exceeded"}',
-            "provider_unavailable",
-        ],
-        [`${overflow} ${long}`, "model_failed"],
-        // A throttle's words can stand behind what is read of a text.
-        [`${long} ${throttle}`, "provider_unavailable"],
-        [`Too many tokens ${long} ${throttle}`, "provider_unavailable"],
-        [`Too many tokens ${long} rate limit`, "provider_unavailable"],
-        // The throttle's words alone tell this one: it has no status, no code, and pi-ai's test takes it.
-        [throttle, "provider_unavailable"],
-        // The code of an invalid prompt tells nothing without the reason `failed`.
-        ["invalid_prompt: The model did not answer.", "provider_unavailable"],
-    ] as const) {
-        ended = { errorMessage: text };
-        expect([text, await codeOf()]).toEqual([text, code]);
-    }
+        for (const rawStopReason of reasons)
+            expect([rawStopReason, await failedAs({ errorMessage, rawStopReason })]).toEqual([
+                rawStopReason,
+                code,
+            ]);
+    // An adapter keeps what its peer sent. A value that is no text, or a blank one, is no reason.
+    for (const rawStopReason of [3, "", " "])
+        expect(await failedAs({ errorMessage, rawStopReason })).toBe("provider_unavailable");
+});
+
+const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
+const THROTTLE = "Too many tokens, please wait before trying again.";
+const LONG = "x".repeat(5_000);
+
+// The adapter reports no status here, as an extension's can. A text of the window or of the request's size is the
+// model's. One that only counts tokens tells a throttle or a used-up quota as well, and is the provider's.
+it.each([
+    [
+        "a window beside a throttle's word",
+        `${OVERFLOW}. Requests can be throttled.`,
+        "model_failed",
+    ],
+    ["a window beside a page's name", `${OVERFLOW}. See the page on rate limits.`, "model_failed"],
+    ["a window behind a server's code", `server_error: ${OVERFLOW}`, "model_failed"],
+    ["a window ahead of a long rest", `${OVERFLOW} ${LONG}`, "model_failed"],
+    [
+        "Copilot's window",
+        "rate limits apply: prompt token count of 70000 exceeds the limit of 64000",
+        "model_failed",
+    ],
+    ["z.ai's window", "Prompt exceeds max length. See the page on rate limits.", "model_failed"],
+    [
+        "LiteLLM's window",
+        "Context Window exceeded for given call. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Together's window",
+        "The input (12000 tokens) is longer than the model's context length (8192 tokens). See the page on rate limits.",
+        "model_failed",
+    ],
+    // pi-ai's test alone knows these two.
+    ["DashScope's window", "Range of input length should be [1, 98304]", "model_failed"],
+    ["a 413 at the head", "413: Request too large", "model_failed"],
+    ["a count of tokens", "Too many tokens", "provider_unavailable"],
+    ["a 429 at the head", "429 Too many tokens", "provider_unavailable"],
+    [
+        "a code at the head",
+        "Error Code usage_not_included: Too many tokens",
+        "provider_unavailable",
+    ],
+    [
+        "a code in brackets",
+        "403 Forbidden: Token limit exceeded (insufficient_quota)",
+        "provider_unavailable",
+    ],
+    [
+        "a server's code in a body",
+        '503: {"error":{"code":"server_error","message":"Too many tokens in flight"}}',
+        "provider_unavailable",
+    ],
+    [
+        "a quota with a number",
+        "insufficient_quota: Monthly account usage exceeds the limit of 1000 credits.",
+        "provider_unavailable",
+    ],
+    [
+        "a count of 413 in a server's text",
+        "server_error: Internal error after 413 ms: context deadline exceeded",
+        "provider_unavailable",
+    ],
+    [
+        "a body that pi-ai cut",
+        `503: {"message":"Too many tokens","detail":"${"x".repeat(3_950)}... [truncated 90 chars]`,
+        "provider_unavailable",
+    ],
+    ["a throttle", THROTTLE, "provider_unavailable"],
+    ["a throttle behind a long text", `${LONG} ${THROTTLE}`, "provider_unavailable"],
+    ["a count ahead of a long text", `Too many tokens ${LONG} rate limit`, "provider_unavailable"],
+    // The code of an invalid prompt tells nothing without a failed response.
+    [
+        "an invalid prompt's code",
+        "invalid_prompt: The model did not answer.",
+        "provider_unavailable",
+    ],
+] as const)("judges a failed stream with no stop reason by its text: %s", async (_name, errorMessage, code) => {
+    expect(await failedAs({ errorMessage })).toBe(code);
+});
+
+it("judges a failed stream by its stop reason, then by its answer's status, then by its text", async () => {
+    const counted = "Too many tokens";
+    for (const [end, status, code] of [
+        // A size and a throttle that the text does not tell.
+        [{ errorMessage: "See the page on rate limits." }, 413, "model_failed"],
+        [{ errorMessage: LONG }, 413, "model_failed"],
+        [{ errorMessage: OVERFLOW }, 429, "provider_unavailable"],
+        // A count of tokens is the request's fault with a 400 alone.
+        [{ errorMessage: counted }, 400, "model_failed"],
+        [{ errorMessage: counted }, 200, "provider_unavailable"],
+        [{ errorMessage: counted }, 403, "provider_unavailable"],
+        [{ errorMessage: counted }, 503, "provider_unavailable"],
+        // A server can refuse a prompt over the window with a 500.
+        [{ errorMessage: OVERFLOW }, 500, "model_failed"],
+        // The status can be an earlier attempt's, and an answer that was refused is none.
+        [{ errorMessage: "", rawStopReason: "refusal" }, 429, "model_failed"],
+        [{ errorMessage: counted, rawStopReason: "rate_limit_error" }, 200, "provider_unavailable"],
+        [{ errorMessage: OVERFLOW, rawStopReason: "rate_limit_error" }, 200, "model_failed"],
+        [{ errorMessage: OVERFLOW, rawStopReason: " " }, 200, "model_failed"],
+        // A peer's text that is no text tells nothing.
+        [{ errorMessage: ["Prompt too long"] }, 200, "provider_unavailable"],
+        [{ errorMessage: { message: OVERFLOW } }, 200, "provider_unavailable"],
+        [{ errorMessage: [OVERFLOW], rawStopReason: "refusal" }, 200, "model_failed"],
+    ] as const)
+        expect([end, status, await failedAs(end, { status })]).toEqual([end, status, code]);
 });
 
 it("judges a stream by its last event, and one without a last event by its message", async () => {
@@ -444,7 +536,7 @@ it("judges a stream by its last event, and one without a last event by its messa
         ),
     ).toBe("model_failed");
     // A peer's record that gives no reason reports no end of the model's.
-    for (const reason of [undefined, "", 3, {}]) {
+    for (const reason of [undefined, "", " ", 3, {}]) {
         const bare = { type: "done", reason, message: whole } as never;
         expect(await codeOf((s) => s.push(bare))).toBe("provider_unavailable");
     }

@@ -211,6 +211,11 @@ const answerOf = (info: object, more: object[] = []) => ({
     },
 });
 
+const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
+const RATES = "See the page on rate limits.";
+const LONG = "x".repeat(5_000);
+const inBody = (error: object) => JSON.stringify({ error });
+
 describe("OpenCode native memory capture executor", () => {
     it("isolates native auth/model execution from repository config and denies tools", async () => {
         const configs: string[] = [];
@@ -288,57 +293,6 @@ describe("OpenCode native memory capture executor", () => {
         [streamError("insufficient_quota"), "provider_unavailable"],
         [streamError("usage_not_included"), "provider_unavailable"],
         [streamError("invalid_prompt"), "model_failed"],
-        [{ name: "ContextOverflowError", data: { message: "too long" } }, "model_failed"],
-        // It names the window, and its body speaks of throttles as well.
-        [
-            {
-                name: "ContextOverflowError",
-                data: {
-                    message: "prompt is too long: 213462 tokens > 200000 maximum",
-                    responseBody: '{"error":{"help":"See the page on rate limits."}}',
-                },
-            },
-            "model_failed",
-        ],
-        [
-            {
-                name: "ContextOverflowError",
-                data: {
-                    message: "Too many tokens",
-                    responseBody: '{"error":{"type":"rate_limit_error"}}',
-                },
-            },
-            "provider_unavailable",
-        ],
-        [
-            {
-                name: "ContextOverflowError",
-                data: {
-                    message: "Monthly token limit exceeded",
-                    responseBody: '{"error":{"code":"insufficient_quota"}}',
-                },
-            },
-            "provider_unavailable",
-        ],
-        [{ name: "ContextOverflowError", data: QUOTA_REFUSAL }, "provider_unavailable"],
-        // The throttle's words stand behind what is read of the body.
-        [
-            {
-                name: "ContextOverflowError",
-                data: {
-                    message: "Too many tokens",
-                    responseBody: `${" ".repeat(5_000)}Please wait before trying again.`,
-                },
-            },
-            "provider_unavailable",
-        ],
-        [
-            {
-                name: "ContextOverflowError",
-                data: { message: "Too many tokens, please wait before trying again." },
-            },
-            "provider_unavailable",
-        ],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
     ] as const)("maps recorded error %j to %s", async (error, outcome) => {
         const h = harness({ error });
@@ -349,6 +303,114 @@ describe("OpenCode native memory capture executor", () => {
                 new AbortController().signal,
             ),
         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+    });
+
+    // OpenCode gives a refused prompt this name for its words, for a 413 or for the code of the window, and keeps no
+    // status. A text that names the window or the size is the model's. One that counts tokens or speaks of a throttle
+    // is the provider's, whatever code stands in the body.
+    it.each([
+        ["a size alone", "too long", undefined, "model_failed"],
+        ["a window beside a page's name", OVERFLOW, inBody({ help: RATES }), "model_failed"],
+        [
+            "a window beside a code",
+            OVERFLOW,
+            inBody({ code: "insufficient_quota" }),
+            "model_failed",
+        ],
+        [
+            "a window ahead of a long rest",
+            `${OVERFLOW} ${LONG}`,
+            inBody({ help: RATES }),
+            "model_failed",
+        ],
+        [
+            "a window in the body",
+            "Bad Request: Too many tokens",
+            inBody({ message: OVERFLOW }),
+            "model_failed",
+        ],
+        [
+            "Together's window",
+            "The input (12000 tokens) is longer than the model's context length (8192 tokens). Please wait before trying again.",
+            undefined,
+            "model_failed",
+        ],
+        [
+            "one request larger than a quota",
+            "Request too large for model `m` on tokens per minute (TPM): Limit 7000, Requested 7362, please reduce your message size and try again.",
+            inBody({ type: "tokens", code: "rate_limit_exceeded" }),
+            "model_failed",
+        ],
+        [
+            "the window's code",
+            "Invalid request",
+            inBody({ code: "context_length_exceeded", detail: LONG }),
+            "model_failed",
+        ],
+        [
+            "the window's code behind a long detail",
+            "Invalid request",
+            inBody({ detail: LONG, code: "context_length_exceeded" }),
+            "model_failed",
+        ],
+        ["a count of tokens", "Too many tokens", undefined, "provider_unavailable"],
+        [
+            "a quota for a time",
+            "Too many tokens in the last 60 seconds; retry in 5 seconds",
+            inBody({ code: "rate_limit_exceeded" }),
+            "provider_unavailable",
+        ],
+        [
+            "a quota for a month",
+            "Monthly token limit exceeded",
+            inBody({ code: "rate_limit_exceeded" }),
+            "provider_unavailable",
+        ],
+        [
+            "a quota with a number",
+            "Too many tokens per minute. Account usage exceeds the limit of 6000 tokens.",
+            inBody({ type: "rate_limit_error" }),
+            "provider_unavailable",
+        ],
+        [
+            "a throttle's code in a flat body",
+            "Token limit exceeded",
+            '{"type":"rate_limit_error"}',
+            "provider_unavailable",
+        ],
+        [
+            "Cerebras's quota",
+            QUOTA_REFUSAL.message,
+            QUOTA_REFUSAL.responseBody,
+            "provider_unavailable",
+        ],
+        [
+            "a throttle's words in the body",
+            "Bad Request",
+            inBody({ message: RATES }),
+            "provider_unavailable",
+        ],
+        [
+            "a count behind a long text",
+            `${LONG} Too many tokens`,
+            undefined,
+            "provider_unavailable",
+        ],
+        [
+            "Bedrock's throttle",
+            "Too many tokens, please wait before trying again.",
+            undefined,
+            "provider_unavailable",
+        ],
+    ] as const)("maps an overflow that OpenCode records for %s", async (_name, message, responseBody, outcome) => {
+        const h = harness({
+            error: { name: "ContextOverflowError", data: { message, responseBody } },
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: outcome,
+        });
     });
 
     it.each([

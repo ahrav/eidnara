@@ -11,7 +11,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
-import { detectOverflow, MAX_SCAN_CHARS } from "../../features/context/overflow-detection";
+import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
@@ -202,24 +202,21 @@ function describeFailure(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * The codes and types of an account's fault or a throttle that OpenCode records without a status. It also
- * records `invalid_prompt` so, which is a request that the model cannot take.
- */
-const PROVIDER_FAULTS: ReadonlySet<unknown> = new Set([
-    "insufficient_quota",
-    "usage_not_included",
-    "rate_limit_error",
-]);
+/** The codes of an account's fault that OpenCode records without a status. It records `invalid_prompt` so as well. */
+const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usage_not_included"]);
 
-/** OpenCode records missing/expired credentials, provider transport failures and every status
- * the provider refuses a request with on the answer; they say nothing about the model's output,
- * so they must not spend the daemon's model-failure allowance. A recorded error without a
- * status is the model's unless OpenCode marks it retryable or its body names one of
- * `PROVIDER_FAULTS`. A `ContextOverflowError` is a request that was too long and stays the
- * model's, for which the daemon sends a smaller extraction. OpenCode gives that name to some
- * throttles as well, and those are the provider's where the text names no window. A text that
- * is longer than what is read of it can hold a throttle's words behind that. */
+/**
+ * Whether an error that OpenCode recorded on the answer says nothing about the model's output, so that it must not
+ * spend the daemon's model-failure allowance. A `ProviderAuthError` always does. An `APIError` does where it has a
+ * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body.
+ *
+ * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
+ * can make a later extraction smaller. OpenCode gives the name to throttles and used-up quotas as well, for words that
+ * count tokens. Such words and a throttle's are the provider's, unless the text or the body names the window. No code
+ * of a fault is read there: `rate_limit_exceeded` also stands on one request that is larger than a quota.
+ *
+ * An error of any other name is the model's.
+ */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
@@ -227,26 +224,22 @@ function isProviderUnavailable(error: unknown): boolean {
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
-    const body = failure.data?.responseBody;
+    const text = String(failure.data?.message);
+    const body = String(failure.data?.responseBody);
     if (failure.name === "ContextOverflowError")
         return (
-            !detectOverflow(failure.data).isOverflow &&
-            (!isLengthRefusal(error) ||
-                namesProviderFault(body) ||
-                [failure.data?.message, body].some((text) => String(text).length > MAX_SCAN_CHARS))
+            !namesWindow(text) &&
+            !namesWindow(body) &&
+            (countsTokens(text) || !isLengthRefusal(error))
         );
     if (failure.name !== "APIError") return false;
-    return (
-        failure.data?.isRetryable === true ||
-        typeof failure.data?.statusCode === "number" ||
-        namesProviderFault(body)
-    );
+    const status = failure.data?.statusCode;
+    return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
 }
 
-function namesProviderFault(responseBody: unknown): boolean {
+function isAccountFault(responseBody: string): boolean {
     try {
-        const { code, type } = JSON.parse(String(responseBody)).error;
-        return PROVIDER_FAULTS.has(code) || PROVIDER_FAULTS.has(type);
+        return ACCOUNT_FAULTS.has(JSON.parse(responseBody).error.code);
     } catch {
         // No body, or one in another form: it names nothing.
         return false;

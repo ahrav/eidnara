@@ -11,6 +11,8 @@ import type { ContextLimitProvenance } from "../../shared/context-limit-provenan
  *     https://github.com/earendil-works/pi-mono/blob/main/packages/ai/src/utils/overflow.ts
  */
 
+const COUNTED_LIMIT = /exceeds the limit of \d+/i;
+
 /**
  * emerge.
  *
@@ -25,7 +27,7 @@ export const OVERFLOW_PATTERNS: ReadonlyArray<RegExp> = [
     /reduce the length of the messages/i, // Groq
     /maximum context length is \d+ tokens/i, // OpenRouter, DeepSeek, vLLM
     /maximum model length is \d+/i, // vLLM
-    /exceeds the limit of \d+/i, // GitHub Copilot
+    COUNTED_LIMIT, // GitHub Copilot
     /exceeds the available context size/i, // llama.cpp server
     /greater than the context length/i, // LM Studio
     /context window exceeds limit/i, // MiniMax
@@ -234,6 +236,27 @@ function matchOverflowPattern(message: string): RegExp | undefined {
         if (pattern.test(message)) return pattern;
     }
     return undefined;
+}
+
+const WINDOW_PATTERNS = [
+    ...OVERFLOW_PATTERNS.filter((pattern) => pattern !== COUNTED_LIMIT),
+    /prompt(?: token count of [\d,]+)? exceeds the limit of \d+/i, // GitHub Copilot
+    // z.ai, LiteLLM and Together AI
+    /prompt exceeds max length|context window exceeded|longer than the model'?s context length/i,
+];
+
+/**
+ * Whether the head of a provider's text names the model's window or the size of the request. It is stricter than
+ * `detectOverflow`, which also takes any numeric limit and a 413 anywhere in the text.
+ */
+export function namesWindow(text: string): boolean {
+    const head = text.slice(0, MAX_SCAN_CHARS);
+    return WINDOW_PATTERNS.some((pattern) => pattern.test(head));
+}
+
+/** Whether a text holds a wording by which providers tell a long request, a throttle and a used-up quota alike. */
+export function countsTokens(text: string): boolean {
+    return /too many tokens|token limit exceeded|exceeds the limit of \d+/i.test(text);
 }
 
 function hasStatus413(message: string): boolean {

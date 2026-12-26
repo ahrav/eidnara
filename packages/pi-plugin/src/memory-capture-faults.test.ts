@@ -231,8 +231,7 @@ describe("the capture executor at an endpoint that answers", () => {
         expect(await reported(url)).toBe("output_limit");
     });
 
-    // The provider reports it, by a status or a stop reason, and the fault is the request's: the daemon has to
-    // send a smaller extraction.
+    // The provider reports it, by a status or a stop reason, and the fault is the request's.
     it("reports a prompt over the model's window as model_failed, and a throttle that counts tokens as provider_unavailable", async () => {
         const over = await peer(
             anthropicError(
@@ -265,16 +264,33 @@ describe("the capture executor at an endpoint that answers", () => {
             ),
         );
         expect(await reported(quota)).toBe("provider_unavailable");
-        // The code in its body tells this one, and the status as well.
-        const coded = await peer(
-            anthropicError("429 Too Many Requests", "rate_limit_error", "Too many tokens"),
+        // A throttle, an account's fault and a server's by the status, with words that count tokens alike.
+        for (const [status, type, message] of [
+            ["429 Too Many Requests", "too_many_tokens_error", "Too many tokens"],
+            [
+                "429 Too Many Requests",
+                "too_many_tokens_error",
+                "prompt is too long for this minute",
+            ],
+            ["403 Forbidden", "billing_error", "Monthly token limit exceeded"],
+            ["503 Service Unavailable", "overloaded_error", "Too many tokens per second"],
+        ] as const) {
+            const url = await peer(anthropicError(status, type, message));
+            expect([status, message, await reported(url)]).toEqual([
+                status,
+                message,
+                "provider_unavailable",
+            ]);
+        }
+        // A size by the status alone, beside a page's name that speaks of a throttle.
+        const large = await peer(
+            anthropicError(
+                "413 Request Entity Too Large",
+                "invalid_request_error",
+                "See the page on rate limits.",
+            ),
         );
-        expect(await reported(coded)).toBe("provider_unavailable");
-        // The status alone tells this one: no code and no word of its text says that it is a throttle.
-        const status = await peer(
-            anthropicError("429 Too Many Requests", "too_many_tokens_error", "Too many tokens"),
-        );
-        expect(await reported(status)).toBe("provider_unavailable");
+        expect(await reported(large)).toBe("model_failed");
     });
 
     // The provider ends the answer itself, so its end was seen, and it is neither whole nor cut.
@@ -362,7 +378,12 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
         for (const [code, message, word] of [
             ["server_error", "The model did not answer.", "provider_unavailable"],
             ["server_error", "Monthly token limit exceeded", "provider_unavailable"],
-            ["rate_limit_exceeded", "Too many tokens", "provider_unavailable"],
+            ["usage_not_included", "Too many tokens", "provider_unavailable"],
+            [
+                "rate_limit_exceeded",
+                "Too many tokens: usage this minute exceeds the limit of 6000.",
+                "provider_unavailable",
+            ],
             ["insufficient_quota", "Token limit exceeded", "provider_unavailable"],
             ["invalid_prompt", "The model did not answer.", "model_failed"],
             [

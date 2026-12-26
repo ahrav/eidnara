@@ -9,10 +9,10 @@ import {
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
-    detectOverflow,
+    countsTokens,
     MAX_SCAN_CHARS,
+    namesWindow,
 } from "@eidnara/opencode/features/context/overflow-detection";
-import { isThrottle } from "@eidnara/opencode/hooks/context/refusals";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
     NativeCaptureError,
@@ -37,39 +37,32 @@ const FAULT_STOP =
 const ANSWER_STOP =
     /^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|cancelled|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
 
-/**
- * A code of the endpoint's or the account's fault, as pi-ai's texts hold it: ahead of the provider's message,
- * or in the body of the answer. `rate_limit_exceeded` in a body also names a request larger than a quota.
- */
-const ENDPOINT_CODE =
-    /^(?:Error Code )?(?:server_error|rate_limit_exceeded|insufficient_quota): |"(?:insufficient_quota|usage_not_included|rate_limit_error)"/;
+/** Whether a peer's record gives a reason. */
+const isReason = (reason: unknown): reason is string =>
+    typeof reason === "string" && /\S/.test(reason);
 
 /**
- * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
- * over the model's window, for which the daemon then sends a smaller extraction. A text that names the window
- * tells it, whatever code or throttle's words stand beside it. pi-ai's own test knows more providers' texts,
- * and takes some throttles that count tokens for one. So it is asked only of a text that has no such code or
- * words and that `isThrottle` reads whole. Both of the package's tests read the head of a text alone.
+ * Whether pi-ai's `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
+ * over the model's window or the size of a request. `model_failed` is the word by which the daemon can make a later
+ * extraction smaller. `status` is the last one that the adapter reported, and an adapter can report none.
+ *
+ * A text that names the window tells it, whatever code or throttle's words stand beside it. pi-ai's own test knows
+ * more providers' texts. It also takes words that count tokens, by which a throttle and a used-up quota are told as
+ * well, so those count with a 400 alone.
  */
-function isModelFailure(message: AssistantMessage): boolean {
+function isModelFailure(message: AssistantMessage, status: number | undefined): boolean {
     const reason = message.rawStopReason;
-    if (
-        typeof reason === "string" &&
-        reason &&
-        !FAULT_STOP.test(reason) &&
-        !ANSWER_STOP.test(reason)
-    )
-        return true;
-    const text = message.errorMessage ?? "";
+    if (isReason(reason) && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
+    // The Pi Messages adapter passes its peer's text on as it is.
+    const text = typeof message.errorMessage === "string" ? message.errorMessage : "";
     // A failed response whose code alone tells that the model cannot take the prompt. The Codex adapter keeps
     // neither the reason nor the code, and a stream's `error` event has no reason, so there it is not told.
     if (reason === "failed" && text.startsWith("invalid_prompt: ")) return true;
+    if (status === 413 || status === 429) return status === 413;
     return (
-        detectOverflow(text).isOverflow ||
-        (text.length <= MAX_SCAN_CHARS &&
-            !ENDPOINT_CODE.test(text) &&
-            !isThrottle(text) &&
-            isContextOverflow(message))
+        namesWindow(text) ||
+        ((status === 400 || !countsTokens(text)) &&
+            isContextOverflow({ ...message, errorMessage: text.slice(0, MAX_SCAN_CHARS) }))
     );
 }
 
@@ -240,22 +233,18 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                             throw new NativeCaptureError("output_limit");
                         text += event.delta;
                     }
-                    // A 429 is a throttle, whatever its text says of tokens.
                     if (event.type === "error")
                         throw new NativeCaptureError(
-                            status !== 429 && isModelFailure(event.error)
+                            isModelFailure(event.error, status)
                                 ? "model_failed"
                                 : "provider_unavailable",
                         );
                     // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
-                    if (
-                        event.type === "done" &&
-                        (typeof event.reason !== "string" || !event.reason)
-                    )
-                        throw new NativeCaptureError("provider_unavailable");
+                    if (event.type === "done" && event.reason === "length")
+                        throw new NativeCaptureError("output_limit");
                     if (event.type === "done" && event.reason !== "stop")
                         throw new NativeCaptureError(
-                            event.reason === "length" ? "output_limit" : "model_failed",
+                            isReason(event.reason) ? "model_failed" : "provider_unavailable",
                         );
                 }
                 if (controller.signal.aborted) throw new NativeCaptureError("cancelled");

@@ -17,11 +17,6 @@ const THROTTLED = new RegExp(
     "i",
 );
 
-/** Whether a provider's text says that it is busy, or that the caller asked too often. */
-export function isThrottle(text: string): boolean {
-    return THROTTLED.test(text.slice(0, MAX_SCAN_CHARS));
-}
-
 /**
  * Whether an error that OpenCode has named says that the request was too long. OpenCode keeps the
  * text and the body of the answer, and no status. It gives a throttle this name as well where the text
@@ -34,7 +29,7 @@ export function isLengthRefusal(error: unknown): boolean {
     const data = readOwnDataProperty(error, "data");
     return !["message", "responseBody"].some((key) => {
         const text = readOwnDataProperty(data, key);
-        return typeof text === "string" && isThrottle(text);
+        return typeof text === "string" && THROTTLED.test(text.slice(0, MAX_SCAN_CHARS));
     });
 }
 
