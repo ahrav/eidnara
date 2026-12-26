@@ -338,10 +338,33 @@ fn the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots() {
     fixture.shutdown();
 }
 
+/// The descriptor table that this machine gives a process that reserves nothing: a program that only waits, started
+/// as the fixture daemon is, from this process, through the same shell and under the same soft limit of `limit`
+/// descriptors. Linux sizes it by the highest descriptor this process holds at the fork, among them each one that the
+/// test's own parent left it.
+fn table_given_under(limit: u64) -> u64 {
+    let mut control = under_descriptor_limit(limit, Path::new("sleep"))
+        .arg("60")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the control starts");
+    let process = Pid::from_raw(control.id().cast_signed()).expect("a process id");
+    let slots = table_slots(process);
+    control.kill().expect("the control is ended");
+    control.wait().expect("the control is reaped");
+    slots
+}
+
 /// A daemon that is refused its slot starts with the table it was given. The fixture daemon starts under a soft limit
 /// of 128 with slot 127 taken, which it inherits from the test, so that the limit's last slot has no free one behind
-/// it: it gets ready, holds the 128 slots that a parent with descriptor 127 gives it, and ends with no error. A start
-/// that fails on the refused duplication writes no readiness.
+/// it: it gets ready, holds slot 127, keeps the table it was given, and ends with no error. A start that fails on the
+/// refused duplication writes no readiness. The table it was given is the one that a control gets, a program that only
+/// waits and is started the same way right before the fixture and right after it: 128 slots where this process holds
+/// no descriptor above 127, and more where the test's own parent left it one, so the test names no size of its own.
+/// Two controls that differ mean that this process opened or closed a descriptor between them, and the launch is made
+/// again, three times at the most.
 #[test]
 fn a_daemon_whose_reserved_slot_is_taken_starts_with_the_table_it_was_given() {
     // Built ahead of the slot, so that no build inherits it.
@@ -350,15 +373,28 @@ fn a_daemon_whose_reserved_slot_is_taken_starts_with_the_table_it_was_given() {
     let taken = rustix::io::fcntl_dupfd_cloexec(std::io::stderr(), 127).expect("a descriptor");
     assert_eq!(taken.as_raw_fd(), 127, "slot 127 was not free");
     rustix::io::fcntl_setfd(&taken, rustix::io::FdFlags::empty()).expect("the slot is inherited");
-    let root = tempfile::tempdir().expect("a state root");
-    let launch = Launch::at(root.path().to_owned());
-    let fixture = launch.descriptor_limit(128).start();
-    drop(taken);
-    let inherited = format!("/proc/{}/fd/127", fixture.pid());
-    assert!(
-        std::fs::symlink_metadata(&inherited).is_ok(),
-        "the fixture daemon does not hold {inherited}"
+    let mut launches = Vec::new();
+    for _ in 0..3 {
+        let before = table_given_under(128);
+        let root = tempfile::tempdir().expect("a state root");
+        let launch = Launch::at(root.path().to_owned());
+        let fixture = launch.descriptor_limit(128).start();
+        let after = table_given_under(128);
+        let inherited = format!("/proc/{}/fd/127", fixture.pid());
+        assert!(
+            std::fs::symlink_metadata(&inherited).is_ok(),
+            "the fixture daemon does not hold {inherited}"
+        );
+        let started_with = table_slots(process_of(&fixture));
+        fixture.shutdown();
+        if before == after {
+            assert_eq!(started_with, before, "the table changed");
+            return;
+        }
+        launches.push((before, started_with, after));
+    }
+    panic!(
+        "the controls ahead of and behind the daemon differed in each of three launches; the tables of the control \
+         ahead, the daemon and the control behind were {launches:?}"
     );
-    assert_eq!(table_slots(process_of(&fixture)), 128, "the table changed");
-    fixture.shutdown();
 }
