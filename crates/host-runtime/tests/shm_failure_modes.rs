@@ -258,8 +258,9 @@ async fn the_wait_for_a_place_counts_from_the_accept() {
     host.shutdown_gracefully().await;
 }
 
-/// Each connect comes while the connection ahead of it still gives its place back: first the permit, then the memory of the
-/// rings. A host that refuses the client for the memory fails here within a few turns.
+/// Twenty clients in a row take the one place, each right behind the close of the one ahead of it. The place is mostly back
+/// by the time the next one asks, so `a_connect_waits_for_a_place_that_is_taken_when_it_comes` holds the wait for the
+/// permit, and `a_place_whose_rings_a_peer_still_holds_is_told_as_full` the wait for the memory of the rings.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_connect_right_behind_a_close_waits_for_the_place() {
     let _serial = serial_failure_test().await;
@@ -274,7 +275,8 @@ async fn a_connect_right_behind_a_close_waits_for_the_place() {
 }
 
 /// A peer that has left the setup socket and still holds its rings keeps their memory and no permit. The next client hears
-/// that the daemon is full, and no socket that closes without a word.
+/// that the daemon is full, and no socket that closes without a word. One that still waits when they are let go of gets
+/// the place: a host that takes one look for their memory refuses it at once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_place_whose_rings_a_peer_still_holds_is_told_as_full() {
     let _serial = serial_failure_test().await;
@@ -292,10 +294,12 @@ async fn a_place_whose_rings_a_peer_still_holds_is_told_as_full() {
         .await
         .expect_err("the rings are held");
     assert!(refused.is_daemon_full(), "{refused}");
+    let path = host.publication_path();
+    let next = tokio::spawn(async move { Client::connect(path).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!next.is_finished(), "the next client waits for the rings");
     drop(rings);
-    let next = Client::connect(host.publication_path())
-        .await
-        .expect("the rings are let go of");
+    let next = next.await.unwrap().expect("the rings are let go of");
     next.close().await.unwrap();
     host.shutdown_gracefully().await;
 }

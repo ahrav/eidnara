@@ -861,17 +861,40 @@ pub(crate) fn worker_descriptor(
 /// backing charge is treated as retained by the peer.
 const PEER_RELEASE_GRACE: Duration = Duration::from_secs(2);
 
-/// Whether the peer releases both rings within `grace`.
+/// Whether the peer releases both rings, waited for until one deadline `grace` from now. End-of-file stays
+/// once a doorbell reads it, so the two are waited for in turn.
 fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
     let deadline = StdInstant::now() + grace;
+    doorbells
+        .iter()
+        .all(|doorbell| doorbell_reaches_eof(doorbell, deadline))
+}
+
+/// Whether `doorbell` reads end-of-file, waited for until `deadline`. One last look follows the deadline, so
+/// a release right behind it still counts. Between two looks the thread parks until the peer closes its end.
+/// A queued wake token ends no park, so a peer that keeps writing them does not set the pace of the looks,
+/// and the look behind the close reads through the tokens. An interrupted `poll` is followed by a look at
+/// once, and a failed one by a look 10 ms later, or at the deadline, so a repeated failure does not spin.
+fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::io::Errno;
     loop {
-        if peer_released(doorbells) {
+        if doorbell_at_eof(doorbell) {
             return true;
         }
-        if StdInstant::now() >= deadline {
+        let left = deadline.saturating_duration_since(StdInstant::now());
+        if left.is_zero() {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        let timeout = Timespec {
+            tv_sec: left.as_secs().try_into().unwrap_or(i64::MAX),
+            tv_nsec: left.subsec_nanos().into(),
+        };
+        // Each error but an interruption returns at once, so `left` is still what is left.
+        let mut end = [PollFd::new(doorbell, PollFlags::RDHUP)];
+        if poll(&mut end, Some(&timeout)).is_err_and(|error| error != Errno::INTR) {
+            std::thread::sleep(left.min(Duration::from_millis(10)));
+        }
     }
 }
 
@@ -4375,6 +4398,7 @@ mod tests {
     #[tokio::test]
     async fn a_peer_still_attached_after_an_orderly_close_keeps_the_backing_charge_in_quarantine() {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let begun = StdInstant::now();
         let PreparedRing {
             descriptor,
             descriptors,
@@ -4403,11 +4427,20 @@ mod tests {
             accounting.active == ResourceCharges::ZERO
         })
         .await;
+        let held = begun.elapsed();
         assert_eq!(accounting.active, ResourceCharges::ZERO);
         assert_ne!(
             accounting.quarantined,
             ResourceCharges::ZERO,
             "the peer still maps both pools, so nothing is proved released"
+        );
+        // The charge moves two seconds behind the endpoint's exit (`docs/payload-pool-protocol.md`, Section 9).
+        // The endpoint can exit ahead of the cancellation, since its sender is dropped where the connection is
+        // prepared, so the time runs from ahead of that. A host that stalls for a second fails the upper bound,
+        // as it fails the endpoint's exit above.
+        assert!(
+            (Duration::from_secs(2)..Duration::from_secs(3)).contains(&held),
+            "the peer kept the charge active for {held:?}"
         );
         drop(peer);
     }
@@ -4714,6 +4747,155 @@ mod tests {
         // end as `ECONNRESET` on the first read and end-of-file on the next.
         drop(peer);
         assert!(doorbell_at_eof(&data_doorbells(&rings).unwrap()[0]));
+    }
+
+    /// How often the thread `task` of this process gave the processor up of its own accord.
+    fn voluntary_switches(task: rustix::thread::Pid) -> u64 {
+        let status = std::fs::read_to_string(format!("/proc/self/task/{task}/status")).unwrap();
+        let count = status
+            .lines()
+            .find_map(|row| row.strip_prefix("voluntary_ctxt_switches:"))
+            .unwrap();
+        count.trim().parse().unwrap()
+    }
+
+    /// Runs the wait on a spare pair of doorbells, to its deadline and then to a release, and reads the
+    /// status file, on the calling thread. A first run through that code can wait for the disk to bring its
+    /// pages in, and each such wait counts as a voluntary switch; a counted wait comes behind this one.
+    fn warm_the_wait() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let doorbells = data_doorbells(&rings).unwrap();
+        let ends = [&rings.first, &rings.second].map(|ring| ring.attachment().unwrap());
+        assert!(!await_peer_release(&doorbells, Duration::from_millis(1)));
+        drop(ends);
+        assert!(await_peer_release(&doorbells, Duration::from_millis(1)));
+        voluntary_switches(rustix::thread::gettid());
+    }
+
+    /// The answer of a wait for a peer's release, and how often its thread parked. `peer` takes the peer's ends
+    /// of the two doorbells once that thread has given the processor up or ended, or after 5,000 looks for that,
+    /// so that a wait that spins ends too.
+    fn wait_beside(grace: Duration, peer: impl FnOnce([UnixStream; 2])) -> (bool, u64) {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let doorbells = data_doorbells(&rings).unwrap();
+        let ends = [&rings.first, &rings.second].map(|ring| {
+            let ([_, end, _], _) = ring.attachment().unwrap().into_parts();
+            UnixStream::from(end)
+        });
+        let (started, start) = std::sync::mpsc::channel();
+        let wait = std::thread::spawn(move || {
+            warm_the_wait();
+            let task = rustix::thread::gettid();
+            started.send((task, voluntary_switches(task))).unwrap();
+            // The count starts behind the send, whose first run can wait for the disk as the wait's can.
+            let before = voluntary_switches(task);
+            let released = await_peer_release(&doorbells, grace);
+            (released, voluntary_switches(task) - before)
+        });
+        let (task, before) = start.recv().unwrap();
+        let _ = (0..5_000).find(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            wait.is_finished() || voluntary_switches(task) > before
+        });
+        peer(ends);
+        wait.join().unwrap()
+    }
+
+    /// The wait for a peer's release parks until a doorbell reads end-of-file, so the waiting thread gives the
+    /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
+    /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
+    /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
+    /// never gives it up.
+    #[test]
+    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+        use std::io::Write;
+        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| {
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(10));
+                for end in &mut ends {
+                    end.write_all(&[1]).unwrap();
+                }
+            }
+        });
+        assert!(released);
+        assert!(
+            (1..=3).contains(&parked),
+            "the waiting thread parked {parked} times"
+        );
+    }
+
+    /// The two doorbells share one grace of 1 s, and a peer has all of it. One that lets its first ring go 0.3 s
+    /// into the grace and its second at 0.6 s is released: a wait that gives up at half the grace reads it as not
+    /// released. One that lets its first ring go at 0.8 s and its second at 1.5 s is not released: a wait that
+    /// gives the second doorbell a grace of its own runs to 1.8 s and reads that peer as released. For each peer
+    /// the thread parks once on each doorbell, and the test takes a third time as slack: a wait that looks every
+    /// 250 ms parks four times or more for the second peer, whether or not the peer's close also wakes it. On a
+    /// loaded host a peer that runs 0.4 s late lets its second ring go behind the grace, and a waiting thread
+    /// that wakes half a second late finds the second ring gone at its last look; each fails this test with no
+    /// fault in the wait. Where the second peer's first ring goes 0.2 s late, the wait ends ahead of the second
+    /// doorbell, and the test then passes without asking it.
+    #[test]
+    fn the_second_doorbell_has_what_the_first_left_of_the_grace() {
+        for (first_gone, second_gone, inside) in [(300, 600, true), (800, 1_500, false)] {
+            let (released, parked) = wait_beside(Duration::from_secs(1), |[first, second]| {
+                std::thread::sleep(Duration::from_millis(first_gone));
+                drop(first);
+                std::thread::sleep(Duration::from_millis(second_gone - first_gone));
+                drop(second);
+            });
+            assert_eq!(
+                released, inside,
+                "rings let go {first_gone} ms and {second_gone} ms into a grace of 1 s"
+            );
+            assert!(
+                (1..=3).contains(&parked),
+                "the waiting thread parked {parked} times for rings let go {first_gone} ms and {second_gone} ms in"
+            );
+        }
+    }
+
+    /// A peer that drops its first ring and keeps the second is not released, also where the second doorbell is
+    /// readable during the wait: it holds one token more than a look reads, so a look leaves it readable. The
+    /// peer's end of the second doorbell stands for the ring it keeps. A wait that asks the first doorbell alone,
+    /// or takes a readable doorbell for one at end-of-file, answers that the peer released; an endpoint would then
+    /// leave the charge out of quarantine while the peer holds that ring. With under a second left and one
+    /// doorbell at end-of-file the wait still parks: one that spins there parks 0 times. `LOOK` restates what one
+    /// look of `doorbell_at_eof` reads, and the test fails where the two differ, so they change together. With no
+    /// time left the wait still takes its one look and sees a peer that has let go.
+    #[test]
+    fn a_peer_that_keeps_its_second_ring_is_not_released() {
+        use std::io::{Read, Write};
+        const LOOK: usize = 16 * 4096;
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let doorbells = data_doorbells(&rings).unwrap();
+        drop(rings.first.attachment().unwrap());
+        let ([_, kept, _], _) = rings.second.attachment().unwrap().into_parts();
+        let mut kept = UnixStream::from(kept);
+        kept.write_all(&[1; LOOK + 1]).unwrap();
+        assert!(!doorbell_at_eof(&doorbells[1]));
+        let left = (&doorbells[1]).read(&mut [0; 2]).ok();
+        assert_eq!(left, Some(1), "one look reads LOOK bytes");
+        kept.write_all(&[1; LOOK + 1]).unwrap();
+        warm_the_wait();
+        let before = voluntary_switches(rustix::thread::gettid());
+        assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
+        let parked = voluntary_switches(rustix::thread::gettid()) - before;
+        assert!(
+            (1..=3).contains(&parked),
+            "the waiting thread parked {parked} times"
+        );
+        // Two looks end at a token ahead of the end-of-file that the third one reads. The peer has closed by
+        // then, so none of them is waited for: a wait that sleeps between its looks parks twice.
+        kept.write_all(&[1; 2 * LOOK + 1]).unwrap();
+        drop(kept);
+        let before = voluntary_switches(rustix::thread::gettid());
+        assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
+        let parked = voluntary_switches(rustix::thread::gettid()) - before;
+        assert!(parked <= 1, "the waiting thread parked {parked} times");
+        assert!(
+            await_peer_release(&doorbells, Duration::ZERO),
+            "a wait with no time left takes one look"
+        );
     }
 
     #[tokio::test]
