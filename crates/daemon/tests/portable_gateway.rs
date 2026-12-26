@@ -1939,6 +1939,9 @@ fn the_gateway_depends_on_no_logging_crate() {
     );
 }
 
+/// Whether the host refuses a request.
+type Refuses = fn(&Value) -> bool;
+
 /// What a scripted host is told to do at its admission boundary, and what it saw there.
 #[derive(Default)]
 struct Script {
@@ -1955,7 +1958,7 @@ struct Script {
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
     /// The requests the host answers with `invalid_params`.
-    refuses: Mutex<Option<fn(&Value) -> bool>>,
+    refuses: Mutex<Option<Refuses>>,
     /// Whether the host takes requests yet.
     active: AtomicBool,
 }
