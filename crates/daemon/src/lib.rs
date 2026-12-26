@@ -5721,8 +5721,10 @@ impl HandlerCore {
             return Some("authority_project_resolution_failed");
         };
         let mut config = self.effective_config(&binding.project_root);
-        // The load is shared with the config cache, so a pass that carries `false` turns memory off in a copy of it.
-        Arc::make_mut(&mut config).memory_enabled &= parsed.memory_enabled;
+        // The load is shared with the config cache, so a pass that carries `false` turns memory off in a copy of it. The request's own member is read here: `binding` also holds the route's reading at its open, which recovery does not go by.
+        if !parsed.memory_enabled {
+            Arc::make_mut(&mut config).memory_enabled = false;
+        }
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -48463,21 +48465,25 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     }
 
-    /// A pass that carries `memory_enabled` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
+    /// A pass that carries `memory_enabled` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation, also on a route that was opened with memory off. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
     #[tokio::test(flavor = "current_thread")]
     async fn a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers() {
-        for (loaded, member, settled) in [
-            (true, None, false),
-            (true, Some(false), true),
-            (false, Some(true), true),
+        for (opened, loaded, member, settled) in [
+            (true, true, None, false),
+            (false, true, None, false),
+            (true, true, Some(false), true),
+            (true, false, Some(true), true),
         ] {
-            let case = format!("load {loaded}, member {member:?}");
-            let config = DaemonConfig {
-                memory_enabled: loaded,
+            let case = format!("route {opened}, load {loaded}, member {member:?}");
+            let reading = |memory_enabled| DaemonConfig {
+                memory_enabled,
                 ..default_test_config()
             };
             let producer = Arc::new(ProducerState::default());
-            let (handler, store, _dir, _project) = handler_with_store(producer, config);
+            let (handler, store, _dir, project) = handler_with_store(producer, reading(loaded));
+            let mut route = binding(project.to_str().unwrap(), "ses");
+            route.config = reading(opened);
+            handler.bind_route(test_route(7), route);
             seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
             seed_retained_reservation(&store);
             let mut pass = request(big_messages());
