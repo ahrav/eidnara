@@ -994,11 +994,22 @@ async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
     support::stopped_peer::ask_and_stop().await;
 }
 
+/// The most the shipped host's `stop` may take beside a stopped peer: the 2 s stall bound, the rest of the teardown and
+/// a loaded machine's scheduling, short of the 10 s shutdown deadline.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STOP_BESIDE_A_PEER: Duration = Duration::from_secs(8);
+
+/// What the daemon's log says of a client that the stall rule retired.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
+                          answer or the host's stop waited";
+
 /// The shipped host end to end: beside a client that is stopped with page answers it never reads, which hold the
-/// daemon's shared egress budget, `stop` exits 0 and the daemon is stopped. On the base the stop's answer waited
-/// behind the stopped client for its 30 s frame deadline; here the stall rule retires the client, and the answer
-/// draws on the terminal reserve. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host
-/// runtime's dispatch tests separates the second from the first.
+/// daemon's shared egress budget, `stop` exits 0 inside [`STOP_BESIDE_A_PEER`] and the daemon is stopped, with nobody
+/// but the drain waiting behind that client. A daemon whose drain is no wait of the stall rule keeps the client to its
+/// 10 s shutdown deadline. Nothing here asks for bytes of that budget ahead of the stop, since such a wait would retire
+/// the client first. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host runtime's dispatch tests
+/// holds the stop's answer to the terminal reserve.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
@@ -1034,32 +1045,45 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     support::direct_host::wait_for_store(&client, readiness, "readiness").await;
     support::stopped_peer::fill_workspaces(&client).await;
 
-    let peer = support::stopped_peer::StoppedPeer::start(
+    let mut peer = support::stopped_peer::StoppedPeer::start(
         "a_peer_of_the_shipped_host_asks_for_pages_and_stops",
         &publication,
     )
     .await;
-    // The stall is met once a route open, whose answer is charged to the egress budget, waits on it.
-    let deadline = tokio::time::Instant::now() + BUDGET;
-    while let Ok(route) = tokio::time::timeout(
-        Duration::from_millis(200),
-        support::stopped_peer::plugin_route(&client, support::stopped_peer::SMALL, "probe"),
-    )
-    .await
-    {
-        client.close_route(route).await.expect("route closes");
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the stopped peer's answers never held the egress budget"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    // The daemon builds the pages that the peer asked for before it stopped, more than its ring takes. A stop that comes
+    // ahead of them cancels them and meets no stall. The wait is no proof that they are built, which the line below is;
+    // it is short of the frame deadline, and past the stall bound, so the drain retires the peer at once.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let log = coordination_dir(&janitor.root).join("eidnara.log");
+    let retired = || {
+        let log = std::fs::read_to_string(&log).expect("the daemon's log");
+        log.lines().filter(|line| *line == STALL_LINE).count()
+    };
+    assert_eq!(retired(), 0, "the peer stands until the stop");
 
+    let asked = std::time::Instant::now();
     let stopped = tokio::task::spawn_blocking(move || run(&data, &["stop"]));
     let out = stopped.await.expect("stop runs");
+    let took = asked.elapsed();
+    eprintln!("the stop beside the stopped peer took {took:?}");
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
     janitor.active = false;
+    assert!(
+        peer.stands(),
+        "the peer's process stands stopped to the end"
+    );
+    assert!(
+        took < STOP_BESIDE_A_PEER,
+        "the stop beside the stopped peer took {took:?}"
+    );
+    // Nobody but the drain waited, so this line shows that the peer held the budget and that the drain retired it. The
+    // daemon writes it on a thread that the stop does not wait for, and that its exit can cut short.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while retired() == 0 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(retired(), 1, "the drain retires the stopped peer");
     drop(peer);
     assert!(!publication.exists(), "publication removed at teardown");
     let probe = host_runtime::probe_lifecycle(
