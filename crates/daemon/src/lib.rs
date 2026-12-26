@@ -287,6 +287,11 @@ impl SessionBinding {
         self.harness == OBSERVATIONAL_HARNESS
     }
 
+    /// The memory switch as the configuration this route was opened with has it.
+    pub(crate) fn memory_on(&self) -> bool {
+        self.config.memory_enabled
+    }
+
     /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
     pub(crate) fn accepts_project_root(&self, requested: &str) -> bool {
         [self.project_root.as_path(), self.kernel_project.root()]
@@ -1936,7 +1941,6 @@ struct FacadeScope {
     /// The daemon-bound filesystem path enforces route vocabulary.
     route_project_root: String,
     conversation_key: String,
-    memory_enabled: bool,
 }
 
 fn default_importance() -> i32 {
@@ -12298,6 +12302,13 @@ impl HandlerCore {
                 Ok(value) => value,
                 Err(outcome) => return outcome,
             };
+        if !binding.memory_on() {
+            return PreparedOutcome::Error {
+                code: "authority_not_module".to_string(),
+                message: "memory is off for this route's project, so memory_classifier.run_task classifies nothing"
+                    .to_string(),
+            };
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -13268,7 +13279,6 @@ impl HandlerCore {
             memory_project_path,
             route_project_root,
             conversation_key,
-            memory_enabled: binding.config.memory_enabled,
         })
     }
 
@@ -13389,18 +13399,20 @@ impl HandlerCore {
         let Some(action) = string_arg(&args, "action") else {
             return invalid_params_error("eidnara_memory requires an action");
         };
-        let facade_scope = match self
-            .resolve_facade_scope(channel, Some(&args), "memories", false)
-            .await
-        {
-            Ok(scope) => scope,
-            Err(outcome) => return outcome,
+        let Ok(binding) = self.facade_binding(channel) else {
+            return session_unresolved_error();
         };
-        if !facade_scope.memory_enabled {
+        if !binding.memory_on() {
             return tool_error_result(
                 "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
                     .to_string(),
             );
+        }
+        if let Err(outcome) = self
+            .resolve_facade_scope(channel, Some(&args), "memories", false)
+            .await
+        {
+            return outcome;
         }
         match action {
             // This module holds no memory plane of its own to answer from:

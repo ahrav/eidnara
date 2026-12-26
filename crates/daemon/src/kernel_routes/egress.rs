@@ -3,6 +3,7 @@
 //! owning object's project scope. The decision is a value with no way to
 //! dispatch, so a refusal is also proof that no request was made.
 
+use context_core::canonical_json::is_lower_hex;
 use host_runtime::RouteHandle;
 use kernel::{
     ArtifactDestination, ArtifactEgressFacts, ArtifactEligibility, EligibilityDeniedReason,
@@ -12,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
-use super::{KernelOutcome, blocking, kernel_response, state_only};
+use super::{InvalidReason, KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
 
@@ -186,7 +187,7 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         let (scope, parsed) =
-            match self.kernel_request::<EgressRequest>(channel, request, OPERATION) {
+            match self.kernel_memory_request::<EgressRequest>(channel, request, OPERATION) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,
             };
@@ -194,6 +195,23 @@ impl HandlerCore {
             return crate::invalid_params_error(format!(
                 "{OPERATION} destination must be local or remote"
             ));
+        };
+        // With memory off: the decision of a store that holds neither the artifact nor its owner, behind the store's own
+        // check of the digest.
+        let Some(scope) = scope else {
+            if !is_lower_hex(&parsed.artifact_digest, 64) {
+                return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+            }
+            let reason = match destination {
+                ArtifactDestination::Local => RefusalReason::WrongScope,
+                ArtifactDestination::Remote | ArtifactDestination::ConfiguredModel => {
+                    RefusalReason::Eligibility(EligibilityDeniedReason::UnknownSensitive)
+                }
+            };
+            return kernel_response(
+                &KernelOutcome::Available,
+                json!({"decision": EgressDecision::Refused(reason).to_json()}),
+            );
         };
         let store = scope.store;
         let project = scope.project;
