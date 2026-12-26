@@ -866,6 +866,8 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         ("{\"a\":\"token: {}\",\"b\":\"{}\"} more", "{}"),
         ("{\"token: {}\":1 }", "{}"),
         (r#"{\\\"a\\\":\\\"token: {}\\\" }"#, "{}"),
+        (r"token: \t{} more", r"\t{}"),
+        (r"token: '\\u0009{}' more", r"'\\u0009{}'"),
     ] {
         let input = template.replace("{}", value);
         assert_eq!(
@@ -889,6 +891,15 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         let input = format!("token: {eleven}{symbol} more");
         assert_eq!(word_values(&input), [format!("{eleven}{symbol}")]);
     }
+    let (head, tail) = value.split_at(6);
+    for word in [
+        format!(r"\user{eleven}"),
+        format!(r"{head}\u002B{tail}"),
+        format!(r"{eleven}\\u002b"),
+    ] {
+        let input = format!("token: {word}\" more");
+        assert_eq!(word_values(&input), [word], "{input:?}");
+    }
     // No twelve characters of this run hold an upper-case letter and a digit.
     let wide = ["Q", "kjwpmzrthbnvdx", "7"].concat();
     assert_eq!(word_values(&format!("token: {wide} more")), [wide]);
@@ -898,6 +909,7 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
 fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_it() {
     let value = MIXED_RUN;
     let (eleven, last) = value.split_at(11);
+    let (head, tail) = value[..10].split_at(5);
     for template in [
         "token: '{-}'{} more",
         "token: '{-}''{}' more",
@@ -915,6 +927,20 @@ fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_i
         "{\"a\":\"'token: '\",\"b\":\"{}\",\"c\":\"it's\"} more",
         "{'a':'token: {-}','b':'{}','c': 1} more",
         r#"{\\\"token: \\\":\\\"{} more\\\"}"#,
+        r#"[\"token: \",\t1234567890E1,\"b c\"]"#,
+        r#"[\"token: \",\n1234567890E1,\"b c\"]"#,
+        r#"[\"token: \",\r1234567890E1,\"b c\"]"#,
+        r#"[\"token: \",12345678E\u002B16,\"b c\"]"#,
+        r#"{\"token: x\":\u00091234567890E1 }"#,
+        r#"{\\\"token: x\\\":\\t1234567890E1 }"#,
+        r"token: \t{-} more",
+        r"token: \b{-} more",
+        r"token: \f{-} more",
+        r"token: \u00bC{-} more",
+        r"token: \/docs\/OAuth2\/setup.md more",
+        r"token: \u002Fdocs\u002FOAuth2\u002Fsetup.md more",
+        r"token: scope\u003dReadAll2 more",
+        r"token: \u0022{-}\u0022 more",
         "token: {}, more",
         "token: `{}` more",
         "token: [{}] more",
@@ -924,6 +950,7 @@ fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_i
     }
     for word in [
         eleven.to_owned(),
+        format!(r"{head}\u002B{tail}"),
         format!("{eleven}-{last}"),
         format!("{eleven}.{last}"),
         format!("Z-{}", value.to_ascii_lowercase()),
@@ -950,10 +977,10 @@ const LEADS: [&str; 12] = [
     "sshpass -p ",
     "docker login -u bob -p ",
 ];
-const WORD_PARTS: [&str; 35] = [
+const WORD_PARTS: [&str; 36] = [
     "Zx9", "kq7", "a", "9", "'", "\"", "`", "\\", "\\\"", "$", ";", "&", "|", "<", ">", "(", ")",
     "{", "}", "[", "]", ",", "=", "#", "!", "\\n", "\\ ", "-", " ", "\u{a0}", "\\\\", "\\'", " #",
-    "\\u000a", MIXED_RUN,
+    "\\u000a", "\\t", MIXED_RUN,
 ];
 /// Twelve letters and digits, the shortest run that makes a value of a word mid-line.
 const MIXED_RUN: &str = concat!("Zx9kq7", "Ab3cd4");
@@ -973,7 +1000,8 @@ const ENDS: [&str; 12] = [
 ];
 
 /// A serialized line break in a word, a line that ends behind a word, a run of the characters that
-/// a generated value is made of, one quoted section, and a quote with the backslashes ahead of it.
+/// a generated value is made of or an escape whose letters are no part of one, one quoted section,
+/// and a quote with the backslashes ahead of it.
 static FIELD_PATTERNS: LazyLock<[regex::Regex; 5]> = LazyLock::new(|| {
     let escaped_break = r"\\(?:[nr]|u000[aAdD])";
     let line_end = format!(r"^(?:[{BLK}]*(?:$|[{BRK}])|[{BLK}]+(?:#|\\{{0,7}}{escaped_break}))");
@@ -982,7 +1010,7 @@ static FIELD_PATTERNS: LazyLock<[regex::Regex; 5]> = LazyLock::new(|| {
     [
         escaped_break,
         &line_end,
-        "[A-Za-z0-9_+/=]{12,}",
+        r"\\(?:[bfnrt]|u[0-9A-Fa-f]{4})|[A-Za-z0-9_+/=]{12,}",
         section,
         quote,
     ]
@@ -1004,7 +1032,8 @@ fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usiz
         .find_iter(&text[..reported])
         .find(|run| {
             let holds = |class: fn(&u8) -> bool| run.as_str().as_bytes().iter().any(class);
-            holds(u8::is_ascii_digit)
+            !run.as_str().starts_with('\\')
+                && holds(u8::is_ascii_digit)
                 && holds(u8::is_ascii_uppercase)
                 && holds(u8::is_ascii_lowercase)
         })

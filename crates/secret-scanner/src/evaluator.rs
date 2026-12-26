@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, AhoCorasickKind, MatchKind};
-use regex::bytes::Captures;
+use regex::bytes::{Captures, Regex};
 
 use crate::MAX_LOCAL_CONTEXT_BYTES;
 use crate::api::REVISION;
@@ -2433,19 +2433,29 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
 /// sentence.
 const MIN_MIXED_RUN_BYTES: usize = 12;
 
+/// The runs of `text` as group 1. The letters of a JSON escape are no part of one: a serialized tab
+/// ahead of a number with an exponent would make one. `\u002B` counts as the `+` that it writes, since
+/// some serializers write a base64 value so. An escaped slash or equals sign ends a run: no gate
+/// would spare a path written with one. Any count of backslashes stands ahead of an escape, as text
+/// serialized twice writes a tab as `\\t`.
+static RUNS: LazyLock<Regex> = LazyLock::new(|| {
+    let plus = PLUS.as_str();
+    let runs = format!(r"((?:[A-Za-z0-9_+/=]|{plus})+)|\\+(?:[bfnrt]|u[0-9A-Fa-f]{{4}})");
+    Regex::new(&runs).unwrap()
+});
+static PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\+u002[Bb]").unwrap());
+
 /// Where the first run that a generated value is told by begins in `text`.
 fn mixed_run_start(text: &[u8]) -> Option<usize> {
-    let mut next = 0;
-    text.split(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'/' | b'=')))
-        .find_map(|run| {
-            let start = next;
-            next += run.len() + 1;
-            (run.len() >= MIN_MIXED_RUN_BYTES
-                && run.iter().any(u8::is_ascii_digit)
-                && run.iter().any(u8::is_ascii_uppercase)
-                && run.iter().any(u8::is_ascii_lowercase))
-            .then_some(start)
-        })
+    let runs = RUNS.captures_iter(text).filter_map(|found| found.get(1));
+    let mut mixed = runs.filter(|run| {
+        let run = PLUS.replace_all(run.as_bytes(), b"+");
+        run.len() >= MIN_MIXED_RUN_BYTES
+            && run.iter().any(u8::is_ascii_digit)
+            && run.iter().any(u8::is_ascii_uppercase)
+            && run.iter().any(u8::is_ascii_lowercase)
+    });
+    mixed.next().map(|run| run.start())
 }
 
 const MAX_OPTION_BLANKS: usize = 8;

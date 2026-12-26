@@ -1710,13 +1710,18 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
     ]
     .map(quoted)
     .into_iter()
-    .chain(["1".to_owned()])
+    .chain(["1", "1234567890E1"].map(str::to_owned))
     .map(|value| Member {
         name: None,
         value,
         sentence: None,
     })
     .collect();
+    members.push(Member {
+        name: Some("Give the password: x".to_owned()),
+        value: "1234567890E1".to_owned(),
+        sentence: None,
+    });
     for (sentence, replaced) in [
         ("password: {}", true),
         ("password: '{}'", true),
@@ -1754,12 +1759,13 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
 
 /// What a writer sets behind an opening bracket, between members, behind a name, and ahead of a
 /// closing bracket.
-const STYLES: [[&str; 4]; 5] = [
+const STYLES: [[&str; 4]; 6] = [
     ["", ",", ":", ""],
     ["", ", ", ": ", ""],
     [" ", ", ", ": ", " "],
     ["\n  ", ",\n  ", ": ", "\n"],
     ["", ",", ":", " "],
+    ["", ",\t", ":\t", " "],
 ];
 
 fn object(members: &[(&str, &str)], [open, between, colon, close]: [&str; 4]) -> String {
@@ -1830,7 +1836,7 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
         }
     }
     failing.sort_by_key(String::len);
-    assert_eq!(read, 38_050);
+    assert_eq!(read, 57_600);
     assert!(
         failing.is_empty(),
         "{}: {:#?}",
