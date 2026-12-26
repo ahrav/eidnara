@@ -31,6 +31,12 @@ export interface PiRow {
      * not that the user did not type it. Absent where the plugin holds no such record.
      */
     readonly userTyped?: false;
+    /**
+     * The typed line the entry's stored text begins with, beside `userTyped: false`, as the send of
+     * `/eidnara-aug` stores the prompt ahead of the researcher's block. Absent where the offer is
+     * empty or the stored text does not begin with it, as a prompt template's body does not.
+     */
+    readonly typedLine?: string;
     readonly message: Record<string, unknown>;
 }
 

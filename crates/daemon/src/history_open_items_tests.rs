@@ -1266,6 +1266,15 @@ fn pi_row(id: u64, role: &str, text: &str) -> Value {
     })
 }
 
+/// The row Pi's adapter sends for a prompt given to `/eidnara-aug`: one text that joins the
+/// prompt and the researcher's block, the mark, and the prompt as the typed line.
+fn augmented_pi_row(typed: &str, set: &str) -> Value {
+    let mut row = pi_row(5, "user", &format!("{typed}\n\n{}", augmentation(set)));
+    row["userTyped"] = json!(false);
+    row["typedLine"] = json!(typed);
+    row
+}
+
 /// The messages the daemon derives from `rows`, numbered from one.
 fn decoded(profile: SerializerProfile, rows: Vec<Value>) -> Vec<IngressMessage> {
     let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
@@ -1383,11 +1392,11 @@ const SET_TEXTS: &[SetText] = &[
         },
         offers_typed: false,
     },
-    // The one text `/eidnara-aug` sends on Pi: the typed prompt, then the block.
+    // The one text `/eidnara-aug` sends on Pi, as the adapter sends its row.
     SetText {
         name: "the block of /eidnara-aug in Pi's joined text",
         profile: SerializerProfile::Pi,
-        fifth: |set, typed| pi_row(5, "user", &format!("{typed}\n\n{}", augmentation(set))),
+        fifth: |set, typed| augmented_pi_row(typed, set),
         offers_typed: true,
     },
     SetText {
@@ -1445,6 +1454,94 @@ fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_not
         }
     }
     assert_eq!(failed, Vec::<String>::new());
+}
+
+/// A row Pi's adapter marks lifts by its typed line alone, whatever stands behind the line. Each
+/// place behind it that lifts nothing lifts in the same row without the adapter's members, so the
+/// line's end withholds it and not the prose reading. A `typedLine` source capture refuses, or one
+/// the text does not begin with, leaves the row as it reads without it.
+#[test]
+fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let without = |mut row: Value, members: &[&str]| {
+        for member in members {
+            row.as_object_mut().unwrap().remove(*member);
+        }
+        row
+    };
+    let both = ["userTyped", "typedLine"];
+    let typed = augmented_pi_row(&lift, "All done.");
+    let with = |member: &str, value: Value| {
+        let mut row = typed.clone();
+        row[member] = value;
+        row
+    };
+    let early = |opened: &str, closed: &str| {
+        let set = format!("All done.\n{closed}\n{lift}");
+        augmented_pi_row(&format!("Carry on.\n{opened}"), &set)
+    };
+    let tag = early("<notes>", "</notes>");
+    let fence = early("```", "```");
+    let mut second = augmented_pi_row("Carry on.", "All done.");
+    let parts = second["message"]["content"].as_array_mut().unwrap();
+    parts.push(typed_part(&lift));
+    let cases = [
+        ("marked, the line on the prompt", typed.clone(), true),
+        ("marked, no line", without(typed.clone(), &both[1..]), false),
+        ("unmarked", without(typed.clone(), &both), true),
+        (
+            "marked, the block's words",
+            augmented_pi_row("Carry on.", &lift),
+            false,
+        ),
+        ("marked, behind the closed tag", tag.clone(), false),
+        ("unmarked, behind the closed tag", without(tag, &both), true),
+        ("marked, behind the closed fence", fence.clone(), false),
+        (
+            "unmarked, behind the closed fence",
+            without(fence, &both),
+            true,
+        ),
+        ("marked, a second text", second.clone(), false),
+        ("unmarked, a second text", without(second, &both), true),
+        (
+            "marked, a reminder tag the block leaves open",
+            augmented_pi_row(&lift, "All done.\n<system-reminder>"),
+            true,
+        ),
+        (
+            "another line than the text's",
+            with("typedLine", json!("The baseline\n")),
+            false,
+        ),
+        ("an empty line", with("typedLine", json!("")), false),
+        (
+            "a line that is no string",
+            with("typedLine", json!([lift])),
+            false,
+        ),
+        (
+            "a line beside another mark",
+            with("userTyped", json!(true)),
+            false,
+        ),
+        (
+            "a line beside no mark",
+            without(typed.clone(), &both[..1]),
+            true,
+        ),
+    ];
+    // Every row is read before the assertion, so one run shows each that fails.
+    let failed: Vec<&str> = cases
+        .into_iter()
+        .filter(|(_, fifth, lifts)| {
+            let session =
+                native_constraint_session(SerializerProfile::Pi, "Write it up.", fifth.clone());
+            lifts_by_citing(&session, 5) != *lifts
+        })
+        .map(|(name, ..)| name)
+        .collect();
+    assert_eq!(failed, Vec::<&str>::new());
 }
 
 /// A `synthetic` or `ignored` flag that is a string or `null`, and a `synthetic` of `true`,

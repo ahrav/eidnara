@@ -1233,6 +1233,46 @@ fn pi_reads_only_false_beside_a_user_message_as_the_record() {
     assert_eq!(marked, expected, "the record changes no other field");
 }
 
+/// A `typedLine` is a nonempty string beside `userTyped: false`: any other value, or the member beside no such mark, gives no unit and is refused; a line of the right shape changes no unit of the marked row, also where the text does not begin with it.
+#[test]
+fn pi_refuses_a_typed_line_of_another_shape_or_beside_no_mark() {
+    let with = |mark: Option<Value>, line: Value| {
+        let mut row = pi_user("pi-u1", "hello", 100);
+        if let Some(mark) = mark {
+            row["userTyped"] = mark;
+        }
+        row["typedLine"] = line;
+        pi_units(&pi_session(), &row)
+    };
+    let refused = |member| Err(AdapterRefusal::UnsupportedShape(member));
+    let marked = || Some(json!(false));
+    for line in [
+        json!(""),
+        Value::Null,
+        json!(false),
+        json!(5),
+        json!(["hello"]),
+        json!({ "text": "hello" }),
+    ] {
+        assert_eq!(with(marked(), line.clone()), refused("typedLine"), "{line}");
+    }
+    assert_eq!(with(None, json!("hello")), refused("typedLine"));
+    assert_eq!(
+        with(Some(json!(true)), json!("hello")),
+        refused("userTyped")
+    );
+    let mut assistant = pi_assistant("pi-a1", 200);
+    assistant["typedLine"] = json!("hello");
+    assert_eq!(pi_units(&pi_session(), &assistant), refused("typedLine"));
+    let mut row = pi_user("pi-u1", "hello", 100);
+    row["userTyped"] = json!(false);
+    let bare = pi_units(&pi_session(), &row);
+    assert!(bare.is_ok(), "{bare:?}");
+    for line in ["hel", "other words"] {
+        assert_eq!(with(marked(), json!(line)), bare, "{line}");
+    }
+}
+
 /// The plugin's record is read on a user message alone: an assistant's text parts that carry it, `false` or a command line, give the units the same message gives unmarked, so their classes are an unmarked assistant's and none is marked as not typed.
 #[test]
 fn opencode_reads_no_record_on_an_assistant_message() {

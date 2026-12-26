@@ -1,7 +1,8 @@
 //! Closed, loss-aware conversion between Pi `AgentMessage` rows and canonical wire messages.
 //!
 //! A row is `{"id": <plugin-assigned id>, "message": <AgentMessage>}`, and may carry the adapter's
-//! `userTyped`, which marks its decoded blocks and changes no byte of them. The id is the persisted Pi
+//! `userTyped`, which marks its decoded blocks, and `typedLine`, which marks where the typed line at
+//! the start of the first text block ends; neither changes a byte of them. The id is the persisted Pi
 //! entry id for a host message and a reserved id for a synthetic entry. The role set is closed to
 //! Pi 1.8.0's `AgentMessage` union less `system`, which Pi's `context` event omits; a row with any
 //! other role makes [`derive_pi_window`] decline the window. Encoding reads the window's rows directly: a served message equal to its row's
@@ -208,6 +209,15 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
+        if let Ok(Some(line)) = crate::harness_sources::pi_typed_line(row, role.wire_id())
+            && let Some(first) = content
+                .iter_mut()
+                .find(|block| matches!(block.kind(), BlockKind::Text { .. }))
+            && matches!(first.kind(), BlockKind::Text { text } if text.starts_with(line))
+        {
+            first.typed_line_bytes = line.len();
+        }
         let origin = if role == PiRole::Assistant {
             pi_origin(message)
         } else {
@@ -1251,7 +1261,7 @@ fn encode_with_meta(
     Some(Arc::new(row))
 }
 
-/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
+/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped` and `typedLine` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
 fn row_shell(raw: &Value) -> Value {
     let mut row = serde_json::Map::new();
     if let Some(id) = raw.get("id") {
@@ -2506,7 +2516,26 @@ mod tests {
         );
     }
 
-    /// A row the daemon re-renders carries its id and message alone, so a request whose rows carry their entry's `type` and `parentId`, and a user row the adapter's `userTyped`, encodes the same rows as one whose rows do not; a row the daemon keeps is the row as submitted.
+    /// The typed line is read on the row's first text block, behind an image or in a bare string,
+    /// and its length counts bytes.
+    #[test]
+    fn the_typed_line_is_read_on_the_rows_first_text_block() {
+        let typed_line_bytes = |content: Value| -> Vec<usize> {
+            let row = json!({
+                "id": "a1b2c3d4", "userTyped": false, "typedLine": "h\u{e4}lt",
+                "message": { "role": "user", "content": content, "timestamp": 1 }
+            });
+            let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
+            let content = decoded.messages[0].ck.content();
+            content.iter().map(|block| block.typed_line_bytes).collect()
+        };
+        let text = json!({ "type": "text", "text": "h\u{e4}lt\n\nset" });
+        let image = json!({ "type": "image", "mimeType": "image/png", "data": "aW1n" });
+        assert_eq!(typed_line_bytes(text["text"].clone()), [5]);
+        assert_eq!(typed_line_bytes(json!([image, text, text])), [0, 5, 0]);
+    }
+
+    /// A row the daemon re-renders carries its id and message alone, so a request whose rows carry their entry's `type` and `parentId`, and a user row the adapter's `userTyped` and `typedLine`, encodes the same rows as one whose rows do not; a row the daemon keeps is the row as submitted.
     #[test]
     fn re_rendered_rows_carry_no_entry_identity() {
         let golden: Value =
@@ -2526,6 +2555,7 @@ mod tests {
                 row["parentId"] = json!("parent");
                 if row["message"]["role"] == "user" {
                     row["userTyped"] = json!(false);
+                    row["typedLine"] = json!("typed");
                 }
                 Arc::new(row)
             })

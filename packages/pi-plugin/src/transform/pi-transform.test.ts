@@ -1892,14 +1892,43 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
             expect(byId.get(id)?.message).toEqual(stored);
             expect("userTyped" in (byId.get(id)?.message ?? {})).toBe(false);
         }
-        // The member is the one value `false`; the typed line never reaches the daemon.
+        // `userTyped` has the one value `false`, and a typed line the stored text does not begin with, as a template's body does not, never reaches the daemon.
         expect(wire).not.toContain("/release v2");
         expect(wire).not.toContain('"userTyped":true');
+        expect(wire).not.toContain('"typedLine"');
         // A message another context handler changed matches no entry, so its row keeps its id and message alone, also where the entry offers nothing.
         const changed = user("another handler's text");
         expect(
             entryRow(expanded, changed, manager, new ReferenceableAllowance(), () => null),
         ).toEqual({ id: expanded, message: changed });
+    });
+
+    it.each([
+        ["the start of the stored text", "tidy the README", true],
+        ["the start of a later text block", "<block>", false],
+        ["text across two blocks", "tidy the README\n\nnow\n<block>", true],
+        ["an empty offer", "", false],
+        ["no offer", null, false],
+    ])("sends the offer beside the mark where the stored text begins with it: %s", (_name, offer, sent) => {
+        const manager = SessionManager.inMemory("/project");
+        const message = {
+            ...user(""),
+            content: [
+                { type: "text" as const, text: "tidy the README\n\nnow" },
+                { type: "text" as const, text: "<block>\nfound\n</block>" },
+            ],
+        };
+        const id = manager.appendMessage(message);
+        const row = entryRow(id, message, manager, new ReferenceableAllowance(), () => offer);
+        expect(row).toEqual({
+            id,
+            type: "message",
+            parentId: null,
+            userTyped: false,
+            ...(sent ? { typedLine: offer as string } : {}),
+            message,
+        });
+        expect("typedLine" in row).toBe(sent);
     });
 
     it("reads the pairing this process kept ahead of a record, as the checkpoint does", async () => {

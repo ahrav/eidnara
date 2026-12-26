@@ -4111,8 +4111,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered).toEqual([offer]);
             const record = augmented ? [{ entry: "sent", text: given }] : [];
             expect(records()).toEqual(record);
-            expect(rows.map(({ id, userTyped }) => ({ id, userTyped }))).toEqual([
-                { id: "sent", userTyped: augmented ? false : undefined },
+            expect(
+                rows.map(({ id, userTyped, typedLine }) => ({ id, userTyped, typedLine })),
+            ).toEqual([
+                {
+                    id: "sent",
+                    userTyped: augmented ? false : undefined,
+                    typedLine: augmented ? given : undefined,
+                },
             ]);
             // The command's own event spent the name: another extension's message of the same
             // text types nothing. The second send's entry is offered the second prompt.

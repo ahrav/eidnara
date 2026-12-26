@@ -5909,6 +5909,49 @@ async fn a_templates_body_neither_replaces_a_statement_nor_reads_as_the_users() 
     assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
+/// A correction the user gives to Pi's `/eidnara-aug` replaces an earlier statement as one typed alone does: the plugin offers memory capture the prompt, and the row beside it, whose text holds the researcher's block, names the prompt as its typed line. The block's sentence reaches no session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_correction_given_to_pis_aug_replaces_a_statement_as_a_typed_one_does() {
+    let set = "Name release tags after the week they are cut in.";
+    let text = format!(
+        "{TUESDAY}\n\n<context_researcher-augmentation>\n{set}\n</context_researcher-augmentation>"
+    );
+    let mut augmented = pi_user_row("later-1", 1_700_000_000_000, &text, false);
+    augmented["typedLine"] = json!(TUESDAY);
+    let typed = pi_user_row("later-1", 1_700_000_000_000, TUESDAY, true);
+    for row in [typed, augmented] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.publish_window(SerializerProfile::Pi, "s2", vec![row])
+            .await;
+        rig.settle_capture().await;
+        let report = rig.handler.source_capture.report(false, now_ms());
+        assert_eq!(report["adapter_refused"], 0, "{report}");
+        let offer = [("later-1", "user", TUESDAY)];
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            SECOND,
+            "s2",
+            &offer,
+            |text, existing| {
+                let target = existing
+                    .iter()
+                    .find(|memory| memory["content"] == stated(THURSDAY))
+                    .expect("the statement is offered to the extractor");
+                let target = target["id"].as_str().unwrap();
+                vec![memory_auto_delivery_tests::replacing(text, target)]
+            },
+        )
+        .await;
+        let block = rig.block().await;
+        assert!(block.contains(&stated(TUESDAY)), "{block}");
+        assert!(!block.contains(THURSDAY), "{block}");
+        assert!(!block.contains(set), "{block}");
+        let held = searched(&rig, set).await;
+        assert!(held.is_empty(), "no statement holds the block: {held:?}");
+    }
+}
+
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_narrows_a_statement_marks_it_contested() {

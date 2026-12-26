@@ -328,6 +328,19 @@ pub(crate) fn pi_not_typed(row: &Value, role: &str) -> Result<bool, AdapterRefus
     }
 }
 
+/// The typed line a Pi row names beside `"userTyped": false`, which the plugin reads at the start of the entry's stored text. Absent, the row names none. Any value but a nonempty string, or the member beside no such mark, is refused.
+pub(crate) fn pi_typed_line<'v>(
+    row: &'v Value,
+    role: &str,
+) -> Result<Option<&'v str>, AdapterRefusal> {
+    let not_typed = pi_not_typed(row, role)?;
+    match row.get("typedLine") {
+        None => Ok(None),
+        Some(Value::String(line)) if not_typed && !line.is_empty() => Ok(Some(line)),
+        Some(_) => Err(AdapterRefusal::UnsupportedShape("typedLine")),
+    }
+}
+
 /// Units of one OpenCode `MessageV2` record: user text at `time.created`, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`].
 ///
 /// Assistant text without a completion timestamp is deferred. A valid completion timestamp makes non-ignored, non-synthetic text eligible even when `info.error` is present. Settled tools contribute independently, except a call the turn's abort interrupted (`state.metadata.interrupted`), which waits for the completion timestamp so its outcome reads the abort's final error. The adapter uses no separate edit revision for user text or completed assistant text; changing bytes at the same native identity and timestamp conflicts at publication.
@@ -440,11 +453,11 @@ pub fn opencode_units_within(
     Ok(Some(kept.units))
 }
 
-/// Units of one Pi transform row, which carries its session entry's `type` and `parentId`, and on a user message's row MAY carry the adapter's `userTyped: false`, beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. Every unit of a row with `userTyped: false` is [`SourceUnit::not_typed`]. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
+/// Units of one Pi transform row, which carries its session entry's `type` and `parentId`, and on a user message's row MAY carry the adapter's `userTyped: false`, and beside that a `typedLine`, beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. Every unit of a row with `userTyped: false` is [`SourceUnit::not_typed`], and no unit takes text from its `typedLine`. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
 ///
 /// # Errors
 ///
-/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, a `userTyped` that is not `false` or stands beside a message that is not a user message (`UnsupportedShape("userTyped")`), malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
+/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, a `userTyped` that is not `false` or stands beside a message that is not a user message (`UnsupportedShape("userTyped")`), a `typedLine` that is not a nonempty string or stands beside no `userTyped: false` (`UnsupportedShape("typedLine")`), malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
 pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
@@ -492,6 +505,7 @@ pub fn pi_units_within(
         return Err(AdapterRefusal::UnsupportedShape("message.role"));
     }
     let not_typed = pi_not_typed(entry, role)?;
+    pi_typed_line(entry, role)?;
     let stamp = revision(message.timestamp, "timestamp")?;
     let mut kept = Kept::new(admit);
     if role == "toolResult" {

@@ -387,9 +387,10 @@ mod tests {
         );
     }
 
-    /// A text part or row the adapter says nobody typed carries the mark on its decoded block,
-    /// and the block keeps the bytes and the hash it has without the mark. A block decoded from
-    /// JSON carries none.
+    /// A text part or row the adapter says nobody typed carries the mark on its decoded block, and
+    /// the first text block of a Pi row that names a typed line carries the line's length. The
+    /// block keeps the bytes and the hash it has without them. A block decoded from JSON carries
+    /// neither.
     #[test]
     fn a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash() {
         let opencode = |rows: &[Arc<Value>]| super::opencode::derive_opencode_window(rows).unwrap();
@@ -406,19 +407,38 @@ mod tests {
             marked["userTyped"] = value;
             pi(&[Arc::new(marked)])
         };
+        let typed_line = |value: Value| {
+            let mut marked = row.clone();
+            marked["userTyped"] = json!(false);
+            marked["typedLine"] = value;
+            pi(&[Arc::new(marked)])
+        };
         let unmarked_parts = opencode(&[Arc::new(parts(json!([said, set])))]);
         let unmarked_row = pi(&[Arc::new(row.clone())]);
+        let (marked, unmarked) = ((true, 0), (false, 0));
         let cases = [
-            (unmarked_parts.clone(), &unmarked_parts, [false, false]),
+            (
+                unmarked_parts.clone(),
+                &unmarked_parts,
+                [unmarked, unmarked],
+            ),
             (
                 opencode(&[Arc::new(parts(json!([said, synthetic])))]),
                 &unmarked_parts,
-                [false, true],
+                [unmarked, marked],
             ),
-            (unmarked_row.clone(), &unmarked_row, [false, false]),
-            (user_typed(json!(false)), &unmarked_row, [true, true]),
-            (user_typed(json!(true)), &unmarked_row, [true, true]),
-            (user_typed(json!(null)), &unmarked_row, [true, true]),
+            (unmarked_row.clone(), &unmarked_row, [unmarked, unmarked]),
+            (user_typed(json!(false)), &unmarked_row, [marked, marked]),
+            (user_typed(json!(true)), &unmarked_row, [marked, marked]),
+            (user_typed(json!(null)), &unmarked_row, [marked, marked]),
+            (typed_line(json!("sai")), &unmarked_row, [(true, 3), marked]),
+            // The start of the second text is no line of the first.
+            (typed_line(json!("set")), &unmarked_row, [marked, marked]),
+            (
+                typed_line(json!("said\nset")),
+                &unmarked_row,
+                [marked, marked],
+            ),
         ];
         let hashes = |messages: &[IngressMessage]| {
             let shared: Vec<_> = messages.iter().cloned().map(Arc::new).collect();
@@ -430,17 +450,20 @@ mod tests {
         };
         for (decoded, unmarked, marks) in cases {
             let content = decoded[0].ck.content();
-            assert_eq!([0, 1].map(|at| content[at].not_typed), marks);
+            let record = |at: usize| (content[at].not_typed, content[at].typed_line_bytes);
+            assert_eq!([0, 1].map(record), marks);
             assert_eq!(
                 serde_json::to_string(content).unwrap(),
                 r#"[{"kind":{"type":"text","text":"said"}},{"kind":{"type":"text","text":"set"}}]"#
             );
             assert_eq!(&decoded, unmarked);
             assert_eq!(hashes(&decoded), hashes(unmarked));
-            // A codec that reads the member would take this one.
+            // A codec that reads the members would take these.
             let mut json = serde_json::to_value(&content[1]).unwrap();
             json["not_typed"] = json!(true);
-            assert!(!serde_json::from_value::<WireBlock>(json).unwrap().not_typed);
+            json["typed_line_bytes"] = json!(1);
+            let block = serde_json::from_value::<WireBlock>(json).unwrap();
+            assert_eq!((block.not_typed, block.typed_line_bytes), (false, 0));
         }
     }
 

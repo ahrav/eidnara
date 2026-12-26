@@ -1405,7 +1405,7 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<&'a str>)> {
+fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, usize)>)> {
     message
         .blocks
         .iter()
@@ -1417,8 +1417,16 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<&'a str>)> {
                     text.trim().to_string()
                 };
                 let normalized = normalize_text(&cleaned);
-                let typed = !block.wire.not_typed && is_typed_text(&block.wire, text);
-                (!normalized.is_empty()).then_some((normalized, typed.then_some(text.as_str())))
+                // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
+                let typed_bytes = match block.wire.not_typed {
+                    true => block.wire.typed_line_bytes,
+                    false => text.len(),
+                };
+                let typed = text
+                    .get(..typed_bytes)
+                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
+                (!normalized.is_empty())
+                    .then_some((normalized, typed.map(|typed| (text.as_str(), typed.len()))))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), None)),
             _ => None,
