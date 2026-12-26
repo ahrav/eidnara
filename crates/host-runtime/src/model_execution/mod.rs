@@ -50,6 +50,8 @@ pub struct ModelExecutionComponent {
     aws_owner: Option<SourceOwner>,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
+    /// The startup sweep, which outlives an `initialize` that is dropped; `shutdown` joins it. The blocking job holds the tracker's token, so a runtime that shuts down does not end that wait under a running sweep.
+    sweeps: tokio_util::task::TaskTracker,
 }
 
 /// The expected claim, or the subreason that refuses it, for each provider in
@@ -135,6 +137,7 @@ impl ModelExecutionComponent {
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
             state_root,
+            sweeps: tokio_util::task::TaskTracker::new(),
         }
     }
 
@@ -158,6 +161,7 @@ impl ModelExecutionComponent {
             })),
             aws_owner: None,
             state_root,
+            sweeps: tokio_util::task::TaskTracker::new(),
         }
     }
 
@@ -483,6 +487,9 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 
     async fn shutdown(&self) -> Result<(), ShutdownError> {
+        // The host may release the instance lock once this returns, so the sweep of an abandoned `initialize` ends first. The wait has no deadline.
+        self.sweeps.close();
+        self.sweeps.wait().await;
         // One run can leave several residue classes at once; suppressing any of them would hide
         // caller-private material or registry state, so all are aggregated into one error.
         // The registry wait and the drain share one settle deadline.
@@ -637,7 +644,7 @@ impl SecondaryComponent for ModelExecutionComponent {
         }
         // Both sweeps walk `/proc` and may block for the member grace; the composite initializes siblings concurrently on one task, so the sweeps run on the blocking pool.
         let state_root = self.state_root.clone();
-        let swept = tokio::task::spawn_blocking(move || {
+        let sweep = move || {
             subprocess::group_registry::sweep_orphaned_groups(&state_root).map_err(|err| {
                 InitError(format!(
                     "model_execution could not sweep crash-orphaned process groups: {err}"
@@ -649,8 +656,8 @@ impl SecondaryComponent for ModelExecutionComponent {
                 ))
             })?;
             Ok(())
-        })
-        .await;
+        };
+        let swept = self.sweeps.spawn_blocking(sweep).await;
         match swept {
             Ok(result) => result,
             Err(join) => Err(InitError(format!(
