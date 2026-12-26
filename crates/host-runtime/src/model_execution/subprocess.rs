@@ -5,7 +5,7 @@
 //! The runner removes host launch-identity variables from its environment snapshot and delivers prompts over stdin.
 //! The runner creates temp directories and files with `0700` and `0600` permissions and drains stdout and stderr concurrently with bounded buffers.
 //! On timeout, the runner terminates the process group gracefully, then escalates to `SIGKILL`.
-//! The runner reaps the process-group leader before reporting completion and emits only redacted structural diagnostics.
+//! The runner reaps the process-group leader before reporting completion, or reports that it could not prove the teardown, and emits only redacted structural diagnostics.
 //! only.
 
 use std::ffi::{OsStr, OsString};
@@ -262,7 +262,7 @@ impl std::fmt::Debug for EnvSnapshot {
 pub struct SubprocessLimits {
     /// `timeout` terminates an elapsed run and maps it to one failed terminal.
     pub run_timeout: Duration,
-    /// `termination_grace` delays group SIGKILL after group SIGTERM. It also bounds the spawn handshake of a run whose registrar has not started.
+    /// `termination_grace` delays group SIGKILL after group SIGTERM. It is also how long a run's registrar may take to start: behind it the run gives its spawn handshake up and fails with the retryable registration error. It bounds neither a fork that is still queued behind another run nor a registrar that has started.
     pub termination_grace: Duration,
     /// `post_eof_grace` waits for the child to exit after clean stream EOF before forced termination.
     /// Clean stream EOF can precede process exit.
@@ -363,7 +363,7 @@ pub struct StdoutFilter {
     pub discard_line: Option<fn(&[u8]) -> bool>,
 }
 
-/// Returns after the leader is reaped on every path, including timeout, cancellation, and overflow, so lifecycle completion upstream can never observe a live child.
+/// Returns after the leader is reaped, or with no child forked, on every path that proves its teardown, including timeout, cancellation, and overflow. `SubprocessEnd::TeardownUnconfirmed`, and the error of a registration whose teardown is unproven, mean that the teardown is not proven: the leader can be unreaped, or its fork still queued.
 ///
 /// `terminal_probe` inspects each newly completed stdout-line region exactly once.
 /// A terminal signal rearms the run deadline to the drain grace.
@@ -525,7 +525,7 @@ pub async fn run(
     }
 
     // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
-    // `abort_registration` keeps a stalled record publication from wedging this task: once set, the registrar withholds the exec barrier, so the child aborts before executing harness code.
+    // `abort_registration` is cancelled when the run gives up, when its spawn fails and when the run is dropped. It wakes the waiter of a registrar that has not started. A registrar that has started withholds the exec barrier where it sees the abort ahead of its write, so a stalled record publication does not wedge this task.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = CancellationToken::new();
     // A run that is dropped gives its handshake up too. A record that is published by then stays for a successor's sweep.
@@ -603,14 +603,14 @@ pub async fn run(
     });
     // Dropping `env` releases its environment-sized allocation before concurrent runs continue.
     drop(env);
-    // A stalled record publication blocks the spawner thread, not this task: cancellation and the run deadline stop waiting, and the abort flag makes the registrar withhold the exec barrier.
+    // A stalled record publication blocks the spawner thread, not this task: cancellation and the run deadline stop waiting, and `abort_registration` asks the registrar to withhold the exec barrier.
     let (spawned, aborted_end) = tokio::select! {
         biased;
         spawned = &mut spawn_reply => (Some(spawned), None),
         () = cancel.cancelled() => (None, Some(SubprocessEnd::Cancelled)),
         () = tokio::time::sleep_until(run_deadline) => (None, Some(SubprocessEnd::TimedOut)),
     };
-    // A run that gave up, or whose spawn failed, ends its handshake now, whether or not the registrar's job has started.
+    // A run that gave up, or whose spawn failed, asks its handshake to end. The checks below prove what came of it.
     if !matches!(spawned, Some(Ok(Ok(_)))) {
         abort_registration.cancel();
     }
