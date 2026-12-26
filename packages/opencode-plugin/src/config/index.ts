@@ -389,7 +389,6 @@ function pluginConfigFromParse(
             continue;
         }
 
-        // `redactConfigValue` reports type and length, not resolved values, because `{env:...}` and `{file:...}` substitutions may expand secrets into `rawConfig`.
         delete patched[key];
         // Optional blocks such as `history_summarizer` have no default and are omitted after validation fails.
         // SAFETY: `defaults` is the parsed schema object; indexing it by a top-level key name only reads own data properties.

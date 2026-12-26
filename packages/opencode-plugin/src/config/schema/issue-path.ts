@@ -84,7 +84,8 @@ export function describeRejectedKeyPath(path: readonly (string | number)[]): str
 }
 
 /**
- * Warning rendering never exposes values resolved by `{env:...}` or `{file:...}` substitution.
+ * Warning rendering reports a value's shape, because `{env:...}` or `{file:...}` substitution can resolve a secret into it.
+ * A boolean and `null` print as themselves.
  *
  * Object keys are withheld because substitution runs on the raw text, so a key can hold a resolved secret as readily as a value.
  * Numbers report only their length: an unquoted token resolves to a JSON number, so a numeric secret reaches the parsed value.

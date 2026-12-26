@@ -64,6 +64,10 @@ export interface LoadPiConfigResultDetailed extends LoadPiConfigResult {
         userConfig: LoadOutcome;
         projectConfig: LoadOutcome;
     };
+    /**
+     * `substitutionFailures` records only `{env:}` and `{file:}` failures. A sensitive-path advisory
+     * alone sets `loadOutcome` to `substitution-failure` and leaves this list empty.
+     */
     substitutionFailures: Array<{
         keyPath: string;
         source: "user" | "project";
@@ -76,7 +80,6 @@ interface LoadedConfigFile extends ConfigKeySource {
     scope: "user" | "project";
     config: Record<string, unknown>;
     warnings: string[];
-    /** The `{env:}` and `{file:}` failures among `warnings`; a sensitive-path advisory is not one of them. */
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
@@ -122,15 +125,13 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
                 (warning) => `${path}: ${warning}`,
             ),
-            substitutionFailures: substituted.failures.map((failure) => ({
-                ...failure,
-                message: `${path}: ${failure.message}`,
-            })),
+            substitutionFailures: substituted.failures,
             authorityRejections: [
                 ...refusals,
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
+            // A sensitive-path advisory in `substituted.warnings` alone sets `loadOutcome` to `substitution-failure`.
             loadOutcome:
                 rejectedKeyPaths.length > 0
                     ? "schema-recovery"
@@ -409,7 +410,7 @@ function bindSubstitutionFailures(
     return loaded.substitutionFailures.map(({ message, path }) => ({
         keyPath: path === undefined ? "<unknown>" : redactConfigIssuePath(path).join("."),
         source: loaded.scope,
-        message,
+        message: `${loaded.path}: ${message}`,
     }));
 }
 
