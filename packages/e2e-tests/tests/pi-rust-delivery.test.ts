@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+    assistantTurn,
     awaitStore,
     memoryId,
     occurrences,
@@ -30,26 +31,6 @@ const SECOND = {
     category: "CONSTRAINTS",
     text: "A memory written mid-session waits for the session's next HARD.",
 };
-
-function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse") {
-    return {
-        role: "assistant",
-        content,
-        api: "faux",
-        provider: "faux",
-        model: "faux-model",
-        usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-        stopReason,
-        timestamp: Date.now(),
-    };
-}
 
 type PiHarness = {
     session: {

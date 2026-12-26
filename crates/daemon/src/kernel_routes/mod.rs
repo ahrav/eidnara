@@ -547,7 +547,10 @@ impl HandlerCore {
 
     /// Binds the route scope, then parses the request body with the transport
     /// envelope removed. Request structs deny unknown fields, so a misspelled
-    /// key is refused instead of falling back to a field default.
+    /// key is refused instead of falling back to a field default. It asks
+    /// nothing of the memory switch: a method that serves, ranks or writes the
+    /// project's memory binds through [`Self::kernel_memory_request`] or
+    /// [`Self::kernel_request_behind_switch`].
     pub(crate) fn kernel_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
@@ -559,10 +562,10 @@ impl HandlerCore {
         Ok((scope, parsed))
     }
 
-    /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`. The scope is `None` where the route's memory is
-    /// off ([`Self::memory_binding`]): the route then answers as a project with no memory. The handler's work for that
-    /// answer reads neither the store nor its state; the waits it shares with other requests, for the bindings and for
-    /// the host's output, stand outside it.
+    /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`. The scope is `None` where memory is off in the
+    /// configuration the route was opened with: the route then answers as a project with no memory. The handler's work
+    /// for that answer reads neither the store nor its state; the waits it shares with other requests, for the bindings
+    /// and for the host's output, stand outside it.
     pub(crate) fn kernel_memory_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
@@ -596,8 +599,8 @@ impl HandlerCore {
         Ok((scope, parsed))
     }
 
-    /// [`Self::checked_binding`], and whether the route's memory is on by the configuration the route was opened with:
-    /// the one verdict of the methods the memory switch gates.
+    /// [`Self::checked_binding`], and whether memory is on in the configuration the route was opened with: the one
+    /// reading of the switch for `kernel.read`, `kernel.chain`, `kernel.commit` and `retrieval.query`.
     fn memory_binding(
         &self,
         channel: RouteHandle,

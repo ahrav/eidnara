@@ -9756,8 +9756,9 @@ impl Daemon {
         (response_json(&output), units)
     }
 
-    /// Checks that `route` answers each form of `kernel.read` with a page of no row at snapshot 0 and `kernel.chain`
-    /// with `absent`, each without a store read, and still refuses a request that fails the route's checks or its own.
+    /// Checks that `route` answers each form of `kernel.read` with a page of no row at snapshot 0, `kernel.chain`
+    /// with `absent` and `retrieval.query` with `disabled`, each without a store read, and still refuses a request
+    /// that fails the route's checks or its own.
     async fn assert_serves_no_memory(&self, route: RouteHandle) {
         let root = &self.project;
         for form in memory_read_forms() {
@@ -9828,16 +9829,19 @@ impl Daemon {
             ("invalid_input", read_with(root, &json!({"as_of": -1}))),
             ("project_mismatch", read_with(&elsewhere, &json!({}))),
             ("project_mismatch", chain_request(&elsewhere, SESSION, &ids)),
+            (
+                "project_mismatch",
+                route_request("retrieval.query", SESSION, &elsewhere),
+            ),
         ] {
             let (answer, units) = self.call_counting_units(route, request).await;
             assert_state(&answer, "invalid", Some(reason));
             assert_eq!(units, 0, "{answer}");
         }
-        let ranking = |root| route_request("retrieval.query", SESSION, root);
-        let ranked = self.call_counting_units(route, ranking(root)).await;
-        assert_eq!(ranked, (disabled(), 0));
-        let foreign = self.call(route, ranking(&elsewhere)).await;
-        assert_state(&foreign, "invalid", Some("project_mismatch"));
+        let ranking = route_request("retrieval.query", SESSION, root);
+        let ranked = self.call_counting_units(route, ranking).await;
+        let disabled = json!({"kind": "terminal", "terminal": "disabled"});
+        assert_eq!(ranked, (disabled, 0));
     }
 
     /// Checks that `route` refuses a commit, its preview and a body that holds no commit by the admission policy, and
@@ -9856,18 +9860,14 @@ impl Daemon {
             preview,
             route_request("kernel.commit", SESSION, &self.project),
         ] {
-            let answer = self.call(route, request).await;
-            assert_state(&answer, "invalid", Some("admission_policy"));
+            // The whole answer, so that no member tells this refusal from another of the admission policy.
+            let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+            assert_eq!(self.call(route, request).await, refused);
         }
         let foreign = commit(&self.project.join("elsewhere"), insert_decision(2));
         let answer = self.call(route, foreign).await;
         assert_state(&answer, "invalid", Some("project_mismatch"));
     }
-}
-
-/// The answer of `retrieval.query` where the route is disabled.
-fn disabled() -> Value {
-    json!({"kind": "terminal", "terminal": "disabled"})
 }
 
 /// A chain request within its bounds that holds a member the route does not know.
@@ -9906,8 +9906,8 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// for a project with no memory, whatever harness opened it, and `retrieval.query` ranks nothing. A gate keyed on
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
-/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone; one that writes ahead of its
-/// refusal moves the store's tip.
+/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone; one that reads the store or
+/// writes ahead of its refusal takes a reader or moves the store's tip.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
@@ -9944,6 +9944,7 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     turn_memory_off(&daemon.project);
     // The daemon's own passes take readers too. The first of them that finds the store open starts five seconds
     // behind the daemon's start at the earliest, and the requests below end well ahead of it.
+    let tip = store.tip().unwrap();
     let before = readers();
     let mut plugins = Vec::new();
     for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "another-harness")] {
@@ -9953,11 +9954,10 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     }
     let observer = daemon.bind_as(24, "cli").await;
     daemon.assert_serves_no_memory(observer).await;
-    assert_eq!(readers(), before, "a reader was taken with memory off");
-    let tip = store.tip().unwrap();
     for route in plugins {
         daemon.assert_refuses_a_commit(route).await;
     }
+    assert_eq!(readers(), before, "a reader was taken with memory off");
     assert_eq!(store.tip().unwrap(), tip, "a refused commit wrote");
 
     let write = commit_request(

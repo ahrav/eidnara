@@ -90,7 +90,8 @@ enum Before {
 }
 
 /// A daemon, a project that holds one memory, and the file of `tier` as `before` gives, with `fault` begun at it;
-/// `None` where the fault is none for this user. The first Bind is the control that the memory is there to find.
+/// `None` where the fault is none for this user. The first Bind and the plugin's read behind it are the controls that
+/// the memory is there to find.
 async fn faulted(
     fault: Fault,
     tier: fn(&Daemon, &Path) -> PathBuf,
@@ -101,6 +102,8 @@ async fn faulted(
     daemon.plugin_put(&project, KEPT).await;
     let request = mapped("b-0", "ws-fault", &project);
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
     let file = tier(&daemon, &project);
     if !matches!(before, Before::Nothing) {
         switch_memory(&daemon, &project, &file, OFF).await;
@@ -346,8 +349,7 @@ async fn a_plugins_route_opened_inside(
     );
 }
 
-/// The same faults at the open of a plugin's route. The daemon keeps for such a route too what it read at the open:
-/// its memory tool and its explicit search answer by that reading until the route closes.
+/// The same faults at the open of a plugin's route, which is asked through its memory tool and its explicit search.
 #[tokio::test]
 async fn a_plugins_route_opened_at_the_first_reading_of_the_users_emptied_file_is_served_nothing() {
     a_plugins_route_opened_inside(Fault::Empty, user_tier, Before::Nothing).await;
@@ -358,7 +360,7 @@ async fn a_plugins_route_opened_at_the_first_reading_of_the_users_refused_file_i
     a_plugins_route_opened_inside(Fault::Refused, user_tier, Before::Nothing).await;
 }
 
-/// The fallback, held at a plugin's route.
+/// A rewrite in place of a file that the daemon holds reads as off at a plugin's route too.
 #[tokio::test]
 async fn a_plugins_route_opened_inside_a_rewrite_of_the_users_file_in_place_is_served_nothing() {
     a_plugins_route_opened_inside(Fault::Empty, user_tier, Before::Whole).await;

@@ -345,7 +345,7 @@ async fn a_stalled_consumer_leaves_project_memory_served_from_current_canonical_
 }
 
 /// Commits a decision in the daemon's project through a `cli` route, which commits also where memory is off.
-async fn commit_with_memory_off(daemon: &KernelDaemon) {
+async fn commit_through_cli(daemon: &KernelDaemon) {
     let route = daemon.bind_another(8, "cli").await;
     let commit = commit_request(
         daemon.project(),
@@ -364,7 +364,7 @@ async fn commit_with_memory_off(daemon: &KernelDaemon) {
 async fn a_memory_disabled_pass_takes_no_canonical_read() {
     let daemon =
         KernelDaemon::start_with_project_config(Some(json!({"memory": {"enabled": false}}))).await;
-    commit_with_memory_off(&daemon).await;
+    commit_through_cli(&daemon).await;
     // `kernel.read` serves no row on this route, so the scope is the one of the project's root.
     let scope_id = format!("project:{}", daemon.project_digest());
     commit_verified_memory(
@@ -391,9 +391,8 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
 }
 
 /// A route keeps the configuration it was opened under. Here the open of a session of OpenCode falls inside a save
-/// in place of the project's own file, which sets `memory.enabled` to `false` in every whole version and holds no
-/// byte at that moment; the save ends before the pass. The pass is to compose no project memory, as the pass above
-/// composes none on a route opened behind such a save.
+/// in place of the project's own file, which holds no byte at that moment, and the save ends before the pass with a
+/// file that leaves memory on. The pass composes no project memory: one that loads the configuration again would.
 #[tokio::test]
 async fn a_pass_on_a_route_opened_inside_a_save_of_the_projects_file_composes_no_project_memory() {
     let data = tempfile::tempdir().unwrap();
@@ -406,8 +405,8 @@ async fn a_pass_on_a_route_opened_inside_a_save_of_the_projects_file_composes_no
         ..StartOptions::default()
     })
     .await;
-    std::fs::write(&file, r#"{"memory":{"enabled":false}}"#).unwrap();
-    commit_with_memory_off(&daemon).await;
+    std::fs::write(&file, "{}").unwrap();
+    commit_through_cli(&daemon).await;
     let scope_id = format!("project:{}", daemon.project_digest());
     commit_verified_memory(
         &daemon.store(),
@@ -443,7 +442,7 @@ async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prom
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), text).unwrap();
         let daemon = KernelDaemon::start_in(data, None).await;
-        commit_with_memory_off(&daemon).await;
+        commit_through_cli(&daemon).await;
         commit_verified_memory(
             &daemon.store(),
             "rule",

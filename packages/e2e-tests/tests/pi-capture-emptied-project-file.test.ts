@@ -1,51 +1,27 @@
 // What the daemon queues for capture from a Pi session beside the project's own configuration file, whose every
 // whole version sets memory.enabled to false and which a refused write left at 0 bytes. The setup follows
 // typed-capture-pi.test.ts.
-import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { captureJobs } from "../src/rust-runner/capture-jobs";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
     HermeticHostStack,
 } from "../src/rust-runner/hermetic-host";
 
-const piPrereqs = detectPiPrereqs();
-const rustPrereqs = detectRustModePrereqs();
-const prereqs = piPrereqs.ok ? rustPrereqs : piPrereqs;
+const pi = detectPiPrereqs();
+const rust = detectRustModePrereqs();
+const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
+const active = rust.ok && pi.ok;
 
 const TYPED = "Always cut release branches from main on a Tuesday.";
 const OFF = '{"memory":{"enabled":false}}';
-
-/** The texts of the user's messages that the daemon queued for capture from `sessionId`, read from its store file. */
-function queuedUserTexts(dataDir: string, sessionId: string): string[] {
-    for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
-        if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
-        const db = new Database(join(dataDir, name), { readonly: true });
-        try {
-            const table = db
-                .query(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
-                )
-                .get();
-            if (!table) continue;
-            return db
-                .query<{ text: string }, [string]>(
-                    "SELECT text FROM memory_capture_jobs WHERE session_id = ? AND role = 'user' ORDER BY rowid",
-                )
-                .all(sessionId)
-                .map((job) => job.text);
-        } finally {
-            db.close();
-        }
-    }
-    return [];
-}
 
 /** The project's own file when Pi starts, and whether the daemon is to queue what the user types. */
 const STATES = [
@@ -58,7 +34,7 @@ const STATES = [
     },
 ] as const;
 
-describe.skipIf(!prereqs.ok)("Pi capture beside the project's own configuration file", () => {
+describe.skipIf(!active)("Pi capture beside the project's own configuration file", () => {
     let fixtureBin: string;
     const roots: string[] = [];
 
@@ -120,7 +96,11 @@ describe.skipIf(!prereqs.ok)("Pi capture beside the project's own configuration 
                 expect(turn.assistantText).toBe("Noted.");
                 // A queued source is in the store by the run's end; a second of grace covers its write.
                 await Bun.sleep(1_000);
-                expect(queuedUserTexts(dataDir, sessionId)).toEqual(state.queued ? [TYPED] : []);
+                // The run's own answer is offered too, so the two states that queue nothing read every role.
+                const queued = captureJobs(dataDir)
+                    .filter((job) => job.session_id === sessionId)
+                    .filter((job) => !state.queued || job.role === "user");
+                expect(queued.map((job) => job.text)).toEqual(state.queued ? [TYPED] : []);
             } finally {
                 await h?.dispose();
                 await stack.stop();
@@ -128,3 +108,12 @@ describe.skipIf(!prereqs.ok)("Pi capture beside the project's own configuration 
         }, 300_000);
     }
 });
+
+describe.skipIf(active || !PI_REQUIRED)(
+    "Pi capture beside an emptied project file prerequisites",
+    () => {
+        it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+            expect(rust.skipReason ?? pi.skipReason ?? "present").toBe("present");
+        });
+    },
+);

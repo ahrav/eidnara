@@ -237,6 +237,27 @@ export async function pluginModules() {
     return { adapter, transport, maps, agent, extension };
 }
 
+/** A turn that a faux provider answers with. */
+export function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse") {
+    return {
+        role: "assistant",
+        content,
+        api: "faux",
+        provider: "faux",
+        model: "faux-model",
+        usage: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 0,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason,
+        timestamp: Date.now(),
+    };
+}
+
 export function userConfig(configHome: string, connectionFile: string, extra: Json = {}): void {
     mkdirSync(join(configHome, "eidnara"), { recursive: true });
     writeFileSync(

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+    assistantTurn,
     awaitStore,
     memoryId,
     occurrences,
@@ -23,31 +24,12 @@ import {
 
 const rust = detectRustModePrereqs();
 const pi = detectPiPrereqs();
+const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
+const active = rust.ok && pi.ok;
 const COMPACTION_OFF = { compaction: { enabled: false } };
 const PROJECT_MEMORY = "<project-memory>";
 const RULE = { category: "PROJECT_RULES", text: "Serve every Pi message after m0 and m1." };
 const OFF = '{"memory":{"enabled":false}}';
-
-function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse") {
-    const usage = {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    };
-    return {
-        role: "assistant",
-        content,
-        api: "faux",
-        provider: "faux",
-        model: "faux-model",
-        usage,
-        stopReason,
-        timestamp: Date.now(),
-    };
-}
 
 type PiHarness = {
     session: { prompt(text: string): Promise<void>; messages: { role?: string }[] };
@@ -84,122 +66,129 @@ const STATES = [
     },
 ] as const;
 
-describe.skipIf(!(rust.ok && pi.ok))(
-    "a Pi session beside the project's own configuration file",
-    () => {
-        let fixtureBin: string;
-        const roots: string[] = [];
+describe.skipIf(!active)("a Pi session beside the project's own configuration file", () => {
+    let fixtureBin: string;
+    const roots: string[] = [];
 
-        beforeAll(async () => {
-            fixtureBin = await buildDirectHostFixture();
-        }, 600_000);
+    beforeAll(async () => {
+        fixtureBin = await buildDirectHostFixture();
+    }, 600_000);
 
-        afterAll(() => {
-            for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-        });
+    afterAll(() => {
+        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+    });
 
-        for (const state of STATES) {
-            it(`${state.name}: project memory in the request is ${state.served}`, async () => {
-                const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-emptied-")));
-                roots.push(root);
-                const dataDir = join(root, "data");
-                mkdirSync(dataDir, { recursive: true });
-                const { agent, extension } = await pluginModules();
-                const saved = process.env.XDG_CONFIG_HOME;
-                const stack = await HermeticHostStack.start({
-                    dataDir,
-                    fixtureBin,
-                    startTimeoutMs: 120_000,
-                    daemonConfig: {
-                        history_summarizer: { module_model: "fixture/deterministic" },
-                        ...COMPACTION_OFF,
-                        memory: { auto_capture: false },
-                    },
+    for (const state of STATES) {
+        it(`${state.name}: project memory in the request is ${state.served}`, async () => {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-emptied-")));
+            roots.push(root);
+            const dataDir = join(root, "data");
+            mkdirSync(dataDir, { recursive: true });
+            const { agent, extension } = await pluginModules();
+            const saved = process.env.XDG_CONFIG_HOME;
+            const stack = await HermeticHostStack.start({
+                dataDir,
+                fixtureBin,
+                startTimeoutMs: 120_000,
+                daemonConfig: {
+                    history_summarizer: { module_model: "fixture/deterministic" },
+                    ...COMPACTION_OFF,
+                    memory: { auto_capture: false },
+                },
+            });
+            try {
+                const project = join(root, "project");
+                mkdirSync(join(project, ".eidnara"), { recursive: true });
+                const configHome = join(root, "config");
+                userConfig(configHome, stack.connectionFile, COMPACTION_OFF);
+                process.env.XDG_CONFIG_HOME = configHome;
+                const open: Open = (options) => {
+                    extension.__test.clearPiEidnaraActive();
+                    return agent.createTestAgentSession({
+                        cwd: project,
+                        extensionFactories: [extension.default],
+                        contextWindow: 1_000_000,
+                        ...options,
+                    });
+                };
+                await awaitStore(stack, project);
+                // With no file of its own the project's memory is on: one memory is written and verified.
+                const created = await callTool(open, "eidnara_memory", {
+                    action: "create",
+                    content: RULE.text,
+                    category: RULE.category,
+                });
+                const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(created)?.[1];
+                if (!anchor)
+                    throw new Error(`eidnara_memory create returned no object id: ${created}`);
+                const id = memoryId("pi-emptied-project-file");
+                const admitted = await stack.memorySeed(anchor, id, RULE.category, RULE.text);
+                expect([admitted.effectiveMaturity, admitted.visibility]).toEqual([
+                    "verified",
+                    "automatic",
+                ]);
+
+                const file = join(project, ".eidnara/eidnara.jsonc");
+                if (state.bytes !== null) writeFileSync(file, state.bytes);
+                const h = await open({
+                    tools: ["eidnara_memory"],
+                    settings: { compaction: { enabled: false, keepRecentTokens: 1 } },
                 });
                 try {
-                    const project = join(root, "project");
-                    mkdirSync(join(project, ".eidnara"), { recursive: true });
-                    const configHome = join(root, "config");
-                    userConfig(configHome, stack.connectionFile, COMPACTION_OFF);
-                    process.env.XDG_CONFIG_HOME = configHome;
-                    const open: Open = (options) => {
-                        extension.__test.clearPiEidnaraActive();
-                        return agent.createTestAgentSession({
-                            cwd: project,
-                            extensionFactories: [extension.default],
-                            contextWindow: 1_000_000,
-                            ...options,
-                        });
-                    };
-                    await awaitStore(stack, project);
-                    // With no file of its own the project's memory is on: one memory is written and verified.
-                    const created = await callTool(open, "eidnara_memory", {
-                        action: "create",
-                        content: RULE.text,
-                        category: RULE.category,
-                    });
-                    const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(created)?.[1];
-                    if (!anchor)
-                        throw new Error(`eidnara_memory create returned no object id: ${created}`);
-                    const id = memoryId("pi-emptied-project-file");
-                    const admitted = await stack.memorySeed(anchor, id, RULE.category, RULE.text);
-                    expect([admitted.effectiveMaturity, admitted.visibility]).toEqual([
-                        "verified",
-                        "automatic",
-                    ]);
-
-                    const file = join(project, ".eidnara/eidnara.jsonc");
-                    if (state.bytes !== null) writeFileSync(file, state.bytes);
-                    const h = await open({
-                        tools: ["eidnara_memory"],
-                        settings: { compaction: { enabled: false, keepRecentTokens: 1 } },
-                    });
-                    try {
-                        await h.session.prompt("turn one");
-                        const request = JSON.stringify(h.requests.at(-1));
-                        expect(request).toContain("turn one");
-                        expect(
-                            [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
-                            request.slice(0, 900),
-                        ).toEqual(state.served ? [1, 1] : [0, 0]);
-                    } finally {
-                        await h.dispose();
-                    }
-                    if (state.bytes !== "") return;
-                    // The extension's own switch reads on here, so its calls reach the daemon, which refuses the
-                    // write and serves no row.
-                    const refused = await callTool(open, "eidnara_memory", {
-                        action: "create",
-                        content: "Serve no Pi message at all.",
-                        category: RULE.category,
-                    });
-                    expect(refused).toStartWith("Error: Admission policy rejected the request");
-                    const found = await callTool(open, "eidnara_search", { query: "Pi message" });
-                    expect(found.split("\n\n")).toEqual([
-                        expect.stringContaining("(disabled)"),
-                        'No results found for "Pi message" in project memories.',
-                    ]);
-                    // Without the file the project's memory is on again, and it holds what it held before.
-                    rmSync(file);
-                    const session = "behind-the-repair";
-                    const page = (await stack.contextRequest(
-                        { project_root: project, harness: "pi", session },
-                        {
-                            method: "kernel.read",
-                            session_id: session,
-                            project_root: project,
-                            surface: "explicit_search",
-                        },
-                        30_000,
-                    )) as { rows: { object: { object_id: string } }[] };
-                    const held = page.rows.map((row) => row.object.object_id);
-                    expect(held.sort()).toEqual([anchor, id].sort());
+                    await h.session.prompt("turn one");
+                    const request = JSON.stringify(h.requests.at(-1));
+                    expect(request).toContain("turn one");
+                    expect(
+                        [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
+                        request.slice(0, 900),
+                    ).toEqual(state.served ? [1, 1] : [0, 0]);
                 } finally {
-                    if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
-                    else process.env.XDG_CONFIG_HOME = saved;
-                    await stack.stop();
+                    await h.dispose();
                 }
-            }, 300_000);
-        }
-    },
-);
+                if (state.bytes !== "") return;
+                // The extension's own switch reads on here, so its calls reach the daemon, which refuses the write and
+                // serves no row.
+                const refused = await callTool(open, "eidnara_memory", {
+                    action: "create",
+                    content: "Serve no Pi message at all.",
+                    category: RULE.category,
+                });
+                expect(refused).toContain(
+                    "nothing was written: either the policy refuses this content, or the daemon reads memory as off for this session",
+                );
+                const search = () => callTool(open, "eidnara_search", { query: "Pi message" });
+                const found = await search();
+                expect(found.split("\n\n")).toEqual([
+                    expect.stringContaining("(disabled)"),
+                    'No results found for "Pi message" in project memories.',
+                ]);
+                // Without the file the project's memory is on again, and it holds what it held before.
+                rmSync(file);
+                expect(await search()).toContain(RULE.text);
+                const session = "behind-the-repair";
+                const page = (await stack.contextRequest(
+                    { project_root: project, harness: "pi", session },
+                    {
+                        method: "kernel.read",
+                        session_id: session,
+                        project_root: project,
+                        surface: "explicit_search",
+                    },
+                    30_000,
+                )) as { rows: { object: { object_id: string } }[] };
+                const held = page.rows.map((row) => row.object.object_id);
+                expect(held.sort()).toEqual([anchor, id].sort());
+            } finally {
+                if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+                else process.env.XDG_CONFIG_HOME = saved;
+                await stack.stop();
+            }
+        }, 300_000);
+    }
+});
+
+describe.skipIf(active || !PI_REQUIRED)("emptied project file prerequisites", () => {
+    it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+        expect(rust.skipReason ?? pi.skipReason ?? "present").toBe("present");
+    });
+});

@@ -14,9 +14,11 @@ Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
 - `crates/daemon/src/query_route.rs` `set_query_route_limits(None)` clears
   the limit set; `handle_retrieval_query` answers `disabled` right after the
   binding resolves and before the budget, the pin, or any projection or
-  canonical read. `kernel_route_scope` acquires the store handle first, so a
-  request during the store's `Starting` or unavailable phase receives that
-  kernel `state` answer instead of `disabled`.
+  canonical read. On a route whose memory is on, `kernel_request_behind_switch`
+  acquires the store handle first, so a request during the store's `Starting`
+  or unavailable phase receives that kernel `state` answer instead of
+  `disabled`. On a route whose memory is off it answers `disabled` ahead of the
+  store's state.
 - `crates/daemon/src/lib.rs` `HandlerCore::query_route` starts as `None`.
 - `crates/daemon/tests/query_route_handler.rs` disable and re-enable
   assertions in both tests.
@@ -27,8 +29,9 @@ A rollback that edits canonical rows to match a projection cannot be undone.
 
 ## Timing windows and dependencies
 
-The daemon's store-starting window: the binding answers `state` before the
-limit set is consulted. The tests run against a ready daemon.
+The daemon's store-starting window: on a route whose memory is on, the binding
+answers `state` before the limit set is consulted. The tests of the limit set
+run against a ready daemon.
 
 ## What a test must construct
 

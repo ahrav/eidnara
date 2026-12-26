@@ -87,9 +87,9 @@ async fn a_session_over_an_emptied_file_queues_nothing_for_capture() {
     }
 }
 
-/// A wrap-up of a session that Eidnara already folds loads the configuration again, and the file is still emptied then:
-/// its prompt holds no project memory and asks for no fact. The file that reads is the control that a wrap-up here does
-/// both. A session that is new to the daemon has no wrap-up over such a file.
+/// A wrap-up of a session that Eidnara already folds, over a file that is emptied at the route's open and still at the
+/// wrap-up: its prompt holds no project memory and asks for no fact. The file that reads is the control that a wrap-up
+/// here does both. A session that is new to the daemon has no wrap-up over such a file.
 #[tokio::test]
 async fn a_wrapup_over_an_emptied_file_composes_no_memory_and_asks_for_no_fact() {
     for (text, on) in [(WHOLE, true), (EMPTIED, false)] {
