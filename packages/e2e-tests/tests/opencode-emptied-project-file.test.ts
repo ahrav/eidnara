@@ -6,6 +6,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryId, occurrences } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
+import { RustPassCursor } from "../src/rust-pass-cursor";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { runScriptedToolCall } from "../src/scripted-tool-call";
 
@@ -92,16 +93,32 @@ describe.skipIf(!prereqs.ok)(
                     const sessionId = await h.createSession();
                     if (state.aside) renameSync(file, `${file}~`);
                     await h.sendPrompt(sessionId, "turn one");
-                    if (state.aside) renameSync(`${file}~`, file);
+                    if (state.aside) {
+                        // The daemon reads memory as on while the save lasts: a route opened now is served the row.
+                        const session = "beside-the-save";
+                        const page = await h.host.contextRequest(
+                            { project_root: h.env.workdir, harness: "opencode", session },
+                            {
+                                method: "kernel.read",
+                                session_id: session,
+                                project_root: h.env.workdir,
+                                surface: "explicit_search",
+                            },
+                        );
+                        expect(JSON.stringify(page)).toContain(RULE.text);
+                        renameSync(`${file}~`, file);
+                    }
                     // The system prompt names the block, so only the messages are searched.
                     const request = JSON.stringify(h.mainRequests().at(-1)?.body.messages ?? []);
                     expect(request).toContain("turn one");
                     // The daemon served the pass: the request opens with the block it composes.
                     expect(request).toContain("<session-history>");
+                    let passes: RustPassCursor | undefined;
                     if (state.aside) {
-                        // The plugin read the whole file when it loaded: its own memory tool refuses, so a block in
-                        // the request is none of its doing.
-                        const probe = await runScriptedToolCall(h, await h.createSession(), {
+                        // The plugin read the whole file when it loaded: its own memory tool refuses, in this
+                        // session, so a block in the request is none of its doing.
+                        passes = await RustPassCursor.settle(h);
+                        const probe = await runScriptedToolCall(h, sessionId, {
                             tool: "eidnara_memory",
                             input: {
                                 action: "create",
@@ -116,15 +133,28 @@ describe.skipIf(!prereqs.ok)(
                         [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
                         request.slice(0, 900),
                     ).toEqual(state.served ? [1, 1] : [0, 0]);
-                    if (state.aside) {
-                        // The save has ended, and the session's next request carries no block either.
-                        await h.sendPrompt(sessionId, "turn two");
-                        const behind = JSON.stringify(h.mainRequests().at(-1)?.body.messages ?? []);
-                        expect(behind).toContain("turn two");
-                        expect(
-                            [occurrences(behind, PROJECT_MEMORY), occurrences(behind, RULE.text)],
-                            behind.slice(0, 900),
-                        ).toEqual([0, 0]);
+                    if (passes) {
+                        // The save has ended, and neither request of the session's next prompt carries a block:
+                        // the prompt's own and the one behind the tool's result. The daemon served both; a declined
+                        // pass sends the last output again, which looks alike.
+                        const served = (await passes.settledStep()).filter((pass) =>
+                            pass.raw.includes(sessionId),
+                        );
+                        expect(served.map((pass) => pass.applied)).toEqual([true, true]);
+                        const sent = h
+                            .mainRequests()
+                            .map((made) => JSON.stringify(made.body.messages));
+                        expect(sent).toHaveLength(2);
+                        for (const behind of sent) {
+                            expect(behind).toContain("Use the memory tool.");
+                            expect(
+                                [
+                                    occurrences(behind, PROJECT_MEMORY),
+                                    occurrences(behind, RULE.text),
+                                ],
+                                behind.slice(0, 900),
+                            ).toEqual([0, 0]);
+                        }
                     }
                 } finally {
                     await h.dispose();

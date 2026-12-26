@@ -158,11 +158,26 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 try {
                     if (state.aside) renameSync(file, `${file}~`);
                     await h.session.prompt("turn one");
-                    if (state.aside) renameSync(`${file}~`, file);
+                    if (state.aside) {
+                        // The daemon reads memory as on while the save lasts: a route opened now is served the row.
+                        const session = "beside-the-save";
+                        const page = await stack.contextRequest(
+                            { project_root: project, harness: "pi", session },
+                            {
+                                method: "kernel.read",
+                                session_id: session,
+                                project_root: project,
+                                surface: "explicit_search",
+                            },
+                        );
+                        expect(JSON.stringify(page)).toContain(RULE.text);
+                        renameSync(`${file}~`, file);
+                    }
                     const request = JSON.stringify(h.requests.at(-1));
                     expect(request).toContain("turn one");
                     // The daemon served the pass: the request opens with the block it composes.
                     expect(request).toContain("<session-history>");
+                    const before = h.requests.length;
                     if (state.aside) {
                         // The extension read the whole file when it loaded: its own memory tool refuses, in this
                         // session, so a block in the request is none of its doing.
@@ -185,13 +200,21 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                         request.slice(0, 900),
                     ).toEqual(state.served ? [1, 1] : [0, 0]);
                     if (state.aside) {
-                        // The save has ended, and the session's next request carries no block either.
-                        const behind = JSON.stringify(h.requests.at(-1));
-                        expect(behind).toContain("Use the memory tool.");
-                        expect(
-                            [occurrences(behind, PROJECT_MEMORY), occurrences(behind, RULE.text)],
-                            behind.slice(0, 900),
-                        ).toEqual([0, 0]);
+                        // The save has ended, and neither request of the session's next prompt carries a block:
+                        // the prompt's own and the one behind the tool's result. The daemon served both.
+                        const sent = h.requests.slice(before).map((made) => JSON.stringify(made));
+                        expect(sent).toHaveLength(2);
+                        for (const behind of sent) {
+                            expect(behind).toContain("Use the memory tool.");
+                            expect(behind).toContain("<session-history>");
+                            expect(
+                                [
+                                    occurrences(behind, PROJECT_MEMORY),
+                                    occurrences(behind, RULE.text),
+                                ],
+                                behind.slice(0, 900),
+                            ).toEqual([0, 0]);
+                        }
                     }
                 } finally {
                     await h.dispose();
