@@ -3781,6 +3781,11 @@ mod tests {
                 .expect("no registrar takes its slot");
         }
 
+        /// Lets the runtime's other tasks run. One turn of its driver can end the caller's timer beside theirs, and the caller then runs ahead of them.
+        async fn a_turn() {
+            sleep(Duration::from_millis(20)).await;
+        }
+
         /// Waits until `count` slots are free, and holds the calling runtime's thread for that time.
         fn hold_until_free(count: usize) {
             let started = std::time::Instant::now();
@@ -4333,9 +4338,11 @@ mod tests {
                     let mut rest = take_the_rest();
                     let cancel = CancellationToken::new();
                     runtime.block_on(async {
-                        let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
-                        let pending = timeout(SHORT * 5, &mut late).await;
+                        // The deadline is 1 s. A waiter that gives up at twice that is still in the queue here.
+                        let mut late = std::pin::pin!(run_marking(data, SHORT * 5, &cancel));
+                        let pending = timeout(SHORT * 8, &mut late).await;
                         assert!(pending.is_err(), "the fork was not late");
+                        a_turn().await;
                         drop(rest.split(1));
                         let free = blocking_slots().available_permits();
                         assert_eq!(
@@ -4392,6 +4399,7 @@ mod tests {
                             let _watch = watched.expect("the late run's pid pipe is open");
                             let queued = pipe_ends(&numbers);
                             sleep(SHORT * 2).await;
+                            a_turn().await;
                             // The ends are read here, since what an early close does to the run hangs on the numbers that `spawn` opens.
                             let left = descriptors(&numbers);
                             assert_eq!(left, queued, "an end closed ahead of the fork");
@@ -4458,6 +4466,10 @@ mod tests {
                             hold_until_free(BLOCKING_SLOTS - 1);
                             let left = descriptors(&numbers);
                             assert_eq!(left, queued, "an end closed ahead of the fork");
+                            // The waiter reads the job's end in this turn, and holds both ends for the fork.
+                            a_turn().await;
+                            let left = descriptors(&numbers);
+                            assert_eq!(left, queued, "the waiter closed an end ahead of the fork");
                             held.cancel();
                             assert_transient(late.await);
                         });
