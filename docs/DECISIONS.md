@@ -780,6 +780,61 @@ repository, on the evaluation host.
   `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
   of `scripts/smoke-tarball-install.ts` under both umasks.
 
+### D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key
+
+- State: in force with the pull request for owner-queue row 299, by the owner's decision of 2026-12-24.
+- Choice: a start that joins a running daemon is admitted whatever API keys or AWS source its session has, and the
+  daemon keeps its own. The start brings the harness of its session only where the session shows each API key and the
+  AWS profile that the daemon was started with. Static AWS keys are renewed, so neither a join nor a restart compares
+  them, and a restart starts the daemon with those of its caller. The host compares the claims that each route carries.
+  Where a provider that the configuration asks has another credential on the route, the daemon binds the route as if the
+  user had turned capture, source capture and the reviewer off for that session alone. It can still list the
+  contradiction candidates of the project, which sends nothing to a model. While the summarizer chain names no model,
+  each provider counts: what is captured waits for the model that the user names later. Where the host has no credential
+  for it, the first one that an accepted session of the harness shows stands in its place until the daemon ends: a
+  session that shows the same keeps all three, and one with another loses them. No daemon can tell a credential from the
+  one before its start, so of what waited then such a session gets its own messages alone, whose whole conversation the
+  harness sends under the credential that is there. A daemon with a key gives out what waits as before. A fold is
+  refused at its model call for the provider whose credential differs, as before, and a fold by another provider goes
+  on. The calls of a review that a session's configuration switches on, and of the scheduled classifier, run under the
+  claims of a session that is not marked as having other keys; one that shows no key counts as before. A review job that
+  the owner recorded uses the credentials that the daemon was started with.
+- Reason: a second terminal with another profile or one key more is an ordinary thing, and it had nothing of Eidnara.
+  But the queue of messages to learn from is kept by project and harness, and the harness that takes one from it sends
+  it under its own key. So such a session may neither leave text there nor take any. The same consents stand in front of
+  the named files, the failed commands and the sources that a review reads, so one place answers for all of them. Where
+  the daemon has no key, as one that the user started without it, their harness still has one and makes the calls
+  of capture with it. To take capture away there cost them every memory.
+- Rejected: an identity on each queued message, which would let such a session be learned from. It needs a store column
+  and a key that outlives the daemon. The store has no migration: one column more makes each store that is there refuse
+  to open.
+- Not taken, two stricter forms. To count each API key that differs from the start, whether a model asks for it or not:
+  a user who sets a key for each project folder would then learn nothing in all projects but one, for a key that Eidnara
+  never uses. And to keep with each message which keys differed: a new stored form for a rare change of the
+  configuration, and it is about two accounts of one user.
+- Known limits: a session that shows no key of its own, one that is signed in through its harness for instance, is not
+  told apart. Neither is one with a key of a provider other than Anthropic, Gemini, OpenAI and Bedrock, since no claim
+  is made for it: two sessions with two such keys share what waits. The first credential counts for the harness in all
+  projects, since the host does not know which directories are one project: a user with a key for each project, and a
+  daemon without one, has memories in the project that came first. Under a daemon without a key, a message that waited
+  at its start is learned from only when its own session is opened again, and expires with its seven days else. Messages
+  that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
+  opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
+  the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
+  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
+  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
+  sends the conversation under those keys itself.
+- Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
+  `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
+  `what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_session`,
+  `a_host_without_a_credential_tells_two_claims_of_one_harness_apart` and `a_refused_route_sets_no_first_claim` in
+  `crates/host-runtime/tests/model_execution_protocol.rs`, `a_session_with_other_keys_publishes_no_source` in
+  `crates/daemon/src/source_capture_tests.rs`, `credential_snapshot_must_match_before_backend_spawn` in
+  `crates/host-runtime/tests/model_execution_protocol.rs` for the model call itself,
+  `other_keys_count_for_each_provider_that_a_configuration_asks` in `crates/daemon/src/config.rs`, and the joins with
+  other keys in `crates/daemon/tests/lifecycle_cli.rs`.
+
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
 - State: in force from the pull request that lands owner-queue row 301.

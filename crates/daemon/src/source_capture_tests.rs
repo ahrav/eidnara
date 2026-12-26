@@ -340,6 +340,42 @@ async fn capture_off_memory_off_or_a_subagent_session_runs_no_adapter() {
     }
 }
 
+/// A session with other keys than the daemon's leaves no text of its own for a review: neither a message nor what a
+/// tool gave back. The same session with the daemon's keys leaves both.
+#[tokio::test]
+async fn a_session_with_other_keys_publishes_no_source() {
+    let mut config = capture_config(true);
+    config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    for (differences, publishes) in [
+        (
+            BTreeMap::from([("anthropic", host_runtime::CredentialDifference::Differs)]),
+            false,
+        ),
+        (BTreeMap::new(), true),
+    ] {
+        let (handler, _dir, project) = capture_handler(config.clone(), true).await;
+        handler.bind_session(
+            test_route(7),
+            kernel_route_fixtures::route_identity(&project, "opencode", SESSION),
+            Some(&differences),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        for class in [OccurrenceClass::Messages, OccurrenceClass::RawToolSpans] {
+            let published = !live(&kernel_store(&handler), class).is_empty();
+            assert_eq!(published, publishes, "{differences:?}: {class:?}");
+        }
+    }
+}
+
 /// AC7 and AC8 (last clause): the response is the same bytes with capture on and off, each pair served in one kernel state: ready, starting, writer held, and slot full (F22). A second pass during an outstanding batch is refused `queue_full` and retains nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_response_is_identical_whatever_capture_and_the_kernel_are_doing() {

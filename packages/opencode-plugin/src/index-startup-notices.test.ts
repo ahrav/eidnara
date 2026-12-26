@@ -457,9 +457,12 @@ describe("automatic startup notices", () => {
             const answered = clientSpy.mock.calls.at(-1)?.[1];
             if (answered === undefined) throw new Error("the plugin listens to no route answer");
             const daemon = Uint8Array.of(1);
-            const other = { credentialDifferences: { anthropic: "differs" } } as const;
+            const both = {
+                credentialDifferences: { anthropic: "differs" },
+                harnessUnavailable: "descriptor_absent",
+            } as const;
             answered({ credentialDifferences: { openai: "differs" } }, daemon);
-            answered(other, daemon);
+            answered(both, daemon);
             managedStartOk = true;
             const demandStart = configuredDemandStart();
             await demandStart({ origin: "plugin" as never, capability: "context" });
@@ -471,17 +474,17 @@ describe("automatic startup notices", () => {
                     title: "⚠️ Eidnara's daemon does less for this session",
                     variant: "warning",
                     message: expect.stringMatching(
-                        /another ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                        /^Eidnara's daemon makes .* for OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
                     ),
                 },
             ]);
 
-            answered(other, daemon);
+            answered(both, daemon);
             const second = await tui(directory, "ses_B");
             await receivedEverySentFrame(first);
             expect(toasts(first.notifications)).toHaveLength(1);
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
 
             // Another daemon, which has no runner for OpenCode, answers while both are open.
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
@@ -577,7 +580,7 @@ describe("automatic startup notices", () => {
             answered?.({ credentialDifferences: {} }, Uint8Array.of(2));
             const first = await tui(directory, "ses_A");
             expect(toasts(first.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
         } finally {
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);

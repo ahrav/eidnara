@@ -66,6 +66,18 @@ pub trait CompositeComponent: Send + Sync + 'static {
         identity: RouteIdentity,
     ) -> impl Future<Output = BindOutcome> + Send;
 
+    /// [`Self::bind`] with the host's comparison of the route's credentials with its own. A component that keeps a
+    /// session's text for a model overrides this method. It asks once it takes the route, since the host remembers
+    /// the first claim that it is asked about.
+    fn bind_compared(
+        &self,
+        route: RouteHandle,
+        identity: RouteIdentity,
+        _compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+    ) -> impl Future<Output = BindOutcome> + Send {
+        self.bind(route, identity)
+    }
+
     fn handle(&self, ctx: RequestCtx) -> impl Future<Output = RequestOutcome> + Send;
 
     fn route_gone(&self, route: RouteHandle) -> impl Future<Output = ()> + Send;
@@ -327,7 +339,12 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             .expect("composite route map")
             .insert(route, child);
         match child {
-            Child::Primary => self.primary.bind(route, identity).await,
+            Child::Primary => {
+                let shown = identity.clone();
+                self.primary
+                    .bind_compared(route, identity, || self.credential_differences(&shown))
+                    .await
+            }
             Child::Secondary => self.secondary.bind(route, identity).await,
             Child::Tertiary => self.tertiary.bind(route, identity).await,
         }
@@ -439,6 +456,9 @@ mod tests {
     struct Fake {
         id: &'static str,
         reject_bind: bool,
+        /// The answer of this component when the host compares credentials.
+        differences: Option<CredentialDifferences>,
+        compared: std::sync::Mutex<Vec<Option<CredentialDifferences>>>,
         panic_in_health: AtomicBool,
         panic_before_future: bool,
         shutdowns: AtomicUsize,
@@ -449,6 +469,8 @@ mod tests {
             Self {
                 id,
                 reject_bind: false,
+                differences: None,
+                compared: std::sync::Mutex::default(),
                 panic_in_health: AtomicBool::new(false),
                 panic_before_future: false,
                 shutdowns: AtomicUsize::new(0),
@@ -485,6 +507,23 @@ mod tests {
                 provides: Vec::new(),
                 control_ops: Vec::new(),
             }
+        }
+
+        fn credential_differences(
+            &self,
+            _identity: &RouteIdentity,
+        ) -> Option<CredentialDifferences> {
+            self.differences.clone()
+        }
+
+        async fn bind_compared(
+            &self,
+            route: RouteHandle,
+            identity: RouteIdentity,
+            compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+        ) -> BindOutcome {
+            self.compared.lock().unwrap().push(compare());
+            self.bind(route, identity).await
         }
 
         async fn bind(&self, _route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
@@ -561,6 +600,36 @@ mod tests {
             module_id: module_id.to_owned(),
             kind: crate::handler::TargetKind::ManagementSurface,
         }
+    }
+
+    /// The component that holds the credentials compares them, and the primary binds with what it found. The host's own
+    /// components bind without it.
+    #[tokio::test]
+    async fn the_primary_binds_with_what_the_comparison_of_credentials_found() {
+        let found = CredentialDifferences::from([(
+            "anthropic",
+            crate::handler::CredentialDifference::Differs,
+        )]);
+        let composite = StaticComposite::new(
+            Fake::new("primary"),
+            Fake::new("secondary"),
+            Fake {
+                differences: Some(found.clone()),
+                ..Fake::new("tertiary")
+            },
+        )
+        .expect("distinct ids");
+        for (channel, module) in [(1, "primary"), (2, "secondary"), (3, "tertiary")] {
+            let route = RouteHandle { channel, epoch: 1 };
+            let outcome = composite.bind(route, target(module), identity()).await;
+            assert!(matches!(outcome, BindOutcome::Accept));
+        }
+        assert_eq!(
+            *composite.primary.compared.lock().unwrap(),
+            [Some(found.clone())]
+        );
+        assert!(composite.secondary.compared.lock().unwrap().is_empty());
+        assert!(composite.tertiary.compared.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

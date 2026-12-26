@@ -230,7 +230,9 @@ harness and makes no model calls. After admission, a `start` from a session of a
 harness the running daemon does not hold copies and verifies its runner, or takes
 a copy from before, and answers `already_running`. The daemon takes the added
 runner in at its next model call for that harness. If the runner cannot be copied,
-the join still succeeds, and the harness runs Eidnara without those calls.
+or the `start` does not show each API key and the AWS profile that the daemon was
+started with, the join still succeeds, and the harness runs Eidnara without those
+calls. The check `artifact.harness_copy` of the answer names the reason then.
 
 A managed plugin names its Eidnara payload. A different payload from the running
 daemon's is refused with `native_payload_invalid` before any runner can be added.
@@ -239,8 +241,14 @@ harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwi
 admissible native `start` that names no payload digest, a different production
 inputs lock prevents a runner from being added but does not refuse the join.
 
-A `start` with other API keys or another AWS profile answers `harness_unavailable`,
-and that session runs with the product off until the daemon is stopped. A `start`
+A `start` with other API keys or another AWS profile answers `already_running`
+too, and the daemon keeps its own: that session has its memory. While it runs
+under those other keys, a fold by a provider whose key differs is refused, and
+nothing is learned from it. A daemon that has no key for the provider goes by the
+first one that a session of the harness shows it. `restart` with other API keys
+or another AWS profile answers `harness_unavailable`. Static AWS keys, those of
+`AWS_ACCESS_KEY_ID`, are not compared, since they are renewed: `restart` starts
+the daemon with the ones that it is given. A `start`
 from a Pi session behind an upgrade of Pi alone, with the same Eidnara payload, answers
 `already_running` too, and the daemon goes on with the release that it holds,
 also through `restart`, until it is stopped and a Pi session starts it.

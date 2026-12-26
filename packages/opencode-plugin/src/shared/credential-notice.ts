@@ -10,13 +10,22 @@ import { memoryAutoCaptureEnabled } from "./memory-capture";
 import { FOLD_HISTORY, runnerNotice, type Withheld } from "./runner-notice";
 
 type NoticeConfig = Parameters<typeof isCompactionEnabled>[0] &
-    Parameters<typeof memoryAutoCaptureEnabled>[0] & { host?: { connection_file?: string } };
+    Parameters<typeof memoryAutoCaptureEnabled>[0] & {
+        host?: { connection_file?: string };
+        memory?: { statement_reading?: { enabled?: boolean; model?: string } };
+        memory_reviewer?: {
+            enabled?: boolean;
+            model?: string;
+            stage1_model?: string;
+            classifier?: string;
+        };
+    };
 
-const CREDENTIALS: Readonly<Record<ModelExecutionProvider, { name: string; other: string }>> = {
-    anthropic: { name: "ANTHROPIC_API_KEY", other: "another ANTHROPIC_API_KEY" },
-    google: { name: "GEMINI_API_KEY", other: "another GEMINI_API_KEY" },
-    openai: { name: "OPENAI_API_KEY", other: "another OPENAI_API_KEY" },
-    "amazon-bedrock": { name: "AWS credentials", other: "other AWS credentials" },
+const CREDENTIALS: Readonly<Record<ModelExecutionProvider, string>> = {
+    anthropic: "ANTHROPIC_API_KEY",
+    google: "GEMINI_API_KEY",
+    openai: "OPENAI_API_KEY",
+    "amazon-bedrock": "AWS credentials",
 };
 
 const STOP_DAEMON = "Close every harness, run `eidnara daemon stop`, and start again.";
@@ -26,10 +35,11 @@ const RESTART_NAMED_DAEMON =
     "session's credentials, and start again.";
 
 function cause(provider: ModelExecutionProvider, difference: CredentialDifference): string {
-    const { name, other } = CREDENTIALS[provider];
+    const name = CREDENTIALS[provider];
     switch (difference) {
         case "differs":
-            return `Eidnara's daemon was started with ${other} than this session has`;
+            // Those it was started with, or the first that a session of this harness showed it.
+            return `Eidnara's daemon works with other credentials than the ${name} of this session`;
         case "absent_on_host":
             return `Eidnara's daemon was started without the ${name} that this session has`;
         case "absent_on_route":
@@ -43,14 +53,20 @@ function remedy(
     origin: ConnectionOrigin,
 ): string {
     if (difference === "absent_on_route")
-        return `Start again from an environment that sets the same ${CREDENTIALS[provider].name}.`;
+        return `Start again from an environment that sets the same ${CREDENTIALS[provider]}.`;
     return origin === "managed-default" ? STOP_DAEMON : RESTART_NAMED_DAEMON;
 }
 
-/** `provider/model` references, by the provider that the daemon knows. Pi's own provider names are the daemon's in Pi alone. */
-function providersOf(models: readonly string[]): string[] {
+/**
+ * `provider/model` references, by the provider that the daemon knows. It takes the spaces around one off, and an empty
+ * one names nothing. Pi's own provider names are the daemon's in Pi alone.
+ */
+function providersOf(models: readonly (string | undefined)[]): string[] {
     const canonical = getHarness() === "pi" ? piModelRefToCanonical : (model: string) => model;
-    return models.map((model) => canonical(model).split("/", 1)[0] as string);
+    return models.flatMap((written) => {
+        const model = written?.trim();
+        return model ? [canonical(model).split("/", 1)[0] as string] : [];
+    });
 }
 
 /** What the daemon's own model calls do for a session. */
@@ -63,24 +79,47 @@ function daemonJobs(config: NoticeConfig): string[] {
 }
 
 /**
- * What the models of `provider` do not do for a session whose credentials are not the daemon's; `undefined` where that is
- * nothing. Every model of the summarizer chain folds, and the first one sorts. The memory reviewer's models are not
- * among them, since the daemon calls those for no session. A daemon that has no runner (`runs` is false) makes no call of
- * its own, whatever its credentials are.
+ * What a session goes without where its credentials for `provider` are not the daemon's; `undefined` where that is
+ * nothing. Every model of the summarizer chain folds, and the first one sorts. A session whose credential differs
+ * leaves no message to be learned from, since another session's harness could take it: that holds for each provider
+ * that the daemon's configuration asks, as `DaemonConfig::asks_under_other_keys` lists them, and for each one while the
+ * chain names no model. Where the daemon has none at all, its own calls fail and the session keeps its capture. The
+ * memory reviewer gets nothing new of such a session either. The text says so only for a user who has capture off. A
+ * daemon that has no runner (`runs` is false) makes no call of its own, whatever its credentials are.
  */
 function loss(
     config: NoticeConfig,
     provider: ModelExecutionProvider,
+    difference: CredentialDifference,
     runs: boolean,
 ): string | undefined {
+    const captures = memoryAutoCaptureEnabled(config);
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
+    const reading = config.memory?.statement_reading;
+    const reviewer = config.memory_reviewer;
+    const asked = new Set([
+        ...chain,
+        ...providersOf([reading?.enabled ? reading.model : undefined]),
+        ...providersOf(
+            reviewer?.enabled ? [reviewer.model, reviewer.stage1_model, reviewer.classifier] : [],
+        ),
+    ]);
+    const kept = difference === "differs" && (chain.length === 0 || asked.has(provider));
+    const reviews = reviewer?.enabled === true && config.memory?.enabled !== false;
     const jobs = [
-        ...(isCompactionEnabled(config) && chain.includes(provider) ? [FOLD_HISTORY] : []),
-        ...(memoryAutoCaptureEnabled(config) && chain[0] === provider ? ["sort memories"] : []),
+        ...(runs && isCompactionEnabled(config) && chain.includes(provider) ? [FOLD_HISTORY] : []),
+        ...(runs && captures && difference !== "differs" && chain[0] === provider
+            ? ["sort memories"]
+            : []),
     ];
-    return runs && jobs.length > 0
-        ? `${provider} models cannot ${jobs.join(" or ")} for it`
-        : undefined;
+    const losses = [
+        ...(jobs.length > 0 ? [`${provider} models cannot ${jobs.join(" or ")} for it`] : []),
+        ...(kept && captures ? ["this session saves no memories by itself"] : []),
+        ...(kept && !captures && reviews
+            ? ["nothing new of this session is kept for the memory reviewer"]
+            : []),
+    ];
+    return losses.length > 0 ? losses.join(", and ") : undefined;
 }
 
 type Subject = ModelExecutionProvider | "runner";
@@ -148,7 +187,7 @@ export function createRouteNotices(
                     waiting.delete(provider);
                     continue;
                 }
-                const lost = loss(config, provider, harnessUnavailable === undefined);
+                const lost = loss(config, provider, difference, harnessUnavailable === undefined);
                 if (lost === undefined) {
                     waiting.delete(provider);
                     continue;

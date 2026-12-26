@@ -12,7 +12,7 @@ use std::ops::Range;
 use std::sync::atomic::Ordering;
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, ToSql, params};
 use sha2::{Digest, Sha256};
 use storage::GuardedConn;
 
@@ -81,8 +81,18 @@ const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
 
 /// `pending` excludes abandoned jobs; they still count as failed.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL),0) FROM memory_capture_jobs WHERE project=?1";
-/// One window: the first 32 ripe jobs that hold a frozen plan (`prepared`), or
-/// that hold none and whose model-failure pause has ended.
+/// The ripe jobs that a window offers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PendingWindow {
+    /// Jobs that hold a frozen plan.
+    Plans,
+    /// Sources that hold no plan and whose model-failure pause has ended.
+    Sources,
+    /// [`Self::Sources`] without those up to rowid `?5` that are of another session than `?4`.
+    SourcesOfSession,
+}
+
+/// The first 32 jobs of a window.
 ///
 /// They stand in the order of `rowid`, which an enqueue sets above every row the
 /// table holds: the order of arrival, whatever the clock read. The inner select
@@ -98,15 +108,17 @@ const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_a
 /// A stored wait has ended once the reader's clock `?3` has reached it, and holds
 /// nothing while it stands further ahead of that clock than the longest wait its
 /// writer stores: a clock that read later wrote it.
-fn pending_window_sql(prepared: bool) -> String {
+fn pending_window_sql(window: PendingWindow) -> String {
     let ended =
         |column: &str, longest_ms: i64| format!("({column}<=?3 OR {column}>?3+{longest_ms})");
     let retry_ended = ended("retry_at_ms", MAX_CAPTURE_RETRY_WAIT_MS);
-    let kind = if prepared {
-        "prepared_json IS NOT NULL".to_owned()
-    } else {
-        let pause_ended = ended("paused_until_ms", CAPTURE_FAILURE_PAUSE_MS);
-        format!("prepared_json IS NULL AND {pause_ended}")
+    let pause_ended = ended("paused_until_ms", CAPTURE_FAILURE_PAUSE_MS);
+    let kind = match window {
+        PendingWindow::Plans => "prepared_json IS NOT NULL".to_owned(),
+        PendingWindow::Sources => format!("prepared_json IS NULL AND {pause_ended}"),
+        PendingWindow::SourcesOfSession => {
+            format!("prepared_json IS NULL AND (+session_id=?4 OR +rowid>?5) AND {pause_ended}")
+        }
     };
     format!(
         "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND +project=?1 AND +harness=?2 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}"
@@ -469,8 +481,16 @@ impl MemoryStore {
             tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND paused_until_ms>0", [])?;
             let highest = tx.tx().query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
             self.memory_capture_highest_rowid.store(highest, Ordering::Relaxed);
+            self.memory_capture_rowid_at_open.store(highest, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(()))
         })
+    }
+
+    /// Takes each source that waits now for one of a daemon before this one, as a restart does.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn restart_memory_capture_for_test(&self) {
+        self.resume_memory_capture_after_open()
+            .expect("the capture queue resumes");
     }
 
     /// Claims the prune an enqueue runs: the first after the store opens, which drops
@@ -610,12 +630,31 @@ impl MemoryStore {
         harness: &str,
         now_ms: i64,
     ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+        self.pending_memory_captures_for(project, harness, now_ms, None)
+    }
+
+    /// [`Self::pending_memory_captures`], and with a `session` without the sources of any other one that were queued
+    /// before this store was opened. A frozen plan is read either way, since a model has read its source.
+    pub fn pending_memory_captures_for(
+        &self,
+        project: &str,
+        harness: &str,
+        now_ms: i64,
+        session: Option<&str>,
+    ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &at_open];
+        let sources = match session {
+            Some(_) => (PendingWindow::SourcesOfSession, &bound[..]),
+            None => (PendingWindow::Sources, &bound[..3]),
+        };
         self.inner
             .with_conn(|conn| {
                 let mut jobs = Vec::new();
-                for prepared in [true, false] {
-                    let mut statement = conn.prepare_cached(&pending_window_sql(prepared))?;
-                    let rows = statement.query_map(params![project, harness, now_ms], |row| {
+                for (window, bound) in [(PendingWindow::Plans, &bound[..3]), sources] {
+                    let prepared = window == PendingWindow::Plans;
+                    let mut statement = conn.prepare_cached(&pending_window_sql(window))?;
+                    let rows = statement.query_map(bound, |row| {
                         Ok(CaptureJob {
                             job_id: row.get(0)?,
                             project: row.get(1)?,
@@ -2715,10 +2754,22 @@ mod tests {
                 .any(|step| step.contains("SCAN memory_capture_jobs")),
             "{status:?}"
         );
-        for window in [true, false].map(pending_window_sql) {
-            let mut steps = plan(&window, &["", "pi", "0"]);
+        let steps_of = |window, binds: &[&str]| {
+            let mut steps = plan(&pending_window_sql(window), binds);
             // The library puts a filter ahead of the list or not; the claim is the same.
             steps.retain(|step| step != "CREATE BLOOM FILTER");
+            steps
+        };
+        assert_eq!(
+            steps_of(
+                PendingWindow::SourcesOfSession,
+                &["", "pi", "0", "ses", "0"]
+            ),
+            steps_of(PendingWindow::Sources, &["", "pi", "0"]),
+            "what is left out for a session is left out of the same walk"
+        );
+        for window in [PendingWindow::Plans, PendingWindow::Sources] {
+            let steps = steps_of(window, &["", "pi", "0"]);
             assert_eq!(
                 steps,
                 [
@@ -2762,7 +2813,11 @@ mod tests {
         let last_offered = row(&ids[31]).rowid;
         // The rows one drain's window returned and the steps its statement ran.
         let window_run = |prepared: bool| -> (u64, u64) {
-            let sql = pending_window_sql(prepared);
+            let sql = pending_window_sql(if prepared {
+                PendingWindow::Plans
+            } else {
+                PendingWindow::Sources
+            });
             store.start_statement_work_ledger();
             store
                 .pending_memory_captures("/project", "pi", NOW)
