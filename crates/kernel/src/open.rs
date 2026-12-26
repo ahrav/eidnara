@@ -2673,7 +2673,7 @@ impl KernelStore {
         self.limited_connection(connection, limit)
     }
 
-    fn limited_connection<'a>(
+    pub(crate) fn limited_connection<'a>(
         &self,
         connection: PooledConnection<'a>,
         limit: &AcquireLimit,

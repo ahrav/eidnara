@@ -27,6 +27,7 @@ import {
 import type { ContextUsageEntry } from "./event-handler";
 import type { ContextUsage } from "./event-payloads";
 import {
+    DEFAULT_CONTEXT_LIMIT,
     resolveCacheTtl,
     resolveContextWindowGeometry,
     resolveExecuteThreshold,
@@ -356,9 +357,44 @@ function assertNativeBoundary(
     );
 }
 
-function modelFromMessages(
-    messages: MessageLike[],
-): { providerID: string; modelID: string } | undefined {
+type PassModel = { providerID: string; modelID: string };
+
+/** How many slots ahead of the window are read for the user row that this request goes by. */
+const USER_MODEL_LOOKBACK = 64;
+
+/** How many slots from the end of the array are read for it at most, so that no pass costs more in a longer session. */
+const USER_MODEL_SLOTS = 4096;
+
+/**
+ * The model of the newest user row that names one, among the window, what stands behind it and the
+ * slots just ahead of it. OpenCode asks that model next, whatever model answered last: a sub-task
+ * leaves an assistant row of its own model in the parent session. The newest row is the one that
+ * OpenCode takes for it, by the time and then by the id, and not by its place in the array. A turn
+ * that has run for more slots than are read has none here: the newest answer then names the model.
+ */
+function lastUserModel(messages: readonly unknown[], windowStart: number): PassModel | undefined {
+    let latest: { model: PassModel; created: number; id: string } | undefined;
+    const start = Math.max(
+        0,
+        windowStart - USER_MODEL_LOOKBACK,
+        messages.length - USER_MODEL_SLOTS,
+    );
+    for (let index = messages.length - 1; index >= start; index -= 1) {
+        const info = readOwnDataProperty(readOwnDataProperty(messages, index), "info");
+        if (readOwnDataProperty(info, "role") !== "user") continue;
+        const value = readOwnDataProperty(info, "model");
+        const providerID = nonEmptyString(readOwnDataProperty(value, "providerID"));
+        const modelID = nonEmptyString(readOwnDataProperty(value, "modelID"));
+        if (!providerID || !modelID) continue;
+        const created = countOf(readOwnDataProperty(readOwnDataProperty(info, "time"), "created"));
+        const id = nonEmptyString(readOwnDataProperty(info, "id")) ?? "";
+        if (!latest || created > latest.created || (created === latest.created && id > latest.id))
+            latest = { model: { providerID, modelID }, created, id };
+    }
+    return latest?.model;
+}
+
+function modelFromMessages(messages: readonly MessageLike[]): PassModel | undefined {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
         const info = messages[index]?.info as Record<string, unknown> | undefined;
         const model = isRecord(info?.model) ? info.model : undefined;
@@ -457,13 +493,6 @@ function sizeByRows(
 
 function countOf(value: unknown): number {
     return typeof value === "number" && isCount(value) ? value : 0;
-}
-
-function loadContextUsage(
-    deps: RustModeTransformDeps,
-    sessionId: string,
-): ContextUsage | undefined {
-    return deps.contextUsageMap.get(sessionId)?.usage;
 }
 
 /** The previous response's reported cache counts, from the same snapshot as its pressure usage; absent until a response reports them. */
@@ -619,7 +648,7 @@ export function createRustModeTransform(
         summarizes: boolean,
         turn: AbortSignal,
     ): TransformPassSource => {
-        let model: { providerID: string; modelID: string } | undefined;
+        let model: PassModel | undefined;
         let preflightError: unknown;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
@@ -714,7 +743,10 @@ export function createRustModeTransform(
                 preflightError = undefined;
                 resolvedContextLimit = undefined;
                 resolvedWindowGeometry = undefined;
-                model = modelFromMessages(throughNewest(members, end));
+                // A compaction can ask the model of its own agent, which no user row names.
+                model =
+                    (summarizes ? undefined : lastUserModel(target, end - members.length)) ??
+                    modelFromMessages(throughNewest(members, end));
                 if (!model) {
                     try {
                         model = findLastAssistantModelFromOpenCodeDb(sessionId) ?? undefined;
@@ -760,7 +792,13 @@ export function createRustModeTransform(
                         `rust synthetic-turn cascade: ${turn.syntheticTurnCount} consecutive synthetic user turns with no real user message`,
                     );
                 }
-                const passUsageSnapshot = loadContextUsage(deps, sessionId);
+                const usageEntry = deps.contextUsageMap.get(sessionId);
+                const usage = usageEntry?.usage;
+                const usageModel = usageEntry?.model;
+                const sameModel =
+                    model?.providerID === usageModel?.providerID &&
+                    model?.modelID === usageModel?.modelID;
+                const usageForWindow = sameModel ? usage : undefined;
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
                 const reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
@@ -790,13 +828,15 @@ export function createRustModeTransform(
                 );
                 assertCurrent();
                 if (preflightError) throw preflightError;
-                const usage = passUsageSnapshot;
-                // The usage sample's percentage was computed against `resolveContextLimit`, which substitutes the 128k default for a model models.dev cannot name, so inverting it recovers that default rather than a host report.
+                // A percentage belongs to the answering model. The input count still measures text after a model switch.
+                const sampledLimit =
+                    usageForWindow && usageForWindow.percentage > 0
+                        ? Math.round(usageForWindow.inputTokens / (usageForWindow.percentage / 100))
+                        : undefined;
                 const contextLimit =
                     reportedContextLimit ??
-                    (usage && usage.percentage > 0
-                        ? Math.round(usage.inputTokens / (usage.percentage / 100))
-                        : 128_000);
+                    sampledLimit ??
+                    (usage && !sameModel ? 0 : DEFAULT_CONTEXT_LIMIT);
                 const threshold = resolveExecuteThreshold(
                     deps.executeThresholdPercentage ?? 65,
                     modelKey ?? undefined,
@@ -805,7 +845,7 @@ export function createRustModeTransform(
                 );
                 const historyBudgetTokens = resolveHistoryBudgetTokens(
                     deps.historyBudgetPercentage,
-                    usage ?? { percentage: 0, inputTokens: 0 },
+                    usageForWindow ?? { percentage: 0, inputTokens: 0 },
                     deps.executeThresholdPercentage,
                     modelKey ?? undefined,
                     deps.executeThresholdTokens,
@@ -835,22 +875,23 @@ export function createRustModeTransform(
                     ),
                     protected_tags: deps.protectedTags ?? DEFAULT_PROTECTED_TAGS,
                 };
-                const usageEntry = deps.contextUsageMap.get(sessionId);
                 let tokens = usage?.inputTokens ?? byRows?.tokens;
+                let usageLimit = contextLimit;
                 refusal = undefined;
                 if (byRows?.refusedId !== undefined && !summarizes) {
                     const refused = `${model?.providerID}/${model?.modelID}/${byRows.refusedId}`;
                     if (!madeRoomFor.get(sessionId)?.includes(refused)) {
                         refusal = refused;
-                        // A refused request was over the hard limit, and nothing says by how much. The
-                        // daemon drops old tool output once for one sample of usage, so the id of the
-                        // refused row makes the number: another refusal brings another one, wherever the
-                        // window begins.
                         const hard = Math.max(
                             contextLimit,
                             resolvedWindowGeometry?.usableHard ?? 0,
                         );
-                        tokens = hard + 1 + (fnv1a32(byRows.refusedId) % 1_000);
+                        // A refusal proves overflow even for an unlisted model. Pair the synthetic
+                        // sample with a fallback wall only for this pass, not for its history budget.
+                        if (hard === 0) usageLimit = DEFAULT_CONTEXT_LIMIT;
+                        // The daemon drops old tool output once for one sample of usage, so the id
+                        // of the refused row makes the number, wherever the window begins.
+                        tokens = (hard || usageLimit) + 1 + (fnv1a32(byRows.refusedId) % 1_000);
                     }
                 }
                 return {
@@ -860,7 +901,7 @@ export function createRustModeTransform(
                         usage:
                             tokens === undefined
                                 ? undefined
-                                : passUsage({ inputTokens: tokens }, contextLimit),
+                                : passUsage({ inputTokens: tokens }, usageLimit),
                         prevResponseCacheUsage: prevResponseCacheUsage(usage),
                         geometry: transformGeometry,
                         modelKey: modelKey ?? null,

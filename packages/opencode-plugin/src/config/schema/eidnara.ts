@@ -142,6 +142,9 @@ export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
 export type ContextResearcherConfig = NonNullable<z.infer<typeof ContextResearcherConfigSchema>>;
 
 export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
+    temperature: AgentOverrideConfigSchema.shape.temperature.describe(
+        "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
+    ),
     module_model: z
         .string()
         .optional()
@@ -422,7 +425,7 @@ export const EidnaraConfigSchema = z
                 "original language until naturally rewritten.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
-            "HistorySummarizer agent configuration (model, fallback_models, variant, temperature, maxTokens, permission, etc.)",
+            "HistorySummarizer agent configuration (model, fallback_models, variant, maxTokens, permission, etc.)",
         ),
         cache_ttl: z
             .union([z.string(), z.strictObject({ default: z.string() }).catchall(z.string())])

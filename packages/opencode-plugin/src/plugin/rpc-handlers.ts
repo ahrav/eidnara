@@ -244,6 +244,7 @@ export interface RustSessionStatus {
     pass_trace?: { last_reject_error?: string | null; scheduler_history?: unknown } | null;
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
+    refused_models?: unknown;
     search_admission?: unknown;
     summary?: string;
 }
