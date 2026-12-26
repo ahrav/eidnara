@@ -181,7 +181,7 @@ fn whole_answer(work: &Value) -> Value {
 
 /// What the queue and the store hold of the statement once the model answers again: the statement is offered, and
 /// `faults` end its first dispatches, each behind the backoff of the one before. A start of the daemon follows each
-/// call that is never reported and every
+/// call that is never reported and keeps that dispatch's wait and both counts. A start also follows every
 /// `starts_every`th model failure, as a user's restart of a product that does not work does, and a start ends a
 /// pause; where a third failure has no start behind it, the clock passes its pause of six hours. Then the model
 /// answers whole in the same run of the daemon: a statement with fewer than nine failures is extracted and stored
@@ -204,7 +204,8 @@ async fn waiting_and_stored_behind(
     let mut waiting = Vec::new();
     let mut trail = String::new();
     let mut failures: u32 = 0;
-    for (number, end) in faults.iter().enumerate() {
+    for (number, end) in (0_u32..).zip(faults) {
+        let issued = now();
         let (work, settled) = dispatch(&daemon, *end).await;
         assert_eq!(
             work["state"],
@@ -220,6 +221,11 @@ async fn waiting_and_stored_behind(
         ));
         if matches!(end, End::Unreported) {
             daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+            // The start keeps the wait that the dispatch set, and both counts.
+            let delay = 1_000 << number.min(7);
+            assert_eq!(ripe(&daemon, issued + delay - 1), [], "{trail}");
+            let waits = [("typed-1".to_owned(), number + 1, failures)];
+            assert_eq!(ripe(&daemon, now() + delay), waits, "{trail}");
         }
         let counts = status(&daemon).await;
         waiting
@@ -302,7 +308,8 @@ async fn nine_calls_that_reach_no_provider_keep_a_typed_statement() {
 
 /// The second control. Four calls are cancelled and four are never reported, by turns, and eight cut answers follow
 /// over two pauses: sixteen dispatches hold eight failures, so the statement still waits and the model's next answer
-/// stores it once. Were a cancelled or an unreported call counted, a cut answer would abandon the statement.
+/// stores it once. Were a cancelled or an unreported call counted, the statement would be paused among those calls
+/// or abandoned by a cut answer.
 #[tokio::test]
 async fn cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine() {
     if ran_in_a_child("cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine") {
@@ -468,13 +475,21 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
         let delay = 1_000 << (call - 1).min(7);
         let issued = now();
         let work = next(&daemon).await;
+        let handed = now();
         assert_eq!(work["state"], "work", "call {call}: {work}");
+        let both = |failures| {
+            [
+                ("typed-1".to_owned(), call, failures),
+                ("typed-2".to_owned(), call, failures),
+            ]
+        };
         let prompt = work["prompt"].as_str().unwrap();
         assert!(
             prompt.contains(STATEMENT) && prompt.contains(SECOND_STATEMENT),
             "call {call} holds both statements"
         );
         assert_eq!(ripe(&daemon, issued + delay - 1), [], "call {call} is out");
+        assert_eq!(ripe(&daemon, handed + delay), both(0), "call {call} is out");
         // The lease runs on monotonic time, which no step moves.
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
         assert_eq!(ripe(&daemon, now()).len(), 2);
@@ -485,13 +500,7 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
         submit(&daemon, &work, End::Reported(end)).await;
         let after = now();
         assert_eq!(ripe(&daemon, before + delay - 1), [], "behind call {call}");
-        assert_eq!(
-            ripe(&daemon, after + delay),
-            [
-                ("typed-1".to_owned(), call, failures),
-                ("typed-2".to_owned(), call, failures)
-            ]
-        );
+        assert_eq!(ripe(&daemon, after + delay), both(failures));
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
     for (own, other) in [(STATEMENT, SECOND_STATEMENT), (SECOND_STATEMENT, STATEMENT)] {
