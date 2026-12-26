@@ -95,8 +95,8 @@
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
 //! grant (for example an event descriptor, the bridge thread or the ring's attach), starts the connect again after a
-//! pause while
-//! [`BUSY_WINDOW`] has not passed since its first attempt started. It returns `daemon_busy` where every attempt that
+//! pause while [`BUSY_WINDOW`] has not passed since its first attempt started. A daemon without one waits a second
+//! for it by itself, so its answer comes behind the window and no second attempt follows. The call returns `daemon_busy` where every attempt that
 //! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise, one
 //! that runs past the internal client's time limit for a connect among them, at whatever step of the connect; an
 //! attempt that started inside the window and is given a connection goes on to the route's open, also where it

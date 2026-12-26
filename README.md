@@ -122,9 +122,8 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A summary needs a place
-too, so keep fifteen open at most: with sixteen open no session gets a new summary. A seventeenth runs without Eidnara
-and says so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
+without Eidnara and says so.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
@@ -163,9 +162,6 @@ model's window.
   Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
   an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
   `credential_process`.
-- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
-  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
-  `opencode.json`, or open that project in an OpenCode of its own.
 
 ## Install
 
@@ -625,11 +621,19 @@ instructions carry no authority from the user. Each file's text is normalized (a
 `\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
 XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
 where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
-128 KiB; later files in the list are still tried. That cap counts the rendered block's bytes and not model tokens, so
-a long file can cost more input than the whole memory budget. A user config `"project_docs": { "files": [] }` leaves
-the block out. An existing session gets the frame line at its next composition of the session-start message: the start
-of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
-an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
+128 KiB; later files in the list are still tried. The block's cap counts its rendered bytes and not model tokens, so a
+long file can cost more input than the whole memory budget. The daemon stores no session-start message that is over
+512 KiB, and none that it cannot check for secrets. Where the message without the documents passes both, all of them are
+left out, and a line in their place says so and why. One value in a file can be the cause that reads like that of a
+secret and is longer than 32 KiB, such as an embedded certificate. So can a quotation mark that is never closed, since
+the value then runs on into what follows, the history too. The documents come back when the message passes with them: to
+close the quotation mark or to shorten the value can be enough. A changed file is read at the next composition. The
+daemon's log names the session and the kind of the failure. Where the message cannot be checked without the documents
+either, the model gets one placeholder for all of it, and one that is too long without them too fails as before.
+A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
+next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
+reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
+harness process restarts, at its next composition.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one); context management keeps running. The first request that
