@@ -4581,59 +4581,67 @@ mod tests {
         assert!(doorbell_at_eof(&data_doorbells(&rings).unwrap()[0]));
     }
 
+    /// How often the thread `task` of this process gave the processor up of its own accord.
+    fn voluntary_switches(task: rustix::thread::Pid) -> u64 {
+        let status = std::fs::read_to_string(format!("/proc/self/task/{task}/status")).unwrap();
+        let count = status
+            .lines()
+            .find_map(|row| row.strip_prefix("voluntary_ctxt_switches:"))
+            .unwrap();
+        count.trim().parse().unwrap()
+    }
+
     /// The wait for a peer's release parks until a doorbell is readable, so the waiting thread gives the
     /// processor up once or twice for a peer that lets go 300 ms into the wait. A wait that looks at the
     /// doorbells every 10 ms gives it up at each look, some thirty times, and fails, and so does a wait that
-    /// spins, which never gives it up.
-    #[cfg(target_os = "linux")]
+    /// spins, which never gives it up. The peer's 300 ms start once the waiting thread has parked, or after
+    /// 5,000 looks for that, so that a wait that spins ends too.
     #[test]
     fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
-        fn voluntary_switches() -> u64 {
-            let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
-            let row = status
-                .lines()
-                .find(|row| row.starts_with("voluntary_ctxt_switches:"))
-                .unwrap();
-            row.split_whitespace().nth(1).unwrap().parse().unwrap()
-        }
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
         let ends = (
             rings.first.attachment().unwrap(),
             rings.second.attachment().unwrap(),
         );
-        let peer = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            drop(ends);
+        let (started, start) = std::sync::mpsc::channel();
+        let wait = std::thread::spawn(move || {
+            let task = rustix::thread::gettid();
+            let before = voluntary_switches(task);
+            started.send((task, before)).unwrap();
+            assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
+            voluntary_switches(task) - before
         });
-        let before = voluntary_switches();
-        assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
-        let parked = voluntary_switches() - before;
-        peer.join().unwrap();
+        let (task, before) = start.recv().unwrap();
+        let _ = (0..5_000).find(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            voluntary_switches(task) > before
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        drop(ends);
+        let parked = wait.join().unwrap();
         assert!(
             (1..=3).contains(&parked),
             "the waiting thread parked {parked} times"
         );
     }
 
-    /// A peer that drops its first ring and keeps the second is not released, also where it rings the second
-    /// doorbell during the wait. A wait that asks the first doorbell alone, or takes a readable doorbell for one
-    /// at end-of-file, reads that peer as released, and its charge would return while it maps the second ring.
+    /// A peer that drops its first ring and keeps the second is not released, also where the second doorbell is
+    /// readable during the wait: it holds one token more than a look reads, so a look leaves it readable. A wait
+    /// that asks the first doorbell alone, or takes a readable doorbell for one at end-of-file, reads that peer
+    /// as released, and its charge would return while it maps the second ring.
     #[test]
     fn a_peer_that_keeps_its_second_ring_is_not_released() {
         use std::io::Write;
+        const LOOK: usize = 16 * 4096;
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
         drop(rings.first.attachment().unwrap());
         let ([_, kept, _], _) = rings.second.attachment().unwrap().into_parts();
-        let peer = std::thread::spawn(move || {
-            let mut kept = UnixStream::from(kept);
-            std::thread::sleep(Duration::from_millis(20));
-            kept.write_all(&[1]).unwrap();
-            kept
-        });
+        let mut kept = UnixStream::from(kept);
+        kept.write_all(&[1; LOOK + 1]).unwrap();
         assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
-        drop(peer.join().unwrap());
+        drop(kept);
     }
 
     #[tokio::test]
