@@ -10,18 +10,19 @@ Record kind: new obligation activated by #1156.
 
 References were first verified at the #1157 branch tip (the commit that adds
 this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
-tip.
+tip; those into `crates/daemon/src/lib.rs` are verified at the tree of #1718.
 
-- Hook: `crates/daemon/src/lib.rs:10439` in the settle step, after any rerun,
-  when the final response committed, the route has memory on and no serve
-  took the touch (`touch_wanted`, `crates/daemon/src/lib.rs:10446`). The touch
-  runs once the response is built, after the pass's breadcrumbs
-  (`after_pass`, `crates/daemon/src/lib.rs:10458`; `AfterPass::run`,
-  `crates/daemon/src/lib.rs:3678`), with a Kernel wait of its own, in an
+- Hook: `crates/daemon/src/lib.rs:10769` in the settle step, after any rerun,
+  when the final response committed, the pass has memory on, by its route and by
+  the member it carries, and no serve took the touch (`touch_wanted`,
+  `crates/daemon/src/lib.rs#touch_wanted`). The touch runs once the
+  response is built, after the pass's breadcrumbs
+  (`after_pass`, `crates/daemon/src/lib.rs#after_pass`; `AfterPass::run`,
+  `crates/daemon/src/lib.rs:3733`), with a Kernel wait of its own, in an
   after-pass job when a slot is free and on the pass's own thread when none
   is. A pass that
   handed its serve to a tracked job sets `touch_delegated`
-  (`crates/daemon/src/lib.rs:10166`) and the job touches after its serve
+  (`crates/daemon/src/lib.rs:10500`) and the job touches after its serve
   attempt, whatever the serve answered,
   (`touch_after_serve` (`crates/daemon/src/use_outcome_writer.rs:390`)).
 - Update: `crates/kernel/src/use_outcome.rs:45-49` selects the live records with
@@ -160,7 +161,9 @@ Kernel unavailable at the write.
 
 - Sources examined: the specification (#1145) open questions and the code cited above.
 - Findings: A session rebound to a route with memory disabled keeps its records
-  untouched by those passes, because such a route takes no Kernel read (C2).
+  untouched by those passes, because such a route takes no Kernel read (C2). A
+  pass that carries `memory_enabled` as `false` leaves them untouched for the same
+  reason.
 - Missing evidence: none beyond what the question names.
 - Conclusion: resolved with answer - see the question text.
 

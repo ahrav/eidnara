@@ -9,12 +9,15 @@ re-verified at this branch tip.
 
 ## Evidence trail
 
-References are verified at the #1157 branch tip, the commit that carries this
-revision.
+References were first verified at the #1157 branch tip. Those into
+`crates/daemon/src/lib.rs`, and what this record says of a pass that carries
+`memory_enabled`, are verified at the tree of #1718.
 
-- Bind: `crates/daemon/src/lib.rs:14247-14255`.
+- Bind: `crates/daemon/src/lib.rs:14249-14257`.
+- Pass: the member the pass carries is joined into its own copy of the binding at
+  `crates/daemon/src/lib.rs:9711`, ahead of the pass's first read of the switch.
 - Wrapup: `prepare_wrapup_fire` (`crates/daemon/src/lib.rs#prepare_wrapup_fire`) reads
-  `self.effective_config` at `crates/daemon/src/lib.rs:6632`.
+  `self.effective_config` at `crates/daemon/src/lib.rs:6634`.
 - Correction: the spec cited `config.rs:2630, 2753, 2762`, which are config
   tests at this tip.
 
@@ -28,7 +31,10 @@ revision.
   `only_an_available_composition_is_recorded`
   (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
   `a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:600`). Status: unaudited.
+  (`crates/daemon/src/use_outcome_writer_tests.rs:600`);
+  `a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`
+  (`crates/daemon/src/memory_off_tests.rs#a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`).
+  Status: unaudited.
 
 ## Failure scenario
 
@@ -45,7 +51,8 @@ A reload between bind and pass, asserting the pass follows the frozen value; a
 wrapup under a reloaded config (marker `uo_wrapup_fired_under_reloaded_config`).
 
 Required faults and enabling state: A route bound with memory on, then a reload
-that turns it off (and the reverse), then a pass and a wrapup.
+that turns it off (and the reverse), then a pass and a wrapup; a route bound with
+memory on, then a pass that carries `memory_enabled` as `false`.
 
 ## Investigation log
 
@@ -62,10 +69,14 @@ that turns it off (and the reverse), then a pass and a wrapup.
 - Sources examined: the specification (#1145) open questions and the code cited above.
 - Findings: Gap G4: the summarizer reattach path reads `memory_enabled` from the
   live effective config (`crates/daemon/src/lib.rs:5723`, used at
-  `crates/daemon/src/lib.rs:5875`), a third consent source beside the frozen
-  binding and the live wrapup config; the fire path states the frozen-config
-  rule in its own comment (`crates/daemon/src/lib.rs:6449`). Recorded, not
-  fixed; whether the reattach should follow the frozen config is an owner
-  decision (needs human input).
+  `crates/daemon/src/lib.rs:5877`), a third consent source beside the frozen
+  binding and the live wrapup config; a recovering pass that carries
+  `memory_enabled` as `false` turns memory off in its copy of that load
+  (`crates/daemon/src/lib.rs:5725-5727`), which
+  `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
+  (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
+  checks; the fire path states the frozen-config rule in its own comment
+  (`crates/daemon/src/lib.rs:6451`). Recorded, not fixed; whether the reattach
+  should follow the frozen config is an owner decision (needs human input).
 - Missing evidence: an owner decision or the named read.
 - Conclusion: needs human input.

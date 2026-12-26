@@ -365,22 +365,25 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial - a pass under a disabled frozen config records nothing; a
-wrapup under a live config that differs from the binding records no serve; a
-real config reload is not constructed (R14 seam)
+pass that carries `memory_enabled` as `false` on a route whose memory is on
+composes and reads nothing; a wrapup under a live config that differs from the
+binding records no serve; a real config reload is not constructed (R14 seam)
 Guarantee: A pass reads `memory.enabled` from the config frozen at `route.open`,
 and a pass that carries `memory_enabled` as `false` composes no project memory
 and reads no record, as on a route whose memory is off; the wrapup fire reads
 the live effective config.
-Check: `always` - the consent value a pass uses equals its binding's frozen
-config, and is off for a pass that carries `memory_enabled` as `false`, whatever
-the live config says.
+Check: `always` - the consent value a pass uses is on exactly when its binding's
+frozen config has memory on and the pass does not carry `memory_enabled` as
+`false`, whatever the live config says.
 Fault/timing angle: A config reload between bind and a later pass or wrapup.
 Required faults and enabling state: A route bound with memory on, then a reload
-that turns it off (and the reverse), then a pass and a wrapup.
+that turns it off (and the reverse), then a pass and a wrapup; a route bound with
+memory on, then a pass that carries `memory_enabled` as `false`.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:14247-14255`);
-wrapup reads the live config (`prepare_wrapup_fire`
+freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:14249-14257`);
+a pass joins the member into its own copy of that binding
+(`crates/daemon/src/lib.rs:9711`); wrapup reads the live config (`prepare_wrapup_fire`
 (`crates/daemon/src/lib.rs#prepare_wrapup_fire`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
@@ -388,18 +391,25 @@ Existing check:
 (`crates/daemon/src/lib.rs#history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired`); `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:600`). Status: unaudited.
+(`crates/daemon/src/use_outcome_writer_tests.rs:600`);
+`a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`
+(`crates/daemon/src/memory_off_tests.rs#a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`).
+Status: unaudited.
 Impact: The record could be written under a consent value the route never had.
 Open questions:
 - Lead L5: the pass and the wrapup read consent from different sources. Owner:
   daemon owner (needs human input).
 - Gap G4: the summarizer reattach path reads `memory_enabled` from the live
   effective config (`crates/daemon/src/lib.rs:5723`, used at
-  `crates/daemon/src/lib.rs:5875`), a third consent source beside the frozen
-  binding and the live wrapup config; the fire path states the frozen-config
-  rule in its own comment (`crates/daemon/src/lib.rs:6449`). Recorded, not
-  fixed; whether the reattach should follow the frozen config is an owner
-  decision (needs human input).
+  `crates/daemon/src/lib.rs:5877`), a third consent source beside the frozen
+  binding and the live wrapup config; a recovering pass that carries
+  `memory_enabled` as `false` turns memory off in its copy of that load
+  (`crates/daemon/src/lib.rs:5725-5727`), which
+  `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
+  (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
+  checks; the fire path states the frozen-config rule in its own comment
+  (`crates/daemon/src/lib.rs:6451`). Recorded, not fixed; whether the reattach
+  should follow the frozen config is an owner decision (needs human input).
 
 ### uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search
 
@@ -573,7 +583,7 @@ Confidence: high -
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
 `crates/daemon/src/lib.rs:2906`; Kernel step `retire_captured_sources`
 (`crates/daemon/src/lib.rs#retire_captured_sources`); memory delete
-`crates/daemon/src/lib.rs:7598-7599`.
+`crates/daemon/src/lib.rs:7600-7601`.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
@@ -1350,8 +1360,9 @@ Required faults and enabling state: A committing then a non-committing pass; a
 Kernel unavailable at the write.
 Confidence: high -
 [evidence](evidence/uo-p-last-transform-at-monotone-per-committing-pass.md). the
-committed pass on a memory-enabled route whose serve did not take the touch
-makes it once its response is built (`after_pass`, `AfterPass::run`): after
+committed pass whose memory is on, by its route and by the member it carries,
+and whose serve did not take the touch makes it once its response is built
+(`after_pass`, `AfterPass::run`): after
 the pass's breadcrumbs it checks the session's live records and updates them
 with a Kernel wait of its own (`touch_after_serve`), in an after-pass job when
 a slot is free and on the pass's own thread when none is; a pass that handed its
@@ -1432,7 +1443,8 @@ Open questions:
   would bound it; the row count a session can reach is an owner decision
   (needs human input).
 - A session rebound to a route with memory disabled keeps its records untouched
-  by those passes, because such a route takes no Kernel read (C2).
+  by those passes, because such a route takes no Kernel read (C2); a pass that
+  carries `memory_enabled` as `false` leaves them untouched for the same reason.
 - A pass with an earlier clock selects no record, because the update filters on
   a stored value before `now`; the trigger never sees a decrease, and the pass
   ignores any write failure (C11).
