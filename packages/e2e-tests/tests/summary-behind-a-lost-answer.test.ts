@@ -246,7 +246,9 @@ describe.skipIf(!prereqs.ok)("a pass that is sent again because its answer was l
         });
         await loses();
         await until(isIdle, "the end of the look for the lost run");
-        // The run ended with its daemon. The new one pauses for a minute ahead of the next.
+        // The run ended with its daemon. The new one pauses for a minute ahead of the next, so this request begins none.
+        await ask();
+        await until(isIdle, "the end of a pass");
         expect(await told()).toBeUndefined();
         expect((await stack.backendCounters()).started).toBe(0);
 
