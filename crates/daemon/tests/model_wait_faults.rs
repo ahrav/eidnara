@@ -1976,6 +1976,23 @@ async fn session_review_behind(behind: Behind) -> (u64, Vec<String>) {
         "{label} the session's review ended covered={covered} {:?} after the first drain; model calls the backend began for it: {began_calls}; backend counters {before} -> {after}",
         began.elapsed()
     );
+    // What the host's status says of the review behind the receipt, once its block was sampled again
+    // (`H135_STATUS_WAIT_S` seconds later; not read where the variable is not set).
+    let status_wait = env_count("H135_STATUS_WAIT_S", 0) as u64;
+    if status_wait > 0 {
+        tokio::time::sleep(Duration::from_secs(status_wait)).await;
+        let status = client.host_status().await.expect("the host's status");
+        let block = &status.metrics["components"]["context"]["metrics"]["memory_reviewer"];
+        let block = if block.is_null() {
+            status.metrics.to_string()
+        } else {
+            block.to_string()
+        };
+        println!(
+            "{label} the host's status of the review {status_wait} s behind the receipt: {}",
+            block.chars().take(1_400).collect::<String>()
+        );
+    }
     for index in 0..slow.len() as u64 {
         fixture.control(9_950 + index, "release-blocked-call");
     }
