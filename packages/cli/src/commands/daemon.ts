@@ -13,6 +13,7 @@ import {
     adviceBeside,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
     formatAwsCredentialsHealth,
@@ -144,6 +145,8 @@ export interface DaemonStorageCheck {
     ofPackage?: true;
     /** What the same report says of the summarizer's models. */
     summarizerFailures?: DaemonResultV1["summarizer_failures"];
+    /** What the same report says of a limit on open files that is too low. */
+    openFiles?: DaemonResultV1["open_files"];
 }
 
 /** What the policy knew of a refusal, escaped for a terminal, because a path in the text can hold a control character. */
@@ -215,6 +218,7 @@ export async function daemonStorageCheck(
         ...(result.summarizer_failures === undefined
             ? {}
             : { summarizerFailures: result.summarizer_failures }),
+        ...(result.open_files === undefined ? {} : { openFiles: result.open_files }),
     };
 }
 
@@ -299,6 +303,7 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
                 `Summarizer: last try failed for ${harness}, by the place in the model chain: ${failed.join(", ")}`,
             );
         }
+        if (result.open_files !== undefined) lines.push(openFilesText(result.open_files));
         // Unobserved kernel readiness renders as `unknown` so the line is never omitted.
         const kernel = result.readiness.kernel;
         lines.push(

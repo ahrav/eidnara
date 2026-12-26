@@ -84,19 +84,19 @@ pub fn per_connection_limits() -> ShmHostLimits {
     }
 }
 
-/// Maximum committed transport bytes admitted at once, including every pool's mapped bytes
-/// and private ledgers. Pools never return touched pages to the kernel, so the maximum bounds
-/// resident bytes as well as the mapping commitment.
-pub const MAX_RING_RESIDENT_BYTES: u64 = 1 << 30;
+/// The most transport bytes that can become resident, not the bytes that are: every admitted
+/// connection's whole layout and private ledgers. A touched page is never returned to the kernel, so
+/// what one holds depends on how many blocks of a class were in use at once and on their bodies.
+pub const MAX_RING_COMMITTED_BYTES: u64 = 3 << 30;
 
 /// Connections whose complete checked transport charge fits under
-/// [`MAX_RING_RESIDENT_BYTES`]; never below one.
+/// [`MAX_RING_COMMITTED_BYTES`]; never below one.
 pub fn affordable_connections() -> u64 {
     let committed = ring_profile()
         .charges()
         .committed_bytes()
         .unwrap_or(u64::MAX);
-    MAX_RING_RESIDENT_BYTES
+    MAX_RING_COMMITTED_BYTES
         .checked_div(committed)
         .unwrap_or(1)
         .max(1)
@@ -106,7 +106,7 @@ pub fn affordable_connections() -> u64 {
 pub enum ProcessLimitsError {
     /// Requested connections exceed the aggregate arena limit. Callers must
     /// admit no more than `affordable` connections.
-    ExceedsResidentBytes {
+    ExceedsCommittedBytes {
         requested: u64,
         affordable: u64,
     },
@@ -116,13 +116,13 @@ pub enum ProcessLimitsError {
 impl fmt::Display for ProcessLimitsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ExceedsResidentBytes {
+            Self::ExceedsCommittedBytes {
                 requested,
                 affordable,
             } => write!(
                 formatter,
                 "{requested} shared-memory connections exceed the {affordable} affordable under \
-                 {MAX_RING_RESIDENT_BYTES} resident arena bytes"
+                 {MAX_RING_COMMITTED_BYTES} committed ring bytes"
             ),
             Self::ChargeOverflow => formatter.write_str("shared-memory resource limits overflow"),
         }
@@ -140,7 +140,7 @@ pub fn process_limits(connections: usize) -> Result<ShmHostLimits, ProcessLimits
         .map_err(|_| ProcessLimitsError::ChargeOverflow)?
         .max(1);
     if requested > affordable {
-        return Err(ProcessLimitsError::ExceedsResidentBytes {
+        return Err(ProcessLimitsError::ExceedsCommittedBytes {
             requested,
             affordable,
         });
@@ -564,7 +564,11 @@ impl RingTransport {
         let backing_admission = Arc::new(backing_admission);
         let root = CancellationToken::new();
         let read_cancel = root.child_token();
+        let budget_wait = held
+            .as_ref()
+            .map_or(frame_deadline, |held| held.budget_wait);
         let (sender, queue) = frame_sender(queue_frames, root.clone(), frame_deadline);
+        let sender = sender.with_budget_timeout(budget_wait);
         let held = held.map(|held| StallWatch {
             begun: held.egress.wait_begun(),
             writer: sender.id(),
@@ -660,6 +664,7 @@ impl RingTransport {
                         queue_frames,
                         inbound,
                         ingress,
+                        budget_wait,
                         frame_deadline,
                         held,
                         worker_root,
@@ -882,6 +887,7 @@ async fn run_endpoint(
     queue_capacity: usize,
     inbound: Inbound,
     ingress: ByteBudget,
+    budget_wait: Duration,
     frame_deadline: Duration,
     mut held: Option<StallWatch>,
     root: CancellationToken,
@@ -945,7 +951,7 @@ async fn run_endpoint(
                     &capacity,
                     inbound_sender,
                     &ingress,
-                    frame_deadline,
+                    budget_wait,
                     &mut held,
                     &root,
                     &read_cancel,
@@ -1168,7 +1174,7 @@ async fn receive_one(
     capacity: &tokio::io::unix::AsyncFd<OwnedFd>,
     inbound: &InboundSender,
     ingress: &ByteBudget,
-    frame_deadline: Duration,
+    budget_wait: Duration,
     root: &CancellationToken,
     read_cancel: &CancellationToken,
 ) -> Result<bool, ReadClose> {
@@ -1179,7 +1185,7 @@ async fn receive_one(
         capacity,
         inbound,
         ingress,
-        frame_deadline,
+        budget_wait,
         &mut None,
         root,
         read_cancel,
@@ -1199,7 +1205,7 @@ async fn receive_one_held(
     capacity: &tokio::io::unix::AsyncFd<OwnedFd>,
     inbound: &InboundSender,
     ingress: &ByteBudget,
-    frame_deadline: Duration,
+    budget_wait: Duration,
     held: &mut Option<StallWatch>,
     root: &CancellationToken,
     read_cancel: &CancellationToken,
@@ -1231,7 +1237,7 @@ async fn receive_one_held(
         return Ok(true);
     }
 
-    let deadline = Instant::now() + frame_deadline;
+    let deadline = Instant::now() + budget_wait;
     let discard = queue.discard.clone();
     let charge = ingress.charge(header.len);
     tokio::pin!(charge);
@@ -1347,6 +1353,9 @@ fn inventory_for(header: &EnvelopeHeader, body_len: usize, terminal_capacity: u6
 pub(crate) struct HeldEgress {
     pub(crate) egress: ByteBudget,
     pub(crate) bound: Duration,
+    /// How long a frame of this connection waits for bytes that all connections share, the egress
+    /// budget's and the ingress budget's alike ([`crate::config::HostTiming::budget_wait`]).
+    pub(crate) budget_wait: Duration,
 }
 
 /// [`HeldEgress`] as one writer watches it.
@@ -2059,22 +2068,22 @@ mod tests {
     }
 
     #[test]
-    fn production_profile_affords_five_connections_under_the_byte_ceiling() {
+    fn production_profile_affords_sixteen_connections_under_the_byte_ceiling() {
         let one = per_connection_limits();
         assert_eq!(one.mapping_bytes, 2 * 95_825_920);
         assert_eq!(one.ledger_bytes, 2 * 187 * 44);
-        assert_eq!(MAX_RING_RESIDENT_BYTES, 1 << 30);
-        assert_eq!(affordable_connections(), 5);
-        assert_eq!(crate::config::HostLimits::default().max_connections, 5);
+        assert_eq!(MAX_RING_COMMITTED_BYTES, 3 << 30);
+        assert_eq!(affordable_connections(), 16);
+        assert_eq!(crate::config::HostLimits::default().max_connections, 16);
     }
 
     #[test]
-    fn process_limits_reject_counts_above_the_resident_byte_ceiling() {
+    fn process_limits_reject_counts_above_the_committed_byte_ceiling() {
         let affordable = affordable_connections();
         let one = per_connection_limits();
         assert_eq!(
             affordable,
-            MAX_RING_RESIDENT_BYTES / (one.mapping_bytes + one.ledger_bytes),
+            MAX_RING_COMMITTED_BYTES / (one.mapping_bytes + one.ledger_bytes),
             "affordable count is the byte ceiling divided by one connection's complete charge"
         );
         assert!(affordable >= 1);
@@ -2084,7 +2093,7 @@ mod tests {
         assert_eq!(exact.wake_handles, one.wake_handles * affordable);
         assert_eq!(
             process_limits(usize::try_from(affordable + 1).unwrap()),
-            Err(ProcessLimitsError::ExceedsResidentBytes {
+            Err(ProcessLimitsError::ExceedsCommittedBytes {
                 requested: affordable + 1,
                 affordable,
             }),
@@ -2303,6 +2312,7 @@ mod tests {
         let held = HeldEgress {
             egress: egress.clone(),
             bound,
+            budget_wait: frame_deadline,
         };
         let prepared = transport
             .prepare_held(ingress, HELD_QUEUE_FRAMES, frame_deadline, Some(held))
@@ -2853,6 +2863,72 @@ mod tests {
         );
         waiter.abort();
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
+    }
+
+    /// A request whose bytes the ingress budget cannot take stands past the frame deadline, which is
+    /// for frames that this connection's own peer does not take, and is handed over once others give
+    /// bytes back inside the wait for a shared budget. The wait ends too: a further request, for
+    /// which nobody gives any, retires its connection.
+    #[tokio::test]
+    async fn a_request_waits_for_ingress_bytes_past_the_frame_deadline_and_not_for_ever() {
+        let (frame_deadline, budget_wait) = (Duration::from_millis(200), Duration::from_secs(2));
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let ingress = ByteBudget::new(1);
+        let spent = ingress.try_charge(1).expect("the ingress byte is free");
+        let held = HeldEgress {
+            egress: ByteBudget::new(1),
+            bound: frame_deadline,
+            budget_wait,
+        };
+        let PreparedRing {
+            descriptor,
+            descriptors,
+            sender: _sender,
+            mut receiver,
+            io,
+            ..
+        } = transport
+            .prepare_held(ingress, HELD_QUEUE_FRAMES, frame_deadline, Some(held))
+            .expect("ring prepares");
+        let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
+            .expect("peer attaches");
+        let io = tokio::spawn(io);
+        let request = |corr| EnvelopeHeader {
+            len: 1,
+            ty: FrameType::Request,
+            flags: Flags::new(false, Priority::Interactive, false),
+            channel: 7,
+            epoch: 1,
+            corr,
+        };
+        let send = |corr| {
+            peer.send(
+                request(corr),
+                &[1],
+                StdInstant::now() + Duration::from_secs(1),
+            )
+            .expect("peer publishes a request")
+        };
+        send(1);
+        let early = tokio::time::timeout(frame_deadline * 3, receiver.recv()).await;
+        assert!(early.is_err(), "the request waits past the frame deadline");
+        drop(spent);
+        let Ok(Ok(InboundEvent::Frame(first))) =
+            tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await
+        else {
+            panic!("the request is handed over once the byte is free");
+        };
+        // The first request keeps the byte, so nobody gives one to the second.
+        let asked = tokio::time::Instant::now();
+        send(2);
+        let closed = tokio::time::timeout(budget_wait * 3, receiver.recv())
+            .await
+            .expect("the wait for the budget ends");
+        assert!(matches!(closed, Err(ReadClose::Overloaded)));
+        assert!(asked.elapsed() >= budget_wait, "{:?}", asked.elapsed());
+        drop(first);
+        drop(peer);
+        let _ = tokio::time::timeout(Duration::from_secs(5), io).await;
     }
 
     #[test]
@@ -3529,6 +3605,7 @@ mod tests {
             8,
             inbound,
             ByteBudget::new(1024),
+            Duration::from_secs(30),
             Duration::from_secs(30),
             Some(watch),
             root.clone(),

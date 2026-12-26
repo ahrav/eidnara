@@ -14,6 +14,7 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
+import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
@@ -514,6 +515,8 @@ async function runHealthChecks(options: {
             : normalizeSummarizerChain(loadedConfig.config.history_summarizer),
     );
     if (noSummaries !== undefined) add(results, "warn", noSummaries);
+    const openFiles = options.storage?.openFiles;
+    if (openFiles !== undefined) add(results, "warn", openFilesText(openFiles));
 
     if (!options.quiet) {
         for (const result of results) printResult(options.prompts, result);

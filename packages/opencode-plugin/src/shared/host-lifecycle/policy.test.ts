@@ -799,6 +799,33 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("a limit on open files that is too low reaches the result and changes no verdict", async () => {
+        const root = tempDir("eidnara-policy-open-files-");
+        const { binary } = fakeBinary(root);
+        try {
+            const open_files = { limit: 700, needed: 864 };
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    open_files,
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state: "ready", reason: "healthy" },
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.open_files).toEqual(open_files);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("the summarizer's failed runs reach the result and change no verdict", async () => {
         const root = tempDir("eidnara-policy-summarizer-");
         const { binary } = fakeBinary(root);

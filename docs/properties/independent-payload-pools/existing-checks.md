@@ -121,8 +121,8 @@ An existing check does not remove a property from the catalog; each entry is
 
 | Test | Status |
 | --- | --- |
-| `production_profile_affords_five_connections_under_the_byte_ceiling` (`:1757`) | unaudited |
-| `process_limits_reject_counts_above_the_resident_byte_ceiling` (`:1767`) | unaudited |
+| `production_profile_affords_sixteen_connections_under_the_byte_ceiling` (`:2062`) | unaudited |
+| `process_limits_reject_counts_above_the_committed_byte_ceiling` (`:2072`) | unaudited |
 | `shared_memory_workers_have_no_periodic_polling` (`:1795`) | unaudited |
 | `finish_wakes_after_read_cancellation_with_unread_peer_data` (`:1810`) | unaudited |
 | `a_finishing_endpoint_with_a_blocked_head_parks_instead_of_spinning` (`:1888`) | unaudited |

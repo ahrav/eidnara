@@ -107,7 +107,8 @@ pub struct GenerationCore {
 /// fixed ring descriptors, commit activation, then retain the socket only as
 /// peer-lifetime evidence while application frames use the ring.
 ///
-/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes.
+/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity is
+/// left, the peer gets the message that says so in place of the descriptors.
 ///
 /// This task owns the setup socket and ring candidate together. Any setup
 /// failure or unexpected socket closure retires that exact ring generation.
@@ -132,6 +133,9 @@ pub async fn run_connection<H: HostHandler>(
 
     // Authenticated capacity is acquired before the generation is published.
     let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
+        // The peer proved the key, so it is told why it gets no connection. The write holds the handshake permit.
+        let deadline = Instant::now() + shared.timing.transport_setup_deadline;
+        let _ = crate::setup_socket::send_full(&mut stream, deadline).await;
         return;
     };
     drop(handshake_permit);
@@ -146,6 +150,7 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
+        budget_wait: shared.timing.budget_wait(shared.limits.max_connections),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         ring.prepare_held(ingress, queue_frames, frame_deadline, Some(held))
@@ -694,6 +699,18 @@ pub(crate) async fn handle_control<H: HostHandler>(
                             }),
                         );
                     }
+                    let open_files = crate::OpenFiles::read(&shared_task.limits);
+                    if open_files.falls_short()
+                        && let serde_json::Value::Object(fields) = &mut diagnostics
+                    {
+                        fields.insert(
+                            "open_files".to_owned(),
+                            serde_json::json!({
+                                "limit": open_files.limit,
+                                "needed": open_files.needed,
+                            }),
+                        );
+                    }
                     crate::control::host_status_response_json(&report, diagnostics)
                 };
                 // An answer that fits one terminal slice is charged to the terminal reserve, so a client that stops
@@ -747,25 +764,20 @@ async fn emit_catalog_response(
     {
         return Err(());
     }
-    let deadline = generation.writer.admission_deadline();
-    let mut frame = reserve_catalog_frame(budget, generation, deadline, id, body).await?;
+    let mut frame = reserve_catalog_frame(budget, generation, id, body).await?;
     frame.credit = credit;
-    generation
-        .writer
-        .send_before(frame, deadline)
-        .await
-        .map_err(|_| ())
+    generation.writer.send(frame).await.map_err(|_| ())
 }
 
 async fn reserve_catalog_frame(
     budget: &crate::wire::ByteBudget,
     generation: &GenerationCore,
-    deadline: Instant,
     id: FrameId,
     body: &[u8],
 ) -> Result<OutboundFrame, ()> {
     let frame_bytes = body.len().checked_add(HEADER_LEN).ok_or(())?;
     let charged_bytes = u32::try_from(frame_bytes).map_err(|_| ())?;
+    let deadline = generation.writer.budget_deadline();
     let charge =
         crate::dispatch::charge_frame_or_cancel(budget, generation, charged_bytes, deadline, None)
             .await

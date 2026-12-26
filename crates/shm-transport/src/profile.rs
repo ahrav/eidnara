@@ -39,7 +39,7 @@ pub struct ResourceCharges {
     pub leases: u64,
     /// Shared-memory mappings.
     pub mappings: u64,
-    /// File descriptors kept open for the mappings and doorbells.
+    /// Descriptors that a grant hands to the peer; for a live connection the host keeps more open.
     pub file_descriptors: u64,
     /// Local wake handles an endpoint retains beyond its thread: both doorbell ends of each
     /// direction, kept alive by outstanding leases.
@@ -242,7 +242,7 @@ pub struct HostLimits {
     pub leases: u64,
     /// Mappings, active plus quarantined.
     pub mappings: u64,
-    /// File descriptors, active plus quarantined.
+    /// Granted descriptors, active plus quarantined; no bound on the files a process has open.
     pub file_descriptors: u64,
     /// Retained wake handles, active plus quarantined.
     pub wake_handles: u64,

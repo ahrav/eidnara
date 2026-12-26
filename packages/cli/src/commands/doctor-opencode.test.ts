@@ -676,6 +676,40 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("warns that the daemon may open too few files, and says nothing of a daemon that may open enough", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(message);
+        });
+        try {
+            for (const openFiles of [{ limit: 700, needed: 864 }, undefined]) {
+                warnings.length = 0;
+                await runDoctor({
+                    cwd,
+                    daemonStorage: async () => ({
+                        status: "pass",
+                        message: "",
+                        ...(openFiles === undefined ? {} : { openFiles }),
+                    }),
+                });
+                const said = warnings.filter((line) => line.includes("files at once"));
+                expect(said).toEqual(
+                    openFiles === undefined
+                        ? []
+                        : [expect.stringContaining("may open 700 files at once and needs 864 ")],
+                );
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

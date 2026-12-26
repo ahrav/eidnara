@@ -564,7 +564,7 @@ fn check_refuses_each_case_no_answer_can_meet() {
     }
 }
 
-/// A real build's daemon serves five connections: a case holds four gateways bound at once, and a fifth Bind once a
+/// A case stays far inside a daemon's sixteen connections: it holds four gateways bound at once, and a fifth Bind once a
 /// close has ended one of them, and the loader refuses a case that holds five. A fifth gateway whose Bind is refused
 /// holds no binding, so the bound counts bound gateways and not gateways a call started.
 #[test]

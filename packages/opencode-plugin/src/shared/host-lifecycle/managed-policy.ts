@@ -14,6 +14,7 @@ import {
     sameDaemonId,
     sourceBinding,
 } from "../host-client";
+import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
 import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap";
@@ -165,6 +166,13 @@ export function summarizerFailuresObservation(
     metrics: Record<string, unknown>,
 ): FailedRuns | undefined {
     return parseFailedRuns(componentMetrics(metrics, "context")?.summarizer_failures);
+}
+
+/** The limit on open files of `host.status`, which the host reports only where it is below what its connections need. */
+export function openFilesObservation(
+    sharedMemory: Record<string, unknown> | undefined,
+): OpenFilesShortage | undefined {
+    return parseOpenFiles(sharedMemory?.open_files) ?? undefined;
 }
 
 export function kernelReadiness(metrics: Record<string, unknown>): KernelReadiness {
@@ -434,10 +442,12 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const local_embeddings = local_embeddingsReadiness(status.metrics);
     const aws_credentials = awsCredentialsObservation(status.metrics);
     const summarizer_failures = summarizerFailuresObservation(status.metrics);
+    const open_files = openFilesObservation(status.sharedMemory);
     return {
         ...compatibility,
         ...(aws_credentials === undefined ? {} : { aws_credentials }),
         ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
+        ...(open_files === undefined ? {} : { open_files }),
         readiness: {
             transport: { state: "ready", reason: "healthy" },
             storage: {

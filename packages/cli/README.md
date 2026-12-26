@@ -233,9 +233,17 @@ A script that needs the daemon's own report looks in `checks` for
 `readiness.transport` with status `warn` and reason `host_status_unobserved`.
 
 A daemon that works can miss the question too, when it is busy or when its
-clients hold all five of its connections. Run the command again, and check
+clients hold all sixteen of its connections. Run the command again, and check
 whether your sessions still get answers from Eidnara. If they do, close one
-harness and try once more.
+harness and try once more. `start`, `stop` and `restart` name the second case:
+they answer `connections_full` with remediation `close_a_terminal`, and change
+nothing.
+
+At its start the daemon raises its own limit on open files to what sixteen
+connections need. Where the hard limit of the shell that started it is lower,
+its log, `status` and `doctor` give the present and the needed number. Raise the
+hard limit (`ulimit -Hn`) there and run `eidnara daemon restart`; until then a
+session can be refused before the sixteenth.
 
 If no session gets an answer, quit the harnesses and run `eidnara daemon stop`.
 It asks the daemon itself, so with one that hangs it can fail with

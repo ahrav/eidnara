@@ -166,7 +166,9 @@ fn error_body_len(code: &str, message: &str, retry_after_ms: Option<u64>) -> usi
 /// The caller must acquire capacity before building an error terminal body.
 /// `charge_frame_or_cancel` charges `bytes` to `budget`, the one its caller names. It is the one
 /// place the charge of a frame the host sends waits, and the wait is recorded under the
-/// generation's writer.
+/// generation's writer. An answer passes the writer's `budget_deadline`: other connections hold
+/// what it waits for, and its own peer has no part in the wait. A stop of the host passes the one
+/// deadline that bounds its whole answer.
 ///
 /// `None` means no charge. A cancelled request (`also_cancelled`) or generation ends the wait and
 /// cancels nothing; a frame larger than the budget, or a wait past `deadline`, cancels the
@@ -201,7 +203,7 @@ pub(crate) async fn charge_frame_or_cancel(
 
 /// The budget charges bytes before `error_body_json_into` allocates the body.
 /// errors wait on the budget as bytes, not as retained encoded buffers.
-/// `charged_error_body` returns the deadline used for budget admission.
+/// `charged_error_body` returns the deadline of the frame's own writer, counted from the grant of its bytes.
 /// The returned deadline keeps serialization and queueing within one admission window.
 async fn charged_error_body(
     budget: &crate::wire::ByteBudget,
@@ -225,10 +227,11 @@ async fn charged_error_body(
         return Err(());
     }
     let frame_bytes = u32::try_from(body_len + HEADER_LEN).map_err(|_| ())?;
-    let deadline = generation.writer.admission_deadline();
+    let deadline = generation.writer.budget_deadline();
     let charge = charge_frame_or_cancel(budget, generation, frame_bytes, deadline, None)
         .await
         .ok_or(())?;
+    let deadline = generation.writer.admission_deadline();
     let body = error_body_json_into(
         // Without header capacity, `encode_owned_frame` reallocates the body buffer.
         // Reallocation transiently retains two near-maximum bodies under one charge.
@@ -281,8 +284,7 @@ pub async fn emit_frame(
     id: FrameId,
     body: Vec<u8>,
 ) -> Result<(), ()> {
-    let deadline = generation.writer.admission_deadline();
-    emit_frame_with_written(budget, generation, ty, flags, id, body, None, deadline).await
+    emit_frame_with_credit(budget, generation, ty, flags, id, body, None).await
 }
 
 /// `emit_frame` for a terminal that carries the request's credit to its block.
@@ -295,11 +297,7 @@ async fn emit_frame_with_credit(
     body: Vec<u8>,
     credit: Option<tokio::sync::OwnedSemaphorePermit>,
 ) -> Result<(), ()> {
-    let deadline = generation.writer.admission_deadline();
-    emit_frame_inner(
-        budget, generation, ty, flags, id, body, None, deadline, credit,
-    )
-    .await
+    emit_frame_inner(budget, generation, ty, flags, id, body, None, None, credit).await
 }
 
 /// `deadline` bounds charging, enqueueing, and write completion in one admission window.
@@ -315,11 +313,21 @@ async fn emit_frame_with_written(
     deadline: Instant,
 ) -> Result<(), ()> {
     emit_frame_inner(
-        budget, generation, ty, flags, id, body, written, deadline, None,
+        budget,
+        generation,
+        ty,
+        flags,
+        id,
+        body,
+        written,
+        Some(deadline),
+        None,
     )
     .await
 }
 
+/// `window` bounds charging, enqueueing and write completion together. Without one the charge waits by
+/// the writer's budget deadline, and the writer takes the charged frame by its own.
 #[allow(clippy::too_many_arguments)]
 async fn emit_frame_inner(
     budget: &crate::wire::ByteBudget,
@@ -329,7 +337,7 @@ async fn emit_frame_inner(
     id: FrameId,
     body: Vec<u8>,
     written: Option<Box<dyn FnOnce(Instant) + Send>>,
-    deadline: Instant,
+    window: Option<Instant>,
     credit: Option<tokio::sync::OwnedSemaphorePermit>,
 ) -> Result<(), ()> {
     if body.len() > crate::wire::MAX_BODY_LEN as usize
@@ -342,10 +350,12 @@ async fn emit_frame_inner(
         crate::wire::ByteCharge::none()
     } else {
         let frame_bytes = u32::try_from(body.len() + HEADER_LEN).map_err(|_| ())?;
+        let deadline = window.unwrap_or_else(|| generation.writer.budget_deadline());
         charge_frame_or_cancel(budget, generation, frame_bytes, deadline, None)
             .await
             .ok_or(())?
     };
+    let deadline = window.unwrap_or_else(|| generation.writer.admission_deadline());
     let (bytes, tail) = crate::wire::encode_split_frame(ty, flags, id, body).map_err(|_| ())?;
     generation
         .writer
@@ -597,7 +607,7 @@ impl StreamSink {
             return Err(StreamClosed);
         }
         let bytes = u32::try_from(max_len + HEADER_LEN).map_err(|_| StreamClosed)?;
-        let deadline = self.generation.writer.admission_deadline();
+        let deadline = self.generation.writer.budget_deadline();
         let charge = charge_frame_or_cancel(
             &self.budget,
             &self.generation,
@@ -633,7 +643,7 @@ impl StreamSink {
             return Err(StreamClosed);
         }
         let bytes = u32::try_from(exact_len + crate::wire::HEADER_LEN).map_err(|_| StreamClosed)?;
-        let deadline = self.generation.writer.admission_deadline();
+        let deadline = self.generation.writer.budget_deadline();
         let charge = charge_frame_or_cancel(
             &self.budget,
             &self.generation,
@@ -709,7 +719,7 @@ pub async fn emit_rejection<H: HostHandler>(
             }));
         }
         Err(_) => {
-            // The connection reader retires the generation after 32 no-dispatch rejections are blocked on contended egress; awaiting inline can starve queued Pong processing for a frame deadline.
+            // The connection reader retires the generation after 32 no-dispatch rejections are blocked on contended egress; awaiting inline can starve queued Pong processing for as long as a charge waits.
             generation.token.cancel();
             generation.writer.discard();
         }

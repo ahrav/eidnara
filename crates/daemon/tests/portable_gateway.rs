@@ -930,17 +930,22 @@ async fn a_change_between_the_two_resolutions_closes_the_route_and_refuses() {
     }
 }
 
-/// The daemon admits five connections for all of its clients, and the fixture's own client holds one: four gateways
-/// bind, each taking one connection. While they hold them, a further Bind tries its connect again until the
-/// gateway's window has passed and answers `daemon_busy`, and so does a seed, while the seeding mode, which connects
-/// once, is refused `daemon_unreachable`; none writes. Each bound gateway still answers a Find for its own
-/// workspace, and the refused gateway binds once a bound one has closed.
+/// How many gateways fill the daemon's connections: the fixture's own client holds one of them.
+fn gateways_at_the_bound() -> usize {
+    host_runtime::HostLimits::default().max_connections - 1
+}
+
+/// The daemon admits a fixed number of connections for all of its clients, and the fixture's own client holds one: a
+/// gateway binds for each of the others, taking one connection. While they hold them, a further Bind tries its
+/// connect again until the gateway's window has passed and answers `daemon_busy`, and so does a seed, while the
+/// seeding mode, which connects once, is refused `daemon_unreachable`; none writes. Each bound gateway still answers a
+/// Find for its own workspace, and the refused gateway binds once a bound one has closed.
 #[tokio::test]
 async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_serve() {
     let daemon = Daemon::start().await;
     let config = daemon.config();
     let mut bound = Vec::new();
-    for index in 0..4 {
+    for index in 0..gateways_at_the_bound() {
         let request = bind_request("b-1", &[1], &format!("ws-{index}"), "p-1");
         let text = format!("bounded memory {index}");
         let memory = seed(&config, &request, &put("m", &text))
@@ -1046,13 +1051,14 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
     let daemon = Daemon::start().await;
     let request = |index: usize| bind_request("b-1", &[1], &format!("ws-{index}"), "p-1");
     let mut bound = std::collections::VecDeque::new();
-    for index in 0..4 {
+    for index in 0..gateways_at_the_bound() {
         let mut gateway = daemon.gateway();
         handle_of(&gateway.bind(&request(index)).await);
         bound.push_back(gateway);
     }
+    let further = request(gateways_at_the_bound());
     assert_eq!(
-        refusal_of(&daemon.gateway().bind(&request(4)).await),
+        refusal_of(&daemon.gateway().bind(&further).await),
         Refusal::DaemonBusy,
         "the daemon is at its bound"
     );

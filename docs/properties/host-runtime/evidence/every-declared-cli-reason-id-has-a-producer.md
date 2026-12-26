@@ -1,5 +1,7 @@
 # every-declared-cli-reason-id-has-a-producer
 
+<!-- line anchors: pinned -->
+
 Scope note: the reason ids are the CLI's closed failure vocabulary. Where the
 generation store appears below, "generation" is the on-disk content-addressed
 payload generation, not the connection generation of `connection.rs`.
@@ -46,8 +48,11 @@ else: `unsupported_filesystem` (`crates/daemon/src/bin/eidnara-host.rs:158`),
 `storage_unavailable` (`eidnara-host.rs:186`), and `local_embeddings_degraded`
 (`:187`).
 
-The list held 31 entries at that survey and holds 36 today. The five that came
-later were surveyed on their own, by name. `data_dir_too_long` and
+The list held 31 entries at that survey and holds 37 today. The six that came
+later were surveyed on their own, by name. `connections_full` comes from
+`cmd_start`, `stop_phase` and `cmd_restart` in
+`crates/daemon/src/bin/eidnara-host.rs`, where the daemon answered an
+authenticated connect that each of its connections is taken. `data_dir_too_long` and
 `data_dir_insecure` come from `instance_failure`
 (`crates/daemon/src/bin/eidnara-host.rs`): the first for a data root whose setup
 socket path fits no Unix socket address, the second for a root, or a directory on

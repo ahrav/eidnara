@@ -50,7 +50,7 @@ struct Kept {
 
 /// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
 /// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
-/// the daemon admits five connections, and a case binds up to four gateways at once and seeds beside them.
+/// the daemon admits sixteen connections, and a case binds up to four gateways at once and seeds beside them.
 struct Store {
     /// The daemon with its directories, or `None` where another store holds them ([`Library::beside`]).
     daemon: Option<Held>,
@@ -145,7 +145,7 @@ async fn repeated<T>(mut attempt: impl AsyncFnMut() -> T, again: impl Fn(&T) -> 
 /// nothing sent in either case; both
 /// are sent again here. The tests' own seeding helper, which sends once, checks the store's tip around a
 /// refused attempt through a client of its own; this form holds no connection, since a case binds up to four
-/// gateways at once, the seed takes one more, and the daemon admits five connections.
+/// gateways at once, the seed takes one more, and the daemon admits sixteen connections.
 async fn admitted(
     config: &GatewayConfig,
     request: &BindRequest,

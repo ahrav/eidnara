@@ -1,5 +1,7 @@
 # ring-a-admission-charge-releases-on-every-endpoint-thread-exit
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Part 1's two custody records rested on `crates/host-runtime/src/provider_recovery.rs`,
@@ -82,9 +84,9 @@ charge back to the active total, where it refunds with the host's last lease.
 
 A charge stranded on any path is permanent for the host incarnation. Because
 `process_limits(connections)` multiplies the per-connection charge by the
-connection count and refuses more than `MAX_RING_RESIDENT_BYTES` affords
+connection count and refuses more than `MAX_RING_COMMITTED_BYTES` affords
 (`ring_transport.rs:136`), one stranded connection's worth of pool bytes
-removes one of five connection slots. The failure surfaces later, on an
+removes one of the connection slots, of which there are sixteen by default. The failure surfaces later, on an
 unrelated connect, as `RingUnavailable`, while diagnostics still reports
 `state: "healthy"` and the leak is visible only in `accounting`.
 

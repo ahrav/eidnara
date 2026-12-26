@@ -1376,6 +1376,79 @@ async fn a_still_client_with_only_its_own_answers_waiting_is_not_closed() {
     host.shutdown_gracefully().await;
 }
 
+/// Behind a row of clients that stand still, each with more answers owed than its ring takes, another client's answer
+/// waits for one stall bound after the other, longer than the frame deadline, and is served: its own peer reads, and only
+/// the others hold its bytes. A host that bounds this wait by the frame deadline closes the client that reads, or serves
+/// it early, once the still clients' own waits have run out.
+#[tokio::test]
+async fn a_client_behind_a_row_of_still_ones_waits_past_the_frame_deadline_and_is_served() {
+    const STILL: usize = 6;
+    let bound = Duration::from_millis(400);
+    let frame_deadline = Duration::from_secs(1);
+    let within = Duration::from_secs(30);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = frame_deadline;
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    let mut still = Vec::new();
+    for index in 0..STILL {
+        let mut client = host.client().await;
+        let route = open(&mut client, &format!("still-{index}")).await;
+        still.push((client, route));
+    }
+    // Every handler sends as soon as it has its bytes.
+    for _ in 0..STILL * OWED_ANSWERS {
+        host.handler.release_completion();
+    }
+    for (index, (client, (channel, epoch))) in still.iter_mut().enumerate() {
+        for _ in 0..OWED_ANSWERS {
+            let corr = client.next_corr();
+            let body = mode_body(serde_json::json!({
+                "mode": "reserve_then_await_completion",
+                "bytes": OWED_ANSWER_BYTES
+            }));
+            client
+                .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, *channel, *epoch, corr, &body)
+                .await
+                .expect("send a large answer's request");
+        }
+        // The charges of one client stand ahead of those of the next.
+        let deadline = tokio::time::Instant::now() + within;
+        while host.handler.output_ask_count() < (index + 1) * OWED_ANSWERS {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "every handler of client {index} asks"
+            );
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
+    let asked = tokio::time::Instant::now();
+    let corr = send_echo(&mut other, beside).await;
+    let (_, answer) = other
+        .frames_until_corr(corr, within)
+        .await
+        .expect("the client that reads keeps its connection and is answered");
+    let waited = asked.elapsed();
+    assert_eq!(answer.ty, TY_RESPONSE);
+    assert!(
+        waited > frame_deadline,
+        "the answer came after {waited:?}, so it did not wait for one still client after the other"
+    );
+    let again = send_echo(&mut other, beside).await;
+    let (_, answer) = other
+        .frames_until_corr(again, within)
+        .await
+        .expect("the connection stands");
+    assert_eq!(answer.ty, TY_RESPONSE);
+
+    drop(still);
+    host.shutdown_gracefully().await;
+}
+
 /// The rule ages frames that a writer holds, so bytes a handler has reserved and not yet sent
 /// retire nobody: behind a reservation of the whole egress budget another client's answer waits
 /// past the stall bound, and it arrives once the handler sends, with both connections standing. A

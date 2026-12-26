@@ -82,7 +82,7 @@ pub struct PluginRead {
     pub scopes: BTreeSet<String>,
 }
 
-/// One daemon under a data root of its own, and a client of the test's own, which holds one of the five
+/// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
 pub struct Site {
     _daemon: Box<dyn Any>,

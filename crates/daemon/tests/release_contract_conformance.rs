@@ -724,6 +724,22 @@ fn source_health_vocabulary_matches_the_release_contract() {
     );
 }
 
+/// The number of connections that the texts for a full daemon name is the daemon's. The test of the start notices holds
+/// the texts to the same file.
+#[test]
+fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
+    let named: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/opencode-plugin/src/shared/host-lifecycle/__fixtures__/connections.json"
+    ))
+    .expect("the fixture is JSON");
+    let connections = host_runtime::HostLimits::default().max_connections;
+    assert_eq!(connections, 16);
+    assert_eq!(
+        named,
+        serde_json::json!({"max_connections": connections, "in_words": "sixteen"})
+    );
+}
+
 /// The portable contract's Deployment section pairs the reason of a data root that is too long, and of one the rule
 /// refuses, with the remediation the release file gives that reason. A sentence that names another remediation, or a
 /// reason the release file does not hold, fails here.

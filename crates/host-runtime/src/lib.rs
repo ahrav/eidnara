@@ -16,6 +16,7 @@ pub mod lifecycle;
 mod lifecycle_deadline;
 pub mod local_embeddings;
 pub mod model_execution;
+mod open_files;
 #[doc(hidden)]
 pub mod ring_transport;
 
@@ -86,6 +87,7 @@ pub use lifecycle::{
     check_data_root, coordination_dir_path, is_canonical_payload_digest, lifecycle_dir_path,
     probe_lifecycle,
 };
+pub use open_files::OpenFiles;
 pub use runtime::{HostError, run, run_with_publish_hook};
 
 /// Writes one diagnostic line to the host's standard error through its bounded queue. A handler

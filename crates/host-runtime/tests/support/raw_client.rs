@@ -559,6 +559,16 @@ impl RawClient {
         }
     }
 
+    /// What the host sends until it closes the connection; `None` where it does not close within `budget`.
+    pub async fn bytes_until_close(&mut self, budget: Duration) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        tokio::time::timeout(budget, self.stream.read_to_end(&mut bytes))
+            .await
+            .ok()?
+            .ok()?;
+        Some(bytes)
+    }
+
     pub async fn drain_until_close(&mut self, budget: Duration) -> Vec<RawFrame> {
         let deadline = tokio::time::Instant::now() + budget;
         let mut frames = Vec::new();

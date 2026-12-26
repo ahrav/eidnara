@@ -18,6 +18,7 @@
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import type { OpenFilesShortage } from "../open-files";
 import { isHeldStrictly } from "../safe-ancestor";
 import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
@@ -104,6 +105,7 @@ export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
     aws_credentials?: AwsCredentialsHealth;
     summarizer_failures?: FailedRuns;
+    open_files?: OpenFilesShortage;
 }
 
 /** Thrown after ring attachment and authentication when a control probe fails. */
@@ -152,11 +154,12 @@ function nativeChildRan(error: unknown): boolean {
     return error instanceof NativeLaunchError && error.childMayHaveActed;
 }
 
-/** `lifecycle_busy`, `harness_unavailable` and the three reasons of a data root that does not resolve or is refused return before the binary spawns or stops anything. */
+/** `lifecycle_busy`, `connections_full`, `harness_unavailable` and the three reasons of a data root that does not resolve or is refused return before the binary spawns or stops anything. */
 const DAEMON_AS_FOUND_REASONS: ReadonlySet<DaemonReason> = new Set([
     "already_running",
     "already_stopped",
     "lifecycle_busy",
+    "connections_full",
     "harness_unavailable",
     "no_data_dir",
     "data_dir_too_long",
@@ -1197,6 +1200,7 @@ export class HostLifecyclePolicy {
                 ...(observed.summarizer_failures === undefined
                     ? {}
                     : { summarizer_failures: observed.summarizer_failures }),
+                ...(observed.open_files === undefined ? {} : { open_files: observed.open_files }),
                 checks,
             };
         } catch (error) {

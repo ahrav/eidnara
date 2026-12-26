@@ -162,6 +162,10 @@
           "remediation": "inspect_daemon_process"
         },
         {
+          "id": "connections_full",
+          "remediation": "close_a_terminal"
+        },
+        {
           "id": "unsupported_proof_version",
           "remediation": "align_versions"
         },
@@ -261,6 +265,7 @@
     },
     "remediations": [
       "align_versions",
+      "close_a_terminal",
       "free_storage",
       "inspect_daemon_process",
       "inspect_kernel_projector",

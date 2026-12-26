@@ -149,7 +149,7 @@ impl HostLimits {
                 maximum: u16::MAX as usize,
             });
         }
-        // Ring admission refuses more connections than the resident arena ceiling affords, so the connection gate and ring admission share one bound.
+        // Ring admission refuses more connections than the ceiling on committed ring bytes affords, so the connection gate and ring admission share one bound.
         let affordable =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
         if self.max_connections > affordable {
@@ -248,7 +248,8 @@ pub struct HostTiming {
     /// shared egress budget is retired as its holder (protocol §7.6). Under such a wait this, and
     /// not `frame_deadline`, is the time a peer has to take such a frame, so set it above the time
     /// a supported client needs for one largest frame. A value above `frame_deadline` has no
-    /// effect: the frame deadline retires the writer first.
+    /// effect: the frame deadline retires the writer first. With the number of connections it also
+    /// bounds how long a frame waits for its bytes ([`Self::budget_wait`]).
     pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
     /// of an incarnation that recorded `running`; expiry is host-fatal.
@@ -262,6 +263,21 @@ pub struct HostTiming {
     /// The shutdown deadline covers the whole graceful-shutdown drain.
     pub shutdown_deadline: Duration,
     pub health_interval: Duration,
+}
+
+impl HostTiming {
+    /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
+    /// share before its own connection is retired (protocol §7.6). Each of `connections` can hold
+    /// those bytes for the stall bound, one behind the other, and is then retired; where the frame
+    /// deadline is the shorter of the two, it ends a holder first. What the stall bound does not
+    /// end, such as a handler that has not sent yet, has the frame deadline on top.
+    pub fn budget_wait(&self, connections: usize) -> Duration {
+        let connections = u32::try_from(connections).unwrap_or(u32::MAX);
+        self.stall_bound
+            .min(self.frame_deadline)
+            .saturating_mul(connections)
+            .saturating_add(self.frame_deadline)
+    }
 }
 
 impl Default for HostTiming {
@@ -788,6 +804,31 @@ mod tests {
                 .contains("(`stall_bound`, default 2 s)")
         );
         assert_eq!(HostTiming::default().stall_bound, Duration::from_secs(2));
+    }
+
+    /// The wire document states what a frame waits for the bytes of a shared budget at most with the
+    /// defaults (Section 7.6): the stall bound once for each connection, and the frame deadline. A
+    /// frame deadline below the stall bound ends a holder first, so it counts in its place.
+    #[test]
+    fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
+        let mut timing = HostTiming::default();
+        let connections = HostLimits::default().max_connections;
+        let wait = timing.budget_wait(connections);
+        assert_eq!(wait, Duration::from_secs(62));
+        assert!(
+            include_str!("../../../docs/host-wire-protocol.md").contains(&format!(
+                "{connections} connections, {} s with the defaults",
+                wait.as_secs()
+            ))
+        );
+        // Fifteen stalled writers ahead of a frame, one behind the other, end inside the wait.
+        let ahead = u32::try_from(connections - 1).unwrap();
+        assert!(timing.stall_bound * ahead + timing.frame_deadline < wait);
+        timing.frame_deadline = Duration::from_millis(100);
+        assert_eq!(
+            timing.budget_wait(connections),
+            Duration::from_millis(1_700)
+        );
     }
 
     #[test]
