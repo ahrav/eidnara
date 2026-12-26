@@ -1,0 +1,111 @@
+//! The capture queue of a daemon whose wall clock is set back while it runs.
+//!
+//! The clock steps through `kernel::test_clock`, which every reading of the daemon's wall clock adds, while
+//! monotonic time keeps its pace. The step is process-wide, and the summarizer's model is a setting of the user
+//! tier alone, so the daemon runs in a child of this test binary with a configuration home of its own.
+
+#![cfg(unix)]
+
+mod support;
+
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+
+const HOUR_MS: i64 = 3_600_000;
+/// How long the test asks for the turn again behind its failed dispatch. The queue holds a turn for one second
+/// behind its first failed dispatch.
+const ASKED_FOR: Duration = Duration::from_secs(8);
+
+/// Queues one turn, issues its extraction and answers that the provider could not be reached, all with the clock
+/// `ahead_ms` ahead of the host's. Then puts the clock right and asks for the queue's next work until it is the
+/// turn again or [`ASKED_FOR`] has passed. Returns the last answer's state.
+async fn state_behind_a_dispatch_that_failed(ahead_ms: i64) -> Value {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+
+    kernel::test_clock::step(ahead_ms);
+    let queued = daemon
+        .call(
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+                {"id": "typed-rule", "role": "user", "text": "Always run the linter before a commit."},
+            ]}),
+        )
+        .await;
+    assert_eq!(queued["jobs"].as_array().map(Vec::len), Some(1), "{queued}");
+    let work = daemon.call(next.clone()).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let failed = daemon
+        .call(json!({
+            "method": "memory.capture.submit",
+            "session_id": SESSION,
+            "lease": work["lease"],
+            "error": "provider_unavailable",
+        }))
+        .await;
+    assert_eq!(failed["state"], "pending", "{failed}");
+    kernel::test_clock::step(-ahead_ms);
+
+    let until = Instant::now() + ASKED_FOR;
+    let state = loop {
+        let state = daemon.call(next.clone()).await["state"].take();
+        if state == "work" || Instant::now() >= until {
+            break state;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    daemon.shutdown().await;
+    state
+}
+
+/// The clock reads an hour ahead when the provider fails a turn's extraction, and is put right before the retry:
+/// a time service's correction of a clock that started wrong. The control is the same failure under a clock that
+/// does not move.
+#[tokio::test]
+async fn a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_set_back_an_hour() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let config_home = tempfile::tempdir().unwrap();
+        let tier = config_home.path().join("eidnara");
+        std::fs::create_dir(&tier).unwrap();
+        std::fs::write(
+            tier.join("eidnara.jsonc"),
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        )
+        .unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(stringify!(
+                a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_set_back_an_hour
+            ))
+            .arg("--nocapture")
+            .env("XDG_CONFIG_HOME", config_home.path())
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "the daemon's child failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    assert_eq!(
+        state_behind_a_dispatch_that_failed(0).await,
+        "work",
+        "the control: a clock that does not move"
+    );
+    assert_eq!(
+        state_behind_a_dispatch_that_failed(HOUR_MS).await,
+        "work",
+        "a clock an hour ahead at the failure and put right behind it"
+    );
+}
