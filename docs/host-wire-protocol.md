@@ -1586,7 +1586,9 @@ paragraph is on one side of each of its edges. The quotation marks are `"`,
 `❝`, `❞`, `❮`, `❯`, `「`, `」`, `『`, `』`, `〝`, `〞`, `〟`, `＂`, `＇`, `｢`,
 and `｣`; a `'` or `’` between two letters is an apostrophe. Such an
 occurrence yields no sentence, and the quotation's other occurrences are
-judged on their own. A proposal that
+judged on their own. A cut quotation is also left as proposed under the rule
+for a later statement (below). Unless its `replaces` names a later statement
+that drops it (below), a proposal that
 names `replaces`, `also_replaces`, or `contests`, and one whose replacement
 the parser released as a contest, is stored as proposed or, when its
 quotation joins a run (below), with the joined text, so only a
@@ -1636,6 +1638,7 @@ the message, overlapping or apart, joins nothing, a proposal that quotes a stret
 hashed id is left as proposed. A joined statement supersedes one fact: a run whose
 memories name two `replaces` targets is left as proposed, so each later
 sentence's replacement is judged as that of a sentence after a colon
+(below). A run is also left as proposed under the rule for a later statement
 (below). Once the links of the source are judged,
 the joined memories take the category of the first of them whose `replaces`
 passed its checks, or else of the run's first sentence; two memories of one
@@ -2938,7 +2941,15 @@ the statement rule, and the source completes without it; another proposal or a
 read statement of the same words that names no such `replaces` is stored as its
 own links allow. Any other `replaces`, `also_replaces` or `contests` link to a
 later statement is released, a `replaces` with its `also_replaces` targets, and
-records no contest on that statement. After
+records no contest on that statement. To keep from making another quotation of
+the source longer over the words of a proposal that is dropped for a later
+statement, capture leaves two things as proposed: a cut quotation, when the
+sentence it would be widened to holds, at any place the message has that
+sentence, any of the text that such a proposal quotes; and a run of sentences,
+when its joined text holds the whole quotation of a proposal of the extractor, a
+member of the run or not, that is dropped for a later statement or would be if
+it quoted the joined text. A proposal that itself quotes the dropped words, and
+names no such `replaces`, is stored as its own links allow. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
