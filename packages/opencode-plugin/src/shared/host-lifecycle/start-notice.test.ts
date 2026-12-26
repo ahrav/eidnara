@@ -518,6 +518,25 @@ describe("managed start notice", () => {
         expect(seen[1]).not.toContain("empty store");
     });
 
+    it("announces a Kernel notice beside a start refusal of the same reason, in either order", () => {
+        const start = (a: ReturnType<typeof createStartRefusalAnnouncer>) =>
+            a.refused("store_unavailable", null);
+        const kernel = (a: ReturnType<typeof createStartRefusalAnnouncer>) =>
+            a.kernelRefused("store_unavailable");
+        for (const order of [
+            [start, kernel],
+            [kernel, start],
+        ]) {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            const seen: string[] = [];
+            announcer.listen((notice) => seen.push(notice));
+            for (const announce of [...order, ...order]) announce(announcer);
+            expect(seen).toHaveLength(2);
+            expect(seen).toContain(managedStartNotice("store_unavailable", null, {}));
+            expect(seen).toContain(KERNEL_UNAVAILABLE_NOTICE);
+        }
+    });
+
     it("lets no listener that rejects or throws reach the demand or the process", async () => {
         const rejections: unknown[] = [];
         const onRejection = (reason: unknown): void => {
