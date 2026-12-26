@@ -1047,11 +1047,13 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(map_unread_header)?)
 }
 
-/// The answer to a failed [`read_header`]. A link, and a file too short for a header, are no store's file; any other
-/// failure is one of the read and says nothing of what the file holds.
+/// The answer to a failed [`read_header`]. A link, an entry that is no regular file, and a file too short for a header
+/// are no store's file; any other failure is one of the read and says nothing of what the file holds.
 fn map_unread_header(error: std::io::Error) -> KernelError {
     let link = error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
-    if link || error.kind() == ErrorKind::UnexpectedEof {
+    // The kind alone would take a call that failed with `EINVAL` as well.
+    let irregular = error.kind() == ErrorKind::InvalidInput && error.raw_os_error().is_none();
+    if link || irregular || error.kind() == ErrorKind::UnexpectedEof {
         return KernelError::Inconclusive;
     }
     KernelError::Io
@@ -2148,13 +2150,14 @@ mod tests {
         );
     }
 
-    /// A link in the main file's place and a file cut below a header are no store's file; a file that cannot be read
-    /// may be one.
+    /// A link or a FIFO in the main file's place and a file cut below a header are no store's file; a file that cannot be
+    /// read may be one.
     #[test]
     fn a_failed_read_of_the_header_is_told_from_a_file_without_one() {
         let failed = |errno: rustix::io::Errno| map_unread_header(errno.into());
         assert_eq!(failed(rustix::io::Errno::ACCESS), KernelError::Io);
         assert_eq!(failed(rustix::io::Errno::IO), KernelError::Io);
+        assert_eq!(failed(rustix::io::Errno::INVAL), KernelError::Io);
         let dir = tempfile::tempdir().unwrap();
         let short = dir.path().join("short");
         fs::write(&short, [7_u8; 99]).unwrap();
@@ -2167,6 +2170,13 @@ mod tests {
         std::os::unix::fs::symlink(&long, &link).unwrap();
         let error = read_header(&link).unwrap_err();
         assert_eq!(map_unread_header(error), KernelError::Inconclusive);
+        let fifo = dir.path().join("fifo");
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+        assert_eq!(
+            read_header(&fifo).map_err(map_unread_header),
+            Err(KernelError::Inconclusive)
+        );
     }
 
     #[test]
