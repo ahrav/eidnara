@@ -5,7 +5,7 @@ mod support;
 
 use std::collections::HashSet;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -2005,6 +2005,182 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
     }
     let ended = host.ended().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
+}
+
+/// Sends a request to a route that never was, which is refused, and returns its correlation.
+async fn send_unrouted(client: &mut RawClient) -> u64 {
+    let corr = client.next_corr();
+    client
+        .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 900, 1, corr, b"{}")
+        .await
+        .expect("send a request to no route");
+    corr
+}
+
+/// Leaves `client` with nothing more that its writer can publish: an answer it does not read stands in its ring ahead of
+/// the next answer, and published refusals, which `refused` counts, take the ring's other places.
+async fn leave_no_room(host: &TestHost, client: &mut RawClient, refused: &AtomicUsize) {
+    leave_an_answer_unread(host, client).await;
+    let places = host_runtime::ring_transport::ring_profile()
+        .geometry()
+        .descriptor_depth() as usize
+        - 1;
+    let before = refused.load(Ordering::SeqCst);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    // One at a time, since each holds a place under the bound until it is published.
+    for taken in 1..=places {
+        send_unrouted(client).await;
+        while refused.load(Ordering::SeqCst) < before + taken {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "refusal {taken} is published"
+            );
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+}
+
+/// Sends a stop and 31 requests that are refused, one of them for its length, and returns their correlations, the stop's
+/// first.
+async fn send_a_stop_and_31_refused(client: &mut RawClient) -> Vec<u64> {
+    let stop = client
+        .control(&serde_json::json!({"op": "host.shutdown"}))
+        .await
+        .expect("send a stop");
+    let over_the_cap = vec![b' '; host_runtime::wire::MAX_CONTROL_BODY_LEN as usize + 1];
+    let oversize = client.next_corr();
+    client
+        .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 0, 0, oversize, &over_the_cap)
+        .await
+        .expect("send a control request over the cap");
+    let mut sent = vec![stop, oversize];
+    while sent.len() < 32 {
+        sent.push(send_unrouted(client).await);
+    }
+    sent
+}
+
+/// Reads `client` to its close, which comes ahead of any answer to `unsettled`.
+async fn assert_closed_ahead_of(client: &mut RawClient, unsettled: &[u64]) {
+    let closed = loop {
+        match client.frame_within(Duration::from_secs(30)).await {
+            Ok(frame) => assert!(!unsettled.contains(&frame.corr), "answered: {frame:?}"),
+            Err(error) => break error,
+        }
+    };
+    assert!(!closed.starts_with("timed out"), "{closed}");
+}
+
+/// A refusal, and a stop's answer, count under their connection's bound of 32 until they are published: with a stop and
+/// 31 refusals unpublished the next request of either kind closes the connection, whether the stop owns the attempt or
+/// waits on another's, and all 32 settle once the client reads. A permit that ends as its frame is queued leaves room for
+/// the 33rd and fails here.
+#[tokio::test]
+async fn a_stop_and_31_unpublished_rejections_fill_their_connections_bound() {
+    let within = Duration::from_secs(30);
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let attempt = Arc::new(tokio::sync::Notify::new());
+    let refused = Arc::new(AtomicUsize::new(0));
+    let held = Arc::new(AtomicBool::new(false));
+    let hook: host_runtime::ring_transport::PublishHook = {
+        let (attempt, refused, held) = (
+            Arc::clone(&attempt),
+            Arc::clone(&refused),
+            Arc::clone(&held),
+        );
+        // Counts the refusals, and holds one control answer, once `held` is set, between its publication and its commit.
+        Arc::new(move |ty, channel| {
+            if ty as u8 == TY_ERROR {
+                refused.fetch_add(1, Ordering::SeqCst);
+            } else if channel == 0 && held.swap(false, Ordering::SeqCst) {
+                attempt.notify_one();
+                let _ = released.lock().unwrap().recv();
+            }
+        })
+    };
+    let host = TestHost::try_start_with_publish_hook(
+        support::TestHandler::new(),
+        |config| {
+            config.timing.frame_deadline = within;
+            config.timing.shutdown_deadline = Duration::from_secs(10);
+        },
+        Some(hook),
+    )
+    .await
+    .expect("host must publish");
+    let shutdown = serde_json::json!({"op": "host.shutdown"});
+
+    let mut client = host.client().await;
+    leave_no_room(&host, &mut client, &refused).await;
+    let mut sent = send_a_stop_and_31_refused(&mut client).await;
+    sent.push(send_unrouted(&mut client).await);
+    assert_closed_ahead_of(&mut client, &sent).await;
+
+    // The close gave the attempt back, and this stop owns it for the rest.
+    let mut owner = host.client().await;
+    held.store(true, Ordering::SeqCst);
+    owner
+        .control(&shutdown)
+        .await
+        .expect("send the owner's stop");
+    tokio::time::timeout(within, attempt.notified())
+        .await
+        .expect("the owner's stop is published");
+
+    let mut client = host.client().await;
+    leave_no_room(&host, &mut client, &refused).await;
+    let mut sent = send_a_stop_and_31_refused(&mut client).await;
+    sent.push(client.control(&shutdown).await.expect("send a stop"));
+    assert_closed_ahead_of(&mut client, &sent).await;
+
+    let mut client = host.client().await;
+    leave_no_room(&host, &mut client, &refused).await;
+    let sent = send_a_stop_and_31_refused(&mut client).await;
+    let stop = sent[0];
+    let mut unsettled: HashSet<u64> = sent[1..].iter().copied().collect();
+    let mut answers = 0;
+    while !unsettled.is_empty() || answers < 3 {
+        let frame = client.frame_within(within).await.expect("a frame");
+        assert_ne!(frame.corr, stop, "the stop waits on the owner's");
+        answers += usize::from(frame.ty == TY_RESPONSE);
+        if sent.contains(&frame.corr) {
+            let expected = if frame.corr == sent[1] {
+                (TY_ERROR, 0, "invalid_control_request".to_owned())
+            } else {
+                (TY_ERROR, 900, "unknown_channel".to_owned())
+            };
+            assert_eq!((frame.ty, frame.channel, frame.error_code()), expected);
+            assert!(unsettled.remove(&frame.corr), "one answer for each");
+        }
+    }
+    drop(release);
+    let rest = client.drain_until_close(within).await;
+    let rest: Vec<_> = rest.iter().map(|frame| (frame.ty, frame.corr)).collect();
+    assert_eq!(rest, [(TY_RESPONSE, stop), (TY_GOODBYE, 0)]);
+    let ended = host.ended().await;
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
+}
+
+/// A client that reads its refusals keeps its connection through more of them than the bound: each gives its place back as
+/// it is published. A place that is never given back closes the connection here.
+#[tokio::test]
+async fn a_client_that_reads_its_refusals_keeps_its_connection_past_the_bound() {
+    let host = TestHost::start().await;
+    let mut client = host.client().await;
+    for _ in 0..4 {
+        let mut asked = HashSet::new();
+        while asked.len() < 32 {
+            asked.insert(send_unrouted(&mut client).await);
+        }
+        while !asked.is_empty() {
+            let frame = client.frame_within(Duration::from_secs(30)).await;
+            let frame = frame.expect("a refusal");
+            assert_eq!(frame.error_code(), "unknown_channel");
+            assert!(asked.remove(&frame.corr), "one refusal for each");
+        }
+    }
+    host.shutdown().await.expect("the host stops");
 }
 
 const STALL_CHILD_ENV: &str = "EIDNARA_HOST_STALL_LINE_CHILD";

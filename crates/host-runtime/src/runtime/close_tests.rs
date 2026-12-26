@@ -1303,6 +1303,64 @@ async fn read_two_requests(drained: bool) -> (crate::connection::ReadExit, bool,
     (exit, admitted, generation.token.is_cancelled())
 }
 
+/// A stop that finds its connection's bound held closes the connection, also where a place comes free right behind that
+/// look: another thread takes and gives back the one place all the while. A stop that is then refused as other requests
+/// are looks at the bound a second time, is answered `server_busy` by the luck of that place, and fails here.
+#[tokio::test]
+async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
+    let shared = shared();
+    // An attempt that never ends, so a stop that finds the place free waits.
+    assert!(matches!(
+        shared.shutdown_latch.try_own(),
+        crate::lifecycle::LatchDecision::Owner
+    ));
+    let bound = Arc::new(Semaphore::new(1));
+    let done = Arc::new(AtomicBool::new(false));
+    let churn = std::thread::spawn({
+        let (bound, done) = (Arc::clone(&bound), Arc::clone(&done));
+        move || {
+            while !done.load(Ordering::Relaxed) {
+                let place = bound.clone().try_acquire_owned();
+                (0..32).for_each(|_| std::hint::spin_loop());
+                drop(place);
+            }
+        }
+    });
+    let (mut closed, mut answered) = (0, 0);
+    for id in 1..=20_000 {
+        let token = CancellationToken::new();
+        let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
+        let generation = Arc::new(GenerationCore {
+            id,
+            token,
+            read_cancel: CancellationToken::new(),
+            read_tasks: TaskTracker::new(),
+            shutdown_complete: CancellationToken::new(),
+            writer,
+            pending: Mutex::new(HashMap::new()),
+            pings: Mutex::new(HashMap::new()),
+            busy_rejects: Arc::clone(&bound),
+            terminal_credits: Arc::new(Semaphore::new(1)),
+            next_ping_corr: AtomicU64::new(1),
+        });
+        let stop = crate::control::ControlAction::HostShutdown;
+        crate::connection::handle_control(&shared, &generation, 1, stop).await;
+        closed += usize::from(generation.token.is_cancelled());
+        // A task that would answer busy runs here; a stop that was admitted waits.
+        for _ in 0..3 {
+            tokio::task::yield_now().await;
+        }
+        generation.token.cancel();
+        generation.read_tasks.close();
+        generation.read_tasks.wait().await;
+        answered += usize::from(queue.try_recv().is_ok());
+    }
+    done.store(true, Ordering::Relaxed);
+    churn.join().unwrap();
+    assert!((1..20_000).contains(&closed), "{closed} met the bound");
+    assert_eq!(answered, 0, "of {closed} closed, stops answered busy");
+}
+
 /// A request refused before its copy still returns its lease; a failed return doorbell must
 /// retire the generation instead of queueing a rejection over a broken transport.
 #[tokio::test]
@@ -1672,13 +1730,17 @@ async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_writ
         (
             shared.terminal_budget.available(),
             shared.egress_budget.available(),
+            generation.busy_rejects.available_permits(),
         )
     };
-    let (terminal, egress) = free();
+    let (terminal, egress, places) = free();
     for (corr, requester) in [(1, "owner"), (2, "committed contender")] {
+        let permit = generation.busy_rejects.clone().try_acquire_owned().unwrap();
         let answered = tokio::spawn({
             let (shared, generation) = (shared.clone(), generation.clone());
-            async move { crate::dispatch::handle_host_shutdown(&shared, &generation, corr).await }
+            async move {
+                crate::dispatch::handle_host_shutdown(&shared, &generation, corr, permit).await
+            }
         });
         let mut frame = tokio::time::timeout(Duration::from_secs(20), queue.recv())
             .await
@@ -1687,15 +1749,15 @@ async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_writ
         assert_eq!(crate::wire::decode_header(&frame.bytes).unwrap().corr, corr);
         assert_eq!(
             free(),
-            (terminal - 42, egress),
-            "the {requester}'s unwritten answer holds the terminal reserve"
+            (terminal - 42, egress, places - 1),
+            "the {requester}'s unwritten answer holds the terminal reserve and its place"
         );
         frame.written.take().expect("a write hook")(Instant::now());
         drop(frame);
         answered.await.unwrap();
         assert_eq!(
             free(),
-            (terminal, egress),
+            (terminal, egress, places),
             "the {requester}'s written answer holds nothing"
         );
         assert!(

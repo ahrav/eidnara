@@ -701,6 +701,7 @@ impl StreamSink {
 }
 
 /// The connection reader emits one no-dispatch rejection terminal in a task while the per-generation bound permits it.
+/// The rejection holds its permit until its frame is published.
 pub async fn emit_rejection<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
@@ -709,12 +710,11 @@ pub async fn emit_rejection<H: HostHandler>(
     message: &'static str,
 ) {
     match generation.busy_rejects.clone().try_acquire_owned() {
-        Ok(reject_permit) => {
+        Ok(permit) => {
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                let _reject_permit = reject_permit;
-                emit_error_terminal(&shared_task.terminal_budget, &gen_task, id, code, message)
+                emit_authoritative_rejection(&shared_task, &gen_task, id, code, message, permit)
                     .await;
             }));
         }
@@ -734,10 +734,12 @@ pub async fn emit_rejection<H: HostHandler>(
 /// Charge, encoding, enqueue, writer-retirement, and partial-write failures drop the hook without running it, reopening ownership for a later requester.
 /// Contenders wait for the active attempt's outcome; only a committed attempt replies without a second commit.
 /// Contenders receive a reply without a second commit only after the active attempt commits.
+/// `permit`, the request's place under its connection's bound, is held until the answer is published or given up.
 pub async fn handle_host_shutdown<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
     corr: u64,
+    permit: tokio::sync::OwnedSemaphorePermit,
 ) {
     // The shutdown answer draws on the terminal reserve at both places below that write it, as
     // control rejections do, so its charge never waits for egress bytes that a peer holds unread. It still waits for
@@ -835,6 +837,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
                         shared.draining.store(true, Ordering::SeqCst);
                         shared.registry.freeze_admission();
                         commit.acknowledge();
+                        drop(permit);
                     }
                 })),
                 credit: None,
@@ -843,7 +846,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
         )
         .await;
     // Earlier stalled frames can delay the committing response until the write deadline.
-    // The task below holds the write to the admission deadline, so stalled earlier frames cannot retain `ResponseInFlight` indefinitely. It ends once a shutdown from another source begins; the drain's stall rule, the writer's own frame deadline and the shutdown deadline then bound the write.
+    // The task below holds the write to the admission deadline, so stalled earlier frames cannot retain `ResponseInFlight` indefinitely. It ends once a shutdown from another source begins; the drain's stall rule, where an earlier frame holds egress bytes, the writer's own frame deadline and the shutdown deadline then bound the write.
     // Write-deadline expiry before commit retires the generation.
     // Retiring the generation drops `CommitOnAck` without committing and reopens the latch.
     let shutdown = shared.shutdown.clone();
@@ -860,15 +863,16 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     });
 }
 
-/// The sender reports through `written_tx` when the rejection frame fully reaches the socket.
-/// The caller can fence a silent close after `written_tx` reports the rejection frame.
-/// The sender drops the completion notification if emission fails.
+/// Emits a rejection that no dispatch stands behind. `permit`, its place under the connection's bound, goes with the
+/// frame: it is given back once the frame is published, or wherever the frame or its making is dropped. Each failure that a caller
+/// can reach on the way has retired the writer or cancelled the generation already.
 pub(crate) async fn emit_authoritative_rejection<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
     id: FrameId,
     code: &'static str,
     message: &'static str,
+    permit: tokio::sync::OwnedSemaphorePermit,
 ) {
     let Ok((body, deadline)) =
         charged_error_body(&shared.terminal_budget, generation, code, message, None).await
@@ -890,7 +894,7 @@ pub(crate) async fn emit_authoritative_rejection<H: HostHandler>(
                 tail: Vec::new(),
                 direct: None,
                 charge,
-                written: None,
+                written: Some(Box::new(move |_| drop(permit))),
                 credit: None,
             },
             deadline,

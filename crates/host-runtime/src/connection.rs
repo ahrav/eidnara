@@ -28,9 +28,9 @@ use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
 /// The pending-request map contains only consumer-originated requests; host Pings use a separate namespace.
 pub type PendingKey = (u16, u32, u64);
 
-/// The most off-reader rejections and `host.shutdown` requests of one connection that hold a permit at once. A rejection,
-/// and the stop that owns the attempt, give theirs back once their answer is queued for the writer; a stop that waits on
-/// an attempt keeps its own until its answer is written.
+/// The most off-reader rejections and `host.shutdown` requests of one connection that hold a permit at once. Each gives
+/// its permit back once its answer is published to the peer's ring, or is dropped unpublished. The next one closes the
+/// connection, also for a client that reads and sends more than these at once, faster than they are published.
 const MAX_INFLIGHT_BUSY_REJECTS: usize = 32;
 
 ///
@@ -399,14 +399,12 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 }
                 watermark = corr;
                 // Off-reader like the other rejections (contended egress
-                // must not block this reader from a queued Pong), but with a
-                // written-signal: if the transport's body drain on the next
-                // `recv` fails, the close fences exactly this authoritative
-                // frame (protocol §7.1). Rejected frames consume no pending
+                // must not block this reader from a queued Pong). Rejected
+                // frames consume no pending
                 // permit, so the per-generation rejection semaphore is what
-                // bounds these emissions. Acquired BEFORE spawning: past the
+                // bounds these emissions, each until its frame is published. Acquired BEFORE spawning: past the
                 // bound a peer streaming oversize bodies would otherwise
-                // accumulate tasks, oneshots, and captured Arcs, so
+                // accumulate tasks and captured Arcs, so
                 // exhaustion retires instead.
                 let Ok(reject_permit) = generation.busy_rejects.clone().try_acquire_owned() else {
                     generation.token.cancel();
@@ -416,13 +414,13 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 let shared_task = Arc::clone(shared);
                 let gen_task = Arc::clone(generation);
                 shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                    let _reject_permit = reject_permit;
                     crate::dispatch::emit_authoritative_rejection(
                         &shared_task,
                         &gen_task,
                         FrameId::control(corr),
                         CODE_INVALID_CONTROL_REQUEST,
                         "control body exceeds profile cap",
+                        reject_permit,
                     )
                     .await;
                 }));
@@ -596,8 +594,7 @@ pub(crate) async fn handle_control<H: HostHandler>(
     // Reserved `route.open` uses the reserved pool so it remains possible when the general pool is full.
     //
     // `host.shutdown` stands under the bound of its own connection that no-dispatch rejections share, so no other
-    // connection's requests can have a stop refused. With that bound spent the rejection below finds no room either
-    // and closes the connection, unless one of the 32 settles between the two tries.
+    // connection's requests can have a stop refused. With that bound held it closes the connection.
     let pending_pool = match &action {
         ControlAction::RouteOpen { target, .. }
             if shared.targets.class_of(&target.module_id)
@@ -609,6 +606,12 @@ pub(crate) async fn handle_control<H: HostHandler>(
         _ => &shared.pending_permits,
     };
     let Ok(pending_permit) = pending_pool.clone().try_acquire_owned() else {
+        if matches!(action, ControlAction::HostShutdown) {
+            // No rejection, which would try the same bound again.
+            generation.token.cancel();
+            generation.writer.discard();
+            return;
+        }
         crate::dispatch::emit_rejection(
             shared,
             generation,
@@ -663,8 +666,8 @@ pub(crate) async fn handle_control<H: HostHandler>(
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                let _pending_permit = pending_permit;
-                crate::dispatch::handle_host_shutdown(&shared_task, &gen_task, corr).await;
+                let permit = pending_permit;
+                crate::dispatch::handle_host_shutdown(&shared_task, &gen_task, corr, permit).await;
             }));
         }
         ControlAction::HostStatus => {

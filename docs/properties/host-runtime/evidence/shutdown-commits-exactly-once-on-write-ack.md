@@ -4,7 +4,8 @@
 
 A mutual-exclusion lens over the stop linearization point: ask which single writer
 may cancel the shutdown token, and whether two authenticated requesters can both
-reach it. `host.shutdown` runs in a spawned per-request task that holds one permit
+reach it. `host.shutdown` runs in a spawned per-request task. From its admission
+until its answer is published it holds one permit
 of its own connection's bound of 32, which the connection's no-dispatch rejections
 share (`crates/host-runtime/src/connection.rs#MAX_INFLIGHT_BUSY_REJECTS`), so the
 number of concurrent attempts is bounded for each connection and by the number of
@@ -30,8 +31,8 @@ connections, not by the pending permit pool.
   before any fallible step, and the comment above it states that intent. Each
   early return after it - retired writer or cancelled token, charge failure,
   encode failure - drops the hook and reopens.
-- The same function installs the hook in the frame's `written` callback, whose
-  last call is `commit.acknowledge()`.
+- The same function installs the hook in the frame's `written` callback, which
+  calls `commit.acknowledge()` and then gives the request's permit back.
 - `crates/host-runtime/src/ring_transport.rs#try_publish` moves `written` out of
   the `OutboundFrame` by value and calls it once, after the frame's commit to
   the ring succeeded inside its deadline. A frame that never publishes drops its
@@ -41,8 +42,8 @@ connections, not by the pending permit pool.
   which retires the writer and drops a still-queued hook. This is what stops
   `ResponseInFlight` from pinning the latch forever behind a slow reader while
   the host serves. The watchdog ends once a shutdown from another source begins;
-  the drain's stall rule, the writer's own frame deadline and the shutdown
-  deadline bound the write then.
+  the drain's stall rule, where an earlier frame holds egress bytes, the writer's
+  own frame deadline and the shutdown deadline bound the write then.
 - `crates/host-runtime/src/lifecycle.rs#commit` is unconditional while
   `crates/host-runtime/src/lifecycle.rs#reopen` is guarded on
   `ResponseInFlight`, so a late reopen after a commit is a no-op.
