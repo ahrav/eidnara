@@ -400,10 +400,11 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
   ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader while
   it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
-  `log_lines_dropped` line. At its end the gateway waits up to 2 s for a reader of the lines that still wait, 100 ms in
-  the pinned build of release 1, and what is left then is lost. Under a data root that is no absolute path, or that the
-  check at its start finds refused, one plain line ahead of them says so. The reference client leaves the line of each
-  answer the gateway gave it on its own standard error. On the line of a request that the gateway refused with
+  `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
+  still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
+  that is no absolute path, or that the check at its start finds refused, one plain line ahead of them says so. The
+  reference client leaves the line of each answer the gateway gave it on its own standard error. On the line of a
+  request that the gateway refused with
   `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
   request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
   that failed. It is no proof of the daemon's state; the usual case behind each word is:
