@@ -12,6 +12,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -391,7 +392,6 @@ pub async fn run(
     command
         .args(&args)
         .env_clear()
-        .current_dir(&working_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -437,6 +437,7 @@ pub async fn run(
     let child_exec_barrier_read = exec_barrier_read.as_raw_fd();
     let child_pid_report_read = pid_report_read.as_raw_fd();
     let child_exec_barrier_write = exec_barrier_write.as_raw_fd();
+    let child_working_dir = std::ffi::CString::new(working_dir.into_os_string().into_vec())?;
     // Raising a hard limit requires privilege, so each requested limit is capped at the
     // inherited hard limit and the child keeps whichever bound is tighter.
     let rlimits: Vec<_> = rlimits
@@ -514,6 +515,8 @@ pub async fn run(
                     return Err(err);
                 }
             }
+            // `Command::current_dir` would enter the directory ahead of this closure, so a stalled filesystem would keep the pid report from the handshake. Behind the barrier the stall is a started run's.
+            rustix::process::chdir(child_working_dir.as_c_str())?;
             Ok(())
         });
     }
@@ -3738,19 +3741,28 @@ mod tests {
             termination_grace: Duration,
             cancel: &CancellationToken,
         ) -> io::Result<SubprocessResult> {
+            let limits = SubprocessLimits {
+                termination_grace,
+                ..Default::default()
+            };
+            run_marking_in(data, data, limits, cancel).await
+        }
+
+        async fn run_marking_in(
+            working_dir: &Path,
+            data: &Path,
+            limits: SubprocessLimits,
+            cancel: &CancellationToken,
+        ) -> io::Result<SubprocessResult> {
             let spec = SubprocessSpec {
                 executable: "/bin/sh".into(),
                 args: vec!["-c".into(), "echo ran >> executed".into()],
                 env: Vec::new(),
-                working_dir: data.to_owned(),
+                working_dir: working_dir.to_owned(),
                 stdin: Zeroizing::new(Vec::new()),
                 inherit_fds: Vec::new(),
                 state_root: group_registry::StateRoot::resolve(Some(data)).expect("a root"),
                 rlimits: Vec::new(),
-            };
-            let limits = SubprocessLimits {
-                termination_grace,
-                ..Default::default()
             };
             let run = run(spec, &limits, cancel, StdoutFilter::default());
             timeout(Duration::from_secs(10), run)
@@ -3844,6 +3856,27 @@ mod tests {
                 builder.enable_all().thread_stack_size(1 << 50);
                 let runtime = builder.build().expect("runtime");
                 assert_the_deadline_refuses(&runtime, data);
+            });
+        }
+
+        /// Rejects a child that enters its working directory ahead of its pid report: a directory that stalls would then hold the handshake past its deadline. A directory that is absent shows the order, and with a slot free the run ends with its error.
+        #[test]
+        fn a_working_directory_behind_the_barrier() {
+            in_a_child_of("a_working_directory_behind_the_barrier", |runtime, data| {
+                let (absent, cancel) = (data.join("absent"), CancellationToken::new());
+                let ended = |termination_grace| {
+                    let limits = SubprocessLimits {
+                        termination_grace,
+                        ..Default::default()
+                    };
+                    runtime.block_on(run_marking_in(&absent, data, limits, &cancel))
+                };
+                let slots = take_every_slot();
+                assert_transient(ended(SHORT));
+                drop(slots);
+                let refused = ended(LONG).err().expect("no such directory");
+                assert_eq!(refused.raw_os_error(), Some(libc::ENOENT), "{refused:?}");
+                assert!(!has_a_child(), "the run's child is still at the spawner");
             });
         }
 
