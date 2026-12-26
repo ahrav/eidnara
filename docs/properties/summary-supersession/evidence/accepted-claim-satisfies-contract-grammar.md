@@ -42,7 +42,7 @@ outside every range. `text_parts` gives no native text, and so no range, for
 a block that carries the mark `WireBlock::not_typed` or that
 `chunk_text::is_typed_text` rejects; the block's presented text stays. Of a
 marked block that also holds a typed line (`WireBlock::typed_line_bytes`), it
-gives the native text and that line: `is_typed_text`,
+gives the native text and that line's length: `is_typed_text`,
 `is_user_written`, and the prose reading then judge the line's bytes as if
 nothing stood behind them, so the text behind the line has no range and closes
 no tag or fence the line opens.

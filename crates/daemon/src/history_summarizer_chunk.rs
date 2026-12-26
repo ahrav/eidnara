@@ -1405,7 +1405,7 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, &'a str)>)> {
+fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, usize)>)> {
     message
         .blocks
         .iter()
@@ -1424,9 +1424,9 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, &'
                 };
                 let typed = text
                     .get(..typed_bytes)
-                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
-                (!normalized.is_empty())
-                    .then_some((normalized, typed.map(|typed| (text.as_str(), typed))))
+                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed))
+                    .map(|_| (text.as_str(), typed_bytes));
+                (!normalized.is_empty()).then_some((normalized, typed))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), None)),
             _ => None,
