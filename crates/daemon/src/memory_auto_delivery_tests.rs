@@ -3385,6 +3385,66 @@ async fn a_partly_misquoted_answer_is_kept_on_the_last_attempt_by_failures_alone
     }
 }
 
+/// A chain's member that no request can name is reported by its place in the
+/// chain, once for the request it would have named. A child holds
+/// the test, so the parent reads the daemon's reports.
+#[tokio::test]
+async fn a_chain_member_that_no_request_can_name_is_reported() {
+    const CHILD: &str = "EIDNARA_CHAIN_MEMBER_REPORT_TEST_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(1);
+        });
+        let config = DaemonConfig {
+            model_chain: vec!["chain/up".into(), "bare".into()],
+            ..capture_config()
+        };
+        let (handler, store, _dir, _project) = delivery_handler(config).await;
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        for _ in 0..2 {
+            set_retry_at(&store, &[&jobs[0]], 0);
+            let (work, _) = issue(&handler, FIRST, "s1").await;
+            assert_eq!(work["model"], "chain/up");
+            end_without_answer(&handler, FIRST, "s1", &work, "model_failed").await;
+        }
+        // The process stays until the parent has read this line: an exit drops what is still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_chain_member_that_no_request_can_name_is_reported);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let reported =
+        logged.matches("model 2 of the chain is no provider/model, so no request names it\n");
+    assert_eq!(reported.count(), 1, "{logged}");
+}
+
 /// A first model that no request can name gives way to none: a source with no
 /// failure waits, with nothing recorded, and is extracted once the chain is
 /// changed.

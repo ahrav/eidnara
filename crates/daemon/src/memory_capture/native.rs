@@ -1110,13 +1110,20 @@ impl CaptureWork {
             unprepared.truncate(1);
         }
         // A member of the chain that no request can name gives way to the
-        // first.
+        // first, with a report, since it is never asked.
         let next = stage as usize % models.len();
-        let model = [&models[next], &models[0]]
-            .into_iter()
-            .find(|model| valid_capture_model(model))
-            .ok_or("invalid_model_configuration")?
-            .clone();
+        let mut model = &models[next];
+        if !valid_capture_model(model) {
+            model = &models[0];
+            if !valid_capture_model(model) {
+                return Err("invalid_model_configuration");
+            }
+            reportln!(
+                "daemon: native memory capture: model {} of the chain is no provider/model, so no request names it",
+                next + 1
+            );
+        }
+        let model = model.clone();
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {
