@@ -4502,6 +4502,34 @@ mod digest_chunk_tests {
         ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
     }
 
+    /// The scan ends the first value at the `&`, and the last 60 characters of the second path begin inside its token.
+    #[test]
+    fn a_path_with_a_secret_is_not_shown() {
+        let halved = format!("/srv/{}/{}/{}", "d".repeat(40), npm_token(), "f".repeat(30));
+        let value = ["Zx9", "!kq7"].concat();
+        let named = format!("/srv/{}/{}={value}&canary.txt", "d".repeat(40), "password");
+        for key in ["filePath", "path"] {
+            for path in [&named, &halved] {
+                assert_eq!(
+                    format_tool_summary("read", &json!({ key: path })),
+                    "TC: read"
+                );
+                let calls = [
+                    json!({ key: path, "command": "make" }),
+                    json!({ key: path }),
+                ];
+                let [with_command, alone] = calls.map(|input| format_answered_call("read", &input));
+                assert_eq!(with_command, "TC: read(make)");
+                assert_eq!(alone, "TC: read");
+            }
+            let clean = format!("/srv/{}/notes.txt", "d".repeat(60));
+            assert_eq!(
+                format_tool_summary("read", &json!({ key: clean })),
+                format!("TC: read(…{}/notes.txt)", "d".repeat(50))
+            );
+        }
+    }
+
     /// A line's end would halve the first value for the scan, and the body of a heredoc has no name that shows it.
     #[test]
     fn a_command_shows_no_continued_value_and_no_heredoc() {

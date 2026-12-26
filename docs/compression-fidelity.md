@@ -183,7 +183,8 @@ shows a larger one through two excerpts.
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
 not among the messages that the build reads. A call with neither a description
 nor a key argument shows its `command`, or else its `cmd`, up to 140
-characters. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
+characters. A path in which the scan for secrets finds something is no key
+argument, since the end that is shown can be the rest of a masked value. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
 no description, so without the command a summary cannot say what was run. A
 command is shown up to its first `<<`, since the text of a heredoc can be a
 secret without a name or a form, and up to its first web address that is not

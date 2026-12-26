@@ -125,11 +125,16 @@ pub fn format_block_line(
 /// The value is redacted whole. A path shows its last 60 Unicode scalar values behind `…` if
 /// it is longer, since the end names the file, and a pattern or a query its first 60 ahead of
 /// `…`. Symbol-like keys are shown whole. Each ends at a web address that can hold a key
-/// ([`plain_end`]).
+/// ([`plain_end`]). A path in which the scan finds something is not shown:
+/// a file's name can hold signs at which the scan ends a value, and the rest of the value would
+/// stand at the end of the path.
 /// Non-objects return `None`.
 pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     match crate::tool_vocabulary::display_arg(input)? {
-        crate::tool_vocabulary::DisplayArg::Path(value) => Some(end_of_path(&shown_text(value))),
+        crate::tool_vocabulary::DisplayArg::Path(value) => {
+            let is_clean = redact_durable_text(value).detections.is_empty();
+            is_clean.then(|| end_of_path(&shown_text(value)))
+        }
         crate::tool_vocabulary::DisplayArg::Text(value) => {
             Some(truncate_arg(&shown_text(value), MAX_ARG))
         }
