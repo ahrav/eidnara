@@ -31,6 +31,8 @@ export interface MemorySwitchRow {
     name: string;
     user: Record<string, FileSpec>;
     project: Record<string, FileSpec>;
+    /** A second state of the files, which a reader that keeps something between two loads reads behind the first. */
+    then?: { user: Record<string, FileSpec>; project: Record<string, FileSpec> };
 }
 
 /** What a reader makes of a row. */
@@ -45,7 +47,11 @@ export interface Reading {
 const fixtures = join(import.meta.dir, "..", "__fixtures__");
 const json = (name: string): unknown => JSON.parse(readFileSync(join(fixtures, name), "utf8"));
 
-export const rows = (json("memory-switch-cases.json") as { rows: MemorySwitchRow[] }).rows;
+/** Every state of the table: each row, and behind a row its `then` state under the row's name with ", second load". A plugin keeps nothing between two loads, so it reads each state as a plugin that loads at that moment. */
+export const rows = (json("memory-switch-cases.json") as { rows: MemorySwitchRow[] }).rows.flatMap(
+    (row) =>
+        row.then === undefined ? [row] : [row, { name: `${row.name}, second load`, ...row.then }],
+);
 
 const record = json("memory-switch-daemon.json") as Array<Reading & { name: string }>;
 /** The daemon's reading of each row, by the row's name. */
@@ -210,6 +216,42 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         why: "`enabled: false` is the plugins' own switch; the daemon does not read it.",
         reads: { memory: "off" },
         rows: ["user: enabled false at the top"],
+    },
+    {
+        why: "Second loads. A held document that turned memory off stands in for its file while the file is missing or gives no object (#1690); a plugin that loads then holds nothing and reads the defaults.",
+        reads: { memory: "on", user_keys: false },
+        rows: [
+            "user: a false, then no file, second load",
+            "user: a false, then an empty file, second load",
+            "user: a false, then the false cut short, second load",
+        ],
+    },
+    {
+        why: "The same in a project.",
+        reads: { memory: "on", project_keys: false },
+        rows: [
+            "project: a false, then no file, second load",
+            "project: a false, then an empty file, second load",
+            "project: a false, then the false cut short, second load",
+        ],
+    },
+    {
+        why: "A held document that names no switch stands in for a file that gives no object: the daemon keeps its keys, a plugin that loads then reads the defaults.",
+        reads: { user_keys: false },
+        rows: ["user: an object that names no switch, then an empty file, second load"],
+    },
+    {
+        why: "The same in a project.",
+        reads: { project_keys: false },
+        rows: ["project: an object that names no switch, then an empty file, second load"],
+    },
+    {
+        why: "That held document also stands in for a file that says false beside a byte that is no UTF-8: the daemon reads memory on, a limit that #1690 states, and a plugin reads the false. #1718 holds a session there.",
+        reads: { memory: "off" },
+        rows: [
+            "user: an object that names no switch, then a false beside a byte that is no UTF-8, second load",
+            "project: an object that names no switch, then a false beside a byte that is no UTF-8, second load",
+        ],
     },
 ];
 

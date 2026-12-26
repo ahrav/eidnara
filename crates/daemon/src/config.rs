@@ -8428,7 +8428,8 @@ mod memory_switch_cases {
         }
     }
 
-    fn read_row(row: &Value) -> Reading {
+    /// A row's reading, and behind it the reading of its `then` state by the same cache, under the row's name with ", second load".
+    fn read_row(row: &Value) -> Vec<Reading> {
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         write_tier(&home.path().join("eidnara"), &row["user"]);
@@ -8443,10 +8444,27 @@ mod memory_switch_cases {
             )),
         };
         let cache = Mutex::new(ConfigCache::default());
-        let config = ConfigCache::effective_for_project(&cache, &reader, project.path());
+        let name = row["name"].as_str().expect("row name");
+        let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+        let mut readings = vec![reading(name.to_string(), &load())];
+        if let Some(then) = row.get("then") {
+            let tiers = [
+                (home.path().join("eidnara"), "user"),
+                (project.path().join(".eidnara"), "project"),
+            ];
+            for (dir, tier) in tiers {
+                let _ = fs::remove_dir_all(&dir);
+                write_tier(&dir, &then[tier]);
+            }
+            readings.push(reading(format!("{name}, second load"), &load()));
+        }
+        readings
+    }
+
+    fn reading(name: String, config: &DaemonConfig) -> Reading {
         let switch = |on| if on { "on" } else { "off" };
         Reading {
-            name: row["name"].as_str().expect("row name").to_string(),
+            name,
             memory: switch(config.memory_enabled),
             auto_promote: switch(config.auto_promote),
             admission: match config.admission {
@@ -8470,7 +8488,7 @@ mod memory_switch_cases {
             .as_array()
             .unwrap()
             .iter()
-            .map(read_row)
+            .flat_map(read_row)
             .collect();
         let lines: Vec<String> = readings
             .iter()

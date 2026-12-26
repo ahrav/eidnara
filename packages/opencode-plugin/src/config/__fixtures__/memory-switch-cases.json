@@ -3,6 +3,7 @@
     "contract": [
         "A row's user files are written to $XDG_CONFIG_HOME/eidnara and its project files to <project>/.eidnara. Each key is a file name. A value is one of: { text } a regular file of that text; { hex } a regular file of those bytes; { mode, text } a regular file of that text and that octal mode; { link } a symbolic link to the sibling of that name, which a row may also hold; { dir } a directory.",
         "Every whole object of the user's tier sets smart_drops to true and every one of the project's sets temporal_awareness to false, so that a reader's result shows whether the tier's keys hold.",
+        "A row may hold then, a second state of the files of both tiers, for a reader that keeps something between two loads. The daemon's test loads it behind the first state at the same paths through the same cache and records it under the row's name with \", second load\"; a plugin's test reads each state as a plugin that loads at that moment.",
         "No row states an expected reading. A row is added for a file state that a reader could read otherwise than the daemon does; what the readers make of it is the record's and each reader's test's to say."
     ],
     "rows": [
@@ -61,6 +62,16 @@
         {"name":"user the string false, project true","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"enabled\": \"false\" } }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": true } }"}}},
         {"name":"user names no switch, project false","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}}},
         {"name":"user false, project empty","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"enabled\": false } }"}},"project":{"eidnara.jsonc":{"text":""}}},
-        {"name":"user empty, project false","user":{"eidnara.jsonc":{"text":""}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}}}
+        {"name":"user empty, project false","user":{"eidnara.jsonc":{"text":""}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}}},
+        {"name":"user: a false, then no file","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"enabled\": false } }"}},"project":{},"then":{"user":{},"project":{}}},
+        {"name":"user: a false, then an empty file","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"enabled\": false } }"}},"project":{},"then":{"user":{"eidnara.jsonc":{"text":""}},"project":{}}},
+        {"name":"user: a false, then the false cut short","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"enabled\": false } }"}},"project":{},"then":{"user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"enabled\": false "}},"project":{}}},
+        {"name":"user: an object that names no switch, then an empty file","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true }"}},"project":{},"then":{"user":{"eidnara.jsonc":{"text":""}},"project":{}}},
+        {"name":"user: an object that names no switch, then a false beside a byte that is no UTF-8","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true }"}},"project":{},"then":{"user":{"eidnara.jsonc":{"hex":"7b2022736d6172745f64726f7073223a20747275652c20226d656d6f7279223a207b2022656e61626c6564223a2066616c7365207d2c202224736368656d61223a2022ff22207d"}},"project":{}}},
+        {"name":"project: a false, then no file","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}},"then":{"user":{},"project":{}}},
+        {"name":"project: a false, then an empty file","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"text":""}}}},
+        {"name":"project: a false, then the false cut short","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false "}}}},
+        {"name":"project: an object that names no switch, then an empty file","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"text":""}}}},
+        {"name":"project: an object that names no switch, then a false beside a byte that is no UTF-8","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"hex":"7b202274656d706f72616c5f61776172656e657373223a2066616c73652c20226d656d6f7279223a207b2022656e61626c6564223a2066616c7365207d2c202224736368656d61223a2022ff22207d"}}}}
     ]
 }
