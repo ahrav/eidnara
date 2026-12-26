@@ -782,10 +782,10 @@ fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
 }
 
 /// Whether `doorbell` reads end-of-file, waited for until `deadline`. One last look follows the deadline, so
-/// a release right behind it still counts. Between two looks the thread parks until the doorbell is
-/// readable. A queued wake token makes it readable as end-of-file does, and the look behind the wake
-/// consumes the token. A `poll` that fails is followed by a look after 10 ms at the most, so a repeated
-/// failure does not spin.
+/// a release right behind it still counts. Between two looks the thread parks until the peer closes its end.
+/// A queued wake token ends no park, so a peer that keeps writing them does not set the pace of the looks,
+/// and the look behind the close reads through the tokens. A `poll` that fails is followed by a look after
+/// 10 ms at the most, so a repeated failure does not spin.
 fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
     loop {
@@ -800,7 +800,8 @@ fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
             tv_sec: left.as_secs().try_into().unwrap_or(i64::MAX),
             tv_nsec: left.subsec_nanos().into(),
         };
-        if poll(&mut [PollFd::new(doorbell, PollFlags::IN)], Some(&timeout)).is_err() {
+        let mut end = [PollFd::new(doorbell, PollFlags::RDHUP)];
+        if poll(&mut end, Some(&timeout)).is_err() {
             std::thread::sleep(left.min(Duration::from_millis(10)));
         }
     }
@@ -4592,19 +4593,21 @@ mod tests {
         count.trim().parse().unwrap()
     }
 
-    /// The wait for a peer's release parks until a doorbell is readable, so the waiting thread gives the
-    /// processor up once or twice for a peer that lets go 300 ms into the wait. The test takes a third time as
-    /// slack. A wait that looks at the doorbells every 10 ms gives it up at each look, some thirty times, and
-    /// fails, and so does a wait that spins, which never gives it up. The peer's 300 ms start once the waiting
-    /// thread has parked, or after 5,000 looks for that, so that a wait that spins ends too.
+    /// The wait for a peer's release parks until a doorbell reads end-of-file, so the waiting thread gives the
+    /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
+    /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
+    /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
+    /// never gives it up. The peer's part starts once the waiting thread has parked, or after 5,000 looks for
+    /// that, so that a wait that spins ends too.
     #[test]
     fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+        use std::io::Write;
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
-        let ends = (
-            rings.first.attachment().unwrap(),
-            rings.second.attachment().unwrap(),
-        );
+        let mut ends = [&rings.first, &rings.second].map(|ring| {
+            let ([_, end, _], _) = ring.attachment().unwrap().into_parts();
+            UnixStream::from(end)
+        });
         let (started, start) = std::sync::mpsc::channel();
         let wait = std::thread::spawn(move || {
             let task = rustix::thread::gettid();
@@ -4618,7 +4621,12 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
             voluntary_switches(task) > before
         });
-        std::thread::sleep(Duration::from_millis(300));
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(10));
+            for end in &mut ends {
+                end.write_all(&[1]).unwrap();
+            }
+        }
         drop(ends);
         let parked = wait.join().unwrap();
         assert!(
