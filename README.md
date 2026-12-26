@@ -7,8 +7,9 @@ sessions, and a long session keeps working inside its context window.
 
 ## What it does
 
-- **Project memory.** After each turn the plugin has the summarizer model extract what the user stated: standing
-  rules and open work. In a Pi session working in the project's root, the daemon also records the project files
+- **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing
+  rules and open work. Pi also tries eligible text already queued when a TUI or RPC session opens. In a Pi session
+  working in the project's root, the daemon also records the project files
   that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
   256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
   saved in the background, a later session of the same project may start with those statements, word for word, and a
@@ -309,7 +310,10 @@ isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). Capture waits for a summarizer model. What was not read yet when you closed Pi is read when you next open it in the project. That takes about a quarter of a minute and can take longer, and a message that you send sooner goes out without it. A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session tries
+  text already queued for the project and due to be read. Text that never reached the queue is not read by the
+  opening polls. Work in backoff can wait longer, and the first request does not wait for a read or its memory.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -608,7 +612,7 @@ change:
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
-| `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
+| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 
 Keys marked user-only in the schema are read from the user file alone.
 
@@ -680,12 +684,16 @@ next message, and a long session can need a second try. `/eidnara-flush` says wh
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | after a turn, in the background | the summarizer chain |
-| Standing or remark sorting | when the capture queue drains, in the background; up to 40 statements a call | the same |
-| History summarization | when a session's history is folded | `history_summarizer.module_model` |
+| Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
+| Standing or remark sorting | when a poll finds the capture queue drained, in the background; up to 40 statements a call | the same |
+| History summarization | when a session's history is folded | the same |
+
+The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
+available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
+accounts. A Pi Antigravity choice is saved as `google/...` and needs a Google credential, not an Antigravity login.
 
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
-about 0.002 USD per session. Both run after the agent's reply.
+about 0.002 USD per session. Neither an opening attempt nor a first request guarantees that new memory is available.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
