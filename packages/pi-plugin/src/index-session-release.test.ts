@@ -3492,6 +3492,21 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("queues a statement typed behind a stored message whose stamp does not convert to a number", async () => {
+        const garbled = userEntry("garbled", "A message with a garbled stamp.");
+        const stamp = JSON.parse('{"toString":null}');
+        const branch: unknown[] = [
+            { ...garbled, message: { ...garbled.message, timestamp: stamp } },
+        ];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            await turn("typed");
+            expect(daemon.offers).toEqual([["garbled", "typed"], ["typed-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("sends no message older than 48 hours behind a longer outage", async () => {
         const branch: ReturnType<typeof userEntry>[] = [];
         const { daemon, call, turn } = await queueingSession(branch);

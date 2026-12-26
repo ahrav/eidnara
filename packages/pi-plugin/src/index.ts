@@ -1155,7 +1155,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const entry = reader.getEntry(branch.idAt(index) as string);
             if (!entry) break;
             const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
-            const stamp = entry.type === "message" ? Number(entry.message.timestamp) : NaN;
+            const raw: unknown = entry.type === "message" ? entry.message.timestamp : undefined;
+            const stamp = typeof raw === "number" ? raw : NaN;
             if (stop < 0 && time < notBefore && !(stamp >= notBefore)) {
                 if (past) continue;
                 break;
