@@ -608,6 +608,25 @@ describe("eidnara_memory lifecycle and merge", () => {
         expect(bare.intent.cause).toBe("call-archive-bare");
     });
 
+    test("an archive refused for the user's own statement names the user's command", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: A.",
+        });
+        const tool = harness(kernel);
+        // The daemon answers this state to an agent's archive of a memory that rests on the user's statement.
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        const text = await tool.execute(
+            { action: "archive", objectId: "mem_a", reason: "the user asked to forget it" },
+            "call-archive-refused",
+        );
+        expect(text).toStartWith("Error:");
+        // The description promises that an error names what to do next, and only the user's command lowers such a memory.
+        expect(text).toContain("/eidnara-memory-mark");
+    });
+
     test("an archive redelivered with another target keeps its key regardless of the reason text", async () => {
         const kernel = new FakeKernel();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
