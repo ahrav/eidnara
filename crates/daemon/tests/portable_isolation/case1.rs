@@ -14,10 +14,10 @@ const NAMES: [&str; 9] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9",
 ];
 
-/// Case 1. Through a gateway a host can say "two users" in two ways: two principals of one workspace, or a workspace
-/// for each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit
-/// says; the second separates everything, so the two users then share no memory at all. A plugin's route names no user,
-/// so there a data root for each is what separates them.
+/// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
+/// each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says;
+/// the second separates everything, so the two users then share no memory at all. A plugin's route names no user, so
+/// there, at one project, a data root for each is what separates them.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;

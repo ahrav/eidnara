@@ -1,8 +1,8 @@
-# The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is neither the one
-# isolation requires nor ruled by the contract. Each case's test holds its probes against its rows here: a registered
-# probe with no row, and a row with no registered probe, fail it; on a real build's daemon a probe that reports itself
-# as not run there also holds its row. A pull request that fixes an answer changes the probe's assertion, reports the
-# probe `same` and removes its row.
+# The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
+# isolation requires, less those that are `same` by a sentence of the contract. Each case's test holds its probes
+# against its rows here: a registered probe with no row, and a row with no registered probe, fail it; on a real build's
+# daemon a probe that reports itself as not run there also holds its row. A pull request that fixes an answer changes
+# the probe's assertion, reports the probe `same` and removes its row.
 #
 # Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict (`DIFFERS`; `host alone`, right only
 # while every host, and every other process of the data root's user, declines to send the request; `no way to say`, no

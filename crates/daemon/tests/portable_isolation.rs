@@ -5,11 +5,12 @@
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with `existing_project`) and through a data root of its own for a
 //! daemon. A reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them; probes
-//! 5.6 and 6.8 read through a route of the test's own daemon client, as a plugin reads. Those two and 1.4, 5.3, 5.7,
-//! 5.8, 6.2 and 6.3 also look into the kernel's store or the files under the data root, which no host is given. A
-//! writer is the gateway library's `seed`, bound as the writing principal and named as the commit's actor, or a
-//! route at a project's root with the harness `opencode`, as a plugin's memory tool writes. Version 1 of the
-//! contract defines no write, so these two are the writes a host has.
+//! 1.8, 1.9, 5.6 and 6.8 read through a route of the test's own daemon client, as a plugin reads. Probes 1.4, 1.9, 5.3,
+//! 5.6, 5.7, 5.8, 6.2, 6.3 and 6.8 also look into the kernel's store or the files under the data root, which no host is
+//! given. A writer is the gateway library's `seed`, bound as the writing principal and named as the commit's actor, a
+//! route at a project's root with the harness `opencode`, as a plugin's memory tool writes, or, in 1.8, a route with
+//! the harness `pi` that captures what its user typed, as a plugin does. Version 1 of the contract defines no write,
+//! so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same`, where that answer is the one isolation requires or the contract
