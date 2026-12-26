@@ -793,51 +793,72 @@ fn a_started_gateway_holds_no_huge_page() {
     }
 }
 
-/// A gateway that cannot run itself again serves as it started: it answers, and a write to its closed output fails and
-/// ends it with the status 3, not with `SIGPIPE`. It is started from an open file whose name is gone, as behind an
-/// update that removed the binary, so the path it finds for itself names no file.
+/// A gateway that cannot run itself again serves as it started: it answers, and it still ignores `SIGPIPE`, which
+/// the failed `exec` had set to its default, so a closed output ends it with the status 3 and not by the signal. Its
+/// environment is filled until one more variable passes the system's limit for a program's start, so the second run,
+/// which adds one, is refused.
 #[cfg(target_os = "linux")]
 #[test]
-fn a_gateway_whose_binary_is_gone_serves_as_it_started() {
-    use std::io::{BufRead as _, BufReader};
+fn a_gateway_that_cannot_run_again_serves_as_it_started() {
     use std::os::fd::AsRawFd as _;
 
+    /// One variable holds less than 128 KiB.
+    const PART: usize = 64 * 1024;
     let root = tempfile::tempdir().expect("a data root");
-    let beside = Path::new(BIN).parent().expect("the binary's directory");
-    let links = tempfile::tempdir_in(beside).expect("a directory beside the binary");
-    let link = links.path().join("eidnara-host");
-    std::fs::hard_link(BIN, &link).expect("a second name of the binary");
-    let binary = std::fs::File::open(&link).expect("the binary opens");
-    std::fs::remove_file(&link).expect("the second name is removed");
-    let mut child = Command::new(format!("/proc/self/fd/{}", binary.as_raw_fd()))
-        .arg("gateway")
-        .env_clear()
-        .env("XDG_DATA_HOME", root.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("eidnara-host gateway starts");
-    let mut input = child.stdin.take().expect("standard input");
-    let mut output = BufReader::new(child.stdout.take().expect("standard output"));
-    writeln!(input, "{}", bind("b-1", "ws-gone")).expect("the first line");
-    let mut answer = String::new();
-    output.read_line(&mut answer).expect("an answer line");
-    assert!(answer.contains("daemon_unreachable"), "{answer}");
-    let ran_again = huge_page_option(child.id());
-    assert_eq!(ran_again, None, "the gateway ran again");
-    drop(output);
-    // A child that another test of this process starts holds a copy of the output's read end until its `exec`, so an
-    // answer can still be written; the lines go on until the gateway has ended.
-    for _ in 0..1000 {
-        if writeln!(input, "{}", bind("b-2", "ws-gone")).is_err() {
-            break;
+    // The program's path counts towards the limit too, so the first run is started by a short one.
+    let binary = std::fs::File::open(BIN).expect("the binary opens");
+    let program = format!("/proc/self/fd/{}", binary.as_raw_fd());
+    let filled = |bytes: usize| {
+        let mut command = Command::new(&program);
+        command.arg("gateway").env_clear();
+        command.env("XDG_DATA_HOME", root.path());
+        for part in 0..=bytes / PART {
+            let left = (bytes - part * PART).min(PART);
+            command.env(format!("FILL_{part:03}"), "x".repeat(left));
         }
-        std::thread::sleep(Duration::from_millis(10));
+        command
+    };
+    let starts = |bytes: usize| {
+        let mut command = filled(bytes);
+        command.stdin(Stdio::null()).stdout(Stdio::null());
+        match command.stderr(Stdio::null()).spawn() {
+            Ok(mut child) => {
+                let _ = child.kill();
+                child.wait().expect("the process ends");
+                true
+            }
+            Err(error) => {
+                assert_eq!(error.kind(), std::io::ErrorKind::ArgumentListTooLong);
+                false
+            }
+        }
+    };
+    // The system's limit is at most 6 MiB.
+    let (mut fits, mut refused) = (0, 8 * 1024 * 1024);
+    assert!(starts(fits) && !starts(refused));
+    while refused - fits > 1 {
+        let middle = (fits + refused) / 2;
+        if starts(middle) {
+            fits = middle;
+        } else {
+            refused = middle;
+        }
     }
-    drop(input);
-    let status = child.wait().expect("the process exits");
-    assert_eq!(status.code(), Some(3), "{status}");
+    let mut process = Process::spawn(filled(fits));
+    let unreachable =
+        |request_id: &str| json!({"request_id": request_id, "refusal": "daemon_unreachable"});
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-full")),
+        unreachable("b-1")
+    );
+    let ran_again = huge_page_option(process.pid());
+    assert_eq!(ran_again, None, "the gateway ran again");
+    process.signal(rustix::process::Signal::PIPE);
+    assert_eq!(
+        process.exchange(&bind("b-2", "ws-full")),
+        unreachable("b-2")
+    );
+    assert_eq!(process.finish().0, 0);
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
