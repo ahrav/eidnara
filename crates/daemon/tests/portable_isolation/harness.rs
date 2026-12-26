@@ -458,7 +458,7 @@ const CLASSES: [&str; 4] = [
     "none",
 ];
 
-/// A row of the registry: a probe whose answer is not the one isolation requires.
+/// A row of the registry: a probe that is not `same`.
 #[derive(Debug, Default)]
 struct Finding {
     name: &'static str,
@@ -557,16 +557,15 @@ impl Table {
         self.lines.push(format!("| {name} | {cells} |"));
     }
 
-    /// A probe whose answer is the one isolation requires, or stands because the contract leaves the matter to the
-    /// host or says that a deployment gets that answer: its name, what was sent, what the build answered, and what
-    /// isolation requires, the case asks of the host or the contract says of the deployment.
+    /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
+    /// what isolation requires, the case asks of the host or the contract says of the deployment.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, requires: &str) {
         let cells = format!("{probe} | {answered} | {requires} | same | - | -");
         self.report(name, Report::Same, cells);
     }
 
-    /// A probe whose answer is not the one isolation requires: its name, what was sent and what isolation
-    /// requires. The registry holds the rest; a probe with no row prints empty cells and fails at the finish.
+    /// A probe that is not `same` by that rule: its name, what was sent and what isolation requires. The registry
+    /// holds the rest; a probe with no row prints empty cells and fails at the finish.
     pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
         let mut rows = findings().into_iter();
         let row = rows.find(|row| (row.case, row.name) == (self.case, name));

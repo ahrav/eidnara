@@ -13,14 +13,18 @@
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
-//! the contract leaves the matter to the host, or the contract says that a deployment gets that answer. A probe
-//! that is `same` by a sentence of the contract cites it from `portable_isolation/cited.rs`, whose test fails once
-//! the document no longer holds it. A registered probe has a row in
-//! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
+//! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
+//! or says that a deployment gets that answer. An answer that a unit of #1622 changes stays registered, also where
+//! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
+//! `portable_isolation/cited.rs`, whose test fails once the document no longer holds it. A registered probe has a
+//! row in `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's
+//! answer.
+//!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
-//! probe's assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number,
-//! and no probe changes its name.
+//! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
+//! assertion, cites the sentence, reports the probe `same` and removes its row; a new probe takes its case's next
+//! free number, and no probe changes its name.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
 //! two tests of a case's last step print for a case that has no probe:
