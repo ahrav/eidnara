@@ -39,7 +39,8 @@ correct() { # correct <workspace> <object_id> <revision> <summary>
 
 # One gateway as a coprocess: gw_open <workspace>, gw_ask <line> (prints the answer line), gw_close.
 gw_open() {
-    coproc GW { host gateway 2>>"${GWLOG:-/dev/null}"; }
+    # GWBIN names another build's binary for the gateway alone, beside the daemon of BUILD.
+    coproc GW { env XDG_DATA_HOME="$ROOT" XDG_CONFIG_HOME="$CFG" HOME="$HOMEDIR" "${GWBIN:-$BIN}" gateway 2>>"${GWLOG:-/dev/null}"; }
     GW_IN=${GW[1]} GW_OUT=${GW[0]} GW_CHILD=$GW_PID
     local bound
     bound=$(gw_ask "{\"bind\":{\"request_id\":\"b\",\"versions\":[1],\"workspace\":\"$1\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"]}}")

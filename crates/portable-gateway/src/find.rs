@@ -18,6 +18,7 @@ use portable_contract::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
+use sha2::{Digest, Sha256};
 
 use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
@@ -364,6 +365,32 @@ const COMPLETE: Coverage = Coverage::Complete {
     freshness: Freshness::Current,
 };
 
+/// The revision a record is answered under, in Find's results and in Read: the first 53 bits of a SHA-256 over the
+/// stored revision and each field that the contract says a revision covers, the category, the summary and the
+/// rationale as Read answers them, the source kind and the lineage, each behind its length as eight big-endian
+/// bytes. Equal answered revisions under one key so name equal content, source kind and lineage whatever store
+/// answers, a store restored from a copy and written on among them, where the stored revision alone is a count
+/// that the restored store takes again. Two contents of one key meet in one value with a chance of 2^-53.
+pub(crate) fn answered_revision(
+    stored: u64,
+    category: &str,
+    summary: &str,
+    rationale: &str,
+    source_kind: &str,
+    lineage: &str,
+) -> u64 {
+    let mut hash = Sha256::new();
+    hash.update(b"eidnara.portable.revision.v1");
+    hash.update(stored.to_be_bytes());
+    for field in [category, summary, rationale, source_kind, lineage] {
+        hash.update((field.len() as u64).to_be_bytes());
+        hash.update(field);
+    }
+    let mut first = [0; 8];
+    first.copy_from_slice(&hash.finalize()[..8]);
+    u64::from_be_bytes(first) >> 11
+}
+
 fn partial(gap: Gap) -> Coverage {
     Coverage::Partial {
         gap,
@@ -379,7 +406,10 @@ struct Memory {
     recency: u64,
     /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
+    /// The stored revision, which the read of the heads holds the row to.
     revision: u64,
+    /// The revision the result carries ([`answered_revision`]).
+    answers: u64,
 }
 
 impl Memory {
@@ -391,7 +421,11 @@ impl Memory {
         if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
             return None;
         }
+        let (source_kind, lineage) = (&row.object.source_kind, &row.object.source_id);
+        let category = decision.decision_kind;
         let (mut text, rationale) = decision.payload.answered();
+        let answers =
+            answered_revision(revision, &category, &text, &rationale, source_kind, lineage);
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
@@ -401,6 +435,7 @@ impl Memory {
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
+            answers,
         })
     }
 }
@@ -559,7 +594,7 @@ impl<'a> Budget<'a> {
 ///
 /// `searched` receives the position of the state the scan read, the `known_as_of` of its first used page, which
 /// every later page of the scan repeats; a Find that used no page leaves it as it stands.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // The position searched travels out beside the results and the coverage.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -884,7 +919,7 @@ async fn keys<D: Daemon>(
             Some(true) => results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
                 key: keyed.first_id,
-                revision: keyed.memory.revision,
+                revision: keyed.memory.answers,
                 label: keyed.caution,
             }),
             _ => gap = Some(Gap::ReadInterrupted),
@@ -1008,5 +1043,36 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// The answered revision is the first 53 bits of a SHA-256 over the tag `eidnara.portable.revision.v1`, the
+    /// stored revision as eight big-endian bytes, and each of the five fields behind its length as eight big-endian
+    /// bytes. The values are worked outside this crate, with `sha256sum` over those bytes and the first fourteen
+    /// hexadecimal digits of its sum shifted right by three. Two contents under one stored revision, as a store
+    /// restored from a copy and written on holds them beside the store it replaced, have two values; a function
+    /// that answers the stored revision, or one that reads the fields with no lengths between them (`ab`, `c`
+    /// against `a`, `bc`), fails here.
+    #[test]
+    fn an_answered_revision_covers_the_stored_revision_and_each_field_behind_its_length() {
+        let of = |stored, summary| {
+            answered_revision(stored, "FACT", summary, "", "assistant", "eidnara_memory")
+        };
+        assert_eq!(of(2, "the harbor opens at seven"), 3_801_747_578_639_788);
+        assert_eq!(of(2, "the harbor opens at nine"), 8_371_497_880_171_542);
+        assert_eq!(of(1, "the harbor opens at six"), 4_674_911_142_648_192);
+        assert_eq!(
+            answered_revision(0, "", "", "", "", ""),
+            1_259_173_467_610_397
+        );
+        assert_eq!(
+            answered_revision(1, "ab", "c", "", "", ""),
+            2_396_603_274_624_534
+        );
+        assert_eq!(
+            answered_revision(1, "a", "bc", "", "", ""),
+            6_416_269_573_073_238
+        );
+        // Each lies in a revision's range, 0 to 2^53-1.
+        assert!(of(2, "the harbor opens at nine") <= portable_contract::MAX_REVISION);
     }
 }

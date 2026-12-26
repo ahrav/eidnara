@@ -575,7 +575,9 @@ impl<D: Daemon> Gateway<D> {
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
     /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, and a Find whose budget
     /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
-    /// no row beyond its answer, which holds no store position, score or count of rows read.
+    /// no row beyond its answer, which holds no score and no count of rows read. Its report names the position of
+    /// the state it searched, the store's commit sequence at the scan's snapshot, and each result the revision
+    /// its record is answered under, which covers the record's content (`find::answered_revision`).
     ///
     /// # Panics
     ///
@@ -654,7 +656,9 @@ impl<D: Daemon> Gateway<D> {
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
     /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
-    /// read, with the label the lookup that resolved the key gave
+    /// read. The head's revision here is the one it is answered under, which covers its content, its source kind
+    /// and its lineage, so a pair that a caller holds names no other content; it comes
+    /// with the label the lookup that resolved the key gave
     /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another

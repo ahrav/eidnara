@@ -10,7 +10,7 @@ use portable_contract::{
     KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
 };
 
-use crate::find::{Budget, Chain, Clock, Row, lookup, page};
+use crate::find::{Budget, Chain, Clock, Row, answered_revision, lookup, page};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
@@ -171,27 +171,38 @@ fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
         caution,
         ..
     } = head;
-    let revision = u64::try_from(row.object.source_revision).ok();
-    let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
+    let stored = u64::try_from(row.object.source_revision).ok();
+    let (true, Some(stored), Some(decision)) = (row.ranks(), stored, row.decision) else {
         return ReadOutcome::Missing;
     };
+    let category = decision.decision_kind;
+    let (summary, rationale) = decision.payload.answered();
+    let (source_kind, lineage) = (row.object.source_kind, row.object.source_id);
+    // The revision the head is answered under covers what this answer holds of it, so the pair names no other.
+    let revision = answered_revision(
+        stored,
+        &category,
+        &summary,
+        &rationale,
+        &source_kind,
+        &lineage,
+    );
     if request.key != current_key || request.revision != revision {
         return ReadOutcome::Changed {
             key: current_key,
             revision,
         };
     }
-    let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,
         content: MemoryContent {
-            category: decision.decision_kind,
+            category,
             summary,
             rationale,
         },
         provenance: Provenance {
-            source_kind: row.object.source_kind,
-            lineage: row.object.source_id,
+            source_kind,
+            lineage,
             label: caution,
             scope: Scope::Workspace,
         },
