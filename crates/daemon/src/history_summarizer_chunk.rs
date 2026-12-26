@@ -736,7 +736,7 @@ pub struct HistorySummarizerAssemblerConfig {
     pub fold_is_only_reclaim: bool,
     pub failure_backoff_at_ms: i64,
     pub min_chunk_tokens: usize,
-    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers.
+    /// Whether a placeholder may take the place of messages that no model summarized. `false` keeps them in the request and goes on trying, since the consumer leaves out only what a segment covers. A message that fills its window alone then stays as well where the budget would cut its end off.
     pub placeholder_allowed: bool,
 }
 
@@ -759,6 +759,11 @@ pub enum HistorySummarizerNoFireReason {
         serialized_bytes: usize,
         budget: usize,
     },
+    /// The last message of the window, or the call that ends on it, is longer than a model is given, and the request still fits with it.
+    OverBudget {
+        token_estimate: usize,
+        budget: usize,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -767,7 +772,7 @@ pub struct AssembledHistorySummarizerFiring {
     pub model_chain: Vec<String>,
     /// The configured chunk token budget this firing was assembled under, before any retry shrink.
     pub configured_token_budget: usize,
-    /// The budget the prompt was presented under: the chunk budget after the retry shrink, or twice the configured one for a chunk that holds a host summary message.
+    /// The budget the prompt was presented under: the chunk budget after the retry shrink, the configured one for a message that has to be read whole, or twice that for a chunk that holds a host summary message.
     pub token_budget: usize,
     pub chunk: HistorySummarizerBuiltChunk,
     /// The transcript the store keeps for `chunk`, built by [`stored_chunk_transcript`].
@@ -1152,11 +1157,32 @@ pub fn assemble_history_summarizer_firing(
             HistorySummarizerNoFireReason::EmptyChunk,
         ));
     }
+    // A run ends on the last message it is given only where that one fills its window alone and more of the session stand behind it. The segment would stand for the whole of it, and nobody would ever read what a cut leaves out. So it is presented whole, or it stays in the request while that fits.
+    let last_ordinal = messages
+        .iter()
+        .filter(|message| !message.ck.meta.synthetic)
+        .map(|message| message.ordinal)
+        .max();
+    let is_kept_whole = !config.placeholder_allowed && last_ordinal == Some(chunk.chunk.end_index);
     // The chunk covers the summary and the block behind it, so both are presented where each fits the configured budget; a retry shrink could drop neither of them.
-    let presented_budget = match chunk.chunk.lines.iter().any(is_host_summary) {
-        true => config.token_budget.saturating_mul(2),
-        false => token_budget,
+    let presented_budget = if chunk.chunk.lines.iter().any(is_host_summary) {
+        config.token_budget.saturating_mul(2)
+    } else if is_kept_whole {
+        config.token_budget
+    } else {
+        token_budget
     };
+    if is_kept_whole {
+        let token_estimate = estimate_tokens(&chunk.text);
+        if token_estimate > presented_budget {
+            return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
+                HistorySummarizerNoFireReason::OverBudget {
+                    token_estimate,
+                    budget: presented_budget,
+                },
+            ));
+        }
+    }
     let input_source = presented_input(&mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES

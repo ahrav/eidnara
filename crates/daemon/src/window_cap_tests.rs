@@ -1171,6 +1171,11 @@ mod request_loop {
         if more_behind {
             sent["suffix_follows"] = json!(true);
         }
+        send(handler, store, sent).await
+    }
+
+    /// Sends the request, and waits for what a run that it began publishes.
+    async fn send(handler: &Handler, store: &MemoryStore, sent: Value) -> Value {
         let published = store.max_history_segment_end_ordinal("ses").unwrap();
         let response = call_transform_request(handler, sent).await;
         assert_eq!(response["status"], "ok", "{response}");
@@ -1312,6 +1317,73 @@ mod request_loop {
             let folds = pass_over(&handler, &store, &rows[..held], &boundary, true).await;
             boundary = folds["boundary"].clone();
             assert_eq!(boundary["mid"], end, "{folds}");
+        }
+    }
+
+    /// A message that is longer than what a run is given stays in the request while that fits, so none of it goes
+    /// unread. At 95 percent of the limit the run reads its beginning, and the fold stands for the whole of it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_message_that_no_run_can_read_whole_is_folded_only_where_the_request_would_not_fit() {
+        const LAST_RULE: &str = "The last rule of the user.";
+        let chain = default_test_config().model_chain;
+        // A run is given 32,000 tokens here, and half of that behind four failures.
+        for (words, failures, tokens, reads_last_rule) in [
+            (60, 0, 60_000, None),
+            (60, 0, 195_000, Some(false)),
+            (24, 0, 60_000, Some(true)),
+            (24, 4, 60_000, Some(true)),
+        ] {
+            let case = format!("{words} words a part, {failures} failures, {tokens} tokens");
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut long = user_row();
+            long["message"]["content"] = (1..WINDOW_CAP_BLOCKS)
+                .map(|part| format!("Rule {part}: {}", "word ".repeat(words)))
+                .chain([LAST_RULE.to_string()])
+                .map(|text| json!({ "type": "text", "text": text }))
+                .collect();
+            let rows = [long];
+            // As the newest message of the session it begins no run.
+            pass(&handler, &store, &rows, &Value::Null).await;
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            meta.history_summarizer.chunk_retry = Some(memory_store::HistorySummarizerChunkRetry {
+                chunk_start: 1,
+                chunk_end: 1,
+                failures,
+                overruns: 0,
+                model_chain_digest: history_summarizer::model_chain_digest(&chain),
+                token_budget: 32_000,
+            });
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let mut sent = request(&rows, &Value::Null);
+            sent["suffix_follows"] = json!(true);
+            sent["usage"]["current_total_input_tokens"] = json!(tokens);
+
+            let first = send(&handler, &store, sent.clone()).await;
+            let second = send(&handler, &store, sent).await;
+            let prompts = producer.prompts.lock().unwrap().clone();
+            let read = prompts.first().map(|prompt| prompt.contains(LAST_RULE));
+            assert_eq!(read, reads_last_rule, "{case}: {first}");
+            if reads_last_rule.is_some() {
+                assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
+                continue;
+            }
+            for answer in [first, second] {
+                let no_fire = answer["history_summarizer"]["no_fire"].as_str();
+                assert!(
+                    no_fire.is_some_and(|reason| reason.starts_with("assemble:OverBudget")),
+                    "{case}: {answer}"
+                );
+                assert_eq!(answer["boundary"], Value::Null, "{case}");
+                assert!(
+                    answer["native_messages"].to_string().contains(LAST_RULE),
+                    "{case}"
+                );
+            }
         }
     }
 

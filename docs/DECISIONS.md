@@ -1310,7 +1310,9 @@ repository, on the evaluation host.
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
-  towards the cap, and one that reaches the cap alone is summarized alone. The window of a subagent's session goes to its
+  towards the cap, and one that reaches the cap alone is summarized alone. Where that one is longer than what a run of
+  the summarizer is given, it stays in the request until the provider's count has reached 95 percent of the model's hard
+  limit, the measure of the note below. The window of a subagent's session goes to its
   newest message at once, since the daemon folds no such session. A request whose window ends early says so
   (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
   last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
@@ -1356,7 +1358,11 @@ repository, on the evaluation host.
 - Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
   behind the gap. A session that no model answers for keeps every message and reaches the end of the model's window,
   where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
-  length; before, the front of its window was left out and nothing said so. While the window ends early there is no
+  length; before, the front of its window was left out and nothing said so. A run reads no message in parts. Of one that
+  is longer than what a run is given it reads the beginning, and the summary stands for the whole message, so the model
+  never sees the rest again. A message that fills its window alone comes to that at 95 percent of the limit, and until
+  then nothing behind it is summarized either. A long one that others follow in its window comes to it with the first
+  run, as before. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
   itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps
   the summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
