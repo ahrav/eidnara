@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, FindAnswer,
     FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Reply, Request, decode_request,
+    Reply, Request, decode_answer, decode_request,
 };
 
 /// The gateway's side of the two pipes.
@@ -379,6 +379,9 @@ fn bind_with(
 
 const BOUND_ANSWER: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}}"#;
 
+/// A binding whose scope is not the one that Bind named, which no client rule holds against it.
+const BOUND_TO_ANOTHER_SCOPE: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws-8","principal":"p-2"}}"#;
+
 fn handle(reply: &BindReply) -> &str {
     match reply {
         BindReply::Answer(BindAnswer {
@@ -391,12 +394,14 @@ fn handle(reply: &BindReply) -> &str {
 
 #[test]
 fn a_bind_answered_within_its_wait_is_delivered() {
-    let (reply, mut client, peer) = bind_with(&[BOUND_ANSWER], Duration::from_secs(5));
-    assert_eq!(handle(&reply), "h-1");
-    assert!(!client.take_end());
-    let peer = peer.join().unwrap();
-    drop(client);
-    assert_eq!(peer.remaining(), 0);
+    for lines in [&[BOUND_ANSWER], &[BOUND_TO_ANOTHER_SCOPE]] {
+        let (reply, mut client, peer) = bind_with(lines, Duration::from_secs(5));
+        assert_eq!(handle(&reply), "h-1");
+        assert!(!client.take_end());
+        let peer = peer.join().unwrap();
+        drop(client);
+        assert_eq!(peer.remaining(), 0);
+    }
 }
 
 #[test]
@@ -1099,7 +1104,7 @@ fn changed_line(key: &str, revision: u64) -> String {
 }
 
 /// The answer that a client delivers, without its request id, and its wait for it, where the peer answers one request
-/// with `lines` in their order under the request's id: a Find of `memory` and `notes` at a limit of 2 where the first
+/// with `lines` in their order under the request's id: a Find of `memory` and `notes` at a limit of 3 where the first
 /// holds results, else a Read of `k-1` at revision 4.
 fn exchanged(lines: &[&str], deadline_ms: u32) -> (Option<String>, Duration) {
     let find = lines[0].contains(RESULTS);
@@ -1115,7 +1120,7 @@ fn exchanged(lines: &[&str], deadline_ms: u32) -> (Option<String>, Duration) {
     let delivered = if find {
         let request = FindRequest {
             sources: vec!["memory".to_owned(), "notes".to_owned()],
-            limit: 2,
+            limit: 3,
             ..find_request(deadline_ms)
         };
         match client.find(request) {
@@ -1135,9 +1140,10 @@ fn exchanged(lines: &[&str], deadline_ms: u32) -> (Option<String>, Duration) {
     (body, waited)
 }
 
-/// Each line breaks one part of the client rule that holds an answer to its request. Rejects a client that delivers
-/// one, one that ends the request at it, and one that takes the reports as a set or weighs a report's spelling on the
-/// line in place of its word.
+/// Each line breaks one part of the client rule that holds an answer to its request, and decodes. Rejects a client
+/// that delivers one, one that ends the request at it, one that weighs the first result alone or a record beside its
+/// neighbour alone, and one that takes the reports as a set or weighs a report's spelling on the line in place of its
+/// word.
 #[test]
 fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_runs_on() {
     let memory = |key| result("memory", key, 1);
@@ -1151,19 +1157,24 @@ fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_
         found_line(&one, &report)
     };
     let unfit = [
-        found_line(&[memory("k-1"), memory("k-2"), memory("k-3")], DECIDED),
-        found_line(&[result("other", "k-1", 1)], DECIDED),
+        found_line(&["k-1", "k-2", "k-3", "k-4"].map(memory), DECIDED),
+        found_line(&[memory("k-1"), result("other", "k-2", 1)], DECIDED),
         found_line(&[], ""),
         found_line(&one, current),
         found_line(&one, &format!("{denied},{current}")),
         found_line(&one, &format!("{current},{current}")),
         found_line(&one, &format!("{DECIDED},{denied}")),
-        found_line(&[memory("k-1"), memory("k-1")], DECIDED),
+        found_line(
+            &one,
+            &format!(r#"{DECIDED},{{"source":"other","outcome":"denied"}}"#),
+        ),
+        found_line(&[], &vec![denied; 33].join(",")),
+        found_line(&["k-1", "k-2", "k-1"].map(memory), DECIDED),
         found_line(&[memory("k-1"), result("memory", "k-1", 2)], DECIDED),
         beside(r#""unavailable""#),
         beside(r#""unav\u0061ilable""#),
         beside(r#""denied""#),
-        found_line(&[result("notes", "k-1", 1)], DECIDED),
+        found_line(&[memory("k-1"), result("notes", "k-2", 1)], DECIDED),
         content_line(3),
         content_line(5),
         changed_line("k-1", 4),
@@ -1172,6 +1183,13 @@ fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_
     thread::scope(|scope| {
         for line in &unfit {
             let fitting = &fitting[usize::from(!line.contains(RESULTS))];
+            let whole = format!(r#"{{"request_id":"r-1",{line}}}"#);
+            let decodes = if line.contains(RESULTS) {
+                decode_answer::<FindAnswer>(whole.as_bytes()).is_some()
+            } else {
+                decode_answer::<ReadAnswer>(whole.as_bytes()).is_some()
+            };
+            assert!(decodes, "{line} is refused for its fit alone");
             scope.spawn(move || {
                 let (delivered, _) = exchanged(&[line, fitting], 5000);
                 assert_eq!(
@@ -1200,7 +1218,10 @@ fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
     let kept = both(r#""unavailable""#);
     let same_key = [memory("k-1"), result("notes", "k-1", 1)];
     for (line, reads_as) in [
-        (found_line(&[memory("k-1"), memory("k-2")], DECIDED), None),
+        (
+            found_line(&["k-1", "k-2", "k-3"].map(memory), DECIDED),
+            None,
+        ),
         (found_line(&[], &kept), None),
         (found_line(&[result("notes", "k-1", 1)], &kept), None),
         (

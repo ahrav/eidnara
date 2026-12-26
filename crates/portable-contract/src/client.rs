@@ -103,11 +103,8 @@ impl Canceller {
 /// other request of this process carries, and it sends no request twice. A request the contract refuses, a value
 /// out of its range or a line over the bound, it answers `malformed_request` itself and never writes. It delivers
 /// an answer only to the pending request whose id the answer carries, and only when the answer decodes, fits the
-/// request and is neither late nor behind a cancel; every other line is discarded and the pending request runs on. A
-/// found answer fits where it holds at most `limit` results, reports each requested source once and in the request's
-/// order, and names no result of a source not asked, of one whose report spells `denied` or `unavailable`, or under
-/// a source and key it has named; `content` fits at the revision asked for, `changed` where it names another pair
-/// than the request, and every other answer of a Find or a Read fits. It takes a
+/// request by the client rules of `docs/portable-contract.md` and is neither late nor behind a cancel; every other
+/// line is discarded and the pending request runs on. It takes a
 /// binding only of a version its Bind offered: a Bind bound to another version answers
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
@@ -733,17 +730,19 @@ fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndO
 trait Paired: Answer {
     fn request_id(&self) -> Option<&str>;
 
-    /// Whether the answer fits `_request`, by the client rule in `docs/portable-contract.md` that holds an answer to
-    /// the request whose id it carries; `_unsearched` is what [`decode_noted`] gives beside the answer. A Bind's
+    /// Whether the answer fits `request`, by the client rule in `docs/portable-contract.md` that holds an answer to
+    /// the request whose id it carries; `unsearched` is what [`decode_noted`] gives beside the answer. A Bind's
     /// answer always does: its one bound that rests on the request is `version`'s, which [`unoffered`] reads.
-    fn fits(&self, _request: &Request, _unsearched: u32) -> bool {
-        true
-    }
+    fn fits(&self, request: &Request, unsearched: u32) -> bool;
 }
 
 impl Paired for BindAnswer {
     fn request_id(&self) -> Option<&str> {
         self.request_id.as_deref()
+    }
+
+    fn fits(&self, _: &Request, _: u32) -> bool {
+        true
     }
 }
 
@@ -1527,6 +1526,10 @@ mod tests {
     impl Paired for CancelOnDecode {
         fn request_id(&self) -> Option<&str> {
             self.0.request_id.as_deref()
+        }
+
+        fn fits(&self, request: &Request, unsearched: u32) -> bool {
+            self.0.fits(request, unsearched)
         }
     }
 

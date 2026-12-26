@@ -320,8 +320,11 @@ fn unknown_fields_and_capabilities_are_ignored() {
 
 #[test]
 fn each_unknown_word_decodes_to_its_fallback() {
-    let find_with =
-        |source: &str| format!(r#"{{"request_id":"r-1","results":[],"sources":[{source}]}}"#);
+    let long = "later_".repeat(11);
+    let find_with = |source: &str| {
+        let source = source.replace("LONG", &long);
+        format!(r#"{{"request_id":"r-1","results":[],"sources":[{source}]}}"#)
+    };
     assert_eq!(
         source_report(decoded(&find_with(
             r#"{"source":"memory","outcome":"throttled","gap":"x"}"#
@@ -331,7 +334,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     );
     assert_eq!(
         source_report(decoded(&find_with(
-            r#"{"source":"memory","outcome":"partial","gap":"quota","freshness":"current"}"#
+            r#"{"source":"memory","outcome":"partial","gap":"LONG","freshness":"current"}"#
         ))),
         Coverage::Partial {
             gap: Gap::Unrecognized,
@@ -341,7 +344,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     );
     assert_eq!(
         source_report(decoded(&find_with(
-            r#"{"source":"memory","outcome":"complete","freshness":"lagging"}"#
+            r#"{"source":"memory","outcome":"complete","freshness":"LONG"}"#
         ))),
         Coverage::Complete {
             freshness: Freshness::Stale
@@ -370,7 +373,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     assert!(!refusal.retryable(), "an unknown refusal is not retryable");
 
     let found: FindAnswer = decoded(
-        r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1,"label":"speculative"}],"sources":[]}"#,
+        &r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1,"label":"LONG"}],"sources":[]}"#.replace("LONG", &long),
     );
     let FindBody::Found { results, .. } = found.body else {
         panic!("a found answer decodes as found")
@@ -381,7 +384,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
         "an unknown label reads as disputed"
     );
     let content = read_outcome(decoded(
-        r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"team"}}"#,
+        &r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"LONG"}}"#.replace("LONG", &long),
     ));
     let ReadOutcome::Content { provenance, .. } = content else {
         panic!("content decodes as content")

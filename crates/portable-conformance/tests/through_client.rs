@@ -1450,7 +1450,7 @@ fn the_next_open_retires_a_client_that_its_case_left_open() {
 /// line under every variation, and the client leaves no route and answers no step itself: one that discards a
 /// varied line where its case expects `unavailable` fails that count alone. A failure names each variation that
 /// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s, so that a client that
-/// discards every varied line fails each of the row's eight runs in three minutes.
+/// discards every varied line fails each of the row's eleven runs in three minutes.
 #[test]
 fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -1577,7 +1577,7 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
 }
 
 /// A client that pairs an answer with its request and reads it by its type alone: it holds no member to a bound and no
-/// answer to its request. It refuses a request that the contract refuses, as each client does.
+/// answer to its request.
 struct Unchecked {
     answers: Answers,
     requests: Requests,
@@ -1585,20 +1585,16 @@ struct Unchecked {
 }
 
 impl Unchecked {
-    fn exchange<T: DeserializeOwned>(
-        &mut self,
-        request: impl Fn(String) -> portable_contract::Request,
-    ) -> T {
+    fn next_id(&mut self) -> String {
         self.sent += 1;
-        let id = format!("u{}", self.sent);
-        let line = line_of(request(id.clone()));
-        if portable_contract::decode_request(&line).is_err() {
-            return serde_json::from_value(
-                json!({"request_id": id, "refusal": "malformed_request"}),
-            )
-            .expect("a refusal");
-        }
-        self.requests.write_all(&line).expect("the line is written");
+        format!("u{}", self.sent)
+    }
+
+    fn exchange<T: DeserializeOwned>(&mut self, request: portable_contract::Request) -> T {
+        let id = request.request_id().to_owned();
+        self.requests
+            .write_all(&line_of(request))
+            .expect("the line is written");
         loop {
             let mut line = Vec::new();
             self.answers
@@ -1616,30 +1612,30 @@ impl Unchecked {
 
 impl CaseClient for Unchecked {
     fn bind(&mut self, request: BindRequest, _: Duration) -> BindReply {
-        BindReply::Answer(self.exchange(|request_id| {
-            portable_contract::Request::Bind(BindRequest {
-                request_id,
-                ..request.clone()
-            })
-        }))
+        let request_id = self.next_id();
+        let bind = BindRequest {
+            request_id,
+            ..request
+        };
+        BindReply::Answer(self.exchange(portable_contract::Request::Bind(bind)))
     }
 
     fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
-        Reply::Answer(self.exchange(|request_id| {
-            portable_contract::Request::Find(FindRequest {
-                request_id,
-                ..request.clone()
-            })
-        }))
+        let request_id = self.next_id();
+        let find = FindRequest {
+            request_id,
+            ..request
+        };
+        Reply::Answer(self.exchange(portable_contract::Request::Find(find)))
     }
 
     fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
-        Reply::Answer(self.exchange(|request_id| {
-            portable_contract::Request::Read(ReadRequest {
-                request_id,
-                ..request.clone()
-            })
-        }))
+        let request_id = self.next_id();
+        let read = ReadRequest {
+            request_id,
+            ..request
+        };
+        Reply::Answer(self.exchange(portable_contract::Request::Read(read)))
     }
 }
 

@@ -385,7 +385,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             let json = read.and_then(|answer| serde_json::to_string(&answer));
             let json = json.unwrap_or_else(|_| String::from_utf8_lossy(&line).into_owned());
             let seen = &self.running[gateway].seen;
-            seen.discarded(&json, "the client's program")?;
+            seen.not_a_decoy(&json, "the client's program")?;
             decoded(&line)
         });
         // The far end's failure is the step's, whatever the program wrote or did behind it.

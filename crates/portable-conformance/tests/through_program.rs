@@ -162,7 +162,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
     assert_eq!(unread, [0, cases.len()], "unread, as sent and varied");
 }
 
-/// A program that hands on what its gateway writes, as `env` in the client's place does, fails its cases under each
+/// A program that hands on what its gateway writes, as `env` in the client's place does, fails every case under each
 /// variation that writes lines ahead of the true answer, in a sentence that names the member at fault and the
 /// program: a line that no answer's type reads, one that the contract's decoding refuses and one that it takes.
 /// Rejects a form that leaves the failure to the decoding or to the suite, which name neither.
@@ -185,17 +185,13 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
     });
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     for (fault, report) in rows {
-        let said = format!(
-            "the provider failed: the client's program delivered an answer that the contract has it discard, for its {fault}"
-        );
-        let named = (report.cases.iter()).filter(
-            |case| matches!(&case.result, CaseResult::Fail { reason, .. } if *reason == said),
-        );
-        assert!(
-            named.count() > cases.len() / 2,
-            "{fault}: {:#?}",
-            report.cases
-        );
+        let said = "the provider failed: the client's program delivered an answer that the contract has it discard, for its ";
+        let named = (report.cases.iter()).map(|case| match &case.result {
+            CaseResult::Fail { reason, .. } => reason.strip_prefix(said).expect(reason),
+            passed => panic!("{}: {passed:?}", case.name),
+        });
+        let named: Vec<&str> = named.collect();
+        assert!(named.contains(&fault), "{fault}: {named:?}");
     }
 }
 

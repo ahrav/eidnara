@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::json::{self, Reader, Text};
+use crate::request::word_ok;
 use crate::{
     HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
@@ -164,8 +165,9 @@ fn entries<'a, T>(
     Some(list.then_some(entries))
 }
 
-/// The bounds of a member that holds a word: an unknown word has its fallback whatever its length.
-const ANY_WORD: (usize, usize) = (0, usize::MAX);
+/// The bounds of a member that is held to no count of bytes here: a word, whose unknown spellings have their
+/// fallback at any length, and a source, whose form [`is_name`] weighs.
+const ANY_LENGTH: (usize, usize) = (0, usize::MAX);
 
 /// Reads the value of a member defined as an object whose defined members are strings, each a name with its fewest
 /// and most bytes. For each it gives `None` where the object holds no such member, and `None` within where the
@@ -182,6 +184,11 @@ fn strings<'a, const N: usize>(
         Some(())
     })?;
     Some(strings)
+}
+
+/// Whether the string is of the form of a source name.
+fn is_name(text: &Text) -> bool {
+    word_ok(text.word(&mut [0; WORD_BYTES.1]))
 }
 
 /// Reads the value of a member defined as a revision; `None` within stands for a value that is none.
@@ -256,7 +263,7 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
     let (mut source, mut operations, mut candidates) = (None, None, Some(false));
     line.object(&["source", "operations", "candidates"], |line, member| {
         match member {
-            0 => source = line.string()?.filter(Text::is_name),
+            0 => source = line.string()?.filter(is_name),
             // An entry that is no string or no word this crate knows is left out.
             1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
             2 => candidates = line.raw()?.parse().ok(),
@@ -318,7 +325,7 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision, mut label) = (None, None, None, None);
     line.object(&["source", "key", "revision", "label"], |line, member| {
         match member {
-            0 => source = line.string()?.filter(Text::is_name),
+            0 => source = line.string()?.filter(is_name),
             1 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
             2 => revision = self::revision(line)?,
             3 => label = Some(line.string()?),
@@ -349,13 +356,13 @@ fn source_report(
     let [source, outcome, gap, freshness] = strings(
         line,
         [
-            ("source", WORD_BYTES),
-            ("outcome", ANY_WORD),
-            ("gap", ANY_WORD),
-            ("freshness", ANY_WORD),
+            ("source", ANY_LENGTH),
+            ("outcome", ANY_LENGTH),
+            ("gap", ANY_LENGTH),
+            ("freshness", ANY_LENGTH),
         ],
     )?;
-    let (Some(source), Some(outcome)) = (source.flatten().filter(Text::is_name), outcome) else {
+    let (Some(source), Some(outcome)) = (source.flatten().filter(is_name), outcome) else {
         return Some(None);
     };
     let (gap, freshness) = (
@@ -411,8 +418,8 @@ impl Sealed for ReadAnswer {
                         [
                             ("source_kind", (0, MAX_SOURCE_KIND_BYTES)),
                             ("lineage", (0, MAX_LINEAGE_BYTES)),
-                            ("label", ANY_WORD),
-                            ("scope", ANY_WORD),
+                            ("label", ANY_LENGTH),
+                            ("scope", ANY_LENGTH),
                         ],
                     )?;
                 }
