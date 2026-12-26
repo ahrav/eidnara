@@ -519,9 +519,11 @@ repository, on the evaluation host.
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back.
 - Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
-  stays on there. A file broken over another key means no memory either, until it is repaired. `kernel.commit` and
-  `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
-  file that the daemon cannot read can still store what its memory tool is told to store.
+  stays on there. A file broken over another key means no memory either, until it is repaired. `review.accept`
+  asks nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with
+  another harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes
+  memory for on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client
+  that opens its route with `cli` still commits there, and the daemon checks nothing but that claim.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
@@ -923,13 +925,14 @@ repository, on the evaluation host.
   has the same text read a second time. A batch that was handed back three times or more waits longer than the second
   claim does. A session that ends while the model call of its opening runs has spent that call. An extraction counts as
   one of the nine dispatches of each message in its batch, and behind the ninth a failure of the model or of its output
-  drops the text, which the end of a session alone never does. A batch that was given out rests first, for a second and
-  twice as long each time, up to 128. Where `memory.statement_reading` is on, a reading counts as one of the two that a
-  message gets, and behind the second it is extracted without one; the daemon forgets this count when it ends. The
-  daemon takes no count back on `cancelled`, since a claim and a cancel in turn would then never rest. A Pi that ends
-  without a word costs the same, and sooner than behind the 180 seconds. A claim also publishes what an earlier answer
-  left unpublished, and a request that does not wait for it goes out without that, so such a statement can come one turn
-  later. OpenCode asks as before.
+  drops the text, which the end of a session alone never does. Ticket #1680 replaced this count: a source is abandoned
+  at its ninth recorded failure of the model or of its output, and a dispatch that ends another way counts toward none
+  of the nine. A batch that was given out rests first, for a second and twice as long each time, up to 128. Where
+  `memory.statement_reading` is on, a reading counts as one of the two that a message gets, and behind the second it
+  is extracted without one; the daemon forgets this count when it ends. The daemon takes no count back on `cancelled`,
+  since a claim and a cancel in turn would then never rest. A Pi that ends without a word costs the same, and sooner
+  than behind the 180 seconds. A claim also publishes what an earlier answer left unpublished, and a request that does
+  not wait for it goes out without that, so such a statement can come one turn later. OpenCode asks as before.
 - Evidence: owner-queue row 367, and the tests
   `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,

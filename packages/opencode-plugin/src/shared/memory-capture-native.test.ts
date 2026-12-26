@@ -225,10 +225,11 @@ describe("native capture exchange", () => {
                 },
             },
             scope,
+            // The interrupted executor reports a word of its stream's, which the close outranks.
             (_work, signal) =>
                 new Promise((_resolve, reject) => {
                     signal.addEventListener("abort", () =>
-                        reject(new NativeCaptureError("cancelled")),
+                        reject(new NativeCaptureError("model_failed")),
                     );
                 }),
             live.signal,
@@ -404,7 +405,8 @@ describe("native capture exchange", () => {
         }
     });
 
-    it("never forwards native authentication errors or excessive output", async () => {
+    // An error that names no code is the provider's, as the pump's own word for it.
+    it("reports a failure by its lease and its word, and never forwards native authentication errors or excessive output", async () => {
         for (const failure of [
             new Error("secret-access-token"),
             new NativeCaptureError("provider_unavailable"),
@@ -423,7 +425,13 @@ describe("native capture exchange", () => {
                         throw failure;
                     },
                 ),
-            ).rejects.toThrow("Native memory capture:");
+            ).rejects.toMatchObject({
+                code: "provider_unavailable",
+                message: "Native memory capture: provider_unavailable",
+            });
+            expect(calls.slice(1)).toMatchObject([
+                { lease: work.lease, error: "provider_unavailable" },
+            ]);
             expect(JSON.stringify(calls)).not.toContain("secret-access-token");
         }
         const calls: unknown[] = [];

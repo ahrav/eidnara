@@ -1084,10 +1084,10 @@ a saved memory. Exact replay is idempotent, also for a source that a build of sc
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
-identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
-first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
+identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
+first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1097,7 +1097,7 @@ issues no lease, and a call that finds a source waiting answers `pending`.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per project/harness pair, with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
-Each call reads two windows of the pair's ripe sources, oldest first: at
+Each call reads two windows of the pair's ripe sources in the order in which they were first queued, whatever the host's clock read at each enqueue: at
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
@@ -1105,7 +1105,7 @@ extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's oldest source; when that stage is one or two failures, the oldest source alone is issued.
+window's first source; when that stage is one or two failures, the first source alone is issued.
 
 A `work` response contains:
 
@@ -1146,8 +1146,9 @@ statement reading is one `work` item for that one source: `system` holds the
 fixed reading instructions and `prompt` is `{"message": <the source's redacted
 text>}`. `model` is `memory.statement_reading.model` (user-only, a literal
 `provider/model` under the bounds of every model a work item names) or,
-absent, the model that extracts the source. A source whose reading prompt
-would pass the prompt ceiling is extracted with no reading.
+absent, the model that an extraction issued in place of the reading would
+name. A source whose reading prompt would pass the prompt ceiling is
+extracted with no reading.
 
 With `memory.statement_reading.changes` (user-only, default false) on a
 route whose `memory.statement_reading.enabled` is on, a source
@@ -1209,7 +1210,7 @@ unchanged. While the daemon holds the source's reading (below) it is issued
 at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
-source among the sources at the failure stage of the window's oldest source
+source among the sources at the failure stage of the window's first source
 (that source alone after a failure) or, once each is read, the change
 reading of a source among them that awaits one, and, once each is settled,
 an extraction of as many of them as its prompt holds, so a
@@ -1496,9 +1497,8 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 
 `processed` acknowledges processing the proposal, not successful capture of
 every source. For a statement reading it acknowledges that the reading is
-settled (above). On a source's last attempt, the one after two recorded
-failures (before its pause) or any dispatch from its ninth on (before its
-abandonment),
+settled (above). On a source's last attempt, the one after two, five or
+eight recorded failures (before its pause or its abandonment),
 a memory whose quotation is blank, is no exact substring of the source, or
 exceeds 2,048 bytes is dropped alone when the answer holds another memory
 of that source that quotes it exactly within that bound, and the source's
@@ -1519,8 +1519,8 @@ sentence runs they start, for the statements a reading named and their
 leads (above), and for the widening of cut quotations, so a kept quotation
 or a read statement over them is no statement of the user. An answer
 whose memories for the source all have such a defect refuses the source on
-the last attempt too: the source pauses after its third recorded failure or
-is abandoned at its dispatch bound. On an earlier attempt any such defect
+the last attempt too: the source pauses after its third or sixth recorded
+failure or is abandoned at its ninth. On an earlier attempt any such defect
 refuses the source and the extractor is asked again. A decision for the
 source with an empty `memories` array completes it as before; an answer
 that leaves the source's decision out refuses it, on a last attempt as on
@@ -1528,7 +1528,7 @@ any other.
 A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
-its third recorded failure, or abandoned at its dispatch bound or when it expires; a proposal whose only defect is a link to a
+its third or sixth recorded failure, or abandoned at its ninth or when it expires; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link, except where a user's `replaces` names a later
 statement (below). Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
@@ -1859,7 +1859,7 @@ it is a memory fact of its project, which `session.delete` leaves live, and it
 has no retention deadline.
 
 Each source permits three recorded model/output failures before it pauses
-for six hours; the pause ends with a fresh failure allowance. The failures
+for six hours; storing the pause starts a fresh failure allowance. The failures
 a source has recorded in its current allowance select the shape of its next
 request. With none, the source is extracted with the other ripe sources at
 that count, beside the reference memories selected for the batch. After one,
@@ -1874,23 +1874,26 @@ included, are equal up to the attribution label, edge whitespace, and closing `.
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A new store owner clears pauses and resets failures only for
-unfinished, unprepared sources while preserving dispatch counts and deadlines.
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses only for
+unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
 exceeds the prompt ceiling even alone is likewise a recorded dispatch and
 model/output failure of that source, so later sources are not held behind it.
-Dispatches are capped at nine per source across owners: a model/output failure
-on or after the ninth dispatch abandons the source. A frozen plan the Kernel
+Recorded model/output failures are capped at nine per source across owners: the
+ninth abandons the source. A dispatch that records none, as one submitted as
+`cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
+the nine. It is still counted as a dispatch, for the retry delay and for the two
+bounds of a frozen plan that follow. A frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
-retry delay doubles with the count, and the refusal that reaches the ninth
-dispatch abandons the source with the error `kernel_write_refused` or
+retry delay doubles with the count, and the refusal that brings the count to
+nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
 plan, the Kernel holds another receipt for the source, or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
-the delay of its count, and the conflict met on the ninth dispatch abandons
+the delay of its count, and a conflict met at nine dispatches or more abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
 and retries after the delay of the current count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan
@@ -3935,13 +3938,24 @@ refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration that sets
-`memory.enabled` to `false`, neither the Kernel's state nor its store is read:
+`memory.enabled` to `false` or to a value that is no boolean, or `memory` to a
+value that is no object, neither the Kernel's state nor its store is read:
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
 untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. The
 memory of a route of any harness is off also where a tier file turned
-`memory.enabled` off at its open, as Section 7.9 gives.
+`memory.enabled` off at its open, as Section 7.9 gives. Where this document
+asks that `memory.enabled` hold or permit, a route whose memory is off does not
+meet it. On a route whose memory is off that was opened with another harness
+than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a
+commit and for its preview, and writes nothing; a `project_root` the binding
+does not accept answers `invalid`/`project_mismatch` first, and neither the
+Kernel's state nor its store is read. The answer does not tell this refusal from
+another refusal of the admission policy. It comes ahead of the receipt lookup,
+so a repeat of a commit that was applied earlier is refused there too, and the
+answer does not tell that it was applied. On a route opened with the harness
+`cli`, `kernel.commit` commits as on a route whose memory is on.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -4284,7 +4298,7 @@ For every valid `route.open`, host MUST:
 
 The channel namespace is process-global, and `Handler` keys bindings and cleanup by the complete `(channel, epoch)` handle. Two simultaneous connections, two roots for one session, and two sessions MUST never hold the same live channel. Channel reuse is permitted only after all prior work is settled or cancelled, route-gone completes exactly once, and the epoch advances strictly. Late frames and callbacks for an old epoch cannot observe, mutate, or remove new route state. At `u32::MAX`, that channel is permanently retired for the host incarnation. If all channels are live or retired, the host returns terminal `target_unavailable` without calling bind.
 
-A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2); the value grants nothing.
+A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2) and no authority: the connection key grants every operation, and a client that holds it can claim any `harness`. The value `cli`, and no other value, selects two behaviours: the route is observational, and on a route whose memory is off `kernel.commit` commits where a route of every other harness is refused (Section 7.12). That refusal keeps a consumer whose own reading of the memory switch is stale from writing, and it is no boundary: a client that holds the key and opens a route with `cli` writes into a project whose memory is off, and the host checks nothing but the claim. The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
 
 ```mermaid
 sequenceDiagram

@@ -3063,12 +3063,13 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
         );
     }
 
-    // The refusal on the ninth dispatch abandons the source.
-    let last = plans[0].as_str();
+    // The refusal on the ninth dispatch abandons the source, the last of 40 plans
+    // behind more than a window of them whose retry delay runs.
+    let last = plans[39].as_str();
     store
         .execute_tag_sql_for_test(&format!(
             "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",
-            i64::MAX
+            now_ms() + 60_000
         ))
         .unwrap();
     handler.native_capture.lock().unwrap().expire_all_for_test();
@@ -3085,6 +3086,11 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
     );
     assert_eq!(error.as_deref(), Some("invalid_preparation"));
     assert_eq!((text.as_str(), frozen), ("", None));
+    assert_eq!(
+        queue_row(&store, &plans[1]).0,
+        2,
+        "a plan whose retry delay is still running is not attempted"
+    );
     let status = store.memory_capture_status(&digest).unwrap();
     assert_eq!((status.pending, status.prepared), (40, 39));
 }
@@ -3114,11 +3120,22 @@ fn prompt_texts(prompt: &Value) -> Vec<&str> {
 
 /// Reports that the provider stopped the extractor's answer for `work`.
 async fn stop_answer(handler: &Handler, channel: u16, session: &str, work: &Value) {
+    end_without_answer(handler, channel, session, work, "model_failed").await;
+}
+
+/// Reports that `work` ended with `error` and no answer.
+async fn end_without_answer(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    error: &str,
+) {
     let submission = json!({
         "method": "memory.capture.submit",
         "session_id": session,
         "lease": work["lease"],
-        "error": "model_failed",
+        "error": error,
     });
     assert_eq!(
         body(
@@ -3156,7 +3173,8 @@ async fn answer_alone(handler: &Handler, channel: u16, session: &str, work: &Val
 }
 
 /// Sets the instant the retry delay of `jobs` ends: `0` for a delay that has
-/// passed, `i64::MAX` for one that is still running.
+/// passed, the clock's reading and a minute for one that is still running: a
+/// stamp further ahead than the longest delay a dispatch stores reads as over.
 fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
     let jobs = jobs
         .iter()
@@ -3170,12 +3188,316 @@ fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
         .unwrap();
 }
 
+/// A call that ends with no fault of the model leaves the source at the model it
+/// asked: a cancelled one, one that reached no provider, one whose lease lapsed
+/// ahead of its report of a cut answer,
+/// and a plan that the Kernel refused and a conflict then released. A recorded
+/// failure moves the source on, alone. One typed since shares the first model with
+/// a source that has none recorded, and behind one that has, it starts there in a
+/// request of its own.
+#[tokio::test]
+async fn only_a_recorded_failure_moves_a_source_along_its_chain() {
+    let config = DaemonConfig {
+        model_chain: vec!["chain/a".into(), "chain/b".into()],
+        ..capture_config()
+    };
+    let (handler, store, _dir, project) = delivery_handler(config).await;
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+    let older = jobs[0].as_str();
+    for end in ["cancelled", "provider_unavailable", "lapsed", "refused"] {
+        let (work, _) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(work["model"], "chain/a", "the call that ends {end}");
+        if matches!(end, "lapsed" | "refused") {
+            let mut native = handler.native_capture.lock().unwrap();
+            native.expire_ready_for_test();
+        } else {
+            end_without_answer(&handler, FIRST, "s1", &work, end).await;
+        }
+        if end == "lapsed" {
+            // The word of a cut answer that arrives behind the lapse is refused.
+            let late = json!({"method": "memory.capture.submit", "session_id": "s1",
+                "lease": work["lease"], "error": "model_failed"});
+            let refused = handler
+                .handle_native_capture_submit(test_route(FIRST), &late)
+                .await;
+            assert_eq!(body(refused)["state"], "stale");
+        }
+        if end == "refused" {
+            let row = store.capture_row_for_test(&digest, older);
+            assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+            store
+                .refuse_memory_capture_commit(row, ("[]", 4), "kernel_write_refused", 0, now_ms())
+                .unwrap();
+            store
+                .retry_memory_capture_reconciliation(row, ("[]", 5), 0, now_ms())
+                .unwrap();
+        }
+        set_retry_at(&store, &[older], 0);
+    }
+    // One typed since joins the batch of the source with five dispatches.
+    enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
+    assert_eq!(work["model"], "chain/a", "behind five dispatches");
+    stop_answer(&handler, FIRST, "s1", &work).await;
+
+    enqueue(&handler, FIRST, "s1", &[("m3", "user", ASSISTANT_NOTE)]).await;
+    set_retry_at(&store, &[older], 0);
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY]);
+    assert_eq!(work["model"], "chain/b", "behind the recorded failure");
+    end_without_answer(&handler, FIRST, "s1", &work, "cancelled").await;
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [ASSISTANT_NOTE]);
+    assert_eq!(work["model"], "chain/a", "a source with no failure");
+}
+
+/// The models that four requests of one source ask, each ended alike. The third
+/// failure of the model's own pauses the source, and behind the pause the chain
+/// starts again at its first model. A chain of one model is asked each time, and
+/// a member that no request can name gives way to the first.
+#[tokio::test]
+async fn a_sources_requests_go_through_its_chain_again_behind_each_pause() {
+    for (chain, end, asked) in [
+        (
+            &["chain/a", "chain/b", "chain/c"][..],
+            "output_limit",
+            ["chain/a", "chain/b", "chain/c", "chain/a"],
+        ),
+        (
+            &["chain/a", "chain/b"],
+            "model_failed",
+            ["chain/a", "chain/b", "chain/a", "chain/a"],
+        ),
+        (&["chain/only"], "model_failed", ["chain/only"; 4]),
+        (
+            &["chain/a", "chain/b", "bare", "chain/d"],
+            "model_failed",
+            ["chain/a", "chain/b", "chain/a", "chain/a"],
+        ),
+    ] {
+        let config = DaemonConfig {
+            model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
+            ..capture_config()
+        };
+        let (handler, store, _dir, _project) = delivery_handler(config).await;
+        enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        for (request, model) in asked.iter().enumerate() {
+            let (work, _) = issue(&handler, FIRST, "s1").await;
+            assert_eq!(work["model"], *model, "request {request} of {chain:?}");
+            end_without_answer(&handler, FIRST, "s1", &work, end).await;
+            store
+                .execute_tag_sql_for_test(
+                    "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+                )
+                .unwrap();
+        }
+    }
+}
+
+/// With no model of its own set, the reading of a source behind one recorded
+/// failure, and then its change reading, ask the model that the extraction in
+/// their place would.
+#[tokio::test]
+async fn a_reading_asks_the_model_an_extraction_in_its_place_would() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let config = DaemonConfig {
+        model_chain: vec!["chain/a".into(), "chain/b".into()],
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            model: None,
+            changes: true,
+        },
+        ..capture_config()
+    };
+    bind(&handler, SECOND, &project, "s2", config);
+    let moved = (
+        "m1",
+        "user",
+        "Release branches are cut from main every Tuesday now.",
+    );
+    enqueue_after_failures(&handler, &store, &project, (SECOND, "s2"), moved, 1).await;
+    for (system, answer) in [
+        (
+            crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT,
+            json!({"statements": []}),
+        ),
+        (
+            crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT,
+            json!({"changes": []}),
+        ),
+    ] {
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        assert_eq!(work["system"], system);
+        assert_eq!(work["model"], "chain/b");
+        let submission = json!({
+            "method": "memory.capture.submit",
+            "session_id": "s2",
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": answer.to_string(),
+        });
+        let settled = handler
+            .handle_native_capture_submit(test_route(SECOND), &submission)
+            .await;
+        assert_eq!(body(settled)["state"], "processed");
+    }
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(work["system"], crate::memory_capture::CAPTURE_SYSTEM_PROMPT);
+    assert_eq!(work["model"], "chain/b");
+}
+
+/// One answer quotes a sentence of the message exactly and another in other
+/// words. At eight recorded failures it is the source's last attempt: the exact
+/// memory is stored and the source completes. At eight dispatches with no
+/// failure it is not: the source keeps its text and records its first failure.
+#[tokio::test]
+async fn a_partly_misquoted_answer_is_kept_on_the_last_attempt_by_failures_alone() {
+    for (failures, last) in [(8, true), (0, false)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let message = format!("{THURSDAY} {PNPM}");
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", &message)]).await;
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET attempts=8,failures={failures}"
+            ))
+            .unwrap();
+        let (work, _) = issue(&handler, FIRST, "s1").await;
+        let memories = [PNPM, "Release branches are cut on Thursdays."].map(|quote| {
+            json!({"category": "PROJECT_RULES", "content": quote, "quote": quote, "speaker": "user"})
+        });
+        let output = json!({"version": 1, "decisions": [
+            {"message_id": "source_1", "memories": memories},
+        ]});
+        let submission = json!({
+            "method": "memory.capture.submit",
+            "session_id": "s1",
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": output.to_string(),
+        });
+        handler
+            .handle_native_capture_submit(test_route(FIRST), &submission)
+            .await;
+        let stored: Vec<String> = memory_rows(&handler, &project)
+            .into_iter()
+            .map(|row| row.1)
+            .collect();
+        let (_, _, _, abandoned, text, _) = queue_row(&store, &jobs[0]);
+        assert_eq!(abandoned, None);
+        if last {
+            assert_eq!(stored, [stated(PNPM)]);
+            assert_eq!(job_outcome(&store, &jobs[0]), (true, 9, 8, None));
+        } else {
+            assert_eq!(stored, [""; 0]);
+            let refused = Some("extraction_failed".to_owned());
+            assert_eq!(job_outcome(&store, &jobs[0]), (false, 9, 1, refused));
+            assert_eq!(text, message);
+        }
+    }
+}
+
+/// A chain's member that no request can name is reported by its place in the
+/// chain, once for the request it would have named. A child holds
+/// the test, so the parent reads the daemon's reports.
+#[tokio::test]
+async fn a_chain_member_that_no_request_can_name_is_reported() {
+    const CHILD: &str = "EIDNARA_CHAIN_MEMBER_REPORT_TEST_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(1);
+        });
+        let config = DaemonConfig {
+            model_chain: vec!["chain/up".into(), "bare".into()],
+            ..capture_config()
+        };
+        let (handler, store, _dir, _project) = delivery_handler(config).await;
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        for _ in 0..2 {
+            set_retry_at(&store, &[&jobs[0]], 0);
+            let (work, _) = issue(&handler, FIRST, "s1").await;
+            assert_eq!(work["model"], "chain/up");
+            end_without_answer(&handler, FIRST, "s1", &work, "model_failed").await;
+        }
+        // The process stays until the parent has read this line: an exit drops what is still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_chain_member_that_no_request_can_name_is_reported);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let reported =
+        logged.matches("model 2 of the chain is no provider/model, so no request names it\n");
+    assert_eq!(reported.count(), 1, "{logged}");
+}
+
+/// A first model that no request can name gives way to none: a source with no
+/// failure waits, with nothing recorded, and is extracted once the chain is
+/// changed.
+#[tokio::test]
+async fn a_source_waits_where_no_request_can_name_the_first_model_of_the_chain() {
+    let config = DaemonConfig {
+        model_chain: vec!["bare".into(), "chain/up".into()],
+        ..capture_config()
+    };
+    let (handler, store, _dir, project) = delivery_handler(config).await;
+    let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+    let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+    let answer = body(
+        handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await,
+    );
+    assert_eq!(answer["state"], "pending", "{answer}");
+    let row = (0, 0, None, None, THURSDAY.to_owned(), None);
+    assert_eq!(queue_row(&store, &jobs[0]), row, "nothing is recorded");
+
+    let config = DaemonConfig {
+        model_chain: vec!["chain/up".into()],
+        ..capture_config()
+    };
+    bind(&handler, FIRST, &project, "s1", config);
+    let (work, _) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(work["model"], "chain/up");
+}
+
 /// Three sources share one batch and the provider stops every answer to a
 /// request that holds the first. After the batch fails once, each source is
 /// extracted alone: the first is stopped again, and the other two are
 /// captured by their own requests. The first source's third request carries
 /// no stored rows. Its third failure pauses it, and it stays under `failed`
-/// with its error until the ninth dispatch abandons it.
+/// with its error until its ninth recorded failure abandons it.
 #[tokio::test]
 async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_rows_while_its_batch_is_captured()
  {
@@ -3217,7 +3539,7 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
     stop_answer(&handler, FIRST, "s1", &alone).await;
 
     // The stopped source waits out its longer delay; its batch-mates are ripe.
-    set_retry_at(&store, &[first], i64::MAX);
+    set_retry_at(&store, &[first], now_ms() + 60_000);
     set_retry_at(&store, &[second, third], 0);
     let (work, prompt) = issue(&handler, FIRST, "s1").await;
     assert_eq!(prompt_texts(&prompt), [THURSDAY]);
@@ -3280,11 +3602,11 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
             .iter()
             .map(|job| (job.job_id.as_str(), job.failures))
             .collect::<Vec<_>>(),
-        [(first, 0)],
-        "the pause ends with a fresh failure allowance"
+        [(first, 3)],
+        "the pause keeps the count of recorded failures"
     );
 
-    // The ninth dispatch abandons the source and keeps its error.
+    // A failure of the ninth dispatch, the fourth recorded one, abandons nothing.
     store
         .execute_tag_sql_for_test(&format!(
             "UPDATE memory_capture_jobs SET attempts=8,paused_until_ms=0,retry_at_ms=0 WHERE job_id='{first}'"
@@ -3298,11 +3620,27 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
         "a fresh allowance reads the stored rows again: {prompt}"
     );
     stop_answer(&handler, FIRST, "s1", &last).await;
+    let (attempts, _, _, abandoned, text, _) = queue_row(&store, first);
+    assert_eq!((attempts, abandoned, text.as_str()), (9, None, stopped));
+
+    // The ninth recorded failure abandons the source and keeps its error.
+    store
+        .execute_tag_sql_for_test(&format!(
+            "UPDATE memory_capture_jobs SET failures=8,retry_at_ms=0 WHERE job_id='{first}'"
+        ))
+        .unwrap();
+    let (last, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(
+        prompt["existing_memories"],
+        json!([]),
+        "the third request of an allowance carries no stored rows"
+    );
+    stop_answer(&handler, FIRST, "s1", &last).await;
     let (attempts, _, error, abandoned, text, _) = queue_row(&store, first);
-    assert_eq!((attempts, error.as_deref()), (9, Some("model_failed")));
+    assert_eq!((attempts, error.as_deref()), (10, Some("model_failed")));
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the ninth recorded failure abandons the source"
     );
     assert_eq!(text, "", "an abandoned source releases its text");
     let status = store.memory_capture_status(&digest).unwrap();

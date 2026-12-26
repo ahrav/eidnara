@@ -14,7 +14,7 @@ use kernel::{
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::kernel_daemon::{
-    DOMAIN, KernelDaemon, SESSION, StartOptions, insert_decision, state_kind,
+    DOMAIN, KernelDaemon, SESSION, StartOptions, commit_request, insert_decision, state_kind,
 };
 
 fn transform_request() -> Value {
@@ -344,6 +344,19 @@ async fn a_stalled_consumer_leaves_project_memory_served_from_current_canonical_
     daemon.shutdown().await;
 }
 
+/// Commits a decision in the daemon's project through a `cli` route, which commits also where memory is off.
+async fn commit_through_cli(daemon: &KernelDaemon) {
+    let route = daemon.bind_another(8, "cli").await;
+    let commit = commit_request(
+        daemon.project(),
+        "asserted",
+        "asserted",
+        vec![insert_decision(1)],
+    );
+    let asserted = daemon.call_on(route, commit).await;
+    assert_eq!(state_kind(&asserted), "available", "{asserted}");
+}
+
 /// With memory disabled no canonical read is taken: the pass records no
 /// composition at all, rather than a `canonical` record for a block it never
 /// rendered, and a store that would have withheld is never consulted.
@@ -351,8 +364,7 @@ async fn a_stalled_consumer_leaves_project_memory_served_from_current_canonical_
 async fn a_memory_disabled_pass_takes_no_canonical_read() {
     let daemon =
         KernelDaemon::start_with_project_config(Some(json!({"memory": {"enabled": false}}))).await;
-    let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
-    assert_eq!(state_kind(&asserted), "available");
+    commit_through_cli(&daemon).await;
     // `kernel.read` serves no row on this route, so the scope is the one of the project's root.
     let scope_id = format!("project:{}", daemon.project_digest());
     commit_verified_memory(
@@ -378,6 +390,43 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
     daemon.shutdown().await;
 }
 
+/// A route keeps the configuration it was opened under. Here the open of a session of OpenCode falls inside a save
+/// in place of the project's own file, which holds no byte at that moment, and the save ends before the pass with a
+/// file that leaves memory on. The pass composes no project memory: one that loads the configuration again would.
+#[tokio::test]
+async fn a_pass_on_a_route_opened_inside_a_save_of_the_projects_file_composes_no_project_memory() {
+    let data = tempfile::tempdir().unwrap();
+    let file = data.path().join("project/.eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "").unwrap();
+    let daemon = KernelDaemon::start_with(StartOptions {
+        data: Some(data),
+        harness: "opencode".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    std::fs::write(&file, "{}").unwrap();
+    commit_through_cli(&daemon).await;
+    let scope_id = format!("project:{}", daemon.project_digest());
+    commit_verified_memory(
+        &daemon.store(),
+        "rule",
+        "mem-rule",
+        &scope_id,
+        "PROJECT_RULES",
+        "Keep the public contract.",
+    );
+
+    let response = daemon.call(transform_request()).await;
+    assert_eq!(response["status"], "ok", "{response}");
+    assert!(
+        !served_text(&response).contains("<project-memory>"),
+        "{response}"
+    );
+    assert!(response.get("project_memory").is_none(), "{response}");
+    daemon.shutdown().await;
+}
+
 /// A project's file that gives no object may hold an opt-out that nobody can read, so a daemon that starts beside one
 /// serves no stored memory there. The file that reads is the control: the same rule is in its prompt.
 #[tokio::test]
@@ -393,8 +442,7 @@ async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prom
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), text).unwrap();
         let daemon = KernelDaemon::start_in(data, None).await;
-        let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
-        assert_eq!(state_kind(&asserted), "available", "{name}");
+        commit_through_cli(&daemon).await;
         commit_verified_memory(
             &daemon.store(),
             "rule",
@@ -427,31 +475,11 @@ async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prom
 async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
     const CHILD: &str = "EIDNARA_TEST_CANONICAL_MEMORY_USER_CONFIG";
     if std::env::var_os(CHILD).is_none() {
-        let config_home = tempfile::tempdir().unwrap();
-        let config_dir = config_home.path().join("eidnara");
-        std::fs::create_dir(&config_dir).unwrap();
-        std::fs::write(
-            config_dir.join("eidnara.jsonc"),
+        support::user_tier_child::run_with_user_tier(
+            stringify!(rows_past_the_configured_budget_are_dropped_by_the_reader),
+            CHILD,
             r#"{"memory": {"injection_budget_tokens": 500}}"#,
-        )
-        .unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(stringify!(
-                rows_past_the_configured_budget_are_dropped_by_the_reader
-            ))
-            .arg("--nocapture")
-            .env("XDG_CONFIG_HOME", config_home.path())
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "user-config reader test failed:\n{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
         );
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
         return;
     }
     // The child reads the user tier that its environment names.

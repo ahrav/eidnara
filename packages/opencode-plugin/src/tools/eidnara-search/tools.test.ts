@@ -24,7 +24,7 @@ const toolContext = (sessionID = "ses-search") =>
 const OBJECT_A = `mem_${"a".repeat(32)}`;
 const OBJECT_B = `mem_${"b".repeat(32)}`;
 const LEGACY_NOTE =
-    "Memory: the fused search route is unavailable (disabled); results come from the legacy snapshot scan.";
+    "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.";
 
 /** A kernel client over an in-memory fake; `transport.calls` records every daemon round trip. */
 function kernelHarness(

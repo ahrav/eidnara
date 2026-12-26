@@ -880,8 +880,8 @@ fn parse_capture_batch(
             // Earlier attempts refuse the source, and the extractor is
             // asked again. An answer with no exact quotation left is
             // refused on the last attempt too: the source then pauses after
-            // its third recorded failure, or is abandoned at its dispatch
-            // bound.
+            // its third or sixth recorded failure, or is abandoned at its
+            // ninth.
             let mut misquoted: Vec<CapturedMemory> = Vec::new();
             if last_attempt(index) {
                 distinct_in_category(&decision.memories)?;
@@ -2943,12 +2943,12 @@ impl CaptureWork {
     /// frozen plan, the Kernel holds another receipt for the job, or a
     /// correction's successor id already holds a row: the plan
     /// is released and the source is extracted again after the dispatch
-    /// backoff, until the dispatch cap abandons it. A refusal of the plan as
-    /// frozen counts as a dispatch, so its backoff doubles and the source is
-    /// abandoned at the dispatch cap. Any other failure keeps the plan and
-    /// retries on the dispatch backoff. A failure before the plan was read
-    /// sets the backoff on the job as the queue read it. Returns how the
-    /// publication left the source.
+    /// backoff, or abandoned where it has nine dispatches or more. A refusal of
+    /// the plan as frozen counts as a dispatch, so its backoff doubles and the
+    /// source is abandoned where that count comes to nine or more. Any other
+    /// failure keeps the plan and retries on the dispatch backoff. A failure
+    /// before the plan was read sets the backoff on the job as the queue read
+    /// it. Returns how the publication left the source.
     fn publish_or_recover(
         &self,
         job: &CaptureJob,
@@ -7335,6 +7335,11 @@ mod tests {
         assert_eq!(capture_retry_delay_ms(3), 8_000);
         assert_eq!(capture_retry_delay_ms(7), 128_000);
         assert_eq!(capture_retry_delay_ms(u32::MAX), 128_000);
+        // The queue reads a stored wait as over once it stands further ahead than the longest one.
+        assert_eq!(
+            capture_retry_delay_ms(u32::MAX),
+            memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS
+        );
     }
 
     fn sources() -> Vec<CaptureMessage> {
@@ -20228,36 +20233,20 @@ mod tests {
 
     #[test]
     fn a_sources_last_attempt_is_the_dispatch_before_its_pause_or_its_abandonment() {
-        use memory_store::memory_capture::{MAX_CAPTURE_ATTEMPTS, MAX_CAPTURE_FAILURES};
-        let counted = |failures, attempts| CaptureJob {
-            failures,
-            attempts,
-            ..job("m")
-        };
-        // Two recorded failures: the next failure pauses the source.
-        assert!(!native::is_last_attempt(&counted(0, 0)));
-        assert!(!native::is_last_attempt(&counted(
-            MAX_CAPTURE_FAILURES - 2,
-            1
-        )));
-        assert!(native::is_last_attempt(&counted(
-            MAX_CAPTURE_FAILURES - 1,
-            2
-        )));
-        // A failure at the ninth dispatch or a later one abandons the
-        // source, whatever its recorded failures.
-        assert!(!native::is_last_attempt(&counted(
-            0,
-            MAX_CAPTURE_ATTEMPTS - 2
-        )));
-        assert!(native::is_last_attempt(&counted(
-            0,
-            MAX_CAPTURE_ATTEMPTS - 1
-        )));
-        assert!(native::is_last_attempt(&counted(0, MAX_CAPTURE_ATTEMPTS)));
-        // A count at its largest value is past both bounds.
-        assert!(native::is_last_attempt(&counted(u32::MAX, 0)));
-        assert!(native::is_last_attempt(&counted(0, u32::MAX)));
+        // The third and the sixth recorded failure pause the source, and the
+        // ninth abandons it; the count of dispatches decides none of them.
+        for dispatches in [0, 8, 9, u32::MAX] {
+            let last: Vec<u32> = (0..9)
+                .filter(|&failures| {
+                    native::is_last_attempt(&CaptureJob {
+                        failures,
+                        attempts: dispatches,
+                        ..job("m")
+                    })
+                })
+                .collect();
+            assert_eq!(last, [2, 5, 8], "at {dispatches} dispatches");
+        }
     }
 
     #[test]

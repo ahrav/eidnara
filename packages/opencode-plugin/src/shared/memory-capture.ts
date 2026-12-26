@@ -440,7 +440,12 @@ export type NativeCaptureExecutor = (
     signal: AbortSignal,
 ) => Promise<{ model: string; text: string }>;
 
-/** Only these content-free failures cross back into daemon state or UI logs. */
+/**
+ * Only these content-free failures cross back into daemon state or UI logs. The daemon counts an extraction's
+ * `model_failed` and `output_limit` as failures of the model, which can end the typed turn's extraction, and
+ * the other two as none. Where a call fails, the pump reports an abort by its caller as `cancelled`, whatever the
+ * executor threw. Else it reports an error of any other class, and its own time limit, as `provider_unavailable`.
+ */
 export class NativeCaptureError extends Error {
     constructor(
         readonly code: "provider_unavailable" | "model_failed" | "output_limit" | "cancelled",
@@ -607,7 +612,7 @@ export async function flushMemoryCapture(
                 ? "cancelled"
                 : error instanceof NativeCaptureError
                   ? error.code
-                  : "model_failed";
+                  : "provider_unavailable";
             const settled = await release(lease, code);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other

@@ -15,6 +15,8 @@ import {
  *     https://github.com/earendil-works/pi-mono/blob/main/packages/ai/src/utils/overflow.ts
  */
 
+const COUNTED_LIMIT = /exceeds the limit of \d+/i;
+
 /**
  * emerge.
  *
@@ -29,7 +31,7 @@ export const OVERFLOW_PATTERNS: ReadonlyArray<RegExp> = [
     /reduce the length of the messages/i, // Groq
     /maximum context length is \d+ tokens/i, // OpenRouter, DeepSeek, vLLM
     /maximum model length is \d+/i, // vLLM
-    /exceeds the limit of \d+/i, // GitHub Copilot
+    COUNTED_LIMIT, // GitHub Copilot
     /exceeds the available context size/i, // llama.cpp server
     /greater than the context length/i, // LM Studio
     /context window exceeds limit/i, // MiniMax
@@ -231,6 +233,30 @@ function matchOverflowPattern(message: string): RegExp | undefined {
         if (pattern.test(message)) return pattern;
     }
     return undefined;
+}
+
+const WINDOW_PATTERNS = [
+    ...OVERFLOW_PATTERNS.filter((pattern) => pattern !== COUNTED_LIMIT),
+    /prompt(?: token count of [\d,]+)? exceeds the limit of \d+/i, // GitHub Copilot
+    // z.ai, LiteLLM, Together AI, DashScope, Anthropic and Cohere
+    /prompt (?:too long|exceeds max length)|context window exceeded|longer than the model'?s context length|range of input length should be|exceed context limit|size limit exceeded by \d+ tokens|tokens in the prompt cannot exceed \d+/i,
+    // LiteLLM, Poolside, DS4, OpenCode Go and Anthropic
+    /maximum (?:context|allowed input) length|configured context size is|decoded body exceeds \d+ bytes|request_too_large/i,
+];
+
+/**
+ * Whether the head of a provider's text names the model's window or the size of the request. Unlike
+ * `detectOverflow` it takes no other numeric limit than a prompt's and no 413 beside a word of a request, by which
+ * quotas and server faults are told as well, and it knows some more providers' wordings.
+ */
+export function namesWindow(text: string): boolean {
+    const head = text.slice(0, MAX_SCAN_CHARS);
+    return WINDOW_PATTERNS.some((pattern) => pattern.test(head));
+}
+
+/** Whether a text holds a wording by which providers tell a long request, a throttle and a used-up quota alike. */
+export function countsTokens(text: string): boolean {
+    return /too many tokens|token limit exceeded/i.test(text) || COUNTED_LIMIT.test(text);
 }
 
 function hasStatus413(message: string): boolean {
