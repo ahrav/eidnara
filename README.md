@@ -55,6 +55,10 @@ sessions, and a long session keeps working inside its context window.
   approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
   is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
   is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval.
+  Where you no longer have that reply, state the rule once more and look in the daemon's log,
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, for the line `rejected: it repeats rejected memory` that ends in
+  the memory's id; `/eidnara-memory-mark mark_stale` with that id takes the rejection back. A rejection stays with the
+  directory's path, as the statements do, so it also keeps the rule out of another project that comes to stand there.
   In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
   Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
   until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
@@ -162,8 +166,10 @@ name on a new machine, begins without its statements, and so does a copy; they s
 and a link at the old path does not bring them back. A directory at the old path does: move the project back, or make a
 directory there, and a session in it has them and can list and retire them. So a new project made at the old path begins
 with the old project's statements as its own, and nothing says so: run `/eidnara-memory-mark list` in it and reject each
-that is not its own. What you state at the new place stays with the new path. Close the harness before you move a
-project: a session that is open while you rename goes on storing for the old path. A Pi session of the old place that
+that is not its own. What you state at the new place stays with the new path. To give a project a second name and keep
+its memory, leave it where it is and make a link with the new name: a session started through a link has the memory of
+the directory behind it. Close the harness before you move a project: a session that is open while you rename goes on
+storing for the old path. A Pi session of the old place that
 you continue in the new one stores nothing you state there, and its status line says so, until you take Pi's choice
 `Fork into` or run `/clone`. A session that OpenCode continues (`-c`, `-s`, its list of sessions) keeps the memory of
 the directory it began in, also where you started OpenCode in a copy or in the renamed directory. To take the memory to
