@@ -1118,11 +1118,12 @@ async fn installed_records_alone_register_a_family_the_route_serves() {
     daemon.shutdown().await;
 }
 
-/// An embedding call that returns, but later than the search's budget. Under the production limits a stored memory
-/// is committed and served; then each of three searches meets a native call that takes 5.5 s, half a second more
-/// than the budget of 5 s. Each search answers the memory from its lexical and exact lanes with the dense lane
-/// reported `slow`, where a wait with the whole budget would answer `deadline` with no entry. A second search beside
-/// the same call meets `busy`, and once the call has returned the dense lane serves again.
+/// An embedding call that returns, but later than the search's budget. Under the route's production limits a stored
+/// memory is committed and served; then each of three searches meets a native call that takes 5.5 s, half a second
+/// more than the budget of 5 s. Each search answers the memory from its lexical and exact lanes with the dense lane
+/// reported `slow`, where a wait with the whole budget would answer `deadline` with no entry. The lane is the
+/// fixture's, which lets no query wait, so a second search beside the same call meets `busy` at once, where the
+/// shipped lane lets four wait. Once the call has returned the dense lane serves again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
