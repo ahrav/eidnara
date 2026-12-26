@@ -161,6 +161,9 @@ describe("Pi start notice delivery order", () => {
             expect(notify).toHaveBeenCalledTimes(1);
             expect(notify.mock.calls[0]?.[0]).toContain("data_dir_insecure");
             expect(notify.mock.calls[0]?.[0]).toContain("Suggested fix: secure data directory.");
+            expect(notify.mock.calls[0]?.[0]).toContain(
+                `Eidnara refuses its data root '${root}/..': its name goes up with \`..\`.`,
+            );
             expect(notify.mock.calls[0]?.[1]).toBe("warning");
             expect(prepare).not.toHaveBeenCalled();
             expect(dial).not.toHaveBeenCalled();

@@ -45,7 +45,11 @@ import {
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
 import { remediationForReason } from "../../shared/host-lifecycle/contract";
-import { defaultConnectionFileSelector } from "../../shared/host-lifecycle/paths";
+import {
+    type ConnectionFileSelector,
+    defaultConnectionFileSelector,
+} from "../../shared/host-lifecycle/paths";
+import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
 import { log } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
@@ -86,8 +90,8 @@ export interface ManagedDemandStart {
         deadlineMs?: number;
         startupEnvelope?: NativeStartupEnvelope;
     }): Promise<ManagedDemandResult>;
-    /** Reports a refused default root through the startup announcer without preparing a launch. */
-    reportRefusedRoot?: () => void;
+    /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
+    reportRefusedRoot?: (obstacle?: string) => void;
 }
 
 export interface HostModuleTransportOptions {
@@ -436,9 +440,10 @@ export function createLazyManagedDemandStart(
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
         };
     };
-    start.reportRefusedRoot = () => {
+    start.reportRefusedRoot = (obstacle) => {
         const reason = "data_dir_insecure";
-        options.onRefusal?.(reason, remediationForReason(reason), undefined, "unavailable");
+        const remediation = remediationForReason(reason);
+        options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
     return start;
 }
@@ -709,7 +714,7 @@ function refusedRoute(last: HostCallError): HostCallError {
 
 export class HostModuleTransport {
     private connectionFile: string | null;
-    private readonly selectDefaultConnectionFile: (() => string | null) | undefined;
+    private readonly selectDefaultConnectionFile: ConnectionFileSelector | undefined;
     private readonly connectionOrigin: ConnectionOrigin;
     private readonly demandStart: ManagedDemandStart | undefined;
     private readonly moduleId: string;
@@ -1536,7 +1541,10 @@ export class HostModuleTransport {
     private requireConnectionFile(): string {
         const connectionFile = this.connectionFilePath;
         if (connectionFile === null) {
-            if (this.canDemandStart()) this.demandStart?.reportRefusedRoot?.();
+            if (this.canDemandStart()) {
+                const refused = this.selectDefaultConnectionFile?.resolution();
+                this.demandStart?.reportRefusedRoot?.(refusedRootObstacle(refused));
+            }
             throw Object.assign(new Error("managed data directory is insecure"), {
                 code: "data_dir_insecure",
             });
