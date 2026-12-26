@@ -49,4 +49,5 @@ None; every check reads bound route state.
   agree or disagree with it.
 - Missing evidence: none.
 - Conclusion: resolved with answer - the binding is authoritative, a
-  disagreeing claim is refused, an absent claim is accepted.
+  disagreeing claim is refused, an absent claim is accepted. On a route whose
+  memory is off no claim is read: it answers `disabled` ahead of the body.

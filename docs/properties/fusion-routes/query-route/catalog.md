@@ -27,9 +27,12 @@ that composes the exact and lexical lanes over it.
 
 Parent Q3 decisions recorded here: `retrieval.query` is handler business
 semantics behind the existing `method` envelope, so `docs/host-wire-protocol.md`
-is unchanged; the route binding's harness is authoritative, a `harness` claim
-that disagrees with it is refused as `unauthorized`, and an absent claim is
-accepted. Parent Q5 decisions recorded here: the wire terminal set is
+is unchanged; the route binding's harness is authoritative. Once the session and
+the `project_root` have passed, a route whose memory is off answers `disabled`,
+and on any other a store that is not ready answers its state; behind both the
+body is parsed, a `harness` claim that disagrees with the binding is refused as
+`unauthorized`, and an absent claim is accepted. Parent Q5 decisions recorded
+here: the wire terminal set is
 `unauthorized`, `deadline`, `cancelled`, `lane_unavailable`,
 `required_context_failure`, and `disabled`; a lane that fails for a reason
 other than the budget is reported `unavailable` for that lane with one code
@@ -285,8 +288,9 @@ Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
 `scope_harness_and_disable_are_decided_before_any_candidate_read` and
 `a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set`.
 Guarantee: A request naming another project root or an unbound session is
-refused before the body is parsed; on a route whose memory is on, a `harness`
-claim other than the route binding's is refused as soon as the body is parsed,
+refused before the body is parsed; on a route whose memory is on, over a
+ready store, a `harness` claim other than the route binding's is refused as
+soon as the body is parsed,
 before the limit set, the budget, any candidate row, or any payload byte is
 read; the binding is the only authority and no request field grants scope. The
 claim lives in the body, so on such a route a body that fails to parse is
@@ -580,8 +584,9 @@ Exercised: yes - `crates/daemon/tests/query_route.rs`
 `a_single_declared_lane_serves_and_no_lane_is_refused`;
 `crates/daemon/tests/query_route_handler.rs`
 `the_running_daemon_serves_the_route_from_its_converged_family`.
-Guarantee: An authorized query over healthy lanes with a sufficient budget
-returns a nonempty `fused` answer whose entry order equals the U2 fusion of
+Guarantee: On a route whose memory is on, an authorized query over healthy lanes
+with a sufficient budget returns a nonempty `fused` answer whose entry order
+equals the U2 fusion of
 the lanes' own rankings, with both declared lanes `complete`, the dense lane
 `undeclared`, and raw scores retained per lane.
 Check: `always` - over a projection populated from the daemon's kernel, the
