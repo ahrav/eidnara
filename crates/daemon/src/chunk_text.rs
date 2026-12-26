@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(parses() - before, 1);
         let over = lift(1024 * 1024 + 1);
         let part = ("Lift it.".to_owned(), Some((&*over, "Lift it.")));
-        assert_eq!(user_text_ranges("user", "m", &[part]), [0..8]);
+        assert_eq!(user_text_ranges("user", "m", &[part]), vec![0..8]);
     }
 
     proptest! {

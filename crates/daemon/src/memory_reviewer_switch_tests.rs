@@ -5909,7 +5909,7 @@ async fn a_templates_body_neither_replaces_a_statement_nor_reads_as_the_users() 
     assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
-/// A correction the user gives to Pi's `/eidnara-aug` replaces an earlier statement as one typed alone does: the plugin offers memory capture the prompt, and the row beside it, whose text holds the researcher's block, is captured as a source that names the prompt as its typed line.
+/// A correction the user gives to Pi's `/eidnara-aug` replaces an earlier statement as one typed alone does: the plugin offers memory capture the prompt, and the row beside it, which holds the researcher's block and names the prompt as its typed line, is captured as a source.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_given_to_pis_aug_replaces_a_statement_as_a_typed_one_does() {
     let text = format!(
