@@ -25,8 +25,9 @@ import {
  * The queue holds them in typed order: the offer at the third submit sends the statement typed while
  * no daemon ran ahead of the new one. The daemon reads its queue in the order of the rows
  * (`created_at_ms`, the enqueue time, then `rowid`), so with the third statement ahead of the second
- * the earlier one would be extracted last, and where the model names the stored rule it contradicts
- * as replaced, the next session would be given the rule the user had corrected.
+ * the earlier one would be extracted last where no source waits for a retry, and where the model
+ * names the stored rule it contradicts as replaced, the next session would be given the rule the
+ * user had corrected.
  */
 
 const piPrereqs = detectPiPrereqs();

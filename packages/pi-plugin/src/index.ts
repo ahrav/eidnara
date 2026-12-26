@@ -1418,15 +1418,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * daemon may not have taken of the last 48 hours, so that its queue takes the messages in the
      * branch's order: the entries behind the stored leaf, or from the branch's start where this
      * process holds none, up to the one the pairing last read. The daemon can still extract out of
-     * that order: a source that waits for a retry lets later ones pass, and its clock can step
-     * back between two calls. Where the branch no longer holds that leaf or that last entry, the
-     * offer is the new entries alone. Those carry no age bound: the run's end skips one that a
-     * clock's step put past 48 hours. Where the daemon refuses an offer for what it holds, the new
-     * entries go alone, so that an entry it never takes holds back no newly typed statement; a full
-     * queue, a failed store or a lost call keeps the order for a later offer. The offer does not
-     * wait for the daemon; the run's end, a switch and the shutdown await it before they read the
-     * branch or close the session's routes, and the checkpoint's receipts then skip the same
-     * message.
+     * that order: a source that waits for a retry lets later ones pass, and its clock, which dates
+     * each source, can step back between two. Where the branch no longer holds that leaf or that
+     * last entry, the offer is the new entries alone. Those carry no age bound: the run's end skips
+     * one that a clock's step put past 48 hours. Where the daemon refuses an offer for what it
+     * holds, the new entries go alone, so that an entry it never takes holds back no newly typed
+     * statement; a full queue, a failed store or a lost call keeps the order for a later offer. The
+     * offer does not wait for the daemon; the run's end, a switch and the shutdown await it before
+     * they read the branch or close the session's routes, and the checkpoint's receipts then skip
+     * the same message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         // The pairing moves this mark past the entries it pairs.
