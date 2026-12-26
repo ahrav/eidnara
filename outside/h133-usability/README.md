@@ -77,3 +77,19 @@ One run each unless a row says more; `reports/runs.summary` holds the last three
 
 A pass here says that no case and no variation of the release caught this client; it does not say that the
 client keeps every rule of the contract, as the `JSON.parse` row shows.
+
+## What was changed behind the first pass
+
+The client passed the release's cases as first written. Three things in `client/` were changed later, each from
+what the reference showed and the document had left open or I had read otherwise:
+
+- an operation word that no version defines is dropped from a capability's `operations` (walk, row 24);
+- the rules on a member that stands twice and on text reach into the object of a member that the contract defines
+  for another outcome, and a string where the contract defines another type is passed over whatever it holds
+  (row 27);
+- `filter.ts` ends with status 1 and no answer on a Bind for which its client has no answer, and with status 1
+  behind a gateway that ended by itself; as first written it started a second gateway for a Bind behind the end
+  of the first (the header of `examples/client_filter.rs` at the tag says what such a program does).
+
+It still discards an answer line that holds a value outside the bound its table gives, where the reference hands
+the value on (row 26); that is the reading the lead named as the default for the contract's sentence.
