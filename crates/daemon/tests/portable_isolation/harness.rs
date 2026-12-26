@@ -559,8 +559,8 @@ impl Table {
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment.
-    pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, requires: &str) {
-        let cells = format!("{probe} | {answered} | {requires} | same | - | -");
+    pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
+        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
         self.report(name, Report::Same, cells);
     }
 
@@ -582,7 +582,7 @@ impl Table {
         self.finished = true;
         println!(
             "\n### Case {}: {} ({})\n\n\
-             | row | probe | answered today | isolation requires | verdict | class | unit |\n\
+             | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
              | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
             self.case,
             self.title,
