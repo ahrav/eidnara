@@ -264,7 +264,7 @@ Workspace nextest includes daemon library and integration targets
 (`.github/workflows/ci.yml:413-417`). The budget-reader integration check loads
 a 500-token user config, asserts row trimming, and checks that a second excluded
 row leaves the revision and the rendered block as they were
-(`crates/daemon/tests/transform_canonical_memory.rs:390-523`). The absence of
+(`crates/daemon/tests/transform_canonical_memory.rs:482-595`). The absence of
 CI or integration execution is therefore not an open config-layer gap. Every
 check remains `unaudited`; source inclusion does not establish oracle adequacy.
 
@@ -335,7 +335,7 @@ that source-catalog contract, not a census of all current user-facing docs.
 | --- | --- | --- | --- | --- |
 | `execute_threshold_percentage` (scalar) | `65.0` (`config.rs:21`, `config.rs:115`) | `65`, range `20-90` (`CONFIGURATION.md:167` (source-catalog path, not present at HEAD)) | `clamp(1.0, 90.0)` (`config.rs:750-752`); project tier may only raise (`config.rs:682-686`, `config.rs:734-744`) | Yes. **Divergent**: documented lower bound `20`, enforced `1` |
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
-| `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:5447-5454`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
+| `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:6733-6740`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
 | `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1755-1758` in the current tree). In the current tree a value that is no boolean, and a `memory` that is no object, read as `false` in either tier with a warning (`memory_enabled_at`), and a tier that parsed and is rejected keeps its opt-out |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
@@ -549,7 +549,7 @@ range for each key from a user-only resolution, and the third compares the
 bounds and the default with the plugin schema. The default, precedence, and
 tier-policy checks named in the evidence remain `unaudited`; project rejection
 is not evidence that a user-tier range is enforced. The reader
-integration check at `crates/daemon/tests/transform_canonical_memory.rs:390-523`
+integration check at `crates/daemon/tests/transform_canonical_memory.rs:482-595`
 loads a 500-token user value and checks trimming and revision stability; status
 `unaudited`. It does not supply an out-of-range budget.
 Impact: losing the range check would let a user value that the plugin loaders
@@ -796,7 +796,7 @@ Required faults and enabling state: a per-model map keyed only by a
 `provider/*` wildcard, with distinct wildcard and default values. Compare a TTL
 map with a scheduler percentage map through direct calls. The daemon's config
 adapter selects a scalar threshold, not the scheduler map path
-(`transform.rs:5447-5454`).
+(`transform.rs:6733-6740`).
 Confidence: high - [evidence](evidence/dec-a-model-key-lookup-walk-has-two-implementations-that-disagree.md).
 The TTL walk includes the wildcard (`config.rs:354-410`); the scheduler walk
 does not (`scheduler.rs:810-830`), and its consumers fall back to `default`
@@ -1516,8 +1516,8 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: partial - `transform.rs:20278` supplies `"absolute_ordinal": 2_414`
-and `:27809` and `:27942` supply `1` and `3`, so the explicit path is
+Exercised: partial - `transform.rs:20293` supplies `"absolute_ordinal": 2_414`
+and `:27824` and `:27957` supply `1` and `3`, so the explicit path is
 exercised. Nothing supplies a duplicate or a zero, which are the producer's two
 documented non-dense cases, and nothing asserts the relationship between
 `max(ordinal)` and message count.
@@ -1748,7 +1748,7 @@ multiset of `callID` values across all `tool` parts has no repeats.
 not a code point that must never execute, it is a check that must never find
 anything.
 Fault/timing angle: none temporal. The ordering that matters is layer ordering:
-the wire-level guard runs first on `ServedMessage` (`transform.rs:12147`), the
+the wire-level guard runs first on `ServedMessage` (`transform.rs:12260`), the
 wire-level guard runs last on the encoded JSON (`codec/opencode.rs:370`). A
 duplicate introduced *by encoding* is visible only to the second guard, and the
 encoder's own comment at `:750-753` describes exactly that case: "two
@@ -1763,15 +1763,15 @@ Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-gu
 `codec/opencode.rs:462-470` read at `HEAD`: the body is
 `let duplicates = ...; debug_assert!(duplicates.is_empty(), ...)` and nothing
 else, so in release the function computes a `Vec` and discards it. Compared
-against `transform.rs:11231-11249`, which `debug_assert!`s at `:11246` and then
-has `#[cfg(not(debug_assertions))]` at `:11251` opening a heal branch that
+against `transform.rs:12260-12277`, which `debug_assert!`s at `:12272` and then
+has `#[cfg(not(debug_assertions))]` at `:11265` opening a heal branch that
 drops the later duplicate and its paired result. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `codec/opencode.rs:438-460` over `MessageV2Json` and
-`transform.rs:11235` over `ServedMessage`.
-Existing check: partial and at the wrong layer. `transform.rs:21509` and
-`:21522` exercise `enforce_unique_tool_use_ids` including its heal path.
+`transform.rs:12132` over `ServedMessage`.
+Existing check: partial and at the wrong layer. `transform.rs:24403` and
+`:24413` exercise `enforce_unique_tool_use_ids` including its heal path.
 Nothing exercises `assert_unique_tool_use_ids`. Status `unaudited`.
 Impact: a provider request containing two `tool_use` blocks with one id, which
 Anthropic-shaped providers reject outright, so the failure mode is a hard
