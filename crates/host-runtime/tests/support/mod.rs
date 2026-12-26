@@ -860,6 +860,8 @@ impl TestHost {
             limits: HostLimits {
                 // The limit must accommodate one 64 MiB frame.
                 max_resident_bytes: host_runtime::config::MIN_RESIDENT_BYTES * 2,
+                // The tests count the capacity of `max_connections` exactly.
+                own_connections: 0,
                 ..Default::default()
             },
             ..Default::default()

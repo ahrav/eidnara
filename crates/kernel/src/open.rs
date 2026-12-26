@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 use rustix::fs::OFlags;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::{BufReader, ErrorKind, Read, Sink, sink};
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -418,7 +418,7 @@ impl KernelStore {
                 hook.as_mut()
                     .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase)),
             )?,
-            HeaderState::Kernel => match classify_existing_family(&db_path)? {
+            HeaderState::Kernel => match classify_existing_family(&db_path, read_through)? {
                 OpenIdentity::Exact { highest_commit } => {
                     if recorded? > Some(highest_commit.max(0)) {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
@@ -1036,14 +1036,40 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
 }
 
-/// The first 100 bytes of the file at `path`, SQLite's database header, read through no link and without waiting on a
-/// FIFO.
+/// The main file at `path`, opened to read: a link in the file's own place is refused, and a FIFO is not waited on. The
+/// opened entry is refused where it is no regular file: it may have taken the file's place since the check of its kind.
+fn open_main_file(path: &Path) -> std::io::Result<File> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = File::from(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?);
+    if !file.metadata()?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
+}
+
+/// The first 100 bytes of the file at `path`, SQLite's database header.
 fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     let mut header = [0_u8; 100];
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let file = rustix::fs::open(path, flags, rustix::fs::Mode::empty())?;
-    File::from(file).read_exact(&mut header)?;
+    open_main_file(path)?.read_exact(&mut header)?;
     Ok(header)
+}
+
+/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
+/// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
+/// page cache.
+///
+/// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
+/// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
+/// order let the system read ahead of them. A `posix_fadvise` with `WILLNEED` does not stand in for the reads: one
+/// call brings a bounded window of the file. The `-wal` is left out, since SQLite reads it in order itself where it
+/// rebuilds the log's index.
+fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
+    let file = open_main_file(path)?;
+    let length = file.metadata()?.len();
+    let mut file = BufReader::with_capacity(1 << 20, file.take(length));
+    let mut taken = W::default();
+    std::io::copy(&mut file, &mut taken)?;
+    Ok(taken)
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -1256,14 +1282,28 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// it makes one of no bytes, which reads as none.
 ///
 /// A standing `-journal` that is no regular file is refused here: SQLite opens it by name, and would wait on a FIFO
-/// that has no writer.
+/// that has no writer. The check is made again behind the read below, and then of the main file too.
 ///
 /// One journal is rolled back ahead of this: the journal of a first open that its process's end cut ([`CutFirstOpen`]).
 /// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL, the database's
 /// second transaction, which such a journal shows unfinished.
-fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
-    let journal = fs::symlink_metadata(suffix_path(path, "-journal"));
-    if journal.is_ok_and(|journal| !journal.is_file()) {
+///
+/// `read_ahead` reads the main file through ahead of the check. It runs behind that refusal, so a refused family costs
+/// no read, and ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on
+/// it. A read that fails changes no answer: the check opens the path for itself and answers for the file it finds
+/// there.
+fn classify_existing_family(
+    path: &Path,
+    read_ahead: impl FnOnce(&Path) -> std::io::Result<Sink>,
+) -> Result<OpenIdentity, KernelError> {
+    let journal = suffix_path(path, "-journal");
+    let irregular = |entry: &Path| fs::symlink_metadata(entry).is_ok_and(|found| !found.is_file());
+    if irregular(&journal) {
+        return Err(KernelError::Inconclusive);
+    }
+    let _ = read_ahead(path);
+    // The read of a file out of the page cache can take seconds, and SQLite opens both names anew.
+    if irregular(path) || irregular(&journal) {
         return Err(KernelError::Inconclusive);
     }
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
@@ -1298,13 +1338,16 @@ enum OpenIdentity {
 /// that record is damaged: the paths of the store's file and of the record. Writes to neither. The store opens again
 /// with its directory restored from a backup, or with the record removed, which gives up the commits behind it. To be
 /// asked behind an open that answered [`KernelError::Inconclusive`]: the record is read first,
-/// so a running store that commits between the two reads is not named, and one that restores there can be.
+/// so a running store that commits between the two reads is not named, and one that restores there can be. The
+/// calling process must hold no connection to the store: the header's read closes a descriptor of its file, which
+/// drops every SQLite lock the process holds on it.
 pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     let store = root.join("kernel.sqlite");
     let recorded = CommitRecord::position(&open_root_directory(root).ok()?);
     let highest_commit = match inspect_header(&store).ok()? {
         HeaderState::Pristine => 0,
-        HeaderState::Kernel => match classify_existing_family(&store).ok()? {
+        // No read ahead: this asks under no lease, and an open that failed at the check or behind it made the read.
+        HeaderState::Kernel => match classify_existing_family(&store, |_| Ok(sink())).ok()? {
             OpenIdentity::Exact { highest_commit } => highest_commit,
             OpenIdentity::Mismatch => return None,
         },
@@ -1809,6 +1852,109 @@ mod tests {
         std::thread::spawn(move || answer.send(read_header(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// The read ahead of the page check takes the main file's bytes up to the length it had at the open. A link or a
+    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on.
+    #[test]
+    fn the_read_ahead_of_the_check_takes_the_file_to_its_length_and_refuses_a_link_and_a_fifo() {
+        let dir = tempfile::tempdir().unwrap();
+        let [file, link, fifo] = ["file", "link", "fifo"].map(|name| dir.path().join(name));
+        let bytes: Vec<u8> = (0..2_500_000_u32).map(|at| (at % 251) as u8).collect();
+        fs::write(&file, &bytes).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+
+        let taken: Vec<u8> = read_through(&file).unwrap();
+        assert!(taken == bytes, "the read took other bytes than the file's");
+        assert!(read_through::<Sink>(&link).is_err());
+        // A regular file of length 0 that has bytes to read stands for one that grows behind its open.
+        let grown = Path::new("/proc/self/stat");
+        assert!(!fs::read(grown).unwrap().is_empty());
+        assert_eq!(read_through::<Vec<u8>>(grown).unwrap(), b"");
+        // A read that waits on the FIFO never answers, so it runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
+        let waited = std::time::Duration::from_secs(30);
+        assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// A FIFO that holds the bytes of a header is refused by its kind, and no byte of it is taken.
+    #[test]
+    fn a_fifo_that_holds_bytes_is_neither_read_as_a_header_nor_drained() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("fifo");
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+        let flags = OFlags::RDWR | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let mut held = File::from(rustix::fs::open(&fifo, flags, owner).unwrap());
+        std::io::Write::write_all(&mut held, &[7; 100]).unwrap();
+
+        assert!(read_header(&fifo).is_err());
+        assert!(read_through::<Sink>(&fifo).is_err());
+        let mut left = [0; 100];
+        held.read_exact(&mut left).unwrap();
+        assert_eq!(left, [7; 100]);
+    }
+
+    /// The classification runs the read it is given behind the refusal of a `-journal` that is no regular file and
+    /// ahead of its connection, and gives the same answer behind a read that failed. A link or a FIFO put in the main
+    /// file's or the journal's place during the read is refused.
+    #[test]
+    fn the_classification_reads_ahead_behind_its_refusal_and_ignores_a_failed_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        drop(KernelStore::open(&root).unwrap());
+        let store = root.join("kernel.sqlite");
+        let journal = suffix_path(&store, "-journal");
+
+        let mut read = false;
+        let failed = |_: &Path| {
+            read = true;
+            Err(ErrorKind::Other.into())
+        };
+        assert!(matches!(
+            classify_existing_family(&store, failed),
+            Ok(OpenIdentity::Exact { .. })
+        ));
+        assert!(read, "the classification made no read");
+
+        // A connection opened ahead of the read would answer for the store that stood there before it.
+        let aside = dir.path().join("aside");
+        let replaced = |_: &Path| {
+            fs::rename(&store, &aside)?;
+            fs::write(&store, [0x5a; 8192]).map(|()| sink())
+        };
+        let refused = classify_existing_family(&store, replaced);
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        fs::rename(&aside, &store).unwrap();
+
+        // An entry put in either name's place during the read is refused as one that stood there before it.
+        let linked = |_: &Path| {
+            fs::rename(&store, &aside)?;
+            std::os::unix::fs::symlink(&aside, &store).map(|()| sink())
+        };
+        let refused = classify_existing_family(&store, linked);
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        fs::rename(&aside, &store).unwrap();
+        // SQLite waits on a FIFO in the journal's place, so that classification runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        let (path, fifo) = (store.clone(), journal.clone());
+        std::thread::spawn(move || {
+            let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+            let blocked = |_: &Path| {
+                rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner)?;
+                Ok(sink())
+            };
+            answer.send(classify_existing_family(&path, blocked).err())
+        });
+        let waited = std::time::Duration::from_secs(30);
+        let refused = answered.recv_timeout(waited);
+        assert_eq!(refused, Ok(Some(KernelError::Inconclusive)));
+
+        let refused = classify_existing_family(&store, |_| panic!("a refused family was read"));
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
     }
 
     #[test]

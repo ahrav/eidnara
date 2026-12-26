@@ -2561,6 +2561,22 @@ impl crate::Handler {
         });
         self
     }
+
+    /// A route's configuration loads the user tier under `config_home` in place of the environment's, so a test that needs one changes no environment that another thread reads. As [`Self::without_user_tier_for_test`] otherwise.
+    pub fn with_user_tier_in_for_test(mut self, config_home: &Path) -> Self {
+        let base = config_home.join("eidnara/eidnara");
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .tier_reader = Arc::new(move |project_root, held| match project_root {
+            Some(_) => read_tier(project_root, held),
+            None => Some(read_discovered(
+                None,
+                discover_user_tier(base.clone()),
+                held,
+            )),
+        });
+        self
+    }
 }
 
 #[cfg(test)]

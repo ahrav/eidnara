@@ -119,7 +119,7 @@ interface CallMarks {
     firstRole?: unknown;
     /**
      * SHA-256 of the first sent message's text, m0 on a published pass and Pi's summary otherwise,
-     * without a project-memory block that ends it.
+     * without the user's profile, the project memory or the summaries of m1 behind it.
      */
     firstTextSha?: string;
     agentEndStart?: number;
@@ -127,10 +127,21 @@ interface CallMarks {
 }
 
 /**
- * What an eviction writes of an m0 text, by the rule of the plugin's `withoutMemoryBlock`. A build
- * from before that rule writes the block too; with both texts cut, either build compares equal.
+ * What an eviction writes of an m0 text, by the rule of the plugin's `historyOf`. A build from
+ * before that rule writes the profile and the project memory too, and a later one the summaries of m1
+ * behind m0; with all these texts cut, each build compares equal.
  */
-function evicted(m0: string): string {
+function evicted(text: string): string {
+    const since = text.lastIndexOf("\n\n<session-history-since>\n");
+    const whole =
+        since >= 0 && text.endsWith("\n</session-history-since>") ? text.slice(0, since) : text;
+    const behind = (tag: string, from: number): number => {
+        const close = `\n</${tag}>\n\n`;
+        const end = whole.startsWith(`<${tag}>\n`, from) ? whole.indexOf(close, from) : -1;
+        return end < 0 ? from : end + close.length;
+    };
+    const profileAt = behind("project-docs", 0);
+    const m0 = whole.slice(0, profileAt) + whole.slice(behind("user-profile", profileAt));
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);

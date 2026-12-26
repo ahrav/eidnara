@@ -3,25 +3,33 @@
 //! project paths and session identifiers. One test a case, `case1_two_users` to `case6_identical_names`.
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
-//! `principal`, `host_session`, `directory` with `existing_project`) and through a data root of its own for a
-//! daemon. A reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them; probes
-//! 5.6 and 6.8 read through a route of the test's own daemon client, as a plugin reads. Those two and 1.4, 5.3, 5.7,
-//! 5.8, 6.2 and 6.3 also look into the kernel's store or the files under the data root, which no host is given. A
-//! writer is the gateway library's `seed`, bound as the writing principal and named as the commit's actor, or a
-//! route at a project's root with the harness `opencode`, as a plugin's memory tool writes. Version 1 of the
-//! contract defines no write, so these two are the writes a host has.
+//! `principal`, `host_session`, `directory` with `existing_project`), through a data root of its own for a daemon
+//! and, in 1.8 and 1.9, through the sessions of a plugin's route. A reader is an `eidnara-host gateway` process that is
+//! sent request lines, as a host sends them; probes 1.8, 1.9, 5.6 and 6.8 read through a route of the test's own daemon
+//! client, as a plugin reads. Probes 1.4, 1.9, 5.3, 5.6, 5.7, 5.8, 6.2, 6.3 and 6.8 also look into the kernel's store
+//! or the files under the data root, which no host is given. A writer is the gateway library's `seed`, bound as the
+//! writing principal and named as the commit's actor, a route at a project's root with the harness `opencode`, as a
+//! plugin's memory tool writes, or, in 1.8, a route with the harness `pi` that captures what its user typed, as a
+//! plugin does. Version 1 of the contract defines no write, so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
-//! fails there, and it reports itself as `same`, where that answer is the one isolation requires or the contract
-//! leaves the matter to the host, or as registered. A registered probe has a row in
-//! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
+//! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
+//! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
+//! or says that a deployment gets that answer. An answer that a unit of #1622 changes stays registered, also where
+//! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
+//! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
+//! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
+//! its class, the unit that removes the row and today's answer. On a real build's daemon alone, probes 1.8 and 1.9
+//! report instead that they did not run there, with the reason.
+//!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
-//! probe's assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number,
-//! and no probe changes its name.
+//! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
+//! assertion, cites the sentence, pairs the two in `cited::ruling`, reports the probe `same` and removes its row; a
+//! new probe takes its case's next free number, and no probe changes its name.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
-//! two tests of a case's last step print for a case that has no probe:
+//! harness's own tests print for a case 0 that the registry does not have and for a case with no probe:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
@@ -39,9 +47,11 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows. One assertion differs: a real build's daemon also serves a plugin's route the source descriptors of
-//! the memories it serves, which the fixture daemon does not publish. So 5.6 waits for them behind the switch alone,
-//! and expects its own note's and no other team's; a run on the fixture daemon shows nothing of descriptors.
+//! the same rows but for 1.8 and 1.9, which do not run on a real build's daemon: it gets no user configuration here,
+//! and capture issues no lease until one names a model. One assertion differs: a real build's daemon also serves a
+//! plugin's route the source descriptors of the memories it serves, which the fixture daemon does not publish. So 5.6
+//! waits for them behind the switch alone, and expects its own note's and no other team's; a run on the fixture daemon
+//! shows nothing of descriptors.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -60,5 +70,7 @@ mod case4;
 mod case5;
 #[path = "portable_isolation/case6.rs"]
 mod case6;
+#[path = "portable_isolation/cited.rs"]
+mod cited;
 #[path = "portable_isolation/harness.rs"]
 mod harness;

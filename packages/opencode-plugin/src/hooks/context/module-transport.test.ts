@@ -52,6 +52,7 @@ import {
     type ManagedDemandStart,
     managedCredentialSourceVersion,
 } from "./module-transport";
+import type { ModuleMethod } from "./module-wire";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
@@ -1902,6 +1903,57 @@ describe("the connection of one process", () => {
         }
     });
 
+    // A process that stands still while the connection file is read lets the time of that dial run out.
+    test("is dialed once more for the calls whose dial ran out over the connection file, and no third time", async () => {
+        const late = Object.assign(new Error("connection file snapshot deadline expired"), {
+            name: "ConnectionFileError",
+            code: "deadline_expired",
+        });
+        const connect = spyOn(HostClient, "connect");
+        try {
+            for (const failing of [1, 2]) {
+                let dials = 0;
+                const sent: string[] = [];
+                connect.mockImplementation(async () => {
+                    dials += 1;
+                    if (dials <= failing) throw late;
+                    return {
+                        isClosed: false,
+                        closeAsync: async () => {},
+                        closeRoute: async () => {},
+                        routeOpen: async () => ({ channel: 7, epoch: 1 }),
+                        request: async (_route: RouteHandle, { method }: { method: string }) => {
+                            sent.push(method);
+                            return { method };
+                        },
+                    } as unknown as HostClient;
+                });
+                const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+                const transport = internals(new HostModuleTransport(connectionFile));
+                const calls = (["memory.capture.next", "transform.boundary"] as const).map(
+                    (method) =>
+                        transport
+                            .call({
+                                sessionId: "s",
+                                projectRoot: tmpdir(),
+                                method,
+                                body: { method },
+                            })
+                            .catch((error: unknown) => error),
+                );
+                const answers = await Promise.all(calls);
+                expect(dials).toBe(2);
+                if (failing === 1) {
+                    expect(sent).toEqual(["memory.capture.next", "transform.boundary"]);
+                    expect(answers).toEqual(sent.map((method) => ({ method })));
+                } else expect(answers).toEqual([late, late]);
+                transport.end();
+            }
+        } finally {
+            connect.mockRestore();
+        }
+    });
+
     test("is dialed on for a session whose neighbour closed while both waited, and not where both closed", async () => {
         for (const waits of ["for the start check", "for the dial"]) {
             for (const closes of [["a"], ["a", "b"]]) {
@@ -3272,6 +3324,103 @@ describe("possibly sent bodies fence the session lane", () => {
         // The second call enters the lane once the retired client has closed and is answered on the replacement; the failure after the send leaves the generation where the retirement put it.
         await expect(second).resolves.toEqual({ ok: true });
         expect((transport as unknown as HostModuleTransport).generation).toBe(1);
+    });
+});
+
+describe("capture work has a lane of its own", () => {
+    /** A transport over a client that opens a route when told to and holds each answer to a capture call until it is told. */
+    function capturing() {
+        const transport = internals(
+            new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json")),
+        );
+        const opening = Promise.withResolvers<RouteHandle>();
+        const answers: ((value: unknown) => void)[] = [];
+        const sent: string[] = [];
+        let opens = 0;
+        const client = {
+            routeOpen: () => {
+                opens += 1;
+                return opening.promise;
+            },
+            closeRoute: async () => {},
+            request: async (_route: RouteHandle, { method }: { method: string }) => {
+                sent.push(method);
+                if (!method.startsWith("memory.capture.")) return { method };
+                const answer = Promise.withResolvers<unknown>();
+                answers.push(answer.resolve);
+                return await answer.promise;
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+        const call = (method: ModuleMethod) => {
+            const calling = transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+            // A call that fails ahead of its assertion is not an unhandled rejection.
+            calling.catch(() => undefined);
+            return calling;
+        };
+        return {
+            transport,
+            call,
+            sent,
+            opens: () => opens,
+            open: () => opening.resolve({ channel: 7, epoch: 1 } as unknown as RouteHandle),
+            answer: (value: unknown) => answers.shift()?.(value),
+        };
+    }
+
+    test.each([
+        "memory.capture.next",
+        "memory.capture.submit",
+    ] as const)("%s holds no other call of its session back, and later capture work keeps its order", async (held) => {
+        const { call, sent, opens, open, answer } = capturing();
+        const first = call(held);
+        const boundary = call("transform.boundary");
+        await Bun.sleep(0);
+        // The two calls wait for one opening of the session's route.
+        expect(opens()).toBe(1);
+        open();
+        await expect(boundary).resolves.toEqual({ method: "transform.boundary" });
+
+        const second = call("memory.capture.next");
+        await expect(call("memory.capture")).resolves.toEqual({ method: "memory.capture" });
+        expect(sent).toEqual([held, "transform.boundary", "memory.capture"]);
+        answer("first");
+        await expect(first).resolves.toBe("first");
+        await Bun.sleep(0);
+        expect(sent.slice(3)).toEqual(["memory.capture.next"]);
+        answer("second");
+        await expect(second).resolves.toBe("second");
+        expect(opens()).toBe(1);
+    });
+
+    test("a close of the session ends the capture work that waits, and none is sent behind it", async () => {
+        const { transport, call, sent, open, answer } = capturing();
+        const first = call("memory.capture.submit");
+        open();
+        await Bun.sleep(0);
+        const queued = call("memory.capture.next");
+        transport.closeSession("s");
+        answer("stored");
+        await expect(first).resolves.toBe("stored");
+        await expect(queued).rejects.toMatchObject({ code: "session_closed" });
+        expect(sent).toEqual(["memory.capture.submit"]);
+    });
+
+    test("a close of the session lets go of a dial that only its capture work waits for", async () => {
+        const { transport, call } = capturing();
+        const letGo = mock(async () => {});
+        transport.letGo = letGo;
+        transport.ensureConnected = () => new Promise(() => {});
+        void call("memory.capture.next");
+        await Bun.sleep(0);
+        transport.closeSession("s");
+        expect(letGo).toHaveBeenCalledTimes(1);
     });
 });
 
