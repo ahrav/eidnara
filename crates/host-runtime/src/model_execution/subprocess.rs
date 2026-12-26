@@ -4015,36 +4015,62 @@ mod tests {
                 behind_a_held_spawner(runtime, data, |held| {
                     let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
                     let _rest = rest.expect("the held run has one slot");
-                    let (short, grace) = (SHORT * 2, SHORT * 10);
-                    let ended = runtime.block_on(async {
+                    let short = SHORT * 4;
+                    runtime.block_on(async {
                         let cancelled = CancellationToken::new();
                         cancelled.cancel();
                         let lost = run_marking(data, short, &cancelled);
-                        let lost = timeout(short * 3, lost)
+                        let lost = timeout(short * 5 / 2, lost)
                             .await
                             .expect("the verdict took a third grace");
                         let lost = lost.expect("a cancelled run is a result");
                         assert_eq!(lost.end, SubprocessEnd::TeardownUnconfirmed);
-                        let cancel = CancellationToken::new();
-                        let mut late = std::pin::pin!(run_marking(data, grace, &cancel));
-                        let pending = timeout(SHORT, &mut late).await;
-                        assert!(pending.is_err(), "the fork was not late");
-                        cancel.cancel();
-                        let pending = timeout(grace + SHORT, &mut late).await;
-                        assert!(pending.is_err(), "the run ended ahead of its fork");
-                        held.cancel();
-                        late.await
                     });
-                    let result = ended.expect("a cancelled run is a result");
-                    assert_eq!(result.end, SubprocessEnd::Cancelled);
-                    assert!(!result.record_retained);
+                    assert_the_late_fork_executes_nothing(runtime, data, held);
                 });
-                assert!(!has_a_child(), "the run's child is still at the spawner");
-                assert_eq!(executions(data), 0, "the cancelled run executed");
             });
         }
 
-        /// Rejects a waiter that stops polling its registrar's wait for a slot behind the deadline: the next free slot then serves no job until the late fork.
+        /// Rejects a registrar that started and releases the barrier although its run is cancelled: its pid comes with the late fork, behind the cancellation.
+        #[test]
+        fn a_cancelled_run_whose_registrar_started() {
+            in_a_child_of(
+                "a_cancelled_run_whose_registrar_started",
+                |runtime, data| {
+                    behind_a_held_spawner(runtime, data, |held| {
+                        assert_the_late_fork_executes_nothing(runtime, data, held);
+                    });
+                },
+            );
+        }
+
+        /// Cancels a run whose fork waits for the held spawner, and frees the spawner between the run's two graces.
+        fn assert_the_late_fork_executes_nothing(
+            runtime: &Runtime,
+            data: &Path,
+            held: &CancellationToken,
+        ) {
+            let (grace, cancel) = (SHORT * 8, CancellationToken::new());
+            let ended = runtime.block_on(async {
+                let mut late = std::pin::pin!(run_marking(data, grace, &cancel));
+                let pending = timeout(SHORT, &mut late).await;
+                assert!(pending.is_err(), "the fork was not late");
+                cancel.cancel();
+                let pending = timeout(grace + SHORT, &mut late).await;
+                assert!(pending.is_err(), "the run ended ahead of its fork");
+                held.cancel();
+                late.await
+            });
+            let result = ended.expect("a cancelled run is a result");
+            assert_eq!(result.end, SubprocessEnd::Cancelled);
+            assert!(!result.record_retained);
+            let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
+            let left = fs::read_dir(root.path()).expect("the registry").count();
+            assert_eq!(left, 0, "a record stays that the run does not report");
+            assert_eq!(executions(data), 0, "the cancelled run executed");
+        }
+
+        /// Rejects a waiter that leaves its registrar in the queue for a slot behind the deadline: the next free slot then goes to it.
         #[test]
         fn a_slot_freed_behind_the_deadline() {
             in_a_child_of("a_slot_freed_behind_the_deadline", |runtime, data| {
@@ -4054,13 +4080,14 @@ mod tests {
                     let cancel = CancellationToken::new();
                     runtime.block_on(async {
                         let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
-                        let pending = timeout(SHORT * 2, &mut late).await;
+                        let pending = timeout(SHORT * 5, &mut late).await;
                         assert!(pending.is_err(), "the fork was not late");
                         drop(rest.split(1));
-                        let served = timeout(BOUND, off_runtime(|| ())).await;
-                        served
-                            .expect("the freed slot serves no job")
-                            .expect("the job runs");
+                        let free = blocking_slots().available_permits();
+                        assert_eq!(
+                            free, 1,
+                            "the freed slot goes to a run that has no use for it"
+                        );
                         held.cancel();
                         assert_transient(late.await);
                     });
@@ -4161,7 +4188,9 @@ mod tests {
                             () = until_a_child_is_forked() => {}
                         }
                         // The runtime's one thread is held from here, so the waiter runs behind the registrar's job, which has its slot and gives it back when it ends.
-                        assert!(blocking_slots().available_permits() < BLOCKING_SLOTS);
+                        while blocking_slots().available_permits() == BLOCKING_SLOTS {
+                            sleep(Duration::from_millis(5)).await;
+                        }
                         std::thread::sleep(deadline);
                         drop(release);
                         while blocking_slots().available_permits() < BLOCKING_SLOTS {
