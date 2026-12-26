@@ -1,4 +1,5 @@
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
 import type { ContextUsageEntry } from "./event-handler";
 import type { AgentBySession, LiveModelBySession, VariantBySession } from "./hook-handlers";
 
@@ -24,6 +25,11 @@ export interface LiveSessionState {
     deferredMaterializationSessions: Set<string>;
     /** `sessionDirectoryBySession` caches `session.directory` values to avoid later SDK calls. */
     sessionDirectoryBySession: Map<string, string>;
+    /**
+     * The directory that a record of OpenCode's named for the session, from a read or an event. The route root above
+     * can be a fallback that a failed read pinned, and names no instance then.
+     */
+    namedDirectoryBySession: Map<string, string>;
     /** `retryAfterMs` prevents one hook turn from spending both bounded metadata reads. */
     sessionMetadataReadStateBySession: Map<string, SessionMetadataReadState>;
     /**
@@ -47,6 +53,8 @@ export interface LiveSessionState {
     /** The last 1,000 sessions deleted in this process; what comes in behind a deletion must not
      * bring back what is kept of its session. */
     deletedSessions: Set<string>;
+    /** The limits of the models as OpenCode names them for this instance's directory. */
+    modelLimits: ModelLimits;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */
@@ -78,7 +86,11 @@ export function recordSession(
     state: Partial<
         Pick<
             LiveSessionState,
-            "subagentSessions" | "internalChildSessions" | "sessionOrigins" | "deletedSessions"
+            | "subagentSessions"
+            | "internalChildSessions"
+            | "sessionOrigins"
+            | "deletedSessions"
+            | "namedDirectoryBySession"
         >
     >,
     sessionId: string,
@@ -88,6 +100,8 @@ export function recordSession(
     if (deletedSessions?.has(sessionId)) return { internalChild: false };
     const { parentID, title } = session;
     const named = session.id === sessionId;
+    if (named && typeof session.directory === "string" && session.directory !== "")
+        state.namedDirectoryBySession?.set(sessionId, session.directory);
     if (typeof parentID !== "string" || parentID === "") {
         const createdAt = parentID === undefined ? wholeSessionCreatedAt(session) : undefined;
         if (named && createdAt !== undefined && typeof sessionOrigins?.peek(sessionId) !== "string")
@@ -117,7 +131,7 @@ export function addBoundedSession(sessions: Set<string>, sessionId: string): voi
     sessions.add(sessionId);
 }
 
-export function createLiveSessionState(): LiveSessionState {
+export function createLiveSessionState(directory?: string): LiveSessionState {
     return {
         liveModelBySession: new Map<string, { providerID: string; modelID: string }>(),
         variantBySession: new Map<string, string | undefined>(),
@@ -129,10 +143,12 @@ export function createLiveSessionState(): LiveSessionState {
         pendingMaterializationSessions: new Set<string>(),
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
+        namedDirectoryBySession: new Map<string, string>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
         sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
         deletedSessions: new Set<string>(),
+        modelLimits: createModelLimits(directory),
     };
 }

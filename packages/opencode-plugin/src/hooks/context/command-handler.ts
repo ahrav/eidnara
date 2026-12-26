@@ -33,6 +33,7 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
+import type { ModelLimits } from "../../shared/models-dev-cache";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
@@ -518,6 +519,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     compactionOff?: boolean;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
+    /** This instance's model limits; without them the status names no window. */
+    modelLimits?: ModelLimits;
     memoryNotice?: string;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
@@ -686,6 +689,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         ? resolveContextWindowGeometry(
                               liveModelKey.slice(0, modelSlash),
                               liveModelKey.slice(modelSlash + 1),
+                              deps.modelLimits,
                           )
                         : undefined;
                 const rustTailHygiene = rustStatus?.tail_hygiene;

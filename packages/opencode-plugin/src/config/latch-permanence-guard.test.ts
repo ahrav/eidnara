@@ -39,14 +39,6 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
         classification: "VERDICT",
         reason: "Correct by scope: its deciding startup-warning paths run once per plugin boot, so a later Desktop state-file write is not observed by design.",
     },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:authRewarmDone": {
-        classification: "VERDICT",
-        reason: "Bounded: ordinary failures reset the latch; provider timeouts allow one retry before preserving the last-known-good cache until restart.",
-    },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:authRewarmTimeouts": {
-        classification: "VERDICT",
-        reason: "Bounded timeout verdict: two aborted post-auth provider reads stop later event hooks from repeatedly paying the read deadline.",
-    },
     "packages/opencode-plugin/src/features/context/fail-closed-block.ts:lastHookInitFailure": {
         classification: "DIAGNOSTIC",
         reason: "Most-recent boot diagnostic: recordHookInitFailure overwrites it and clearHookInitFailure resets it.",
@@ -54,14 +46,6 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
     "packages/opencode-plugin/src/shared/exit-abort-registry.ts:listenerRegistered": {
         classification: "PUBLICATION",
         reason: "One-time process exit-listener installation, not a capability or failure verdict.",
-    },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:apiCache": {
-        classification: "PUBLICATION",
-        reason: "Publishes last-known-good model metadata, not a failure verdict; refresh writes a later successful value.",
-    },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:persistSeedLoaded": {
-        classification: "VERDICT",
-        reason: "Bounded: the persisted file is only a cold-start seed. A failed first read skips the seed for this process; the SDK warm path fills apiCache and rewrites the file, after which the latch is unreachable because apiCache is non-null.",
     },
 };
 

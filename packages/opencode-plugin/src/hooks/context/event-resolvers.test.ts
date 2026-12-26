@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createModelLimits } from "../../shared/models-dev-cache";
 
 import {
     parseCacheTtlMs,
@@ -12,6 +13,8 @@ import {
 } from "./event-resolvers";
 
 describe("event-resolvers", () => {
+    const limits = createModelLimits();
+
     describe("parseCacheTtlMs", () => {
         it("follows the daemon grammar: bare ms, s/m/h units, never, and rejects the rest", () => {
             expect(parseCacheTtlMs("1500")).toBe(1_500);
@@ -31,15 +34,17 @@ describe("event-resolvers", () => {
         // getModelsDevContextLimit overlays opencode.json provider limits on the models.dev cache.
 
         it("resolves anthropic context from models.dev when available", () => {
-            const limit = resolveContextLimit("anthropic", "claude-opus-4-5");
+            const limit = resolveContextLimit("anthropic", "claude-opus-4-5", limits);
 
             expect(limit).toBeLessThanOrEqual(200_000);
             expect(limit).toBeGreaterThan(0);
         });
 
         it("returns the 128K default for a missing provider or an unknown provider/model", () => {
-            expect(resolveContextLimit(undefined, "gpt-4o")).toBe(128_000);
-            expect(resolveContextLimit("unknown-provider", "unknown-model-xyz")).toBe(128_000);
+            expect(resolveContextLimit(undefined, "gpt-4o", limits)).toBe(128_000);
+            expect(resolveContextLimit("unknown-provider", "unknown-model-xyz", limits)).toBe(
+                128_000,
+            );
         });
     });
 
@@ -48,7 +53,7 @@ describe("event-resolvers", () => {
         // resolveTrustedContextLimit trusts only models.dev limits.
 
         it("returns a real limit for a known model (not undefined)", () => {
-            const limit = resolveTrustedContextLimit("anthropic", "claude-opus-4-5");
+            const limit = resolveTrustedContextLimit("anthropic", "claude-opus-4-5", limits);
             // Without models.json, resolveTrustedContextLimit returns undefined rather than the 128K fallback.
             if (limit !== undefined) {
                 expect(limit).toBeGreaterThan(0);
@@ -58,10 +63,10 @@ describe("event-resolvers", () => {
 
         it("returns undefined, never the 128K default, for an unknown model or a missing provider/model", () => {
             expect(
-                resolveTrustedContextLimit("unknown-provider", "unknown-model-xyz"),
+                resolveTrustedContextLimit("unknown-provider", "unknown-model-xyz", limits),
             ).toBeUndefined();
-            expect(resolveTrustedContextLimit(undefined, "gpt-4o")).toBeUndefined();
-            expect(resolveTrustedContextLimit("anthropic", undefined)).toBeUndefined();
+            expect(resolveTrustedContextLimit(undefined, "gpt-4o", limits)).toBeUndefined();
+            expect(resolveTrustedContextLimit("anthropic", undefined, limits)).toBeUndefined();
         });
     });
 
