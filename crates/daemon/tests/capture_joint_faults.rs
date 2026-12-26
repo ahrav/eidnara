@@ -250,28 +250,45 @@ struct Cost {
     calls: u32,
     /// The requests that showed the model each of [`TYPED`], by its place.
     shown: [u32; 3],
+    /// The request behind which the queue held each of [`TYPED`] as completed, counted from the first.
+    completed_by: [Option<u32>; 3],
     /// How many stored memories hold each of [`TYPED`].
     stored: [usize; 3],
     table: String,
 }
 
-/// Types [`TYPED`] in one session and drains the queue against a provider that answers each request by `end`:
-/// `Some(word)` ends the call with that word of the contract, `None` answers it whole. A drain follows each end
-/// once the longest backoff has passed, `drains` of them, or as many as fit `until_ms` of the daemon's clock where
-/// that is longer; the harness offers the first message again every hour, as it does when it reads its transcript
-/// again, which is the one call that lets the queue expire what waited seven days.
-async fn drained_against(
-    end: impl Fn(&[(String, String)]) -> Option<&'static str>,
+/// How the texts are typed and the daemon runs while the queue drains.
+#[derive(Clone, Copy, Default)]
+struct Run {
+    /// The drain ahead of which each of [`TYPED`] is typed, counted from 0.
+    typed_at: [u32; 3],
+    /// A start of the daemon behind every so many requests.
+    starts_every: Option<u32>,
+    /// The drains, at least.
     drains: u32,
+    /// How long the drains go on by the daemon's clock, at least.
     until_ms: i64,
+}
+
+/// Types [`TYPED`] in one session and drains the queue against a provider that answers each request by `end`, which
+/// is given the request's number from 1 and the messages it shows: `Some(word)` ends the call with that word of the
+/// contract, `None` answers it whole. A drain follows each end once the longest backoff has passed; the harness
+/// offers the first message again every hour, as it does when it reads its transcript again, which is the one call
+/// that lets the queue expire what waited seven days.
+async fn drained_against(
+    end: impl Fn(u32, &[(String, String)]) -> Option<&'static str>,
+    run: Run,
 ) -> Cost {
-    let daemon = start(None).await;
-    for (id, text) in TYPED {
-        offer(&daemon, id, text).await;
-    }
+    let mut daemon = start(None).await;
     let started = now();
     let (mut calls, mut shown_each, mut drained, mut offered) = (0, [0; 3], 0, started);
-    while drained < drains || now() - started < until_ms {
+    let mut completed_by = [None; 3];
+    while drained < run.drains || now() - started < run.until_ms {
+        for (place, (id, text)) in TYPED.iter().enumerate() {
+            if run.typed_at[place] == drained {
+                offer(&daemon, id, text).await;
+            }
+        }
         drained += 1;
         let work = next(&daemon).await;
         if work["state"] == "work" {
@@ -280,13 +297,25 @@ async fn drained_against(
             for (place, (_, text)) in TYPED.iter().enumerate() {
                 shown_each[place] += u32::from(shown.iter().any(|(_, held)| held == text));
             }
-            match end(&shown) {
+            match end(calls, &shown) {
                 Some(word) => report(&daemon, &work, word).await,
                 None => answer(&daemon, &work, whole_answer(&work)).await,
             };
+            for (message, _, _, completed, ..) in queue(&daemon) {
+                let place = TYPED.iter().position(|(id, _)| *id == message).unwrap();
+                if completed && completed_by[place].is_none() {
+                    completed_by[place] = Some(calls);
+                }
+            }
+            if run
+                .starts_every
+                .is_some_and(|every| calls.is_multiple_of(every))
+            {
+                daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+            }
         }
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
-        if now() - offered >= HOUR_MS {
+        if now() - offered >= HOUR_MS && run.typed_at[0] < drained {
             offered = now();
             offer_on(&daemon, (PI, SESSION), TYPED[0].0, TYPED[0].1).await;
         }
@@ -300,6 +329,7 @@ async fn drained_against(
     Cost {
         calls,
         shown: shown_each,
+        completed_by,
         stored,
         table,
     }
@@ -307,7 +337,7 @@ async fn drained_against(
 
 /// The provider's answer to a request that holds the second typed text: a status that names no window, which the
 /// plugins report as `provider_unavailable`. Every other request it answers whole.
-fn refuses_the_second(shown: &[(String, String)]) -> Option<&'static str> {
+fn refuses_the_second(_: u32, shown: &[(String, String)]) -> Option<&'static str> {
     shown
         .iter()
         .any(|(_, text)| text == RULE_B)
@@ -316,8 +346,9 @@ fn refuses_the_second(shown: &[(String, String)]) -> Option<&'static str> {
 
 fn print_cost(title: &str, cost: &Cost) {
     println!(
-        "{title}\n  model calls: {}; calls that showed each text: {:?}; stored memories of each text: {:?}\n{}",
-        cost.calls, cost.shown, cost.stored, cost.table
+        "{title}\n  model calls: {}; calls that showed each text: {:?}; the call that completed each text: {:?}; \
+         stored memories of each text: {:?}\n{}",
+        cost.calls, cost.shown, cost.completed_by, cost.stored, cost.table
     );
 }
 
@@ -327,16 +358,21 @@ fn print_cost(title: &str, cost: &Cost) {
 ///
 /// The control is the same refusal reported as `model_failed`, the word for a refused prompt: the batch's one
 /// failure sends each text alone, the first and the third are stored by their second call, and the second is
-/// paused by its third failure, the six hours of which the 52 minutes do not reach. Reported as `provider_unavailable`, the refusal counts as no failure, so the
-/// three stay one batch: each of 24 drains over 52 minutes asks all three, and none is stored.
+/// paused by its third failure, the six hours of which the 52 minutes do not reach. Reported as
+/// `provider_unavailable`, the refusal counts as no failure: at `1c2dcd76f` the three stay one batch, each of 24
+/// drains over 52 minutes asks all three, and none is stored.
 #[tokio::test]
 async fn a_text_the_provider_refuses_by_a_status_holds_back_no_other_text() {
     if ran_in_a_child("a_text_the_provider_refuses_by_a_status_holds_back_no_other_text") {
         return;
     }
+    let drains = Run {
+        drains: 24,
+        ..Run::default()
+    };
     let refused_as_the_models =
-        |shown: &[(String, String)]| refuses_the_second(shown).map(|_| "model_failed");
-    let control = drained_against(refused_as_the_models, 24, 0).await;
+        |call, shown: &[(String, String)]| refuses_the_second(call, shown).map(|_| "model_failed");
+    let control = drained_against(refused_as_the_models, drains).await;
     print_cost("the refusal reported as model_failed, 24 drains:", &control);
     assert_eq!(
         (control.stored, control.shown),
@@ -344,7 +380,7 @@ async fn a_text_the_provider_refuses_by_a_status_holds_back_no_other_text() {
         "the control: the texts beside the refused one are stored once, by their second call"
     );
 
-    let held = drained_against(refuses_the_second, 24, 0).await;
+    let held = drained_against(refuses_the_second, drains).await;
     print_cost(
         "the refusal reported as provider_unavailable, 24 drains:",
         &held,
@@ -367,7 +403,11 @@ async fn a_text_the_provider_refuses_by_a_status_costs_a_bounded_number_of_calls
     if ran_in_a_child("a_text_the_provider_refuses_by_a_status_costs_a_bounded_number_of_calls") {
         return;
     }
-    let week = drained_against(refuses_the_second, 0, 7 * DAY_MS + 3 * HOUR_MS).await;
+    let week = Run {
+        until_ms: 7 * DAY_MS + 3 * HOUR_MS,
+        ..Run::default()
+    };
+    let week = drained_against(refuses_the_second, week).await;
     print_cost(
         "the refusal reported as provider_unavailable, seven days and three hours:",
         &week,
@@ -380,6 +420,110 @@ async fn a_text_the_provider_refuses_by_a_status_costs_a_bounded_number_of_calls
         week.shown,
         week.stored,
         week.table
+    );
+}
+
+/// The first and the third text wait through an outage of twelve calls, and the second text is typed behind it. The
+/// provider then answers again, and refuses each request that holds the second text by a status. The texts that
+/// waited are ones the provider takes, so the first requests behind the outage that do not hold the refused text
+/// store them: two requests where each is asked alone.
+#[tokio::test]
+async fn a_refused_text_typed_behind_an_outage_holds_back_no_text_that_waited_through_it() {
+    if ran_in_a_child(
+        "a_refused_text_typed_behind_an_outage_holds_back_no_text_that_waited_through_it",
+    ) {
+        return;
+    }
+    const OUTAGE: u32 = 12;
+    let behind_an_outage = |call, shown: &[(String, String)]| {
+        if call <= OUTAGE {
+            Some("provider_unavailable")
+        } else {
+            refuses_the_second(call, shown)
+        }
+    };
+    let run = Run {
+        typed_at: [0, OUTAGE, 0],
+        drains: OUTAGE + 24,
+        ..Run::default()
+    };
+    let cost = drained_against(behind_an_outage, run).await;
+    print_cost(
+        "an outage of twelve calls, then the refused text is typed, 24 more drains:",
+        &cost,
+    );
+    let by = [cost.completed_by[0], cost.completed_by[2]];
+    assert!(
+        by.iter().all(|by| by.is_some_and(|by| by <= OUTAGE + 4)),
+        "the texts that waited through the outage are stored by the fourth request behind it; they were \
+         completed by the requests {by:?} of {}:\n{}",
+        cost.calls,
+        cost.table
+    );
+}
+
+/// The three texts of pair 1 again, where the daemon is started behind every second request, as a daemon is that a
+/// user starts again when memory does not come.
+#[tokio::test]
+async fn a_text_the_provider_refuses_by_a_status_holds_back_no_other_text_across_starts() {
+    if ran_in_a_child(
+        "a_text_the_provider_refuses_by_a_status_holds_back_no_other_text_across_starts",
+    ) {
+        return;
+    }
+    let run = Run {
+        starts_every: Some(2),
+        drains: 24,
+        ..Run::default()
+    };
+    let cost = drained_against(refuses_the_second, run).await;
+    print_cost(
+        "a start of the daemon behind every second request, 24 drains:",
+        &cost,
+    );
+    assert_eq!(
+        [cost.stored[0], cost.stored[2]],
+        [1, 1],
+        "the first and the third text are stored behind {} calls:\n{}",
+        cost.calls,
+        cost.table
+    );
+}
+
+/// One text waits through an outage of four days, in which the harness drains whenever the backoff has passed. The
+/// provider then answers again, and a second text is typed that it refuses by a status. The first text is one the
+/// provider takes, and it has three days left of its seven.
+#[tokio::test]
+async fn a_text_that_waited_through_four_days_of_outage_is_stored_when_the_provider_answers() {
+    if ran_in_a_child(
+        "a_text_that_waited_through_four_days_of_outage_is_stored_when_the_provider_answers",
+    ) {
+        return;
+    }
+    let outage = u32::try_from(4 * DAY_MS / PAST_THE_BACKOFF_MS).unwrap();
+    let behind_an_outage = move |call, shown: &[(String, String)]| {
+        if call <= outage {
+            Some("provider_unavailable")
+        } else {
+            refuses_the_second(call, shown)
+        }
+    };
+    let run = Run {
+        typed_at: [0, outage, u32::MAX],
+        until_ms: 7 * DAY_MS + 3 * HOUR_MS,
+        ..Run::default()
+    };
+    let cost = drained_against(behind_an_outage, run).await;
+    print_cost(
+        &format!(
+            "an outage of {outage} calls over four days, then the refused text is typed, to seven days:"
+        ),
+        &cost,
+    );
+    assert_eq!(
+        cost.stored[0], 1,
+        "the text that waited is stored once the provider answers; it was shown {} times in {} calls:\n{}",
+        cost.shown[0], cost.calls, cost.table
     );
 }
 
@@ -650,4 +794,113 @@ async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
         "the statement outlives ten minutes of a model at fault behind its sixth failure:\n{}",
         lost.join("\n")
     );
+}
+
+/// Writes the project's own configuration file and opens the Pi session's route again in the place of the one it
+/// had, as the host opens one: the route's memory switch is read at its open.
+async fn reopen_with(daemon: &KernelDaemon, config: &str) {
+    let directory = daemon.project().join(".eidnara");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("eidnara.jsonc"), config).unwrap();
+    let identity = route_identity(daemon.project(), "pi", SESSION);
+    assert!(matches!(
+        daemon.handler().bind(PI, identity).await,
+        BindOutcome::Accept
+    ));
+}
+
+const MEMORY_OFF: &str = r#"{"memory": {"enabled": false}}"#;
+const MEMORY_ON: &str = "{}";
+
+/// Pair 3, memory switched off on the route and on again while sources of that session wait. Two statements are
+/// typed, the first with two recorded failures behind it, and their call is out when the user turns memory off and
+/// the session's route opens again. The answer of that call arrives on the route with memory off. A third statement
+/// is typed while memory is off, and the harness asks for work. Then memory is turned on, the route opens again,
+/// and the queue drains against a model that answers whole; the harness offers the third statement once more, as
+/// it does when it reads its transcript again.
+///
+/// What the switch is held to here: with memory off nothing is stored, queued or sent to the model; what was queued
+/// before waits with its counts and is stored once when memory is on again; the statement typed while memory was off
+/// is stored only once the harness offers it again.
+#[tokio::test]
+async fn statements_that_wait_through_memory_off_are_stored_once_when_it_is_on_again() {
+    if ran_in_a_child("statements_that_wait_through_memory_off_are_stored_once_when_it_is_on_again")
+    {
+        return;
+    }
+    let daemon = start(None).await;
+    offer(&daemon, "typed-a", RULE_A).await;
+    let mut calls = 0;
+    for _ in 0..2 {
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "{work}");
+        calls += 1;
+        report(&daemon, &work, "model_failed").await;
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    offer(&daemon, "typed-b", RULE_B).await;
+    let out = next(&daemon).await;
+    assert_eq!(out["state"], "work", "{out}");
+    calls += 1;
+    println!("a call is out for {:?}:\n{}", shown(&out), table(&daemon));
+
+    reopen_with(&daemon, MEMORY_OFF).await;
+    let late = answer(&daemon, &out, whole_answer(&out)).await;
+    let typed_off = offer_on(&daemon, (PI, SESSION), "typed-c", RULE_C).await;
+    let asked = next(&daemon).await;
+    println!(
+        "memory off: the late answer is {}, the typed statement {}, the ask for work {}:\n{}",
+        late["state"],
+        typed_off["state"],
+        asked["state"],
+        table(&daemon)
+    );
+    assert_eq!(
+        (&late["state"], &typed_off["state"], &asked["state"]),
+        (&json!("disabled"), &json!("disabled"), &json!("disabled")),
+        "a route with memory off stores, queues and offers nothing"
+    );
+    assert!(
+        memories(&daemon).await.is_empty(),
+        "nothing is stored while memory is off"
+    );
+
+    kernel::test_clock::step(HOUR_MS);
+    reopen_with(&daemon, MEMORY_ON).await;
+    for _ in 0..6 {
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            let settled = answer(&daemon, &work, whole_answer(&work)).await;
+            assert_eq!(settled["state"], "processed", "{settled}");
+        }
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    let stored = [
+        stored_of(&daemon, RULE_A).await,
+        stored_of(&daemon, RULE_B).await,
+        stored_of(&daemon, RULE_C).await,
+    ];
+    println!(
+        "memory on again: stored {stored:?} behind {calls} calls:\n{}",
+        table(&daemon)
+    );
+    assert_eq!(
+        stored,
+        [1, 1, 0],
+        "what waited is stored once; what was typed with memory off is not queued"
+    );
+
+    offer(&daemon, "typed-c", RULE_C).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    calls += 1;
+    answer(&daemon, &work, whole_answer(&work)).await;
+    let again = stored_of(&daemon, RULE_C).await;
+    println!(
+        "the third statement offered again: stored {again} times, {calls} calls in all:\n{}",
+        table(&daemon)
+    );
+    assert_eq!(again, 1);
+    daemon.shutdown().await;
 }
