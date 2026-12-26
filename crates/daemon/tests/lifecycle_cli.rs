@@ -963,6 +963,11 @@ async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 const STOP_BESIDE_A_PEER: Duration = Duration::from_secs(8);
 
+/// What the daemon's log says of a client that the stall rule retired.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
+                          answer or the host's stop waited";
+
 /// The shipped host end to end: beside a client that is stopped with page answers it never reads, which hold the
 /// daemon's shared egress budget, `stop` exits 0 inside [`STOP_BESIDE_A_PEER`] and the daemon is stopped, with nobody
 /// but the drain waiting behind that client. A daemon whose drain is no wait of the stall rule keeps the client to its
@@ -1026,6 +1031,11 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
         took < STOP_BESIDE_A_PEER,
         "the stop beside the stopped peer took {took:?}"
     );
+    // Nobody but the drain waited, so this line shows that the peer held the budget and that the drain retired it.
+    let log = std::fs::read_to_string(coordination_dir(&janitor.root).join("eidnara.log"))
+        .expect("the daemon's log");
+    let retired = log.lines().filter(|line| *line == STALL_LINE).count();
+    assert_eq!(retired, 1, "the drain retires the stopped peer: {log}");
     drop(peer);
     assert!(!publication.exists(), "publication removed at teardown");
     let probe = host_runtime::probe_lifecycle(

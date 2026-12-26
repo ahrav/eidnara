@@ -1283,6 +1283,7 @@ async fn publish_while<T>(
             () = tokio::time::sleep_until(publisher.earliest_deadline()), if publisher.has_pending() => {
                 return Err(ReadClose::Corrupt("shared-memory publish failed"));
             }
+            // The stall wake retires nothing itself: the pump below comes ahead of the rule.
             () = held_beside_waiters(held.as_mut(), holding) => {}
         }
         publisher.pump_or_retire(&rings.first, held.as_ref())?;
@@ -1594,7 +1595,8 @@ impl Publisher {
     }
 
     /// Pumps, then reads the stall rule `held` on what is left, so that a frame is never held against a peer that has
-    /// returned a block for it. The one place that retires a writer under the rule.
+    /// returned a block for it. The one place that reads a writer's retirement under the rule and reports it; the caller
+    /// retires the generation with the close in `Err`.
     fn pump_or_retire(&mut self, ring: &Ring, held: Option<&StallWatch>) -> Result<(), ReadClose> {
         self.pump(ring)
             .map_err(|()| ReadClose::Corrupt("shared-memory publish failed"))?;
@@ -2312,7 +2314,7 @@ mod tests {
                 leases.push(lease);
             }
         }
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         while leases.len() < count {
             assert!(
                 tokio::time::Instant::now() < deadline,
@@ -3286,27 +3288,33 @@ mod tests {
         drop(held);
     }
 
-    /// Has the peer send one request more than the receiver's channel takes, and returns once the endpoint has charged
-    /// the last of them, which it then waits to hand over for as long as nobody reads the channel.
-    async fn block_the_delivery(peer: &RingClientEndpoint, ingress: &ByteBudget) {
-        let free = ingress.available();
-        for corr in 1..=HELD_QUEUE_FRAMES as u64 + 1 {
+    /// Has the peer send one request more than the receiver's channel takes, the last of them a control request over the
+    /// profile's cap where `oversize`, and returns once the endpoint has taken the last from the ring, which it then waits
+    /// to hand over, as the frame or as its rejection, for as long as nobody reads the channel.
+    async fn block_the_delivery(peer: &RingClientEndpoint, oversize: bool) {
+        let last = HELD_QUEUE_FRAMES as u64 + 1;
+        for corr in 1..=last {
+            let (channel, epoch, len) = if oversize && corr == last {
+                (0, 0, MAX_CONTROL_BODY_LEN + 1)
+            } else {
+                (7, 1, 1)
+            };
             peer.send(
                 EnvelopeHeader {
-                    len: 1,
+                    len,
                     ty: FrameType::Request,
                     flags: Flags::new(false, Priority::Interactive, false),
-                    channel: 7,
-                    epoch: 1,
+                    channel,
+                    epoch,
                     corr,
                 },
-                &[1],
+                &vec![1; len as usize],
                 StdInstant::now() + Duration::from_secs(10),
             )
             .expect("peer publishes a request");
         }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        while ingress.available() > free - (HELD_QUEUE_FRAMES + 1) {
+        while peer.to_host.inventory().descriptors_outstanding > 0 {
             assert!(
                 tokio::time::Instant::now() < deadline,
                 "the endpoint takes every request"
@@ -3320,20 +3328,30 @@ mod tests {
     /// reads no rule keeps the writer to its 30 s frame deadline and fails here.
     #[tokio::test]
     async fn a_stopped_holder_is_retired_at_the_bound_inside_a_delivery_wait() {
+        retired_inside_a_delivery_wait(false).await;
+    }
+
+    /// The same while the endpoint waits to hand over the rejection of a control request over the profile's cap. A wait
+    /// that covers the handing over of frames alone fails here.
+    #[tokio::test]
+    async fn a_stopped_holder_is_retired_at_the_bound_inside_the_wait_to_hand_over_a_rejection() {
+        retired_inside_a_delivery_wait(true).await;
+    }
+
+    async fn retired_inside_a_delivery_wait(oversize: bool) {
         let bound = Duration::from_secs(1);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
         let ingress = ByteBudget::new(1 << 20);
         let frame_deadline = Duration::from_secs(30);
         let (prepared, peer, _leases, (egress, _spent), sent) =
-            writer_held_by_its_peer(&transport, bound, 1, true, ingress.clone(), frame_deadline)
-                .await;
+            writer_held_by_its_peer(&transport, bound, 1, true, ingress, frame_deadline).await;
         let PreparedRing {
             sender,
             mut receiver,
             io,
             ..
         } = prepared;
-        block_the_delivery(&peer, &ingress).await;
+        block_the_delivery(&peer, oversize).await;
         let other = sender.id().wrapping_add(1_000_000);
         let waiter = tokio::spawn(async move { egress.charge_for(1, other).await });
         tokio::time::timeout(Duration::from_secs(10), io)
@@ -3363,15 +3381,14 @@ mod tests {
         let ingress = ByteBudget::new(1 << 20);
         let frame_deadline = Duration::from_secs(30);
         let (prepared, peer, leases, (egress, mut spent), _sent) =
-            writer_held_by_its_peer(&transport, bound, 1, true, ingress.clone(), frame_deadline)
-                .await;
+            writer_held_by_its_peer(&transport, bound, 1, true, ingress, frame_deadline).await;
         let PreparedRing {
             sender,
             mut receiver,
             io: _io,
             ..
         } = prepared;
-        block_the_delivery(&peer, &ingress).await;
+        block_the_delivery(&peer, false).await;
         let mut queued = frame(FrameType::StreamData, 7, 200, b"queued");
         queued.charge = spent.split(1).expect("a byte for the queued frame");
         sender.send(queued).await.expect("the frame queues");

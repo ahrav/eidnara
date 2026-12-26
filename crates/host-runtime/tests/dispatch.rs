@@ -1675,6 +1675,78 @@ async fn stopped_beside_a_still_client(requested: bool) {
     }
     let ended = host.shutdown().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
+    // The still client reads what its bridge and its ring held, and the end of its connection behind them.
+    let mut read = 0;
+    let closed = loop {
+        match still.frame_within(Duration::from_secs(10)).await {
+            Ok(frame) => read += usize::from(frame.ty == TY_RESPONSE),
+            Err(error) => break error,
+        }
+    };
+    assert!(!closed.starts_with("timed out"), "{closed}");
+    assert!(read < 3, "the still client was owed no answer at the end");
+}
+
+/// The drain holds each frame to its own age: a client that had left answers unread as the stop began, more than its ring
+/// takes, and reads them inside the stall bound, reads every one and then the host's `Goodbye`. A drain that closes
+/// whoever holds bytes as it begins loses the answers that had not reached the ring.
+#[tokio::test]
+async fn a_client_that_reads_inside_the_bound_keeps_every_answer_through_the_drain() {
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(30);
+        config.timing.shutdown_deadline = Duration::from_secs(18);
+        config.timing.stall_bound = Duration::from_secs(12);
+    })
+    .await;
+    let publication = host.publication_path();
+    let mut slow = host.client().await;
+    // The bridge and the ring take at most 12 of these, one for each of the 11 blocks that hold a MiB, and the total
+    // stays small, since the bridge ends half a second behind the start of the drain once it holds no frame.
+    let (channel, epoch) = open(&mut slow, "slow").await;
+    let mut owed = HashSet::new();
+    for _ in 0..OWED_ANSWERS {
+        host.handler.release_completion();
+        let corr = slow.next_corr();
+        let body = mode_body(serde_json::json!({
+            "mode": "reserve_then_await_completion",
+            "bytes": 1000 * 1024
+        }));
+        slow.send_frame(TY_REQUEST, FLAGS_INTERACTIVE, channel, epoch, corr, &body)
+            .await
+            .expect("send an answer's request");
+        owed.insert(corr);
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while host.handler.output_reservation_count() < OWED_ANSWERS {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "every handler gets its bytes"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let _other = host.client().await;
+    let ended = tokio::spawn(host.shutdown());
+    // The drain removes the publication behind the start of its wait.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while publication.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the drain removes the publication"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    while !owed.is_empty() {
+        let frame = slow
+            .frame_within(Duration::from_secs(10))
+            .await
+            .unwrap_or_else(|error| panic!("{} answers are lost: {error}", owed.len()));
+        assert_eq!(frame.ty, TY_RESPONSE);
+        assert!(owed.remove(&frame.corr), "one answer for each call");
+    }
+    let last = slow.frame_within(Duration::from_secs(10)).await;
+    assert_eq!(last.map(|frame| frame.ty), Ok(TY_GOODBYE));
+    let ended = ended.await.expect("the shutdown joins");
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
 }
 
 /// A `host.shutdown` takes its permit from its own connection's bound: a client that stands still with `catalog.list`
@@ -1694,7 +1766,7 @@ async fn a_stop_is_answered_while_a_still_client_holds_every_pending_permit() {
     let deadline = tokio::time::Instant::now() + within;
     loop {
         // Fewer in one go than the 32 refusals behind which the still client's own connection closes.
-        for _ in 0..16 {
+        for _ in 0..4 {
             still
                 .control(&serde_json::json!({"op": "catalog.list"}))
                 .await
@@ -1732,10 +1804,11 @@ async fn a_stop_is_answered_while_a_still_client_holds_every_pending_permit() {
 }
 
 /// Stops that wait on another connection's attempt count under their own connection's bound of 32, which its
-/// no-dispatch rejections share: behind 31 of them a request to no route is answered `unknown_channel`, and behind 32 it
-/// closes the connection. Each of the 31 is answered with success once the attempt they wait on commits. Stops admitted
-/// under the general permits leave room for that rejection behind the 32, and a bound of another size answers or closes
-/// at another count.
+/// no-dispatch rejections share: behind 32 of them a request to no route closes the connection, and so does another
+/// stop, and behind 31 the request is answered `unknown_channel`, on two connections side by side. Each of their stops
+/// is answered with success once the attempt they wait on commits. Stops admitted under the general permits leave room
+/// behind the 32, one bound for all connections leaves none for the second 31, and a bound of another size answers or
+/// closes at another count.
 #[tokio::test]
 async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
     let within = Duration::from_secs(30);
@@ -1755,7 +1828,10 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
     };
     let host = TestHost::try_start_with_publish_hook(
         support::TestHandler::new(),
-        |config| config.timing.frame_deadline = within,
+        |config| {
+            config.timing.frame_deadline = within;
+            config.timing.shutdown_deadline = Duration::from_secs(10);
+        },
         Some(hook),
     )
     .await
@@ -1767,37 +1843,46 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
         .await
         .expect("the first stop owns the attempt");
 
-    let mut answers = Vec::new();
-    for stops in [32, 31] {
+    let mut waiting = Vec::new();
+    for (stops, then_a_stop) in [(32, false), (32, true), (31, false), (31, false)] {
         let mut client = host.client().await;
         for _ in 0..stops {
             client.control(&shutdown).await.expect("send a stop");
         }
-        let corr = client.next_corr();
-        client
-            .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 9, 1, corr, b"{}")
-            .await
-            .expect("send a request to no route");
+        if then_a_stop {
+            client.control(&shutdown).await.expect("send a stop");
+        } else {
+            let corr = client.next_corr();
+            client
+                .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 9, 1, corr, b"{}")
+                .await
+                .expect("send a request to no route");
+        }
         let answer = client.frame_within(within).await;
-        answers.push((client, answer.map(|frame| (frame.corr, frame.error_code()))));
+        let answer = answer.map(|frame| (frame.corr, frame.error_code()));
+        if stops == 31 {
+            assert_eq!(answer, Ok((32, "unknown_channel".to_owned())));
+            waiting.push(client);
+        } else {
+            assert!(
+                matches!(&answer, Err(error) if !error.starts_with("timed out")),
+                "the 33rd closes the connection, a stop ({then_a_stop}) or a rejection: {answer:?}"
+            );
+        }
     }
     *released.0.lock().unwrap() = true;
     released.1.notify_all();
-    let (mut waiting, answered) = answers.pop().unwrap();
-    let (_, closed) = answers.pop().unwrap();
-    assert!(
-        matches!(&closed, Err(error) if !error.starts_with("timed out")),
-        "the request behind 32 waiting stops closes the connection: {closed:?}"
-    );
-    assert_eq!(answered, Ok((32, "unknown_channel".to_owned())));
-    let mut settled = HashSet::new();
-    while settled.len() < 31 {
-        let frame = waiting
-            .frame_within(within)
-            .await
-            .expect("a waiting stop settles");
-        assert_eq!(frame.json(), shutdown);
-        assert!(settled.insert(frame.corr), "one answer for each stop");
+    for mut client in waiting {
+        let mut settled = HashSet::new();
+        while settled.len() < 31 {
+            let frame = client
+                .frame_within(within)
+                .await
+                .expect("a waiting stop settles");
+            assert_eq!(frame.json(), shutdown);
+            assert!(settled.insert(frame.corr), "one answer for each stop");
+        }
+        assert_eq!(settled, (1..=31).collect());
     }
     let ended = host.shutdown().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
@@ -1815,7 +1900,7 @@ const STALL_LINE: &str = "eidnara-host: closed a connection that left answers un
 fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
     use std::io::BufRead as _;
     let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "stall_line_child", "--nocapture"])
+        .args(["--exact", "stall_line_child", "--ignored", "--nocapture"])
         .env(STALL_CHILD_ENV, "1")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
@@ -1838,6 +1923,7 @@ fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
 }
 
 #[tokio::test]
+#[ignore = "a child role that its parent test starts"]
 async fn stall_line_child() {
     if std::env::var_os(STALL_CHILD_ENV).is_none() {
         return;
@@ -1849,6 +1935,7 @@ async fn stall_line_child() {
     let within = Duration::from_secs(30);
     let host = TestHost::start_with(|config| {
         config.timing.frame_deadline = within;
+        config.timing.shutdown_deadline = Duration::from_secs(10);
         config.timing.stall_bound = Duration::from_millis(300);
     })
     .await;

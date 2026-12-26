@@ -998,6 +998,23 @@ mod tests {
         assert_eq!(budget.available(), 100);
     }
 
+    /// The host's drain is a wait beside every writer from its start, which it signals, to its end, and takes no bytes.
+    /// A drain recorded under a small number is no wait beside the writer that has it.
+    #[test]
+    fn a_drain_waits_beside_every_writer_until_it_ends() {
+        let budget = ByteBudget::new(1);
+        let begun = budget.wait_begun();
+        let drain = budget.wait_to_drain();
+        assert!(
+            begun.has_changed().unwrap(),
+            "the drain's start is signalled"
+        );
+        assert!((0..64).all(|writer| budget.waits_beside(writer)));
+        assert_eq!(budget.available(), 1, "the drain takes no bytes");
+        drop(drain);
+        assert!((0..64).all(|writer| !budget.waits_beside(writer)));
+    }
+
     #[tokio::test]
     async fn a_charge_counts_as_a_wait_of_its_writer_only_while_it_waits() {
         let budget = ByteBudget::new(10);

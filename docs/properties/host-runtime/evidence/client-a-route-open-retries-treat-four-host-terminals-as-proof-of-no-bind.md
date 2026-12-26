@@ -52,20 +52,21 @@ loop {
 Three things make this mostly safe:
 
 1. The guard requires `outcome == SendOutcome::Terminal`. An `OutcomeUnknown`
-   falls through to the last arm and is returned, so the client never
-   retries a request whose bytes may have been delivered without a terminal. That is
-   the correct application of METHOD's effect-accounting discipline and of the
+   falls through to the last arm and is returned, so the client never retries a
+   request whose bytes may have been delivered without a terminal. That is the
+   correct application of METHOD's effect-accounting discipline and of the
    protocol's own `terminal` definition at `docs/host-wire-protocol.md:61`:
-   "matching terminal frame was observed; its success or failure applies only to that
-   correlation."
+   "matching terminal frame was observed; its success or failure applies only to
+   that correlation."
 2. `body.clone()` means the retried request is byte-identical, and each
-   iteration goes through `unary` and therefore through `crates/host-runtime/src/client.rs#admit`,
-   which allocates a fresh correlation. So the watermark stays satisfied; see
+   iteration goes through `unary` and therefore through
+   `crates/host-runtime/src/client.rs#admit`, which allocates a fresh
+   correlation. So the watermark stays satisfied; see
    `client-a-no-request-frame-carries-a-non-increasing-correlation`.
 3. The absolute deadline is taken ahead of the loop, is checked in the guard and
-   clamps the sleep, so the loop terminates. `docs/host-wire-protocol.md:4361` requires
-   exactly this: "Backoff counts the first attempt, and retry delay or a later stage
-   never resets the owning deadline."
+   clamps the sleep, so the loop terminates. `docs/host-wire-protocol.md:4361`
+   requires exactly this: "Backoff counts the first attempt, and retry delay or
+   a later stage never resets the owning deadline."
 
 The remaining question is whether the four codes are authoritative that no route was
 bound. The doc's clearest statement is in Section 8.3:
@@ -97,10 +98,12 @@ if header.ty == FrameType::Response && header.channel == 0 {
 }
 ```
 
-`crates/host-runtime/src/client.rs#release_stranded_route` parses the body, skips handles already in the
-cache, and sends a best-effort route `Goodbye`, retiring the generation if that
-cannot be queued. So a bind that lands after a retry moved on is reclaimed,
-provided the response arrives while the generation is still live.
+`crates/host-runtime/src/client.rs#release_stranded_route` parses the body,
+drops a repeat of the bind it has recorded, retires the generation where the
+bind reuses a live channel or does not advance its epoch, and otherwise sends a
+best-effort route `Goodbye`, retiring the generation if that cannot be queued.
+So a bind that lands after a retry moved on is reclaimed, provided the response
+arrives while the generation is still live.
 
 ## Failure scenario
 
@@ -109,17 +112,20 @@ Suppose that is the host's own deadline on a module bind that is still in progre
 The client sleeps 25 ms and issues attempt 2 with a fresh correlation. Attempt 2
 succeeds and returns `(7, 77)`, which the caller caches.
 
-The module then completes attempt 1's bind. The host emits a `Response` on `0/0` for
-attempt 1's correlation, which is no longer pending. `crates/host-runtime/src/client.rs#dispatch` finds no
-entry, sees a channel-0 `Response`, and calls `release_stranded_route`, which sends a route `Goodbye` for the second handle. Net
-effect: one bind, one release, no leak. The mitigation works.
+The module then completes attempt 1's bind. The host emits a `Response` on `0/0`
+for attempt 1's correlation, which is no longer pending.
+`crates/host-runtime/src/client.rs#dispatch` finds no entry, sees a channel-0
+`Response`, and calls `release_stranded_route`, which sends a route `Goodbye`
+for the second handle. Net effect: one bind, one release, no leak. The
+mitigation works.
 
 Now suppose the caller's route-open deadline expires before the late response
-arrives, and the caller closes the client. `retire` clears `routes` and cancels the
-writer. The late `Response` either never reaches `dispatch` or reaches it after the
-retirement check in `crates/host-runtime/src/client.rs#ring_reader_loop` short-circuits the reader. The host-side bind is not
-released and stays for the life of the generation, which is already ending, so the
-practical leak is bounded by the generation.
+arrives, and the caller closes the client. `retire` clears `routes` and cancels
+the writer. The late `Response` either never reaches `dispatch` or reaches it
+after the retirement check in
+`crates/host-runtime/src/client.rs#ring_reader_loop` short-circuits the reader.
+The host-side bind is not released and stays for the life of the generation,
+which is already ending, so the practical leak is bounded by the generation.
 
 The worse case is repetition. With 25 ms doubling to a 500 ms cap inside a 30-second
 deadline, a caller can make roughly 60 attempts. If each `module_timeout` leaves a
@@ -142,7 +148,8 @@ attempt 2 sum to two, which an aggregate check could mistake for two legitimate
 opens by two callers.
 
 Depends on `release_stranded_route`, which is the compensating mechanism, and
-therefore on the generation staying live long enough for the late response to arrive.
+therefore on the generation staying live long enough for the late response to
+arrive.
 
 ## What a test must construct
 
@@ -152,7 +159,7 @@ therefore on the generation staying live long enough for the late response to ar
 2. Assert the caller received exactly one handle.
 3. Count route `Goodbye` frames on `control_rx`. Exactly one should appear, for the
    stranded handle, which demonstrates the mitigation firing.
-4. Then the negative case: same peer, but drop the caller's future before the late
+4. Then the negative case: same peer, but retire the generation before the late
    response arrives, and assert no `Goodbye` was emitted for the stranded handle.
    That establishes the mitigation's dependency on liveness.
 5. Separately assert the retry guard is tight: a peer answering
@@ -160,17 +167,17 @@ therefore on the generation staying live long enough for the late response to ar
    `OutcomeUnknown` must not be retried. Both are absence assertions on `data_rx`
    frame counts.
 
-`crates/host-runtime/src/client.rs#an_abandoned_control_open_releases_a_late_bound_route` already builds
-most of the fixture for steps 1 through 3.
+`crates/host-runtime/src/client.rs#an_abandoned_control_open_releases_a_late_bound_route`
+already builds most of the fixture for steps 1 through 3.
 
 ## Investigation log
 
 ### Q: Is `module_timeout` emitted only after the host proves no bind occurred?
 
 - Sources examined: `docs/host-wire-protocol.md:4258` (the `server_busy` versus
-  `target_unavailable` split and the claim that "each code keeps exactly one recovery
-  rule in Section 10.2"), the loop's guard, `release_stranded_route`, and the
-  retry allowlist's four members.
+  `target_unavailable` split and the claim that "each code keeps exactly one
+  recovery rule in Section 10.2"), the loop's guard, `release_stranded_route`,
+  and the retry allowlist's four members.
 - Findings: the doc's design principle is that each code carries one recovery rule,
   which only works if each code's meaning is definite. `target_unavailable` is
   explicitly a route-admission failure. `unknown_module` and `module_reloading` are
@@ -179,16 +186,19 @@ most of the fixture for steps 1 through 3.
   not say whether the host cancels the underlying bind before emitting it.
 - Missing evidence: the host's `route.open` handler and its timeout path. That is
   `control.rs` or `dispatch.rs`, sub-part 2e.
-- Conclusion: unresolved, needs the 2e control-handler pass. If the host cancels the
-  bind before emitting `module_timeout`, this record downgrades to a positive record
-  about a correctly-guarded retry. If it does not, the retry is an effect-duplication
-  path and the record's impact stands.
+- Conclusion: unresolved, needs the 2e control-handler pass. If the host cancels
+  the bind before emitting `module_timeout`, this record downgrades to a
+  positive record about a correctly-guarded retry. If it does not, the retry is
+  an effect-duplication path and the record's impact stands.
 
 ### Q: Does the client ever retry a routed request?
 
-- Sources examined: every production call of `crates/host-runtime/src/client.rs#unary`: in the
-  `open_route` loop, `crates/host-runtime/src/client.rs#request`, `crates/host-runtime/src/client.rs#host_shutdown` and
-  `crates/host-runtime/src/client.rs#host_status`. Also `crates/host-runtime/src/client.rs#start_stream`, which does not loop.
+- Sources examined: every production call of
+  `crates/host-runtime/src/client.rs#unary`: in the `open_route` loop,
+  `crates/host-runtime/src/client.rs#request`,
+  `crates/host-runtime/src/client.rs#host_shutdown` and
+  `crates/host-runtime/src/client.rs#host_status`. Also
+  `crates/host-runtime/src/client.rs#start_stream`, which does not loop.
 - Findings: `open_route` is the only loop. `request` is documented "The request
   body is never replayed" and calls `unary` exactly once. `host_shutdown` and
   `host_status` call it once each.

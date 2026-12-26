@@ -28,8 +28,9 @@ use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
 /// The pending-request map contains only consumer-originated requests; host Pings use a separate namespace.
 pub type PendingKey = (u16, u32, u64);
 
-/// The most off-reader rejections and `host.shutdown` requests of one connection that stand unsettled at once. A peer
-/// that reads reaches it only with stops that wait on another connection's attempt.
+/// The most off-reader rejections and `host.shutdown` requests of one connection that hold a permit at once. A rejection,
+/// and the stop that owns the attempt, give theirs back once their answer is queued for the writer; a stop that waits on
+/// an attempt keeps its own until its answer is written.
 const MAX_INFLIGHT_BUSY_REJECTS: usize = 32;
 
 ///
@@ -581,16 +582,16 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
-    // Every channel-0 request — including semantic rejections — is one
+    // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
     // error (protocol §8.3).
     //
     // Reserved `route.open` uses the reserved pool so it remains possible when the general pool is full.
     //
-    // `host.shutdown` alone stands outside that bound, under the bound of its own connection that no-dispatch
-    // rejections share, so no other connection's requests can have a stop refused. With that bound spent the
-    // rejection below finds no room either and closes the connection.
+    // `host.shutdown` stands under the bound of its own connection that no-dispatch rejections share, so no other
+    // connection's requests can have a stop refused. With that bound spent the rejection below finds no room either
+    // and closes the connection, unless one of the 32 settles between the two tries.
     let pending_pool = match &action {
         ControlAction::RouteOpen { target, .. }
             if shared.targets.class_of(&target.module_id)

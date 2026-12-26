@@ -45,8 +45,8 @@ if shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled() {
 }
 ```
 
-Same predicate, same message, different code. Both checks stand ahead of any other
-work of their request, so the divergence is not a different intent about *when* to
+Same predicate, same message, different code. Each check is the first step of its
+function, so the divergence is not a different intent about *when* to
 reject; it is a different choice of code.
 
 There is a third evaluation of the same fence, and it agrees with the routed
@@ -65,10 +65,13 @@ let rejection = if shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_
 ```
 
 And a fourth, authoritative, under the registry lock:
-`crates/host-runtime/src/routing.rs#register_dispatch`, `if !inner.accepting { return None; }`.
-`crates/host-runtime/src/routing.rs#freeze_admission` sets that flag, and `handle_host_shutdown`'s write hook sets `draining` and calls
-`freeze_admission` together inside the writer task
-(`crates/host-runtime/src/dispatch.rs#handle_host_shutdown`), so the commit point and both fences coincide.
+`crates/host-runtime/src/routing.rs#register_dispatch`,
+`if !inner.accepting { return None; }`.
+`crates/host-runtime/src/routing.rs#freeze_admission` sets that flag, and
+`handle_host_shutdown`'s write hook sets `draining` and calls `freeze_admission`
+together inside the writer task
+(`crates/host-runtime/src/dispatch.rs#handle_host_shutdown`), so the commit
+point and both fences coincide.
 
 Protocol §10.2's two rows:
 
@@ -102,10 +105,10 @@ valid routed `Request`", not to `route.open`.
 3. The routed request gets `server_busy` and, per §10.2, backs off.
 4. The `route.open` gets `target_unavailable` and, per §10.2, may immediately
    retry with a new correlation inside its 30-second route deadline.
-5. Each retry costs the draining host: a pending permit of the target's
-   class and a `spawn_lifecycle` task, both taken in
-   `crates/host-runtime/src/connection.rs#handle_control`, and a trip through `open_route` to the same
-   rejection.
+5. Each retry costs the draining host: a pending permit of the target's class
+   and a `spawn_lifecycle` task, both taken in
+   `crates/host-runtime/src/connection.rs#handle_control`, and a trip through
+   `open_route` to the same rejection.
 
 So the host sheds the traffic it can afford to shed and invites un-backed-off
 retries of the traffic that costs it more, from exactly the clients it is trying
@@ -119,14 +122,14 @@ The divergence is purely in the recovery rule the client applies.
 
 The fence is checked advisorily twice per request kind and authoritatively once
 under the registry lock, so the window between the advisory check and the
-authoritative one is real but closed: a routed request that passes
-the check of `dispatch_request` and then loses the race is caught in
-`register_dispatch` and answered at the end of `dispatch_request`, which picks
-`server_busy`. A `route.open` that passes the check of `open_route` and then loses
-the race is caught by the `!inner.accepting` check of `crates/host-runtime/src/routing.rs#reserve` and
-answered by `open_route` with `target_unavailable` and the message "route
-capacity exhausted" - which is now a *third* inconsistency, because the cause is
-frozen admission, not capacity.
+authoritative one is real but closed: a routed request that passes the check of
+`dispatch_request` and then loses the race is caught in `register_dispatch` and
+answered at the end of `dispatch_request`, which picks `server_busy`. A
+`route.open` that passes the check of `open_route` and then loses the race is
+caught by the `!inner.accepting` check of
+`crates/host-runtime/src/routing.rs#reserve` and answered by `open_route` with
+`target_unavailable` and the message "route capacity exhausted" - which is now a
+*third* inconsistency, because the cause is frozen admission, not capacity.
 
 That third case is worth stating precisely: `reserve` returns `None` for three
 distinct reasons in one condition - frozen admission, a cancelled generation, or

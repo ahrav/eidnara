@@ -83,7 +83,8 @@ pub struct HostLimits {
     /// `max_routes` limits live routes across all connections and cannot exceed the `u16` channel namespace.
     /// namespace).
     pub max_routes: usize,
-    /// `max_pending_requests` limits consumer requests admitted but not yet settled across all connections.
+    /// `max_pending_requests` limits consumer requests admitted but not yet settled across all connections, apart from
+    /// `host.shutdown`, which each connection bounds for itself.
     pub max_pending_requests: usize,
     pub max_handler_tasks: usize,
     /// The cap includes inbound bodies, handler-owned request bodies, parser scratch, request-derived input ownership, encoded frames, writer queues, and handler-declared retained bytes.
