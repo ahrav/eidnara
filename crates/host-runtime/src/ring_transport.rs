@@ -4308,6 +4308,7 @@ mod tests {
         let io = tokio::spawn(io);
         // The host retires the generation, as a channel-0 Goodbye does, while the peer keeps
         // both rings attached.
+        let retired = StdInstant::now();
         root.cancel();
         tokio::time::timeout(Duration::from_secs(1), io)
             .await
@@ -4322,6 +4323,13 @@ mod tests {
             accounting.active == ResourceCharges::ZERO
         })
         .await;
+        // The charge moves two seconds behind the retirement (`docs/payload-pool-protocol.md`, Section 9). A
+        // host that stalls for a second fails the upper bound, as it fails the endpoint's exit above.
+        let held = retired.elapsed();
+        assert!(
+            (Duration::from_secs(2)..Duration::from_secs(3)).contains(&held),
+            "the peer kept the charge active for {held:?}"
+        );
         assert_eq!(accounting.active, ResourceCharges::ZERO);
         assert_ne!(
             accounting.quarantined,
@@ -4645,20 +4653,34 @@ mod tests {
         );
     }
 
-    /// The two doorbells share one grace: a peer that lets its first ring go 0.8 s into a grace of 1 s and its
-    /// second at 1.5 s is not released. A wait that gives the second doorbell a grace of its own runs to 1.8 s
-    /// and reads that peer as released. A waiting thread that wakes half a second late, on a loaded host, finds
-    /// the second ring gone at its last look and fails this test with no fault in the wait. A first ring that
-    /// goes 0.2 s late ends the wait ahead of the second doorbell, and the test then passes without asking it.
+    /// The two doorbells share one grace of 1 s, and a peer has all of it. One that lets its first ring go 0.3 s
+    /// into the grace and its second at 0.6 s is released: a wait that gives up at half the grace reads it as not
+    /// released. One that lets its first ring go at 0.8 s and its second at 1.5 s is not released: a wait that
+    /// gives the second doorbell a grace of its own runs to 1.8 s and reads that peer as released. For each peer
+    /// the thread parks once on each doorbell, and the test takes a third time as slack: a wait that looks every
+    /// 250 ms parks four times or more for the second peer, whether or not the peer's close also wakes it. On a
+    /// loaded host a peer that runs 0.4 s late lets its second ring go behind the grace, and a waiting thread
+    /// that wakes half a second late finds the second ring gone at its last look; each fails this test with no
+    /// fault in the wait. Where the second peer's first ring goes 0.2 s late, the wait ends ahead of the second
+    /// doorbell, and the test then passes without asking it.
     #[test]
     fn the_second_doorbell_has_what_the_first_left_of_the_grace() {
-        let (released, _) = wait_beside(Duration::from_secs(1), |[first, second]| {
-            std::thread::sleep(Duration::from_millis(800));
-            drop(first);
-            std::thread::sleep(Duration::from_millis(700));
-            drop(second);
-        });
-        assert!(!released);
+        for (first_gone, second_gone, inside) in [(300, 600, true), (800, 1_500, false)] {
+            let (released, parked) = wait_beside(Duration::from_secs(1), |[first, second]| {
+                std::thread::sleep(Duration::from_millis(first_gone));
+                drop(first);
+                std::thread::sleep(Duration::from_millis(second_gone - first_gone));
+                drop(second);
+            });
+            assert_eq!(
+                released, inside,
+                "rings let go {first_gone} ms and {second_gone} ms into a grace of 1 s"
+            );
+            assert!(
+                (1..=3).contains(&parked),
+                "the waiting thread parked {parked} times"
+            );
+        }
     }
 
     /// A peer that drops its first ring and keeps the second is not released, also where the second doorbell is
@@ -4666,16 +4688,22 @@ mod tests {
     /// peer's end of the second doorbell stands for the ring it keeps. A wait that asks the first doorbell alone,
     /// or takes a readable doorbell for one at end-of-file, answers that the peer released; an endpoint would then
     /// leave the charge out of quarantine while the peer holds that ring. With under a second left and one
-    /// doorbell at end-of-file the wait still parks: one that spins there parks 0 times.
+    /// doorbell at end-of-file the wait still parks: one that spins there parks 0 times. `LOOK` restates what one
+    /// look of `doorbell_at_eof` reads, and the test fails where the two differ, so they change together. With no
+    /// time left the wait still takes its one look and sees a peer that has let go.
     #[test]
     fn a_peer_that_keeps_its_second_ring_is_not_released() {
-        use std::io::Write;
+        use std::io::{Read, Write};
         const LOOK: usize = 16 * 4096;
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
         drop(rings.first.attachment().unwrap());
         let ([_, kept, _], _) = rings.second.attachment().unwrap().into_parts();
         let mut kept = UnixStream::from(kept);
+        kept.write_all(&[1; LOOK + 1]).unwrap();
+        assert!(!doorbell_at_eof(&doorbells[1]));
+        let left = (&doorbells[1]).read(&mut [0; 2]).ok();
+        assert_eq!(left, Some(1), "one look reads LOOK bytes");
         kept.write_all(&[1; LOOK + 1]).unwrap();
         let before = voluntary_switches(rustix::thread::gettid());
         assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
@@ -4692,6 +4720,7 @@ mod tests {
         assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
         let parked = voluntary_switches(rustix::thread::gettid()) - before;
         assert!(parked <= 1, "the waiting thread parked {parked} times");
+        assert!(await_peer_release(&doorbells, Duration::ZERO));
     }
 
     #[tokio::test]
