@@ -1,4 +1,8 @@
-import type { ContextLimitProvenance } from "../../shared/context-limit-provenance";
+import {
+    type ContextLimitProvenance,
+    MAX_PLAUSIBLE_LIMIT,
+    MIN_PLAUSIBLE_LIMIT,
+} from "../../shared/context-limit-provenance";
 
 /**
  *
@@ -78,13 +82,6 @@ const LIMIT_EXTRACTION_PATTERNS: ReadonlyArray<LimitExtractionPattern> = [
     { pattern: /max(?:imum)?.{0,80}context.{0,40}?(\d+)/i, provenance: "unknown" }, // generic fallback
 ];
 
-/**
- * Reject limits below 1024 to avoid unrelated numeric fields such as error codes.
- * */
-const MIN_PLAUSIBLE_LIMIT = 1024;
-/**
- * Reject larger values to avoid matching token-count fields instead of limits. */
-const MAX_PLAUSIBLE_LIMIT = 10_000_000;
 /** Limits regex input to the leading characters, bounding cost for attacker-controlled bodies. */
 export const MAX_SCAN_CHARS = 4096;
 

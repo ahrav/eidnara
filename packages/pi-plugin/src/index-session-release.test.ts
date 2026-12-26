@@ -3476,14 +3476,21 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("sends the typed line at the run's end after an early offer that failed", async () => {
+    const unreadable = (): never => {
+        throw new TypeError("this member cannot be read");
+    };
+    it.each<[string, PropertyDescriptor]>([
+        ["failed", { value: undefined }],
+        ["failed with an error whose cause cannot be read", { get: unreadable }],
+    ])("sends the typed line at the run's end after an early offer that %s", async (_, cause) => {
         const { offered, call } = captureCalls();
         let failed = false;
         call.mockImplementation(async (input) => {
             if (input.method === "memory.capture") {
                 if (!failed) {
                     failed = true;
-                    throw new Error("the daemon refused the early offer");
+                    const refused = new Error("the daemon refused the early offer");
+                    throw Object.defineProperty(refused, "cause", cause);
                 }
                 offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
             }
@@ -3500,10 +3507,20 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             await Bun.sleep(10);
+            expect(failed).toBe(true);
+            // The next offer of the session waits for the one that failed, and goes out behind it.
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Also tag it.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("steer", "Also tag it."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await Bun.sleep(10);
+            const steer = { id: "steer", role: "user", text: "Also tag it." };
+            expect(offered).toEqual([steer]);
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(failed).toBe(true);
-            expect(offered.filter(({ role }) => role === "user")).toEqual([
+            expect(offered.filter(({ id }) => id === "expanded")).toEqual([
                 { id: "expanded", role: "user", text: "/release v2" },
             ]);
         } finally {
@@ -5043,6 +5060,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
+        const failed = spyOn(loggerModule.sessionLog, "info");
         const logged = spyOn(loggerModule, "log");
         try {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
@@ -5123,15 +5141,20 @@ describe("Pi daemon transport across runtime teardown", () => {
                     ...captureContext({ model: { provider: "openai", id: "test" } }),
                     sessionManager: fork,
                 };
-                const logs = logged.mock.calls.length;
+                failed.mockClear();
+                logged.mockClear();
                 await handlerOf(registrations, "session_start")(
                     { type: "session_start", reason, previousSessionFile: previous },
                     ctx,
                 );
-                const warned = logged.mock.calls
-                    .slice(logs)
-                    .map(([message, cause]) => `${message} ${cause ?? ""}`)
-                    .filter((line) => line.includes("WARN typed record"));
+                const failures = failed.mock.calls.map(([sessionId, message, cause]) => {
+                    expect(sessionId).toBe(fork.getSessionId());
+                    return `${message} ${cause}`;
+                });
+                const warned = [
+                    ...failures,
+                    ...logged.mock.calls.map(([message]) => message),
+                ].filter((line) => line.includes("WARN typed record"));
                 const records = recordsIn(fork.getSessionFile() as string);
                 rows.length = 0;
                 const messages = fork.buildSessionContext().messages;
@@ -5211,6 +5234,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(readFileSync(parentFile, "utf8")).toBe(parentText);
         } finally {
             call.mockRestore();
+            failed.mockRestore();
             logged.mockRestore();
         }
     });

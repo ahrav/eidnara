@@ -80,6 +80,8 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         handshake_permits: Arc::new(Semaphore::new(1)),
         connection_permits: Arc::new(Semaphore::new(1)),
         own_permits: Arc::new(Semaphore::new(0)),
+        runner_questions: Arc::new(Semaphore::new(1)),
+        runner_answers: Arc::default(),
         tracker: TaskTracker::new(),
         deferred_closes: TaskTracker::new(),
         deferred_trackers: Mutex::new(Vec::new()),

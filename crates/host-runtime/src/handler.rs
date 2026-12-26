@@ -26,6 +26,12 @@ pub struct ManifestSnapshot {
     pub control_ops: Vec<String>,
 }
 
+/// What is left to ask for the reason why a host has no runner, `None` where it has one by then. It may read a small file,
+/// but opens and hashes none of a runner. The host asks on a thread that it leaves behind where the answer takes longer
+/// than a quarter of a second. A late answer serves later routes, and the shutdown does not wait for that thread. So the
+/// question owns what the answer needs and nothing of the handler.
+pub type RunnerQuestion = Box<dyn FnOnce() -> Option<&'static str> + Send>;
+
 /// The host allocates each `(channel, epoch)` route before binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RouteHandle {
@@ -132,6 +138,21 @@ impl std::fmt::Debug for RouteIdentity {
             .finish()
     }
 }
+
+/// How the credential that a route claims for a provider differs from the host's credential.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialDifference {
+    /// The route and the host hold different credentials for the provider.
+    Differs,
+    /// The route claims a credential for a provider that the host holds none for.
+    AbsentOnHost,
+    /// The host holds a credential for a provider that the route claims none for.
+    AbsentOnRoute,
+}
+
+/// The providers for which a route and the host do not hold the same credential. An empty map means that no provider differs.
+pub type CredentialDifferences = BTreeMap<&'static str, CredentialDifference>;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum BindOutcome {
@@ -766,13 +787,27 @@ pub trait HostHandler: Send + Sync + 'static {
 
     /// `install_connection_key` installs the incarnation bearer used for protocol-internal credential-row fingerprints.
     /// The host calls `install_connection_key` before component initialization or route binding.
-    fn install_connection_key(&self, _key: [u8; 32]) {}
+    /// `_daemon_id` is the id under which this incarnation is recorded and published.
+    fn install_connection_key(&self, _key: [u8; 32], _daemon_id: [u8; 16]) {}
 
     fn initialize(&self, init: HostInit) -> impl Future<Output = Result<(), InitError>> + Send;
 
     /// `activate` runs after transport publication and before request acceptance without gating readiness. For expected artifact faults, `activate` degrades the affected lane and returns `Ok(())`; `Err`, panic, and task loss are host-fatal. Because `shutdown` abandons unfinished activation, long-running work must use component-owned trackers drained by `shutdown`.
     fn activate(&self) -> impl Future<Output = Result<(), InitError>> + Send {
         async { Ok(()) }
+    }
+
+    /// Compares the credentials that `identity` claims with the host's, for the answer to its `route.open`.
+    /// `None` means that the host compares no credentials for the route's harness. The bind does not depend on the result.
+    fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        None
+    }
+
+    /// The question for the `harness_unavailable` subreason with which this host refuses every model call of the route's
+    /// harness, for the answer to its `route.open`. `None` where the host has a runner, and for a harness that it does not
+    /// know. This is asked on a worker for each route, so it reads no file.
+    fn harness_unavailable(&self, _identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        None
     }
 
     fn bind(

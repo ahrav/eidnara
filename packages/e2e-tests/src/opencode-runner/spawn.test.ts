@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { SurvivingChildError } from "../process-exit";
 import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import {
     __spawnOpencodeTest,
@@ -465,6 +466,14 @@ describe("opencode child lifecycle", () => {
         expect(child.signals).toEqual(["SIGTERM", "SIGKILL"]);
         expect(exitObserved).toBe(true);
         expect(child.signalCode).toBe("SIGKILL");
+    });
+
+    it("says of a child that stays behind SIGKILL that it survived", async () => {
+        const child = new FakeChild();
+        child.kill = () => true;
+
+        const stopped = stopChild(childProcess(child), 5);
+        await expect(stopped).rejects.toBeInstanceOf(SurvivingChildError);
     });
 
     it("refuses a credential a serialization hook adds after the first environment check", async () => {

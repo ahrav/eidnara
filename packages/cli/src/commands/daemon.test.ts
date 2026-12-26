@@ -347,6 +347,7 @@ describe("daemon command contract", () => {
         ] as const) {
             expect(await line(state, reason)).toEqual({
                 status: "fail",
+                reason,
                 message: `No daemon can start (${reason}). Remediation: ${remediation}.`,
             });
         }
@@ -364,6 +365,7 @@ describe("daemon command contract", () => {
         ] as const) {
             expect(await line("wedged", reason, "What its step knew.")).toEqual({
                 status: "fail",
+                reason,
                 message: `No daemon can start (${reason}). What its step knew.${advice}`,
             });
         }
@@ -387,6 +389,7 @@ describe("daemon command contract", () => {
         expect(unread?.message).not.toContain("run_daemon_restart");
         expect(await line("starting", "starting")).toEqual({
             status: "info",
+            reason: "starting",
             message: "Daemon starting (starting).",
         });
         const stopped = await line("stopped", "not_running");
@@ -453,6 +456,7 @@ describe("daemon command contract", () => {
         try {
             expect(await daemonStorageCheck()).toEqual({
                 status: "fail",
+                reason: "data_dir_insecure",
                 message:
                     "No daemon can start (data_dir_insecure). What its step knew of '/srv/\\u001b[2Kdata'. Remediation: secure_data_directory.",
             });
@@ -489,6 +493,7 @@ describe("daemon command contract", () => {
         } as never);
         expect(await daemonStorageCheck(async () => failed)).toEqual({
             status: "fail",
+            reason: "storage_unavailable",
             message:
                 "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
         });
@@ -573,6 +578,7 @@ describe("daemon command contract", () => {
         }
         expect(await daemonStorageCheck(async () => silent("doctor"))).toEqual({
             status: "warn",
+            reason: "host_status_unobserved",
             message:
                 "The daemon runs but gave no report. Daemon check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process",
         });
@@ -597,6 +603,7 @@ describe("daemon command contract", () => {
         try {
             expect(await daemonStorageCheck()).toEqual({
                 status: "pass",
+                reason: "healthy",
                 message: "Daemon check readiness.storage: pass (healthy)",
             });
             expect(factory).toHaveBeenCalledTimes(1);

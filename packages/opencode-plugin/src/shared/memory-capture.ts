@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizeSummarizerChain } from "../config/fold-authority";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
+import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -789,7 +790,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 // The client throws the signal's own reason only for a call it has not sent.
                 const unsent =
                     (signal?.aborted === true && error === signal.reason) ||
-                    (isHostCallError(error) && error.kind === "not_sent");
+                    (isHostCallError(error) && caughtField(error, "kind") === "not_sent");
                 if (offer && unsent) offer.handed = false;
                 else if (offer) offer.maybeStored = true;
                 throw error;

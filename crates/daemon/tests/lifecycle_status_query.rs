@@ -8,6 +8,9 @@
 //! host told to hold `host.status` authenticates a client and then leaves that one request unanswered.
 #![cfg(target_os = "linux")]
 
+#[path = "support/command_gate.rs"]
+mod command_gate;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -15,6 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use command_gate::{gate_in, hold_at};
 use daemon::kernel_route_fixtures::ingest_request;
 use host_runtime::{
     BindOutcome, CancellationToken, HealthReport, HealthStatus, HostConfig, HostHandler, InitError,
@@ -730,34 +734,6 @@ fn publication_at(root: &Path) -> PathBuf {
     host_runtime::runtime_dir_path(Some(root))
         .expect("runtime dir")
         .join(host_runtime::CONNECTION_FILE_NAME)
-}
-
-/// A FIFO that a command reads to its end where one of its test gates names it: the command waits at the gate from
-/// the moment the FIFO opens for writing until the returned descriptor is dropped.
-fn gate_in(dir: &Path) -> PathBuf {
-    let gate = dir.join("gate");
-    let mode = rustix::fs::Mode::from_raw_mode(0o600);
-    rustix::fs::mknodat(rustix::fs::CWD, &gate, rustix::fs::FileType::Fifo, mode, 0).expect("gate");
-    gate
-}
-
-/// Holds the command at its gate: returns once the command reads the gate. A command that ends ahead of its gate
-/// fails here with its answer.
-fn hold_at(gate: &Path, command: &mut Child) -> rustix::fd::OwnedFd {
-    let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    loop {
-        if let Ok(held) = rustix::fs::open(gate, flags, rustix::fs::Mode::empty()) {
-            return held;
-        }
-        if command.try_wait().expect("child state").is_some() {
-            let mut answer = String::new();
-            if let Some(mut stdout) = command.stdout.take() {
-                let _ = std::io::Read::read_to_string(&mut stdout, &mut answer);
-            }
-            panic!("the command ended ahead of its gate: {answer}");
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// The exit code and the one JSON line of a command that was spawned with its output piped.

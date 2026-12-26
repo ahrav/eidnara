@@ -807,7 +807,7 @@ impl HostHandler for TestHandler {
 }
 
 /// An empty data root by its real path: the temporary directory can lie behind a link, which the host follows.
-fn temp_data_root() -> tempfile::TempDir {
+pub fn temp_data_root() -> tempfile::TempDir {
     let real = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
     tempfile::tempdir_in(real).expect("temp data root")
 }

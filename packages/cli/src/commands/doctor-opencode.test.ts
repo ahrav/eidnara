@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
@@ -18,6 +19,7 @@ import {
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as prompts from "../lib/prompts";
@@ -775,7 +777,7 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
-    it("asks the daemon why summaries fail for an issue on all sessions alone", async () => {
+    it("tells of the storage in every issue report, and of a failed summary in one on all sessions alone", async () => {
         installIsolatedHome();
         const cwd = makeTempDir("eidnara-doctor-issue-");
         const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
@@ -787,7 +789,12 @@ describe("doctor OpenCode read-only checks", () => {
             asked += 1;
             const models = [{ position: 1, cause: "refused" }];
             const opencode = { model_chain_digest: "0a".repeat(32), models };
-            return { status: "pass" as const, message: "", summarizerFailures: { opencode } };
+            return {
+                status: "pass" as const,
+                reason: "healthy" as const,
+                message: "",
+                summarizerFailures: { opencode },
+            };
         };
         const { restore } = captureDoctorLog();
         const textSpy = spyOn(prompts, "text").mockImplementation(async () => "no summaries");
@@ -808,12 +815,18 @@ describe("doctor OpenCode read-only checks", () => {
             return body;
         };
         try {
-            expect(await report(false)).toContain("## Summarizer\n_Left out: ");
-            expect(asked).toBe(0);
-            expect(await report(true)).toContain(
-                "The call to the first model of your summarizer's chain was refused",
+            const lead =
+                "## Daemon\n- storage: pass (healthy)\n- models of the summarizer: the configuration cannot be read\n- last failed summary";
+            expect(await report(false)).toContain(
+                `${lead}: left out, since it can be of another session\n`,
             );
             expect(asked).toBe(1);
+            const all = await report(true);
+            expect(all).toContain(`${lead}, model 1: refused\n`);
+            // Nobody knows the chain that is configured now, so nobody can say that it is another one.
+            expect(all).not.toContain("had other models");
+            expect(all).toContain("- Eidnara enabled: true\n");
+            expect(asked).toBe(2);
         } finally {
             process.chdir(originalCwd);
             confirmSpy.mockRestore();
@@ -1168,7 +1181,7 @@ describe("doctor OpenCode read-only checks", () => {
 
             expect(code).toBe(1);
             expect(errors).toContain(
-                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`,
+                `OpenCode ${version} is not OpenCode ${OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${OPENCODE_VERSION} with npm, and open OpenCode again.`,
             );
         } finally {
             restore();
@@ -1345,15 +1358,94 @@ describe("doctor OpenCode without any home directory", () => {
 });
 
 describe("doctor OpenCode --issue", () => {
+    it("tells of the directory of the selected session in each part of the report", async () => {
+        installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-mine-");
+        const other = makeTempDir("eidnara-doctor-other-");
+        writeJsonc(join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc"), {
+            history_summarizer: { model: "anthropic/claude-haiku-4-5" },
+            host: { connection_file: join(cwd, "connection.json") },
+        });
+        // This one has a key that the schema does not know, so it does not load.
+        mkdirSync(join(other, ".eidnara"));
+        writeJsonc(join(other, ".eidnara", "eidnara.jsonc"), { acme_key: 1, protected_tags: 8 });
+        const data = join(process.env.XDG_DATA_HOME ?? "", "opencode");
+        mkdirSync(data, { recursive: true });
+        const db = new Database(join(data, "opencode.db"));
+        db.run(
+            "CREATE TABLE session (id TEXT, directory TEXT, title TEXT, time_updated INTEGER, time_archived INTEGER, parent_id TEXT)",
+        );
+        for (const [id, directory] of [
+            ["ses_mine00001", cwd],
+            ["ses_other0001", other],
+        ])
+            db.run("INSERT INTO session VALUES (?, ?, 'a title', 1700000000000, NULL, NULL)", [
+                id as string,
+                directory as string,
+            ]);
+        db.close();
+        let observed = 0;
+        let picked = "";
+        let path = "";
+        const quiet = { start: () => undefined, stop: () => undefined, message: () => undefined };
+        const spies = [
+            spyOn(prompts, "spinner").mockReturnValue(quiet),
+            spyOn(prompts, "text").mockResolvedValue(`In ${cwd} and ${other}`),
+            spyOn(prompts, "selectOne").mockImplementation(async () => picked),
+            spyOn(prompts, "confirm").mockImplementation(async (message) => {
+                path = message.match(/the report at (.+?) as a public/)?.[1] ?? path;
+                return false;
+            }),
+        ];
+        const reportOn = async (session: string) => {
+            picked = session;
+            const daemonStorage = async () => {
+                observed += 1;
+                return { status: "pass" as const, reason: "healthy" as const, message: "" };
+            };
+            expect(await runDoctor({ cwd, issue: true, daemonStorage })).toBe(0);
+            tempDirs.push(path);
+            return readFileSync(path, "utf-8");
+        };
+        try {
+            const mine = await reportOn("ses_mine00001");
+            expect(mine).toContain("## Project configuration\n- no file\n");
+            expect(mine).toContain("- Eidnara enabled: true\n");
+            expect(mine).toContain(
+                "## Daemon\n- storage: info\n- model 1 of the summarizer: anthropic, claude-haiku-4-5\n",
+            );
+            expect(observed).toBe(0);
+
+            const others = await reportOn("ses_other0001");
+            expect(others).toContain(
+                "## Project configuration\n- `protected_tags`: 8\n- keys that the schema does not know: 1\n",
+            );
+            expect(others).toContain("- Eidnara enabled: unknown\n");
+            expect(others).toContain(
+                "## Daemon\n- storage: pass (healthy)\n- models of the summarizer: the configuration cannot be read\n",
+            );
+            expect(observed).toBe(1);
+            // Where the report was asked for is hidden as well.
+            expect(others).toContain("In [project] and [project 2]\n");
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+
     it("posts the report by a typed yes alone, and says ahead of it that the issue is public", async () => {
         installIsolatedHome();
         const cwd = makeTempDir("eidnara-doctor-issue-");
         const posted = join(cwd, "posted");
         const gh = join(process.env.PATH ?? "", "gh");
-        writeFileSync(gh, `#!/bin/sh\n[ "$1" = issue ] && echo "$@" >> "${posted}"\nexit 0\n`);
+        writeFileSync(
+            gh,
+            `#!/bin/sh\n[ "$1" = issue ] && { echo "$@"; while IFS= read -r line; do echo "$line"; done; } >> "${posted}"\nexit 0\n`,
+        );
         chmodSync(gh, 0o755);
         const asked: string[] = [];
         let typed: boolean | undefined;
+        const reportOf = (question = "") =>
+            question.match(/the report at (.+?) as a public/)?.[1] ?? "";
         const quiet = { start: () => undefined, stop: () => undefined, message: () => undefined };
         const spies = [
             spyOn(process, "cwd").mockReturnValue(cwd),
@@ -1363,6 +1455,9 @@ describe("doctor OpenCode --issue", () => {
             spyOn(prompts, "confirm").mockImplementation(async (message, defaultYes = true) => {
                 if (!message.includes("GitHub")) return defaultYes;
                 asked.push(message);
+                // The user takes something out of the file while the second question stands.
+                if (asked.length === 2)
+                    writeFileSync(reportOf(message), "## Title\nWhat is left €\n");
                 return typed ?? defaultYes;
             }),
         ];
@@ -1372,25 +1467,98 @@ describe("doctor OpenCode --issue", () => {
             // Not in the project, where it could be committed.
             expect(readdirSync(cwd).filter((name) => name.endsWith(".md"))).toEqual([]);
             expect(asked).toHaveLength(1);
-            const [, declined = ""] = asked[0]?.match(/the report at (.+?) as a public/) ?? [];
+            const declined = reportOf(asked[0]);
             tempDirs.push(declined);
-            expect(readFileSync(declined, "utf-8")).toContain("- Project directory: [project]");
+            expect(readFileSync(declined, "utf-8")).not.toContain(cwd);
             expect(asked[0]).toContain("as a public issue on GitHub under your name.");
-            expect(asked[0]).toContain("you may not be able to delete it yourself.");
+            expect(asked[0]).toContain(
+                "You may not be able to delete it yourself. Read the report. Eidnara hides what looks like a secret and cannot know all of them.",
+            );
 
             typed = true;
             expect(await runDoctor({ cwd, issue: true })).toBe(0);
-            const call = readFileSync(posted, "utf-8").trim();
-            const [title, report = ""] = call.split(" --body-file ");
+            const report = reportOf(asked[1]);
             tempDirs.push(report);
-            expect(title).toStartWith(
-                "issue create -R github.com/ahrav/eidnara --title Crash token=",
+            // What the file held at the second yes is what is posted, over standard input.
+            expect(asked).toHaveLength(3);
+            expect(asked[2]).toBe(asked[1] as string);
+            const [call = "", body] = readFileSync(posted, "utf-8").split(/\n(.*)/s);
+            expect(call).toBe(
+                "issue create -R github.com/ahrav/eidnara --title What is left € --body-file -",
             );
-            // The file that the question names is the one that is posted, and it is masked.
-            expect(asked[1]).toContain(`the report at ${report} as`);
-            const body = readFileSync(report, "utf-8");
-            expect(body).toContain("Crash token=");
-            expect(call + body).not.toContain("abc123");
+            expect(body).toBe("## Title\nWhat is left €\n");
+
+            expect(await runDoctor({ cwd, issue: true })).toBe(0);
+            const written = reportOf(asked[3]);
+            tempDirs.push(written);
+            const whole = readFileSync(written, "utf-8");
+            const [, title] = whole.split("\n");
+            expect(title).toStartWith(plain("Crash token¦=<REDACTED"));
+            expect(whole).not.toContain("abc123");
+            expect(readFileSync(posted, "utf-8")).toEndWith(
+                ` --title ${title} --body-file -\n${whole}`,
+            );
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+
+    it("fills GitHub's form with the title that the file holds, and shows no other", async () => {
+        installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-issue-");
+        const bin = process.env.PATH ?? "";
+        const opened = join(cwd, "opened");
+        // The names under which a browser is opened here and on a Mac.
+        for (const name of ["xdg-open", "open"]) {
+            writeFileSync(join(bin, name), `#!/bin/sh\necho "$1" >> "${opened}"\n`);
+            chmodSync(join(bin, name), 0o755);
+        }
+        const quiet = { start: () => undefined, stop: () => undefined, message: () => undefined };
+        const shown: string[] = [];
+        const tell = (message: string) => void shown.push(message);
+        let answers: { readonly write?: string; readonly yes: boolean }[] = [];
+        const spies = [
+            spyOn(process, "cwd").mockReturnValue(cwd),
+            spyOn(prompts, "spinner").mockReturnValue(quiet),
+            spyOn(prompts, "text").mockResolvedValue("Crash at redwing"),
+            spyOn(log, "info").mockImplementation(tell),
+            spyOn(log, "warn").mockImplementation(tell),
+            spyOn(prompts, "confirm").mockImplementation(async (message, defaultYes = true) => {
+                const [, report] = message.match(/the report at (.+?) as a public/) ?? [];
+                if (report === undefined) return defaultYes;
+                tempDirs.push(report);
+                const answer = answers.shift();
+                if (answer?.write !== undefined) writeFileSync(report, answer.write);
+                return answer?.yes ?? defaultYes;
+            }),
+        ];
+        const FORM = "https://github.com/ahrav/eidnara/issues/new";
+        const EDITED = "## Title\nCrash & more\n\n## Description\nIt stops\n";
+        const ANOTHER = `${FORM}?title=Crash%20%26%20more&template=bug_report.yml`;
+        const UNTITLED = `${FORM}?template=bug_report.yml`;
+        try {
+            // Without `gh`, and then with one that fails.
+            for (const gh of [undefined, `#!/bin/sh\n[ "$1" != issue ]\n`]) {
+                if (gh !== undefined) {
+                    writeFileSync(join(bin, "gh"), gh);
+                    chmodSync(join(bin, "gh"), 0o755);
+                }
+                for (const [given, address, isOpened] of [
+                    [[{ write: EDITED, yes: true }, { yes: true }], ANOTHER, true],
+                    [[{ write: EDITED, yes: false }], ANOTHER, false],
+                    [[{ write: "It stops\n", yes: false }], UNTITLED, false],
+                ] as const) {
+                    answers = [...given];
+                    shown.length = 0;
+                    rmSync(opened, { force: true });
+                    expect(await runDoctor({ cwd, issue: true })).toBe(0);
+                    expect(answers).toEqual([]);
+                    expect(shown).toContain(address);
+                    expect(shown.join("\n")).not.toContain("redwing");
+                    expect(existsSync(opened)).toBe(isOpened);
+                    if (isOpened) expect(readFileSync(opened, "utf-8")).toBe(`${address}\n`);
+                }
+            }
         } finally {
             for (const spy of spies) spy.mockRestore();
         }

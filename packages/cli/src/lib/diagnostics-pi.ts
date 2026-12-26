@@ -1,4 +1,12 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import {
+    closeSync,
+    existsSync,
+    lstatSync,
+    openSync,
+    readdirSync,
+    readSync,
+    statSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, parse } from "node:path";
 
@@ -6,9 +14,11 @@ import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
+import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { getProjectEidnaraHistorySummarizerDir } from "@eidnara/opencode/shared/data-path";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
+    decodeQuotedKey,
     escapeRegex,
     isSecretKey,
     isSecretScalar,
@@ -16,12 +26,12 @@ import {
     sanitizePathString,
 } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig } from "@eidnara/pi/config";
+import { readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import {
     type HistorySummarizerDumpMeta,
     type HistorySummarizerDumpSummary,
     listDumpsInDir,
 } from "./history_summarizer-dumps";
-import { readJsoncLenient } from "./jsonc-config";
 import {
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
@@ -42,6 +52,10 @@ export interface PiConfigDiagnostic {
     path: string;
     exists: boolean;
     parseError?: string;
+    refusal?: TierRefusal;
+    /** What the file sets, by the keys of the schema: what a public report can tell. */
+    shown: ShownSettings;
+    /** What the file holds, masked. */
     flags: Record<string, unknown>;
 }
 
@@ -146,38 +160,6 @@ function getSelfVersion(): string {
     return "unknown";
 }
 
-/**
- * Text like `client_secret: value` is judged by the shared key vocabulary; booleans and
- * null stay, a number may be a PIN. A bare `key=` names a secret the way the shared text
- * redactor reads it, while `key:` keeps the prose carve-out (`press any key: continue`).
- */
-const SIMPLE_ESCAPES: Record<string, string> = {
-    n: "\n",
-    r: "\r",
-    t: "\t",
-    b: "\b",
-    f: "\f",
-    v: "\v",
-    "0": "\0",
-};
-
-/** Decodes JavaScript string escapes and removes line continuations. */
-function decodeQuotedKey(raw: string): string {
-    return raw.replace(
-        /\\(?:(\r\n|[\n\r\u2028\u2029])|u\{([0-9A-Fa-f]{1,6})\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|(.))/g,
-        (match, lineBreak?: string, braced?: string, u4?: string, x2?: string, ch?: string) => {
-            if (lineBreak !== undefined) return "";
-            if (braced !== undefined) {
-                const codePoint = Number.parseInt(braced, 16);
-                return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
-            }
-            if (u4 !== undefined) return String.fromCharCode(Number.parseInt(u4, 16));
-            if (x2 !== undefined) return String.fromCharCode(Number.parseInt(x2, 16));
-            return SIMPLE_ESCAPES[ch ?? ""] ?? ch ?? "";
-        },
-    );
-}
-
 const LINE_END_PATTERN = /\r?\n|$/g;
 
 /** Index just past the bracket closing the structure opened at `start`; an unbalanced structure ends with its line. */
@@ -205,6 +187,11 @@ function structuredValueEnd(text: string, start: number): number {
 const KEYED_VALUE_PATTERN =
     /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=](?:[*`]{1,3}(?=\s))?\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
 
+/**
+ * Text like `client_secret: value` is judged by the shared key vocabulary; booleans and
+ * null stay, a number may be a PIN. A bare `key=` names a secret the way the shared text
+ * redactor reads it, while `key:` keeps the prose carve-out (`press any key: continue`).
+ */
 function redactKeyedText(value: string): string {
     let out = "";
     let last = 0;
@@ -376,13 +363,14 @@ function loadPiConfigUnlessBlocking(cwd: string): {
 }
 
 /** Parse errors carry the absolute config path, so they are sanitized like any other path. */
-function readConfigDiagnostic(path: string): PiConfigDiagnostic {
-    const parsed = readJsoncLenient(path);
+function readConfigDiagnostic(path: string, tier: "user" | "project"): PiConfigDiagnostic {
+    const { written, parseError, ...told } = readConfigurationTier(path, tier);
     return {
         path,
         exists: existsSync(path),
-        ...(parsed.parseError ? { parseError: sanitizeString(parsed.parseError) } : {}),
-        flags: sanitizeValue(parsed.value) as Record<string, unknown>,
+        ...(parseError ? { parseError: sanitizeString(parseError) } : {}),
+        ...told,
+        flags: sanitizeValue(written) as Record<string, unknown>,
     };
 }
 
@@ -582,12 +570,13 @@ export function collectPiHistorySummarizerDumps(
 }
 
 /**
- * One `stat` decides both fields, so a file removed or made unreadable between
- * two probes cannot abort the report; it reads as absent.
+ * One `lstat` decides both fields, so a file removed or made unreadable between
+ * two probes cannot abort the report; it reads as absent. So does a link: nothing reads the log
+ * through one, and what it points to is no log of ours.
  */
 function statLogFile(path: string): PiDiagnosticReport["logFile"] {
     try {
-        const stat = statSync(path);
+        const stat = lstatSync(path);
         // Opening a FIFO with no writer blocks, so only a regular file counts as readable.
         if (!stat.isFile()) return { path, exists: false, sizeKb: 0 };
         return { path, exists: true, sizeKb: Math.round(stat.size / 1024) };
@@ -645,8 +634,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
             userConfig: userConfigPath,
             projectConfig: projectConfigPath,
         },
-        userConfig: userConfigPath === null ? null : readConfigDiagnostic(userConfigPath),
-        projectConfig: readConfigDiagnostic(projectConfigPath),
+        userConfig: userConfigPath === null ? null : readConfigDiagnostic(userConfigPath, "user"),
+        projectConfig: readConfigDiagnostic(projectConfigPath, "project"),
         loadedConfigPaths: loaded.loadedFromPaths.map(sanitizeString),
         loadWarnings: loaded.warnings.map(sanitizeString),
         conflicts: {
