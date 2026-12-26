@@ -3026,6 +3026,8 @@ pub struct M1RevisionSnapshot {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoredHistorySegmentSearchRow {
     pub sequence: i64,
+    pub start_message: i64,
+    pub end_message: i64,
     pub title: String,
     pub content: String,
     pub p1: Option<String>,
@@ -3033,6 +3035,33 @@ pub struct StoredHistorySegmentSearchRow {
     pub p3: Option<String>,
     pub p4: Option<String>,
     pub created_at: i64,
+    /// As [`StoredHistorySegment::is_archive`] says it. A row that came from another store can have tiers all the same.
+    pub is_archive: bool,
+}
+
+impl StoredHistorySegmentSearchRow {
+    fn columns() -> String {
+        format!(
+            "sequence, start_message, end_message, title, content, p1, p2, p3, p4, created_at,
+             NOT ({NOT_ARCHIVE_SQL})"
+        )
+    }
+
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            sequence: row.get(0)?,
+            start_message: row.get(1)?,
+            end_message: row.get(2)?,
+            title: row.get(3)?,
+            content: row.get(4)?,
+            p1: row.get(5)?,
+            p2: row.get(6)?,
+            p3: row.get(7)?,
+            p4: row.get(8)?,
+            created_at: row.get(9)?,
+            is_archive: row.get(10)?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16276,26 +16305,18 @@ impl MemoryStore {
         }
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = self.inner.with_conn(|conn| {
-            let mut statement = conn.prepare_cached(
-                "SELECT sequence, title, content, p1, p2, p3, p4, created_at
-                   FROM history_segments
+            let mut statement = conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments
                   WHERE session_id = ?1
                   ORDER BY sequence DESC
                   LIMIT ?2",
-            )?;
+                StoredHistorySegmentSearchRow::columns()
+            ))?;
             let rows = statement
-                .query_map(params![session_id, limit], |row| {
-                    Ok(StoredHistorySegmentSearchRow {
-                        sequence: row.get(0)?,
-                        title: row.get(1)?,
-                        content: row.get(2)?,
-                        p1: row.get(3)?,
-                        p2: row.get(4)?,
-                        p3: row.get(5)?,
-                        p4: row.get(6)?,
-                        created_at: row.get(7)?,
-                    })
-                })?
+                .query_map(
+                    params![session_id, limit],
+                    StoredHistorySegmentSearchRow::from_row,
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(rows)
         })?;
@@ -16316,30 +16337,41 @@ impl MemoryStore {
         };
         let most = SEARCH_PAGE_ROWS as i64;
         let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT sequence, title, content, p1, p2, p3, p4, created_at
-                   FROM history_segments
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments
                   WHERE session_id = ?1 AND sequence <= ?2
                   ORDER BY sequence DESC
                   LIMIT ?3",
-            )?;
+                StoredHistorySegmentSearchRow::columns()
+            ))?;
             let mapped = stmt
-                .query_map(params![session_id, last, most], |r| {
-                    Ok(StoredHistorySegmentSearchRow {
-                        sequence: r.get(0)?,
-                        title: r.get(1)?,
-                        content: r.get(2)?,
-                        p1: r.get(3)?,
-                        p2: r.get(4)?,
-                        p3: r.get(5)?,
-                        p4: r.get(6)?,
-                        created_at: r.get(7)?,
-                    })
-                })?
+                .query_map(
+                    params![session_id, last, most],
+                    StoredHistorySegmentSearchRow::from_row,
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(mapped)
         })?;
         Ok(rows)
+    }
+
+    /// The history_segment of a session at `sequence`, as [`Self::history_segments_newest_first`] gives it.
+    pub fn history_segment_at(
+        &self,
+        session_id: &str,
+        sequence: i64,
+    ) -> Result<Option<StoredHistorySegmentSearchRow>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments WHERE session_id = ?1 AND sequence = ?2",
+                StoredHistorySegmentSearchRow::columns()
+            ))?
+            .query_row(
+                params![session_id, sequence],
+                StoredHistorySegmentSearchRow::from_row,
+            )
+            .optional()
+        })?)
     }
 
     pub fn load_chunk_transcripts_for_range(

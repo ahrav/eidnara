@@ -9706,6 +9706,19 @@ const USER_HINT_STOPWORDS: &[&str] = &[
     "with", "you", "your",
 ];
 
+fn is_lexical_token(token: &str) -> bool {
+    token.chars().count() >= 3 && !USER_HINT_STOPWORDS.contains(&token)
+}
+
+/// Each token that [`lexical_tokens`] takes, without its cap.
+pub(crate) fn all_lexical_tokens(text: &str) -> BTreeSet<String> {
+    text.to_lowercase()
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|token| is_lexical_token(token))
+        .map(str::to_string)
+        .collect()
+}
+
 fn lexical_tokens(text: &str) -> BTreeSet<String> {
     // The hint gate does not apply Unicode normalization.
     let lowered = text.to_lowercase();
@@ -9719,7 +9732,7 @@ fn lexical_tokens(text: &str) -> BTreeSet<String> {
         {
             continue;
         }
-        if token.chars().count() < 3 || USER_HINT_STOPWORDS.contains(&token) {
+        if !is_lexical_token(token) {
             continue;
         }
         if smallest.insert(token) && smallest.len() > USER_HINT_TOKEN_CAP {
@@ -9870,15 +9883,17 @@ fn run_user_hint_lexical_search(
 
 /// Puts the texts of `row` as this build gives them out in the place of the stored ones. They are judged as the parts of
 /// the hint body too, and one that cannot be judged is left out of it. A part that looks like the one ahead of it, as `p1`
-/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other.
+/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other. The
+/// title is the one that the history shows, and no text has the blanks around it, as there.
 fn serve_candidate(row: &mut memory_store::StoredHistorySegmentSearchRow) {
+    row.title = crate::decay_render::single_line_title(&row.title).into_owned();
     let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
     let mut texts: Vec<&mut String> = [&mut row.title, &mut row.content]
         .into_iter()
         .chain(tiers.into_iter().flatten())
         .filter(|text| !text.trim().is_empty())
         .collect();
-    let stored: Vec<&str> = texts.iter().map(|text| text.as_str()).collect();
+    let stored: Vec<&str> = texts.iter().map(|text| text.trim()).collect();
     let alone: Vec<_> = stored
         .iter()
         .map(|text| served_text::served_or_none(text))
@@ -26937,6 +26952,42 @@ pub(crate) mod tests {
             serve_candidate(&mut row);
             assert_eq!(row.title, title);
             assert_eq!([Some(&*row.content), row.p1.as_deref()], [Some(shown); 2]);
+        }
+    }
+
+    /// The second title tells the secret at the start of the text, behind a control character.
+    #[test]
+    fn a_row_is_judged_for_a_hint_as_the_history_shows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "m1", "a body")])
+            .unwrap();
+        let (secret, mark) = ("\"gentle winter pier\"", "\"<REDACTED:token>\"");
+        let (told, body) = (format!("the session token\u{1}= {secret}"), "a body");
+        let behind = format!("\u{85}{secret} at nine");
+        for (title, text, shown) in [
+            (
+                &*told,
+                body,
+                [&*format!("the session token = {mark}"), body],
+            ),
+            (
+                "the session token =",
+                &*behind,
+                ["the session token =", &*format!("{mark} at nine")],
+            ),
+        ] {
+            s.execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET title='{title}', content='{text}', p1='{text}'"
+            ))
+            .unwrap();
+            let mut row = s
+                .load_history_segment_candidates("ses", 1)
+                .unwrap()
+                .remove(0);
+            serve_candidate(&mut row);
+            assert_eq!([&*row.title, &*row.content], shown);
+            assert_eq!(row.p1.as_deref(), Some(shown[1]));
         }
     }
 

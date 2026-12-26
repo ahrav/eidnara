@@ -4335,6 +4335,38 @@ condition alone to the daemon's `eidnara_note` facade with `action: "update"`
 needs no evaluator and leaves the ready status, versions, and compiled check
 unchanged. Setting or changing the condition still requires a live evaluator.
 
+### 7.15 `eidnara_search` by words
+
+The daemon's `eidnara_search` facade, `{"name": "eidnara_search", "arguments": {"query": string, "limit"?: integer}}` on
+the Context route, looks for the query as one piece in the titles and texts of the history segments of the bound session
+and in its notes. The query has 1,024 bytes at most. The session is the one whose id the route was bound with, blanks
+around it and all.
+
+With `"match": "words"` beside these it searches the history segments alone, and all of them, whether a pass renders
+them or not, and the query has 4,096 bytes at most. A segment is a hit where it holds the whole query, or two of its
+words, or the one word of a query that has one. Words are letters and digits in a row, three at least, without the
+common ones that the search hint leaves out and without those of a mark in the place of a secret. Each word of the query
+counts.
+
+The whole query ranks first, by itself ahead of a part of a longer word, then the weight of the words, then the newer
+segment. A segment has the sum of the weights of the words that it holds, and a word weighs `ln((n + 1) / (h + 1)) + 1`,
+where `h` of the `n` segments of the session hold it.
+
+The title and the texts of a segment are masked ahead of the match, each by itself and with the others, so a secret is
+no hit, nor is one that only another text of its segment tells. They are masked, searched and shown in the spelling of
+the rendered history: a run of control characters in the title is one space, and a text has no blanks around it. A
+segment in which a scan fails, of one text or of them together, is no hit, and neither is an archive, whatever tiers it
+has. Both hold for the search without `match` too.
+
+The answer is that of the facade, a JSON list as the text of a tool result. Each hit has `source`
+(`history_segment_body`), `id`, `sequence`, `title`, `snippet` and `messages`, the first and the last message number.
+The snippet is the fullest text of the segment, cut to about 1,200 bytes around the whole query, or else around the
+first place of the heaviest word that it holds. It begins with the text where the title or a shorter tier alone holds
+one. The text is the stored one: what a later segment corrects or settles in it, and a rendered history marks or leaves
+out, stands in it as it was. A consumer says so beside the hits. A daemon that does not know `match` answers as without
+it, and refuses a query of more than 1,024 bytes; a consumer that wants segments alone leaves out each hit whose
+`source` does not begin with `history_segment_`.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness

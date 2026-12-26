@@ -404,7 +404,6 @@ fn push_date_range(out: &mut String, start_date: Option<&str>, end_date: Option<
 }
 
 fn push_sanitized_title(out: &mut String, title: &str) {
-    // The renderer collapses controls and Unicode line and paragraph separators in titles to prevent multiline-heading forgery.
     if title
         .bytes()
         .all(|b| (0x20..0x7f).contains(&b) && !matches!(b, b'&' | b'<' | b'>'))
@@ -412,10 +411,20 @@ fn push_sanitized_title(out: &mut String, title: &str) {
         out.push_str(title);
         return;
     }
+    out.push_str(&escape_xml_content(&single_line_title(title)));
+}
+
+/// `title` as the history shows it, ahead of the escaping: one space for each run of control characters and of Unicode
+/// line and paragraph separators, so that no title forges a heading. A secret can stand in this spelling alone.
+pub(crate) fn single_line_title(title: &str) -> Cow<'_, str> {
+    let is_control = |ch: char| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}');
+    if !title.contains(is_control) {
+        return Cow::Borrowed(title);
+    }
     let mut single_line = String::with_capacity(title.len());
     let mut replacing_control_run = false;
     for ch in title.chars() {
-        if ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}') {
+        if is_control(ch) {
             if !replacing_control_run {
                 single_line.push(' ');
                 replacing_control_run = true;
@@ -425,7 +434,7 @@ fn push_sanitized_title(out: &mut String, title: &str) {
             replacing_control_run = false;
         }
     }
-    out.push_str(&escape_xml_content(&single_line));
+    Cow::Owned(single_line)
 }
 
 /// Appends `value` in decimal, as `Display` writes it.
