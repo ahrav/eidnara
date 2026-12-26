@@ -23,7 +23,7 @@
 //! and no probe changes its name.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
-//! two tests of a case's last step print for a case that has no probe:
+//! two tests of a case's last step print for cases of their own, which have one probe at most:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
