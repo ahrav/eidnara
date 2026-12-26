@@ -363,7 +363,7 @@ pub struct StdoutFilter {
 
 /// Returns after the leader is reaped, or with no child forked, on every path that proves its teardown, including timeout, cancellation, and overflow. `SubprocessEnd::TeardownUnconfirmed`, and the error of a registration whose teardown is unproven, mean that the teardown is not proven: the leader can be unreaped, or its fork still queued.
 ///
-/// A run timeout or a termination grace past [`crate::config::MAX_CONFIG_DURATION`] is an `InvalidInput` error, and nothing is forked.
+/// A run timeout, a termination grace or a drain grace past [`crate::config::MAX_CONFIG_DURATION`] is an `InvalidInput` error, and nothing is forked.
 ///
 /// Dropping the future asks the spawn handshake to end and gives no verdict. A child that is not released by then ends ahead of `exec`, for as long as the runtime runs. Behind the release the drop kills the leader alone: it waits for no descendant, and the crash record stays for a successor's sweep. A caller that needs a verdict cancels the token and polls the run to its end.
 ///
@@ -386,8 +386,9 @@ pub async fn run(
         state_root,
         rlimits,
     } = spec;
-    // Both limits are added to a clock below, and an instant that the clock cannot hold is a panic.
-    if limits.run_timeout.max(limits.termination_grace) > crate::config::MAX_CONFIG_DURATION {
+    // The three limits are added to a clock below, and an instant that the clock cannot hold is a panic.
+    let graces = limits.termination_grace.max(limits.drain_grace);
+    if limits.run_timeout.max(graces) > crate::config::MAX_CONFIG_DURATION {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     // The budget is anchored before spawn and registration: a slow crash-record publication
@@ -591,28 +592,23 @@ pub async fn run(
     // The registrar runs as a task of its own: tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends.
     let mut registrar_job = tokio::spawn(registrar);
     let registrar = tokio::spawn(async move {
-        let ended = tokio::select! {
-            biased;
-            ended = &mut registrar_job => Some(ended),
-            () = handshake_abort.cancelled() => None,
-            () = tokio::time::sleep_until(handshake_deadline) => None,
-        };
+        let ended = handshake_abort.run_until_cancelled(&mut registrar_job);
+        let ended = tokio::time::timeout_at(handshake_deadline, ended).await;
         let Some((pid_report_read, _exec_barrier_write, _pid_reported_send)) =
             take_ends(&unstarted_ends)
         else {
             // A job that has started keeps its ends, and its record is awaited. A job whose submission panicked can still have started on a thread that came later. No handle reaches its record then: the run tears its group down as unregistered, and the record stays for a successor's sweep.
             let ended = match ended {
-                Some(ended) => ended,
-                None => registrar_job.await,
+                Ok(Some(ended)) => ended,
+                _ => registrar_job.await,
             };
             return ended.unwrap_or(Ok(None));
         };
         // A registrar that still waits for a slot leaves the queue, so the next free slot goes to a job that has work.
         registrar_job.abort();
-        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The read turns ready with the pid, or when `spawn` returns without one. It needs no slot, no pool thread and no poll or epoll watch, which the system can refuse for as long as the run lasts. An error of its own closes both ends.
+        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The read turns ready with the pid's first byte, or when `spawn` returns without one. It needs no slot, no pool thread and no poll or epoll watch, which the system can refuse for as long as the run lasts. An error of its own closes both ends.
         rustix::io::ioctl_fionbio(&pid_report_read, true)?;
-        let mut pid = [0u8; size_of::<libc::pid_t>()];
-        while let Err(Errno::AGAIN | Errno::INTR) = rustix::io::read(&pid_report_read, &mut pid) {
+        while let Err(Errno::AGAIN | Errno::INTR) = rustix::io::read(&pid_report_read, &mut [0]) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Ok(None)
@@ -746,12 +742,16 @@ pub async fn run(
             }
             // `ECANCELED` is taken for the withheld exec barrier, the one step of the child that is known to give it: registration failed, the child aborted before exec, and a later attempt can succeed.
             if err.raw_os_error() == Some(libc::ECANCELED) {
-                // The handshake sees a cancellation without this task, so the refusal can come ahead of the select's own look at it.
-                if cancel.is_cancelled() {
+                // The handshake sees a cancellation and the run deadline without this task, so the refusal can come ahead of the select's own look at them.
+                if cancel.is_cancelled() || tokio::time::Instant::now() >= run_deadline {
                     return Ok(SubprocessResult {
                         stdout: Vec::new(),
                         stderr: Vec::new(),
-                        end: SubprocessEnd::Cancelled,
+                        end: if cancel.is_cancelled() {
+                            SubprocessEnd::Cancelled
+                        } else {
+                            SubprocessEnd::TimedOut
+                        },
                         prompt_delivered: false,
                         record_retained: false,
                     });
@@ -3722,7 +3722,7 @@ mod tests {
         /// Longer than `BOUND`, so a run that waits for this deadline fails its case.
         const LONG: Duration = Duration::from_secs(5);
         const BOUND: Duration = Duration::from_secs(3);
-        /// The grace of a run that holds the spawner. It is longer than the fixed waits of any case, about 5 s at the most, and its handshake ends within `run_marking`'s 10 s.
+        /// The grace of a run that holds the spawner. It is longer than the fixed waits of any case, about 6 s at the most, and its handshake ends within `run_marking`'s 10 s.
         const HELD: Duration = Duration::from_secs(9);
 
         /// Runs `case` in a child process of `test`: the blocking slots, the spawner thread and the process limits belong to the process.
@@ -3994,28 +3994,61 @@ mod tests {
             });
         }
 
-        /// Rejects a waiter that takes a lasting error of its watch for a pipe that is not ready: it then holds the barrier for good. A poll fails where the process's descriptor limit is lowered behind the pipe.
+        /// Rejects a waiter that takes a lasting error of its watch for a pipe that is not ready: it then holds the barrier for good, and a run whose spawn failed waits for it. A poll fails where the process's descriptor limit is lowered behind the pipe, and so does a spawn behind it.
         #[test]
         fn a_waiter_whose_poll_would_fail() {
             in_a_child_of("a_waiter_whose_poll_would_fail", |runtime, data| {
-                let (_slots, cancel) = (take_every_slot(), CancellationToken::new());
                 let deadline = SHORT * 5;
+                let slots = take_every_slot();
+                let cancel = CancellationToken::new();
                 let started = std::time::Instant::now();
                 let ended = runtime.block_on(async {
                     let mut run = std::pin::pin!(run_marking(data, deadline, &cancel));
                     until_forked(&mut run).await;
-                    let mut files = getrlimit(Resource::Nofile);
-                    files.current = Some(0);
-                    setrlimit(Resource::Nofile, files).expect("the soft limit lowers");
+                    let _lowered = NoDescriptor::left();
                     assert!(started.elapsed() < deadline, "the waiter has its watch");
-                    let ended = timeout(BOUND, run).await;
-                    files.current = files.maximum;
-                    setrlimit(Resource::Nofile, files).expect("the soft limit rises");
-                    ended
+                    timeout(BOUND, run).await
                 });
                 assert_transient(ended.expect("the waiter holds the barrier behind its deadline"));
                 assert!(!has_a_child(), "the run's child is still at the spawner");
+                drop(slots);
+
+                behind_a_held_spawner(runtime, data, |held| {
+                    let _rest = take_the_rest();
+                    let refused = runtime.block_on(async {
+                        let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
+                        let pending = timeout(SHORT * 2, &mut late).await;
+                        assert!(pending.is_err(), "the fork was not late");
+                        let _lowered = NoDescriptor::left();
+                        held.cancel();
+                        timeout(BOUND, late).await
+                    });
+                    let refused = refused.expect("the refused spawn waits for the waiter");
+                    let refused = refused.err().expect("no descriptor for a spawn");
+                    assert_eq!(refused.raw_os_error(), Some(libc::EMFILE), "{refused:?}");
+                });
             });
+        }
+
+        /// Holds this process's soft descriptor limit at 0.
+        struct NoDescriptor(Rlimit);
+
+        impl NoDescriptor {
+            fn left() -> Self {
+                let files = getrlimit(Resource::Nofile);
+                let none = Rlimit {
+                    current: Some(0),
+                    ..files
+                };
+                setrlimit(Resource::Nofile, none).expect("the soft limit lowers");
+                Self(files)
+            }
+        }
+
+        impl Drop for NoDescriptor {
+            fn drop(&mut self) {
+                setrlimit(Resource::Nofile, self.0).expect("the soft limit rises");
+            }
         }
 
         /// Rejects a waiter that ends with its registrar's panic: tokio panics where the system refuses the pool its first thread, and the queued job keeps the pipe ends.
@@ -4096,10 +4129,14 @@ mod tests {
             let data = tempfile::tempdir().expect("a data root");
             let (runtime, cancel) = (one_thread_runtime(), CancellationToken::new());
             let past = crate::config::MAX_CONFIG_DURATION + Duration::from_nanos(1);
-            for (run_timeout, termination_grace) in [(LONG, past), (past, LONG)] {
+            for (limit, past) in [(0, past), (1, past), (2, past), (0, Duration::MAX)] {
+                let mut durations = [LONG; 3];
+                durations[limit] = past;
+                let [run_timeout, termination_grace, drain_grace] = durations;
                 let limits = SubprocessLimits {
                     run_timeout,
                     termination_grace,
+                    drain_grace,
                     ..Default::default()
                 };
                 let run = run_marking_in(data.path(), data.path(), limits, &cancel);
@@ -4197,7 +4234,7 @@ mod tests {
             })
         }
 
-        /// Rejects a registrar that learns of a cancellation or of the run deadline from the run's next poll alone: a job that starts ahead of that poll then lets the harness execute. Rejects a cancelled run that reads its refused barrier as a failed registration, too. Behind the run deadline the refusal does read as one: it is an answer the caller can retry, and nothing executed.
+        /// Rejects a registrar that learns of a cancellation or of the run deadline from the run's next poll alone: a job that starts ahead of that poll then lets the harness execute. Rejects a run that reads its refused barrier as a failed registration then, too.
         #[test]
         fn a_run_that_ends_while_it_is_not_polled() {
             in_a_child_of("a_run_that_ends_while_it_is_not_polled", |runtime, data| {
@@ -4217,9 +4254,12 @@ mod tests {
                     termination_grace: LONG,
                     ..Default::default()
                 };
-                assert_transient(ended_unpolled(runtime, data, limits, &cancel, || {
+                let ended = ended_unpolled(runtime, data, limits, &cancel, || {
                     std::thread::sleep(run_timeout);
-                }));
+                });
+                let result = ended.expect("a timed-out run is a result");
+                assert_eq!(result.end, SubprocessEnd::TimedOut);
+                assert!(!result.record_retained);
                 assert_eq!(executions(data), 0, "the timed-out run executed");
                 assert_eq!(records(data), 0, "the timed-out run leaves a record");
             });
