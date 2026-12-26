@@ -589,7 +589,10 @@ export function createRustModeTransform(
     deps: RustModeTransformDeps,
     options: RustModeTransformOptions,
 ): {
-    /** Resolves with the pass's outcome, or `undefined` for one declined before it was sent. */
+    /**
+     * Resolves with the pass's outcome, or `undefined` where none was sent: it was declined before that, or
+     * the array is for OpenCode's own summary call.
+     */
     run: (
         sessionId: string,
         output: { messages: unknown[] },
@@ -991,6 +994,11 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
         const summarizes = summarizing.delete(sessionId);
+        // OpenCode leaves its newest messages out of the array that it summarizes. A pass over that array would
+        // show the daemon a session in which they are gone, and it would take summaries away for it. So the
+        // array goes out as OpenCode cut it. The settings can say who folds ahead of the daemon, so only an
+        // answer of the daemon's that leaves the folding to OpenCode makes the call a pass.
+        if (summarizes && client.state(sessionId).nativeAuthority !== true) return undefined;
         const target = readOwnDataProperty(output, "messages") as unknown[];
         const turn = new AbortController();
         const onDispose = (): void => turn.abort();

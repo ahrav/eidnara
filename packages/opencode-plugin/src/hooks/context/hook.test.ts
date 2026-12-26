@@ -3750,15 +3750,15 @@ describe("eidnara hook", () => {
         });
     });
 
-    /** A session whose window is 50,000 tokens, with a daemon that adds one small block. */
-    function growingSession(sessionId: string) {
+    /** A session whose window is 50,000 tokens, with a daemon that adds one small block and says `extra` too. */
+    function growingSession(sessionId: string, extra: Record<string, unknown> = {}) {
         useTempDataHome("hook-growth-");
         const model = { providerID: "eidnara-test", modelID: "long-window" };
         spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
         const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
         const fake = createFakeModuleClient(({ body }) => {
             const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [front, ...window]);
+            return recipeResponse(body, [front, ...window], extra);
         });
         const client = createClientMock();
         const hook = requireHook(
@@ -3906,7 +3906,9 @@ describe("eidnara hook", () => {
     }
 
     it("keeps OpenCode's own summary call as it is past the limit, and out of the session's hold", async () => {
-        const session = growingSession("ses-summary-call");
+        // Its summary call begins a pass where the daemon leaves the folding to OpenCode.
+        const native = { history_summarizer: { no_fire: "native_authority" } };
+        const session = growingSession("ses-summary-call", native);
         const { serves, send, completes } = session;
         expect(await serves(200_000)).toBe(true);
         await completes({ finish: "stop" });

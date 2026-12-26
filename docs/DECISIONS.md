@@ -1346,9 +1346,11 @@ repository, on the evaluation host.
   message or a compaction by the harness moves the messages under them. So a request that shows the messages which a
   summary stands for is asked whether they are still those. Where the last of them is not under its number, or where
   one that no run can have read is among them, that summary and each later one is removed in the same request, and the
-  model gets the messages themselves until a run has summarized them again. Before, the daemon left such a summary in
-  use for one more request, and a repeat of the request, a crash or a run under way could go on from it, so a message
-  that came in was in no request and under no summary.
+  model gets the messages themselves until a run has summarized them again. OpenCode's own summary request is not
+  asked, since OpenCode leaves its newest messages out of it: the plugin sends the daemon nothing for it, and OpenCode's
+  messages stay as OpenCode cut them. Before, the daemon left such a summary in use for one more request, and a repeat
+  of the request, a crash or a run under way could go on from it, so a message that came in was in no request and under
+  no summary.
 - Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
   answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
   could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
