@@ -2571,6 +2571,16 @@ async fn a_session_deleted_at_its_end_and_sent_again() {
         ),
     );
 
+    // `H148_WAIT_SECONDS=n`: the person comes back n seconds behind the delete.
+    let wait = env_count("H148_WAIT_SECONDS", 0);
+    if wait > 0 {
+        tokio::time::sleep(Duration::from_secs(wait as u64)).await;
+        record(
+            test,
+            started,
+            &format!("{wait} s passed between the delete and the return"),
+        );
+    }
     // `H148_RESTART=1`: the daemon is ended and started again between the delete and the return.
     if env_count("H148_RESTART", 0) == 1 {
         seat.close().await;
