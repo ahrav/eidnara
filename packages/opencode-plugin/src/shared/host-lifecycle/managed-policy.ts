@@ -341,10 +341,7 @@ async function readCompatibilityProbe(
         authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
         wireDigest: status?.wireDigest,
         catalog,
-        epochs:
-            evaluatedThrough === "epochs" && status !== null
-                ? observedEpochsFromContextMetrics(componentMetrics(status.metrics, "context"))
-                : {},
+        epochs: {},
         evaluatedThrough,
     });
     const ask = async <T>(call: (options: { timeoutMs: number }) => Promise<T>): Promise<T> => {
@@ -387,6 +384,7 @@ async function readCompatibilityProbe(
     return {
         snapshot: {
             ...observed("epochs", status, catalog),
+            epochs: observedEpochsFromContextMetrics(componentMetrics(status.metrics, "context")),
             ...(network === null ? {} : { network }),
             ...(bedrock_endpoint === undefined ? {} : { bedrock_endpoint }),
         },

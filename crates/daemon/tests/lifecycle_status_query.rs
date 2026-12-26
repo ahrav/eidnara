@@ -556,6 +556,25 @@ async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon(
     assert_eq!((status_code, &status), (probe_code, &probed));
 }
 
+/// A restart that brings its payload is the way from another build's daemon to this build's.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_restart_with_a_payload_puts_this_build_in_the_place_of_another_wires_daemon() {
+    let host = TestHost::start(&format!("{WIRE}{}", "0".repeat(64))).await;
+    let (code, answer, _) = restart_with_dev_payload(&host);
+    assert_eq!(
+        (code, &answer["reason"]),
+        (0, &Value::from("started")),
+        "{answer}"
+    );
+    assert_eq!(answer["versions"]["wire"], host_runtime::wire_digest());
+    assert_eq!(
+        answer["effects"],
+        serde_json::json!({"stop_committed": true, "start_committed": true})
+    );
+    assert_eq!(host.run("stop").1["reason"], "stopped");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_daemon_with_another_wire_word_or_none_is_incompatible_and_only_stop_touches_it() {
     let another = "0".repeat(64);

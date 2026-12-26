@@ -2489,14 +2489,15 @@ fn cmd_start(
                 }
             };
             // Another daemon can have taken the root since the probe, so its word is read anew.
-            let wire = if runs_as(&observed, daemon_id) {
+            let judged = if runs_as(&observed, daemon_id) {
                 published
             } else {
-                probe().ok().as_ref().and_then(DaemonBuild::published)
+                let fresh = probe().ok().filter(|fresh| runs_as(fresh, daemon_id));
+                fresh.as_ref().and_then(DaemonBuild::published)
             };
             let daemon = DaemonBuild {
                 version: daemon_ver,
-                wire: wire.and_then(|build| build.wire),
+                wire: judged.and_then(|build| build.wire),
             };
             if !daemon.compatible() {
                 let mut result =
