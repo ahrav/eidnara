@@ -569,6 +569,40 @@ describe("direct host fixture contract", () => {
     );
 
     it.skipIf(!fixturePrereqs.ok)(
+        "names a key that the daemon was started without, and nothing where a session has none",
+        async () => {
+            const fixtureBin = await buildDirectHostFixture();
+            const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-keys-"));
+            temporaryRoots.push(root);
+            const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
+            const client = await HostClient.connect({ connectionFile: stack.connectionFile });
+            try {
+                const open = async (harness: string, credentialSource: Record<string, string>) => {
+                    const route = await client.routeOpen(
+                        { kind: "tool_provider", module_id: "context" },
+                        { project_root: root, harness, session: `keys-${harness}` },
+                        { credentialSource, awsSource: { mode: "environment" } },
+                    );
+                    await client.closeRoute(route);
+                    return route.credentialDifferences;
+                };
+                const name = ["ANTHROPIC", "API_KEY"].join("_");
+                const key = "made-up";
+                for (const harness of ["opencode", "pi"]) {
+                    expect(await open(harness, { [name]: key })).toEqual({
+                        anthropic: "absent_on_host",
+                    });
+                    expect(await open(harness, {})).toEqual({});
+                }
+            } finally {
+                await client.closeAsync();
+                await stack.stop();
+            }
+        },
+        180_000,
+    );
+
+    it.skipIf(!fixturePrereqs.ok)(
         "routes SIGTERM through fixture cleanup",
         async () => {
             const fixtureBin = await buildDirectHostFixture();

@@ -5117,8 +5117,8 @@ async fn a_disable_wakes_an_idle_slice_loop() {
     let started = Instant::now();
     loop {
         let (progress, _) = owner.progress(&slice_budget());
-        if progress.checkpoint.is_none() {
-            assert_eq!(progress.blocked, None, "{progress:?}");
+        // A slice can note a held control lock in the same moment the checkpoint clears.
+        if progress.checkpoint.is_none() && progress.blocked.is_none() {
             break;
         }
         assert!(
@@ -5149,8 +5149,12 @@ async fn a_disabled_record_reports_no_checkpoint() {
     let started = Instant::now();
     loop {
         let (progress, tip) = owner.progress(&slice_budget());
-        if matches!(control(home), ControlState::Current(_)) && progress.checkpoint == tip {
-            assert_eq!(progress.blocked, None, "{progress:?}");
+        // `control` takes the record lock. A slice that wants it then sets `blocked`, so the
+        // tip and an unblocked progress have to be the same read.
+        if matches!(control(home), ControlState::Current(_))
+            && progress.checkpoint == tip
+            && progress.blocked.is_none()
+        {
             break;
         }
         assert!(
@@ -5166,8 +5170,8 @@ async fn a_disabled_record_reports_no_checkpoint() {
     let started = Instant::now();
     loop {
         let (progress, _) = owner.progress(&slice_budget());
-        if progress.checkpoint.is_none() {
-            assert_eq!(progress.blocked, None, "{progress:?}");
+        // Same as the wait above: the clear and an unblocked progress are one read.
+        if progress.checkpoint.is_none() && progress.blocked.is_none() {
             break;
         }
         assert!(

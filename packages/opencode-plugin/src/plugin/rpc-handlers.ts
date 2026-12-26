@@ -59,7 +59,7 @@ import {
     readSearchMemorySnapshot,
     stateKey,
 } from "../shared/kernel-client";
-import { getLoggerDiagnostics, log } from "../shared/logger";
+import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import { memoryExtractionNotice } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
@@ -628,7 +628,7 @@ export function buildSidebarSnapshot(
         // The breakdown retains its last nonzero value when inputTokens is 0 to prevent bar flicker.
         return applyStickySnapshotCache({ sessionId, directory, modelKey }, fresh);
     } catch (err) {
-        log("[rpc] sidebar-snapshot error:", err);
+        sessionLog(sessionId, "[rpc] sidebar-snapshot error:", err);
         throw err;
     }
 }
@@ -813,7 +813,7 @@ export function buildStatusDetail(
             // A malformed status block leaves the compression fields unset; the surface still renders.
         }
     } catch (err) {
-        log("[rpc] status-detail error:", err);
+        sessionLog(sessionId, "[rpc] status-detail error:", err);
     }
 
     return detail;
@@ -951,7 +951,7 @@ export function registerRpcHandlers(
                 : foldAuthorityStatus(owner.foldAuthority, summary);
             return { ...answers, ownership: { ...owner.ownership, foldAuthority } };
         } catch (error) {
-            log(`[rpc] session.status unavailable for ${sessionId}:`, error);
+            sessionLog(sessionId, "[rpc] session.status unavailable:", error);
             return undefined;
         }
     };

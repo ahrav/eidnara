@@ -836,6 +836,34 @@ mod tests {
             .collect()
     }
 
+    /// The Pi plugin finds the profile by this place and keeps it out of Pi's session file.
+    #[test]
+    fn the_user_profile_stands_first_or_right_behind_the_project_documents() {
+        let profile = ["Speaks <Danish>.".to_string()];
+        let systems = ["You are an agent.".to_string()];
+        for (docs, ahead) in [
+            ("", ""),
+            (
+                "<project-docs>\nThe project.\n</project-docs>",
+                "<project-docs>\nThe project.\n</project-docs>\n\n",
+            ),
+        ] {
+            let inputs = M0Inputs {
+                project_docs: docs,
+                user_profile: &profile,
+                covered_system_messages: &systems,
+                history_segments: &[],
+                history_budget_tokens: 4_000.0,
+                decay_pressure_multiplier: 1.0,
+            };
+            let m0 = render_m0(&inputs, tokenizer::estimate_tokens);
+            let start = format!(
+                "{ahead}<user-profile>\n- Speaks &lt;Danish&gt;.\n</user-profile>\n\n<covered-system-messages>\n"
+            );
+            assert!(m0.starts_with(&start), "{m0}");
+        }
+    }
+
     /// Under an exact counter the history block counts as its parts, and the bytes match the
     /// render that counts the extracted block. A block another section opens first, or a body
     /// that closes the tag, falls back to counting the extracted block.

@@ -37,13 +37,16 @@ import {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
-import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import * as hostLifecycle from "../../shared/host-lifecycle";
+import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
     __moduleTransportTest,
+    answersLater,
     buildManagedStartupEnvelope,
     createLazyManagedDemandStart,
     HostModuleTransport,
@@ -51,7 +54,11 @@ import {
     isModuleCallBodyValid,
     type ManagedDemandStart,
     managedCredentialSourceVersion,
+    withheldRunner,
 } from "./module-transport";
+import type { ModuleMethod } from "./module-wire";
+import { TransformCaptureAdmission } from "./transform-capture";
+import { createTransformSessionClient } from "./transform-session-client";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
@@ -1902,6 +1909,57 @@ describe("the connection of one process", () => {
         }
     });
 
+    // A process that stands still while the connection file is read lets the time of that dial run out.
+    test("is dialed once more for the calls whose dial ran out over the connection file, and no third time", async () => {
+        const late = Object.assign(new Error("connection file snapshot deadline expired"), {
+            name: "ConnectionFileError",
+            code: "deadline_expired",
+        });
+        const connect = spyOn(HostClient, "connect");
+        try {
+            for (const failing of [1, 2]) {
+                let dials = 0;
+                const sent: string[] = [];
+                connect.mockImplementation(async () => {
+                    dials += 1;
+                    if (dials <= failing) throw late;
+                    return {
+                        isClosed: false,
+                        closeAsync: async () => {},
+                        closeRoute: async () => {},
+                        routeOpen: async () => ({ channel: 7, epoch: 1 }),
+                        request: async (_route: RouteHandle, { method }: { method: string }) => {
+                            sent.push(method);
+                            return { method };
+                        },
+                    } as unknown as HostClient;
+                });
+                const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+                const transport = internals(new HostModuleTransport(connectionFile));
+                const calls = (["memory.capture.next", "transform.boundary"] as const).map(
+                    (method) =>
+                        transport
+                            .call({
+                                sessionId: "s",
+                                projectRoot: tmpdir(),
+                                method,
+                                body: { method },
+                            })
+                            .catch((error: unknown) => error),
+                );
+                const answers = await Promise.all(calls);
+                expect(dials).toBe(2);
+                if (failing === 1) {
+                    expect(sent).toEqual(["memory.capture.next", "transform.boundary"]);
+                    expect(answers).toEqual(sent.map((method) => ({ method })));
+                } else expect(answers).toEqual([late, late]);
+                transport.end();
+            }
+        } finally {
+            connect.mockRestore();
+        }
+    });
+
     test("is dialed on for a session whose neighbour closed while both waited, and not where both closed", async () => {
         for (const waits of ["for the start check", "for the dial"]) {
             for (const closes of [["a"], ["a", "b"]]) {
@@ -2627,6 +2685,44 @@ describe("transient route-open rejections retry inside the deadline", () => {
     });
 });
 
+describe("what the host answers about a route", () => {
+    test("reaches the listener once for each route, and a listener that throws costs no route", async () => {
+        const heard: unknown[] = [];
+        const daemonId = Uint8Array.of(7);
+        const transport = internals(
+            new HostModuleTransport({
+                connectionFile: join(tmpdir(), "unused-eidnara-host.json"),
+                onRouteAnswer: ({ credentialDifferences, harnessUnavailable }, daemon) => {
+                    heard.push([credentialDifferences, harnessUnavailable, daemon]);
+                    throw new Error("a broken listener");
+                },
+            }),
+        );
+        const answers = [
+            { credentialDifferences: { anthropic: "differs" as const } },
+            { harnessUnavailable: "descriptor_absent" },
+            {},
+        ];
+        let channel = 0;
+        const client = {
+            authenticated: { daemonVer: "test", daemonId },
+            routeOpen: async () => new RouteHandle(++channel, 1, answers[channel - 1]),
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+
+        for (const session of ["a", "a", "b", "c"]) {
+            await transport.ensureRoute(session, "/tmp", Deadline.start(5_000));
+        }
+        expect(channel).toBe(3);
+        expect(heard).toEqual([
+            [{ anthropic: "differs" }, undefined, daemonId],
+            [undefined, "descriptor_absent", daemonId],
+            [undefined, undefined, daemonId],
+        ]);
+    });
+});
+
 describe("a local close wins over recovery", () => {
     test("a body is not replayed after closeSession fenced the in-flight opening", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
@@ -3275,6 +3371,103 @@ describe("possibly sent bodies fence the session lane", () => {
     });
 });
 
+describe("capture work has a lane of its own", () => {
+    /** A transport over a client that opens a route when told to and holds each answer to a capture call until it is told. */
+    function capturing() {
+        const transport = internals(
+            new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json")),
+        );
+        const opening = Promise.withResolvers<RouteHandle>();
+        const answers: ((value: unknown) => void)[] = [];
+        const sent: string[] = [];
+        let opens = 0;
+        const client = {
+            routeOpen: () => {
+                opens += 1;
+                return opening.promise;
+            },
+            closeRoute: async () => {},
+            request: async (_route: RouteHandle, { method }: { method: string }) => {
+                sent.push(method);
+                if (!method.startsWith("memory.capture.")) return { method };
+                const answer = Promise.withResolvers<unknown>();
+                answers.push(answer.resolve);
+                return await answer.promise;
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+        const call = (method: ModuleMethod) => {
+            const calling = transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+            // A call that fails ahead of its assertion is not an unhandled rejection.
+            calling.catch(() => undefined);
+            return calling;
+        };
+        return {
+            transport,
+            call,
+            sent,
+            opens: () => opens,
+            open: () => opening.resolve({ channel: 7, epoch: 1 } as unknown as RouteHandle),
+            answer: (value: unknown) => answers.shift()?.(value),
+        };
+    }
+
+    test.each([
+        "memory.capture.next",
+        "memory.capture.submit",
+    ] as const)("%s holds no other call of its session back, and later capture work keeps its order", async (held) => {
+        const { call, sent, opens, open, answer } = capturing();
+        const first = call(held);
+        const boundary = call("transform.boundary");
+        await Bun.sleep(0);
+        // The two calls wait for one opening of the session's route.
+        expect(opens()).toBe(1);
+        open();
+        await expect(boundary).resolves.toEqual({ method: "transform.boundary" });
+
+        const second = call("memory.capture.next");
+        await expect(call("memory.capture")).resolves.toEqual({ method: "memory.capture" });
+        expect(sent).toEqual([held, "transform.boundary", "memory.capture"]);
+        answer("first");
+        await expect(first).resolves.toBe("first");
+        await Bun.sleep(0);
+        expect(sent.slice(3)).toEqual(["memory.capture.next"]);
+        answer("second");
+        await expect(second).resolves.toBe("second");
+        expect(opens()).toBe(1);
+    });
+
+    test("a close of the session ends the capture work that waits, and none is sent behind it", async () => {
+        const { transport, call, sent, open, answer } = capturing();
+        const first = call("memory.capture.submit");
+        open();
+        await Bun.sleep(0);
+        const queued = call("memory.capture.next");
+        transport.closeSession("s");
+        answer("stored");
+        await expect(first).resolves.toBe("stored");
+        await expect(queued).rejects.toMatchObject({ code: "session_closed" });
+        expect(sent).toEqual(["memory.capture.submit"]);
+    });
+
+    test("a close of the session lets go of a dial that only its capture work waits for", async () => {
+        const { transport, call } = capturing();
+        const letGo = mock(async () => {});
+        transport.letGo = letGo;
+        transport.ensureConnected = () => new Promise(() => {});
+        void call("memory.capture.next");
+        await Bun.sleep(0);
+        transport.closeSession("s");
+        expect(letGo).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("call policy is keyed off the body it forwards", () => {
     test("accepts the eidnara_note facade body and normal method-discriminated bodies", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
@@ -3363,6 +3556,183 @@ describe("call policy is keyed off the body it forwards", () => {
             transport.call({ sessionId: "s", projectRoot: "/tmp", method: "transform", body: "x" }),
         ).rejects.toBeInstanceOf(TypeError);
         expect(ensured).toBe(0);
+    });
+});
+
+describe("a failed call that can be made again", () => {
+    const status = { sessionId: "s", projectRoot: "/tmp", method: "session.status" } as const;
+    const failed = async (transport: TransportInternals): Promise<unknown> =>
+        await transport
+            .call({ ...status, body: { method: "session.status" } })
+            .catch((error: unknown) => error);
+    const refusing = (outcome: object) => {
+        let asked = 0;
+        const demandStart: ManagedDemandStart = async () => {
+            asked += 1;
+            return outcome as never;
+        };
+        const transport = internals(new HostModuleTransport({ demandStart }));
+        return { transport, asked: () => asked };
+    };
+
+    test("tells a daemon on its way up from one that no waiting mends", async () => {
+        for (const [outcome, later] of [
+            [{ ok: false, reason: "starting" }, "starting"],
+            [{ ok: false, reason: "lifecycle_busy" }, "starting"],
+            [{ ok: true, storage: "starting" }, "starting"],
+            [{ ok: false, reason: "startup_timeout" }, "absent"],
+            [{ ok: false, reason: "native_probe_unavailable" }, "absent"],
+            [{ ok: true, storage: "unavailable", storageReported: false }, "absent"],
+            [{ ok: true, storage: "unavailable", storageReported: true }, "failed"],
+            [{ ok: true, storage: "ready" }, "failed"],
+            [{ ok: false, reason: "native_payload_missing" }, "failed"],
+            [{ ok: false, reason: "data_dir_insecure" }, "failed"],
+            [{ ok: false, reason: "connections_full" }, "full"],
+            [{ ok: false, reason: "insufficient_storage" }, "failed"],
+        ] as const) {
+            const { transport } = refusing(outcome);
+            expect([outcome, answersLater(await failed(transport))]).toEqual([outcome, later]);
+        }
+    });
+
+    test("tells a lost connection, a busy daemon and a time that ran out from a refusal", () => {
+        for (const [error, later] of [
+            [Object.assign(new Error("connect"), { code: "ECONNREFUSED" }), "absent"],
+            [new HostCallError("outcome_unknown", "late", "request_deadline"), "absent"],
+            [new HostCallError("not_sent", "late", "deadline_expired"), "absent"],
+            [new HostCallError("terminal", "full", "server_busy"), "absent"],
+            [new WaiterDetachedError("deadline"), "starting"],
+            [new WaiterDetachedError("deadline", "while it waited"), "absent"],
+            [new HostCallError("not_sent", "large", "frame_body_too_large"), undefined],
+            // A place that comes free: in the ring, and behind the pages of another pass.
+            [new HostCallError("not_sent", "full", "ring_full"), "absent"],
+            [
+                new HostCallError("terminal", "pages", "authority_transform_page_in_progress"),
+                "absent",
+            ],
+            [Object.assign(new Error("a mount in use"), { code: "EBUSY" }), undefined],
+            // A daemon that has just come back: its store is not open yet, or its module is not there yet.
+            [new HostCallError("terminal", "store", "store_unavailable"), "absent"],
+            [new HostCallError("terminal", "module", "unknown_module"), "absent"],
+            [new HostCallError("terminal", "store", "store_load_failed"), undefined],
+            // A word that a refused start has as well.
+            [new HostCallError("terminal", "a unit failed", "internal_error"), undefined],
+            [new TypeError("no function"), undefined],
+        ] as const)
+            expect([error.message, answersLater(error)]).toEqual([error.message, later]);
+    });
+
+    test("a request waits over each look that saw nothing, up to the first answer that stays", async () => {
+        const started = { ok: true, reason: "started", checks: [] };
+        const stays = [
+            [{ result: started, storage: "unavailable", storageReported: true }, "failed"],
+            [{ result: { ok: false, reason: "incompatible_daemon" }, storage: null }, "failed"],
+            [{ result: { ok: false, reason: "connections_full" }, storage: null }, "full"],
+        ] as const;
+        for (const [last, end] of stays) {
+            const outcomes: object[] = [
+                { result: started, storage: "starting", storageReported: true },
+                { result: started, storage: "unavailable", storageReported: false },
+                { result: { ok: false, reason: "native_probe_unavailable" }, storage: null },
+                { result: { ok: false, reason: "startup_timeout" }, storage: null },
+                last,
+            ];
+            const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+                hasLaunchTarget: true,
+                demandStart: async () => outcomes.shift(),
+                obstacle: () => undefined,
+            } as never);
+            const told: string[] = [];
+            const values = [{ id: "m1", text: "word ".repeat(2_000) }];
+            try {
+                const transport = new HostModuleTransport({
+                    demandStart: createLazyManagedDemandStart({
+                        declaringModuleUrl: import.meta.url,
+                        parentPackageName: "@eidnara/opencode",
+                    }),
+                });
+                const client = createTransformSessionClient({
+                    moduleClient: transport,
+                    summaryWait: { forMs: 60_000, everyMs: 0, lastMs: 0 },
+                });
+                const admitted = new TransformCaptureAdmission().admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                await client.run("ses", admitted.lease, {
+                    serializerProfile: "pi",
+                    invocationProfile: "pi-heuristic",
+                    host: { length: 1, idAt: () => "m1" },
+                    preflight: async () => "/tmp",
+                    readWindow: (start, end) => values.slice(start, end),
+                    liveWindow: (start, end) => values.slice(start, end),
+                    idOf: () => "m1",
+                    measure: () => () => ({ bytes: 1, blocks: 1 }),
+                    longestInput: () => 1_000,
+                    contextLimit: () => undefined,
+                    prepare: async () => ({ fields: {} }),
+                    publicationRejection: () => null,
+                    publish: () => undefined,
+                    waits: (wait) => told.push(wait),
+                });
+                expect([end, told, outcomes]).toEqual([end, ["starting", end], []]);
+            } finally {
+                policy.mockRestore();
+            }
+        }
+    });
+
+    test("tells a full lane of the session's own calls from every other failure, and keeps the connection", async () => {
+        const transport = internals(new HostModuleTransport("/unused-eidnara-host.json"));
+        transport.ensureRoute = () => new Promise(() => {});
+        const before = transport.connectionGeneration;
+        const calls = Array.from({ length: 200 }, () => failed(transport));
+        const refused = await Promise.race(calls);
+        expect(refused).toMatchObject({ code: "EBUSY" });
+        expect(answersLater(refused)).toBe("absent");
+        expect(transport.connectionGeneration).toBe(before);
+    });
+
+    test("reads the native addon's own words", () => {
+        const source = readFileSync(
+            join(import.meta.dir, "../../../../shm-native/src/lib.rs"),
+            "utf8",
+        );
+        const words = [
+            ...source.matchAll(/error\("(shared-memory (?:setup failed|identity)[^"]*)"\)/g),
+        ];
+        const texts = new Set(words.map(([, text = ""]) => text));
+        const said = [...texts].map((text) => [text, answersLater(new Error(text))]);
+        expect(said).toEqual([
+            ["shared-memory identity mismatch", "absent"],
+            ["shared-memory setup failed: the daemon serves as many connections as it can", "full"],
+            ["shared-memory setup failed", "absent"],
+        ]);
+    });
+
+    test("asks for the daemon again at once where a caller ends the time between two tries", async () => {
+        for (const [reason, later] of [
+            ["starting", "starting"],
+            ["incompatible_daemon", "failed"],
+        ] as const) {
+            const { transport, asked } = refusing({ ok: false, reason });
+            await failed(transport);
+            const paused = await failed(transport);
+            expect(paused).toMatchObject({ code: "EIDNARA_HOST_CONNECTION_BACKOFF" });
+            expect(answersLater(paused)).toBe(later);
+            expect(asked()).toBe(1);
+            transport.endBackoff();
+            expect(answersLater(await failed(transport))).toBe(later);
+            expect(asked()).toBe(2);
+        }
+    });
+
+    test("pauses no longer behind many tries that a caller paces itself than behind one", async () => {
+        const { transport } = refusing({ ok: false, reason: "starting" });
+        for (let tries = 0; tries < 20; tries += 1) {
+            transport.endBackoff();
+            await failed(transport);
+        }
+        const [, pause] = /another (\d+) ms/.exec(String(await failed(transport))) ?? [];
+        expect(Number(pause)).toBeLessThanOrEqual(1_000);
     });
 });
 
@@ -3836,6 +4206,23 @@ describe("managed startup envelope harness closures", () => {
         });
     });
 
+    test("a session is told the reason that a start logs, where this process has no runner to offer", () => {
+        for (const harness of ["opencode", "pi"] as const) {
+            const logged: string[] = [];
+            buildManagedStartupEnvelope(
+                `@eidnara/${harness}`,
+                {},
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                (_harness, reason) => logged.push(reason),
+            );
+            const told = withheldRunner(harness);
+            expect(told === undefined ? [] : [told.reason]).toEqual(logged);
+        }
+    });
+
     const piClosures = __moduleTransportTest.lockedHarnessClosures("pi");
     test.each(
         piClosures,
@@ -3895,6 +4282,16 @@ describe("managed startup envelope harness closures", () => {
             const pi = { manifest_sha256: named.manifest_sha256, source_roots: {} };
             expect(result.built, reason).toEqual({ schema: 2, pi });
             expect(result.reasons).toEqual([`pi: ${reason}`]);
+            const offer = __moduleTransportTest.runnerOffer(
+                piClosures,
+                `/opt/node/bin/${runtime.source_path}`,
+                `${root}/${install.source_path}`,
+                (path) => path,
+                interpreterVersion ?? productionInputs.harness_runtimes.node,
+            );
+            // A pinned release under another Node.js needs that alone.
+            const mark = interpreterVersion === undefined ? {} : { otherNode: true };
+            expect(offer.withheld).toEqual({ reason, ...mark });
         };
         const roots: string[] = [];
         try {
@@ -4097,7 +4494,7 @@ describe("managed startup envelope harness closures", () => {
 
     test("an inadmissible selector refuses the envelope as harness_unavailable", () => {
         for (const env of [
-            { HOME: "/home/u", AWS_PROFILE: "", AWS_REGION: "us-east-1" },
+            { HOME: "/home/u", AWS_PROFILE: "corp", AWS_REGION: "" },
             { HOME: "/home/u", AWS_PROFILE: "corp" },
             { HOME: "relative", AWS_PROFILE: "corp", AWS_REGION: "us-east-1" },
         ]) {
@@ -4154,6 +4551,62 @@ describe("managed startup envelope harness closures", () => {
             }
             _resetProcessAwsSourceForTesting();
             rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("a managed start carries the settings of its environment, and hears where the daemon's are others", async () => {
+        let daemon: DaemonWay = {};
+        let outcome: Record<string, unknown> = { storage: "ready" };
+        let ok = true;
+        const demand = spyOn(HostLifecyclePolicy.prototype, "demandStart").mockImplementation(
+            async () =>
+                ({ result: { ok, reason: "healthy", checks: [], ...daemon }, ...outcome }) as never,
+        );
+        const own = {
+            HTTPS_PROXY: "http://proxy.corp",
+            AWS_ENDPOINT_URL: "https://gw.corp",
+            OTHER: "a",
+        };
+        const told: string[] = [];
+        const [openCode, pi] = ["@eidnara/opencode", "@eidnara/pi"].map((parentPackageName) => {
+            const start = createLazyManagedDemandStart({
+                declaringModuleUrl: import.meta.url,
+                parentPackageName,
+                startedEnvironment: () => own,
+                onNetworkNotice: (notice) => told.push(notice),
+            });
+            return () => start({ origin: "plugin" as never, capability: "context" });
+        });
+        try {
+            await openCode?.();
+            expect(demand.mock.calls[0]?.[0].startupEnvelope).toMatchObject({
+                bedrock: { endpoint: "https://gw.corp" },
+                network: { variables: { HTTPS_PROXY: "http://proxy.corp" } },
+            });
+            daemon = {
+                network: { taken: ["HTTPS_PROXY"], left_out: {} },
+                bedrock_endpoint: "https://gw.corp",
+            };
+            await openCode?.();
+            await pi?.();
+            expect(told).toEqual([]);
+            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: null };
+            // Eidnara is off then, and the notice that says so stands alone.
+            outcome = { storage: "unavailable", storageReported: true };
+            await pi?.();
+            [outcome, ok] = [{ storage: null }, false];
+            await pi?.();
+            expect(told).toEqual([]);
+            [outcome, ok] = [{ storage: "ready" }, true];
+            await openCode?.();
+            await pi?.();
+            expect(told).toEqual([
+                networkNotice(daemon, own, "opencode") ?? "a notice",
+                networkNotice(daemon, own, "pi") ?? "a notice",
+            ]);
+            expect(told[1]).not.toBe(told[0]);
+        } finally {
+            demand.mockRestore();
         }
     });
 

@@ -22,7 +22,7 @@ today.
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
   moved the derivation to the callers, in the current tree `command-handler.ts:534`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts:123`); `cause =
+  `pi-plugin/src/commands/eidnara-memory-mark.ts:131`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`memory-mark-command.ts:198-201`);
   `sourceKind` defaults to `"user"` (`:327` and `:332`).

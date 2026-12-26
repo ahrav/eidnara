@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
@@ -312,7 +313,7 @@ export function deriveOperationKey(parts: {
 
 /** A successful invocation carries the connection identity its body was sent under, so the tokens in the response are recorded against the connection that minted them. */
 type Invoked =
-    | { ok: true; raw: unknown; connectionIdentity?: string }
+    | { ok: true; raw: unknown; reissued: boolean; connectionIdentity?: string }
     | { ok: false; state: NonAvailableState };
 
 interface InvokeOptions {
@@ -367,7 +368,7 @@ export class KernelClient {
     private readonly clock: MonotonicClock | undefined;
     readonly tokens: TokenStore;
 
-    /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded. */
+    /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded and with its secrets masked. */
     private internal(method: string, error: unknown): MemoryState {
         const code = isHostCallError(error)
             ? `${error.kind}${error.code ? `/${error.code}` : ""}`
@@ -375,7 +376,7 @@ export class KernelClient {
         const message = error instanceof Error ? error.message : String(error);
         sessionLog.warn(
             this.sessionId,
-            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${message.slice(0, 300)}`,
+            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${clip(message, 300)}`,
         );
         return invalid("internal");
     }
@@ -465,6 +466,7 @@ export class KernelClient {
                 return {
                     ok: true,
                     raw,
+                    reissued,
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
                 };
             } catch (error) {
@@ -535,11 +537,15 @@ export class KernelClient {
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
-            // A daemon-produced negative state proves a mutating request was not applied, but an undecodable response does not: the commit may have succeeded and only its receipt was lost to a malformed payload, so a definitive-looking error would invite a fresh-identity retry.
+            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for two answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
             const undecodable =
                 (parsed.state.kind === "invalid" && parsed.state.reason === "unrecognized_state") ||
                 (parsed.state.kind === "available" && parsed.payload === null);
-            if (undecodable && options.mutating) {
+            const refusedBehindReissue =
+                invoked.reissued &&
+                parsed.state.kind === "invalid" &&
+                parsed.state.reason === "admission_policy";
+            if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
             return { result: { state: nonAvailable(parsed.state) }, ...identity };

@@ -435,39 +435,40 @@ true.
 
 Three, ranked by the gap between what the code decides and what any check proves.
 
-### 1. The occupant gate is a three-clause conjunction with one clause tested
+### 1. The occupant gate has two clauses, and one of them is tested
 
-`setup_socket.rs:30-32` admits removal of an existing path entry only when the
-entry is a socket, owned by the effective uid, and at mode exactly `0o600`:
+`setup_socket.rs:35-36` admits removal of an existing path entry only when the
+entry is a socket owned by the effective uid:
 
 ```
-let secure_stale_socket = metadata.file_type().is_socket()
-    && metadata.uid() == rustix::process::geteuid().as_raw()
-    && metadata.mode() & 0o777 == 0o600;
+let own_stale_socket = metadata.file_type().is_socket()
+    && metadata.uid() == rustix::process::geteuid().as_raw();
 ```
 
 This is the decision about whether the host binds over a hostile object, and it is
-also the decision about whether it *unlinks* one. The refusal at `:33-38` precedes
-the unlink at `:39`, and `symlink_metadata` at `:28` rather than `metadata` means a
+also the decision about whether it *unlinks* one. The refusal at `:37-42` precedes
+the unlink at `:43`, and `symlink_metadata` at `:33` rather than `metadata` means a
 symlink is classified as a symlink and fails the `is_socket()` clause rather than
-being followed.
+being followed. The occupant's mode is not consulted: a crash between `bind` and the
+chmod leaves the host's own socket at a loose mode, and the host unlinks it without
+connecting to it.
 
-The sole test, `insecure_stale_occupant_is_not_replaced` (`:494-501`), plants a
-**regular file** (`:497`). So `is_socket()` is the only clause exercised. The uid
-clause and the mode clause are both unexercised, and **the mode clause is the
-interesting one**: a same-uid socket at mode `0o666` is exactly the residue a
-previous incarnation running under a permissive umask leaves behind, which is the
-untested residue this area is really about. Nothing plants a `0o666` socket, a
-symlink, a dangling symlink, a directory, or a FIFO.
+Two tests stand on this gate.
+`crates/host-runtime/src/setup_socket.rs#insecure_stale_occupant_is_not_replaced`
+plants a **regular file** and asserts that it stays, and
+`crates/host-runtime/src/setup_socket.rs#own_stale_socket_with_loose_mode_is_replaced`
+replaces a same-uid socket at mode `0o755`. So `is_socket()` is the only clause whose
+refusal is exercised, and with one shape. The uid clause is unexercised. Nothing
+plants a symlink, a dangling symlink, a directory, or a FIFO.
 
 The reason the gap is tolerable is real and is in another file:
-`instance.rs:571-572` narrows the parent directory to `0o700` unconditionally,
+`instance.rs:717-718` sets the parent directory to `0o700` when it has another mode,
 making the whole cross-uid class unreachable. **Nothing states that argument in
 either file, and nothing tests the composition.** Two further windows in the same
-function have no test either: `symlink_metadata` at `:28` to `remove_file` at `:39`,
-and `remove_file` at `:39` to `bind` at `:44`, the second of which lets a same-uid
-process take the name and force `EADDRINUSE`, failing the host's start with no
-connection file published.
+function have no test either: `symlink_metadata` at `setup_socket.rs:33` to
+`remove_file` at `:43`, and `remove_file` at `:43` to `bind` at `:48`, the second of
+which lets a same-uid process take the name and force `EADDRINUSE`, failing the
+host's start with no connection file published.
 
 ### 2. The CI-enforced authority for the proof construction is the peer, not the host
 

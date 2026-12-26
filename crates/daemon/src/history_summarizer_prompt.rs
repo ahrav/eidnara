@@ -3,11 +3,13 @@
 //! The builders in this module take already-loaded rows and strings. They do not read the
 //! store, call the clock, or inspect provider state; callers own those integration choices.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::memory_render::{RowHandle, render_memory_block_without_named_files};
+use crate::served_text::served_or_none;
 use memory_store::StoredHistorySegment;
 use serde::Deserialize;
 
@@ -409,10 +411,10 @@ pub fn build_reference_blocks_from_stored(
     let window_start = session_history_segments
         .len()
         .saturating_sub(SESSION_REF_WINDOW);
-    let refs: Vec<ReferenceHistorySegment> = session_history_segments[window_start..]
-        .iter()
-        .map(ReferenceHistorySegment::from)
-        .collect();
+    let mut window = session_history_segments[window_start..].to_vec();
+    window.iter_mut().for_each(crate::serve_history_segment);
+    let refs: Vec<ReferenceHistorySegment> =
+        window.iter().map(ReferenceHistorySegment::from).collect();
     build_reference_blocks(session_id, chunk_start, &refs)
 }
 
@@ -427,12 +429,17 @@ pub fn render_history_summarizer_memory_block(memories: &[CanonicalMemory]) -> S
 /// `render_history_summarizer_memory_block` with each fact line opened by
 /// `handle`, the handle the read that trimmed `memories` charged: the
 /// summarizer names no memory by its id, and a block of numbered lines is
-/// no longer than the trim allowed for.
+/// no longer than the trim allowed for. The prompt goes to a model as it
+/// is, so the block is given as this build gives stored text out, and left
+/// out where the scan fails.
 pub fn render_history_summarizer_memory_block_with(
     memories: &[CanonicalMemory],
     handle: RowHandle,
 ) -> String {
-    render_memory_block_without_named_files(memories, "project-memory", handle)
+    let block = render_memory_block_without_named_files(memories, "project-memory", handle);
+    served_or_none(&block)
+        .map(Cow::into_owned)
+        .unwrap_or_default()
 }
 
 /// Assemble the history_summarizer user prompt in its required section order.
@@ -567,6 +574,50 @@ mod tests {
             "<project-memory>\n<PROJECT_RULES>\n1: Use pnpm for installs.\n</PROJECT_RULES>\n\
              <NAMING>\n2: Name modules in snake_case.\n</NAMING>\n</project-memory>"
         );
+    }
+
+    #[test]
+    fn what_an_older_build_stored_reaches_the_summarizer_masked() {
+        use crate::served_text::tests::{older, secret};
+
+        let of = |what: &str| older(what).0;
+        let segment = StoredHistorySegment {
+            sequence: 1,
+            start_message: 1,
+            end_message: 2,
+            title: of("title"),
+            content: of("content"),
+            p1: Some(of("p1")),
+            p2: Some(of("p2")),
+            p3: Some(of("p3")),
+            p4: Some(of("p4")),
+            episode_type: Some(of("type")),
+            ..Default::default()
+        };
+        let untiered = StoredHistorySegment {
+            p1: None,
+            p2: None,
+            p3: None,
+            p4: None,
+            ..segment.clone()
+        };
+        let mask = |what: &str| escape_xml_content(&older(what).1);
+        let tiered = build_reference_blocks_from_stored("ses", 40, &[segment]).session_references;
+        assert!(tiered.contains(&mask("p1")), "{tiered}");
+        let mut episode = String::new();
+        push_escaped_xml_attr(&mut episode, &older("type").1);
+        assert!(tiered.contains(&episode), "{tiered}");
+        let flat = build_reference_blocks_from_stored("ses", 40, &[untiered]).session_references;
+        assert!(flat.contains(&mask("content")), "{flat}");
+        let memory = render_history_summarizer_memory_block(&[CanonicalMemory {
+            object_id: "mem_1".to_string(),
+            category: "PROJECT_RULES".to_string(),
+            content: of("rule"),
+        }]);
+        assert!(memory.contains(&older("rule").1), "{memory}");
+        for text in [tiered, flat, memory] {
+            assert!(!text.contains(&secret()), "{text}");
+        }
     }
 
     /// The summarizer's block holds the facts and none of the named-file rows.

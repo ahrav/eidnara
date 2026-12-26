@@ -343,9 +343,14 @@ describe("promptSyncWithModelSuggestionRetry", () => {
         const originalSetTimeout = globalThis.setTimeout;
         const originalClearTimeout = globalThis.clearTimeout;
         const live = new Set<unknown>();
+        let started = 0;
         globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
             const handle = originalSetTimeout(...args);
-            live.add(handle);
+            // Every test file runs in this process, and a timer of another one can start meanwhile.
+            if (new Error().stack?.includes("model-suggestion-retry.ts")) {
+                live.add(handle);
+                started += 1;
+            }
             return handle;
         }) as typeof setTimeout;
         globalThis.clearTimeout = ((handle: Parameters<typeof clearTimeout>[0]) => {
@@ -369,6 +374,8 @@ describe("promptSyncWithModelSuggestionRetry", () => {
             globalThis.clearTimeout = originalClearTimeout;
         }
 
+        // The limit of the prompt, and the limit of the call that aborts its session.
+        expect(started).toBe(2);
         expect(live.size).toBe(0);
     });
 });

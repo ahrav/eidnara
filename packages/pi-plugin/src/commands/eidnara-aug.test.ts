@@ -7,6 +7,7 @@ import {
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
 import * as subagentModule from "../subagent-runner";
 import { registerCtxAugCommand } from "./eidnara-aug";
@@ -146,16 +147,13 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
-    it("logs a failed run's error as the child wrote it, for the report on Pi to redact", async () => {
+    it("logs a failed run's error as its result shows it", async () => {
         const runner = installRunner({
             ok: false,
             reason: "timeout",
-            error: "stderr: password: <REDACTED:password>: b",
+            error: plain("stderr: password¦: <REDACTED:password>"),
             durationMs: 5,
         });
-        const written = spyOn(subagentModule, "errorForLog").mockImplementation(
-            () => "stderr: password: a token: b",
-        );
         const log = spyOn(loggerModule, "log").mockImplementation(() => {});
         try {
             const fake = createFakePi();
@@ -167,11 +165,10 @@ describe("registerCtxAugCommand", () => {
             await command.handler("implement feature", fakeContext("ses-aug") as never);
 
             expect(log.mock.calls.map(([line]) => line)).toEqual([
-                expect.stringContaining("(timeout): stderr: password: a token: b"),
+                expect.stringContaining(plain("(timeout): stderr: password¦: <REDACTED:password>")),
             ]);
         } finally {
             log.mockRestore();
-            written.mockRestore();
             runner.constructor.mockRestore();
         }
     });

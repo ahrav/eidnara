@@ -157,15 +157,11 @@ fn publish(handler: &Handler, project: &Path, window: &[Value], candidates: bool
         .run();
 }
 
+/// Waits until the publication and its pass are over. The publication's task spawns the pass on the same tracker before it ends, so the tracker is empty only once both are.
 async fn settle(handler: &Handler) {
     for _ in 0..1_000 {
-        let idle =
-            || handler.source_capture.is_idle() && handler.contradiction_candidates.is_idle();
-        if idle() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            if idle() {
-                return;
-            }
+        if handler.tasks.is_empty() {
+            return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }

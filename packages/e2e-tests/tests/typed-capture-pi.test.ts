@@ -207,6 +207,67 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
     }, 600_000);
 });
 
+/**
+ * The daemon has no key at all, as one that the user started, and its summarizer model is one that needs one. The
+ * fixture's own model has no provider with a key, so no other test meets the comparison.
+ */
+describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its model", () => {
+    it("goes on for the first key that a session shows, and for no other", async () => {
+        const model = "anthropic/claude-haiku-4-5";
+        const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-keyless-host-")));
+        const dataDir = join(hostRoot, "data");
+        mkdirSync(dataDir, { recursive: true });
+        const stack = await HermeticHostStack.start({
+            dataDir,
+            fixtureBin: await buildDirectHostFixture(),
+            startTimeoutMs: 120_000,
+            daemonConfig: {
+                history_summarizer: { module_model: model },
+                memory: { auto_capture: true },
+            },
+        });
+        try {
+            for (const [anthropicKey, queued] of [
+                ["made-up-first", 1],
+                ["made-up-second", 0],
+                ["made-up-first", 1],
+            ] as const) {
+                const env = createPiIsolatedEnv();
+                await awaitStore(stack, env.workdir);
+                const h = await PiTestHarness.create({
+                    env,
+                    anthropicKey,
+                    eidnaraConfig: {
+                        host: { connection_file: stack.connectionFile },
+                        history_summarizer: { model },
+                        memory: {
+                            enabled: true,
+                            auto_capture: true,
+                            auto_search: { enabled: false },
+                            git_commit_indexing: { enabled: false },
+                        },
+                    },
+                });
+                try {
+                    const { sessionId } = await h.getState();
+                    if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
+                    await h.sendPrompt(PLAIN, { timeoutMs: 120_000 });
+                    const typed = captureJobs(dataDir, sessionId).filter(
+                        (job) => job.role === "user",
+                    );
+                    expect(typed, anthropicKey).toHaveLength(queued);
+                } finally {
+                    await h.dispose();
+                    rmSync(env.baseDir, { recursive: true, force: true });
+                }
+            }
+        } finally {
+            await stack.stop();
+            rmSync(hostRoot, { recursive: true, force: true });
+        }
+    }, 600_000);
+});
+
 describe.skipIf(prereqs.ok || !PI_REQUIRED)("Pi typed-capture prerequisites", () => {
     it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
         expect(prereqs.skipReason ?? "present").toBe("present");

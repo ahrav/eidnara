@@ -1,7 +1,9 @@
 import { parse } from "node:path";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
+import { bedrockEndpointReport, NOT_SHOWN } from "@eidnara/opencode/shared/bedrock";
 import {
     createManagedLifecyclePolicy,
+    type DaemonReason,
     type DaemonResultV1,
     type LifecycleCommand,
     payloadRefusal,
@@ -9,10 +11,16 @@ import {
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
+import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    certificatesNotice,
+    networkLines,
+    restartLoss,
+} from "@eidnara/opencode/shared/network-report";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
@@ -89,6 +97,31 @@ async function invoke(policy: DaemonPolicy, action: LifecycleCommand): Promise<D
     }
 }
 
+/**
+ * The answer of a restart that would lose the address of the daemon's Bedrock calls, and is not made: it takes the
+ * environment of this terminal, which can lack the user's gateway. The native restart refuses other credentials with
+ * the same reason. A daemon without an address of its own, or one that does not tell, is restarted.
+ */
+function lostBedrock(
+    running: DaemonResultV1 | undefined,
+    env: Record<string, string | undefined>,
+): DaemonResultV1 | undefined {
+    if (!running?.bedrock_endpoint) return undefined;
+    // One that the daemon does not show cannot be compared, so the terminal may lack it.
+    const canBeLost =
+        running.bedrock_endpoint === NOT_SHOWN ||
+        bedrockEndpointReport(running.bedrock_endpoint, env)?.differs;
+    if (!canBeLost) return undefined;
+    return {
+        ...running,
+        command: "restart",
+        ok: false,
+        reason: "harness_unavailable",
+        remediation: null,
+        effects: { stop_committed: false, start_committed: false },
+    };
+}
+
 function redactResult(
     result: DaemonResultV1,
     env: Record<string, string | undefined>,
@@ -141,6 +174,8 @@ function isMissingReport(check: DaemonResultV1["checks"][number]): boolean {
 export interface DaemonStorageCheck {
     status: "pass" | "warn" | "fail" | "info";
     message: string;
+    /** The reason that `message` names. */
+    reason?: DaemonReason;
     /** The fault is that of the package beside this command, which a plugin need not share. */
     ofPackage?: true;
     /** What the same report says of the summarizer's models. */
@@ -172,25 +207,29 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
     if (reason === "not_running")
         return {
             status: "info",
+            reason,
             message: `${found} A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.`,
         };
-    if (remediation === "wait_and_retry") return { status: "info", message: found };
+    if (remediation === "wait_and_retry") return { status: "info", reason, message: found };
     // Neither warning names the daemon's state, because without an answer of the daemon the state is a guess from the directories that exist.
     if (reason === "native_probe_unavailable")
         return {
             status: "warn",
+            reason,
             message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
     if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
         return {
             status: "warn",
+            reason,
             message: `The package beside this command cannot be used (${reason}). A harness starts the daemon from the one beside its plugin. ${advice}`,
             ofPackage: true,
         };
     const refused = `No daemon can start (${reason}).`;
     const known = obstacle ?? unconfirmedDaemon(state, reason);
-    return { status: "fail", message: [refused, known, advice].filter(Boolean).join(" ") };
+    const message = [refused, known, advice].filter(Boolean).join(" ");
+    return { status: "fail", reason, message };
 }
 
 /**
@@ -200,6 +239,7 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
  */
 export async function daemonStorageCheck(
     doctor: () => Promise<DoctorReport> = runDaemonDoctor,
+    env: Record<string, string | undefined> = process.env,
 ): Promise<DaemonStorageCheck | undefined> {
     let result: DoctorReport;
     try {
@@ -212,9 +252,24 @@ export async function daemonStorageCheck(
         result.checks.find(isMissingReport);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
+    const certificates = result.network?.left_out[EXTRA_CA_VARIABLE];
+    const endpoint = bedrockEndpointReport(result.bedrock_endpoint, env);
+    const troubled = certificates !== undefined || endpoint?.differs === true;
+    const beside = [
+        ...(certificates === undefined ? [] : [certificatesNotice(certificates)]),
+        ...(endpoint === undefined ? [] : [endpoint.text]),
+    ];
     return {
-        status: check.status === "skip" ? "info" : check.status,
-        message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
+        status:
+            check.status === "skip"
+                ? "info"
+                : check.status === "pass" && troubled
+                  ? "warn"
+                  : check.status,
+        reason: check.reason,
+        message: [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
+            .filter(Boolean)
+            .join(". "),
         ...(result.summarizer_failures === undefined
             ? {}
             : { summarizerFailures: result.summarizer_failures }),
@@ -260,6 +315,7 @@ export async function harnessStorageCheck(
     const advice = remediation === null ? "" : ` Remediation: ${remediation}.`;
     return {
         status: "fail",
+        reason,
         message: `The daemon package that the plugin needs is missing or damaged (${reason}), so no daemon can start.${advice}`,
     };
 }
@@ -336,9 +392,15 @@ export async function runDaemonCommand(
 
     let result: DaemonResultV1;
     let obstacle: string | undefined;
+    let kept: DaemonResultV1 | undefined;
+    let replaced: DaemonResultV1 | undefined;
     try {
         const policy = dependencies.createPolicy(dependencies.env, parsed.action);
-        result = await invoke(policy, parsed.action);
+        if (parsed.action === "restart") {
+            replaced = await policy.status().catch(() => undefined);
+            kept = lostBedrock(replaced, dependencies.env);
+        }
+        result = kept ?? (await invoke(policy, parsed.action));
         if (!parsed.json) obstacle = obstacleOf(policy, result);
     } catch {
         dependencies.stderr(
@@ -351,7 +413,28 @@ export async function runDaemonCommand(
     let ok: boolean;
     try {
         const redacted = redactResult(result, dependencies.env);
-        rendered = parsed.json ? JSON.stringify(redacted) : renderDaemonHuman(redacted, obstacle);
+        const doctor = parsed.action === "doctor";
+        const endpoint =
+            doctor || kept
+                ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
+                : undefined;
+        const lines = [renderDaemonHuman(redacted, obstacle)];
+        if (kept) {
+            lines.push(
+                "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +
+                    (kept.bedrock_endpoint === NOT_SHOWN
+                        ? "Bedrock could be lost. Run `eidnara daemon stop`, and start again where that address is set."
+                        : "Bedrock would be lost. Run it in a terminal that has that address."),
+            );
+        }
+        if (endpoint) lines.push(endpoint.text);
+        if (doctor && redacted.network) {
+            lines.push(...networkLines(redacted.network, dependencies.env));
+        }
+        const loss =
+            result.ok && !kept ? restartLoss(replaced?.network, dependencies.env) : undefined;
+        if (loss) lines.push(loss);
+        rendered = parsed.json ? JSON.stringify(redacted) : lines.join("\n");
         ok = redacted.ok;
     } catch {
         dependencies.stderr(

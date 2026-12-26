@@ -46,6 +46,11 @@ Do not turn a PR review into a repository-wide redesign.
   another component also implements, such as a dependency, another crate, or the
   TypeScript side, compare the two predicate by predicate. Report each other copy
   of a fixed defect as fixed, unaffected with the reason, or a finding.
+- **Where changes meet:** Ask who else uses the name, the word, the list, or the state
+  whose meaning this change moves, also where no line of theirs changed. Search for
+  each such name and read every use. In a stack of December 2026, two changes met in 36
+  places, and git joined 29 of them without a conflict. Of these a compiler or type
+  check named nine, a test run ten, and a reader alone the other ten.
 - **Security:** Check runtime validation at trust boundaries, credential handling,
   file ownership and symlink safety, unsafe Rust, FFI, and shared-memory lifetimes.
   Host bearer-key possession grants authority; caller identity fields do not.

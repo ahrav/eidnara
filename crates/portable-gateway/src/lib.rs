@@ -35,16 +35,16 @@
 //! its own, and the provenance holds no member for it. The surface hides the class `secret` and a memory the store
 //! marks `rejected`, `contradicted` or `quarantined`.
 //!
-//! A rationale is answered as stored but for one case: a JSON object whose member `source` is the string
-//! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
-//! and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
+//! A rationale is answered as the daemon serves it, with the secrets masked that its build knows, but for one case: a
+//! JSON object whose member `source` is the string `memory_capture`, the record that the product's capture keeps of a
+//! memory, with ids of the session, the message and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
 //! joined by ` […] ` where both do, and the empty string where neither does. The mark is the gateway's and no word of
 //! the message. Find counts the terms it takes from a query in the summary and that same text. A record that is no whole
-//! JSON object, as one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of
+//! JSON object, as one that the store's redaction cut short, is answered and matched as served, with the ids ahead of
 //! the cut.
 //!
-//! The daemon's matching page tests the stored record and, beside it, what was said in it, so it serves every row
-//! whose answered text holds a term. The stored record holds words the answered text does not: a row
+//! The daemon's matching page tests the record as it serves it and, beside it, what was said in it, so it serves every
+//! row whose answered text holds a term. The served record holds words the answered text does not: a row
 //! can be read and counted against the scan bound for a word of the record alone; it is then no result, and beside
 //! other words it counts without that one, so a Find of such a word can read further pages before it settles, up to
 //! its bound or its deadline.
@@ -95,8 +95,8 @@
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
 //! grant (for example an event descriptor, the bridge thread or the ring's attach), starts the connect again after a
-//! pause while
-//! [`BUSY_WINDOW`] has not passed since its first attempt started. It returns `daemon_busy` where every attempt that
+//! pause while [`BUSY_WINDOW`] has not passed since its first attempt started. A daemon without one waits a second
+//! for it by itself, so its answer comes behind the window and no second attempt follows. The call returns `daemon_busy` where every attempt that
 //! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise, one
 //! that runs past the internal client's time limit for a connect among them, at whatever step of the connect; an
 //! attempt that started inside the window and is given a connection goes on to the route's open, also where it
@@ -438,11 +438,11 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows of the binding's memory whose stored or answered text holds a
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory whose served or answered text holds a
     /// term a Find takes from its query: a scan counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
     /// hold every such term, in the summary and the answered rationale together, and that next row is of an
-    /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or stored text
+    /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or served text
     /// is past its bound do not count; a row counts whatever its key. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
@@ -559,10 +559,10 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the
-    /// memory decisions whose stored or answered text holds one of them, of the explicit-search surface of the
+    /// memory decisions whose served or answered text holds one of them, of the explicit-search surface of the
     /// binding's project, page by page at the first page's
     /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
-    /// kind, lineage or stored text is past its bound, keeps those that have not expired at
+    /// kind, lineage or served text is past its bound, keeps those that have not expired at
     /// `received` and whose summary or answered rationale (the section "What Read serves") holds one of them, ranks them by
     /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, reads no further page
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the

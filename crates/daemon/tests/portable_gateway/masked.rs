@@ -22,8 +22,9 @@ const SESSION: &str = "asks-in-pairs";
 const SHOWN: &str = "the lantern and the harbour";
 
 /// A right guess and a wrong one, alone, in capitals, cut short, beside words that the texts show or that none holds,
-/// beside a word of the placeholder, of the secret's second word, and of the secret whole with the name ahead of it.
-const GUESSES: [(&str, &str); 10] = [
+/// beside a word of the placeholder, of the secret's second word, of the secret whole with the name ahead of it, and of
+/// the two values that only the name of their member tells for secrets.
+const GUESSES: [(&str, &str); 12] = [
     ("lantern", "harbour"),
     ("LANTERN", "HARBOUR"),
     ("lant", "harb"),
@@ -40,6 +41,8 @@ const GUESSES: [(&str, &str); 10] = [
         concat!("GPG_PASSPHRASE=", "lantern", "!kq7-9 set"),
         concat!("GPG_PASSPHRASE=", "harbour", "!xw4-2 set"),
     ),
+    ("horse", "camel"),
+    ("43217", "43218"),
 ];
 
 fn secret() -> String {
@@ -70,7 +73,8 @@ fn stored_memories(beside: bool) -> Vec<(String, String)> {
         "quote": format!("passphrase: {}", secret()),
         "source": "memory_capture",
     });
-    let object = json!({"size": 1, "why": holding()});
+    let phrase = ["correct horse", " battery"].concat();
+    let object = json!({"size": 1, "why": holding(), "passphrase": phrase, "passcode": 43217});
     let shown = || beside.then(|| (SHOWN.to_owned(), "beside the deploy".to_owned()));
     let memory = |summary: &str, rationale: String| Some((summary.to_owned(), rationale));
     [
@@ -177,7 +181,7 @@ async fn a_page_tells_no_word_of_a_masked_secret() {
         // Each of the memories is served, the secrets masked, so there is something to learn.
         let (served, rows) = pages(&daemon, route, ("deploy", as_of), &[]).await;
         assert_eq!(rows, count);
-        assert_eq!(served.concat().matches("<REDACTED:").count(), 3);
+        assert_eq!(served.concat().matches("<REDACTED:").count(), 5);
         assert!(!served.concat().contains(&secret()));
         let (_, masked) = pages(&daemon, route, ("redacted", as_of), &[]).await;
         assert_eq!(masked, 3);
@@ -354,6 +358,42 @@ async fn a_search_of_notes_and_history_tells_no_word_of_a_masked_secret() {
                     let other = search(wrong, limit).await;
                     assert_eq!(told, other, "{right:?} at {limit}, {beside}");
                 }
+            }
+        }
+    }
+}
+
+/// The store hands over a hundred rows at once. More than that hold the guess inside their secrets alone, and behind
+/// them an older note, title and body show it.
+#[tokio::test]
+async fn a_search_reaches_what_stands_behind_many_that_match_inside_a_secret_alone() {
+    const MANY: usize = 101;
+    let daemon = Daemon::start().await;
+    let route = daemon
+        .route(Path::new(ALPHA_ROOT), "opencode", SESSION)
+        .await;
+    let masked_notes = std::iter::repeat_n((holding(), None), MANY);
+    let notes: Vec<_> = std::iter::once((SHOWN.to_owned(), None))
+        .chain(masked_notes)
+        .collect();
+    let segment = |title: &str, content: &str| (title.to_owned(), content.to_owned(), None);
+    let segments: Vec<_> = [segment(SHOWN, "a body"), segment("Release", SHOWN)]
+        .into_iter()
+        .chain(std::iter::repeat_n(segment(&holding(), "a body"), MANY))
+        .chain(std::iter::repeat_n(segment("Release", &holding()), MANY))
+        .collect();
+    plant_history(&daemon, route, &notes, &segments).await;
+    for (right, wrong) in [GUESSES[0], GUESSES[6], GUESSES[8]] {
+        for limit in [1, 2, 25] {
+            let search = |query: &str| {
+                let arguments = json!({"query": query, "limit": limit});
+                tool(&daemon, route, "eidnara_search", arguments)
+            };
+            let told = search(right).await;
+            assert_eq!(told, search(wrong).await, "{right:?} at {limit}");
+            if right == "lantern" {
+                let hits: Vec<Value> = serde_json::from_str(&told).unwrap();
+                assert_eq!(hits.len(), limit.min(3), "{told}");
             }
         }
     }

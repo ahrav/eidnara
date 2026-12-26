@@ -24,7 +24,9 @@ use aws_credential_types::provider::ProvideCredentials;
 use aws_credential_types::provider::error::CredentialsError;
 use aws_runtime::env_config::file::{EnvConfigFileKind, EnvConfigFiles};
 use aws_smithy_async::time::SharedTimeSource;
-use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
+use aws_smithy_http_client::Connector;
+use aws_smithy_http_client::proxy::ProxyConfig;
+use aws_smithy_http_client::tls::{Provider, TlsContext, TrustStore, rustls_provider::CryptoMode};
 use aws_smithy_runtime_api::client::http::{
     HttpClient, HttpConnector, HttpConnectorFuture, HttpConnectorSettings, SharedHttpClient,
     SharedHttpConnector,
@@ -37,6 +39,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::aws_profile::{self, AdmittedGraph, CapturedProfileInput, RootIdentity};
+use super::network::HelperNetwork;
 
 /// The only argument that selects helper mode in the host executable.
 pub const HELPER_ARG: &str = "aws-credential-helper";
@@ -57,6 +60,9 @@ pub struct HelperRequest {
     pub region: String,
     /// Canonical emission of the admitted graph; anything else is refused.
     pub config: Zeroizing<String>,
+    /// The user's proxy and certificates, or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<HelperNetwork>,
 }
 
 impl HelperRequest {
@@ -66,6 +72,7 @@ impl HelperRequest {
             profile: identity.profile.clone(),
             region: identity.region.clone(),
             config: graph.emit_config(),
+            network: None,
         }
     }
 }
@@ -90,7 +97,10 @@ pub enum HelperFailure {
     DestinationRefused,
     /// The provider found no usable source, such as a missing or expired login.
     NotLoaded,
+    /// The profile or the captured configuration cannot be used.
     InvalidConfiguration,
+    /// The proxy could not be read. This is not a fault of the AWS profile.
+    Proxy,
     ProviderError,
     /// The returned row lacks a field or a future expiration, or a field exceeds
     /// [`MAX_FIELD_BYTES`].
@@ -157,7 +167,10 @@ fn acquire_on_own_runtime(request: &HelperRequest) -> HelperReport {
                 .ok()
         })
         .map(|port| format!("http://127.0.0.1:{port}"));
-    let http = default_client();
+    let http = match default_client(request.network.as_ref()) {
+        Ok(http) => http,
+        Err(failure) => return HelperReport::failed(failure, Renewal::NotStarted),
+    };
     let report = runtime.block_on(acquire(request, http, SharedTimeSource::default(), origin));
     runtime.shutdown_background();
     report
@@ -174,11 +187,56 @@ fn read_request(stdin: impl Read) -> Option<HelperRequest> {
 }
 
 /// The pinned SDK's default HTTPS client: rustls over aws-lc with platform roots and
-/// normal certificate verification.
-fn default_client() -> SharedHttpClient {
-    aws_smithy_http_client::Builder::new()
-        .tls_provider(Provider::Rustls(CryptoMode::AwsLc))
-        .build_https()
+/// normal certificate verification. The certificates of `network` stand beside those roots, and
+/// its proxy carries the requests. The client reads no proxy from the environment.
+///
+/// [`HelperFailure::Proxy`] is a proxy the client cannot use. Blanks at the ends are taken off first. An address
+/// with a login and no scheme is refused, and none is made into `http`: the caller names the
+/// proxy, not the AWS profile. One of another scheme than `http` and `https` is refused the same way.
+fn default_client(network: Option<&HelperNetwork>) -> Result<SharedHttpClient, HelperFailure> {
+    let proxy = match network.and_then(|network| network.proxy.as_deref()) {
+        None => ProxyConfig::disabled(),
+        Some(address) => {
+            let address = address.trim();
+            if address.is_empty() {
+                return Err(HelperFailure::Proxy);
+            }
+            let schemeless_login = !address.contains("://") && address.contains('@');
+            if schemeless_login {
+                return Err(HelperFailure::Proxy);
+            }
+            let owned = if address.contains("://") {
+                Zeroizing::new(address.to_owned())
+            } else {
+                Zeroizing::new(format!("http://{address}"))
+            };
+            let proxy = ProxyConfig::https(owned.as_str()).map_err(|_| HelperFailure::Proxy)?;
+            match network.and_then(|network| network.no_proxy.as_deref()) {
+                Some(exceptions) => proxy.no_proxy(exceptions),
+                None => proxy,
+            }
+        }
+    };
+    let mut roots = TrustStore::default();
+    if let Some(certificates) = network.and_then(|network| network.certificates.as_deref()) {
+        roots.add_pem_certificate(certificates);
+    }
+    let context = TlsContext::builder()
+        .with_trust_store(roots)
+        .build()
+        .map_err(|_| HelperFailure::Unhandled)?;
+    let client = aws_smithy_http_client::Builder::new().build_with_connector_fn(
+        move |settings, components| {
+            let mut connector = Connector::builder()
+                .proxy_config(proxy.clone())
+                .tls_provider(Provider::Rustls(CryptoMode::AwsLc))
+                .tls_context(context.clone());
+            connector.set_connector_settings(settings.cloned());
+            connector.set_sleep_impl(components.and_then(RuntimeComponents::sleep_impl));
+            connector.build()
+        },
+    );
+    Ok(client)
 }
 
 /// Acquires one credential row for `request` through `http`, judging token and row

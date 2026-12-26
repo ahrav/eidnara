@@ -167,6 +167,41 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
     second.shutdown().await.unwrap();
 }
 
+/// A kernel store whose file cannot be read is unavailable and no store that this build cannot use, in the state and
+/// on a route; the start behind the repair opens it.
+#[tokio::test]
+async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsupported() {
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the mode below stops no read of root's"
+    );
+    let data = tempfile::tempdir().unwrap();
+    let root = kernel_root(&dev_descriptor_at(data.path().to_str().unwrap()));
+    fs::create_dir_all(root.parent().unwrap()).unwrap();
+    drop(kernel::KernelStore::open(&root).unwrap());
+    let mode = |mode| {
+        let file = root.join("kernel.sqlite");
+        fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o000);
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+    assert_eq!(
+        daemon.handler.kernel_unavailable_reason_for_test(),
+        Some(daemon::kernel_routes::UnavailableReason::StoreUnavailable)
+    );
+    let request = read_with(&daemon.project, &json!({}));
+    let answer = daemon.call(daemon.route, request).await;
+    assert_state(&answer, "unavailable", Some("store_unavailable"));
+    daemon.handler.shutdown().await.unwrap();
+
+    mode(0o600);
+    let Daemon { _data: data, .. } = daemon;
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Ready).await;
+    daemon.handler.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     let data = tempfile::tempdir().unwrap();
@@ -9844,9 +9879,9 @@ impl Daemon {
         assert_eq!(ranked, (disabled, 0));
     }
 
-    /// Checks that `route` refuses a commit, its preview and a body that holds no commit by the admission policy, and
-    /// that a root of another project is refused ahead of that.
-    async fn assert_refuses_a_commit(&self, route: RouteHandle) {
+    /// Checks that `route` refuses a commit, its preview, a body that holds no commit and each of the requests that the
+    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that.
+    async fn assert_refuses_a_commit(&self, route: RouteHandle, applied: &[Value]) {
         let commit = |root, operation| {
             commit_request(root, SESSION, "with-memory-off", vec![operation], vec![])
         };
@@ -9859,10 +9894,17 @@ impl Daemon {
             commit(&self.project, insert_decision(2)),
             preview,
             route_request("kernel.commit", SESSION, &self.project),
-        ] {
+        ]
+        .iter()
+        .chain(applied)
+        {
             // The whole answer, so that no member tells this refusal from another of the admission policy.
             let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
-            assert_eq!(self.call(route, request).await, refused);
+            assert_eq!(
+                self.call(route, request.clone()).await,
+                refused,
+                "{request}"
+            );
         }
         let foreign = commit(&self.project.join("elsewhere"), insert_decision(2));
         let answer = self.call(route, foreign).await;
@@ -9875,6 +9917,32 @@ fn chain_with_an_unknown_member(root: &Path) -> Value {
     let mut request = chain_request(root, SESSION, &["decision-object-1"]);
     request["unknown"] = json!(true);
     request
+}
+
+/// Runs `round` until one round leaves the two counts of `readers` where they stood. The daemon's own passes take
+/// readers too and stand five seconds apart at the least, so the rounds go on for twice that at the most. A request
+/// that takes a reader moves a count at every round. A read that a daemon makes once, for its first such request, goes
+/// unseen. A round opens its routes from the channel it is given up.
+async fn assert_takes_no_reader(
+    readers: impl Fn() -> (usize, usize),
+    mut round: impl AsyncFnMut(u16),
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut channel = 21;
+    loop {
+        let before = readers();
+        round(channel).await;
+        let after = readers();
+        if after == before {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a reader was taken with memory off at each round, the last from {before:?} to {after:?}"
+        );
+        channel += 10;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 }
 
 /// The members of the forms of `kernel.read`: plain, at a snapshot of each surface the gateway does not read, at a
@@ -9907,14 +9975,21 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
 /// where it then drops what it read. `kernel.commit` writes on a `cli` route alone: one that runs a preview ahead of
-/// its refusal takes a reader, and one that writes ahead of it moves the store's tip.
+/// its refusal takes a reader, and one that writes ahead of it moves the store's tip. One that looks for a receipt ahead
+/// of its refusal answers a commit that was applied, and its preview, from what the store recorded.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
     let store = daemon.store();
     seed_domain(&store);
-    let commit = daemon.commit("kept", vec![insert_decision(1)], vec![]);
-    assert_state(&commit.await, "available", None);
+    let commit =
+        |key, operation| commit_request(&daemon.project, SESSION, key, vec![operation], vec![]);
+    let kept = commit("kept", insert_decision(1));
+    assert_state(
+        &daemon.call(daemon.route, kept.clone()).await,
+        "available",
+        None,
+    );
     // A reader of the store is taken through its plain lock or under a request's budget, and either way moves one of
     // these two counts. A served read moves the second, and `a_served_read_takes_no_reader_through_the_plain_lock`
     // holds that a plain read moves the first.
@@ -9940,33 +10015,44 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     assert_state(&least, "available", None);
     let below = daemon.read("explicit_search", Some(-1)).await;
     assert_state(&below, "invalid", Some("invalid_input"));
+    // A preview takes dispositions alone, so a preview of a recorded commit is one of this mark.
+    let mark = commit("marked", disposition("decision-object-1", "mark_stale"));
+    assert_state(
+        &daemon.call(daemon.route, mark.clone()).await,
+        "available",
+        None,
+    );
+    let mut mark_preview = mark.clone();
+    mark_preview["preview"] = json!(true);
+    let applied = [kept, mark, mark_preview];
 
     turn_memory_off(&daemon.project);
-    // The daemon's own passes take readers too. The first of them that finds the store open starts five seconds
-    // behind the daemon's start at the earliest, and the requests below end well ahead of it.
     let tip = store.tip().unwrap();
-    let before = readers();
-    let mut plugins = Vec::new();
-    for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "another-harness")] {
-        let route = daemon.bind_as(channel, harness).await;
-        daemon.assert_serves_no_memory(route).await;
-        plugins.push(route);
-    }
-    let observer = daemon.bind_as(24, "cli").await;
-    daemon.assert_serves_no_memory(observer).await;
-    for route in plugins {
-        daemon.assert_refuses_a_commit(route).await;
-    }
-    assert_eq!(readers(), before, "a reader was taken with memory off");
+    assert_takes_no_reader(readers, async |channel| {
+        let mut plugins = Vec::new();
+        for (offset, harness) in [(0, "opencode"), (1, "pi"), (2, "another-harness")] {
+            let route = daemon.bind_as(channel + offset, harness).await;
+            daemon.assert_serves_no_memory(route).await;
+            plugins.push(route);
+        }
+        let observer = daemon.bind_as(channel + 3, "cli").await;
+        daemon.assert_serves_no_memory(observer).await;
+        for route in plugins {
+            daemon.assert_refuses_a_commit(route, &applied).await;
+        }
+    })
+    .await;
+    let observer = daemon.bind_as(20, "cli").await;
     assert_eq!(store.tip().unwrap(), tip, "a refused commit wrote");
 
-    let write = commit_request(
-        &daemon.project,
-        SESSION,
-        "written-with-memory-off",
-        vec![insert_decision(2)],
-        vec![],
-    );
+    // The receipts are there to answer from: a route that may commit replays each of the three.
+    for route in [observer, daemon.route] {
+        for request in &applied {
+            let replayed = daemon.call(route, request.clone()).await;
+            assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
+        }
+    }
+    let write = commit("written-with-memory-off", insert_decision(2));
     assert_state(&daemon.call(observer, write).await, "available", None);
     // The route opened while memory was on serves both rows.
     let read = daemon.read("explicit_search", None).await;
@@ -9991,7 +10077,7 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
     turn_memory_off(&daemon.project);
     let off = daemon.bind_as(21, "opencode").await;
     daemon.assert_serves_no_memory(off).await;
-    daemon.assert_refuses_a_commit(off).await;
+    daemon.assert_refuses_a_commit(off, &[]).await;
 
     for request in [
         read_with(&daemon.project, &json!({})),
@@ -10030,10 +10116,11 @@ async fn a_gateways_route_over_an_unread_file_asks_nothing_of_the_store() {
         )
     };
     empty_the_file(&daemon.project);
-    let before = readers();
-    let gateway = daemon.bind_as(21, "cli").await;
-    daemon.assert_serves_no_memory(gateway).await;
-    assert_eq!(readers(), before, "a reader was taken over the unread file");
+    assert_takes_no_reader(readers, async |channel| {
+        let gateway = daemon.bind_as(channel, "cli").await;
+        daemon.assert_serves_no_memory(gateway).await;
+    })
+    .await;
     let request = read_with(&daemon.project, &json!({}));
     let (read, units) = daemon.call_counting_units(daemon.route, request).await;
     assert_eq!(
@@ -10474,30 +10561,12 @@ async fn a_held_tier_read_of_one_open_holds_no_other_route() {
     // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
     const CHILD: &str = "EIDNARA_TEST_HELD_TIER_READ_USER_CONFIG";
     if std::env::var_os(CHILD).is_none() {
-        let config_home = tempfile::tempdir().unwrap();
-        let config_dir = config_home.path().join("eidnara");
-        fs::create_dir(&config_dir).unwrap();
-        fs::write(
-            config_dir.join("eidnara.jsonc"),
+        let output = user_tier_child::run_with_user_tier(
+            stringify!(a_held_tier_read_of_one_open_holds_no_other_route),
+            CHILD,
             r#"{ "history_summarizer": { "model": "model-a" } }"#,
-        )
-        .unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(stringify!(
-                a_held_tier_read_of_one_open_holds_no_other_route
-            ))
-            .arg("--nocapture")
-            .env("XDG_CONFIG_HOME", config_home.path())
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{stdout}\n{stderr}"
         );
+        let stderr = String::from_utf8_lossy(&output.stderr);
         for hold in [Hold::ProjectTier, Hold::UserTier] {
             let table = hold.user_only_table();
             let warning =
@@ -10652,6 +10721,8 @@ async fn others_are_served_beside(hold: Hold) {
 
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
+#[path = "support/user_tier_child.rs"]
+mod user_tier_child;
 
 /// CS2 at the daemon: each health answer says what the open store says of its refused commits at that answer, over
 /// the sample it last took. A ready block carries the member set, with its cause, and cleared again with no new sample

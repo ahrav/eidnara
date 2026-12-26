@@ -601,8 +601,8 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
 /// The reference client ends its gateway by closing the gateway's input, so the gateway's log holds the line of the
 /// answer the client took last and then the line for the end of the input: here the refusal of a Bind under a data
 /// root where no daemon runs, in each of 40 runs. A client that kills its gateway behind that answer loses the second
-/// line in nearly every run, and the first in a share of them. The gateway's own exit, which gives the writer of its log
-/// 100 ms, can lose them too. A data root the gateway cannot use would answer the same Bind alike, so `status` reads this
+/// line in nearly every run, and the first in a share of them. The gateway's own exit waits up to 2 s for the writer of
+/// its log. A data root the gateway cannot use would answer the same Bind alike, so `status` reads this
 /// one as `stopped` first. The client exits once its gateway has: one that stays its 2 s out takes 80 s over the runs.
 #[test]
 fn the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input() {

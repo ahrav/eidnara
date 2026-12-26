@@ -499,8 +499,8 @@ fn a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch() {
     assert!(
         matches!(
             &error,
-            MemoryStoreError::Store(StoreError::Baseline(message))
-                if message.contains("does not match the baseline digest")
+            MemoryStoreError::Store(StoreError::OtherBaseline { cause, .. })
+                if cause.contains("does not match the baseline digest")
         ),
         "{error}"
     );
@@ -534,7 +534,10 @@ fn a_store_created_under_the_prior_baseline_refuses_to_open_untouched() {
         panic!("a prior-baseline store must not open");
     };
     assert!(
-        matches!(&error, MemoryStoreError::Store(StoreError::Baseline(_))),
+        matches!(
+            &error,
+            MemoryStoreError::Store(StoreError::OtherBaseline { .. })
+        ),
         "{error}"
     );
     assert_eq!(

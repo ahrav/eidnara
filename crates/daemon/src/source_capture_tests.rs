@@ -340,6 +340,42 @@ async fn capture_off_memory_off_or_a_subagent_session_runs_no_adapter() {
     }
 }
 
+/// A session with other keys than the daemon's leaves no text of its own for a review: neither a message nor what a
+/// tool gave back. The same session with the daemon's keys leaves both.
+#[tokio::test]
+async fn a_session_with_other_keys_publishes_no_source() {
+    let mut config = capture_config(true);
+    config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    for (differences, publishes) in [
+        (
+            BTreeMap::from([("anthropic", host_runtime::CredentialDifference::Differs)]),
+            false,
+        ),
+        (BTreeMap::new(), true),
+    ] {
+        let (handler, _dir, project) = capture_handler(config.clone(), true).await;
+        handler.bind_session(
+            test_route(7),
+            kernel_route_fixtures::route_identity(&project, "opencode", SESSION),
+            Some(&differences),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        for class in [OccurrenceClass::Messages, OccurrenceClass::RawToolSpans] {
+            let published = !live(&kernel_store(&handler), class).is_empty();
+            assert_eq!(published, publishes, "{differences:?}: {class:?}");
+        }
+    }
+}
+
 /// AC7 and AC8 (last clause): the response is the same bytes with capture on and off, each pair served in one kernel state: ready, starting, writer held, and slot full (F22). A second pass during an outstanding batch is refused `queue_full` and retains nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_response_is_identical_whatever_capture_and_the_kernel_are_doing() {
@@ -2224,7 +2260,7 @@ fn descriptor_state(project: &Path, object_id: &str) -> (Option<i64>, Option<Str
     .unwrap()
 }
 
-/// AC4 and AC17 (`sc-repodoc-one-live-revision-above-historical-head`, `sc-repodoc-raw-bytes-separate-from-prompt-hash`): a configured document read for the prompt is captured as one lineage keyed by path. Its first revision is 1. An unchanged file publishes nothing. An edit supersedes, and the earlier revision names its successor. A whitespace-only edit publishes a new revision of the raw bytes while the prompt's canonical hash stays. A verified removal retires the lineage, and a recreated file republishes above the historical head. The descriptors admit as untrusted repository text, store `Sensitive`, and create no decision.
+/// AC4 and AC17 (`sc-repodoc-one-live-revision-above-historical-head`, `sc-repodoc-raw-bytes-separate-from-prompt-hash`): a configured document read for the prompt is captured as one lineage keyed by path. Its first revision is 1. An unchanged file publishes nothing. An edit supersedes, and the earlier revision names its successor. A whitespace-only edit publishes a new revision of the raw bytes while the block in the prompt stays. A verified removal retires the lineage, and a recreated file republishes above the historical head. The descriptors admit as untrusted repository text, store `Sensitive`, and create no decision.
 #[tokio::test]
 async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
@@ -2321,20 +2357,20 @@ async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_
     assert_eq!(stale.reason(), &kernel::StaleInput::Superseded);
     drop(stale);
 
-    // A whitespace-only edit: new raw bytes, same canonical prompt hash.
-    let hash = crate::project_docs::read_project_docs_canonical(
+    // A whitespace-only edit: new raw bytes, the same block in the prompt.
+    let block = crate::project_docs::read_project_docs_canonical(
         project.to_str().unwrap(),
         crate::project_docs::default_document_paths_for_test(),
     )
-    .canonical_hash;
+    .rendered_block;
     std::fs::write(&doc, "# Architecture  \n\nTwo daemons.\n\n").unwrap();
     assert_eq!(
         crate::project_docs::read_project_docs_canonical(
             project.to_str().unwrap(),
             crate::project_docs::default_document_paths_for_test(),
         )
-        .canonical_hash,
-        hash
+        .rendered_block,
+        block
     );
     document_pass(&handler, "base-4").await;
     assert_eq!(live_document(&store, "ARCHITECTURE.md")[0].0, "3");

@@ -43,6 +43,8 @@ export async function createTestAgentSession(args: {
     cwd: string;
     extensionFactories: ExtensionFactory[];
     additionalModelId?: string;
+    /** The window of the additional model; that of the first when unset. */
+    additionalContextWindow?: number;
     sessionManager?: SessionManager;
     contextWindow?: number;
     /** Selects a virtual model that declares this window and routes to the first model. */
@@ -58,7 +60,14 @@ export async function createTestAgentSession(args: {
     const faux = fauxProvider({
         provider: "faux",
         models: ["faux-model", ...(args.additionalModelId ? [args.additionalModelId] : [])].map(
-            (id) => ({ id, contextWindow: args.contextWindow ?? 200_000, maxTokens: 8_192 }),
+            (id, index) => ({
+                id,
+                contextWindow:
+                    (index > 0 ? args.additionalContextWindow : undefined) ??
+                    args.contextWindow ??
+                    200_000,
+                maxTokens: 8_192,
+            }),
         ),
         ...(args.tokenSize ? { tokenSize: args.tokenSize } : {}),
         ...(args.tokensPerSecond ? { tokensPerSecond: args.tokensPerSecond } : {}),

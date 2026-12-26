@@ -29,26 +29,7 @@ use sha2::{Digest, Sha256};
 use support::embedding_fixtures::{DIMS, FINGERPRINT, MODEL, identity, kernel_incarnation_id};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use support::projection_gate::{self, campaign_json, manifest_json_with, write_records};
-
-/// The stepped wall clock is process-wide, so the tests of this binary run one at a time.
-static CLOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-/// The wall-clock steps one test made; dropping it steps the clock back by their sum, so the next test of the binary starts from the system clock.
-#[derive(Default)]
-struct ClockSteps(i64);
-
-impl ClockSteps {
-    fn step(&mut self, by_ms: i64) {
-        kernel::test_clock::step(by_ms);
-        self.0 += by_ms;
-    }
-}
-
-impl Drop for ClockSteps {
-    fn drop(&mut self) {
-        kernel::test_clock::step(-self.0);
-    }
-}
+use support::stepped_clock::{CLOCK, ClockSteps};
 
 const DOMAIN: &str = "soak-capture";
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
