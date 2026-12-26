@@ -1278,6 +1278,35 @@ mod tests {
         }
     }
 
+    /// A field's value with more words behind it on its line, which the scanners of versions 11
+    /// to 14 left in the text: the message, offered again, is a replay of the job version 11 gave
+    /// it. Without that job the text is stored with the value replaced.
+    #[test]
+    fn a_source_with_a_value_mid_line_is_a_replay_of_the_job_the_build_before_gave_it() {
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let sentence = |value: &str| format!("The api_key: {value} is good until Friday.");
+        let raw = sentence(&value);
+        let stored_now = sentence("<REDACTED:api_key>");
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let earlier = earlier_row(&store, &source(&raw), &raw, finished);
+            assert_eq!(
+                store.enqueue_memory_capture(source(&raw), 2).unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: earlier,
+                    replayed: true
+                }
+            );
+            assert_eq!(job_rows(&store).len(), 1);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let id = accepted(store.enqueue_memory_capture(source(&raw), 1).unwrap());
+        assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
+        assert_eq!(job_rows(&store), [(id, stored_now)]);
+    }
+
     /// A source at the bound whose placeholder is longer than its token: the job that the build
     /// before gave it is found, waiting or done, and without one the source is refused.
     #[test]

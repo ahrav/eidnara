@@ -199,7 +199,8 @@ fn the_earlier_rule_set_is_the_one_the_build_before_recorded() {
 
 /// An earlier scan is the scan of that rule set. It finds the same and stops at the same limit
 /// after the same work, so what the build before made of a text can be told also where its scan
-/// did not finish.
+/// did not finish. No input here holds a value that only this build's field form reads; the
+/// earlier scan leaves it (`evaluator::credential_forms`).
 #[test]
 fn an_earlier_scan_is_the_scan_of_the_build_before() {
     let whole = ScanLimits::default();

@@ -337,9 +337,10 @@ fn credential_form_constants_are_pinned() {
     }
     encoded.push(0xff);
     encoded.extend_from_slice(&(MIN_PIN_DIGITS as u64).to_le_bytes());
+    encoded.extend_from_slice(&(MIN_MIXED_RUN_BYTES as u64).to_le_bytes());
     assert_eq!(
         crate::rules::digest_hex(&encoded),
-        "703faa87e55afafa53c3f048fd64e11742c135e27e59645c9fc213e710468d1f",
+        "63acd5393a7b89e779e002cea0275ab3075004b4691dda69e9f25d1ce87bc3f8",
         "credential-form constants changed: bump REVISION.semantic_digest_version and re-pin"
     );
 }
@@ -719,6 +720,7 @@ fn the_word_reader_stops_at_the_work_budget_and_charges_what_it_read() {
     let read_with = |max_work_bytes| {
         let mut work = 0usize;
         let outcome = CredentialForm::FieldValue.word_spans(
+            Build::Current,
             spans,
             &input,
             &mut work,
@@ -743,6 +745,66 @@ fn the_word_reader_stops_at_the_work_budget_and_charges_what_it_read() {
     assert_eq!(work, read - 1);
 }
 
+#[test]
+fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_run() {
+    let value = MIXED_RUN;
+    let reported = |input: &str| -> Vec<String> {
+        word_findings(input)
+            .into_iter()
+            .map(|finding| input[finding.value_span.start()..finding.value_span.end()].to_owned())
+            .collect()
+    };
+    for (template, part) in [
+        ("token: {} more", "{}"),
+        ("token: Z-{}! more", "Z-{}!"),
+        ("token: \"a {}\" more", "\"a {}\""),
+        ("token: '{}''b c'd more", "'{}''b c'"),
+        ("token: \\\"{}\\\"d more", "\\\"{}\\\""),
+        ("{'a':'token: {}','b': 1}", "{}"),
+        ("{\"a\":\"token: {}\"}, more", "{}"),
+        ("{\\\"a\\\":\\\"token: {}\\\",\\\"b\\\": 1}", "{}"),
+        ("token: {}\"d more", "{}\"d"),
+    ] {
+        let input = template.replace("{}", value);
+        assert_eq!(reported(&input), [part.replace("{}", value)], "{input:?}");
+        let earlier = evaluate_as(
+            &EMBEDDED,
+            ScanProfile::Conservative,
+            ScanLimits::default(),
+            [0; 32],
+            Build::Earlier,
+            &input,
+        )
+        .unwrap();
+        assert_eq!(earlier.findings, [], "{input:?}");
+    }
+    for template in [
+        "token: '{-}'{} more",
+        "token: {-}\",\"b\":\"{}\" more",
+        "token: {}, more",
+        "token: `{}` more",
+        "token: [{}] more",
+    ] {
+        let input = template.replace("{}", value).replace("{-}", &value[1..]);
+        assert_eq!(reported(&input), Vec::<String>::new(), "{input:?}");
+    }
+    let (eleven, last) = value.split_at(11);
+    for symbol in ['_', '+', '/', '='] {
+        let input = format!("token: {eleven}{symbol} more");
+        assert_eq!(reported(&input), [format!("{eleven}{symbol}")]);
+    }
+    for word in [
+        eleven.to_owned(),
+        format!("{eleven}-{last}"),
+        value.to_ascii_lowercase(),
+        value.to_ascii_uppercase(),
+        value.replace(|character: char| character.is_ascii_digit(), "x"),
+    ] {
+        let input = format!("token: {word} more");
+        assert_eq!(reported(&input), Vec::<String>::new(), "{input:?}");
+    }
+}
+
 const LEADS: [&str; 12] = [
     "deploy --password ",
     "deploy --api-key\u{a0}",
@@ -757,11 +819,13 @@ const LEADS: [&str; 12] = [
     "sshpass -p ",
     "docker login -u bob -p ",
 ];
-const WORD_PARTS: [&str; 34] = [
+const WORD_PARTS: [&str; 35] = [
     "Zx9", "kq7", "a", "9", "'", "\"", "`", "\\", "\\\"", "$", ";", "&", "|", "<", ">", "(", ")",
     "{", "}", "[", "]", ",", "=", "#", "!", "\\n", "\\ ", "-", " ", "\u{a0}", "\\\\", "\\'", " #",
-    "\\u000a",
+    "\\u000a", MIXED_RUN,
 ];
+/// Twelve letters and digits, the shortest run that makes a value of a word mid-line.
+const MIXED_RUN: &str = concat!("Zx9kq7", "Ab3cd4");
 const ENDS: [&str; 12] = [
     "",
     " ",
@@ -776,6 +840,49 @@ const ENDS: [&str; 12] = [
     "\x0B",
     " '",
 ];
+
+/// A serialized line break in a word, a line that ends behind a word, and a run of the characters
+/// that a generated value is made of.
+static FIELD_PATTERNS: LazyLock<(regex::Regex, regex::Regex, regex::Regex)> = LazyLock::new(|| {
+    let escaped_break = r"\\(?:[nr]|u000[aAdD])";
+    let line_end = format!(r"^(?:[{BLK}]*(?:$|[{BRK}])|[{BLK}]+(?:#|\\{{0,7}}{escaped_break}))");
+    (
+        regex::Regex::new(escaped_break).unwrap(),
+        regex::Regex::new(&line_end).unwrap(),
+        regex::Regex::new("[A-Za-z0-9_+/=]{12,}").unwrap(),
+    )
+});
+
+/// Asserts that a field's word, at the start of `text`, is reported over its first `reported`
+/// bytes as the overlay's table says: whole, or where more text follows it on its line and it
+/// holds a mixed run, its sections, or without one the word up to a quote.
+fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usize) {
+    let sections = WORD_PATTERNS.0.find(text).unwrap().end();
+    let word = WORD_PATTERNS.1.find(text).unwrap().end();
+    let (break_in_word, line_end, long_run) = &*FIELD_PATTERNS;
+    if break_in_word.is_match(&text[sections..word]) || line_end.is_match(&text[word..]) {
+        assert_eq!(reported, word, "{text:?}");
+        return;
+    }
+    assert!(
+        long_run.find_iter(&text[..reported]).any(|run| {
+            let holds = |class: fn(&u8) -> bool| run.as_str().as_bytes().iter().any(class);
+            holds(u8::is_ascii_digit)
+                && holds(u8::is_ascii_uppercase)
+                && holds(u8::is_ascii_lowercase)
+        }),
+        "{text:?}"
+    );
+    if sections > 0 {
+        assert_eq!(reported, sections, "{text:?}");
+    } else {
+        let rest = &text[reported..word];
+        assert!(
+            rest.is_empty() || rest.starts_with(['"', '\'']) || rest.starts_with("\\\""),
+            "{text:?}: {rest:?}"
+        );
+    }
+}
 
 const ADMITTED_PARTS: [&str; 10] = ["kq7", "9", "!", "=", "$", "\\ ", "\\\\", "@", "%", "+"];
 const LINE_ENDS: [&str; 4] = ["", "\n", "\r\n", "\t# note"];
@@ -811,7 +918,7 @@ proptest::proptest! {
     }
 
     #[test]
-    fn a_reported_word_is_the_word_the_patterns_read_after_its_lead(
+    fn a_reported_word_is_the_word_the_patterns_read_after_its_lead_or_the_value_in_a_fields_word(
         lines in proptest::collection::vec(
             (0..LEADS.len(), proptest::collection::vec(0..WORD_PARTS.len(), 1..12), 0..ENDS.len()),
             1..4,
@@ -828,6 +935,10 @@ proptest::proptest! {
         let findings = word_findings(&input);
         for finding in &findings {
             let (start, end) = (finding.value_span.start(), finding.value_span.end());
+            if finding.rule_id == "magic-value-field" {
+                assert_a_field_reports_its_word_or_the_value_in_it(&input[start..], end - start);
+                continue;
+            }
             let word = WORD_PATTERNS.1.find(&input[start..]).unwrap().end();
             let expected = if finding.rule_id == "magic-value-password-assignment" {
                 let sections = WORD_PATTERNS.0.find(&input[start..]).unwrap().end();

@@ -427,7 +427,8 @@ fn non_ascii_neighbours_do_not_change_findings() {
     for ascii in cases {
         let baseline = scanner.scan(ascii).unwrap().findings;
         assert!(!baseline.is_empty(), "{ascii} produced no baseline finding");
-        // Surrounding text can change whether `magic-value-field` reports the Netlify token.
+        // More text behind a value can change what `magic-value-field` reports: it reads such a
+        // value only where it holds a mixed run, as the Netlify token does.
         for (prefix, suffix, ascii_prefix, ascii_suffix) in [
             ("é\n", "", "e\n", ""),
             ("😀\n", "", "x\n", ""),

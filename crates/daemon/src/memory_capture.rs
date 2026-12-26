@@ -14236,6 +14236,58 @@ mod tests {
         (source, output)
     }
 
+    /// The plan quotes the message as the user typed it, so the Kernel's own redaction is what
+    /// keeps the value out of the stored summary and record.
+    #[test]
+    fn a_generated_value_mid_line_stands_in_no_durable_text_of_its_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let sentence =
+            |value: &str| format!("The staging api_key: {value} is good until Friday, ask Dana.");
+        let (typed, redacted) = (sentence(&value), sentence("<REDACTED:api_key>"));
+        let (source, plan) = stated_job("job-1", std::slice::from_ref(&typed));
+
+        let store = memory_store::MemoryStore::open_for_test(dir.path(), "capture");
+        store
+            .enqueue_memory_capture(
+                CaptureSource {
+                    project: &source.project,
+                    harness: &source.harness,
+                    session_id: &source.session_id,
+                    message_id: &source.message_id,
+                    role: &source.role,
+                    text: &typed,
+                },
+                1,
+            )
+            .unwrap();
+        let queued = store
+            .pending_memory_captures(&source.project, &source.harness, 2)
+            .unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].text, redacted);
+
+        let (_, decisions) = published_rows(&dir.path().join("kernel"), &project, &source, &plan);
+        for (_, _, _, payload) in &decisions {
+            assert!(!String::from_utf8_lossy(payload).contains(&value));
+        }
+        let (_, _, _, memory) = decisions
+            .iter()
+            .find(|(_, object, _, _)| *object == published_id(&source, 0))
+            .unwrap();
+        let record: Value = serde_json::from_slice(memory).unwrap();
+        assert_eq!(record["summary"], format!("{USER_STATED}: {redacted}"));
+        let rationale: Value = serde_json::from_str(record["rationale"].as_str().unwrap()).unwrap();
+        assert_eq!(rationale["quote"], redacted);
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [format!("{USER_STATED}: {redacted}")],
+            "the statement keeps its standing"
+        );
+    }
+
     /// A message with as many statements as one extraction returns is parsed
     /// into paragraphs once for the whole publication, and once more would be
     /// once per commit: the labeled commit after a refused approval reuses

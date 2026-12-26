@@ -58,8 +58,8 @@ pub(crate) fn evaluate(
 pub(crate) enum Build {
     Current,
     /// The build before this one: without [`RULES_THIS_BUILD_ADDS`], with the edges that the
-    /// corpus gives a token, and with the words around a token asked for by each rule that mirrors
-    /// the corpus.
+    /// corpus gives a token, with the words around a token asked for by each rule that mirrors
+    /// the corpus, and with a field's value left where more text follows it on its line.
     Earlier,
 }
 
@@ -581,7 +581,7 @@ fn evaluate_candidate_spans(
     limits: ScanLimits,
 ) -> Result<Option<Finding>, Abort> {
     let spans = match rule.declaration.credential_form {
-        Some(form) => match form.word_spans(spans, input, work, limits)? {
+        Some(form) => match form.word_spans(build, spans, input, work, limits)? {
             Some(spans) => spans,
             None => return Ok(None),
         },
@@ -2319,6 +2319,36 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
     }
 }
 
+/// The part of `word` that is a value where more text follows the word on its line, or `None`
+/// where the text the gates read holds no mixed run: such a word is taken for prose. Each byte
+/// is read a bounded number of times, and `read_word` has charged it.
+fn mid_line_value(input: &str, word: Word) -> Option<Word> {
+    let bytes = &input.as_bytes()[word.start..word.end];
+    if !holds_a_mixed_run(value_text(bytes).text) {
+        return None;
+    }
+    let end = if word.plain_start > word.start {
+        word.plain_start
+    } else {
+        string_closing_quote(bytes).map_or(word.end, |quote| word.start + quote)
+    };
+    Some(Word { end, ..word })
+}
+
+/// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
+/// sentence.
+const MIN_MIXED_RUN_BYTES: usize = 12;
+
+fn holds_a_mixed_run(text: &[u8]) -> bool {
+    text.split(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'/' | b'=')))
+        .any(|run| {
+            run.len() >= MIN_MIXED_RUN_BYTES
+                && run.iter().any(u8::is_ascii_digit)
+                && run.iter().any(u8::is_ascii_uppercase)
+                && run.iter().any(u8::is_ascii_lowercase)
+        })
+}
+
 const MAX_OPTION_BLANKS: usize = 8;
 /// The bytes a form reads past its match, which with the escape it tests there stay within
 /// `MAX_LOCAL_CONTEXT_BYTES`.
@@ -2543,6 +2573,7 @@ fn digits_stand_between_one_kind_of_quote(input: &str, digits: TextSpan) -> bool
 impl CredentialForm {
     fn word_spans(
         self,
+        build: Build,
         spans: CandidateSpans,
         input: &str,
         work: &mut usize,
@@ -2554,7 +2585,7 @@ impl CredentialForm {
             read: 0,
             allowance: limits.max_work_bytes.saturating_sub(*work),
         };
-        let word = self.read(spans, &mut reader);
+        let word = self.read(build, spans, &mut reader);
         *work += reader.read;
         let Some(word) = word? else {
             return Ok(None);
@@ -2570,6 +2601,7 @@ impl CredentialForm {
 
     fn read(
         self,
+        build: Build,
         spans: CandidateSpans,
         reader: &mut WordReader<'_>,
     ) -> Result<Option<Word>, Abort> {
@@ -2614,7 +2646,10 @@ impl CredentialForm {
             let holds_a_break =
                 (0..plain.len()).any(|at| opens_a_serialized_line_break(&plain[at..]));
             if !holds_a_break && !ends_its_line(reader)? {
-                return Ok(None);
+                return Ok(match build {
+                    Build::Current => mid_line_value(input, word),
+                    Build::Earlier => None,
+                });
             }
         }
         Ok(Some(word))

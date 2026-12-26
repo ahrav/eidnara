@@ -1043,6 +1043,10 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         format!("password: '{chosen} {}'", "two ".repeat(200)),
         format!("out\\npassword: {chosen}\\nuser: bob"),
         format!("X-Api-Key: {issued}"),
+        format!(
+            "token: '{issued}'{} more",
+            "x".repeat(EDGE_MARGIN_BYTES + 1024)
+        ),
         format!("PGPASSWORD={chosen} psql -h host"),
         format!("password={}", digits()),
         url("https", "alice", &chosen, "example.org/r.git"),
@@ -1382,5 +1386,228 @@ fn adversarial_input_costs_linear_work() {
             Ok(redaction) => assert!(redaction.text.len() <= 20 * full.len(), "{name}"),
             Err(error) => assert_eq!(error.kind(), RedactionErrorKind::MatchLimit, "{name}"),
         }
+    }
+}
+
+const ORDINARY_SENTENCES: [(&str, &str); 52] = [
+    ("secret", "v2 of the plan is in the doc"),
+    ("token", "the one from yesterday's run still works"),
+    ("password", "ask Dana for it tomorrow"),
+    ("key", "value pairs are sorted before the write"),
+    ("the token", "it expires at noon on Friday"),
+    ("api key", "rotate it every 90 days please"),
+    ("auth", "OAuth2 is what the gateway speaks"),
+    ("secret", "don't put it in the repo"),
+    ("token", "3rd-party issuers are out of scope"),
+    ("password", "1Password holds the shared one"),
+    ("password", "it's in the vault, not here"),
+    ("token", "yesterday's expired, today's is fine"),
+    ("secret", "see section 4.2 of the runbook"),
+    ("token", "n/a for local runs"),
+    ("password", "TBD? ask the lead"),
+    ("api_key", "we use the staging one for tests"),
+    ("api-key", "the customer's, never ours"),
+    ("access_key", "IAM's console shows where to make one"),
+    ("secret", "base64 of the two halves joined"),
+    ("token", "JWT, RS256, one hour of life"),
+    ("token", "sha256 of the body, hex"),
+    ("password", "min. 12 characters, one digit"),
+    ("password", "(none) for the local database"),
+    ("secret", "#general has the pinned message"),
+    ("token", "@dana will send a new one"),
+    ("token", "50% of requests carry one"),
+    ("password", "same as last week's, I think"),
+    ("secret", "ROT13 is not encryption, folks"),
+    ("token", "v1.2.3 changed its format"),
+    ("token", "IPv6 hosts need the long form"),
+    ("auth_key", "ed25519 is the type we use"),
+    ("account_key", "Azure's portal, under Access keys"),
+    ("secret_key", "Django's setting, read from the environment"),
+    ("password", "\"correct horse\" is the old joke"),
+    ("token", "'bearer' goes in front of it"),
+    ("password", "step 2 of the setup asks for it"),
+    ("secret", "2FA covers the admin console"),
+    ("token", "C++ client reads it from a file"),
+    ("password", "e.g. the one on the sticky note"),
+    ("token", "utf8 text, no newline at the end"),
+    ("secret", "K8s mounts it as a file"),
+    ("the password", "who's got it these days"),
+    ("client_secret", "Okta's app page shows it once"),
+    ("refresh_token", "30d lifetime, then log in again"),
+    ("token", "<= 4096 bytes on the wire"),
+    ("password", "user+tag@example.org gets the reset mail"),
+    ("secret", "nobody rotated it since March"),
+    ("token", "p95 latency went up when we added the check"),
+    ("password", "changed on 2026-12-24 by the admin"),
+    ("token", "we're moving to short-lived ones"),
+    ("secret", "that's what the vault is for"),
+    ("password", "8+ characters is the policy"),
+];
+
+#[test]
+fn an_ordinary_sentence_behind_a_fields_name_keeps_every_word() {
+    let cut: Vec<String> = ORDINARY_SENTENCES
+        .iter()
+        .map(|(name, rest)| format!("{name}: {rest}"))
+        .filter(|sentence| redact_durable_text(sentence).text != *sentence)
+        .collect();
+    assert_eq!(cut, Vec::<String>::new());
+}
+
+const UPPER: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LOWER: &str = "abcdefghijkmnopqrstuvwxyz";
+const DIGITS: &str = "23456789";
+const HEX: &str = "0123456789abcdef";
+
+fn generated(mut seed: u64, len: usize, alphabets: &[&str]) -> String {
+    (0..len)
+        .map(|at| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let letters: Vec<char> = alphabets[at % alphabets.len()].chars().collect();
+            letters[(seed >> 33) as usize % letters.len()]
+        })
+        .collect()
+}
+
+#[track_caller]
+fn assert_replaced(input: &str, reported: &str) {
+    assert_eq!(input.matches(reported).count(), 1, "{input:?}");
+    let redaction = redact_durable_text(input);
+    assert_eq!(
+        redaction.detections.len(),
+        1,
+        "{input:?}: {:?}",
+        redaction.text
+    );
+    let detection = &redaction.detections[0];
+    assert_eq!(detection.offset, input.find(reported).unwrap(), "{input:?}");
+    assert_eq!(detection.length, reported.len(), "{input:?}");
+}
+
+#[test]
+fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
+    let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    for (input, reported) in [
+        (
+            format!("Use the staging api_key: {value} and then restart the worker."),
+            value.clone(),
+        ),
+        (
+            format!("Use the staging api_key: {value}. Then restart the worker."),
+            format!("{value}."),
+        ),
+        (
+            format!("password: '{value}' for the admin account"),
+            format!("'{value}'"),
+        ),
+        (
+            format!("{{\"note\":\"token: {value} and more\",\"n\":1}}"),
+            value.clone(),
+        ),
+        (
+            format!("{{\"stdout\": \"api_key: {value}\", \"exit_code\": 0}}"),
+            value.clone(),
+        ),
+        (format!("TOKEN: {value} then restart"), value.clone()),
+        (format!("db_password: {value} then restart"), value.clone()),
+        (
+            format!("client_secret: {value} then restart"),
+            value.clone(),
+        ),
+        (format!("passphrase: {value} then restart"), value.clone()),
+        (
+            format!("password: {value}! Keep it safe."),
+            format!("{value}!"),
+        ),
+        (format!("token: {value}: use it once"), format!("{value}:")),
+        (format!("out\\npassword: {value} and more"), value.clone()),
+        (
+            format!("user: bob password: {value} host: db"),
+            value.clone(),
+        ),
+    ] {
+        assert_replaced(&input, &reported);
+        if input.starts_with('{') {
+            let redacted = redact_durable_text(&input).text;
+            serde_json::from_str::<serde_json::Value>(&redacted).unwrap();
+        }
+    }
+    let long = generated(2, 20, &[UPPER, LOWER, DIGITS, LOWER]);
+    let base64 = generated(4, 40, &[UPPER, LOWER, DIGITS, "+/", LOWER, UPPER]);
+    let padded = format!("{}==", generated(5, 22, &[UPPER, LOWER, DIGITS]));
+    let pin = pin();
+    for (input, value) in [
+        (
+            format!("token: {long} is the new one for the deploy job"),
+            &long,
+        ),
+        (
+            format!("access_key: {base64} was issued this morning"),
+            &base64,
+        ),
+        (format!("auth_key: {padded} is the service's"), &padded),
+        (format!("password: {pin} for the door"), &pin),
+        (
+            format!("password: \"{value}\" for the admin account"),
+            &value,
+        ),
+    ] {
+        let redacted = redact_durable_text(&input).text;
+        assert!(!redacted.contains(value.as_str()), "{redacted:?}");
+    }
+}
+
+#[test]
+fn a_value_without_a_mixed_run_of_twelve_is_left_mid_line_and_redacted_at_its_lines_end() {
+    let hex = generated(3, 32, &[HEX]);
+    let uuid = [8usize, 4, 4, 4, 12]
+        .map(|len| generated(len as u64, len, &[HEX]))
+        .join("-");
+    let symbols = generated(6, 16, &[UPPER, LOWER, DIGITS, "!@%^*"]);
+    let groups = [7u64, 8, 9]
+        .map(|seed| generated(seed, 4, &[LOWER, DIGITS]))
+        .join("-");
+    let short = generated(10, 8, &[UPPER, LOWER, DIGITS, "!%"]);
+    for (name, value) in [
+        ("secret", &hex),
+        ("secret", &uuid),
+        ("password", &symbols),
+        ("token", &groups),
+        ("password", &short),
+    ] {
+        assert_exact(&format!("{name}: {value} is the one for the admin account"));
+        assert_replaced(&format!("{name}: {value}"), value);
+    }
+}
+
+#[test]
+fn a_word_with_a_mixed_run_of_twelve_mid_line_is_redacted_unless_a_gate_spares_it() {
+    for (name, word, rest) in [
+        ("token", "OAuth2Client", "holds it between requests"),
+        ("secret", "Base64Encoder", "wraps it before the write"),
+        ("password", "Sha256Digest", "is what the table stores"),
+        ("auth_key", "Ed25519Signer", "loads it at start"),
+        ("token", "Http2Session", "sends it in a header"),
+        (
+            "api_key",
+            "Utf8Validator",
+            "rejects one with a control character",
+        ),
+        ("token", "my_Service2_key", "is where the client reads it"),
+        ("secret", "docs/OAuth2/setup.md", "tells how to make one"),
+        ("token", "/var/OAuth2/store.sqlite3", "holds them all"),
+    ] {
+        assert_replaced(&format!("{name}: {word} {rest}"), word);
+    }
+    for path in [
+        "https://example.org/OAuth2/Settings",
+        "./docs/OAuth2/setup.md",
+        "../docs/OAuth2/setup.md",
+        "~/docs/OAuth2/setup",
+        "/srv/docs/OAuth2/setup.md",
+    ] {
+        assert_exact(&format!("token: {path} tells how to make one"));
     }
 }

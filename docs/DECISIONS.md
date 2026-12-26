@@ -888,7 +888,8 @@ repository, on the evaluation host.
   (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
   and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
   can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone, one in a
-  sentence, and the value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges
+  sentence that holds no run of 12 letters and digits with both cases and a digit in it, and the value of such a key in
+  a JSON object that is stored as an object, whose keys `context-core` judges
   by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
