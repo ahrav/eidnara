@@ -1,4 +1,4 @@
-//! These tests use paused Tokio time and backend gates to verify deterministic ModelExecution supervisor behavior without wall-clock sleeps.
+//! These tests verify ModelExecution supervisor behavior with backend gates and, where they can, paused Tokio time; the others wait in real time.
 
 // ModelExecution conformance drives a LocalEmbeddings primary, which ships only for `linux-x64-gnu`.
 #![cfg(target_os = "linux")]
