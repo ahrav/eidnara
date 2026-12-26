@@ -2269,11 +2269,15 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
         let _ = fixture.control(98_002, "release-blocked-call");
         let told = tokio::time::timeout(Duration::from_secs(30), holder).await;
         println!(
-            "STOPS the task that was held through the stops: caller told {:?}; its attempt {:?}",
+            "STOPS the task that was held through the stops: caller told {:?}; its attempt {:?}; receipts that tell of the connection {:?}",
             told.map(|joined| joined.map(|told| short(&told))),
             store_rows(
                 root.path(),
                 "SELECT terminal_kind FROM memory_classifier_attempts WHERE model = 'test/held'"
+            ),
+            store_rows(
+                root.path(),
+                "SELECT result_json FROM memory_classifier_receipts WHERE result_json LIKE '%history_summarizer call%'"
             )
         );
     }
