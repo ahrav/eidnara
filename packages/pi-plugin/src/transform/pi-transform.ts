@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import type { SummaryWait } from "@eidnara/opencode/hooks/context/request-ahead";
 import {
     defaultTransformCaptureAdmission,
@@ -20,6 +21,9 @@ import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck"
 import { piRequestTokens } from "./pi-pass-inputs";
 
 type Json = Record<string, unknown>;
+
+/** The most of a prompt that a notice shows. */
+const MAX_SHOWN_PROMPT_CHARS = 60;
 
 function reservedPiId(role: string, entryId: string): string {
     return `${PI_RESERVED_ID_PREFIX}${role}:${entryId}`;
@@ -241,6 +245,11 @@ export interface PiPassResult {
     /** Pi's replacement array; present only when this pass applied the daemon's output. */
     messages?: Json[];
     outcome?: TransformPassOutcome;
+    /**
+     * What {@link missingTurns} found, where this pass asked for the summaries' ends, began at the newest of them and was
+     * applied. Without that the agent got other messages than those behind it.
+     */
+    missing?: MissingTurns;
     /** Work counters: branch entries the index sync and the alignment read. */
     branchEntriesVisited: number;
     entriesAligned: number;
@@ -415,6 +424,77 @@ export function behindAnswers(messages: readonly unknown[], index: number): numb
     return start;
 }
 
+/** Turns of the branch that the agent does not have. */
+export interface MissingTurns {
+    /** The first prompt behind which some are missing. */
+    readonly prompt: string;
+    /** The newest end of a summary of another branch: it tells this loss from an earlier one. */
+    readonly end: string;
+}
+
+/**
+ * The turns that are missing from what the agent gets, `undefined` where none is known to be. An earlier build could store a
+ * summary of this branch behind those of another one that the user had left. The newest of `anchors`, the ends of the
+ * session's summaries from the newest on, is on this branch then, so the daemon takes all of them for sound, and an older
+ * one is on none of its entries. Where the newest is not on it either, the user has just moved, and the daemon removes what
+ * does not stand. An end whose entry the session no longer has says nothing.
+ */
+export function missingTurns(
+    anchors: readonly TransformBoundary[],
+    branch: PiBranchIndex,
+    reader: PiBranchReader,
+): MissingTurns | undefined {
+    const [newest, ...older] = anchors.map(({ mid }) => rowEntry(mid)?.entryId);
+    if (newest === undefined || branch.indexOf(newest) === undefined) return undefined;
+    let end: string | undefined;
+    let parting = branch.length;
+    const seen = new Set<string>();
+    for (const id of older) {
+        if (id === undefined || branch.indexOf(id) !== undefined) continue;
+        const at = partingOf(id, branch, reader, seen);
+        if (at === undefined) continue;
+        end ??= id;
+        parting = Math.min(parting, at);
+    }
+    if (end === undefined) return undefined;
+    for (let index = parting; index < branch.length; index += 1) {
+        const entry = reader.getEntry(branch.idAt(index) ?? "");
+        if (entry?.type === "message" && entry.message.role === "user")
+            return { prompt: piMessageText(entry.message), end };
+    }
+    return undefined;
+}
+
+/**
+ * Where on the branch the entries begin that are not above `id`. `undefined` where the session lacks one on the way up, and
+ * where the way comes to an entry of `seen`: an earlier walk went on from there, or a damaged file leads in a circle.
+ */
+function partingOf(
+    id: string,
+    branch: PiBranchIndex,
+    reader: PiBranchReader,
+    seen: Set<string>,
+): number | undefined {
+    for (let above: string | null = id; above !== null; ) {
+        const index = branch.indexOf(above);
+        if (index !== undefined) return index + 1;
+        if (seen.has(above)) return undefined;
+        seen.add(above);
+        const entry = reader.getEntry(above);
+        if (!entry) return undefined;
+        above = entry.parentId ?? null;
+    }
+    return 0;
+}
+
+/** What the user reads of {@link missingTurns}. */
+export function missingTurnsNotice({ prompt }: MissingTurns): string {
+    const line = prompt.slice(0, 1_000).replace(/\s+/g, " ").trim();
+    const shown = shownPlainText(line, MAX_SHOWN_PROMPT_CHARS);
+    const place = shown === "" ? "an earlier prompt of yours" : `your prompt “${shown}”`;
+    return `The agent does not have some of the turns behind ${place}. An earlier version of Eidnara put summaries of another branch in their place. Pi still shows them. If the agent needs them, say the essential once more, or go back to that prompt with /tree and go on from there, which leaves what came after it behind.`;
+}
+
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
@@ -456,6 +536,10 @@ export function createPiTransform(options: PiTransformOptions) {
         let replacement: Json[] | undefined;
         // What an eviction would write of the messages that the daemon puts ahead of Pi's.
         let summary = "";
+        let missing: MissingTurns | undefined;
+        /** The newest end that was listed, and the message that the pass begins at. */
+        let newestEnd: string | undefined;
+        let beginsAt: string | undefined;
         const outcome = await client.run(inputs.sessionId, admitted.lease, {
             serializerProfile: "pi",
             invocationProfile: "pi-heuristic",
@@ -463,6 +547,13 @@ export function createPiTransform(options: PiTransformOptions) {
                 length: hostLength,
                 idAt: (index) => alignment.idAt(index),
                 holds: (id) => alignment.holds(id),
+                listed(anchors) {
+                    newestEnd = anchors[0]?.mid;
+                    // Without folds the pass sends every turn.
+                    missing = inputs.eidnaraFolds
+                        ? missingTurns(anchors, branch, inputs.reader)
+                        : undefined;
+                },
             },
             preflight: async () => {
                 allowance = new ReferenceableAllowance();
@@ -501,6 +592,7 @@ export function createPiTransform(options: PiTransformOptions) {
             turn: inputs.turn,
             prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];
+                beginsAt = window[0]?.id;
                 const writtenAt = (index: number): number | undefined => {
                     const id =
                         index < window.length
@@ -550,9 +642,12 @@ export function createPiTransform(options: PiTransformOptions) {
                 if (!grew) declined.delete(inputs.sessionId);
             },
         });
+        // Behind a cut of Pi's own or an edit of its context that leaves the newest end out, the pass begins elsewhere.
+        const hides = outcome?.kind === "applied" && beginsAt === newestEnd;
         return {
             ...(replacement ? { messages: replacement } : {}),
             outcome,
+            ...(missing && hides ? { missing } : {}),
             branchEntriesVisited,
             entriesAligned: alignment.entriesRead,
         };

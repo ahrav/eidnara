@@ -20,7 +20,14 @@ import {
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
-import { behindAnswers, createPiTransform, entryRow, PiAlignment } from "./pi-transform";
+import {
+    behindAnswers,
+    createPiTransform,
+    entryRow,
+    missingTurns,
+    missingTurnsNotice,
+    PiAlignment,
+} from "./pi-transform";
 
 type Json = Record<string, unknown>;
 
@@ -329,6 +336,227 @@ function transformOver(client: RustModeModuleClient, branch: PiBranchIndex) {
         captureAdmission: new TransformCaptureAdmission(),
     });
 }
+
+describe("turns that a summary of another branch hides", () => {
+    /** Two turns, then two branches of two turns each; the session stands on the first of them. */
+    function branched(from: "the second prompt" | "the first prompt" = "the second prompt") {
+        const manager = SessionManager.inMemory("/project");
+        const turn = (name: string) => {
+            manager.appendMessage(user(`prompt ${name}`));
+            return manager.appendMessage(assistant(`answer ${name}`));
+        };
+        const shared = turn("0");
+        const first = turn("1");
+        const tip = turn("2");
+        if (from === "the second prompt") manager.branch(shared);
+        else manager.resetLeaf();
+        const left = turn("of the other branch");
+        manager.branch(tip);
+        const branch = new PiBranchIndex();
+        branch.sync(manager);
+        const behind = (...ends: string[]) => {
+            const anchors = ends.map((mid, at) => ({ mid, sequence: ends.length - at }));
+            return missingTurns(anchors, branch, manager);
+        };
+        return { manager, shared, first, tip, left, branch, behind };
+    }
+
+    it("are found by an end off the branch under a newer one on it, behind the prompt where the branches part", () => {
+        const { behind, tip, left, shared } = branched();
+        expect(behind(tip, left, shared)).toEqual({ prompt: "prompt 1", end: left });
+        expect(behind(tip, left)?.prompt).toBe("prompt 1");
+        const edited = branched("the first prompt");
+        expect(edited.behind(edited.tip, edited.left)?.prompt).toBe("prompt 0");
+    });
+
+    it("are found behind the earliest of several branches, and where Pi has compacted the branch", () => {
+        const { manager, branch, behind, shared, first, tip, left } = branched();
+        manager.branch(first);
+        manager.appendMessage(user("prompt of a third branch"));
+        const later = manager.appendMessage(assistant("answer"));
+        manager.branch(tip);
+        manager.appendCompaction("a history", tip, 100);
+        branch.sync(manager);
+        expect(behind(tip, later, first)).toEqual({ prompt: "prompt 2", end: later });
+        for (const ends of [
+            [later, left],
+            [left, later],
+            [later, "gone", left],
+        ])
+            expect(behind(tip, ...ends, shared)).toEqual({
+                prompt: "prompt 1",
+                end: ends[0] as string,
+            });
+    });
+
+    it("are none where each end is on the branch, behind a move, and where the session lacks the entry", () => {
+        const { manager, behind, tip, first, left, shared } = branched();
+        const aheadOfLeft = manager.getEntry(left)?.parentId ?? "";
+        expect(behind()).toBeUndefined();
+        expect(behind(tip, first, shared)).toBeUndefined();
+        expect(behind(left, aheadOfLeft, shared)).toBeUndefined();
+        expect(behind(tip, aheadOfLeft, shared)).toBeDefined();
+        expect(behind(tip, "gone", shared)).toBeUndefined();
+    });
+
+    /** `manager` with `parents` in place of what its file says, and a count of the entries that were read. */
+    function damaged(manager: SessionManager, parents: Record<string, string>) {
+        const counted = { reads: 0 };
+        const reader = {
+            getLeafId: () => manager.getLeafId(),
+            getEntry(id: string) {
+                counted.reads += 1;
+                const entry = manager.getEntry(id);
+                return entry && id in parents ? { ...entry, parentId: parents[id] } : entry;
+            },
+        } as PiBranchReader;
+        return { reader, counted };
+    }
+
+    it("are none by a branch whose file leads in a circle, and are found by a sound one beside it", async () => {
+        const { manager, branch, shared, first, tip, left } = branched();
+        const aheadOfLeft = manager.getEntry(left)?.parentId ?? "";
+        manager.branch(first);
+        manager.appendMessage(user("prompt of a third branch"));
+        const sound = manager.appendMessage(assistant("answer"));
+        manager.branch(tip);
+        branch.sync(manager);
+        const anchors = (...ends: string[]) =>
+            ends.map((mid, at) => ({ mid, sequence: ends.length - at }));
+        for (const parents of [{ [left]: left }, { [aheadOfLeft]: left }]) {
+            const { reader } = damaged(manager, parents);
+            const found = (...ends: string[]) => missingTurns(anchors(...ends), branch, reader);
+            expect(found(tip, left, shared)).toBeUndefined();
+            for (const ends of [
+                [left, sound],
+                [sound, left],
+            ])
+                expect(found(tip, ...ends)).toEqual({ prompt: "prompt 2", end: sound });
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: anchors(tip, left, shared) })],
+                transform: [foldReply({ mid: tip, sequence: 3 })],
+            });
+            const pass = { ...passOver(manager, agentMessages(manager), branch), reader };
+            const result = await transformOver(transport.client, branch).run(pass);
+            expect(result.outcome?.kind).toBe("applied");
+            expect(result.missing).toBeUndefined();
+        }
+    });
+
+    it("are looked for in each entry once, however many summaries end on the other branch", () => {
+        const { manager, branch, tip } = branched();
+        manager.resetLeaf();
+        const ends = Array.from({ length: 60 }, (_, n) => manager.appendMessage(user(`way ${n}`)));
+        manager.branch(tip);
+        branch.sync(manager);
+        const { reader, counted } = damaged(manager, {});
+        const anchors = [tip, ...ends.toReversed()].map((mid, at) => ({ mid, sequence: 61 - at }));
+        const found = missingTurns(anchors, branch, reader);
+        expect(found).toEqual({ prompt: "prompt 0", end: ends.at(-1) as string });
+        expect(counted.reads).toBeLessThan(70);
+    });
+
+    it("are told by a pass that asks for the ends", async () => {
+        const { manager, branch, tip, left, shared } = branched();
+        const anchors = [tip, left, shared].map((mid, at) => ({ mid, sequence: 3 - at }));
+        const newest = { mid: tip, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors })],
+            transform: [foldReply(newest), foldReply(newest)],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        const transform = transformOver(transport.client, branch);
+        expect((await transform.run(pass)).missing?.prompt).toBe("prompt 1");
+        expect((await transform.run(pass)).missing).toBeUndefined();
+    });
+
+    it("are told by no pass that was declined, and by the next one that is applied", async () => {
+        const { manager, branch, tip, left } = branched();
+        const newest = { mid: tip, sequence: 2 };
+        const page: Reply = () => ({ anchors: [newest, { mid: left, sequence: 1 }] });
+        const transport = fakeTransport({
+            "transform.boundary": [page, page],
+            transform: [() => ({ status: "session_busy" }), foldReply(newest)],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        const transform = transformOver(transport.client, branch);
+        const declined = await transform.run(pass);
+        expect(declined.outcome?.kind).toBe("declined");
+        expect(declined.missing).toBeUndefined();
+        expect((await transform.run(pass)).missing).toEqual({ prompt: "prompt 1", end: left });
+    });
+
+    it("are none where the summaries are gone by the time that the pass is made", async () => {
+        const short = SessionManager.inMemory("/project");
+        const left = short.appendMessage(user("another way"));
+        short.resetLeaf();
+        // The newest summary ended on the first message, at which a pass without one begins too.
+        const first = short.appendMessage(user("prompt 0"));
+        for (const { manager, ends } of [
+            { manager: short, ends: [first, left] },
+            ...[branched()].map(({ manager, tip, left }) => ({ manager, ends: [tip, left] })),
+        ]) {
+            const branch = new PiBranchIndex();
+            branch.sync(manager);
+            const anchors = ends.map((mid, at) => ({ mid, sequence: 2 - at }));
+            expect(missingTurns(anchors, branch, manager)).toBeDefined();
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors }), () => ({ anchors: [] })],
+                transform: [() => ({ status: "boundary_unknown" }), rawReply],
+            });
+            const messages = agentMessages(manager);
+            const pass = passOver(manager, messages, branch);
+            const result = await transformOver(transport.client, branch).run(pass);
+            expect(result.outcome?.kind).toBe("applied");
+            expect(result.missing).toBeUndefined();
+        }
+    });
+
+    it("are none where Pi's own compaction keeps less than the newest summary leaves", async () => {
+        for (const isHeld of [true, false]) {
+            const { manager, branch, tip, left } = branched();
+            manager.appendMessage(user("prompt 3"));
+            const behind = manager.appendMessage(assistant("answer 3"));
+            manager.appendCompaction("Pi's own summary", isHeld ? tip : behind, 100);
+            const newest = { mid: tip, sequence: 2 };
+            const transport = fakeTransport({
+                "transform.boundary": [
+                    () => ({ anchors: [newest, { mid: left, sequence: 1 }] }),
+                    () => ({ anchors: [] }),
+                ],
+                transform: [isHeld ? foldReply(newest) : rawReply],
+            });
+            const pass = passOver(manager, agentMessages(manager), branch);
+            const result = await transformOver(transport.client, branch).run(pass);
+            expect(result.outcome?.kind).toBe("applied");
+            const sent = transport.calls.find(({ method }) => method === "transform");
+            expect(sent?.body.boundary).toEqual(isHeld ? newest : null);
+            expect(result.missing?.end).toBe(isHeld ? left : undefined);
+        }
+    });
+
+    it("are none in a project that has turned Eidnara's folds off", async () => {
+        const { manager, branch, tip, left } = branched();
+        const anchors = [tip, left].map((mid, at) => ({ mid, sequence: 2 - at }));
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors })],
+            transform: [rawReply],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        const transform = transformOver(transport.client, branch);
+        const result = await transform.run({ ...pass, eidnaraFolds: false });
+        expect(transport.calls.map((call) => call.method)).toContain("transform.boundary");
+        expect(result.outcome?.kind).toBe("applied");
+        expect(result.missing).toBeUndefined();
+    });
+
+    it("are named by the start of the prompt, on one line", () => {
+        const notice = (prompt: string) => missingTurnsNotice({ prompt, end: "m1" });
+        expect(notice("fix\n  the login")).toContain("behind your prompt “fix the login”.");
+        expect(notice("word ".repeat(1_000)).length).toBeLessThan(400);
+        expect(notice(" \n")).toContain("behind an earlier prompt of yours.");
+    });
+});
 
 describe("Pi publication by return", () => {
     function session() {

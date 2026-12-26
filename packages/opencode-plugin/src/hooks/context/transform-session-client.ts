@@ -770,6 +770,8 @@ export interface TransformHostView {
      * when a slot may return `id`. Lookups scan hosts that omit `holds`.
      */
     holds?(id: string): boolean;
+    /** Told of the newest page of anchors, newest first, each time that a pass asks for them, also of an empty one. */
+    listed?(anchors: readonly TransformBoundary[]): void;
 }
 
 /** What the adapter computed for one pass after the window was captured. */
@@ -1684,6 +1686,7 @@ export function createTransformSessionClient(
                 const page = parseAnchorPage(reply, before);
                 if (!page)
                     throw new PassDeclined(sessionId, "discovery_declined", "malformed page");
+                if (before === undefined) host.listed?.(page);
                 const last = page.at(-1);
                 if (!last) return { boundary: null, index: 0 };
                 // Both paths declare the held anchor latest in the host, the newest by sequence

@@ -21,6 +21,7 @@ import { createTestAgentSession, type TestAgentSession } from "../__tests__/agen
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { missingTurnsNotice } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
@@ -1227,6 +1228,39 @@ describe("Pi context handler in compaction-off mode", () => {
                 [true, true],
                 [true, true],
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("says once in a session that a summary of another branch hides turns, also where Pi opens it anew", async () => {
+        writeUserConfig({ history_summarizer: { model: "fixture/deterministic" } });
+        const manager = preloaded(root, 4);
+        const [, parting, , tip] = manager.getEntries().map((entry) => entry.id) as string[];
+        manager.branch(parting as string);
+        const left = manager.appendMessage(userMessage("another way", 2_000));
+        manager.branch(tip as string);
+        const newest = { mid: tip, sequence: 2 };
+        const { call } = daemon((body) => additive(body, newest));
+        const answered = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        call.mockImplementation((async (input: Json) =>
+            input.method === "transform.boundary"
+                ? { anchors: [newest, { mid: left, sequence: 1 }] }
+                : answered(input)) as never);
+        const notices: string[] = [];
+        try {
+            for (const prompts of [["first", "second"], ["third"]]) {
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    sessionManager: manager,
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                for (const prompt of prompts) await harness.session.prompt(prompt);
+                await disposeHarness();
+            }
+            const said = notices.filter((notice) => notice.startsWith("The agent does not have"));
+            expect(said).toEqual([missingTurnsNotice({ prompt: "row 2", end: left })]);
         } finally {
             call.mockRestore();
         }

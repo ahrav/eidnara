@@ -121,7 +121,12 @@ import {
 } from "./tools/todo-view-pi";
 import { PiBranchIndex, type PiBranchReader } from "./transform/pi-branch";
 import { cacheWarmedAt, piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
-import { createPiTransform, type PiEviction } from "./transform/pi-transform";
+import {
+    createPiTransform,
+    type MissingTurns,
+    missingTurnsNotice,
+    type PiEviction,
+} from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
 /**
@@ -311,6 +316,9 @@ export async function handlePiSessionBeforeCompact(args: {
     info("session_before_compact: cancelling — no acknowledged boundary on the branch");
     return { cancel: true };
 }
+
+/** The entry that says which loss of turns the user has been told of. */
+const MISSING_TURNS_TOLD = "eidnara-missing-turns";
 
 const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
     "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
@@ -937,6 +945,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         branchOf,
         typedFor,
     });
+    /** Says once in a session, over all its openings, that turns are missing; the session's file holds what was said. */
+    function tellMissingTurns(ctx: ExtensionContext, missing: MissingTurns): void {
+        try {
+            const isTold = ctx.sessionManager
+                .getEntries()
+                .some(
+                    (entry) =>
+                        entry.type === "custom" &&
+                        entry.customType === MISSING_TURNS_TOLD &&
+                        readOwnDataProperty(entry.data, "end") === missing.end,
+                );
+            if (isTold) return;
+            info("a summary of another branch stands under one of this branch");
+            ctx.ui.notify(missingTurnsNotice(missing), "warning");
+            pi.appendEntry(MISSING_TURNS_TOLD, { end: missing.end });
+        } catch (error) {
+            // Pi throws on a context it has replaced. The notice waits for the session's next opening.
+            warnFailed(readableSessionId(ctx), "notice not shown:", error);
+        }
+    }
     // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
@@ -1046,6 +1074,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     warnFailed(sessionId, "notice not shown:", error);
                 }
             }
+            if (result.missing && ctx.hasUI) tellMissingTurns(ctx, result.missing);
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
