@@ -266,7 +266,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it. A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -3799,7 +3799,7 @@ impl Handler {
         Arc::clone(&self.core)
     }
 
-    /// Runs `before_read` ahead of each tier lookup of an `effective_config` load, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
+    /// Runs `before_read` ahead of each tier lookup of a route's config load, an open's or a bound route's later one, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. A load that reads a tier again calls it again. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
     #[cfg(feature = "test-support")]
     pub fn with_tier_read_hook_for_test(
         mut self,
@@ -5353,6 +5353,7 @@ impl HandlerCore {
         })
     }
 
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed.
     fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
         self.config_loader()(binding.kernel_project.root())
     }
