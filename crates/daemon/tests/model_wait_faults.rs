@@ -2525,3 +2525,70 @@ async fn a_call_that_meets_its_limit_leaves_its_neighbour_on_the_connection_its_
         "a call that met its time limit took its neighbour's answer with it: {ends:#?}"
     );
 }
+
+/// Many short calls of the daemon on its one connection, which the first run dials and the last
+/// one closes (746a0ff96): `H135_CHURN_CALLS` (240) calls of the review's host route start at
+/// staggered instants over `H135_CHURN_WAVES` (6) waves, so that runs begin while others end and
+/// the connection is closed and dialed again between them. The model answers each at once. The
+/// test prints how the calls ended.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn calls_that_begin_while_others_end_on_the_daemons_one_connection_are_answered() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = std::sync::Arc::new(
+        HostExecution::new(
+            std::sync::Arc::new(HostFactory {
+                connection_file: fixture.connection_file(),
+                own: Default::default(),
+            }),
+            root.path().join("project"),
+            "opencode".to_owned(),
+            Default::default(),
+            "test/model".to_owned(),
+        )
+        .expect("a host route"),
+    );
+    let calls = env_count("H135_CHURN_CALLS", 240) as u64;
+    let waves = env_count("H135_CHURN_WAVES", 6) as u64;
+    let mut ends: std::collections::BTreeMap<String, usize> = Default::default();
+    for wave in 0..waves {
+        let flight: Vec<_> = (0..calls / waves)
+            .map(|index| {
+                let host = std::sync::Arc::clone(&host);
+                tokio::spawn(async move {
+                    // A spread of starts inside 600 ms, so that a few calls stand alone on the connection.
+                    tokio::time::sleep(Duration::from_millis((index * 37 + wave * 11) % 600)).await;
+                    let mut accounting = ResponseAccounting::default();
+                    host.complete(
+                        &HostExecution::child_session(&format!("h135-churn-{wave}-{index}"), 1, 0),
+                        ("You answer one question.", "a prompt"),
+                        256,
+                        tokio::time::Instant::now() + Duration::from_secs(20),
+                        ResponseAllowance::FULL,
+                        &mut accounting,
+                    )
+                    .await
+                    .map(|text| format!("an answer of {} bytes", text.text.len()))
+                    .unwrap_or_else(|failure| format!("{:?} sent={}", failure.error, failure.sent))
+                })
+            })
+            .collect();
+        for call in flight {
+            *ends.entry(call.await.expect("a call ends")).or_default() += 1;
+        }
+        // The connection stands idle and is closed before the next wave dials it again.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let counters = fixture.counters(110_000);
+    fixture.shutdown();
+    println!("CHURN {calls} calls in {waves} waves ended: {ends:#?}; backend counters {counters}");
+    assert_eq!(
+        ends.len(),
+        1,
+        "calls on the daemon's one connection ended in more than one way though each model answered at once: {ends:#?}"
+    );
+}
