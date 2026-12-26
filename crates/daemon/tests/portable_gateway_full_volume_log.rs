@@ -554,8 +554,21 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
             std::thread::sleep(Duration::from_millis(250));
         }
     }
-    // The pauses between the tries are a quarter of a second, a half and one: later attempts meet the fault too.
-    std::thread::sleep(Duration::from_secs(2));
+    // The first attempt has ended behind its line, so a further refused write of the store's files is a later one's.
+    let refused = || {
+        let of_the_store =
+            |line: &&String| line.ends_with("(INJECTED)") && !line.starts_with("write(2, ");
+        trace.lines().iter().filter(of_the_store).count()
+    };
+    let first = refused();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while refused() == first {
+        assert!(
+            Instant::now() < deadline,
+            "no later attempt met the refused writes"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let tried = "unavailable/store_starting";
     let arm = store_and_find(host, trace, tried, Duration::from_secs(15), "open");
     if refuse_log {

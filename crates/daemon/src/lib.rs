@@ -21756,9 +21756,14 @@ mod tests {
         let handler = Handler::new();
         handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_millis(60)));
         let unreadable = Unreadable::directory(&context);
+        let started = Instant::now();
 
         handler.begin_store_open(descriptor).unwrap();
         wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert!(
+            started.elapsed() >= Duration::from_millis(60),
+            "the open ended ahead of its window"
+        );
         drop(unreadable);
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(
