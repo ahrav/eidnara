@@ -770,8 +770,9 @@ and `a_coverage_shortfall_and_a_row_bound_leave_the_dense_lane_incomplete`;
 `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`,
 `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`,
 `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`,
+`searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`,
 and
-`searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`;
+`a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_unavailable_or_slow`;
 `crates/host-runtime/src/local_embeddings/mod.rs`
 `queries_and_batch_texts_share_one_native_call_at_a_time` (a full query queue
 is `LaneBusy`) and
@@ -810,7 +811,8 @@ lane `undeclared`); a request over the probe bound and one
 cancelled before its embedding step starts make no embedding call; no producer
 runs when the lane is unavailable; a prose query the lexical lane refuses is
 served by a ready dense lane alone, `degraded`, and is `no_lane` only when
-every declared lane fails; a live
+every declared lane fails, which through the handler includes a dense lane
+that refuses the query and one that is `slow`; a live
 row without a vector leaves the lane `incomplete` with reason
 `coverage_shortfall` and a `max_rows` of one leaves it `row_bound`, both
 degraded; a NaN tolerance is refused at installation; a budget that has lapsed
