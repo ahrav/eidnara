@@ -19,7 +19,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
@@ -607,9 +607,10 @@ pub async fn run(
         };
         // A registrar that still waits for a slot leaves the queue, so the next free slot goes to a job that has work.
         registrar_job.abort();
-        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The report turns readable with the pid, or when `spawn` returns without one. The poll needs no slot, no pool thread and no epoll watch, which the system can refuse.
-        let mut report = [PollFd::new(&pid_report_read, PollFlags::IN)];
-        while !matches!(poll(&mut report, Some(&Timespec::default())), Ok(1)) {
+        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The read turns ready with the pid, or when `spawn` returns without one. It needs no slot, no pool thread and no poll or epoll watch, which the system can refuse for as long as the run lasts. An error of its own closes both ends.
+        rustix::io::ioctl_fionbio(&pid_report_read, true)?;
+        let mut pid = [0u8; size_of::<libc::pid_t>()];
+        while let Err(Errno::AGAIN | Errno::INTR) = rustix::io::read(&pid_report_read, &mut pid) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Ok(None)
@@ -3913,6 +3914,30 @@ mod tests {
             in_a_child_of("every_pool_thread_taken", |runtime, data| {
                 let release = take_the_pool(runtime);
                 assert_the_deadline_ends_the_handshake(runtime, data, || drop(release));
+            });
+        }
+
+        /// Rejects a waiter that takes a lasting error of its watch for a pipe that is not ready: it then holds the barrier for good. A poll fails where the process's descriptor limit is lowered behind the pipe.
+        #[test]
+        fn a_waiter_whose_poll_would_fail() {
+            in_a_child_of("a_waiter_whose_poll_would_fail", |runtime, data| {
+                let (_slots, cancel) = (take_every_slot(), CancellationToken::new());
+                let ended = runtime.block_on(async {
+                    let mut run = std::pin::pin!(run_marking(data, SHORT, &cancel));
+                    tokio::select! {
+                        _ = &mut run => panic!("the run ended ahead of its deadline"),
+                        () = until_a_child_is_forked() => {}
+                    }
+                    let mut files = getrlimit(Resource::Nofile);
+                    files.current = Some(0);
+                    setrlimit(Resource::Nofile, files).expect("the soft limit lowers");
+                    let ended = timeout(BOUND, run).await;
+                    files.current = files.maximum;
+                    setrlimit(Resource::Nofile, files).expect("the soft limit rises");
+                    ended
+                });
+                assert_transient(ended.expect("the waiter holds the barrier behind its deadline"));
+                assert!(!has_a_child(), "the run's child is still at the spawner");
             });
         }
 
