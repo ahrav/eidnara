@@ -31072,6 +31072,55 @@ pub(crate) mod tests {
         }
     }
 
+    /// A quoted value of a document whose closing mark is missing runs on to the next mark, the first one of the history or
+    /// of the memories. The model loses the rest of that document by it, and nothing behind it.
+    #[test]
+    fn a_document_with_an_open_quotation_mark_hides_nothing_of_the_sections_behind_it() {
+        let value = "the mark behind this is missing";
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            std::fs::write(
+                dir.path().join("ARCHITECTURE.md"),
+                assigned("# Setup\n\ntoken", &format!("\"{value}\n\nMore.\n")),
+            )
+            .unwrap();
+            if eidnara_folds {
+                store
+                    .replace_history_segments(
+                        "ses",
+                        &[comp(1, 1, 1, "a", "SUMMARY of the \"first\" task")],
+                    )
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = canonical_read(
+                42,
+                &[("mem_rule", "PROJECT_RULES", "Keep the \"public\" contract.")],
+            );
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            let m0 = m0_bytes(&freezing);
+            assert!(m0.contains("# Setup\n\ntoken=\"<REDACTED:"), "{m0}");
+            assert!(m0.contains(">\"\n</file>\n</project-docs>\n\n"), "{m0}");
+            assert!(!m0.contains(value) && !m0.contains("More."), "{m0}");
+            // The additive engine folds no history.
+            let summary = "\nSUMMARY of the \"first\" task\n";
+            assert_eq!(m0.contains(summary), eidnara_folds, "{m0}");
+            assert!(
+                m0.contains("mem_rule: Keep the \"public\" contract."),
+                "{m0}"
+            );
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(served_bytes(&replay), served_bytes(&freezing));
+        }
+    }
+
     /// The rest of m0 goes to the redactor as it does where the project has no documents. So a secret
     /// that stands in the history stays masked beside a document whose value the scanner cannot
     /// follow, on the pass that freezes m0 and on every later one.
