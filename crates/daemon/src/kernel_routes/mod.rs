@@ -930,11 +930,11 @@ mod tests {
     fn a_refused_store_reads_unavailable_ahead_of_the_question_only_inconclusive_asks() {
         let damage = |root: &Path| {
             std::fs::write(root.join("acknowledged-commits"), [7; 32]).unwrap();
-            assert!(kernel::store_refused_by_its_record(root).is_some());
         };
         let refused = tempfile::tempdir().unwrap();
         drop(KernelStore::open(refused.path()).unwrap());
         damage(refused.path());
+        assert!(kernel::store_refused_by_its_record(refused.path()).is_some());
         let opened = KernelStore::open(refused.path()).map(drop);
         assert_eq!(opened, Err(KernelError::Inconclusive));
         assert!(asks_the_record_behind_its_mark(refused.path()));

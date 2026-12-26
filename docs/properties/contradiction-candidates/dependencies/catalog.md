@@ -531,13 +531,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:2150-2159`).
+(`checkout.rs:162-168`, `open.rs:2296-2305`).
 Required faults and enabling state: a held reader pool
 (`hold_readers_for_test`, `open.rs:894`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:243`, `open.rs:841-870`, `:2218-2236`,
-`:2265-2292`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:841-870`, `:2364-2382`,
+`:2411-2438`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
