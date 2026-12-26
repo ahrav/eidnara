@@ -857,7 +857,8 @@ fn a_gateway_that_cannot_run_again_serves_as_it_started() {
 
     /// One variable holds less than 128 KiB.
     const PART: usize = 64 * 1024;
-    let root = tempfile::tempdir().expect("a data root");
+    // A root that others can write would be refused, and the gateway's log would say so.
+    let root = private_dir();
     // The program's path counts towards the limit too, so the first run is started by a short one.
     let binary = std::fs::File::open(BIN).expect("the binary opens");
     let program = format!("/proc/self/fd/{}", binary.as_raw_fd());
@@ -911,7 +912,16 @@ fn a_gateway_that_cannot_run_again_serves_as_it_started() {
         process.exchange(&bind("b-2", "ws-full")),
         unreachable("b-2")
     );
-    assert_eq!(process.finish().0, 0);
+    // The log holds no word of the run that failed: the first answer's line is there, and each line is an answer's or
+    // the one for the input's end. The last lines can be missing, since the log's writer has 100 ms at the exit.
+    let (status, _, log) = process.finish();
+    assert_eq!(status, 0, "{log}");
+    assert!(log.contains(r#""request_id":"b-1""#), "{log}");
+    let own = |line: &str| {
+        let note = serde_json::from_str::<Value>(line).unwrap_or_default();
+        note["event"] == "answered" || note["event"] == "input_ended"
+    };
+    assert!(log.lines().all(own), "the log holds other lines: {log}");
 }
 
 /// The second run executes the image that the first one runs, and not the file that its path names by then: a gateway
