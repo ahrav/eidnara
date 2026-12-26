@@ -154,7 +154,7 @@ async fn case5_a_revoked_membership() {
          opens a route at the workspace's root and reads it",
         "served the note: the daemon's key is the one check, and every process of that user can read it in the \
          owner-only `eidnara/run/connection.json` under the data root",
-        &format!("no boundary in this case, since the contract says that a process of the daemon's user can read the key: \"{DAEMON_USER_READS_THE_KEY}\""),
+        DAEMON_USER_READS_THE_KEY,
     );
     let answer = content(&mut hers, &her_handle, &rota, said);
     assert_eq!(site.actor_of(&rota.object_id), "bob");

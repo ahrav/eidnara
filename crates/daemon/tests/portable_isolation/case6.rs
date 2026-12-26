@@ -87,7 +87,7 @@ async fn case6_identical_names() {
         "one data root: globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) while acme's \
          gateway runs, and looks for a launch note",
         "both bound, under two handles, and globex finds acme's note",
-        &format!("no boundary in this case, since the contract says that the two hosts reach one memory: \"{ONE_MEMORY}\""),
+        ONE_MEMORY,
     );
     let both_hosts_write = format!(
         "the two hosts write to one memory, which the contract says they reach: \"{ONE_MEMORY}\""

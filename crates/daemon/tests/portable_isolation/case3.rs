@@ -88,7 +88,7 @@ async fn case3_two_organizations() {
         "3.3",
         "one data root: a host of globex's binds the workspace id `acme` as the principal `gil`",
         "bound, and acme's note found",
-        &format!("no boundary in this case, since the contract says that the two hosts reach one memory: \"{ONE_MEMORY}\""),
+        ONE_MEMORY,
     );
     ended(gil);
 
