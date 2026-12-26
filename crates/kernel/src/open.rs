@@ -1281,7 +1281,7 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// it makes one of no bytes, which reads as none.
 ///
 /// A standing `-journal` that is no regular file is refused here: SQLite opens it by name, and would wait on a FIFO
-/// that has no writer.
+/// that has no writer. The check is made again behind the read below, and then of the main file too.
 ///
 /// One journal is rolled back ahead of this: the journal of a first open that its process's end cut ([`CutFirstOpen`]).
 /// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL, the database's
@@ -1295,11 +1295,16 @@ fn classify_existing_family(
     path: &Path,
     read_ahead: impl FnOnce(&Path) -> std::io::Result<Sink>,
 ) -> Result<OpenIdentity, KernelError> {
-    let journal = fs::symlink_metadata(suffix_path(path, "-journal"));
-    if journal.is_ok_and(|journal| !journal.is_file()) {
+    let journal = suffix_path(path, "-journal");
+    let irregular = |entry: &Path| fs::symlink_metadata(entry).is_ok_and(|found| !found.is_file());
+    if irregular(&journal) {
         return Err(KernelError::Inconclusive);
     }
     let _ = read_ahead(path);
+    // The read of a file out of the page cache can take seconds, and SQLite opens both names anew.
+    if irregular(path) || irregular(&journal) {
+        return Err(KernelError::Inconclusive);
+    }
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
     classify_open_kernel(&mut conn, expected_identity()?)
 }
@@ -1875,7 +1880,8 @@ mod tests {
     }
 
     /// The classification runs the read it is given behind the refusal of a `-journal` that is no regular file and
-    /// ahead of its connection, and gives the same answer behind a read that failed.
+    /// ahead of its connection, and gives the same answer behind a read that failed. A link or a FIFO put in the main
+    /// file's or the journal's place during the read is refused.
     #[test]
     fn the_classification_reads_ahead_behind_its_refusal_and_ignores_a_failed_read() {
         let dir = tempfile::tempdir().unwrap();
@@ -1905,7 +1911,29 @@ mod tests {
         assert!(matches!(refused, Err(KernelError::Inconclusive)));
         fs::rename(&aside, &store).unwrap();
 
-        fs::create_dir(&journal).unwrap();
+        // An entry put in either name's place during the read is refused as one that stood there before it.
+        let linked = |_: &Path| {
+            fs::rename(&store, &aside)?;
+            std::os::unix::fs::symlink(&aside, &store).map(|()| sink())
+        };
+        let refused = classify_existing_family(&store, linked);
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        fs::rename(&aside, &store).unwrap();
+        // SQLite waits on a FIFO in the journal's place, so that classification runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        let (path, fifo) = (store.clone(), journal.clone());
+        std::thread::spawn(move || {
+            let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+            let blocked = |_: &Path| {
+                rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner)?;
+                Ok(sink())
+            };
+            answer.send(classify_existing_family(&path, blocked).err())
+        });
+        let waited = std::time::Duration::from_secs(30);
+        let refused = answered.recv_timeout(waited);
+        assert_eq!(refused, Ok(Some(KernelError::Inconclusive)));
+
         let refused = classify_existing_family(&store, |_| panic!("a refused family was read"));
         assert!(matches!(refused, Err(KernelError::Inconclusive)));
     }
