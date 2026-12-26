@@ -224,7 +224,7 @@ unsized.
   2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
 - The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
   Generating them is a blocker for publishing the packages (D10).
-- The plugin log under the temporary directory grows without a bound.
+- The daemon bounds its log at a start alone: what one daemon writes until its end has no bound.
 - `eidnara daemon start` reports `harness_unavailable` without the reason when the credential source does not
   resolve.
 - One case of the delivery campaign in the `native addon package` job (C1.S5) failed once on #1260 with

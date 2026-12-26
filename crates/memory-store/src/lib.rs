@@ -25,8 +25,9 @@ use cache_stability::{DurabilityClass, FrozenUnit};
 use context_core::canonical_json::canonical_json_encode;
 use context_core::redaction::{
     DETECTOR_ID, Detection, Redaction, detector_revision, detector_semantic_digest,
-    protected_json_key_label, qualified_secret_key_label, redact_durable_text,
-    redact_transaction_durable_text, reject_secret_text, reject_transaction_secret_text,
+    protected_json_key_label, qualified_secret_key_label, redact_durable_fragment,
+    redact_durable_text, redact_transaction_durable_text, reject_secret_text,
+    reject_transaction_secret_text,
 };
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use rusqlite::{OptionalExtension, functions::FunctionFlags, params, types::Value as SqlValue};
@@ -3221,6 +3222,18 @@ impl PreparedWrite {
         )
     }
 
+    /// [`Self::content`] of a fragment of a longer text, scanned with the text beside it.
+    fn content_fragment(
+        &mut self,
+        field_id: &'static str,
+        input: &str,
+        beside: memory_capture::BesideFragment<'_>,
+    ) -> Result<String, MemoryStoreError> {
+        ensure_durable_text_bound(input)?;
+        let redaction = redact_durable_fragment(beside.lead, input, beside.tail);
+        self.keep_scan(field_id, input, redaction, PreparedFieldPolicy::Content)
+    }
+
     fn bytes(&mut self, field_id: &'static str, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
         if input.len() > MAX_DURABLE_TEXT_BYTES {
             return Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit));
@@ -3351,10 +3364,22 @@ impl PreparedWrite {
         policy: PreparedFieldPolicy,
     ) -> Result<String, MemoryStoreError> {
         ensure_durable_text_bound(input)?;
-        let Redaction { text, detections } = match layer {
+        let redaction = match layer {
             PreparedScanLayer::Durable => redact_durable_text(input),
             PreparedScanLayer::Transaction => redact_transaction_durable_text(input),
         };
+        self.keep_scan(field_id, input, redaction, policy)
+    }
+
+    /// Records the scan of `input` for its audit and returns the text to store.
+    fn keep_scan(
+        &mut self,
+        field_id: &'static str,
+        input: &str,
+        redaction: Redaction,
+        policy: PreparedFieldPolicy,
+    ) -> Result<String, MemoryStoreError> {
+        let Redaction { text, detections } = redaction;
         if matches!(policy, PreparedFieldPolicy::NewIdentity) && !detections.is_empty() {
             return Err(MemoryStoreError::Redaction(
                 RedactionErrorKind::SecretDetected,
