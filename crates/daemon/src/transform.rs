@@ -6456,7 +6456,15 @@ fn apply_ingress_scalars(
             newest_live.map_or(meta.newest_live_ordinal, |block| block.ordinal);
     }
     if let Some(usage) = req.usage.as_ref().filter(|usage| usage.is_non_zero()) {
-        meta.last_usage = Some(usage.clone());
+        // A limit alone is not a count, and it must not take the place of one that was stored.
+        let keeps_saved_count = usage.current_total_input_tokens == 0
+            && meta
+                .last_usage
+                .as_ref()
+                .is_some_and(|saved| saved.current_total_input_tokens > 0);
+        if !keeps_saved_count {
+            meta.last_usage = Some(usage.clone());
+        }
     }
 }
 
@@ -6556,7 +6564,7 @@ pub(crate) fn effective_context_limit_tokens(
     200_000.0
 }
 
-fn effective_hard_context_limit_tokens(
+pub(crate) fn effective_hard_context_limit_tokens(
     geometry: Option<&TransformGeometry>,
     soft_context_limit_tokens: f64,
 ) -> f64 {

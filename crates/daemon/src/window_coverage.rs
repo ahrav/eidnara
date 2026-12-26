@@ -52,7 +52,7 @@ pub enum Resolution {
     /// declared row. With no declared row, no segment at or below the boundary ends on a message
     /// that stands at its derived ordinal: reset the session's coverage.
     Revert { keep_through_seq: Option<i64> },
-    /// The declared sequence names no row.
+    /// The declared pair names no row that is rendered: the consumer has to look again.
     Unknown,
     /// No boundary declared and no coverage held.
     FirstPass,
@@ -105,11 +105,11 @@ pub fn read_snapshot(
 }
 
 /// Resolves `declared` against `snapshot` and the original submitted `window`. An error is an
-/// `invalid_params` answer: a window that does not start at the declared mid, a declared row
-/// whose end block is not the declared mid, or a declared row newer than the rendered boundary,
-/// which discovery never returns. A stored anchor with a negative end ordinal is an error too;
-/// it names corrupt storage, not the request. A declared row with no rendered boundary is
-/// `Unknown`, so the plugin rediscovers. A revert truncate that committed before its fold
+/// `invalid_params` answer: a window that does not start at the declared mid. A stored anchor with a
+/// negative end ordinal is an error too; it names corrupt storage, not the request. A declared pair
+/// that names no rendered row is `Unknown`, so the plugin rediscovers: after a reset or a suffix
+/// removal by another consumer of the session its sequence can be gone, end at another message, or
+/// be published anew and not rendered yet. A revert truncate that committed before its fold
 /// leaves the newest surviving row rendered (see [`CoverageSnapshot::rendered`]), so the
 /// retry or the next pass resolves against it and its HARD folds from it (spec D10).
 pub fn resolve(
@@ -134,17 +134,13 @@ pub fn resolve(
                     declared.mid
                 ));
             }
-            let Some(row) = snapshot.declared.as_ref() else {
+            let ends_there = |row: &&HistorySegmentEdge| {
+                split_block_id(&row.end_message_id).map(|(mid, _)| mid) == Some(declared.mid)
+            };
+            let Some(row) = snapshot.declared.as_ref().filter(ends_there) else {
                 return Ok(unknown());
             };
-            if split_block_id(&row.end_message_id).map(|(mid, _)| mid) != Some(declared.mid) {
-                return Err(format!(
-                    "history segment {} ends at {:?}, not at the declared boundary {:?}",
-                    row.sequence, row.end_message_id, declared.mid
-                ));
-            }
             match snapshot.rendered.as_ref() {
-                None => return Ok(unknown()),
                 Some(rendered) if rendered.sequence == row.sequence => (Resolution::Normal, row),
                 Some(rendered) if row.sequence < rendered.sequence => match position(rendered) {
                     Some(cut) => (Resolution::StaleSlice { cut }, rendered),
@@ -155,12 +151,7 @@ pub fn resolve(
                         row,
                     ),
                 },
-                Some(_) => {
-                    return Err(format!(
-                        "declared boundary sequence {} is newer than the rendered boundary",
-                        row.sequence
-                    ));
-                }
+                _ => return Ok(unknown()),
             }
         }
         None => {

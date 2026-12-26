@@ -469,8 +469,10 @@ impl Disclosure<'_> {
                 ));
             }
         };
-        let expected = self.sender.provider().expected_model(prepared.model());
-        if text.model.as_deref() != Some(expected) {
+        let provider = self.sender.provider();
+        let expected = provider.expected_model(prepared.model());
+        let is_expected = |model: &str| provider.is_answered_by(expected, model);
+        if !text.model.as_deref().is_some_and(is_expected) {
             return Err(self.end(
                 attempt_index,
                 MemoryReviewerAttemptTerminal::Failed,

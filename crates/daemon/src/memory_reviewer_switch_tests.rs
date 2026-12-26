@@ -4264,6 +4264,26 @@ async fn an_answer_from_another_model_is_withheld_and_closes_review() {
     }
 }
 
+/// A provider can answer the configured model's name under its dated snapshot, at either stage. That answer is the model's own: the review decides by it and goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_under_the_dated_id_of_the_configured_model_decides_the_review() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let dated = |model: &str| format!("{model}-20251001");
+    rig.answers_from(Some(&dated(ANSWERING_SMALL)), &[FLAG]);
+    rig.answers_from(Some(&dated(ANSWERING_MODEL)), &[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert_ne!(
+        rig.status.activation_state(),
+        ActivationState::Closed("unavailable")
+    );
+    let block = rig.block().await;
+    assert!(!block.contains(THURSDAY), "{block}");
+    assert!(block.contains(&stated(LINTER)), "{block}");
+}
+
 /// At either review stage, a host-reported `auth_required` failure counts as an attempt and keeps review closed on the next pass. Previously delivered statements remain visible.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_credential_the_host_reports_refused_closes_review() {

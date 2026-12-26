@@ -1321,6 +1321,14 @@ async fn a_bedrock_rejection_latches_the_gate_after_one_charged_attempt() {
                 expected: "claude-test".to_string(),
             },
         ),
+        // The record's `model` holds no version, and the path asks for `v1:0`.
+        (
+            abstaining_as("anthropic.claude-test-v2:1"),
+            Rejection::ModelMismatch {
+                reported: Some("anthropic.claude-test-v2:1".to_string()),
+                expected: "claude-test".to_string(),
+            },
+        ),
     ];
     for (response, rejection) in cases {
         let mut rig = Rig::open().await;
