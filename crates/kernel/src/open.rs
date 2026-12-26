@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 use rustix::fs::OFlags;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::{BufReader, ErrorKind, Read};
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -1036,14 +1036,27 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
 }
 
-/// The first 100 bytes of the file at `path`, SQLite's database header, read through no link and without waiting on a
-/// FIFO.
+/// The main file at `path`, opened to read through no link and without waiting on a FIFO.
+fn open_main_file(path: &Path) -> std::io::Result<File> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    Ok(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?.into())
+}
+
+/// The first 100 bytes of the file at `path`, SQLite's database header.
 fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     let mut header = [0_u8; 100];
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let file = rustix::fs::open(path, flags, rustix::fs::Mode::empty())?;
-    File::from(file).read_exact(&mut header)?;
+    open_main_file(path)?.read_exact(&mut header)?;
     Ok(header)
+}
+
+/// Reads the main file once from its start to its end in pieces of 1 MiB, drops them, and returns their length, so
+/// that, where memory holds the file, the check that follows finds its pages in the page cache. `quick_check` reads
+/// the pages of the database's trees in the trees' order, one page to a read at scattered offsets: with the file out
+/// of the cache each read waits for the device, where a read from start to end reaches it in order and in large
+/// requests.
+fn read_through(path: &Path) -> std::io::Result<u64> {
+    let mut file = BufReader::with_capacity(1 << 20, open_main_file(path)?);
+    std::io::copy(&mut file, &mut std::io::sink())
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -1266,6 +1279,9 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
     if journal.is_ok_and(|journal| !journal.is_file()) {
         return Err(KernelError::Inconclusive);
     }
+    // Ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on it. A read
+    // that fails changes no answer: the check reads the same file and answers for it.
+    let _ = read_through(path);
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
     classify_open_kernel(&mut conn, expected_identity()?)
 }
@@ -1809,6 +1825,26 @@ mod tests {
         std::thread::spawn(move || answer.send(read_header(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// The read ahead of the page check takes the whole main file, and a link or a FIFO put in the file's place
+    /// behind the check of its kind is neither followed nor waited on.
+    #[test]
+    fn the_read_ahead_of_the_check_is_whole_and_follows_no_link_and_waits_on_no_fifo() {
+        let dir = tempfile::tempdir().unwrap();
+        let [file, link, fifo] = ["file", "link", "fifo"].map(|name| dir.path().join(name));
+        fs::write(&file, vec![7_u8; 2_500_000]).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+
+        assert_eq!(read_through(&file).ok(), Some(2_500_000));
+        assert!(read_through(&link).is_err());
+        // A read that waits on the FIFO never answers, so it runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || answer.send(read_through(&fifo).ok()));
+        let waited = std::time::Duration::from_secs(30);
+        assert_eq!(answered.recv_timeout(waited), Ok(Some(0)));
     }
 
     #[test]
