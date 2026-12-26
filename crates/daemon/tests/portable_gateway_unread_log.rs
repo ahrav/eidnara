@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead as _, BufReader, PipeReader, PipeWriter, Write as _};
+use std::path::Path;
 use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -64,6 +65,23 @@ fn request_id(number: usize) -> String {
     format!("r-{number:04}-{}", "x".repeat(100))
 }
 
+fn read_request(number: usize, handle: &str, key: &str) -> Value {
+    json!({"read": {"request_id": request_id(number), "handle": handle, "source": "memory",
+        "key": key, "revision": 1, "deadline_ms": 1000}})
+}
+
+fn spawn_gateway(root: &Path, stderr: impl Into<Stdio>) -> Child {
+    Command::new(BIN)
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(stderr)
+        .spawn()
+        .expect("eidnara-host gateway starts")
+}
+
 /// The answer lines of `output`, read by a thread of their own, so that a test waits for each with a bound: a
 /// gateway that stops answering leaves a read of its output blocked.
 fn answers(output: ChildStdout) -> mpsc::Receiver<String> {
@@ -102,15 +120,7 @@ fn full_pipe() -> (PipeReader, PipeWriter) {
 #[test]
 fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
     let root = tempfile::tempdir().expect("a data root");
-    let mut child = Command::new(BIN)
-        .arg("gateway")
-        .env_clear()
-        .env("XDG_DATA_HOME", root.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("eidnara-host gateway starts");
+    let mut child = spawn_gateway(root.path(), Stdio::piped());
     let mut input = child.stdin.take().expect("standard input");
     let output = child.stdout.take().expect("standard output");
     // The read end stays open and unread to the end of the test: a closed one would fail the gateway's writes,
@@ -122,8 +132,7 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
     // process's end releases it.
     std::thread::spawn(move || {
         for number in 0..LINES {
-            let line = json!({"read": {"request_id": request_id(number), "handle": "h", "source": "memory",
-                "key": "k", "revision": 1, "deadline_ms": 1000}});
+            let line = read_request(number, "h", "k");
             if writeln!(input, "{line}").is_err() {
                 return;
             }
@@ -156,15 +165,7 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
 fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
     const SENT: usize = 2_048;
     let root = tempfile::tempdir().expect("a data root");
-    let mut child = Command::new(BIN)
-        .arg("gateway")
-        .env_clear()
-        .env("XDG_DATA_HOME", root.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("eidnara-host gateway starts");
+    let mut child = spawn_gateway(root.path(), Stdio::piped());
     let mut input = child.stdin.take().expect("standard input");
     let mut output = BufReader::new(child.stdout.take().expect("standard output"));
     let log = child.stderr.take().expect("standard error");
@@ -177,8 +178,7 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
     });
 
     for number in 0..SENT {
-        let line = json!({"read": {"request_id": request_id(number), "handle": "h-secret",
-            "source": "memory", "key": "k-secret", "revision": 1, "deadline_ms": 1000}});
+        let line = read_request(number, "h-secret", "k-secret");
         writeln!(input, "{line}").expect("a request line");
         let mut answer = String::new();
         output.read_line(&mut answer).expect("an answer line");
@@ -211,22 +211,13 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
 fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     let (unread, read) = (LINES, 2_048);
     let root = tempfile::tempdir().expect("a data root");
-    let mut child = Command::new(BIN)
-        .arg("gateway")
-        .env_clear()
-        .env("XDG_DATA_HOME", root.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("eidnara-host gateway starts");
+    let mut child = spawn_gateway(root.path(), Stdio::piped());
     let mut input = child.stdin.take().expect("standard input");
     let answers = answers(child.stdout.take().expect("standard output"));
     let log = child.stderr.take().expect("standard error");
     let mut gateway = Gateway(child);
     let mut exchange = |number: usize| {
-        let line = json!({"read": {"request_id": request_id(number), "handle": "h",
-            "source": "memory", "key": "k", "revision": 1, "deadline_ms": 1000}});
+        let line = read_request(number, "h", "k");
         writeln!(input, "{line}").expect("a request line");
         let answer = answers.recv_timeout(WAIT).unwrap_or_else(|_| {
             panic!("line {number} had no answer within {WAIT:?}; the log has no reader before line {unread}")
@@ -284,21 +275,12 @@ fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_lin
     const SENT: usize = 8;
     let (log, full) = full_pipe();
     let root = tempfile::tempdir().expect("a data root");
-    let mut child = Command::new(BIN)
-        .arg("gateway")
-        .env_clear()
-        .env("XDG_DATA_HOME", root.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(full)
-        .spawn()
-        .expect("eidnara-host gateway starts");
+    let mut child = spawn_gateway(root.path(), full);
     let mut input = child.stdin.take().expect("standard input");
     let answers = answers(child.stdout.take().expect("standard output"));
     let mut gateway = Gateway(child);
     for number in 0..SENT {
-        let line = json!({"read": {"request_id": request_id(number), "handle": "h", "source": "memory",
-            "key": "k", "revision": 1, "deadline_ms": 1000}});
+        let line = read_request(number, "h", "k");
         writeln!(input, "{line}").expect("a request line");
         let answer = answers.recv_timeout(WAIT).expect("an answer line");
         let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
