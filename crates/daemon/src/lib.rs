@@ -21803,6 +21803,45 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "ready");
     }
 
+    /// The window counts from the first attempt, whatever the open has met since: one that meets an unreadable directory
+    /// for half of its window and a held lease behind it ends at that window. An open whose clock began again at the
+    /// lease would wait on it for a whole window more, to the bound here or past it.
+    #[tokio::test]
+    async fn the_window_of_an_open_that_meets_a_lease_behind_another_cause_counts_from_its_first_attempt()
+     {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let _predecessor = MemoryStore::open(&descriptor).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(2)));
+        let unreadable = Unreadable::directory(&context);
+        let started = Instant::now();
+
+        handler.begin_store_open(descriptor).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let phase = handler.store_open.phase.load(Ordering::Acquire);
+        assert_eq!(phase, STORE_OPENING, "the tries met the directory");
+        drop(unreadable);
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        let ended = started.elapsed();
+        let lease_met = handler
+            .store_open
+            .wait_started_at_ms
+            .load(Ordering::Relaxed);
+        assert_ne!(lease_met, 0, "the open reached the lease wait");
+        assert!(
+            ended >= Duration::from_secs(2),
+            "the open ended ahead of its window, after {ended:?}"
+        );
+        assert!(
+            ended < Duration::from_secs(3),
+            "the window began again behind the first attempt: the open ended after {ended:?}"
+        );
+    }
+
     /// A process that holds the store's lease can be replacing its file. The daemon waits on the lease while bytes that
     /// are no database stand there, and opens the store once they are gone and the lease is free.
     #[tokio::test]
