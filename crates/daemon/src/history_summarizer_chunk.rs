@@ -1009,6 +1009,7 @@ impl AssembledHistorySummarizerFiring {
             failure_backoff_at_ms: self.failure_backoff_at_ms,
             completion_now_ms: crate::now_ms,
             publication_fence: None,
+            retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             credentials: None,

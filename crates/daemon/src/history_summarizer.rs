@@ -47,6 +47,7 @@ use host_runtime::model_execution::backend::{
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
+use tokio_util::sync::CancellationToken;
 
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
 pub const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 = 60_000;
@@ -1818,6 +1819,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub failure_backoff_at_ms: i64,
     pub completion_now_ms: fn() -> i64,
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
+    /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
+    pub retired: Option<&'a CancellationToken>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` records the candidates as not admitted for an unavailable MemoryReviewer.
     pub memory_reviewer_handoff: Option<&'a HandoffTarget>,
     /// Set to true once a producer run starts.
@@ -2385,6 +2388,50 @@ where
     error.into()
 }
 
+/// What the fence of a wrapup's run answers once a later pass has begun.
+pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
+    HistorySummarizerPublishError::CallerFenceRejected {
+        reason: "transform snapshot generation changed before publication".to_string(),
+    }
+}
+
+/// Resolves once `retired` is cancelled, and never without one.
+async fn retirement(retired: Option<&CancellationToken>) {
+    match retired {
+        Some(retired) => retired.cancelled().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
+/// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
+/// model at work with nothing else that names the run, so the log does.
+async fn end_retired_run<P>(
+    producer: &mut P,
+    store: &MemoryStore,
+    session_id: &str,
+    run_id: &str,
+    awaiting: &HistorySummarizerDurableState,
+) -> HistorySummarizerDriveError
+where
+    P: HistorySummarizerProducerDriver + ?Sized,
+{
+    let cancelled = producer.cancel(run_id).await;
+    log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
+    let refusal = HistorySummarizerStateError::from(retired_snapshot());
+    let written = publish_predicate(awaiting).and_then(|predicate| {
+        Ok(store.abandon_history_summarizer_run_if_matching(
+            session_id,
+            &predicate,
+            None,
+            Some(&refusal.to_string()),
+            AbandonClass::CallerFenceRejected,
+        )?)
+    });
+    close_and_log(producer, session_id).await;
+    written.err().unwrap_or(refusal).into()
+}
+
 /// Returns true only when cancellation proves the provider run stopped.
 ///
 /// Fallback requires proof that cancellation stopped the provider run because a second run may be billable.
@@ -2629,7 +2676,16 @@ where
             run.started();
         }
 
-        let output = match producer.await_output(&handle.run_id).await {
+        let awaited = tokio::select! { biased;
+            () = retirement(request.retired) => {
+                let (store, session_id) = (request.store, request.session_id);
+                return Err(
+                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting).await,
+                );
+            }
+            awaited = producer.await_output(&handle.run_id) => awaited,
+        };
+        let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
                 match producer.redrain_output(&handle.run_id).await {
@@ -4375,6 +4431,7 @@ mod tests {
             failure_backoff_at_ms: 999,
             completion_now_ms: || 123,
             publication_fence: None,
+            retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             credentials: None,

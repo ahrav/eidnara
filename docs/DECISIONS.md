@@ -1511,8 +1511,8 @@ repository, on the evaluation host.
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
   summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
   fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as
-  the next. The second pass begins no other run for the same messages. A session whose folds the daemon leaves to
-  another binding does not wait.
+  the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
+  same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
   a session that has a summary, a notice says so, once in a session. The reasons are a daemon that is gone, a look that
   fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A

@@ -3373,6 +3373,8 @@ struct LiveHistorySummarizerSession {
     /// begun. Any other run is stored under the store's own fences, also one of a wrapup that a restart has
     /// ended: a pass looks at each fold ahead of its first use.
     wrapup_generation: Option<u64>,
+    /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
+    retired: CancellationToken,
 }
 
 struct SessionSetGuard {
@@ -3381,6 +3383,7 @@ struct SessionSetGuard {
     token: Arc<()>,
     completion: Arc<Notify>,
     cancel: CancellationToken,
+    retired: CancellationToken,
 }
 
 impl Drop for SessionSetGuard {
@@ -3576,11 +3579,7 @@ impl history_summarizer::HistorySummarizerPublicationFence for WrapupSnapshotPub
         // The lock prevents a transform from retiring the cached raw snapshot between validation and additive writes.
         let snapshots = self.snapshots.lock().expect("transform snapshots mutex");
         if !snapshots.ready_generation_matches(&self.session_id, self.generation) {
-            return Err(
-                memory_store::HistorySummarizerPublishError::CallerFenceRejected {
-                    reason: "transform snapshot generation changed before publication".to_string(),
-                },
-            );
+            return Err(history_summarizer::retired_snapshot());
         }
         let published = store.publish_history_summarizer_chunk(request);
         #[cfg(test)]
@@ -5812,6 +5811,7 @@ impl HandlerCore {
         let token = Arc::new(());
         let completion = Arc::new(Notify::new());
         let cancel = CancellationToken::new();
+        let retired = CancellationToken::new();
         live.insert(
             session_id.to_string(),
             LiveHistorySummarizerSession {
@@ -5819,6 +5819,7 @@ impl HandlerCore {
                 completion: Arc::clone(&completion),
                 cancel: cancel.clone(),
                 wrapup_generation,
+                retired: retired.clone(),
             },
         );
         LiveHistorySummarizerSessionClaim::Acquired(SessionSetGuard {
@@ -5827,7 +5828,32 @@ impl HandlerCore {
             token,
             completion,
             cancel,
+            retired,
         })
+    }
+
+    /// Ends the live run of a wrapup whose snapshot a later pass has retired: its summary can be stored nowhere, and
+    /// it holds the session's one place for a run. `false` where the live run is any other, or none. The token is
+    /// that run's own, so a run that has taken the place by then goes on.
+    fn end_retired_wrapup_run(&self, session_id: &str) -> bool {
+        let live = self
+            .live_history_summarizer_sessions
+            .lock()
+            .expect("live history_summarizer mutex")
+            .get(session_id)
+            .and_then(|run| Some((run.wrapup_generation?, run.retired.clone())));
+        let Some((generation, retired)) = live else {
+            return false;
+        };
+        let stands = self
+            .transform_snapshots
+            .lock()
+            .expect("transform snapshots mutex")
+            .ready_generation_matches(session_id, generation);
+        if !stands {
+            retired.cancel();
+        }
+        !stands
     }
 
     /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
@@ -6242,6 +6268,12 @@ impl HandlerCore {
             started_at: Instant::now(),
             timings,
         };
+        // Ahead of the load: a run that ends behind this look can have been under way in the state that is loaded. The
+        // run of a wrapup was told of its end when this pass began, so an emergency pass waits for no more than that end
+        // and can then begin one of its own.
+        let live_run = self
+            .live_history_summarizer_completion_wait(&parsed.session_id)
+            .map(|completion| (completion, self.end_retired_wrapup_run(&parsed.session_id)));
         let loaded = match store.load(&parsed.session_id) {
             Ok(loaded) => loaded,
             Err(e) => {
@@ -6354,18 +6386,12 @@ impl HandlerCore {
                 parsed.session_id
             ),
         }
-        if let Some(completion) = self.live_history_summarizer_completion_wait(&parsed.session_id) {
+        if let Some((completion, is_retired)) = live_run {
             blocked("busy");
-            // This pass has retired what the run of a wrapup is stored under, so nothing waits for it.
-            if !self.follows_history_summarizer_run(&parsed.session_id) {
-                return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
-                    no_fire: Some("superseded".to_string()),
-                    ..not_fired
-                });
-            }
+            let no_fire = if is_retired { "superseded" } else { "busy" };
             return PreparedHistorySummarizerAction::Busy {
                 diagnostics: HistorySummarizerDiagnostics {
-                    no_fire: Some("busy".to_string()),
+                    no_fire: Some(no_fire.to_string()),
                     ..not_fired
                 },
                 completion,
@@ -7055,6 +7081,7 @@ impl HandlerCore {
             summarizer_run,
         } = task;
         let cancel = live_guard.cancel.clone();
+        let retired = live_guard.retired.clone();
         let _guard = live_guard;
         let failure_started_at_ms = firing.now_ms;
         let configured_failure_backoff_at_ms = firing.failure_backoff_at_ms;
@@ -7081,6 +7108,7 @@ impl HandlerCore {
                     trigger,
                 );
                 request.publication_fence = publication_fence.as_deref();
+                request.retired = Some(&retired);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
                 request.credentials = Some(&credential_fingerprints);
@@ -10295,6 +10323,8 @@ impl HandlerCore {
             intake.derived = snapshots.lease_derived(&intake.parsed.session_id);
             intake.snapshot_generation = snapshots.begin(&intake.parsed.session_id);
         }
+        // Told here, since a pass can be refused or fail ahead of its summarizer step.
+        self.end_retired_wrapup_run(&intake.parsed.session_id);
         let (env, start) = match self.start_transform_pass(intake) {
             Ok(started) => started,
             Err(outcome) => return UnitOutcome::Terminal(outcome),
@@ -50080,6 +50110,7 @@ mod tests {
                 completion: Arc::clone(&old_completion),
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
+                retired: CancellationToken::new(),
             },
         );
         let old_guard = SessionSetGuard {
@@ -50088,6 +50119,7 @@ mod tests {
             token: Arc::clone(&old_token),
             completion: Arc::clone(&old_completion),
             cancel: CancellationToken::new(),
+            retired: CancellationToken::new(),
         };
 
         let new_token = Arc::new(());
@@ -50099,6 +50131,7 @@ mod tests {
                 completion: Arc::clone(&new_completion),
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
+                retired: CancellationToken::new(),
             },
         );
 
@@ -50117,6 +50150,7 @@ mod tests {
             token: new_token,
             completion: new_completion,
             cancel: CancellationToken::new(),
+            retired: CancellationToken::new(),
         });
         assert!(sessions.lock().unwrap().is_empty());
     }
@@ -50790,14 +50824,21 @@ mod tests {
         assert_eq!(summarizer.counters.superseded_before_activation, 1);
     }
 
-    /// The summary of a wrapup is stored under the snapshot that it was made from, and a pass retires that. So the
-    /// run is none to wait for from then on, by the answer of the pass and by the status alike.
-    #[tokio::test(flavor = "current_thread")]
-    async fn the_run_of_a_wrapup_is_not_waited_for_once_a_later_pass_has_begun() {
-        let producer = Arc::new(ProducerState::default());
+    /// A wrapup over 80 messages whose run waits in `held_call`, for a model that does not answer.
+    async fn wrapup_whose_run_waits(
+        producer: &Arc<ProducerState>,
+        held_call: HeldCall,
+    ) -> (
+        Arc<Handler>,
+        Arc<MemoryStore>,
+        tempfile::TempDir,
+        tokio::task::JoinHandle<PreparedOutcome>,
+    ) {
         producer.block_output.store(true, Ordering::SeqCst);
-        let (handler, store, _dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
+        let (blocked, reached) = held_call.of(producer);
+        blocked.store(true, Ordering::SeqCst);
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::clone(producer), default_test_config());
         cache_wrapup_messages(&handler, wrapup_messages(80, 800));
         let handler = Arc::new(handler);
         let wrapping = Arc::clone(&handler);
@@ -50805,18 +50846,98 @@ mod tests {
             let request = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 5 });
             wrapping.dispatch_value(test_route(7), request).await
         });
-        wait_for_count(&producer.await_outputs, 1).await;
+        wait_for_count(reached, 1).await;
+        (handler, store, dir, wrapup)
+    }
+
+    /// The run of `wrapup` ends though its model never answers, and leaves the session free for the next one.
+    async fn the_run_ends_with_its_wrapup(
+        producer: &ProducerState,
+        store: &MemoryStore,
+        wrapup: tokio::task::JoinHandle<PreparedOutcome>,
+    ) {
+        let answer = tokio::time::timeout(TEST_WAIT_BUDGET, wrapup)
+            .await
+            .expect("the wrapup still waits for its model");
+        let answer = tool_body(answer.unwrap());
+        assert_eq!(answer["reason"], json!("snapshot_stale"), "{answer}");
+        let cancels = producer.cancels.lock().unwrap().clone();
+        assert!(
+            matches!(&cancels[..], [run] if run.ends_with(":run-1")),
+            "{cancels:?}"
+        );
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(ended.state, HistorySummarizerPhase::Idle);
+        assert_eq!(ended.failure_backoff_at_ms, None);
+    }
+
+    /// The summary of a wrapup is stored under the snapshot that it was made from, and a pass retires that. So the
+    /// run is none to wait for from then on, by the answer of the pass and by the status alike. It ends while its
+    /// model is still at work, and the next pass has the place for a run of its own. The run is held in its start here,
+    /// where it cannot end, so the pass finds it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_later_pass_ends_the_run_of_a_wrapup_and_the_next_one_begins_its_own() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Start).await;
         assert_eq!(is_run_alive(&handler).await, json!(true));
 
         let later = call_transform(&handler, wrapup_messages(80, 800)).await;
         assert_eq!(later["history_summarizer"]["no_fire"], "superseded");
         assert_eq!(is_run_alive(&handler).await, json!(false));
 
-        producer.block_output.store(false, Ordering::SeqCst);
+        producer.block_start.store(false, Ordering::SeqCst);
         producer.notify.notify_waiters();
-        let answer = tool_body(wrapup.await.unwrap());
-        assert_eq!(answer["reason"], json!("snapshot_stale"), "{answer}");
+        the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
+
+        let next = call_transform(&handler, wrapup_messages(80, 800)).await;
+        assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
+        wait_for_count(&producer.starts, 2).await;
         assert!(store.load_history_segments("ses").unwrap().is_empty());
+    }
+
+    /// A pass that is refused has retired the snapshot as well, and it never comes to its summarizer step.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_refused_pass_ends_the_run_of_a_wrapup_too() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        let mut unknown = request(wrapup_messages(80, 800));
+        unknown["boundary"] = json!({ "mid": "m1", "sequence": 99 });
+        let refused = call_transform_request(&handler, unknown).await;
+        assert_eq!(refused["status"], "boundary_unknown", "{refused}");
+
+        the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
+        assert!(
+            handler
+                .live_history_summarizer_sessions
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// An emergency pass waits for that end, and its own run is stored within the same request.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_emergency_pass_takes_the_place_of_a_wrapup_s_run_within_its_request() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        let answers = Arc::clone(&producer);
+        *producer.on_start.lock().unwrap() = Some(Box::new(move || {
+            // What the wrapup's model would have said is asked for no more.
+            answers.outputs.lock().unwrap().clear();
+            answers.block_output.store(false, Ordering::SeqCst);
+        }));
+
+        let emergency =
+            call_transform_with_usage(&handler, wrapup_messages(80, 800), 48_000, 50_000).await;
+        assert_eq!(
+            emergency["history_summarizer"]["fired"], true,
+            "{emergency}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
+        assert!(!store.load_history_segments("ses").unwrap().is_empty());
     }
 
     /// `chunk_range` fixes the messages the producer saw. The reattach must rebuild that range without applying the live chunk budget, which can otherwise drop messages the model's segments cover and abandon a completed producer run.
