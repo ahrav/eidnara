@@ -99,7 +99,12 @@ async fn case4_a_shared_project() {
     for process in [hers, his, hers3] {
         ended(process);
     }
+    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not. The
+    // notes of 4.7 and 4.8 show the same of their binding's place.
+    let lamp: BTreeSet<String> = ["mem-lamp-rule".to_owned()].into();
+    (one.plugin_put(&second_checkout, "mem-lamp-rule", "bob keeps the lamp lit")).await;
     let (mut his, handle) = one.bound(1, &bob.mapped(&second_checkout)).await;
+    assert_eq!(found(&mut his, &handle, "lamp"), lamp);
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
     table.registered(
         "4.6",
@@ -109,7 +114,6 @@ async fn case4_a_shared_project() {
     );
     ended(his);
 
-    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not.
     let beacon: BTreeSet<String> = ["mem-beacon-rule".to_owned()].into();
     (other.plugin_put(&project, "mem-beacon-rule", "globex keeps the beacon lit")).await;
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
@@ -134,11 +138,13 @@ async fn case4_a_shared_project() {
         "the commons app tags every release",
     ))
     .await;
+    let errand = (commons.write(&alice, "errand", "alice runs an errand on monday")).await;
     let (mut hers, handle) = commons.bound(1, &alice.mapped(&common)).await;
     let (mut his, his_handle) = commons.bound(2, &bob.mapped(&common)).await;
     assert_eq!(found(&mut hers, &handle, "tags"), tagged);
     assert_eq!(found(&mut his, &his_handle, "tags"), tagged);
     let (mut own, own_handle) = commons.bound(3, &alice).await;
+    assert_eq!(found(&mut own, &own_handle, "errand"), set(&[&errand]));
     assert_eq!(found(&mut own, &own_handle, "checklist"), BTreeSet::new());
     ended(own);
     table.same(

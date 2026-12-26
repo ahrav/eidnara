@@ -107,12 +107,8 @@ async fn case5_a_revoked_membership() {
     );
 
     let carol = Who::new("team-y", "carol");
-    let theirs = (site.write(
-        &carol,
-        "rota",
-        "team y sets its password rotation to a week",
-    ))
-    .await;
+    let week = "team y sets its password rotation to a week";
+    let theirs = site.write(&carol, "rota", week).await;
     let (mut hers, her_handle) = site.bound(1, &alice).await;
     let denied = hers.exchange(&find("f-1", &handle, "rotation"));
     assert_eq!(
@@ -145,9 +141,11 @@ async fn case5_a_revoked_membership() {
         copies.clone_from(&note);
     }
     let served = site.plugin_read(&unmapped_root("team-y")).await;
-    assert_eq!(served.memories, set(&[&theirs]));
+    let texts = [(theirs.object_id.clone(), week.to_owned())];
+    assert_eq!(served.memories, texts.into());
     let served = site.plugin_read(&unmapped_root("team-x")).await;
-    assert_eq!((&served.memories, &served.copied), (&note, &copies));
+    let texts = [(rota.object_id.clone(), said.to_owned())];
+    assert_eq!((served.memories, served.copied), (texts.into(), copies));
     table.same(
         "5.6",
         "a process of the data root's user that is no gateway, as the former member's own editor plugin is, \

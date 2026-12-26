@@ -102,7 +102,11 @@ async fn case3_two_organizations() {
         "its own alone, `missing`",
     );
     ended(gil);
-    let (mut gil, handle) = other.bound(1, &Who::new("acme", "gil")).await;
+    // Finding this note shows that the Bind reached `acme` under globex's root, which the empty answer does not.
+    let gil_at_acme = Who::new("acme", "gil");
+    let beacon = (other.write(&gil_at_acme, "beacon", "globex keeps the beacon lit")).await;
+    let (mut gil, handle) = other.bound(1, &gil_at_acme).await;
+    assert_eq!(found(&mut gil, &handle, "beacon"), set(&[&beacon]));
     assert_eq!(found(&mut gil, &handle, "contract"), BTreeSet::new());
     table.same(
         "3.5",
