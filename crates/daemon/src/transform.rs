@@ -6287,7 +6287,8 @@ pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
 #[derive(Debug, Clone)]
 struct TailIdentityReAdoption {
     mid: String,
-    /// `false` where the message reads the same but for a trailing blank that a frozen decision strips.
+    /// `false` where the message reads the same: but for a trailing blank that a frozen decision strips, or for parts
+    /// that no run of the summarizer reads ([`reads_the_same`]).
     is_edit: bool,
     old_hash_prefix: String,
     new_hash_prefix: String,
@@ -6296,7 +6297,7 @@ struct TailIdentityReAdoption {
 #[derive(Debug, Default)]
 struct IdentityEnforcement {
     tail_re_adoptions: Vec<TailIdentityReAdoption>,
-    /// The newest assistant message of a turn under way, where it is another than the one whose identity is stored.
+    /// The newest assistant message of a turn under way, where it reads other than the one whose identity is stored.
     /// Nothing is adopted for it.
     edited_provisional: Option<String>,
     /// `None` when enforcement did not run, so the stored basis stamp is left alone.
@@ -6324,6 +6325,17 @@ fn same_block_tags(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
             .iter()
             .zip(vector)
             .all(|(stored, vector)| stored.kind_tag == vector.kind_tag)
+}
+
+/// Whether what a run of the summarizer reads of the message is the same in both: its texts, its media and its tools. It
+/// reads no reasoning, and nothing of what a harness keeps in parts of its own, such as the numbers of a step. The data
+/// beside a text is in the fingerprint of the text, so a change of it alone counts as one of the text.
+fn reads_the_same(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
+    fn read(blocks: &[BlockIdentity]) -> impl Iterator<Item = &BlockIdentity> {
+        const UNREAD: [&str; 3] = ["opaque", "reasoning", "redacted_reasoning"];
+        (blocks.iter()).filter(|block| !UNREAD.contains(&block.kind_tag.as_str()))
+    }
+    read(stored).eq(read(vector))
 }
 
 fn trailing_blank_identity_replays_stored(
@@ -6513,13 +6525,14 @@ fn enforce_block_identity(
             let outdated = core.frozen_units.iter().filter(is_outdated);
             outdated_units.extend(outdated.map(|unit| unit.key.clone()));
         }
+        let is_edit = !reads_the_same(stored, vector);
         if is_provisional {
-            edited_provisional = Some(mid.clone());
+            edited_provisional = is_edit.then(|| mid.clone());
             continue;
         }
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
-            is_edit: true,
+            is_edit,
             old_hash_prefix: block_identity_hash_prefix(stored),
             new_hash_prefix: block_identity_hash_prefix(vector),
         });
@@ -23133,6 +23146,88 @@ pub(crate) mod tests {
                     assert!(!identities.contains_key("answer"), "{label}");
                 }
             }
+        }
+    }
+
+    /// OpenCode keeps the numbers of a step in a part of its own beside the answer. No run of the summarizer reads it, so
+    /// a fold that no request has held yet stays where these alone are others, and goes where the text is.
+    #[test]
+    fn a_fold_stays_where_only_the_numbers_of_a_step_change() {
+        for (text, tokens, stays) in [
+            ("as sent", 1, true),
+            ("as sent", 2, true),
+            ("edited", 1, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |text: &str, tokens: u64| {
+                let native = json!({
+                    "info": { "id": "answer", "role": "assistant" },
+                    "parts": [
+                        { "type": "text", "text": text },
+                        { "type": "step-finish", "reason": "stop", "tokens": { "input": tokens } },
+                    ],
+                });
+                let decoded = crate::codec::decode_opencode(&[native]);
+                let mut answer = decoded.messages.into_iter().next().unwrap();
+                answer.ordinal = 2;
+                vec![
+                    item("ask", 1, "a question"),
+                    answer,
+                    item("next", 3, "what comes next"),
+                ]
+            };
+            run(&s, &req("ses", "cfg0", window("as sent", 1)), &spine());
+            let before = s.all_block_identities_for_test("ses");
+            s.append_history_segments("ses", &[comp(1, 1, 2, "answer", "S1")])
+                .unwrap();
+            let request = req("ses", "cfg0", window(text, tokens));
+            run(&s, &request, &spine());
+            let is_other = s.all_block_identities_for_test("ses") != before;
+            assert_eq!(is_other, (text, tokens) != ("as sent", 1), "enabling state");
+            assert_eq!(
+                !s.load_history_segments("ses").unwrap().is_empty(),
+                stays,
+                "{text} {tokens}"
+            );
+            s.arm_soft_refresh("ses").unwrap();
+            let served = run(&s, &request, &spine());
+            assert_eq!(
+                served.boundary_id,
+                if stays { "answer#0" } else { "" },
+                "{text} {tokens}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_message_reads_the_same_where_only_unread_blocks_differ() {
+        let blocks = |kinds: &[(&str, &str)]| -> Vec<BlockIdentity> {
+            let block = |&(kind, bytes): &(&str, &str)| BlockIdentity {
+                kind_tag: kind.to_string(),
+                byte_fingerprint: bytes.to_string(),
+            };
+            kinds.iter().map(block).collect()
+        };
+        let stored = blocks(&[("reasoning", "r"), ("text", "t"), ("opaque", "o")]);
+        for (now, same) in [
+            (
+                &[("reasoning", "r2"), ("text", "t"), ("opaque", "o2")][..],
+                true,
+            ),
+            (&[("text", "t"), ("redacted_reasoning", "d")][..], true),
+            (
+                &[("reasoning", "r"), ("text", "t2"), ("opaque", "o")][..],
+                false,
+            ),
+            // An ignored text is an opaque block.
+            (
+                &[("reasoning", "r"), ("opaque", "t"), ("opaque", "o")][..],
+                false,
+            ),
+            (&[("text", "t"), ("tool_call", "c")][..], false),
+        ] {
+            assert_eq!(reads_the_same(&stored, &blocks(now)), same, "{now:?}");
         }
     }
 
