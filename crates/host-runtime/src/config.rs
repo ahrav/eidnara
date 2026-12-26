@@ -250,7 +250,8 @@ pub struct HostTiming {
     /// (protocol §7.6). Under such a wait this, and
     /// not `frame_deadline`, is the time a peer has to take such a frame, so set it above the time
     /// a supported client needs for one largest frame. A value above `frame_deadline` has no
-    /// effect: the frame deadline retires the writer first. With the number of connections it also
+    /// effect: the frame deadline retires the writer first. `shutdown_deadline` still ends a drain,
+    /// for a peer inside this bound too. With the number of connections it also
     /// bounds how long a frame waits for its bytes ([`Self::budget_wait`]).
     pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown

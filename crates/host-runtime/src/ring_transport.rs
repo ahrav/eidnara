@@ -1601,7 +1601,7 @@ impl Publisher {
         self.pump(ring)
             .map_err(|()| ReadClose::Corrupt("shared-memory publish failed"))?;
         if held.is_some_and(|watch| watch.due(self.oldest_drawing_on(&watch.egress))) {
-            crate::dispatch::stderr_line(HELD_EGRESS_LINE.to_owned());
+            crate::reportln!("{HELD_EGRESS_LINE}");
             return Err(ReadClose::Corrupt(HELD_EGRESS));
         }
         Ok(())

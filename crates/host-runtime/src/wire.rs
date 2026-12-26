@@ -361,6 +361,7 @@ struct Waits {
 
 /// One recorded wait; dropping it, when the charge is granted or abandoned or the drain ends, ends
 /// the wait.
+#[must_use = "the wait ends when this is dropped"]
 pub(crate) struct Wait<'a> {
     waits: &'a Waits,
     writer: u64,
