@@ -622,7 +622,9 @@ async fn a_sixth_failure_under_a_clock(ahead_ms: i64) -> (usize, u32, String) {
 /// at fault cost no call, and the model's answer behind the pause stores the statement, at seven calls. Where the
 /// clock read an hour ahead at the sixth failure and was set right behind it, the pause stands further ahead than a
 /// pause lasts and holds nothing: the ten minutes cost the seventh, eighth and ninth failure, and the ninth
-/// abandons the statement.
+/// abandons the statement. A pause is void only while the step back is longer than the time since the failure, so
+/// a clock that read two seconds ahead costs nothing: the retry wait stored beside the pause, 32 s, outlasts the
+/// two seconds, and behind them the pause holds again.
 #[tokio::test]
 async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
     if ran_in_a_child("a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement") {
@@ -632,12 +634,20 @@ async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
     println!("a clock that does not move: stored {stored} times behind {calls} calls\n{trail}");
     assert_eq!((stored, calls), (1, 7), "the control:\n{trail}");
 
-    let (stored, calls, trail) = a_sixth_failure_under_a_clock(HOUR_MS).await;
-    println!(
-        "a clock an hour ahead at the sixth failure: stored {stored} times behind {calls} calls\n{trail}"
-    );
-    assert_eq!(
-        stored, 1,
-        "the statement outlives ten minutes of a model at fault behind its sixth failure; {calls} calls:\n{trail}"
+    let mut lost = Vec::new();
+    for ahead_ms in [HOUR_MS, 2_000] {
+        let (stored, calls, trail) = a_sixth_failure_under_a_clock(ahead_ms).await;
+        let run = format!(
+            "a clock {ahead_ms} ms ahead at the sixth failure: stored {stored} times behind {calls} calls\n{trail}"
+        );
+        println!("{run}");
+        if stored != 1 {
+            lost.push(run);
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "the statement outlives ten minutes of a model at fault behind its sixth failure:\n{}",
+        lost.join("\n")
     );
 }
