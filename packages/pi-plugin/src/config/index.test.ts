@@ -1795,8 +1795,8 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             "command.<key>.template",
         ],
         [
-            "an object's key beside a project's file that is no JSON",
-            `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
+            "an object's key and a rejected key beside a project's file that is no JSON",
+            `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}, "__proto__": {}}`,
             word,
             "unresolved",
             "project-file-parse-error",
@@ -1804,13 +1804,22 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             "[",
         ],
         [
-            "a key above one failed substitution and an array around a later one",
-            `{"command": {"${TOKEN}": {"template": "${UNSET_TOO}"}}, "context_researcher": {"fallback_models": ["a/b", "${UNSET}"]}}`,
+            "a key above a failed substitution beside a project's file with a rejected key",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            "command.<key>.template",
+            '{"__proto__": {}}',
+        ],
+        [
+            "an array around one failed substitution and a key above a later one",
+            `{"context_researcher": {"fallback_models": ["a/b", "${UNSET_TOO}"]}, "command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
             word,
             "admitted",
             "substitution-failure",
-            // The first failure's message ends ahead of the second failure's key path.
-            `${UNSET_TOO}); using empty string\ncontext_researcher.fallback_models.[1]`,
+            // The first failure's message ends ahead of the second failure's key path. Sorted by message or by key path, the two change places.
+            `${UNSET_TOO}); using empty string\ncommand.<key>.template`,
         ],
     ];
 
@@ -1844,7 +1853,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
 
     it("reaches no warning, admission reason or reported key path of either loader and no start notice of Pi", async () => {
         // Each printed path lies under the temporary root.
-        expect(holdsAPartOf(tmpdir(), word)).toBe(false);
+        for (const marker of [word, digits]) expect(holdsAPartOf(tmpdir(), marker)).toBe(false);
         for (const [name, text, value, status, outcome, shown, project] of rows) {
             const marker = value.replace(/^-/, "");
             await withUserFile({ text, value, project }, async (cwd) => {
