@@ -3182,7 +3182,8 @@ fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
 }
 
 /// A call that ends with no fault of the model leaves the source at the model it
-/// asked: a cancelled one, one that reached no provider, one whose lease lapsed,
+/// asked: a cancelled one, one that reached no provider, one whose lease lapsed
+/// ahead of its report of a cut answer,
 /// and a plan that the Kernel refused and a conflict then released. A recorded
 /// failure moves the source on, alone. One typed since shares the first model with
 /// a source that has none recorded, and behind one that has, it starts there in a
@@ -3207,6 +3208,15 @@ async fn only_a_recorded_failure_moves_a_source_along_its_chain() {
             native.expire_ready_for_test();
         } else {
             end_without_answer(&handler, FIRST, "s1", &work, end).await;
+        }
+        if end == "lapsed" {
+            // The word of a cut answer that arrives behind the lapse is refused.
+            let late = json!({"method": "memory.capture.submit", "session_id": "s1",
+                "lease": work["lease"], "error": "model_failed"});
+            let refused = handler
+                .handle_native_capture_submit(test_route(FIRST), &late)
+                .await;
+            assert_eq!(body(refused)["state"], "stale");
         }
         if end == "refused" {
             let row = store.capture_row_for_test(&digest, older);
