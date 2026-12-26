@@ -253,18 +253,47 @@ interface Acknowledged {
 }
 
 /**
- * What an eviction writes of an m0 text: all but the `<project-memory>` block that ends it. Pi
- * keeps the text in its session file, shares and exports it with the session, and hands it to its
- * own model when it compacts by itself; the block holds what the user said in other sessions. Where
- * the latest compaction is one that this wrote, a declined pass therefore sends no project memory.
- * The wire document gives the block its place: it ends the text. The daemon escapes its rows, so the
- * last opening tag is the block's own. A text that is the block alone leaves nothing to write.
+ * An m0 text without the `<project-memory>` block that ends it. The wire document gives the block
+ * that place. The daemon escapes its rows, so the last opening tag is the block's own.
  */
 function withoutMemoryBlock(m0: string): string {
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);
     return m0.startsWith("<project-memory>\n") ? "" : m0;
+}
+
+/**
+ * An m0 text without the `<user-profile>` block, or `undefined` where the block or the documents
+ * ahead of it do not end. The wire document gives the block its place: at the start, or right behind
+ * the project documents. A system message further on can quote the same tags. The daemon escapes the
+ * rest, so each first closing tag is the block's own, and a text with neither tag has no profile. The
+ * daemon masks a secret in m0 as a whole, and the mask can take the end of a block along.
+ */
+function withoutProfile(m0: string): string | undefined {
+    if (!m0.includes("user-profile>\n")) return m0;
+    /** The place behind the block `tag` at `from`: `from` where there is none, -1 where it does not end. */
+    const behind = (tag: string, from: number): number => {
+        if (!m0.startsWith(`<${tag}>\n`, from)) return from;
+        const close = `\n</${tag}>\n\n`;
+        const end = m0.indexOf(close, from);
+        return end < 0 ? -1 : end + close.length;
+    };
+    const from = behind("project-docs", 0);
+    const end = from < 0 ? -1 : behind("user-profile", from);
+    return end < 0 ? undefined : m0.slice(0, from) + m0.slice(end);
+}
+
+/**
+ * What an eviction writes of an m0 text: all but the user's profile and the project memory. Pi keeps
+ * the text in its session file, shares and exports it with the session, and hands it to its own model
+ * when it compacts by itself; the two hold what the user said in other sessions. Where the latest
+ * compaction is one that this wrote, a declined pass therefore sends neither. A text that is the
+ * memory block alone leaves nothing to write, and `undefined` says that a profile cannot be told
+ * from the rest.
+ */
+function historyOf(m0: string): string | undefined {
+    return withoutProfile(withoutMemoryBlock(m0));
 }
 
 /**
@@ -483,9 +512,13 @@ export function createPiTransform(options: PiTransformOptions) {
                 ];
                 // Read here and not behind the publication: a first message that does not read
                 // fails the pass before anything of it is promoted, and Pi keeps its own array.
-                summary = withoutMemoryBlock(textOf(messages[0]) ?? "");
+                const history = historyOf(textOf(messages[0]) ?? "");
+                summary = history ?? "";
                 const second = values[1] as PiRow | undefined;
-                if (second?.id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)) {
+                if (
+                    history !== undefined &&
+                    second?.id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)
+                ) {
                     const since = summariesSince(textOf(second.message) ?? "");
                     if (since) summary = summary ? `${summary}\n\n${since}` : since;
                 }
@@ -558,10 +591,12 @@ export function createPiTransform(options: PiTransformOptions) {
         const committed = latestCompaction(branch, reader);
         if (committed) {
             const committedAt = branch.indexOf(committed.firstKeptEntryId) ?? -1;
-            const written = readOwnDataProperty(committed, "summary");
+            const text = readOwnDataProperty(committed, "summary");
+            // An earlier build wrote the profile and the memory as well.
+            const written = typeof text === "string" ? (historyOf(text) ?? text) : undefined;
             const details = readOwnDataProperty(committed, "details");
             const lacksSummaries = (): boolean => {
-                const told = toldRanges(typeof written === "string" ? written : "");
+                const told = toldRanges(written ?? "");
                 return [...toldRanges(ack.summary)].some((range) => !told.has(range));
             };
             const isRefused = (): boolean => {
@@ -574,11 +609,11 @@ export function createPiTransform(options: PiTransformOptions) {
                 return chars < PI_KEPT_CHARS;
             };
             // At the same cut, a compaction with this very text leaves nothing to evict, whoever
-            // wrote it and with a memory block or without, and neither does an eviction of this
+            // wrote it and with profile and memory or without, and neither does an eviction of this
             // boundary that tells every summary, whose m0 can have changed since. A sequence without
             // a digest beside it can be another extension's number.
             const repeated =
-                (typeof written === "string" && withoutMemoryBlock(written) === ack.summary) ||
+                written === ack.summary ||
                 (readOwnDataProperty(details, "sequence") === ack.boundary.sequence &&
                     readOwnDataProperty(details, "eidnaraSummarySha256") !== undefined &&
                     (cause === "overflow" ||

@@ -60,7 +60,8 @@ const SINCE =
 /**
  * A daemon that folds every pass through the second-newest row. A `fixed` daemon renders the
  * boundary of its first pass on every later pass, so the acknowledged boundary never moves.
- * `memory` is what its text holds behind the history, and `since` the message behind that text.
+ * `memory` is what its text holds behind the history, `since` the message behind that text, and
+ * `ahead` what the text holds ahead of the history.
  */
 function foldingDaemon(
     fixed = false,
@@ -68,6 +69,7 @@ function foldingDaemon(
     headOf: (rows: { id: string; message?: Json }[]) => number = (rows) => rows.length - 2,
     memory = "",
     since = "",
+    ahead = "",
 ) {
     const transforms: Json[] = [];
     const boundaries: (string | undefined)[] = [];
@@ -105,7 +107,7 @@ function foldingDaemon(
                             id: "eidnara:synthetic:m0",
                             message: {
                                 role: "user",
-                                content: [{ type: "text", text: `${M0}${memory}` }],
+                                content: [{ type: "text", text: `${ahead}${M0}${memory}` }],
                                 timestamp: 0,
                             },
                         },
@@ -443,8 +445,10 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("keeps the project memory in the request and out of the session Pi stores", async () => {
-        const { call } = foldingDaemon(false, 0, undefined, MEMORY);
+    it("keeps the profile and the project memory in the request and out of the session Pi stores", async () => {
+        const docs = "<project-docs>\nThe project.\n</project-docs>\n\n";
+        const profile = "<user-profile>\n- Speaks Danish.\n</user-profile>\n\n";
+        const { call } = foldingDaemon(false, 0, undefined, MEMORY, "", `${docs}${profile}`);
         try {
             harness = await createTestAgentSession({
                 cwd: root,
@@ -454,9 +458,13 @@ describe("Pi eviction", () => {
             await harness.session.prompt(`one ${"x".repeat(400)}`);
             await harness.session.prompt(`two ${"x".repeat(400)}`);
             await eventually(() => compactions(harness as TestAgentSession).length > 0);
-            expect(textOf(harness.requests.at(-1)?.messages[0])).toBe(`${M0}${MEMORY}`);
-            expect(compactions(harness)[0]?.summary).toBe(M0);
-            expect(JSON.stringify(harness.sessionManager.getEntries())).not.toContain("mem_1");
+            expect(textOf(harness.requests.at(-1)?.messages[0])).toBe(
+                `${docs}${profile}${M0}${MEMORY}`,
+            );
+            expect(compactions(harness)[0]?.summary).toBe(`${docs}${M0}`);
+            const stored = JSON.stringify(harness.sessionManager.getEntries());
+            expect(stored).not.toContain("mem_1");
+            expect(stored).not.toContain("Danish");
         } finally {
             call.mockRestore();
         }

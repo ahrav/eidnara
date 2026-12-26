@@ -2291,7 +2291,13 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text. The Pi plugin reads it by that place, and writes m0 without it into Pi's session file when it folds.
+and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text.
+The user's profile, where m0 has one, is the section `<user-profile>` at the start of m0, or right behind the
+`<project-docs>` that m0 starts with. The daemon escapes what stands in these three, a blank line stands behind each of
+the first two, and a covered system message further on can quote every tag. The Pi plugin reads the profile and the
+memory by these places, and writes m0 without the two into Pi's session file when it folds. A mask over a secret can take
+the end of a section along. Where one of the first two does not end and a tag of the profile stands in m0, the plugin
+writes nothing. What an earlier build wrote into that file stays there.
 The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
 `boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
 `<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
