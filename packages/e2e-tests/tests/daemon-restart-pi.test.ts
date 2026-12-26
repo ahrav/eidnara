@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
@@ -60,27 +60,18 @@ interface Source {
 
 /** The user's capture sources the daemon queued for `sessionId`, in the queue's order. */
 function typedRows(dataDir: string, sessionId: string): Source[] {
-    for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
-        if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
-        const db = new Database(join(dataDir, name), { readonly: true });
-        try {
-            const table = db
-                .query(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
-                )
-                .get();
-            if (!table) continue;
-            return db
-                .query<{ text: string; open: number }, [string]>(
-                    "SELECT text, commit_seq IS NULL AND abandoned_at_ms IS NULL AS open FROM memory_capture_jobs WHERE session_id = ? AND role = 'user' ORDER BY created_at_ms, rowid",
-                )
-                .all(sessionId)
-                .map((row) => ({ text: row.text, open: row.open === 1 }));
-        } finally {
-            db.close();
-        }
+    // The store is open: `awaitStore` ran ahead of each read.
+    const db = new Database(join(dataDir, "eidnara", "context", "store.db"), { readonly: true });
+    try {
+        return db
+            .query<{ text: string; open: number }, [string]>(
+                "SELECT text, commit_seq IS NULL AND abandoned_at_ms IS NULL AS open FROM memory_capture_jobs WHERE session_id = ? AND role = 'user' ORDER BY created_at_ms, rowid",
+            )
+            .all(sessionId)
+            .map((row) => ({ text: row.text, open: row.open === 1 }));
+    } finally {
+        db.close();
     }
-    return [];
 }
 
 /**
