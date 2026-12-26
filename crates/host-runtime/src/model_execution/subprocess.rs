@@ -6,7 +6,6 @@
 //! The runner creates temp directories and files with `0700` and `0600` permissions and drains stdout and stderr concurrently with bounded buffers.
 //! On timeout, the runner terminates the process group gracefully, then escalates to `SIGKILL`.
 //! The runner reaps the process-group leader before reporting completion, or reports that it could not prove the teardown, and emits only redacted structural diagnostics.
-//! only.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -257,7 +256,6 @@ impl std::fmt::Debug for EnvSnapshot {
 }
 
 /// `ExecutionBounds` applies to one harness run.
-/// fast.
 #[derive(Clone, Debug)]
 pub struct SubprocessLimits {
     /// `timeout` terminates an elapsed run and maps it to one failed terminal.
@@ -326,7 +324,7 @@ pub enum SubprocessEnd {
     CaptureFailed,
     /// The leader exited but its status could not be reaped, so a clean exit cannot be proven; parsers distrust the transcript.
     ExitUnknown,
-    /// A group signal failure other than "already gone" leaves the run unsettled because descendants may still execute billable requests.
+    /// The run's teardown is not proven, so descendants may still execute billable requests: a group signal failed for another reason than "already gone", the members' scan or the leader's reap ran out of time, or the fork had not come when a cancelled run stopped waiting for it.
     TeardownUnconfirmed,
 }
 
@@ -364,6 +362,10 @@ pub struct StdoutFilter {
 }
 
 /// Returns after the leader is reaped, or with no child forked, on every path that proves its teardown, including timeout, cancellation, and overflow. `SubprocessEnd::TeardownUnconfirmed`, and the error of a registration whose teardown is unproven, mean that the teardown is not proven: the leader can be unreaped, or its fork still queued.
+///
+/// A run timeout or a termination grace past [`crate::config::MAX_CONFIG_DURATION`] is an `InvalidInput` error, and nothing is forked.
+///
+/// Dropping the future asks the spawn handshake to end and gives no verdict. A child that is not released by then ends ahead of `exec`, for as long as the runtime runs. Behind the release the drop kills the leader alone: it waits for no descendant, and the crash record stays for a successor's sweep. A caller that needs a verdict cancels the token and polls the run to its end.
 ///
 /// `terminal_probe` inspects each newly completed stdout-line region exactly once.
 /// A terminal signal rearms the run deadline to the drain grace.
@@ -453,7 +455,7 @@ pub async fn run(
         .collect();
     // SAFETY: `pre_exec` runs after `fork` and before `exec`, so its closure must avoid allocation and locking.
     // Every error is built from a raw errno; `io::Error::other` would allocate.
-    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or `spawn` has returned. A dropped runtime closes those two sooner; the child then ends ahead of `exec`.
+    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or `spawn` has returned. A dropped runtime closes those two sooner. A number that the process has used again by then is closed in the child's own descriptor table alone, and that child ends ahead of `exec`, since its barrier has no writer.
     #[allow(unsafe_code)]
     unsafe {
         command.pre_exec(move || {
@@ -514,7 +516,7 @@ pub async fn run(
                     break;
                 }
                 if received == 0 {
-                    // EOF means the registrar dropped the barrier without publishing a record.
+                    // The end of the pipe means that nobody released this child: the registrar withheld the barrier, or its waiter took it back. A record can stand all the same.
                     // Executing without a published record could orphan helper processes outside the registry.
                     return Err(io::Error::from_raw_os_error(libc::ECANCELED));
                 }
@@ -535,10 +537,10 @@ pub async fn run(
     }
 
     // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
-    // `abort_registration` is cancelled when the run gives up, when its spawn fails and when the run is dropped. It wakes the waiter of a registrar that has not started. A registrar that has started withholds the exec barrier where it sees the abort ahead of its write, so a stalled record publication does not wedge this task.
+    // `abort_registration` is cancelled when the run gives up, when its spawn fails and when the run is dropped. It wakes the waiter of a registrar that has not started. A registrar that has started withholds the exec barrier where it sees the abort ahead of its write. A stalled record publication holds neither the wait for the spawn's reply nor the abort path; behind a reply the registrar is awaited without a bound.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = cancel.child_token();
-    // A run that is dropped gives its handshake up too. A record that is published by then stays for a successor's sweep.
+    // A run that is dropped asks its handshake to end too. That holds until the registrar's last look at the abort. Behind it the child can execute with no owner but `kill_on_drop`, and a record that is published by then stays for a successor's sweep.
     let _dropped = abort_registration.drop_guard_ref();
     let registrar_abort = abort_registration.clone();
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
@@ -577,7 +579,7 @@ pub async fn run(
         }
         let record = group_registry::GroupRecord::record(&state_root, leader, &group_nonce)?;
         if registrar_abort.is_cancelled() || tokio::time::Instant::now() >= run_deadline {
-            // The run gave up during publication; the barrier stays withheld so the child aborts, and the published record is returned for the abort path's cleanup task.
+            // The run gave up during publication; the barrier stays withheld so the child aborts. The published record is returned for the abort path to remove; a dropped run leaves it to a successor's sweep.
             return Some(record);
         }
         // The already-published record is returned even when this write fails; the caller owns its removal.
@@ -617,7 +619,7 @@ pub async fn run(
     });
     // Dropping `env` releases its environment-sized allocation before concurrent runs continue.
     drop(env);
-    // A stalled record publication blocks the spawner thread, not this task: cancellation and the run deadline stop waiting, and `abort_registration` asks the registrar to withhold the exec barrier.
+    // A stalled record publication blocks the spawner thread and not this wait for its reply: cancellation and the run deadline stop waiting, and `abort_registration` asks the registrar to withhold the exec barrier.
     let (spawned, aborted_end) = tokio::select! {
         biased;
         spawned = &mut spawn_reply => (Some(spawned), None),
@@ -700,14 +702,14 @@ pub async fn run(
                     group_gone
                 }
             };
-        // A fork that was queued behind another run can have come since. What is left of the registrar's bound waits for its reply. The abort came ahead of the pid, so the barrier stayed closed and no record was published, and a spawn error means that the child is reaped. A child in the reply was killed ahead of its error; `kill_on_drop` covers it, and it proves nothing.
+        // A fork that was queued behind another run can have come since. What is left of the registrar's bound waits for its reply. The abort came ahead of the pid, so the barrier stayed closed and no record was published, and a spawn error means that the child is reaped. The registrar's verdict stands ahead of this one for that reason: with no record to report, a waiter that ends a moment behind the reply is no stalled registrar. A child in the reply was killed ahead of its error. The run waits for no proof that it is reaped: it leaves the child to `kill_on_drop` and ends unconfirmed.
         if let Some(reply) = &mut spawn_reply
             && let Ok(settled) = tokio::time::timeout_at(settlement_deadline, reply).await
         {
             spawn_reply = None;
             group_gone = matches!(settled, Ok(Err(_)));
         }
-        // The leader is reaped explicitly whenever the spawner eventually replies; `kill_on_drop` plus the runtime's orphan reaper only backstop a lost reply.
+        // A reply that comes later still is awaited apart from the run, and its child reaped. `kill_on_drop` plus the runtime's orphan reaper backstop a lost reply and the late child above.
         if let Some(reply) = spawn_reply.take() {
             tokio::spawn(async move {
                 if let Ok(Ok(mut child)) = reply.await {
@@ -736,13 +738,13 @@ pub async fn run(
     let mut child = match spawned {
         Ok(child) => child,
         Err(err) => {
-            // A record published before an `exec` failure covers an empty group (the child exited without executing harness code), so only the record needs removing.
+            // A record published before the working directory or `exec` failed covers an empty group (the child exited without executing harness code), so only the record needs removing.
             if let Some(record) = group_record
                 && remove_record_bounded(record, limits.termination_grace).await
             {
                 return Err(io::Error::other(SpawnRecordRetained { kind: err.kind() }));
             }
-            // `ECANCELED` comes only from the withheld exec barrier: registration failed, the child aborted before exec, and a later attempt can succeed.
+            // `ECANCELED` is taken for the withheld exec barrier, the one step of the child that is known to give it: registration failed, the child aborted before exec, and a later attempt can succeed.
             if err.raw_os_error() == Some(libc::ECANCELED) {
                 // The handshake sees a cancellation without this task, so the refusal can come ahead of the select's own look at it.
                 if cancel.is_cancelled() {
@@ -1231,7 +1233,7 @@ fn count_removal_error(path: &Path) {
 }
 
 /// Runs a synchronous `/proc` or filesystem step on the blocking pool so it never stalls a runtime worker.
-/// A cancelled or panicked blocking task reads as an unknown answer.
+/// A cancelled or panicked blocking task reads as an unknown answer. A submission is no such task: tokio panics in the caller when the system refuses the pool its first thread, and the queued job keeps its slot.
 /// The slot moves into the job, so a stalled job keeps its slot until it returns and callers behind it wait (and time out) instead of adding more.
 pub(crate) async fn off_runtime<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -1298,7 +1300,7 @@ fn queue_spawn(
 ) -> io::Result<tokio::sync::oneshot::Receiver<io::Result<tokio::process::Child>>> {
     struct SpawnJob {
         command: tokio::process::Command,
-        // Held through the fork; dropped once `spawn` returns so the registrar sees EOF when no child reported a pid.
+        // Held through the fork; dropped once `spawn` returns so the registrar or its waiter sees the pid pipe end when no child reported a pid.
         handshake_fds: (std::os::fd::OwnedFd, std::os::fd::OwnedFd),
         reply: tokio::sync::oneshot::Sender<io::Result<tokio::process::Child>>,
         handle: tokio::runtime::Handle,
@@ -1964,7 +1966,7 @@ pub(crate) fn abnormal_end_terminal(
             retry_after_secs: None,
             provider_code: None,
         },
-        // Signal denial is transient because a later run may be permitted.
+        // An unproven teardown is transient because a later run may be permitted.
         // The terminal must report that the work did not settle.
         // The supervisor must not treat `BackendTerminal::FailedUnresolved` as proof that the work stopped.
         SubprocessEnd::TeardownUnconfirmed => {
