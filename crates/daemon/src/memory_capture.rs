@@ -13785,6 +13785,37 @@ mod tests {
         }
     }
 
+    /// The place of a stored statement in the queue is held for the plan in memory.
+    /// The offered row is serialized into the extractor's prompt and into the frozen
+    /// plan, and neither holds the statement's session, its message or the sources
+    /// ahead of it. A row that serializes them adds a member to the frozen plan, and
+    /// to a prompt that offers canonical ids.
+    #[test]
+    fn the_offered_row_serializes_no_place_in_the_queue() {
+        let row = ExistingCaptureMemory {
+            id: "mem_later".into(),
+            category: "CONFIG_VALUES".into(),
+            content: "User stated: The staging port is 5000.".into(),
+            can_replace: false,
+            source_revision: 3,
+            created_commit_seq: 7,
+            automatic: true,
+            contested: false,
+            current_work: false,
+            lead: None,
+            stated_in: Some(StatedIn {
+                message: ("session".into(), "typed-2".into()),
+                ahead: vec!["source_1".into()],
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(&row).unwrap(),
+            json!({"id": "mem_later", "category": "CONFIG_VALUES",
+                "content": "User stated: The staging port is 5000.", "can_replace": false,
+                "source_revision": 3, "created_commit_seq": 7, "user_statement": true})
+        );
+    }
+
     /// A proposal that is to be dropped for a later statement is checked as each
     /// other is, so a malformed answer is refused and its source extracted again.
     #[test]
