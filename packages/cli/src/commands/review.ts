@@ -178,7 +178,7 @@ export function parseReviewArgs(args: string[]): ReviewArgs | string {
 function terminalText(terminal: ReadTerminal): string {
     switch (terminal) {
         case "disabled":
-            return "Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding. The daemon does not identify which cause applies.";
+            return "Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding, or memory is off for this project. The daemon does not identify which cause applies.";
         case "store_unavailable":
             return "The review store could not be read.";
         case "not_selected":
