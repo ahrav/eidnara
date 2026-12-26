@@ -527,7 +527,7 @@ pub async fn run(
     let abort_registration = CancellationToken::new();
     let registrar_abort = abort_registration.clone();
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
-    // The registrar's job takes these ends when it starts. Until then its waiter can take them back, so a run does not depend on a free slot or a free pool thread to end its handshake.
+    // The registrar's job takes these ends when it starts ahead of the handshake's deadline. Until then its waiter can take them back, and a job that starts later leaves them to it, so a run does not depend on a free slot or a free pool thread to end its handshake.
     let registrar_ends = Arc::new(Mutex::new(Some((
         pid_report_read,
         exec_barrier_write,
@@ -535,7 +535,11 @@ pub async fn run(
     ))));
     let unstarted_ends = Arc::clone(&registrar_ends);
     // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
+    let handshake_deadline = tokio::time::Instant::now() + limits.termination_grace;
     let registrar = off_runtime(move || {
+        if tokio::time::Instant::now() >= handshake_deadline {
+            return None;
+        }
         let (pid_report_read, exec_barrier_write, pid_reported_send) = take_ends(&registrar_ends)?;
         let mut pid_bytes = [0u8; size_of::<libc::pid_t>()];
         let mut filled = 0;
@@ -565,7 +569,6 @@ pub async fn run(
     });
 
     let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
-    let handshake_deadline = limits.termination_grace;
     let handshake_abort = abort_registration.clone();
     // The registrar runs as a task of its own. Tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends. Behind the deadline a slot that is freed for it still passes through it to the next job.
     let mut registrar_job = tokio::spawn(registrar);
@@ -574,7 +577,7 @@ pub async fn run(
             biased;
             ended = &mut registrar_job => Some(ended),
             () = handshake_abort.cancelled() => None,
-            () = tokio::time::sleep(handshake_deadline) => None,
+            () = tokio::time::sleep_until(handshake_deadline) => None,
         };
         let Some((pid_report_read, _exec_barrier_write, _pid_reported_send)) =
             take_ends(&unstarted_ends)
@@ -4002,6 +4005,32 @@ mod tests {
                     assert_transient(late.await);
                 });
             });
+        }
+
+        /// Rejects a registrar that takes the handshake up behind its deadline, where its waiter has yet to see the deadline pass: the run then executes.
+        #[test]
+        fn a_registrar_that_starts_behind_the_deadline() {
+            in_a_child_of(
+                "a_registrar_that_starts_behind_the_deadline",
+                |runtime, data| {
+                    let release = take_the_pool(runtime);
+                    let (deadline, cancel) = (SHORT * 5, CancellationToken::new());
+                    runtime.block_on(async {
+                        let mut run = std::pin::pin!(run_marking(data, deadline, &cancel));
+                        tokio::select! {
+                            _ = &mut run => panic!("the run ended ahead of its deadline"),
+                            () = until_a_child_is_forked() => {}
+                        }
+                        // These sleeps hold the runtime's one thread, so the waiter runs behind the registrar's job.
+                        std::thread::sleep(deadline);
+                        drop(release);
+                        std::thread::sleep(SHORT);
+                        assert_transient(run.await);
+                    });
+                    assert!(!has_a_child(), "the run's child is still at the spawner");
+                    assert_eq!(executions(data), 0, "the refused run executed");
+                },
+            );
         }
 
         /// Rejects a deadline on the whole registrar: this one started, and publishes its record once the late fork reports its pid.
