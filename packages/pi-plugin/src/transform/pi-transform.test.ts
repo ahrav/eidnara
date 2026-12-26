@@ -1934,6 +1934,15 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         expect("typedLine" in row).toBe(sent);
     });
 
+    it("names the typed line from a record a new adapter reads on the branch", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const line = "tidy the README";
+        const id = manager.appendMessage(user(`${line}\n\n<block>\nfound\n</block>`));
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(id, line));
+        const { rows } = await sent(manager);
+        expect(rows).toMatchObject([{ id, userTyped: false, typedLine: line }]);
+    });
+
     // At a limit of 8,000 tokens the gate takes up to 22,400 bytes, and more where the pass adds none.
     it.each([
         ["a kept row of a request that fits", 4_000, 16_000, "keep", true],
