@@ -542,7 +542,7 @@ pub async fn run(
     let _dropped = abort_registration.clone().drop_guard();
     let registrar_abort = abort_registration.clone();
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
-    // The registrar's job takes these ends when it starts ahead of the handshake's deadline. Until then its waiter can take them back, and a job that starts later leaves them to it, so a run does not depend on a free slot or a free pool thread to end its handshake.
+    // The registrar's job takes these ends when it starts ahead of the abort and of the handshake's deadline. Until then its waiter can take them back, and a job that starts later leaves them to it, so a run does not depend on a free slot or a free pool thread to end its handshake.
     let registrar_ends = Arc::new(Mutex::new(Some((
         pid_report_read,
         exec_barrier_write,
@@ -554,7 +554,7 @@ pub async fn run(
     let handshake_deadline = tokio::time::Instant::now() + limits.termination_grace;
     // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
     let registrar = off_runtime(move || {
-        if tokio::time::Instant::now() >= handshake_deadline {
+        if registrar_abort.is_cancelled() || tokio::time::Instant::now() >= handshake_deadline {
             return None;
         }
         let (pid_report_read, exec_barrier_write, pid_reported_send) = take_ends(&registrar_ends)?;
@@ -4351,6 +4351,38 @@ mod tests {
                             assert_transient(late.await);
                         });
                         assert_eq!(executions(data), 0, "the refused run executed");
+                    });
+                },
+            );
+        }
+
+        /// Rejects a registrar that takes the handshake up behind its run's end, where its waiter has yet to see the abort: it then holds a slot and a thread until the spawner reaches the fork.
+        #[test]
+        fn a_registrar_that_starts_behind_the_abort_ahead_of_its_fork() {
+            in_a_child_of(
+                "a_registrar_that_starts_behind_the_abort_ahead_of_its_fork",
+                |runtime, data| {
+                    behind_a_held_spawner(runtime, data, |held| {
+                        let release = take_the_pool(runtime);
+                        let cancel = CancellationToken::new();
+                        runtime.block_on(async {
+                            {
+                                let mut late = std::pin::pin!(run_marking(data, LONG, &cancel));
+                                let pending = timeout(SHORT, &mut late).await;
+                                assert!(pending.is_err(), "the fork was not late");
+                                while blocking_slots().available_permits() > BLOCKING_SLOTS - 2 {
+                                    sleep(Duration::from_millis(5)).await;
+                                }
+                            }
+                            // The runtime's one thread is held from the drop on, so the registrar's job starts ahead of its waiter.
+                            drop(release);
+                            let started = std::time::Instant::now();
+                            while blocking_slots().available_permits() < BLOCKING_SLOTS - 1 {
+                                assert!(started.elapsed() < BOUND, "the registrar keeps its slot");
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                        });
+                        held.cancel();
                     });
                 },
             );
