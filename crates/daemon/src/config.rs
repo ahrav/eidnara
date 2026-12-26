@@ -533,14 +533,15 @@ struct Admitted {
 impl Admitted {
     /// Takes in what `load` read, ahead of its merge. `false` where nothing orders the two, and the load has to read the tier again under a new number, by which it replaces this admission: the loads were in flight together, and they read files at two paths, or one of them found no file. A change time orders two writes of one file, and not its removal. A tier that gives no object, or with [`TierConfig::missed`] set, replaces no admission in any order and is not read again.
     ///
-    /// A load that read the very file this admission holds shows it in force once more. So the admission takes on that load's number, and `begun`, the highest number begun by now: a load beside it may have read ahead of it, and no longer counts as one that began behind the admission.
+    /// A load that read the very document this admission holds, or its absence, shows it in force once more. So the admission takes on that load's number, and `begun`, the highest number begun by now: a load beside it may have read ahead of it, and no longer counts as one that began behind the admission.
     fn takes_in(&mut self, load: u64, begun: u64, tier: &TierConfig) -> bool {
         if tier.gives_no_object() || tier.missed.is_some() {
             return true;
         }
         let absent = tier.is_absent();
         let one_file = self.tier.is_absent() == absent && (absent || self.tier.path == tier.path);
-        if one_file && self.tier.stamp == tier.stamp {
+        // Two edits in one clock tick can share a stamp, so the documents are compared.
+        if one_file && self.tier.stamp == tier.stamp && self.tier.value == tier.value {
             (self.load, self.at) = (self.load.max(load), begun);
         }
         one_file || load > self.at
@@ -8393,6 +8394,46 @@ mod interleaved_loads {
                 let config = fixture.load(other);
                 assert_eq!(config.execute_threshold_percentage, f64::from(percent));
             }
+        }
+    }
+
+    /// Three documents of one file carry one stamp, as edits in one clock tick can. The first is admitted. A second load reads an edit that turns memory off and waits; a third reads one that the authority check rejects, and merges first; the second merges last. The file then breaks and recovers to the second document. A cache that takes the rejected one for the admitted document by its stamp gives that document the third load's number, and the second load's edit loses the tie.
+    #[test]
+    fn a_rejected_edit_under_the_admitted_stamp_keeps_no_valid_edit_from_being_admitted() {
+        let cases = [true, false].map(|user_tier| (Fixture::new(), user_tier));
+        settle();
+        for (fixture, user_tier) in cases {
+            fixture.load_discovered();
+            let edited = move |fixture: &Fixture, text: &'static str| {
+                let fixture = fixture.clone();
+                move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                    let (identity, mut tier) = fixture.read(project_root, held).unwrap();
+                    if project_root.is_none() == user_tier {
+                        let tier = Arc::make_mut(&mut tier);
+                        tier.value = Some(parse_tier(text).unwrap());
+                        tier.settled = false;
+                    }
+                    Some((identity, tier))
+                }
+            };
+            let (second, third) = (edited(&fixture, MEMORY_OFF), edited(&fixture, REJECTED));
+            let nested = fixture.clone();
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = second(project_root, held);
+                if project_root.is_none() == user_tier {
+                    let third =
+                        ConfigCache::effective_for_project(&nested.cache, &third, &nested.root);
+                    assert_unresolved(&third);
+                }
+                read
+            };
+            let last = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert_opt_out_admitted(&last);
+
+            std::fs::write(fixture.tier_file(user_tier), BROKEN).unwrap();
+            let config = fixture.load_discovered();
+            assert_unresolved(&config);
+            assert_opt_out_admitted(&config);
         }
     }
 
