@@ -712,7 +712,7 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     answer
 }
 
-/// The kilobytes of huge pages in the anonymous memory of the process `pid`, as the kernel reports them.
+/// The kilobytes of transparent huge pages in the anonymous memory of the process `pid`, as the kernel reports them.
 #[cfg(target_os = "linux")]
 fn anon_huge_pages(pid: u32) -> u64 {
     let rollup =
@@ -725,36 +725,69 @@ fn anon_huge_pages(pid: u32) -> u64 {
     kilobytes.parse().expect("kilobytes")
 }
 
-/// The environment that the process `pid` was last executed with.
+/// The allocator's option for transparent huge pages, by its name in the environment.
 #[cfg(target_os = "linux")]
-fn environment(pid: u32) -> String {
-    std::fs::read_to_string(format!("/proc/{pid}/environ")).expect("the process's environment")
+const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
+
+/// The value of that option in the environment that the process `pid` was last executed with. The entries are compared
+/// as bytes, since the path of a data root need not be UTF-8.
+#[cfg(target_os = "linux")]
+fn huge_page_option(pid: u32) -> Option<Vec<u8>> {
+    let environment = std::fs::read(format!("/proc/{pid}/environ")).expect("the environment");
+    let entry = format!("{ALLOW_HUGE_PAGES}=");
+    environment.split(|byte| *byte == 0).find_map(|row| {
+        let value = row.strip_prefix(entry.as_bytes())?;
+        Some(value.to_vec())
+    })
 }
 
-/// A started gateway holds no huge page behind its first answered line. A gateway whose environment tells the
-/// allocator to take huge pages keeps that setting and is the control: where it holds none either, this host gives a
-/// gateway no huge page and the test says that it showed nothing.
+/// A started gateway holds no transparent huge page behind its first answered line, and its second run, which the
+/// environment shows, has each argument that its host gave it, the first among them. A gateway whose environment tells
+/// the allocator to take huge pages keeps that setting and is the control. Where the control holds none, the run did
+/// not exercise the property: the test says so, and it fails where `CI` is set, so that no hosted run passes on an
+/// idle control.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_started_gateway_holds_no_huge_page() {
+    use std::os::unix::process::CommandExt as _;
+
     let root = tempfile::tempdir().expect("a data root");
     let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
     let mut advised = gateway_command(root.path(), &[]);
-    advised.env("MIMALLOC_ALLOW_THP", "1");
+    advised.env(ALLOW_HUGE_PAGES, "1");
     let mut advised = Process::spawn(advised);
     assert_eq!(advised.exchange(&bind("b-1", "ws-pages")), unreachable);
-    let kept = environment(advised.pid()).contains("MIMALLOC_ALLOW_THP=1");
-    assert!(kept, "the gateway overrode its host's setting");
+    assert_eq!(
+        huge_page_option(advised.pid()).as_deref(),
+        Some(&b"1"[..]),
+        "the gateway overrode its host's setting"
+    );
     let control = anon_huge_pages(advised.pid());
-    let mut process = Process::start(root.path(), &[]);
+    let mut command = gateway_command(root.path(), &["--scan-bound", "7"]);
+    command.arg0("the host's gateway");
+    let mut process = Process::spawn(command);
     assert_eq!(process.exchange(&bind("b-1", "ws-pages")), unreachable);
     assert_eq!(
         anon_huge_pages(process.pid()),
         0,
         "a started gateway holds huge pages"
     );
+    assert_eq!(
+        huge_page_option(process.pid()).as_deref(),
+        Some(&b"0"[..]),
+        "the gateway did not run again"
+    );
+    let line = std::fs::read(format!("/proc/{}/cmdline", process.pid())).expect("the arguments");
+    assert_eq!(
+        String::from_utf8_lossy(&line),
+        "the host's gateway\0gateway\0--scan-bound\x007\0",
+        "the second run has other arguments"
+    );
     if control == 0 {
-        let unexercised = "this host gives a gateway no huge page, so this run shows nothing";
+        let mode = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled");
+        let unexercised = format!(
+            "the gateway that takes huge pages held none, so this run shows nothing; this host's setting: {mode:?}"
+        );
         assert!(std::env::var_os("CI").is_none(), "{unexercised}");
         eprintln!("{unexercised}");
     }
@@ -791,8 +824,8 @@ fn a_gateway_whose_binary_is_gone_serves_as_it_started() {
     let mut answer = String::new();
     output.read_line(&mut answer).expect("an answer line");
     assert!(answer.contains("daemon_unreachable"), "{answer}");
-    let ran_again = environment(child.id()).contains("MIMALLOC");
-    assert!(!ran_again, "the gateway ran again");
+    let ran_again = huge_page_option(child.id());
+    assert_eq!(ran_again, None, "the gateway ran again");
     drop(output);
     // A child that another test of this process starts holds a copy of the output's read end until its `exec`, so an
     // answer can still be written; the lines go on until the gateway has ended.
