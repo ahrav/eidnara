@@ -4524,7 +4524,7 @@ Both envelopes carry the user's network settings as an optional `network` object
 
 The host gives the settings to two children: the harness of a model call, as the variables themselves with `NODE_EXTRA_CA_CERTS` naming the copy, and the AWS credential helper, on its standard input. The host's own sockets and the gateway use none of them. The settings are no part of `credential_identities`, of the active selection, or of a route claim, so another proxy refuses no join and no call, and the calls of every route use the host's settings, whatever the route's owner was started with. No log, error, or response holds a value of them.
 
-A managed `start` names its Eidnara payload with `--payload-manifest-digest`. After authentication and version compatibility,
+A managed `start` names its Eidnara payload with `--payload-manifest-digest`. The launcher refuses a running host whose connection file holds another wire word than the launcher's own, or none, with `incompatible_daemon` ahead of authentication (Section 4.1). After authentication and version compatibility,
 the launcher refuses a different running payload with `native_payload_invalid` before it considers adding a runner.
 The production inputs lock governs whether a missing runner can be added after admission; it does not replace the payload check.
 

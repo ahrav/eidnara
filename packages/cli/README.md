@@ -242,7 +242,8 @@ calls. The check `artifact.harness_copy` of the answer names the reason then.
 
 A managed plugin names its Eidnara payload. A different payload from the running
 daemon's is refused with `native_payload_invalid`, or with `incompatible_daemon`
-where the two builds speak another wire, before any runner can be added.
+where the session's build finds that the running daemon was built from another
+wire document than its own, before any runner can be added.
 That session runs with Eidnara off. Install the same Eidnara release for both
 harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
 admissible native `start` that names no payload digest, a different production
