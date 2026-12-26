@@ -1007,6 +1007,21 @@ async fn reading_run(given_back: u64, code: &str, stops: u64, stop: Duration) ->
         };
         let mut body = harness.submit_body(&work, output);
         let mut how = "answered".to_owned();
+        if kind == "reading" && returned < given_back && code == "left" {
+            // The harness leaves with the work in hand, and gives nothing back: its connection ends, and it (or the
+            // user's next session) dials again.
+            returned += 1;
+            let old = std::sync::Arc::clone(&harness.client);
+            harness.reconnect().await;
+            if let Ok(old) = std::sync::Arc::try_unwrap(old) {
+                let _ = old.close().await;
+            }
+            steps.push(format!(
+                "{:?} reading left with its harness, which dialed again",
+                began.elapsed()
+            ));
+            continue;
+        }
         if kind == "reading" && returned < given_back {
             returned += 1;
             body = harness.body("memory.capture.submit");
@@ -1773,4 +1788,19 @@ async fn admission_event(harness: &Harness, event: &str) -> String {
         .fixture
         .control_raw(format!("{request}\n").as_bytes());
     format!("{event}: {answer}")
+}
+
+/// The harness leaves twice with the reading in hand and gives nothing back, as a process that
+/// ends or a connection that is lost while the reading's model works; each time a harness dials
+/// again and flushes. The model then answers the reading. The statement that the reading names
+/// is stored once, as in the comparison.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reading_whose_harness_left_twice_is_asked_again() {
+    let run = reading_run(2, "left", 0, Duration::ZERO).await;
+    println!("{}", run.line("left twice with its harness"));
+    assert_eq!(
+        run.stored, 1,
+        "the statement that the reading names is stored once: {:?}",
+        run.steps
+    );
 }
