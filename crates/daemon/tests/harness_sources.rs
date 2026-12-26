@@ -1264,6 +1264,9 @@ fn pi_refuses_a_typed_line_of_another_shape_or_beside_no_mark() {
     let mut assistant = pi_assistant("pi-a1", 200);
     assistant["typedLine"] = json!("hello");
     assert_eq!(pi_units(&pi_session(), &assistant), refused("typedLine"));
+    let mut result = pi_tool_result("pi-t1", "pi-a1", false, 300);
+    result["typedLine"] = json!("hello");
+    assert_eq!(pi_units(&pi_session(), &result), refused("typedLine"));
     let mut row = pi_user("pi-u1", "hello", 100);
     row["userTyped"] = json!(false);
     let bare = pi_units(&pi_session(), &row);
