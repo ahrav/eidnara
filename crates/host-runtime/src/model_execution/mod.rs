@@ -644,7 +644,12 @@ impl SecondaryComponent for ModelExecutionComponent {
         }
         // Both sweeps walk `/proc` and may block for the member grace; the composite initializes siblings concurrently on one task, so the sweeps run on the blocking pool.
         let state_root = self.state_root.clone();
-        let sweep = move || {
+        // The job sweeps only with the tracker's token, sent once its spawn has returned. Where the pool has no thread at all and its first one cannot start, `spawn_blocking` panics and leaves the job queued: the panic drops `admit`, so that job sweeps nothing, and `shutdown` does not wait for it.
+        let (admit, admitted) = std::sync::mpsc::channel();
+        let job = tokio::task::spawn_blocking(move || {
+            let Ok(_tracked) = admitted.recv() else {
+                return Ok(());
+            };
             subprocess::group_registry::sweep_orphaned_groups(&state_root).map_err(|err| {
                 InitError(format!(
                     "model_execution could not sweep crash-orphaned process groups: {err}"
@@ -656,9 +661,9 @@ impl SecondaryComponent for ModelExecutionComponent {
                 ))
             })?;
             Ok(())
-        };
-        let swept = self.sweeps.spawn_blocking(sweep).await;
-        match swept {
+        });
+        let _ = admit.send(self.sweeps.token());
+        match job.await {
             Ok(result) => result,
             Err(join) => Err(InitError(format!(
                 "model_execution crash-orphan sweep did not complete: {join}"

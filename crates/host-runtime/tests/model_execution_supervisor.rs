@@ -3059,6 +3059,42 @@ fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
     });
 }
 
+/// A pool with no thread whose first one cannot start keeps the sweep's job in its queue, and a later thread takes that job.
+/// A failed start must neither wait for it nor leave the locks held, and the job must sweep nothing once they are free.
+#[test]
+fn a_sweep_whose_thread_could_not_start_neither_holds_the_failed_start_nor_runs_behind_it() {
+    let (data_root, state) = own_state_root();
+    let orphan = orphaned_run_dir(&state);
+    // Tokio asks for a thread's name behind the job's push to the queue, so a panic there leaves the job queued with no thread, as a refusal does.
+    // It also poisons the pool's lock: the later thread can panic when its first idle wait ends, behind the jobs that this test reads.
+    let refused = std::sync::atomic::AtomicBool::new(false);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .thread_name_fn(move || {
+            assert!(
+                refused.swap(true, std::sync::atomic::Ordering::SeqCst),
+                "no first thread"
+            );
+            "a later thread".to_owned()
+        })
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let failure = start_sweeping_host(&runtime, data_root.path(), state, None)
+        .err()
+        .expect("the sweep's thread could not start")
+        .to_string();
+    assert!(failure.contains("initialize panic"), "{failure}");
+    assert!(
+        locks_free(data_root.path()),
+        "the failed start frees both locks"
+    );
+    // One later thread empties the queue in order, the sweep's job first.
+    runtime
+        .block_on(async { tokio::task::spawn_blocking(|| ()).await })
+        .expect("a later thread starts");
+    assert!(orphan.exists(), "the sweep ran behind the failed start");
+}
+
 /// The M2 warm-acquisition gate: p99 at most 1 ms on the warm path alone, apart from
 /// descriptor and startup work. The qualified runner runs it in release with `--ignored`.
 #[tokio::test(flavor = "multi_thread")]
