@@ -969,23 +969,47 @@ fn a_gateway_started_through_the_dynamic_loader_serves_as_it_started() {
     assert_eq!(process.finish().0, 0);
 }
 
-/// The seeding mode, which lives for some milliseconds, runs once. The allocator, asked for its options, prints them at
-/// each start of the program, so the serving gateway, the control, prints them twice.
+/// The serving gateway alone runs again. The allocator, asked for its options, prints them at each start of the
+/// program: twice in the serving gateway, the control, and once in the seeding mode, which lives for some milliseconds,
+/// in the credential helper's mode and in each other command that starts no daemon. `start`, `restart` and `serve` are
+/// held by `full_dev_mode_lifecycle_roundtrip`, since a daemon's log is not this process's.
 #[cfg(target_os = "linux")]
 #[test]
-fn a_seeding_run_starts_the_program_once() {
+fn only_a_serving_gateway_starts_the_program_twice() {
     let root = private_dir();
     let statement = put("ws-once", "lantern", "the lantern rests");
     let starts = |args: &[&str]| {
-        let mut command = gateway_command(root.path(), args);
+        let mut command = Command::new(BIN);
+        command.args(args).env_clear();
+        command.env("XDG_DATA_HOME", root.path());
         command.env("MIMALLOC_VERBOSE", "1");
-        let (_, _, log) = Process::spawn(command).finish();
-        (log.matches("option 'allow_thp'").count(), log)
+        let (status, _, log) = Process::spawn(command).finish();
+        (log.matches("option 'allow_thp'").count(), status, log)
     };
-    let (seeding, log) = starts(&["--seed", &statement]);
+    let (seeding, _, log) = starts(&["gateway", "--seed", &statement]);
     assert!(log.contains("seeding_marker_absent"), "{log}");
     assert_eq!(seeding, 1, "the seeding run's starts: {log}");
-    let (serving, log) = starts(&[]);
+    let short_lived = [
+        &["--version"][..],
+        &["--help"],
+        &["release-info"],
+        &["input-lock-digest"],
+        &["build-profile"],
+        &["status"],
+        &["probe"],
+        &["stop"],
+        &["search", "status"],
+        &["install-search-admission", "absent", "absent"],
+        &["aws-credential-helper"],
+        &["gateway", "--help"],
+    ];
+    for command in short_lived {
+        let (once, status, log) = starts(command);
+        // The status 2 is the one of arguments that are no command, which never reach a command's own code.
+        assert_ne!(status, 2, "{command:?} is no command: {log}");
+        assert_eq!(once, 1, "the starts of {command:?}: {log}");
+    }
+    let (serving, _, log) = starts(&["gateway"]);
     assert_eq!(serving, 2, "the serving gateway's starts: {log}");
 }
 
