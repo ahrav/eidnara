@@ -780,7 +780,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `denied` | Find, Read, `reach` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. |
 | `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map, send its `reach` again, unless the client rule on `version` says to stop. |
-| an unknown outcome | Find, Read, `reach` | Read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. |
+| an unknown outcome | Find, Read, `reach` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
 | `disputed` | label | The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute. |
@@ -864,9 +864,9 @@ Requests are closed and answers are open.
   `malformed_request`, so a client learns at once that a build does not serve what it sent. Six places take any
   word of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a
   candidate's `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of
-  `reach`, which is not `memory`. A well-formed word there that the build does not serve, but, under version 2, an alias
-  that a `reach` has mapped, is served nowhere: a Read of such a source answers `denied`, a Find reports `denied` for
-  it, and a Find that carries `candidates` for it is refused at the ranges step.
+  `reach`, which is not `memory`. Every well-formed word there that the build does not serve, other than, under version
+  2, an alias that a `reach` has mapped, is served nowhere: a Read of such a source answers `denied`, a Find reports
+  `denied` for it, and a Find that carries `candidates` for it is refused at the ranges step.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
