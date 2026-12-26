@@ -1,0 +1,196 @@
+diff --git a/crates/secret-scanner/conservative_overlay.yaml b/crates/secret-scanner/conservative_overlay.yaml
+index 741ff0bdd..7238b95f4 100644
+--- a/crates/secret-scanner/conservative_overlay.yaml
++++ b/crates/secret-scanner/conservative_overlay.yaml
+@@ -284,7 +284,7 @@ rules:
+ # A `name: value` line of a configuration file, a header dump, or a program's report, real
+ # or serialized.
+ - name: magic-value-field
+-  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\b))(?P<key>(?i:[A-Za-z0-9_.-]*?(?:password|secret|token|(?:api|auth|access|account|secret)[-_.]?key)))[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*:[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}])'
++  regex: '(?:\\(?:[nrt]|u000[aAdD9])|(?-u:\b))(?P<key>(?i:[A-Za-z0-9_.-]*?(?:password|secret|token|(?:api|auth|access|account|secret)[-_.]?key)))[\t \x{a0}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>:)'
+   anchors: [key, token, secret, password, auth, bearer, credential]
+   radius: 256
+   unicode: true
+diff --git a/crates/secret-scanner/src/evaluator.rs b/crates/secret-scanner/src/evaluator.rs
+index 1fa2e3f27..bbd62be2d 100644
+--- a/crates/secret-scanner/src/evaluator.rs
++++ b/crates/secret-scanner/src/evaluator.rs
+@@ -2446,6 +2446,71 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+     (!text.contains(&other_kind)).then_some(quote_len + text.len() + quote_len)
+ }
+ 
++/// Where the value of a field's `word` ends when the word ends its line or holds a serialized
++/// line break, or `None` where the word whole is the value. A bare value ends at the first
++/// quote that closes a string around it or at its first serialized line break, and a quoted
++/// section ends with its quote unless it holds a quote of the other kind, so the rest of a
++/// serialized record stays as written.
++fn line_end_value_end(word: &[u8]) -> Option<usize> {
++    let ValueText { text, quote, .. } = value_text(word);
++    let end = if quote == Quote::Bare {
++        // A line break of text serialized more than once stands behind a run of backslashes,
++        // and the run stays with it.
++        let line = (0..word.len())
++            .find(|&at| opens_a_serialized_line_break(&word[at..]))
++            .map_or(word.len(), |at| {
++                at - word[..at]
++                    .iter()
++                    .rev()
++                    .take_while(|byte| **byte == b'\\')
++                    .count()
++            });
++        let head = &word[..line];
++        string_closing_quote(head).unwrap_or(head.len())
++    } else {
++        let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
++        if text.contains(&other_kind) {
++            return None;
++        }
++        let quote_len = if word[0] == b'\\' { 2 } else { 1 };
++        quote_len + text.len() + quote_len
++    };
++    (0 < end && end < word.len()).then_some(end)
++}
++
++/// Whether the field's name stands in quotes together with its colon, as in `'password: ' first`:
++/// the same quote stands directly ahead of the name, and a blank or the text's end follows the
++/// quote behind the colon, which then closes the quoted name and opens no value. A value written
++/// directly behind that quote, as in `'password: 'VALUE`, is read as before.
++fn name_stands_in_quotes(input: &str, key: Option<TextSpan>, word_start: usize) -> bool {
++    let Some(key) = key else {
++        return false;
++    };
++    let bytes = input.as_bytes();
++    let ahead = &bytes[..key.start()];
++    let closes = |quote_len: usize| {
++        input[word_start + quote_len..]
++            .chars()
++            .next()
++            .is_none_or(is_blank)
++    };
++    match &bytes[word_start..] {
++        [b'\'', ..] => ahead.ends_with(b"'") && closes(1),
++        [b'"', ..] => ahead.ends_with(b"\"") && closes(1),
++        [b'\\', b'"', ..] => ahead.ends_with(b"\\\"") && closes(2),
++        _ => false,
++    }
++}
++
++/// A number, `true`, `false`, or `null`: what a serialized record writes behind a string and a
++/// comma beside a quote or an opening bracket.
++fn opens_a_json_scalar(text: &[u8]) -> bool {
++    matches!(text, [b'0'..=b'9', ..] | [b'-', b'0'..=b'9', ..])
++        || [&b"true"[..], b"false", b"null"]
++            .iter()
++            .any(|word| text.starts_with(word))
++}
++
+ /// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
+ /// sentence.
+ const MIN_MIXED_RUN_BYTES: usize = 12;
+@@ -2752,11 +2817,17 @@ impl CredentialForm {
+             Self::PrivateKeyBody => return read_key_body(reader),
+             Self::OptionValue => (0, true),
+             Self::ClientPasswordOption => (MAX_OPTION_BLANKS, true),
+-            Self::FieldValue | Self::PasswordAssignment | Self::ClientPassword => (0, false),
++            // The field's lead ends at its colon: any blanks behind it are skipped here.
++            Self::FieldValue => (usize::MAX, false),
++            Self::PasswordAssignment | Self::ClientPassword => (0, false),
+         };
++        let mut skipped = 0usize;
+         for _ in 0..blanks {
+             match reader.peek().filter(|next| is_blank(*next)) {
+-                Some(blank) => reader.advance(blank)?,
++                Some(blank) => {
++                    reader.advance(blank)?;
++                    skipped += 1;
++                }
+                 None => break,
+             }
+         }
+@@ -2766,6 +2837,18 @@ impl CredentialForm {
+             return Ok(None);
+         }
+         if self == Self::FieldValue {
++            // A value directly behind the colon, with no blank, is read where it holds a
++            // mixed run and nowhere else, and the build before did not read it.
++            let attached = skipped == 0 && input.as_bytes()[spans.value.start()] == b':';
++            if attached
++                && (build == Build::Earlier
++                    || !holds_a_mixed_run(value_text(&input.as_bytes()[word.start..word.end]).text))
++            {
++                return Ok(None);
++            }
++            if build == Build::Current && name_stands_in_quotes(input, spans.key, word.start) {
++                return Ok(None);
++            }
+             let plain = &input.as_bytes()[word.plain_start..word.end];
+             if plain.len() > reader.allowance {
+                 return Err(Abort::Work);
+@@ -2784,6 +2867,14 @@ impl CredentialForm {
+                     ..word
+                 }));
+             }
++            if build == Build::Current
++                && let Some(len) = line_end_value_end(&input.as_bytes()[word.start..word.end])
++            {
++                return Ok(Some(Word {
++                    value_end: word.start + len,
++                    ..word
++                }));
++            }
+         }
+         Ok(Some(word))
+     }
+@@ -2992,7 +3083,7 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
+         }
+         let run = std::mem::take(&mut backslashes);
+         let closes = match byte {
+-            b'"' => run.is_multiple_of(2) || run % 4 == 1,
++            b'"' => true,
+             b'\'' => run.is_multiple_of(2),
+             _ => false,
+         };
+@@ -3004,14 +3095,25 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
+             .iter()
+             .take_while(|next| matches!(next, b',' | b';' | b':' | b')' | b']' | b'}'))
+             .count();
++        let behind = &after[punctuation..];
++        let serialized_quote = behind
++            .iter()
++            .find(|next| **next != b'\\')
++            .is_some_and(|next| *next == b'"' && behind[0] == b'\\');
+         let structure = after.is_empty()
+             || (punctuation > 0
+-                && matches!(
+-                    &after[punctuation..],
+-                    [] | [b'"' | b'\'' | b'{' | b'[', ..] | [b'\\', b'"', ..]
+-                ));
++                && (serialized_quote
++                    || matches!(behind, [] | [b'"' | b'\'' | b'{' | b'[', ..])
++                    || opens_a_json_scalar(behind)));
+         if structure {
+-            return Some(at - usize::from(run % 4 == 1 && *byte == b'"'));
++            // The backslashes of a serialized quote stay with it: one where the text is
++            // serialized once, the whole run where it is serialized more often.
++            let kept = match (*byte, run % 4) {
++                (b'"', 1) => 1,
++                (b'"', 3) => run,
++                _ => 0,
++            };
++            return Some(at - kept);
+         }
+     }
+     None
+diff --git a/crates/secret-scanner/src/rules.rs b/crates/secret-scanner/src/rules.rs
+index 88b077851..0b858ddeb 100644
+--- a/crates/secret-scanner/src/rules.rs
++++ b/crates/secret-scanner/src/rules.rs
+@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
+     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
+ /// Expected SHA-256 digest of the embedded conservative overlay document.
+ pub const CONSERVATIVE_OVERLAY_SHA256: &str =
+-    "ebfc5c0b3f1cebb1296e26040fc0e83e813495de35402917338a0a312c37924f";
++    "90e90e93d80e115b5eef329a8f69a075cc93a25e99c134e15b3090ec60245e31";
+ 
+ const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
+ const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
