@@ -1094,6 +1094,26 @@ describe("Rust mode transform request", () => {
         expect(bodies.at(-1)?.native_messages).toHaveLength(3);
     });
 
+    it("serves the prompt behind a summary call that was stopped, though no prompt of its array was reported", async () => {
+        const sessionId = `rust-stopped-compact-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const read = Promise.withResolvers<{ data: { directory: string } }>();
+        const { client } = recordingClient((request) => recipeResponse(request, []));
+        const deps = makeDeps();
+        Object.assign(deps.client.session, { get: () => read.promise });
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        // Behind a start OpenCode has reported the message that asks for the summary, and nothing before it.
+        transform.promptShown(sessionId, "m-asks");
+        transform.compacting(sessionId);
+        const stopped = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        transform.turnOver(sessionId);
+        const next = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        read.resolve({ data: { directory: "/project" } });
+        expect((await next)?.kind).toBe("applied");
+        expect((await stopped)?.kind).toBe("declined");
+    });
+
     it("serves a prompt that waits behind a stopped one where the stop is reported once more", async () => {
         const sessionId = `rust-stopped-again-${crypto.randomUUID()}`;
         installAvailabilityDb(sessionId, {});

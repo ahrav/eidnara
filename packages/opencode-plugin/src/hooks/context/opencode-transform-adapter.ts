@@ -914,7 +914,8 @@ export function createRustModeTransform(
         if (deps.lifetime?.aborted) turn.abort();
         else deps.lifetime?.addEventListener("abort", onDispose);
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
-        const pass = { turn, over, prompt: newestPromptId(target) };
+        // OpenCode leaves its newest prompts out of the array for a summary, so none of that array says whose turn it is.
+        const pass = { turn, over, prompt: summarizes ? undefined : newestPromptId(target) };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
             // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
