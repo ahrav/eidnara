@@ -281,7 +281,11 @@ function fakeTransport(replies: Record<string, Reply[]>) {
 
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
 
-function foldReply(boundary: { mid: string; sequence: number }, text = "m0"): Reply {
+function foldReply(
+    boundary: { mid: string; sequence: number },
+    text = "m0",
+    ...behind: Json[]
+): Reply {
     const lead = { ...m0, message: { ...m0.message, content: text } };
     return (body) => ({
         status: "ok",
@@ -290,7 +294,7 @@ function foldReply(boundary: { mid: string; sequence: number }, text = "m0"): Re
         base_revision: body.base_revision,
         output_revision: `out-${String(body.base_revision)}`,
         operations: [
-            { op: "insert", values: [lead] },
+            { op: "insert", values: [lead, ...behind] },
             {
                 op: "keep",
                 source: "input",
@@ -1489,6 +1493,10 @@ describe("Pi eviction at a reserved boundary row", () => {
     const QUOTING =
         "<session-history>\nThe block:\n\n<project-memory>\nand its end.\n</session-history>";
     const MEMORY = "\n\n<project-memory>\nmem_1: Deploy from main.\nA note.\n</project-memory>";
+    const USER = "<user-profile>\n- Speaks Danish.\n- Lives &lt;here&gt;.\n</user-profile>\n\n";
+    // The daemon does not escape a system message.
+    const SYSTEM =
+        "<covered-system-messages>\n<covered-system-message>It quotes:\n\n<user-profile>\n- Any.\n</user-profile>\n\nand goes on.</covered-system-message>\n</covered-system-messages>\n\n";
     const mark = (summary: string) => ({
         sequence: 3,
         eidnaraSummarySha256: createHash("sha256").update(summary).digest("hex"),
@@ -1537,6 +1545,79 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
     });
 
+    const SINCE = "<new-history_segments>\n## 3-4 \u00b7 Newer\nNo tags.\n</new-history_segments>";
+    const UPDATES = "<memory-updates>\n[corrections: tags = none @4]\n</memory-updates>";
+    const since = (...blocks: string[]) =>
+        `<session-history-since>\n${blocks.join("\n")}\n</session-history-since>`;
+    const PROFILE = "<new-user-profile>\nSpeaks Danish.\n</new-user-profile>";
+    const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
+    // The daemon does not escape a note.
+    const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
+    for (const [what, m1, id, written] of [
+        ["the summaries since", since(SINCE), "eidnara:synthetic:m1", since(SINCE)],
+        [
+            "them and what they correct, and no profile or note",
+            since(UPDATES, SINCE, PROFILE, NOTES),
+            "eidnara:synthetic:m1",
+            since(UPDATES, SINCE),
+        ],
+        ["nothing of a profile and notes alone", since(PROFILE, NOTES), "eidnara:synthetic:m1", ""],
+        [
+            "nothing of a note that quotes such summaries",
+            since(QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        [
+            "nothing of a profile ahead of such a note",
+            since(PROFILE, QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        [
+            "corrections and summaries up to their own end ahead of such a note",
+            since(UPDATES, SINCE, PROFILE, QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            since(UPDATES, SINCE),
+        ],
+        [
+            "nothing of corrections that no summary follows",
+            since(UPDATES, QUOTING_NOTES),
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        [
+            "nothing where none came",
+            "(no new content since last materialization)",
+            "eidnara:synthetic:m1",
+            "",
+        ],
+        ["nothing of a user's message that looks the same", since(SINCE), "e1", ""],
+    ] as const)
+        it(`writes the history and behind it ${what}`, async () => {
+            const manager = SessionManager.inMemory("/project");
+            manager.appendMessage(user("one"));
+            const mid = manager.appendMessage(assistant("two"));
+            manager.appendMessage(user("now"));
+            const boundary = { mid, sequence: 3 };
+            const second = { id, message: { role: "user", content: m1, timestamp: 0 } };
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [boundary] })],
+                transform: [foldReply(boundary, `${HISTORY}${MEMORY}`, second)],
+            });
+            const pass = passOver(manager, agentMessages(manager));
+            const transform = transformOver(transport.client, pass.branch);
+            const { messages } = await transform.run(pass);
+            expect(messages?.[1]).toMatchObject({ content: m1 });
+            const eviction = transform.eviction("ses", manager, 42);
+            const summary = written ? `${HISTORY}\n\n${written}` : HISTORY;
+            expect(eviction).toMatchObject({ summary, firstKeptEntryId: mid });
+            // Pi's entry is known again as the one that this wrote.
+            manager.appendCompaction(summary, mid, 42, eviction?.details, true);
+            expect(transform.committedEviction("ses", manager)).toBe(summary);
+            expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+        });
+
     it("offers a boundary again unless its own eviction, or one with its text, committed there", async () => {
         const manager = SessionManager.inMemory("/project");
         manager.appendMessage(user("one"));
@@ -1574,14 +1655,30 @@ describe("Pi eviction at a reserved boundary row", () => {
         ["nothing where there is no block", `${DOCS}${HISTORY}`, `${DOCS}${HISTORY}`],
         ["no block that the history quotes", `${QUOTING}${MEMORY}`, QUOTING],
         [
+            "the user's profile at the start of the text",
+            `${USER}${SYSTEM}${HISTORY}${MEMORY}`,
+            `${SYSTEM}${HISTORY}`,
+        ],
+        [
+            "the user's profile behind the project documents",
+            `${DOCS}${USER}${SYSTEM}${HISTORY}${MEMORY}`,
+            `${DOCS}${SYSTEM}${HISTORY}`,
+        ],
+        ["the profile alone", `${USER}${HISTORY}`, HISTORY],
+        [
+            "the memory alone where a mask took the end of the documents along and no profile is there",
+            `<project-docs>\nOne: [masked]" and more.\n${HISTORY}${MEMORY}`,
+            `<project-docs>\nOne: [masked]" and more.\n${HISTORY}`,
+        ],
+        [
+            "no profile that a system message quotes",
+            `${DOCS}${SYSTEM}${HISTORY}`,
+            `${DOCS}${SYSTEM}${HISTORY}`,
+        ],
+        [
             "nothing where the text goes on",
             `${HISTORY}${MEMORY}\nMore.`,
             `${HISTORY}${MEMORY}\nMore.`,
-        ],
-        [
-            "nothing where a closing tag has no opening one",
-            `${HISTORY}\n</project-memory>`,
-            `${HISTORY}\n</project-memory>`,
         ],
         ...memoryGolden.cases.map((block): [string, string, string] => [
             `the block as the daemon renders it, its lines opened by ${block.handle}`,
@@ -1605,6 +1702,41 @@ describe("Pi eviction at a reserved boundary row", () => {
         const eviction = transform.eviction("ses", manager, 42);
         expect(eviction?.summary).toBe(written);
         expect(eviction?.details).toEqual(mark(written));
+    });
+
+    it.each([
+        ["the profile does not end", `<user-profile>\n- Speaks Danish.\n${HISTORY}`],
+        [
+            "the block of documents ahead of it does not end",
+            `<project-docs>\nOne.\n${USER}${HISTORY}`,
+        ],
+        [
+            "a mask took the end of the documents and the profile's first line along",
+            `<project-docs>\nOne: [masked]" here.\n- Speaks Danish.\n</user-profile>\n\n${HISTORY}`,
+        ],
+        [
+            "a mask took the memory's first line along",
+            `<session-history>\n## 1-2 \u00b7 Row\nTags [masked]" and so on.\nA note.\n</project-memory>`,
+        ],
+    ])("writes nothing, and no newer summary either, where %s", async (_, served) => {
+        const manager = SessionManager.inMemory("/project");
+        const boundary = { mid: manager.appendMessage(user("one")), sequence: 3 };
+        manager.appendMessage(user("now"));
+        const m1 =
+            "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\n</new-history_segments>\n</session-history-since>";
+        const second = {
+            id: "eidnara:synthetic:m1",
+            message: { role: "user", content: m1, timestamp: 0 },
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary, served, second)],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        const { messages } = await transform.run(pass);
+        expect(messages?.slice(0, 2)).toMatchObject([{ content: served }, { content: m1 }]);
+        expect(transform.eviction("ses", manager, 42)).toBeUndefined();
     });
 
     /** A session whose passes serve `texts`, one after the other, at one boundary. */
@@ -1636,9 +1768,42 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
     });
 
-    it("compares a fold without the project memory of either side", async () => {
+    it("writes an eviction that lacks a summary once more, unasked once Pi would do it", async () => {
+        const history = (...ranges: string[]) =>
+            `<session-history>\n${ranges.map((range) => `## ${range} \u00b7 Row\nTags ship.\n ## 9-9 \u00b7 quoted`).join("\n\n")}\n</session-history>`;
+        const whole = history("1-2", "3-4");
+        const { manager, kept, last, transform, run } = sessionServed(whole);
+        expect((await run()).outcome?.kind).toBe("applied");
+        const offersOver = (summary: string, behind: string, details = mark(summary)) => {
+            manager.branch(last);
+            manager.appendCompaction(summary, kept, 42, details, true);
+            manager.appendMessage(user(behind));
+            return (["asked", "unasked", "overflow"] as const).map(
+                (cause) => transform.eviction("ses", manager, 42, cause)?.summary === whole,
+            );
+        };
+        const [short, long] = ["x", "x".repeat(80_000)];
+        expect(offersOver(history("1-2"), short)).toEqual([true, false, false]);
+        expect(offersOver(history("1-2"), long)).toEqual([true, true, false]);
+        // A text that tells each of them, and the ones that a budget leaves out by now.
+        expect(offersOver(history("1-2", "3-4", "5-6"), long)).toEqual([false, false, false]);
+        expect(offersOver(whole, long)).toEqual([false, false, false]);
+        // The profile and the memory that an earlier build wrote as well tell no summary, whatever they hold.
+        const profile = "<user-profile>\n- One.\n## 3-4 \u00b7 Row\n</user-profile>\n\n";
+        const more = (text: string) => `${profile}${text}${MEMORY}`;
+        expect(offersOver(more(history("1-2")), long)).toEqual([true, true, false]);
+        expect(offersOver(more(whole), long)).toEqual([false, false, false]);
+        // Nothing says that Pi refuses the first eviction through a boundary, and that one shortens an overflow.
+        const older = { ...mark(history("1-2")), sequence: 2 };
+        expect(offersOver(history("1-2"), short, older)).toEqual([true, true, true]);
+    });
+
+    it("compares a fold without the profile and the project memory of either side", async () => {
         const newer = MEMORY.replace("Deploy from main.", "Deploy from a tag.");
-        const { manager, kept, last, transform, run } = sessionServed(`${HISTORY}${newer}`);
+        const profile = USER.replace("Danish", "Dutch");
+        const { manager, kept, last, transform, run } = sessionServed(
+            `${DOCS}${profile}${HISTORY}${newer}`,
+        );
         expect((await run()).outcome?.kind).toBe("applied");
         // An earlier build's eviction: the whole text, and no digest beside the number.
         const offersOver = (summary: string) => {
@@ -1646,8 +1811,9 @@ describe("Pi eviction at a reserved boundary row", () => {
             manager.appendCompaction(summary, kept, 42, { sequence: 3 }, true);
             return transform.eviction("ses", manager, 42) !== undefined;
         };
-        expect(offersOver(`${HISTORY}${MEMORY}`)).toBe(false);
-        expect(offersOver(`${QUOTING}${MEMORY}`)).toBe(true);
+        expect(offersOver(`${DOCS}${USER}${HISTORY}${MEMORY}`)).toBe(false);
+        expect(offersOver(`${DOCS}${HISTORY}${MEMORY}`)).toBe(false);
+        expect(offersOver(`${DOCS}${USER}${QUOTING}${MEMORY}`)).toBe(true);
     });
 
     it("knows an eviction of its own by the digest of its summary, and by no number", () => {
