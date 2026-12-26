@@ -924,6 +924,26 @@ fn a_gateway_started_through_the_dynamic_loader_serves_as_it_started() {
     assert_eq!(process.finish().0, 0);
 }
 
+/// The seeding mode, which lives for some milliseconds, runs once. The allocator, asked for its options, prints them at
+/// each start of the program, so the serving gateway, the control, prints them twice.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_seeding_run_starts_the_program_once() {
+    let root = private_dir();
+    let statement = put("ws-once", "lantern", "the lantern rests");
+    let starts = |args: &[&str]| {
+        let mut command = gateway_command(root.path(), args);
+        command.env("MIMALLOC_VERBOSE", "1");
+        let (_, _, log) = Process::spawn(command).finish();
+        (log.matches("option 'allow_thp'").count(), log)
+    };
+    let (seeding, log) = starts(&["--seed", &statement]);
+    assert!(log.contains("seeding_marker_absent"), "{log}");
+    assert_eq!(seeding, 1, "the seeding run's starts: {log}");
+    let (serving, log) = starts(&[]);
+    assert_eq!(serving, 2, "the serving gateway's starts: {log}");
+}
+
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
 /// `directory` among them, exits with the usage status 2, naming no part of the argument.
 #[test]

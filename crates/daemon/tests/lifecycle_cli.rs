@@ -726,6 +726,16 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
     serde_json::from_slice(&response.body).expect("status JSON")
 }
 
+/// The row of a process's status with the kernel's flag for transparent huge pages, which passes from a launcher to the
+/// daemon it starts. A kernel ahead of 5.0 has no such row.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn huge_page_flag(process: &str) -> Option<String> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"));
+    let status = status.expect("the process's status");
+    let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
+    row.map(str::to_owned)
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn full_dev_mode_lifecycle_roundtrip() {
@@ -793,19 +803,20 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         daemon::process_memory::C_HEAP_ARENAS,
         "the serve entry point sets the arena limit before it starts threads"
     );
-    // The kernel's flag that turns huge pages off passes from a launcher to the daemon it starts.
-    let huge_pages = |process: &str| {
-        let status = std::fs::read_to_string(format!("/proc/{process}/status"));
-        let status = status.expect("the process's status");
-        let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
-        row.expect("the row of the huge-page flag").to_owned()
+    let launcher_keeps_huge_pages = || {
+        let published = host_runtime::read_connection_file(&publication).expect("connection file");
+        assert_eq!(
+            huge_page_flag(&published.pid.to_string()),
+            huge_page_flag("self"),
+            "the launcher hands the daemon the huge-page setting it was started with"
+        );
     };
-    let published = host_runtime::read_connection_file(&publication).expect("connection file");
-    assert_eq!(
-        huge_pages(&published.pid.to_string()),
-        huge_pages("self"),
-        "the launcher hands the daemon the huge-page setting it was started with"
-    );
+    launcher_keeps_huge_pages();
+    if huge_page_flag("self").as_deref() != Some("THP_enabled:\t1") {
+        let unexercised = "this test runs with huge pages off or on a kernel that does not say, so it shows nothing of the launcher's setting";
+        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
+        eprintln!("{unexercised}");
+    }
     client.close().await.expect("client closes");
     // The daemon's store sits under the contract layout, at the file the direct-host development descriptor opens.
     let contract = release_contract();
@@ -889,6 +900,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     let value = out.json();
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (true, true));
+    launcher_keeps_huge_pages();
 
     // `search status` reaches the running daemon over a `cli` route and prints one JSON answer: the lifecycle record, or `unavailable` while the daemon has no search lifecycle owner.
     // The successor can answer `search status` with reason `store_starting` while its Kernel store opens.
@@ -944,6 +956,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     let value = out.json();
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (false, true));
+    launcher_keeps_huge_pages();
 
     // Final teardown.
     let out = run(&data, &["stop"]);
