@@ -846,7 +846,7 @@ fn the_word_reader_stops_at_the_work_budget_and_charges_what_it_read() {
 #[test]
 fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_run() {
     let value = MIXED_RUN;
-    let (eleven, last) = value.split_at(11);
+    let (eleven, _) = value.split_at(11);
     for (template, part) in [
         ("token: {} more", "{}"),
         ("token: Z-{}! more", "Z-{}!"),
@@ -882,14 +882,33 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
             &input,
         )
         .unwrap();
+        assert_eq!(earlier.limits_hit, None, "{input:?}");
         assert_eq!(earlier.findings, [], "{input:?}");
     }
+    for symbol in ['_', '+', '/', '='] {
+        let input = format!("token: {eleven}{symbol} more");
+        assert_eq!(word_values(&input), [format!("{eleven}{symbol}")]);
+    }
+    // No twelve characters of this run hold an upper-case letter and a digit.
+    let wide = ["Q", "kjwpmzrthbnvdx", "7"].concat();
+    assert_eq!(word_values(&format!("token: {wide} more")), [wide]);
+}
+
+#[test]
+fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_it() {
+    let value = MIXED_RUN;
+    let (eleven, last) = value.split_at(11);
     for template in [
         "token: '{-}'{} more",
         "token: '{-}''{}' more",
         "token: '{\"a\":\"{}\"}' more",
         "token: 'a \"{}\"' more",
         "token: \"it's {}\" more",
+        "token: \"{} isn't\" more",
+        r#"token: \"it's {}\" more"#,
+        "token: **{}** more",
+        "token: @{} more",
+        "token: \"${}\" more",
         "['token: \"', 1, '{}', '\"'] more",
         "[\"'token: '\",1,\"{} it's\"] more",
         r#"[\\\"'token: '\\\",\\\"{}\\\",\\\"it's\\\"] more"#,
@@ -902,10 +921,6 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
     ] {
         let input = template.replace("{}", value).replace("{-}", eleven);
         assert_eq!(word_values(&input), Vec::<String>::new(), "{input:?}");
-    }
-    for symbol in ['_', '+', '/', '='] {
-        let input = format!("token: {eleven}{symbol} more");
-        assert_eq!(word_values(&input), [format!("{eleven}{symbol}")]);
     }
     for word in [
         eleven.to_owned(),
@@ -996,6 +1011,9 @@ fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usiz
         .expect(text);
     if let Some(section) = section.find(text) {
         assert_eq!(reported, section.end(), "{text:?}");
+        let other_kind = if text.starts_with('\'') { '"' } else { '\'' };
+        let held = section.as_str().trim_start_matches('\\');
+        assert!(!held.contains(other_kind), "{text:?}");
     } else {
         let ahead = &text[..run.start()];
         assert!(ahead.matches('"').count() < 2, "{text:?}");
