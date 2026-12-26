@@ -56,7 +56,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log } from "./shared/logger";
-import { refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
@@ -75,7 +75,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
-managedDemandStart.reportRefusedRoot = () => lazyDemandStart.reportRefusedRoot?.();
+managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -214,7 +214,7 @@ const server: Plugin = async (ctx) => {
         }
     }
 
-    const liveSessionState = createLiveSessionState();
+    const liveSessionState = createLiveSessionState(ctx.directory);
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
@@ -276,7 +276,7 @@ const server: Plugin = async (ctx) => {
             }
         });
 
-        // Startup warms the model-context-limit cache from OpenCode's SDK once.
+        // Startup warms this instance's model context limits from OpenCode's SDK once.
         // The resolver refreshes model context limits from the OpenCode API.
         // Until refresh completes, resolution uses the persisted last-known-good limit, then 128k.
         //
@@ -284,7 +284,10 @@ const server: Plugin = async (ctx) => {
         // The refresh runs fire-and-forget so it never blocks plugin initialization.
         //
         // Do NOT refresh periodically. A later refresh can lower a limit during an active session.
-        void refreshModelLimitsFromApi(ctx.client, { retries: 3, retryDelayMs: 1000 });
+        void refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
+            retries: 3,
+            retryDelayMs: 1000,
+        });
     }
 
     if (conflictResult && conflictResult.disposition !== "none") {
@@ -328,6 +331,7 @@ const server: Plugin = async (ctx) => {
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
             heldRefusal = undefined;
+            endModelLimits(liveSessionState.modelLimits);
             try {
                 rpcServer?.stop();
             } catch {

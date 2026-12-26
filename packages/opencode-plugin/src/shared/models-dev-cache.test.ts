@@ -1,31 +1,42 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import {
     chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
+    readFileSync,
     rmSync,
     statSync,
+    symlinkSync,
+    utimesSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { getEidnaraStorageDir } from "./data-path";
+import { basename, dirname, join } from "node:path";
 import { _resetHarnessForTesting, setHarness } from "./harness";
-import {
-    clearModelsDevCache,
-    getModelsDevCacheState,
-    getSdkContextLimit,
-    getSdkInputLimit,
-    getSdkWindowGeometry,
-    modelSupportsVision,
-    refreshModelLimitsAfterAuthOnce,
-    refreshModelLimitsFromApi,
-    resetAuthRewarmLatchForTest,
-    resolveLimit,
-    setOutputReserveConfig,
-} from "./models-dev-cache";
+import * as cache from "./models-dev-cache";
+import { type ModelLimits, resolveLimit, setOutputReserveConfig } from "./models-dev-cache";
 import { formatWindowDerivationLine } from "./window-geometry";
+
+const HERE = "/work/here";
+/** The limits of the one plugin instance that a test speaks for. */
+let limits = cache.createModelLimits(HERE);
+/** As a restart does: the next read starts from what the directory saved. */
+const restart = (directory = HERE, readTimeoutMs?: number): void => {
+    limits = cache.createModelLimits(directory, readTimeoutMs);
+};
+const ofInstance =
+    <A extends unknown[], R>(read: (limits: ModelLimits, ...args: A) => R) =>
+    (...args: A): R =>
+        read(limits, ...args);
+const getSdkContextLimit = ofInstance(cache.getSdkContextLimit);
+const getSdkInputLimit = ofInstance(cache.getSdkInputLimit);
+const getSdkWindowGeometry = ofInstance(cache.getSdkWindowGeometry);
+const modelSupportsVision = ofInstance(cache.modelSupportsVision);
+const refreshModelLimitsAfterAuthOnce = ofInstance(cache.refreshModelLimitsAfterAuthOnce);
+const refreshModelLimitsFromApi = ofInstance(cache.refreshModelLimitsFromApi);
 
 /**
  * Model context limits resolve from OpenCode's SDK only (`config.providers()`),
@@ -145,7 +156,7 @@ describe("models-dev-cache (SDK-only)", () => {
         originalXdgData = process.env.XDG_DATA_HOME;
         process.env.XDG_DATA_HOME = tempDir;
         setOutputReserveConfig(undefined);
-        clearModelsDevCache();
+        restart();
     });
 
     afterEach(() => {
@@ -156,8 +167,6 @@ describe("models-dev-cache (SDK-only)", () => {
         } catch {
             /* Cache cleanup ignores `EBUSY` errors on Windows. */
         }
-        clearModelsDevCache();
-        resetAuthRewarmLatchForTest();
     });
 
     test("honors the reporter's default output_reserve on the SDK geometry path", async () => {
@@ -224,7 +233,7 @@ describe("models-dev-cache (SDK-only)", () => {
             272_000,
         );
 
-        clearModelsDevCache();
+        restart();
         expect(getSdkContextLimit("openai", "gpt-5.5")).toBe(272_000);
     });
 
@@ -353,10 +362,149 @@ describe("models-dev-cache (SDK-only)", () => {
 
             // With no in-memory cache, the next lookup seeds from `XDG_DATA_HOME`.
             // The cache file remains under `XDG_DATA_HOME`; the next lookup seeds from disk.
-            clearModelsDevCache();
-            expect(getModelsDevCacheState().apiLoaded).toBe(false);
+            restart();
+            expect(limits.table).toBeNull();
             expect(getSdkContextLimit("openai", "gpt-5.5")).toBe(272000);
-            expect(getModelsDevCacheState().apiLoaded).toBe(true);
+            expect(limits.table).not.toBeNull();
+        });
+
+        const saveFor = async (directory: string, context: number) => {
+            restart(directory);
+            await refreshModelLimitsFromApi(
+                makeClient([{ id: "local", models: { m: { limit: { context } } } }]),
+            );
+        };
+
+        test("a directory starts with the limits it saved itself and never with another's", async () => {
+            await saveFor("/work/a", 32_000);
+            await saveFor("/work/b", 64_000);
+            restart("/work/a");
+            expect(getSdkContextLimit("local", "m")).toBe(32_000);
+            restart("/work/b");
+            expect(getSdkContextLimit("local", "m")).toBe(64_000);
+            restart("/work/c");
+            expect(getSdkContextLimit("local", "m")).toBeUndefined();
+        });
+
+        test.each([
+            ["beside the window", { context: 32_000, input: 16_000, output: 8_000 }],
+            ["alone", { input: 16_000, output: 8_000 }],
+        ])("a prompt cap below the floor for a window counts %s, before and behind a restart", async (_where, limit) => {
+            await refreshModelLimitsFromApi(
+                makeClient([{ id: "local", models: { m: { limit } } }]),
+            );
+            for (const start of ["warm", "cold"]) {
+                if (start === "cold") restart();
+                const geometry = getSdkWindowGeometry("local", "m");
+                const unreserved = getSdkContextLimit("local", "m", undefined, {
+                    reservation: "none",
+                });
+                expect({
+                    start,
+                    soft: geometry?.usableSoft,
+                    hard: geometry?.usableHard,
+                    unreserved,
+                    input: getSdkInputLimit("local", "m"),
+                }).toEqual({
+                    start,
+                    soft: 16_000,
+                    hard: 16_000,
+                    unreserved: 16_000,
+                    input: 16_000,
+                });
+            }
+        });
+
+        test("a prompt cap that no provider has is ignored, and the window alone decides", async () => {
+            for (const input of [0, -16_000, Number.NaN, 16_000.5, 1_023, 5_000_000]) {
+                const limit = { context: 32_000, input, output: 8_000 };
+                await refreshModelLimitsFromApi(
+                    makeClient([{ id: "local", models: { m: { limit } } }]),
+                );
+                expect([input, getSdkContextLimit("local", "m")]).toEqual([input, 24_000]);
+                expect(getSdkInputLimit("local", "m")).toBeUndefined();
+            }
+        });
+
+        test("keeps the file it has just written where the clock of the others ran ahead", async () => {
+            const ahead = Date.now() / 1000 + 86_400;
+            for (let n = 0; n < cache.MAX_SAVED_DIRECTORIES; n++) {
+                await saveFor(`/work/${n}`, 32_000);
+                utimesSync(cache.savedLimitsPath(`/work/${n}`), ahead + n, ahead + n);
+            }
+            await saveFor("/work/new", 64_000);
+            restart("/work/new");
+            expect(getSdkContextLimit("local", "m")).toBe(64_000);
+            const folder = dirname(cache.savedLimitsPath("/work/new"));
+            expect(readdirSync(folder)).toHaveLength(cache.MAX_SAVED_DIRECTORIES);
+        });
+
+        test("a saved file that is a link or too large counts as none, and OpenCode's answer replaces it", async () => {
+            const saved = cache.savedLimitsPath(HERE);
+            const row = JSON.stringify({ "local/m": { limit: 32_000, contextLimit: 32_000 } });
+            const elsewhere = join(tempDir, "elsewhere.json");
+            mkdirSync(dirname(saved), { recursive: true });
+            writeFileSync(elsewhere, row);
+            for (const put of [
+                () => symlinkSync(elsewhere, saved),
+                () => writeFileSync(saved, row.padEnd(16 * 1024 * 1024 + 1)),
+            ]) {
+                rmSync(saved, { force: true });
+                put();
+                restart();
+                expect(getSdkContextLimit("local", "m")).toBeUndefined();
+                await saveFor(HERE, 64_000);
+                restart();
+                expect(getSdkContextLimit("local", "m")).toBe(64_000);
+            }
+            expect(readFileSync(elsewhere, "utf8")).toBe(row);
+        });
+
+        test.skipIf(process.platform === "win32")(
+            "a pipe in place of the saved file does not hold the lookup",
+            () => {
+                const saved = cache.savedLimitsPath(HERE);
+                mkdirSync(dirname(saved), { recursive: true });
+                execFileSync("mkfifo", [saved]);
+                const module = join(import.meta.dir, "models-dev-cache.ts");
+                const script = `const cache = await import(${JSON.stringify(module)});
+                    const limits = cache.createModelLimits(${JSON.stringify(HERE)});
+                    console.log(String(cache.getSdkInputLimit(limits, "local", "m")));`;
+                // In this process a read that blocks would stop the test and not fail it.
+                const child = Bun.spawnSync({
+                    cmd: [process.execPath, "-e", script],
+                    env: { ...process.env, XDG_DATA_HOME: tempDir },
+                    stdout: "pipe",
+                    stderr: "pipe",
+                    timeout: 4_000,
+                });
+                expect(child.stdout.toString().trim()).toBe("undefined");
+            },
+        );
+
+        test("keeps the limits of the directories that were refreshed last", async () => {
+            const paths: string[] = [];
+            // Neither a file with another beginning, nor one that another process is writing, nor a link counts or goes.
+            const linked = cache.savedLimitsPath("/work/linked");
+            const others = [
+                "backup-0123456789abcdef.json",
+                `${basename(cache.savedLimitsPath("/work/x"))}.1.tmp`,
+            ].map((name) => join(dirname(linked), name));
+            mkdirSync(dirname(linked), { recursive: true });
+            for (const path of others) {
+                writeFileSync(path, "{}");
+                utimesSync(path, 0, 0);
+            }
+            symlinkSync(others[0] as string, linked);
+            others.push(linked);
+            for (let n = 0; n <= cache.MAX_SAVED_DIRECTORIES; n++) {
+                const path = cache.savedLimitsPath(`/work/${n}`);
+                paths.push(path);
+                await saveFor(`/work/${n}`, 32_000);
+                utimesSync(path, n, n);
+            }
+            const gone = [...others, ...paths].filter((path) => !existsSync(path));
+            expect(gone).toEqual(paths.slice(0, 1));
         });
 
         test("does not persist or seed insane values", async () => {
@@ -371,7 +519,7 @@ describe("models-dev-cache (SDK-only)", () => {
                     },
                 ]),
             );
-            clearModelsDevCache();
+            restart();
             expect(getSdkContextLimit("p", "good")).toBe(200000);
             expect(getSdkContextLimit("p", "bad")).toBeUndefined();
         });
@@ -379,9 +527,9 @@ describe("models-dev-cache (SDK-only)", () => {
         test.skipIf(process.platform === "win32")(
             "a stale temp file with loose permissions does not leak onto the cache file",
             async () => {
-                const target = join(getEidnaraStorageDir(), "model-context-limits-opencode.json");
+                const target = cache.savedLimitsPath(HERE);
                 const tmp = `${target}.${process.pid}.tmp`;
-                mkdirSync(getEidnaraStorageDir(), { recursive: true });
+                mkdirSync(dirname(target), { recursive: true });
                 writeFileSync(tmp, "{}", { mode: 0o644 });
                 chmodSync(tmp, 0o644);
 
@@ -395,7 +543,7 @@ describe("models-dev-cache (SDK-only)", () => {
         );
 
         test("a failed rename leaves no temp file behind", async () => {
-            const target = join(getEidnaraStorageDir(), "model-context-limits-opencode.json");
+            const target = cache.savedLimitsPath(HERE);
             const tmp = `${target}.${process.pid}.tmp`;
             // A non-empty directory at the target path makes `renameSync` throw.
             mkdirSync(join(target, "occupied"), { recursive: true });
@@ -409,7 +557,7 @@ describe("models-dev-cache (SDK-only)", () => {
         });
     });
 
-    describe("after-auth re-warm (once per process)", () => {
+    describe("after-auth re-warm (once per instance)", () => {
         // Startup warming can cache pre-auth limits; the first authenticated usage event refreshes and persists the auth-resolved cap once.
         // Startup warming can cache pre-auth limits; the first authenticated usage event refreshes and persists the auth-resolved cap once.
         // Startup warming can cache pre-auth limits; the first authenticated usage event refreshes and persists the auth-resolved cap once.
@@ -438,8 +586,7 @@ describe("models-dev-cache (SDK-only)", () => {
             };
         }
 
-        test("re-warm overwrites a stale pre-auth limit and runs only once per process", async () => {
-            resetAuthRewarmLatchForTest();
+        test("re-warm overwrites a stale pre-auth limit and runs only once per instance", async () => {
             await refreshModelLimitsFromApi(
                 makeClient([{ id: "openai", models: { "gpt-5.5": { limit: { input: 922000 } } } }]),
             );
@@ -457,7 +604,6 @@ describe("models-dev-cache (SDK-only)", () => {
         });
 
         test("a failed re-warm resets the latch so a later usage event retries", async () => {
-            resetAuthRewarmLatchForTest();
             let calls = 0;
             const flaky = {
                 config: {
@@ -487,7 +633,7 @@ describe("models-dev-cache (SDK-only)", () => {
         });
 
         test("a timed-out metadata waiter leaves shared model initialization alive", async () => {
-            resetAuthRewarmLatchForTest(20);
+            restart(HERE, 20);
             const data = {
                 data: {
                     providers: [
@@ -532,7 +678,7 @@ describe("models-dev-cache (SDK-only)", () => {
         });
 
         test("stops post-auth retries after two provider timeouts", async () => {
-            resetAuthRewarmLatchForTest(10);
+            restart(HERE, 10);
             let calls = 0;
             const client = {
                 config: {
@@ -599,12 +745,12 @@ describe("models-dev-cache (SDK-only)", () => {
         await refreshModelLimitsFromApi({
             config: { providers: async () => ({ data: undefined }) },
         });
-        expect(getModelsDevCacheState().apiLoaded).toBe(false);
+        expect(limits.table).toBeNull();
 
         await refreshModelLimitsFromApi({
             config: { providers: async () => ({ data: { providers: "not an array" } }) },
         });
-        expect(getModelsDevCacheState().apiLoaded).toBe(false);
+        expect(limits.table).toBeNull();
 
         await refreshModelLimitsFromApi({
             config: {
@@ -613,7 +759,7 @@ describe("models-dev-cache (SDK-only)", () => {
                 },
             },
         });
-        expect(getModelsDevCacheState().apiLoaded).toBe(false);
+        expect(limits.table).toBeNull();
     });
 
     test("repeated refreshes replace cache state without corruption", async () => {
@@ -635,11 +781,11 @@ describe("models-dev-cache (SDK-only)", () => {
         ]);
 
         await refreshModelLimitsFromApi(clientA);
-        expect(getModelsDevCacheState().apiCount).toBe(3);
+        expect(limits.table?.size).toBe(3);
         await refreshModelLimitsFromApi(clientB);
-        expect(getModelsDevCacheState().apiCount).toBe(2);
+        expect(limits.table?.size).toBe(2);
         await refreshModelLimitsFromApi(clientA);
-        expect(getModelsDevCacheState().apiCount).toBe(3);
+        expect(limits.table?.size).toBe(3);
 
         expect(getSdkContextLimit("p", "m1")).toBe(200000);
         expect(getSdkContextLimit("p", "m3")).toBe(200000);
@@ -649,7 +795,7 @@ describe("models-dev-cache (SDK-only)", () => {
         await refreshModelLimitsFromApi(
             makeClient([{ id: "p", models: { m: { limit: { context: 200_000 } } } }]),
         );
-        expect(getModelsDevCacheState().apiCount).toBe(1);
+        expect(limits.table?.size).toBe(1);
 
         let calls = 0;
         const degraded = {
@@ -662,16 +808,15 @@ describe("models-dev-cache (SDK-only)", () => {
         };
         await refreshModelLimitsFromApi(degraded, { retries: 1, retryDelayMs: 1 });
         expect(calls).toBe(2);
-        expect(getModelsDevCacheState().apiCount).toBe(1);
+        expect(limits.table?.size).toBe(1);
         expect(getSdkContextLimit("p", "m")).toBe(200_000);
 
         // The persisted file was not overwritten with an empty map either.
-        clearModelsDevCache();
+        restart();
         expect(getSdkContextLimit("p", "m")).toBe(200_000);
     });
 
     test("a stale startup response cannot overwrite a later authenticated refresh", async () => {
-        resetAuthRewarmLatchForTest();
         let releaseStartup: (() => void) | undefined;
         const startupClient = {
             config: {
@@ -701,12 +846,27 @@ describe("models-dev-cache (SDK-only)", () => {
         await startup;
         expect(getSdkContextLimit("openai", "gpt-5.5")).toBe(272_000);
         // The latch stays held; the stale result did not count as a failure.
-        clearModelsDevCache();
+        restart();
         expect(getSdkContextLimit("openai", "gpt-5.5")).toBe(272_000);
     });
 
+    test("an answer to one directory that comes late counts there and leaves another's limits", async () => {
+        const [here, there] = [cache.createModelLimits(), cache.createModelLimits()];
+        const naming = (context: number) => [
+            { id: "local", models: { m: { limit: { context } } } },
+        ];
+        const late = Promise.withResolvers<{ data: { providers: unknown[] } }>();
+        const older = cache.refreshModelLimitsFromApi(here, {
+            config: { providers: () => late.promise },
+        });
+        await cache.refreshModelLimitsAfterAuthOnce(there, makeClient(naming(64_000)));
+        late.resolve({ data: { providers: naming(32_000) } });
+        await older;
+        expect(cache.getSdkContextLimit(here, "local", "m")).toBe(32_000);
+        expect(cache.getSdkContextLimit(there, "local", "m")).toBe(64_000);
+    });
+
     test("a startup retry is skipped once an authenticated refresh applied during the delay", async () => {
-        resetAuthRewarmLatchForTest();
         let calls = 0;
         const startupClient = {
             config: {
@@ -740,7 +900,6 @@ describe("models-dev-cache (SDK-only)", () => {
     });
 
     test("a startup retry is skipped when an authenticated refresh is still in flight", async () => {
-        resetAuthRewarmLatchForTest();
         let startupCalls = 0;
         const startupClient = {
             config: {
@@ -826,7 +985,7 @@ describe("models-dev-cache (SDK-only)", () => {
             { "gpt-fast": explicit, gpt: parent },
             { gpt: parent, "gpt-fast": explicit },
         ]) {
-            clearModelsDevCache();
+            restart();
             await refreshModelLimitsFromApi(makeClient([{ id: "openai", models }]));
             expect(
                 getSdkContextLimit("openai", "gpt-fast", undefined, { reservation: "none" }),
@@ -924,39 +1083,41 @@ describe("models-dev-cache (SDK-only)", () => {
     });
 
     test("Pi never reads the persisted cache even when a Pi cache file exists", async () => {
-        mkdirSync(getEidnaraStorageDir(), { recursive: true });
-        writeFileSync(
-            join(getEidnaraStorageDir(), "model-context-limits-pi.json"),
-            JSON.stringify({
-                "p/m": { limit: 200_000, contextLimit: 200_000, inputLimit: 150_000 },
-            }),
-        );
-        clearModelsDevCache();
+        restart();
         _resetHarnessForTesting();
         setHarness("pi");
         try {
+            const saved = cache.savedLimitsPath(HERE);
+            mkdirSync(dirname(saved), { recursive: true });
+            writeFileSync(
+                saved,
+                JSON.stringify({
+                    "p/m": { limit: 200_000, contextLimit: 200_000, inputLimit: 150_000 },
+                }),
+            );
             expect(getSdkContextLimit("p", "m")).toBeUndefined();
             expect(
                 getSdkContextLimit("p", "m", undefined, { reservation: "none" }),
             ).toBeUndefined();
             expect(getSdkWindowGeometry("p", "m")).toBeUndefined();
             expect(getSdkInputLimit("p", "m")).toBeUndefined();
-            expect(getModelsDevCacheState().apiLoaded).toBe(false);
+            expect(limits.table).toBeNull();
         } finally {
             _resetHarnessForTesting();
         }
     });
 
     test("a null persisted entry is skipped without dropping the rest of the seed", async () => {
-        mkdirSync(getEidnaraStorageDir(), { recursive: true });
+        const saved = cache.savedLimitsPath(HERE);
+        mkdirSync(dirname(saved), { recursive: true });
         writeFileSync(
-            join(getEidnaraStorageDir(), "model-context-limits-opencode.json"),
+            saved,
             JSON.stringify({
                 "p/broken": null,
                 "p/valid": { limit: 200_000, contextLimit: 200_000, outputLimit: 32_000 },
             }),
         );
-        clearModelsDevCache();
+        restart();
         expect(getSdkContextLimit("p", "valid")).toBe(200_000 - 32_000);
         expect(getSdkContextLimit("p", "broken")).toBeUndefined();
     });
@@ -967,8 +1128,7 @@ describe("getSdkContextLimit prompt_only pre-carve arm", () => {
     // Combined detections narrow raw context before output reservation.
     // Combined detections narrow raw context before output reservation; routing `prompt_only` through the context arm subtracts output reservation twice.
     // Routing `prompt_only` through the context arm subtracts output reservation twice.
-    beforeEach(() => clearModelsDevCache());
-    afterEach(() => clearModelsDevCache());
+    beforeEach(() => restart());
     const seed = () =>
         refreshModelLimitsFromApi({
             config: {
@@ -1037,7 +1197,7 @@ describe("getSdkContextLimit prompt_only pre-carve arm", () => {
     });
 
     test("a prompt_only detection is bounded by a smaller catalog input cap on both arms", async () => {
-        clearModelsDevCache();
+        restart();
         await refreshModelLimitsFromApi({
             config: {
                 providers: async () => ({

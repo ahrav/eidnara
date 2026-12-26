@@ -34,6 +34,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
 } from "../../shared/memory-capture";
+import { createModelLimits } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
@@ -190,6 +191,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const agentBySession = deps.liveSessionState?.agentBySession ?? new Map<string, string>();
     const sessionDirectoryBySession =
         deps.liveSessionState?.sessionDirectoryBySession ?? new Map<string, string>();
+    const namedDirectoryBySession =
+        deps.liveSessionState?.namedDirectoryBySession ?? new Map<string, string>();
     const sessionMetadataReadStateBySession =
         deps.liveSessionState?.sessionMetadataReadStateBySession ?? new Map();
     const internalChildSessions = deps.liveSessionState?.internalChildSessions ?? new Set<string>();
@@ -199,11 +202,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS);
     // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
     const deletedSessions = deps.liveSessionState?.deletedSessions ?? new Set<string>();
+    const modelLimits = deps.liveSessionState?.modelLimits ?? createModelLimits(deps.directory);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
         directory: deps.directory,
         sessionDirectoryBySession,
+        namedDirectoryBySession,
         sessionMetadataReadStateBySession,
         subagentSessions,
         internalChildSessions,
@@ -215,6 +220,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
+        namedDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
         subagentSessions.delete(sessionId);
@@ -841,6 +847,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             },
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
+            modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
             systemPromptHashFor: (sessionId) =>
@@ -883,10 +890,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const eventHandler = createEventHandler({
         contextUsageMap,
         client: deps.client,
+        modelLimits,
         internalChildSessions,
         subagentSessions,
         sessionOrigins,
         deletedSessions,
+        namedDirectoryBySession,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
@@ -939,6 +948,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
         refusedForLength: refusals.isRefused,
+        modelLimits,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {
             invalidateToolPermissionDenied(sessionId);

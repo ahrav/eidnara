@@ -2,7 +2,11 @@ import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { escalationBands, MAX_EXECUTE_THRESHOLD } from "../../shared/escalation-bands";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
 import { log, sessionLog } from "../../shared/logger";
-import { getSdkContextLimit, getSdkWindowGeometry } from "../../shared/models-dev-cache";
+import {
+    getSdkContextLimit,
+    getSdkWindowGeometry,
+    type ModelLimits,
+} from "../../shared/models-dev-cache";
 import { modelKeyLookupOrder, resolveModelConfigOrDefault } from "../../shared/prompt-surface";
 
 export { escalationBands, MAX_EXECUTE_THRESHOLD };
@@ -11,9 +15,10 @@ export const DEFAULT_CONTEXT_LIMIT = 128_000;
 export function resolveContextWindowGeometry(
     providerID: string | undefined,
     modelID: string | undefined,
+    limits: ModelLimits | undefined,
 ) {
-    if (!providerID || !modelID) return undefined;
-    return getSdkWindowGeometry(providerID, modelID, undefined, {
+    if (!providerID || !modelID || !limits) return undefined;
+    return getSdkWindowGeometry(limits, providerID, modelID, undefined, {
         detectedLimitProvenance: "unknown",
         harness: "opencode",
     });
@@ -25,16 +30,27 @@ type CacheTtlConfig = string | Record<string, string>;
 export function resolveContextLimit(
     providerID: string | undefined,
     modelID: string | undefined,
+    limits: ModelLimits | undefined,
     ctx?: { reservation?: "default" | "none" },
 ): number {
     const fromModelsDev =
-        providerID && modelID
-            ? getSdkContextLimit(providerID, modelID, undefined, {
+        providerID && modelID && limits
+            ? getSdkContextLimit(limits, providerID, modelID, undefined, {
                   reservation: ctx?.reservation,
                   detectedLimitProvenance: "unknown",
               })
             : undefined;
     return fromModelsDev ?? DEFAULT_CONTEXT_LIMIT;
+}
+
+/** The percentage of the window of `model` that `inputTokens` take. */
+export function shareOfWindow(
+    inputTokens: number,
+    model: { providerID: string; modelID: string } | undefined,
+    limits: ModelLimits | undefined,
+): number {
+    const contextLimit = resolveContextLimit(model?.providerID, model?.modelID, limits);
+    return contextLimit > 0 ? (inputTokens / contextLimit) * 100 : 0;
 }
 
 /**
@@ -45,10 +61,11 @@ export function resolveContextLimit(
 export function resolveTrustedContextLimit(
     providerID: string | undefined,
     modelID: string | undefined,
+    limits: ModelLimits | undefined,
 ): number | undefined {
     const fromModelsDev =
-        providerID && modelID
-            ? getSdkContextLimit(providerID, modelID, undefined, {
+        providerID && modelID && limits
+            ? getSdkContextLimit(limits, providerID, modelID, undefined, {
                   detectedLimitProvenance: "unknown",
               })
             : undefined;

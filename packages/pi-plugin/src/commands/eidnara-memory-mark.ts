@@ -25,6 +25,9 @@ export const PI_MEMORY_MARK_ACTOR = "user:pi";
 const NO_PROJECT =
     '## Eidnara Memory\n\nEidnara has no project for this session: its project root is your home directory, which is a project only where your user config sets "allow_home_project": true.';
 
+/** What the session keeps of a list: its rows quote what the user said in other sessions of the project. */
+const LIST_NOT_STORED = `## Eidnara Memory\n\nThe answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them again, run /${MEMORY_MARK_COMMAND} list.`;
+
 export interface RegisterEidnaraMemoryMarkDeps {
     kernelClient: KernelClientResolver;
     /** Ended where the session's routes are released, which Pi does before it invalidates a command's `ctx`. */
@@ -105,7 +108,12 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(
                     host,
                     ctx,
-                    { title, text: `## ${list.title}\n\n${list.text}`, level: "info" },
+                    {
+                        title,
+                        text: `## ${list.title}\n\n${list.text}`,
+                        stored: LIST_NOT_STORED,
+                        level: "info",
+                    },
                     "listed stored memories",
                     { sessionId },
                 );

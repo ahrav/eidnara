@@ -377,9 +377,11 @@ fn folds(character: char) -> bool {
 /// [`MAX_STATEMENT_CHARS`] characters after each run of [`folds`]
 /// characters inside it became one space and the runs at its ends were
 /// dropped. The result is one line, so a statement forms no numbered line
-/// of its own. `summary` is the text the Kernel stored, which the Kernel
-/// redacted at the write.
+/// of its own. `summary` is the text the Kernel stored, and it is taken as
+/// this build gives a stored text out ahead of the cut: the name in front of
+/// a secret can stand behind it.
 pub(crate) fn statement_text(summary: &str) -> String {
+    let summary = crate::served_text::served(summary);
     let mut text = String::new();
     let (mut shown, mut gap) = (0, false);
     for character in summary.chars() {
@@ -591,6 +593,20 @@ Reply with one line per statement and nothing else: the statement's number, a sp
         assert_eq!(statement_text("\n\r\0"), "");
         assert_eq!(statement_text(""), "");
         assert_eq!(statement_text("plain text"), "plain text");
+    }
+
+    /// The mask goes ahead of the cut, which here falls behind the name and
+    /// the first characters of the secret.
+    #[test]
+    fn statement_text_masks_what_an_older_build_stored() {
+        let (stored, shown) = crate::served_text::tests::older("a rule");
+        assert_eq!(statement_text(&stored), shown);
+        let name = "GPG_PASSPHRASE=";
+        let lead = "x ".repeat((MAX_STATEMENT_CHARS - name.len() - 3) / 2);
+        let secret = crate::served_text::tests::secret();
+        let cut = statement_text(&format!("{lead}{name}{secret}"));
+        assert!(!cut.contains(&secret[..3]), "{cut}");
+        assert!(cut.contains(name), "{cut}");
     }
 
     /// A statement is the first 600 characters of the folded summary,

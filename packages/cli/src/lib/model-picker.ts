@@ -15,12 +15,11 @@ const ROLE_COPY: Record<ModelRole, RoleCopy> = {
     history_summarizer: {
         title: "HistorySummarizer",
         blurb:
-            "The history_summarizer runs in the background and condenses older conversation into\n" +
-            "compact summaries, so your context never overflows. It works on one bounded\n" +
-            "chunk at a time and runs often — it does NOT need a frontier model. A smaller,\n" +
-            "cheaper, faster model (a mini / flash / haiku tier) works well here and keeps\n" +
-            "your costs down.",
-        pickMessage: "Select a model for the history_summarizer",
+            "The daemon uses this chain to fold history and sort stored statements under its own credentials.\n" +
+            "When automatic capture is on, the harness uses the chain to read captured messages and replies\n" +
+            "after turns, to keep rules for later sessions. A small, inexpensive model works well here.\n" +
+            "A new choice is written to history_summarizer.model.",
+        pickMessage: "Select a model for history_summarizer.model",
         placeholder: "type to filter (e.g. haiku, flash, mini)…",
     },
     "context-researcher": {
@@ -32,6 +31,12 @@ const ROLE_COPY: Record<ModelRole, RoleCopy> = {
         placeholder: "type to filter…",
     },
 };
+
+const PI_CAPTURE_COPY =
+    "Pi also tries text that is already queued and due when a TUI or RPC session opens, without waiting for it.\n" +
+    "For OpenAI capture, Pi uses its ChatGPT login if the model is available there with that login, " +
+    "otherwise its OpenAI key where the model is listed; a refused request does not switch accounts.\n" +
+    "An Antigravity choice is saved as google/... and needs a Google credential, not an Antigravity login.";
 
 /**
  * Model IDs use `provider/model`, so sorting groups them by provider. */
@@ -86,9 +91,18 @@ export async function pickModel(
     clause = "",
 ): Promise<string> {
     const copy = ROLE_COPY[role];
-    const question = `${copy.pickMessage}${clause}`;
     prompts.note(copy.blurb, copy.title);
+    return askForModel(prompts, allModels, copy, standing, clause);
+}
 
+async function askForModel(
+    prompts: PromptIO,
+    allModels: string[],
+    copy: RoleCopy,
+    standing?: string,
+    clause = "",
+): Promise<string> {
+    const question = `${copy.pickMessage}${clause}`;
     const options = modelOptions(allModels);
     if (options.length === 0) {
         const typed = await prompts.text(`${question} (type a provider/model id)`, {
@@ -118,14 +132,14 @@ function supportedSummarizerModel(model: string): string | undefined {
     return supported && validateModelId(canonical) === undefined ? canonical : undefined;
 }
 
-export async function pickSummarizerModel(
+async function pickSummarizerModel(
     prompts: PromptIO,
     models: readonly string[],
 ): Promise<string | undefined> {
-    const model = await pickModel(
+    const model = await askForModel(
         prompts,
         models.filter((entry) => supportedSummarizerModel(entry) !== undefined),
-        "history_summarizer",
+        ROLE_COPY.history_summarizer,
     );
     const accepted = supportedSummarizerModel(model);
     if (accepted === undefined) {
@@ -150,9 +164,15 @@ export async function pickSummarizer(
     prompts: PromptIO,
     allModels: readonly string[],
     existingChain: readonly string[],
-    offersRemoval: boolean,
+    harness: "pi" | "opencode",
 ): Promise<SummarizerChoice | undefined> {
+    const copy = ROLE_COPY.history_summarizer;
+    prompts.note(harness === "pi" ? `${copy.blurb}\n\n${PI_CAPTURE_COPY}` : copy.blurb, copy.title);
     const stands = existingChain.length > 0;
+    if (harness === "pi" && !stands) {
+        const model = await pickSummarizerModel(prompts, allModels);
+        return model === undefined ? undefined : { kind: "model", model };
+    }
     const keep: SelectOption = {
         label: stands
             ? `Keep the existing summarizer chain (${existingChain.join(", ")})`
@@ -167,7 +187,7 @@ export async function pickSummarizer(
     };
     const choice = await prompts.selectOne("History summarizer", [
         ...(stands ? [keep, choose] : [choose, keep]),
-        ...(offersRemoval
+        ...(harness === "opencode"
             ? [{ label: "No summarizer: remove every summarizer model field", value: "remove" }]
             : []),
     ]);

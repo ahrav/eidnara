@@ -7,8 +7,9 @@ sessions, and a long session keeps working inside its context window.
 
 ## What it does
 
-- **Project memory.** After each turn the plugin has the summarizer model extract what the user stated: standing
-  rules and open work. In a Pi session working in the project's root, the daemon also records the project files
+- **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing
+  rules and open work. Pi also tries eligible text already queued when a TUI or RPC session opens. In a Pi session
+  working in the project's root, the daemon also records the project files
   that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
   256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
   saved in the background, a later session of the same project may start with those statements, word for word, and a
@@ -104,13 +105,18 @@ sessions, and a long session keeps working inside its context window.
   transcripts and any backup of yours are outside the store.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
-  They can also carry what Eidnara's commands answered in it: after `/eidnara-memory-mark list` that is how each listed
-  memory starts, even where the exported page does not show it.
+  They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
+  the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, and in RPC mode
+  it goes to a notification; neither adds an entry to the session. With `--mode json` the event carries the rows,
+  which also remain in the session. A list that an earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
-  also behind a later fold.
+  also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
+  those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
+  20,000 tokens of text stand behind it, or else with the next fold. A session that went to another branch before that,
+  and a session file whose store is gone, do not get them back.
 
 ## Supported harnesses and platform
 
@@ -122,9 +128,8 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A summary needs a place
-too, so keep fifteen open at most: with sixteen open no session gets a new summary. A seventeenth runs without Eidnara
-and says so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
+without Eidnara and says so.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
@@ -163,9 +168,14 @@ model's window.
   Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
   an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
   `credential_process`.
-- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
-  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
-  `opencode.json`, or open that project in an OpenCode of its own.
+
+A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you
+work on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch
+that you return to. This can also happen with a nearly empty context, once a long stretch stands behind the newest
+summary. Pi still shows these turns, and nothing says that the agent does not have them. Update, or take `/fork` in
+place of `/tree` for a second try that can grow long: it makes a session of its own, and `/resume` brings the first one
+back. A session that has already lost turns heals by the update alone where it comes before your next request. Later, go
+back to a prompt from before the missing turns. That leaves what came after this prompt behind.
 
 ## Install
 
@@ -303,7 +313,10 @@ isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). Capture waits for a summarizer model. A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session tries
+  text already queued for the project and due to be read. Text that never reached the queue is not read by the
+  opening polls. Work in backoff can wait longer, and the first request does not wait for a read or its memory.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -337,7 +350,8 @@ What a fresh install does:
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
-  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`. The Memory Store reset in section 5 of
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or in `eidnara.log.1` beside it where a later start found that log
+  full and set it aside. The Memory Store reset in section 5 of
   [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
   earlier baseline and discards the Memory Store's stored memories for every project.
 
@@ -565,9 +579,10 @@ runs writes on. A daemon that `host.connection_file` names is stopped where it w
 there. Then delete what follows. There is no way back, and none to do it for one project.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
-- `~/.local/share/.eidnara-coordination`: the daemon's log.
-- In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, the reports of
-  `eidnara doctor --issue`, and what a run that was cut off left there.
+- `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
+- In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
+  an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
+  cut off left there.
 
 Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
@@ -600,7 +615,7 @@ change:
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
-| `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
+| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 
 Keys marked user-only in the schema are read from the user file alone.
 
@@ -623,11 +638,19 @@ instructions carry no authority from the user. Each file's text is normalized (a
 `\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
 XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
 where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
-128 KiB; later files in the list are still tried. That cap counts the rendered block's bytes and not model tokens, so
-a long file can cost more input than the whole memory budget. A user config `"project_docs": { "files": [] }` leaves
-the block out. An existing session gets the frame line at its next composition of the session-start message: the start
-of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
-an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
+128 KiB; later files in the list are still tried. The block's cap counts its rendered bytes and not model tokens, so a
+long file can cost more input than the whole memory budget. The daemon stores no session-start message that is over
+512 KiB, and none that it cannot check for secrets. Where the message without the documents passes both, all of them are
+left out, and a line in their place says so and why. One value in a file can be the cause that reads like that of a
+secret and is longer than 32 KiB, such as an embedded certificate. So can a quotation mark that is never closed, since
+the value then runs on into what follows, the history too. The documents come back when the message passes with them: to
+close the quotation mark or to shorten the value can be enough. A changed file is read at the next composition. The
+daemon's log names the session and the kind of the failure. Where the message cannot be checked without the documents
+either, the model gets one placeholder for all of it, and one that is too long without them too fails as before.
+A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
+next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
+reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
+harness process restarts, at its next composition.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a
@@ -637,10 +660,10 @@ case and `kernel_unavailable: store_unavailable` in the second: in the OpenCode 
 plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. The plugin log
 has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
-`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line. For
-`store_unavailable`, repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by
-itself. A single failed read of an open store can bring the same notice, writes no such line, and can pass by the next
-request. For `store_unsupported`, section 5 of
+`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
+full, has the cause in its `kernel store open failed` line. For `store_unavailable`, repair that cause and run
+`eidnara daemon restart`, since the daemon does not try the open again by itself. A single failed read of an open store
+can bring the same notice, writes no such line, and can pass by the next request. For `store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
@@ -669,12 +692,16 @@ next message, and a long session can need a second try. `/eidnara-flush` says wh
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | after a turn, in the background | the summarizer chain |
-| Standing or remark sorting | when the capture queue drains, in the background; up to 40 statements a call | the same |
-| History summarization | when a session's history is folded | `history_summarizer.module_model` |
+| Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
+| Standing or remark sorting | when a poll finds the capture queue drained, in the background; up to 40 statements a call | the same |
+| History summarization | when a session's history is folded | the same |
+
+The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
+available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
+accounts. A Pi Antigravity choice is saved as `google/...` and needs a Google credential, not an Antigravity login.
 
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
-about 0.002 USD per session. Both run after the agent's reply.
+about 0.002 USD per session. Neither an opening attempt nor a first request guarantees that new memory is available.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself

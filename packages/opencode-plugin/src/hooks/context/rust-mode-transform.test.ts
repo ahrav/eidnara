@@ -1218,11 +1218,13 @@ describe("Rust mode transform request", () => {
         installAvailabilityDb(sessionId, {});
         installRawRows(sessionId, rawRows(1));
         const model = { providerID: "unknown-provider", modelID: "unknown-model-xyz" };
-        expect(resolveTrustedContextLimit(model.providerID, model.modelID)).toBeUndefined();
+        expect(
+            resolveTrustedContextLimit(model.providerID, model.modelID, undefined),
+        ).toBeUndefined();
         // Every producer of `usage.percentage` divides by `resolveContextLimit`, which is the 128k default for this model, so inverting the sample recovers a limit the host never reported.
         const inputTokens = 64_000;
         const percentage =
-            (inputTokens / resolveContextLimit(model.providerID, model.modelID)) * 100;
+            (inputTokens / resolveContextLimit(model.providerID, model.modelID, undefined)) * 100;
         expect(Math.round(inputTokens / (percentage / 100))).toBe(DEFAULT_CONTEXT_LIMIT);
         const messages = makeMessages(sessionId);
         (messages[0]!.info as Record<string, unknown>).model = model;

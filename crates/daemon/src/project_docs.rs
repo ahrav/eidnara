@@ -1,4 +1,4 @@
-//! Reads the configured project documents into canonical hash and escaped XML forms.
+//! Reads the configured project documents into one block of canonical, XML-escaped text.
 //!
 //! The user-tier `project_docs.files` list names the documents, in order; its default is
 //! `ARCHITECTURE.md`, then `STRUCTURE.md`. Each path is resolved beneath the project root with
@@ -20,7 +20,6 @@ use crate::confined_path::{open_beneath, openat2_refused};
 const DEFAULT_PROJECT_DOC_FILES: [&str; 2] = ["ARCHITECTURE.md", "STRUCTURE.md"];
 /// Entries one `project_docs.files` list may hold.
 const MAX_PROJECT_DOC_FILES: usize = 8;
-const PROJECT_DOCS_DELIMITER: &str = "\n\n---\n\n";
 pub(crate) const MAX_PROJECT_DOC_BYTES: u64 = 256 * 1024;
 /// The `<project-docs>` cap leaves at least three quarters of m0's durable text budget for other content.
 const MAX_PROJECT_DOCS_BLOCK_BYTES: usize = memory_store::MAX_DURABLE_TEXT_BYTES / 4;
@@ -76,11 +75,10 @@ fn admissible(entry: &str) -> bool {
         && crate::confined_path::check(entry).is_ok()
 }
 
-/// Both fields are empty when neither configured document is included.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectDocs {
+    /// Empty where no configured document is included.
     pub rendered_block: String,
-    pub canonical_hash: String,
     /// Entries follow `project_docs.files` order. Each entry records the raw bytes or the reason the reader skipped the document.
     pub(crate) reads: Vec<(DocumentPath, DocumentRead)>,
 }
@@ -145,13 +143,10 @@ fn escape_xml_into(text: &str, quote: bool, out: &mut String) {
 
 /// Lowercase hex SHA-256 of `bytes`. `ring` uses the CPU's SHA-256 instructions where the CPU has them.
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    hex(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref())
-}
-
-fn hex(digest: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut hex = String::with_capacity(2 * digest.len());
-    for &byte in digest {
+    let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+    let mut hex = String::with_capacity(2 * digest.as_ref().len());
+    for &byte in digest.as_ref() {
         hex.push(char::from(HEX[usize::from(byte >> 4)]));
         hex.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
@@ -300,8 +295,7 @@ pub(crate) fn restore_reads(
 /// descriptor, so a concurrent swap or growth cannot bypass it.
 /// If adding a file would exceed [`MAX_PROJECT_DOCS_BLOCK_BYTES`], the renderer skips that file and continues in list
 /// order.
-/// The hash covers each included file's configured path and canonical unescaped content in list order. A non-empty
-/// block places [`PROJECT_DOCS_FRAME`] on the first line after `<project-docs>`.
+/// A non-empty block places [`PROJECT_DOCS_FRAME`] on the first line after `<project-docs>`.
 /// `rendered_block` XML-escapes file names and content. This function does not
 /// panic for filesystem or decoding failures.
 pub fn read_project_docs_canonical(project_directory: &str, files: &[DocumentPath]) -> ProjectDocs {
@@ -315,8 +309,6 @@ pub fn read_project_docs_canonical(project_directory: &str, files: &[DocumentPat
             (path.clone(), read)
         })
         .collect();
-    // The hash covers each `file:{name}\n{canonical}` piece, the pieces joined by the delimiter.
-    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
     let mut rendered_block = String::new();
     let mut canonical = String::new();
     for (filename, read) in &reads {
@@ -342,35 +334,30 @@ pub fn read_project_docs_canonical(project_directory: &str, files: &[DocumentPat
         if rendered_block.is_empty() {
             rendered_block.extend([PROJECT_DOCS_OPEN, PROJECT_DOCS_FRAME, "\n\n"]);
         } else {
-            hash.update(PROJECT_DOCS_DELIMITER.as_bytes());
             rendered_block.push_str("\n\n");
         }
-        hash.update(b"file:");
-        hash.update(filename.as_str().as_bytes());
-        hash.update(b"\n");
-        hash.update(canonical.as_bytes());
         rendered_block.push_str("<file name=\"");
         escape_xml_into(filename.as_str(), true, &mut rendered_block);
         rendered_block.push_str("\">\n");
         escape_xml_into(&canonical, false, &mut rendered_block);
         rendered_block.push_str("\n</file>");
     }
-    let canonical_hash = if rendered_block.is_empty() {
-        String::new()
-    } else {
+    if !rendered_block.is_empty() {
         rendered_block.push_str(PROJECT_DOCS_CLOSE);
-        hex(hash.finish().as_ref())
-    };
+    }
 
     ProjectDocs {
         rendered_block,
-        canonical_hash,
         reads,
     }
 }
 
 const PROJECT_DOCS_OPEN: &str = "<project-docs>\n";
 const PROJECT_DOCS_CLOSE: &str = "\n</project-docs>";
+/// Stands for the documents where the store does not keep the message that holds them. The agent reads it, and a user whose
+/// agent quotes it, so it says what is missing, why, and what brings it back. It names the cause as the likely one, since
+/// the scan can also give up on text that takes it too much work, and promises of no remedy that it is enough.
+pub(crate) const WITHHELD_PROJECT_DOCS: &str = "<project-docs>\nEidnara left the project documents out of this prompt, that is, every file that the project_docs.files setting lists. With them in it, the prompt could not be checked for passwords and keys, or it was too long to be stored. Most often one value in a file is the cause: it runs on for more than 32 KiB, as an embedded certificate or image can, or its closing quotation mark is missing and it runs on into what follows. The files themselves are unchanged and can be read in the project. The documents come back once the prompt passes with them in it. A file that was mended counts in a new session, and in this one at the next fold. A change of the list counts in a new session, and in this one at the next fold after a restart of the harness. A shorter value, the missing quotation mark or a shorter list can be enough.\n</project-docs>";
 const FILE_ELEMENT_WRAPPER_BYTES: usize = "<file name=\"\">\n\n</file>".len();
 
 /// The length of `text` after [`escape_xml_into`] with the same `quote`.
@@ -516,32 +503,24 @@ mod tests {
             .replace('>', "&gt;")
     }
 
-    /// The block and hash as the per-piece formatting builds them: each piece canonicalized, formatted, and joined.
-    fn reference_docs(files: &[(&str, &str)]) -> (String, String) {
-        use sha2::Digest as _;
-        let mut hash_pieces = Vec::new();
-        let mut sections = Vec::new();
-        for (name, raw) in files {
-            let canonical = reference_canonical(raw);
-            hash_pieces.push(format!("file:{name}\n{canonical}"));
-            sections.push(format!(
-                "<file name=\"{}\">\n{}\n</file>",
-                reference_escape(name).replace('"', "&quot;"),
-                reference_escape(&canonical)
-            ));
+    /// The block as the per-piece formatting builds it: each piece canonicalized, formatted, and joined.
+    fn reference_block(files: &[(&str, &str)]) -> String {
+        let sections: Vec<String> = files
+            .iter()
+            .map(|(name, raw)| {
+                format!(
+                    "<file name=\"{}\">\n{}\n</file>",
+                    reference_escape(name).replace('"', "&quot;"),
+                    reference_escape(&reference_canonical(raw))
+                )
+            })
+            .collect();
+        if sections.is_empty() {
+            return String::new();
         }
-        if hash_pieces.is_empty() {
-            return (String::new(), String::new());
-        }
-        (
-            format!(
-                "<project-docs>\n{PROJECT_DOCS_FRAME}\n\n{}\n</project-docs>",
-                sections.join("\n\n")
-            ),
-            format!(
-                "{:x}",
-                sha2::Sha256::digest(hash_pieces.join(PROJECT_DOCS_DELIMITER).as_bytes())
-            ),
+        format!(
+            "<project-docs>\n{PROJECT_DOCS_FRAME}\n\n{}\n</project-docs>",
+            sections.join("\n\n")
         )
     }
 
@@ -575,9 +554,9 @@ mod tests {
             proptest::prop_assert_eq!(quoted, reference_escape(&raw).replace('"', "&quot;"));
         }
 
-        /// The rendered block and canonical hash equal the per-piece reference for either, both, or neither document.
+        /// The rendered block equals the per-piece reference for either, both, or neither document.
         #[test]
-        fn rendered_block_and_hash_match_the_reference(
+        fn rendered_block_matches_the_reference(
             architecture in proptest::option::of(doc_text()),
             structure in proptest::option::of(doc_text()),
         ) {
@@ -590,9 +569,7 @@ mod tests {
                 }
             }
             let docs = read_project_docs_canonical(dir.path().to_str().unwrap(), default_document_paths_for_test());
-            let (block, hash) = reference_docs(&files);
-            proptest::prop_assert_eq!(docs.rendered_block, block);
-            proptest::prop_assert_eq!(docs.canonical_hash, hash);
+            proptest::prop_assert_eq!(docs.rendered_block, reference_block(&files));
         }
     }
 
@@ -603,7 +580,6 @@ mod tests {
         paths: Option<Vec<String>>,
         files: Vec<(String, String)>, // (filename, raw body)
         rendered_block: String,
-        canonical_hash: String,
     }
     #[derive(Deserialize)]
     struct DocsGolden {
@@ -630,10 +606,6 @@ mod tests {
             assert_eq!(
                 docs.rendered_block, case.rendered_block,
                 "render mismatch case {n}"
-            );
-            assert_eq!(
-                docs.canonical_hash, case.canonical_hash,
-                "hash mismatch case {n}"
             );
         }
     }
@@ -831,25 +803,19 @@ mod tests {
         let docs = read(&[quoted]);
         assert_eq!(docs.rendered_block.len(), CAP);
         assert_eq!(
-            (docs.rendered_block, docs.canonical_hash),
-            reference_docs(&[(quoted, first.as_str())])
+            docs.rendered_block,
+            reference_block(&[(quoted, first.as_str())])
         );
 
         let over = format!("{first}x");
         assert!(over.len() as u64 <= MAX_PROJECT_DOC_BYTES);
         write_doc(dir.path(), quoted, &over);
         let docs = read(&[quoted]);
-        assert_eq!(
-            (docs.rendered_block.as_str(), docs.canonical_hash.as_str()),
-            ("", "")
-        );
+        assert_eq!(docs.rendered_block, "");
         assert_eq!(docs.reads[0].1, DocumentRead::Text(over));
         write_doc(dir.path(), "C.md", "gamma");
         let docs = read(&[quoted, "C.md"]);
-        assert_eq!(
-            (docs.rendered_block, docs.canonical_hash),
-            reference_docs(&[("C.md", "gamma")])
-        );
+        assert_eq!(docs.rendered_block, reference_block(&[("C.md", "gamma")]));
 
         let second = filling(&[("A.md", "alpha")], "B.md", CAP);
         write_doc(dir.path(), "A.md", "alpha");
@@ -857,14 +823,14 @@ mod tests {
         let docs = read(&["A.md", "B.md"]);
         assert_eq!(docs.rendered_block.len(), CAP);
         assert_eq!(
-            (docs.rendered_block, docs.canonical_hash),
-            reference_docs(&[("A.md", "alpha"), ("B.md", second.as_str())])
+            docs.rendered_block,
+            reference_block(&[("A.md", "alpha"), ("B.md", second.as_str())])
         );
         write_doc(dir.path(), "B.md", &format!("{second}x"));
         let docs = read(&["A.md", "B.md", "C.md"]);
         assert_eq!(
-            (docs.rendered_block, docs.canonical_hash),
-            reference_docs(&[("A.md", "alpha"), ("C.md", "gamma")])
+            docs.rendered_block,
+            reference_block(&[("A.md", "alpha"), ("C.md", "gamma")])
         );
     }
 
@@ -873,6 +839,6 @@ mod tests {
         let head = "a & b < c\nx";
         let mut files = before.to_vec();
         files.push((name, head));
-        format!("{head}{}", "x".repeat(cap - reference_docs(&files).0.len()))
+        format!("{head}{}", "x".repeat(cap - reference_block(&files).len()))
     }
 }

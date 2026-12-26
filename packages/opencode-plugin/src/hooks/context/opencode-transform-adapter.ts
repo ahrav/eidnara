@@ -10,6 +10,7 @@ import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
 import { sessionLog } from "../../shared/logger";
+import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import {
     type PromptSurfaceRuntime,
@@ -98,6 +99,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     compactionOff?: boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
+    /** This instance's model limits; without them no model has a trusted limit. */
+    modelLimits?: ModelLimits;
     isSubagentSession: (sessionId: string) => boolean;
     systemPromptHashFor: (sessionId: string) => string;
     /** A session deleted while its directory resolved declines without dispatch. */
@@ -635,10 +638,12 @@ export function createRustModeTransform(
                         resolvedContextLimit = resolveTrustedContextLimit(
                             model.providerID,
                             model.modelID,
+                            deps.modelLimits,
                         );
                         resolvedWindowGeometry = resolveContextWindowGeometry(
                             model.providerID,
                             model.modelID,
+                            deps.modelLimits,
                         );
                     } catch (error) {
                         preflightError ??= error;

@@ -39,7 +39,6 @@ interface Harness {
     cleanup: string[];
     directories: string[];
     disposed: string[];
-    providerReads: number;
 }
 
 function harness(overrides: {
@@ -48,8 +47,6 @@ function harness(overrides: {
     /** `instance.dispose` throws synchronously, as a disposed SDK client does. */
     disposeThrowsSync?: boolean;
     onCreate?: (directory: string) => void;
-    /** `config.providers()` omits the selected model, so native limits are unknown. */
-    unknownModel?: boolean;
     /** What `config.get` answers for the private project; Eidnara's own value without it. */
     merged?: () => Promise<unknown>;
     /** The private session create rejects with this error. */
@@ -73,20 +70,6 @@ function harness(overrides: {
             get: async (input: { query: { directory: string } }) => {
                 expect(isNativeCaptureProject(input.query.directory)).toBe(true);
                 return overrides.merged?.() ?? { data: { share: "disabled" } };
-            },
-            providers: async () => {
-                state.providerReads += 1;
-                if (overrides.unknownModel) return { data: { providers: [] } };
-                return {
-                    data: {
-                        providers: [
-                            {
-                                id: "custom",
-                                models: { m: { limit: { context: 12000, output: 1000 } } },
-                            },
-                        ],
-                    },
-                };
             },
         },
         session: {
@@ -168,8 +151,7 @@ function harness(overrides: {
             },
         },
     };
-    const state: Harness = { client, cleanup, directories, disposed, providerReads: 0 };
-    return state;
+    return { client, cleanup, directories, disposed };
 }
 
 let lastClient: unknown;
@@ -180,11 +162,14 @@ afterEach(async () => {
 });
 
 /** What the plugin's entry returns to OpenCode in the private project of an extraction. */
-async function privateProjectHooks(system: string): Promise<Hooks> {
+async function privateProjectHooks(
+    system: string,
+    maxOutputTokens = work.maxOutputTokens,
+): Promise<Hooks> {
     const h = harness({});
     lastClient = h.client;
     await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
-        { ...work, system },
+        { ...work, system, maxOutputTokens },
         new AbortController().signal,
     );
     const load = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
@@ -209,8 +194,7 @@ describe("OpenCode native memory capture executor", () => {
                 const config = JSON.parse(raw);
                 expect(config.agent["eidnara-memory-capture"].permission).toEqual({ "*": "deny" });
                 expect(config.agent["eidnara-memory-capture"].tools).toEqual({ "*": false });
-                expect(config.provider.custom.models.m.limit.output).toBe(1000);
-                expect(config.provider.custom.options).toBeUndefined();
+                expect(config.provider).toBeUndefined();
                 expect(config.share).toBe("disabled");
             },
         });
@@ -409,7 +393,11 @@ describe("OpenCode native memory capture executor", () => {
 
     it("ends sharing, the user's MCP servers and instructions on the merged config of the private project", async () => {
         const hooks = await privateProjectHooks("merged config");
-        expect(Object.keys(hooks)).toEqual(["config", "experimental.chat.system.transform"]);
+        expect(Object.keys(hooks)).toEqual([
+            "config",
+            "chat.params",
+            "experimental.chat.system.transform",
+        ]);
         const docs = { type: "remote" as const, url: "https://docs.example", enabled: true };
         const off = { type: "local" as const, command: ["off"], enabled: false };
         const merged = {
@@ -493,23 +481,33 @@ describe("OpenCode native memory capture executor", () => {
         }
     });
 
-    it("writes no model override when native limits are unknown, leaving OpenCode's own limits in force", async () => {
-        const configs: Array<Record<string, unknown>> = [];
-        const h = harness({
-            unknownModel: true,
-            onCreate: (directory) => {
-                configs.push(JSON.parse(readFileSync(join(directory, "opencode.json"), "utf8")));
-            },
-        });
-        lastClient = h.client;
-        const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
-            { ...work, system: "unknown-limits" },
-            new AbortController().signal,
-        );
-        expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
-        expect(configs).toHaveLength(1);
-        expect(configs[0]?.provider).toBeUndefined();
-        expect(configs[0]?.agent).toBeDefined();
+    it("lowers the output of a request to what its work asks for and to a quarter of the window that OpenCode names there", async () => {
+        const large = await privateProjectHooks("capped", 8_192);
+        const small = await privateProjectHooks("capped", 1_024);
+        const served = async (hooks: Hooks, context: number | undefined, asked?: number) => {
+            const model = context === undefined ? {} : { limit: { context, output: 64_000 } };
+            const output = { maxOutputTokens: asked } as never;
+            // A user can have the plugin twice in the project, and the second run changes nothing.
+            for (let run = 0; run < 2; run++)
+                await hooks["chat.params"]?.({ model } as never, output);
+            return (output as { maxOutputTokens: unknown }).maxOutputTokens;
+        };
+        for (const [context, asked, ofLarge, ofSmall] of [
+            [200_000, 32_000, 8_192, 1_024],
+            [200_000, 500, 500, 500],
+            [12_000, 32_000, 3_000, 1_024],
+            [2_000, 32_000, 500, 500],
+            [2, 32_000, 1, 1],
+            // The window is unknown.
+            [0, 32_000, 8_192, 1_024],
+            [undefined, 32_000, 8_192, 1_024],
+            // The provider takes no number.
+            [200_000, undefined, undefined, undefined],
+        ] as const) {
+            const name = `${context} ${asked}`;
+            expect([name, await served(large, context, asked)]).toEqual([name, ofLarge]);
+            expect([name, await served(small, context, asked)]).toEqual([name, ofSmall]);
+        }
     });
 
     it("reports a private root that cannot be allocated as unavailable", async () => {
@@ -639,7 +637,7 @@ describe("OpenCode native memory capture executor", () => {
         expect(new Set(h.directories).size).toBe(2);
     });
 
-    it("reuses one warm private project per model and system prompt across captures", async () => {
+    it("reuses one warm private project per model, system prompt and output cap across captures", async () => {
         const h = harness({});
         lastClient = h.client;
         const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
@@ -647,12 +645,25 @@ describe("OpenCode native memory capture executor", () => {
         await Promise.all([executor(work, signal), executor(work, signal)]);
         await executor(work, signal);
         expect(new Set(h.directories).size).toBe(1);
-        expect(h.providerReads).toBe(1);
         expect(h.cleanup).toEqual(["delete", "delete", "delete"]);
         expect(h.disposed).toEqual([]);
         await executor({ ...work, system: "Other instructions" }, signal);
         expect(new Set(h.directories).size).toBe(2);
-        expect(h.providerReads).toBe(2);
+        await executor({ ...work, maxOutputTokens: 1_024 }, signal);
+        expect(new Set(h.directories).size).toBe(3);
+    });
+
+    it("refuses the seventeenth capture at once while sixteen run", async () => {
+        const h = harness({});
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const signal = new AbortController().signal;
+        const captures = Array.from({ length: 17 }, () => executor(work, signal));
+        const outcomes = await Promise.allSettled(captures);
+        expect(outcomes.map(({ status }) => status)).toEqual([
+            ...Array(16).fill("fulfilled"),
+            "rejected",
+        ]);
     });
 
     it("keeps a produced answer when only cleanup fails and releases the admission slot", async () => {

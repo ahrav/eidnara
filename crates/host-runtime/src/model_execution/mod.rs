@@ -578,7 +578,7 @@ impl ModelExecutionComponent {
 
     /// The private run directories and crash-ownership records this host still holds once every run has returned.
     ///
-    /// `counted` holds the removals of private run files and of records that outlasted their bounded wait. Each count is a verdict reached when its run or refresh ended, and the job it waited on keeps running, so shutdown reads the registry: an entry that still names this process is residue, and a clear registry read once every filesystem job of this process has returned shows that each removal has returned and that no entry is still to be written. A removal that returned an error or was never attempted is counted apart, and `shutdown` reports that count beside this answer. The read repeats until then or until [`RESIDUE_SETTLE_GRACE`] ends, which gives a job still in flight the time to finish. A clear registry beside a job still running at the end of the grace, or a registry that cannot be read inside it, proves nothing, so the counted verdicts stand.
+    /// `counted` holds the removals of private run files and of records that outlasted their bounded wait. Each count is a verdict reached when its run or refresh ended, and the job it waited on keeps running, so shutdown reads the registry: an entry that still names this process is residue, and a clear registry read once every filesystem job of this process has returned shows that each removal has returned and that no entry is still to be written. A removal that returned an error or was never attempted is counted apart, and `shutdown` reports that count beside this answer. The read repeats until then or until [`RESIDUE_SETTLE_GRACE`] ends, which gives a job still in flight the time to finish. A clear registry beside a job still running at the end of the grace proves nothing, so the counted verdicts stand. A read that fails, or that the deadline cuts short, changes nothing: what the last whole read answered stands, and the counted verdicts where there was none.
     ///
     /// Shutdown reserves at least [`RESIDUE_READ_FLOOR`] for the registry check even if the drain consumes the grace.
     async fn residue_on_disk(
@@ -592,6 +592,8 @@ impl ModelExecutionComponent {
         let now = tokio::time::Instant::now();
         let deadline = grace_ends.max(now + RESIDUE_READ_FLOOR);
         let read_deadline = std::time::Instant::now() + (deadline - now);
+        // What the last whole read answered.
+        let mut answer = counted;
         loop {
             // Read before the registry, so a job that finishes between the two has its entry on disk for the read.
             let idle = subprocess::filesystem_jobs_idle();
@@ -604,18 +606,18 @@ impl ModelExecutionComponent {
                 })
             });
             let Ok(Ok(Ok(found))) = tokio::time::timeout_at(deadline, read).await else {
-                return counted;
+                return answer;
             };
-            if idle && found == subprocess::group_registry::OwnResidue::default() {
-                return (0, 0);
-            }
-            if tokio::time::Instant::now() + RESIDUE_POLL_INTERVAL >= grace_ends {
-                // The registry read is authoritative once all jobs return. While a job is running, its entry may appear after the read, so `counted` supplies a lower bound for each residue class.
-                return if idle {
-                    (found.run_dirs, found.records)
-                } else {
-                    (counted.0.max(found.run_dirs), counted.1.max(found.records))
-                };
+            // The registry read is authoritative once all jobs return. While a job is running, its entry may appear after the read, so `counted` supplies a lower bound for each residue class.
+            answer = if idle {
+                (found.run_dirs, found.records)
+            } else {
+                (counted.0.max(found.run_dirs), counted.1.max(found.records))
+            };
+            // `counted` holds a verdict here, so only a clear registry with every job returned answers `(0, 0)`.
+            if answer == (0, 0) || tokio::time::Instant::now() + RESIDUE_POLL_INTERVAL >= grace_ends
+            {
+                return answer;
             }
             tokio::time::sleep(RESIDUE_POLL_INTERVAL).await;
         }
@@ -775,6 +777,27 @@ mod tests {
             "the clear registry settles the verdicts once the job has returned"
         );
         job.join().expect("the job returns");
+    }
+
+    /// A failed read stands for one that the deadline cuts short: both take the same way out. The reads before it found a run directory that no verdict counted.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(start_paused = true)]
+    async fn a_registry_read_that_fails_leaves_the_answer_of_the_last_whole_read() {
+        let dir = tempfile::tempdir().expect("state root dir");
+        let root = StateRoot::resolve(Some(dir.path())).expect("state root resolves");
+        let runs = root.run_root().expect("run root");
+        let component = ModelExecutionComponent::new(Arc::new(NoRuns), root.clone());
+        let _entry =
+            subprocess::PrivateDir::create(&root, "model_execution-pi").expect("private run dir");
+        let _job = park();
+        let moves = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            std::fs::rename(&runs, runs.with_file_name("moved-aside")).expect("the run root moves");
+            assert!(subprocess::group_registry::own_residue(&root).is_err());
+        };
+        // The move comes first where both wake at once, so no read sees half of it.
+        let ((), answer) = tokio::join!(biased; moves, component.residue_on_disk((0, 1), grace()));
+        assert_eq!(answer, (1, 1));
     }
 
     const PROVIDERS: [&str; 7] = [

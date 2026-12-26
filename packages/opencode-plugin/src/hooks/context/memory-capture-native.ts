@@ -50,6 +50,8 @@ interface PrivateProject {
 interface CaptureState {
     /** Private project directories that exist on disk; hooks must not capture from them. */
     projects: Set<string>;
+    /** The output cap of each of `projects`, for the hooks that OpenCode loads there. */
+    outputCaps?: Map<string, number>;
     byKey: Map<string, PrivateProject>;
     inFlight: number;
 }
@@ -70,6 +72,9 @@ const state = (globals[CAPTURE_STATE] ??= (() => {
     });
     return created;
 })());
+// A copy of this plugin from an earlier release can have made the state, and it knows no caps.
+state.outputCaps ??= new Map();
+const outputCaps = state.outputCaps;
 
 /** This process alone registers owned private projects; repository configuration
  * cannot grant itself this guard or suppress normal capture. */
@@ -95,12 +100,17 @@ const INSTRUCTIONS_MAX_BYTES = 1024 * 1024;
  *   messages and memories. The user's MCP servers would each run once more, for a session that may call
  *   no tool; their entries stay, turned off, for a plugin that comes later and heeds what the user has
  *   turned off. OpenCode would read each file of `instructions`, and fetch each address, for every request.
+ * - `chat.params` lowers the output that OpenCode asks for to what the work asks for, and to a quarter of the
+ *   window that OpenCode names for the model in this project. The configuration that applies here is the user's own
+ *   and not that of the directory whose messages are read, so no other place knows these limits. A provider for
+ *   which OpenCode asks for no number takes none, and gets none here.
  * - The system prompt loses the user's global `AGENTS.md`, which OpenCode adds without the config. It is
  *   written for their conversations: one line on the form of an answer breaks the JSON that the daemon
  *   reads, and each call would pay for the whole file.
  */
 export function nativeCaptureHooks(directory: string): Hooks | undefined {
     if (!isNativeCaptureProject(directory)) return undefined;
+    const askedOutput = outputCaps.get(realpathSync(directory)) ?? Infinity;
     let reported = false;
     return {
         config: async (config) => {
@@ -112,6 +122,13 @@ export function nativeCaptureHooks(directory: string): Hooks | undefined {
                 ]),
             );
             config.instructions = [];
+        },
+        "chat.params": async (input, output) => {
+            if (typeof output.maxOutputTokens !== "number") return;
+            // A window of 0 is one that OpenCode does not know.
+            const window = input.model.limit?.context;
+            const quarter = window > 0 ? Math.max(1, Math.floor(window / 4)) : Infinity;
+            output.maxOutputTokens = Math.min(output.maxOutputTokens, askedOutput, quarter);
         },
         "experimental.chat.system.transform": async (_input, output) => {
             const own = authoredPrompt(directory);
@@ -203,52 +220,10 @@ function removeDirectory(directory: string, failures: string[]): void {
     try {
         rmSync(directory, { recursive: true, force: true });
         state.projects.delete(directory);
+        outputCaps.delete(directory);
     } catch (error) {
         failures.push(`remove: ${describeFailure(error)}`);
     }
-}
-
-/** The model's native limits from OpenCode's provider metadata, or `undefined` when they are
- * unknown: metadata timed out, listed no such model, or carried no usable numbers. An unknown
- * limit is never replaced by a guess, since an override above the real output cap would make
- * the provider reject every request. */
-async function nativeLimits(
-    client: EidnaraDeps["client"],
-    providerID: string,
-    modelID: string,
-    maxOutputTokens: number,
-): Promise<{ contextLimit: number; outputLimit: number } | undefined> {
-    let limit: { context?: number; output?: number } | undefined;
-    try {
-        const response = await withTimeout(
-            Promise.resolve(client.config.providers()),
-            2000,
-            "native model metadata timed out",
-        );
-        const info = normalizeSDKResponse(
-            response,
-            null as {
-                providers?: Array<{
-                    id?: string;
-                    models?: Record<string, { limit?: { context?: number; output?: number } }>;
-                }>;
-            } | null,
-            { preferResponseOnMissingData: true },
-        );
-        limit = info?.providers?.find((provider) => provider.id === providerID)?.models?.[modelID]
-            ?.limit;
-    } catch {
-        // Metadata is advisory; without it the private project keeps OpenCode's own model limits.
-    }
-    const usable = (value: unknown): value is number =>
-        typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-    if (!usable(limit?.context) || !usable(limit?.output)) return undefined;
-    const contextLimit = limit.context;
-    const outputLimit = Math.max(
-        1,
-        Math.min(maxOutputTokens, limit.output, Math.floor(contextLimit / 4)),
-    );
-    return { contextLimit, outputLimit };
 }
 
 const OPENCODE_CONFIG_NAMES = ["opencode.json", "opencode.jsonc", ".opencode"];
@@ -285,21 +260,14 @@ function isolateRoot(directory: string): void {
 /** A private project inherits native user-level providers/auth, never the source
  * repository's provider overrides. The only project config is authored here. */
 async function prepareProject(
-    client: EidnaraDeps["client"],
     directory: string,
-    work: { model: string; system: string; maxOutputTokens: number },
+    work: { system: string },
     pluginUrl: string,
 ): Promise<void> {
-    const separator = work.model.indexOf("/");
-    const providerID = work.model.slice(0, separator);
-    const modelID = work.model.slice(separator + 1);
-    const limits = await nativeLimits(client, providerID, modelID, work.maxOutputTokens);
     // A real root prevents native config discovery from walking into an outer checkout.
     isolateRoot(directory);
     // The authored config lives at the root; a `.opencode` directory would make OpenCode's
-    // config loader install `@opencode-ai/plugin` into it from the npm registry. The output cap
-    // is written only when the native limits are known; a guess above the real cap would make
-    // the provider reject every request, while OpenCode's own limits already bound the model.
+    // config loader install `@opencode-ai/plugin` into it from the npm registry.
     writeFileSync(
         join(directory, "opencode.json"),
         JSON.stringify({
@@ -320,22 +288,6 @@ async function prepareProject(
                     permission: { "*": "deny" },
                 },
             },
-            ...(limits
-                ? {
-                      provider: {
-                          [providerID]: {
-                              models: {
-                                  [modelID]: {
-                                      limit: {
-                                          context: limits.contextLimit,
-                                          output: limits.outputLimit,
-                                      },
-                                  },
-                              },
-                          },
-                      },
-                  }
-                : {}),
         })
             .replaceAll("{env:", "\\u007benv:")
             .replaceAll("{file:", "\\u007bfile:"),
@@ -376,15 +328,16 @@ function evictIdleProjects(client: EidnaraDeps["client"]): void {
 }
 
 function projectFor(
-    client: EidnaraDeps["client"],
     work: { model: string; system: string; maxOutputTokens: number },
     pluginUrl: string,
 ): PrivateProject {
-    const key = `${work.model}\0${createHash("sha256").update(work.system).digest("hex")}\0${work.maxOutputTokens}`;
+    const system = createHash("sha256").update(work.system).digest("hex");
+    const key = `${work.model}\0${system}\0${work.maxOutputTokens}`;
     const existing = state.byKey.get(key);
     if (existing) return existing;
     const directory = realpathSync(mkdtempSync(join(privateRootParent(), "eidnara-capture-")));
     state.projects.add(directory);
+    outputCaps.set(directory, work.maxOutputTokens);
     const project: PrivateProject = {
         key,
         directory,
@@ -394,7 +347,7 @@ function projectFor(
         lastUsed: Date.now(),
         retired: false,
     };
-    project.ready = prepareProject(client, directory, work, pluginUrl).catch((error) => {
+    project.ready = prepareProject(directory, work, pluginUrl).catch((error) => {
         if (state.byKey.get(key) === project) state.byKey.delete(key);
         removeDirectory(directory, []);
         throw error;
@@ -475,7 +428,7 @@ export function openCodeMemoryCaptureExecutor(
         if (state.inFlight >= MAX_IN_FLIGHT) throw new NativeCaptureError("provider_unavailable");
         let project: PrivateProject;
         try {
-            project = projectFor(client, work, pluginUrl);
+            project = projectFor(work, pluginUrl);
         } catch (error) {
             // Allocating the private root precedes any model call; its failure is not the model's.
             log.warn("[eidnara] native memory capture project unavailable", describeFailure(error));
