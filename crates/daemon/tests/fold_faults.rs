@@ -1504,7 +1504,7 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
             };
             let mut made = 0_u64;
             while goes_on() {
-                std::thread::sleep(Duration::from_millis(500 + dice.roll(8_000)));
+                std::thread::sleep(Duration::from_millis(3_000 + dice.roll(6_000)));
                 if !goes_on() {
                     break;
                 }

@@ -1316,3 +1316,95 @@ async fn a_stop_of_the_daemon_under_a_dial() {
         "a dial under a stop keeps a place of the daemon: {wrong:?}"
     );
 }
+
+/// The wait status of the fixture's process once it has ended, read from `/proc` before the
+/// process is reaped; `None` where it runs on past `within`.
+fn ended_with(pid: u32, within: Duration) -> Option<i32> {
+    let deadline = Instant::now() + within;
+    loop {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+        if fields.first() == Some(&"Z") {
+            return fields.last()?.parse().ok();
+        }
+        if Instant::now() > deadline {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A graceful shutdown is asked of the daemon while a submission of `H142_STATEMENTS` (24) typed
+/// statements is at work, and the daemon's process is stopped for `H142_SHUTDOWN_STOP_MS` (11,000,
+/// past the ten seconds of the host's `shutdown_deadline`) and continued. The daemon is then
+/// started again on the same data root and the harness flushes. Every statement is stored once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_of_the_daemon_inside_its_shutdown() {
+    use std::io::{BufRead, Write};
+    let count = env_count("H142_STATEMENTS", 24);
+    let stop = Duration::from_millis(env_count("H142_SHUTDOWN_STOP_MS", 11_000));
+    let mut wrong = Vec::new();
+    for delay in env_list("H142_DELAYS_MS", "0,10,40") {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let harness = Harness::start(root.path(), "stop-inside-shutdown").await;
+        harness.offer(0, count).await;
+        let work = harness.next().await.expect("the first next is answered");
+        assert_eq!(work_kind(&work), "extraction", "{work}");
+        let body = harness.submit_body(&work, whole_answer(&work));
+        let (client, route) = (std::sync::Arc::clone(&harness.client), harness.route);
+        let submit = tokio::spawn(async move { ask(&client, route, body, EXCHANGE).await });
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        // The shutdown is asked through the fixture's control socket, and a thread reads its answer.
+        let control = harness.fixture.control_path();
+        let asked = std::thread::spawn(move || {
+            let mut stream = std::os::unix::net::UnixStream::connect(control).ok()?;
+            stream
+                .set_read_timeout(Some(Duration::from_secs(60)))
+                .ok()?;
+            let request = json!({"id": 1, "command": {"name": "graceful-shutdown"}});
+            stream.write_all(format!("{request}\n").as_bytes()).ok()?;
+            let mut answer = String::new();
+            std::io::BufReader::new(stream)
+                .read_line(&mut answer)
+                .ok()?;
+            Some(answer.trim().to_owned())
+        });
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        let stopped = Stop::of(&harness.fixture);
+        let at_stop = queue(root.path());
+        tokio::time::sleep(stop).await;
+        drop(stopped);
+        let told = submit
+            .await
+            .expect("the submit task")
+            .map(|told| told.to_string());
+        let asked = asked.join().expect("the thread that asks for the shutdown");
+        let pid = harness.fixture.pid();
+        let status = tokio::task::spawn_blocking(move || ended_with(pid, Duration::from_secs(60)))
+            .await
+            .expect("the wait for the daemon's end");
+        let behind = queue(root.path());
+        let Harness {
+            mut fixture,
+            client,
+            ..
+        } = harness;
+        drop(client);
+        fixture.kill();
+        let again = Harness::start(root.path(), "stop-inside-shutdown").await;
+        let steps = again.drain(Duration::from_secs(180)).await;
+        let stored = again.stored(count).await;
+        println!(
+            "STOPWAIT shutdown, asked {delay} ms into a submission and stopped for {stop:?}: queue at the stop {at_stop:?}; the submit was told {told:?}; the shutdown was answered {asked:?}; the daemon's wait status {status:?}; queue behind its end {behind:?}; started again, the flush: {steps:?}; queue at the end {:?}, {}",
+            queue(root.path()),
+            tally(&stored)
+        );
+        if stored.iter().any(|count| *count != 1) {
+            wrong.push(format!("delay {delay} ms: {stored:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a statement is not stored once: {wrong:?}"
+    );
+}
