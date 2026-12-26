@@ -99,7 +99,12 @@ export function entryRow(
             const text = piMessageText(stored);
             const offer = userOffer(entry.id, text);
             if (offer !== text) {
-                const line = offer && text.startsWith(offer) ? { typedLine: offer } : {};
+                // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
+                const isLine =
+                    offer &&
+                    text.startsWith(offer) &&
+                    (offer as string & { isWellFormed(): boolean }).isWellFormed();
+                const line = isLine ? { typedLine: offer } : {};
                 return { ...row, userTyped: false, ...line, message };
             }
         }
