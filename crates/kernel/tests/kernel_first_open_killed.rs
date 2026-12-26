@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use kernel::schema::kernel_schema_digest;
-use kernel::{CommitIntent, KernelStore, kernel_baseline_digest};
+use kernel::{CommitIntent, KernelError, KernelStore, kernel_baseline_digest};
 use rusqlite::{Connection, OpenFlags};
 
 const ROOT_ENV: &str = "EIDNARA_TEST_KERNEL_FIRST_OPEN_ROOT";
@@ -145,26 +145,38 @@ fn a_root_whose_first_open_was_killed_at_a_sync_opens_again() {
     );
 }
 
-/// A first open whose sync of the root's holder fails is refused with nothing made below the root: a sync behind the
-/// first entry, and an error of it that is dropped, each fail here.
+/// A first open whose sync of a holder fails is refused with nothing made below the name that sync is to keep: a sync
+/// behind the first entry there, and an error of it that is dropped, each fail here. The holders are those of the root
+/// and of the directory above it, which the open makes too, both under a relative path, and that of a root which the
+/// process stands in.
 #[test]
-fn a_first_open_whose_sync_of_the_roots_holder_fails_makes_nothing_below_the_root() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let root = scratch.path().join("kernel");
-    let output = Command::new("strace")
-        .args(["-f", "-qq", "-e", "signal=none", "-P"])
-        .arg(scratch.path())
-        .args(["-e", "trace=fsync", "-e", "inject=fsync:error=EIO"])
-        .arg(std::env::current_exe().expect("this binary"))
-        .args(["--ignored", "--exact", CHILD_ROLE])
-        .env(ROOT_ENV, &root)
-        .output()
-        .expect("the test needs `strace` on the PATH");
-    let trace = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(trace.matches("(INJECTED)").count(), 1, "{trace}");
-    assert!(!output.status.success(), "the open went on: {trace}");
-    let below = std::fs::read_dir(&root).expect("the root").count();
-    assert_eq!(below, 0, "entries below a root whose name is not synced");
+fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
+    for (stands_in, root, holder, name) in [
+        ("", "made/kernel", "", "made"),
+        ("", "made/kernel", "made", "made/kernel"),
+        ("stands", ".", "", "stands"),
+    ] {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let at = |path: &str| scratch.path().join(path);
+        std::fs::create_dir_all(at(stands_in)).expect("the working directory");
+        let output = Command::new("strace")
+            .args(["-f", "-qq", "-e", "signal=none", "-P"])
+            .arg(at(holder).components().as_path())
+            .args(["-e", "trace=fsync", "-e", "inject=fsync:error=EIO"])
+            .arg(std::env::current_exe().expect("this binary"))
+            .args(["--ignored", "--exact", CHILD_ROLE])
+            .env(ROOT_ENV, root)
+            .current_dir(at(stands_in))
+            .output()
+            .expect("the test needs `strace` on the PATH");
+        let trace = String::from_utf8_lossy(&output.stderr);
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(trace.matches("(INJECTED)").count(), 1, "{name}: {trace}");
+        let refused = format!("the open: {:?}", KernelError::Io);
+        assert!(said.contains(&refused), "{name}: {said}");
+        let below = std::fs::read_dir(at(name)).expect("the directory").count();
+        assert_eq!(below, 0, "entries below {name}, whose name is not synced");
+    }
 }
 
 /// The main file and the journal below `root`, each by its bytes where it stands.

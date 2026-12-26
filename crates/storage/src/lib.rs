@@ -2005,46 +2005,44 @@ mod sqlite_backend {
         Ok(())
     }
 
-    /// Creates the store's directory `parent` and its missing ancestors, and syncs the directory that holds the name
-    /// of each: a power cut keeps a name only once the directory that holds it is synced, and takes every synced file
-    /// below a name it loses. Other systems than Unix open no directory as a file.
-    fn create_store_directory(parent: &Path) -> Result<(), StoreError> {
+    /// Creates the store's directory and its missing ancestors, the highest first, and syncs the directory that holds
+    /// the name of each before it makes the next: a power cut keeps a name only once the directory that holds it is
+    /// synced, and takes every synced file below a name it loses. Other systems than Unix open no directory as a file.
+    fn create_store_directory(directory: &Path) -> Result<(), StoreError> {
         // The lease refuses a directory another principal can rename in, so a directory
         // this crate creates is owner-only from the start rather than left to the umask.
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(not(unix))]
-        return builder.create(parent).map_err(StoreError::Io);
+        return builder.create(directory).map_err(StoreError::Io);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
-            let failed = |call: &str, holder: &Path, error: std::io::Error| {
-                StoreError::Io(std::io::Error::new(
-                    error.kind(),
-                    format!(
-                        "{call} of {}, whose sync keeps the store's directory: {error}",
-                        holder.display()
-                    ),
-                ))
-            };
-            let open = |holder| match std::fs::File::open(holder) {
-                Ok(file) => Ok((holder, file)),
-                Err(error) => Err(failed("open", holder, error)),
-            };
-            // The store's directory is listed where it stands too: its maker may have ended before the sync.
-            let named: Vec<&Path> = std::iter::once(parent)
-                .chain(parent.ancestors().skip(1).take_while(|path| !path.exists()))
+            let missing: Vec<&Path> = (directory.ancestors().skip(1))
+                .take_while(|path| !path.exists())
                 .collect();
-            let mut holders = named.iter().rev().filter_map(|path| path.parent());
-            // The highest holder stands, and it is opened ahead of the creation: an open refused here leaves no
-            // directory that the next one would take for a synced one.
-            let highest = holders.next().map(open).transpose()?;
-            builder.create(parent).map_err(StoreError::Io)?;
-            for holder in highest.map(Ok).into_iter().chain(holders.map(open)) {
-                let (holder, file) = holder?;
-                file.sync_all()
-                    .map_err(|error| failed("sync", holder, error))?;
+            // A store's directory that stands goes the same way: its maker may have ended before the sync.
+            for path in missing.into_iter().rev().chain([directory]) {
+                let Some(holder) = path.parent() else {
+                    continue;
+                };
+                let failed = |call: &str, error: std::io::Error| {
+                    StoreError::Io(std::io::Error::new(
+                        error.kind(),
+                        format!(
+                            "{call} of {}, whose sync keeps the store's directory: {error}",
+                            holder.display()
+                        ),
+                    ))
+                };
+                // The holder is opened ahead of the creation, so where it cannot be read nothing is made that the next
+                // open would take for a synced directory. The dot refuses a holder that is no directory; the open of a
+                // FIFO would wait.
+                let held =
+                    std::fs::File::open(holder.join(".")).map_err(|error| failed("open", error))?;
+                builder.create(path).map_err(StoreError::Io)?;
+                held.sync_all().map_err(|error| failed("sync", error))?;
             }
             Ok(())
         }

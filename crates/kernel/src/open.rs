@@ -301,8 +301,9 @@ impl KernelStore {
     /// marker ahead of any such rollback.
     ///
     /// The open answers [`KernelError::Io`] where the directory that holds
-    /// `root` cannot be opened for reading and synced: a commit answered there
-    /// could go with the root's name behind a power cut.
+    /// `root`, or an ancestor of it that this open makes, cannot be opened for
+    /// reading and synced: a commit answered there could go with that name
+    /// behind a power cut.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -1692,35 +1693,48 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// the live path by value. The returned descriptor is the directory whose mode
 /// was set, so the caller can hold that directory rather than reopen the name.
 ///
-/// Before it returns, and so before the store's first entry below the root, the
-/// holder of the root and of each ancestor made here is synced: a power cut keeps
-/// a name only once the directory that holds it is synced, and takes every synced
-/// file below a name it loses.
+/// Each directory made here and the root have a durable name before anything is
+/// made below them: see [`make_named`].
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
     let root = &std::path::absolute(root).map_err(|_| KernelError::Io)?;
-    // The root is listed where it stands too: its maker may have ended before
-    // this sync.
-    let named: Vec<&Path> = std::iter::once(root.as_path())
-        .chain(root.ancestors().skip(1).take_while(|path| !path.exists()))
-        .collect();
-    let open = |holder| File::open(holder).map_err(|_| KernelError::Io);
-    let mut holders = named.iter().rev().filter_map(|path| path.parent());
-    // The highest holder stands, and it is opened ahead of the creation: an open
-    // refused here leaves no directory that the next one would take for a synced
-    // one.
-    let highest = holders.next().map(open).transpose()?;
-    // Only the ancestors are created here. `create_dir_all` would create the
+    // Only the ancestors are created with `create_dir_all`. It would create the
     // root itself under the process umask, and the owner-only creation in
     // `prepare_private_dir` would then find it already present.
-    if let Some(parent) = root.parent() {
-        fs::create_dir_all(parent).map_err(|_| KernelError::Io)?;
+    let missing: Vec<&Path> = (root.ancestors().skip(1))
+        .take_while(|path| !path.exists())
+        .collect();
+    for path in missing.into_iter().rev() {
+        make_named(path, || {
+            fs::create_dir_all(path).map_err(|_| KernelError::Io)
+        })?;
     }
-    let directory = prepare_private_dir(root)?;
-    for holder in highest.map(Ok).into_iter().chain(holders.map(open)) {
-        sync_directory(&holder?).map_err(|_| KernelError::Io)?;
-    }
+    // A root that stands goes the same way: its maker may have ended before the
+    // sync.
+    let directory = make_named(root, || prepare_private_dir(root))?;
     let canonical = fs::canonicalize(root).map_err(|_| KernelError::Io)?;
     Ok((canonical, directory))
+}
+
+/// Makes the directory `path` with `make` and syncs the directory that holds its
+/// name. A power cut keeps a name only once the directory that holds it is synced,
+/// and takes every synced file below a name it loses.
+///
+/// The holder is opened ahead of `make`, so where it cannot be read nothing is made
+/// that the next open would take for a synced directory.
+fn make_named<T>(
+    path: &Path,
+    make: impl FnOnce() -> Result<T, KernelError>,
+) -> Result<T, KernelError> {
+    // The dot refuses a holder that is no directory; the open of a FIFO would wait.
+    let holder = (path.parent())
+        .map(|holder| File::open(holder.join(".")))
+        .transpose()
+        .map_err(|_| KernelError::Io)?;
+    let made = make()?;
+    if let Some(holder) = holder {
+        sync_directory(&holder).map_err(|_| KernelError::Io)?;
+    }
+    Ok(made)
 }
 
 /// A point during `KernelStore::open` at which a test hook runs. The open path

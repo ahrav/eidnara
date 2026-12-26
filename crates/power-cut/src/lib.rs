@@ -753,6 +753,12 @@ fn record_a_run(run_role: &str, scratch: &Path, outside: &Path) -> Record {
     };
     let trace = std::fs::read_to_string(&trace).expect("the trace");
     let mut unfinished: HashMap<&str, String> = HashMap::new();
+    // The process that made each child, from the line that ends in the child's number.
+    let makers: HashMap<&str, &str> = trace
+        .lines()
+        .filter(|line| line.contains("clone") || line.contains("fork"))
+        .filter_map(|line| Some((line.rsplit_once(" = ")?.1, line.split_once(' ')?.0)))
+        .collect();
     for (index, line) in trace.lines().enumerate() {
         let (pid, rest) = match line.split_once(char::is_whitespace) {
             Some((pid, rest)) if pid.bytes().all(|byte| byte.is_ascii_digit()) => {
@@ -771,6 +777,8 @@ fn record_a_run(run_role: &str, scratch: &Path, outside: &Path) -> Record {
             .strip_prefix("<... ")
             .and_then(|rest| rest.split_once("resumed>"))
         {
+            // The number is free ahead of the call's return, and another thread can hold it by then.
+            Some(("close ", _)) => continue,
             Some((_, tail)) => unfinished.remove(pid).unwrap_or_default() + tail,
             None => rest.to_owned(),
         };
@@ -780,11 +788,8 @@ fn record_a_run(run_role: &str, scratch: &Path, outside: &Path) -> Record {
         reader.line = index + 1;
         // A child's first calls can stand in the trace ahead of the return of the call that made it.
         if !reader.table_of.contains_key(pid)
-            && let Some((parent, head)) = unfinished.iter().find(|(_, head)| {
-                ["clone", "fork", "vfork"]
-                    .iter()
-                    .any(|made| head.starts_with(made))
-            })
+            && let Some(parent) = makers.get(pid)
+            && let Some(head) = unfinished.get(parent)
         {
             reader.adopt(pid, parent, head.contains("CLONE_FILES"));
         }
@@ -1119,6 +1124,11 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (scratch, outside) = (Scratch::new("store"), Scratch::new("harness"));
     let record = record_a_run(run_role, &scratch.0, &outside.0);
+    assert!(
+        record.unread.is_empty(),
+        "the record lacks these calls, so its states tell nothing of them: {:?}",
+        record.unread
+    );
     // The report's counts say what was built.
     let every = std::env::var(EVERY_ENV)
         .ok()
@@ -1298,11 +1308,6 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
         .iter()
         .rposition(|cut| cut.kind == "kill")
         .expect("a state");
-    assert!(
-        record.unread.is_empty(),
-        "the record lacks these calls, so its states tell nothing of them: {:?}",
-        record.unread
-    );
     assert_eq!(
         answer(whole_run),
         "OK",
