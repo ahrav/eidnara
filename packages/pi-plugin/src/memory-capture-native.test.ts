@@ -468,6 +468,24 @@ it("ends a stream that still sends text at the time limit, and its request with 
     expect(request?.aborted).toBe(true);
 });
 
+// Pi's context throws from each of its members once its session is replaced or reloaded.
+it("reports a lookup of the model that throws as provider_unavailable, and as cancelled behind the caller's abort", async () => {
+    const caller = new AbortController();
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => {
+                throw new Error("This extension context is stale");
+            },
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+    await expect(executor(work, caller.signal)).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    caller.abort();
+    await expect(executor(work, caller.signal)).rejects.toMatchObject({ code: "cancelled" });
+});
+
 const captureModel: Model<Api> = {
     id: "m",
     name: "custom",

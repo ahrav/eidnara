@@ -156,16 +156,17 @@ async function leasedModel(
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {
-        const model = await leasedModel(ctx, work.model, signal);
-        // A capture that has ended by now asks for no credential, which Pi could refresh for it.
-        if (signal.aborted) throw new NativeCaptureError("cancelled");
-        // A virtual model routes each request to a physical model that the lease does not name.
-        if (!model || isVirtualModel(model)) throw new NativeCaptureError("provider_unavailable");
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) abort();
         try {
+            const model = await leasedModel(ctx, work.model, signal);
+            // A capture that has ended by now asks for no credential, which Pi could refresh for it.
+            if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // A virtual model routes each request to a physical model that the lease does not name.
+            if (!model || isVirtualModel(model))
+                throw new NativeCaptureError("provider_unavailable");
             const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
             if (!auth.ok) throw new NativeCaptureError("provider_unavailable");
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
