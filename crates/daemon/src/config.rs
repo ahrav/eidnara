@@ -8409,8 +8409,14 @@ mod memory_switch_cases {
         "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-daemon.json"
     );
 
+    /// The table. Its top level is closed as a row is, so nothing beside the rows states a reading either.
     #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
     struct Table {
+        #[serde(rename = "description")]
+        _description: String,
+        #[serde(rename = "contract")]
+        _contract: Vec<String>,
         rows: Vec<Row>,
     }
 
@@ -8479,6 +8485,14 @@ mod memory_switch_cases {
         let read = reader_of(home.path().join("eidnara/eidnara"));
         let cache = Mutex::new(ConfigCache::default());
         let load = |user: &Files, files: &Files, suffix: &str| {
+            // The contract's second sentence. Without its tier's key a whole object reads as one whose keys were dropped, whatever a loader does with them.
+            let mut unset = objects_without(user, "smart_drops", true);
+            unset.extend(objects_without(files, "temporal_awareness", false));
+            assert!(
+                unset.is_empty(),
+                "{}{suffix}: a whole object without its tier's key in {unset:?}",
+                row.name
+            );
             place(&home.path().join("eidnara"), user);
             place(&project.path().join(".eidnara"), files);
             let config = ConfigCache::effective_for_project(&cache, &read, project.path());
@@ -8504,6 +8518,20 @@ mod memory_switch_cases {
             config.smart_drops,
             !config.temporal_awareness,
         )
+    }
+
+    /// The files of `files` that hold a whole object which does not set `key` to `set`.
+    fn objects_without<'a>(files: &'a Files, key: &str, set: bool) -> Vec<&'a String> {
+        let set = Value::Bool(set);
+        let lacks = |spec: &FileSpec| {
+            let FileSpec::Text { text, .. } = spec else {
+                return false;
+            };
+            let object = serde_json::from_str::<Value>(text).ok();
+            object.is_some_and(|object| object.is_object() && object.get(key) != Some(&set))
+        };
+        let files = files.iter().filter(|(_, spec)| lacks(spec));
+        files.map(|(name, _)| name).collect()
     }
 
     fn rows_of(text: &str) -> BTreeSet<&str> {
