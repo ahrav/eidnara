@@ -19954,6 +19954,8 @@ mod tests {
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]
     mod memory_auto_delivery_tests;
+    #[path = "memory_off_tests.rs"]
+    mod memory_off_tests;
     #[path = "memory_reviewer_switch_tests.rs"]
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]
