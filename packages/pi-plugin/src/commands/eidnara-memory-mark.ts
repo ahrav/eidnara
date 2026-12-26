@@ -39,6 +39,8 @@ const DROP_LEVEL: Record<DropWaitingAnswer["kind"], CtxStatusLevel> = {
     nothing_waits: "info",
     needs_confirmation: "warning",
     declined: "warning",
+    outdated: "warning",
+    no_project: "warning",
     failed: "error",
 };
 
@@ -141,6 +143,7 @@ export function registerEidnaraMemoryMarkCommand(
                 const answer = await deps.lifetimes.run(sessionId, async (signal) =>
                     dropWaitingMessages({
                         args: drops.args,
+                        project: projectRoot,
                         harness: "Pi",
                         call: (body) =>
                             callDaemonSession(deps.daemon, ctx, method, {

@@ -29,7 +29,9 @@ pub(crate) use native::NativeCaptureState;
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
 
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::hash::BuildHasher;
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -40,12 +42,11 @@ use context_core::redaction::{
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{
-    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, UnpreparedCaptures,
-};
+use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
@@ -86,6 +87,46 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
     + native::RETAINED_BYTES_BOUND;
+
+/// The `through` of a count of what waits: the highest row that it holds, and signs of the question that was counted for.
+/// Within one process a later message always stands above it.
+struct CountedThrough {
+    row: i64,
+    signs: u16,
+}
+
+impl CountedThrough {
+    /// The count of what waits from `harness` in `project`, or in every project without one. The signs differ from one
+    /// process to the next, which can give the number of a row out again, and from one question to another: a yes covers
+    /// what its own question counted, also where the user takes its line into another project or changes it.
+    fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
+        static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
+        Self {
+            row,
+            signs: KEYED.hash_one((harness, project)) as u16,
+        }
+    }
+
+    /// Takes a text that this type writes, and no other spelling of the same numbers.
+    fn parse(text: &str) -> Option<Self> {
+        let (row, signs) = text.split_once('-')?;
+        let read = Self {
+            row: row.parse().ok()?,
+            signs: u16::from_str_radix(signs, 16).ok()?,
+        };
+        (read.row > 0 && read.to_string() == text).then_some(read)
+    }
+
+    fn answers(&self, harness: &str, project: Option<&str>) -> bool {
+        self.signs == Self::new(self.row, harness, project).signs
+    }
+}
+
+impl std::fmt::Display for CountedThrough {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}-{:04x}", self.row, self.signs)
+    }
+}
 
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.
@@ -2627,8 +2668,9 @@ impl HandlerCore {
         }
     }
 
-    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. No tool of
-    /// a model reaches this.
+    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
+    /// says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
+    /// reaches this.
     pub(crate) async fn handle_memory_capture_drop(
         &self,
         channel: RouteHandle,
@@ -2638,7 +2680,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.drop",
-            &["all", "preview"],
+            &["all", "preview", "through"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
@@ -2649,31 +2691,60 @@ impl HandlerCore {
                 "memory.capture.drop requires the booleans all and preview",
             );
         };
+        let through = match request.get("through") {
+            None => None,
+            Some(bound) => match bound.as_str().and_then(CountedThrough::parse) {
+                Some(bound) if !preview => Some(bound),
+                _ => {
+                    return invalid_params_error(
+                        "memory.capture.drop takes the through of a count, for a drop alone",
+                    );
+                }
+            },
+        };
+        let (project, harness) = (capture_project(&binding), binding.harness);
+        let scope = (!all).then_some(project.as_str());
+        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope)) {
+            return respond(json!({"state":"outdated"}));
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
+        let review_reads = self.review_reads.clone();
         kernel_routes::blocking(move || {
-            let (project, harness) = (capture_project(&binding), &binding.harness);
-            let (state, waited) = if preview {
-                ("waiting", store.unprepared_by_project(&project, harness))
+            // It takes what the user said from the store of sources, which a drop leaves as it is.
+            let reads = review_reads.word();
+            let answer = if preview {
+                let waiting = store.unprepared_by_project(&project, &harness, all);
+                waiting.map(|waiting| {
+                    let mut answer = json!({"state":"waiting","count":waiting.count,
+                        "elsewhere":waiting.elsewhere});
+                    if let Some(row) = waiting.through {
+                        let scope = (!all).then_some(project.as_str());
+                        let through = CountedThrough::new(row, &harness, scope);
+                        answer["through"] = json!(through.to_string());
+                    }
+                    answer
+                })
             } else {
-                let dropped = store.drop_unprepared_captures(&project, harness, all, now_ms());
-                ("dropped", dropped)
+                let through = through.map(|bound| bound.row);
+                let dropped =
+                    store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                dropped.map(|dropped| {
+                    json!({"state":"dropped","count":dropped.count,"since":dropped.since,
+                        "elsewhere":dropped.elsewhere})
+                })
             };
-            match waited {
-                Ok(UnpreparedCaptures {
-                    in_project,
-                    elsewhere,
-                }) => {
-                    let (count, elsewhere) = if all {
-                        (in_project + elsewhere, 0)
-                    } else {
-                        (in_project, elsewhere)
-                    };
-                    respond(json!({"state":state,"count":count,"elsewhere":elsewhere}))
-                }
-                Err(_) => respond(json!({"state":"store_failed"})),
+            let Ok(mut answer) = answer else {
+                return respond(json!({"state":"store_failed"}));
+            };
+            match reads {
+                ReviewReads::Nothing => {}
+                ReviewReads::Unanswered => answer["review_of"] = json!("unanswered"),
+                ReviewReads::Sessions => answer["review_of"] = json!("sessions"),
+                ReviewReads::Memories => answer["review_of"] = json!("memories"),
             }
+            respond(answer)
         })
         .await
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))

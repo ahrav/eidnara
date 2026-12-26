@@ -1,20 +1,33 @@
 import { describe, expect, it } from "bun:test";
-import { type DropWaitingInput, dropWaitingMessages, parseDropWaitingArgs } from "./drop-waiting";
+import {
+    type DropWaitingBody,
+    type DropWaitingInput,
+    dropWaitingMessages,
+    parseDropWaitingArgs,
+} from "./drop-waiting";
 import { parseMemoryListArgs } from "./memory-list";
 
-/** A daemon in whose queues `here` and `elsewhere` messages wait. */
-function daemon(here: number, elsewhere: number) {
-    const sent: Array<{ all: boolean; preview: boolean }> = [];
-    const call = async (body: { all: boolean; preview: boolean }) => {
+const THROUGH = "812-9f3c";
+
+/** A daemon in whose queues `here` and `elsewhere` messages wait, and `later` ones once it has counted. */
+function daemon(here: number, elsewhere: number, later = 0) {
+    const sent: DropWaitingBody[] = [];
+    const call = async (body: DropWaitingBody) => {
         sent.push(body);
         const answer = body.all
             ? { count: here + elsewhere, elsewhere: 0 }
             : { count: here, elsewhere };
-        if (!body.preview) {
-            here = 0;
-            if (body.all) elsewhere = 0;
+        if (body.preview) {
+            return {
+                state: "waiting",
+                ...answer,
+                ...(answer.count > 0 ? { through: THROUGH } : {}),
+            };
         }
-        return { state: body.preview ? "waiting" : "dropped", ...answer };
+        const since = body.through === undefined ? 0 : later;
+        here = 0;
+        if (body.all) elsewhere = 0;
+        return { state: "dropped", since, ...answer };
     };
     return { sent, call };
 }
@@ -24,6 +37,7 @@ async function answerTo(line: string, input: Partial<DropWaitingInput>) {
     if (!parsed?.ok) throw new Error(`not parsed: ${line}`);
     return dropWaitingMessages({
         args: parsed.args,
+        project: "/work/a",
         harness: "Pi",
         call: async () => ({}),
         isCancelled: () => false,
@@ -42,7 +56,19 @@ describe("drop-waiting", () => {
             expect(parseDropWaitingArgs(line)).toEqual({ ok: true, args: { all, confirmed } });
             expect(parseMemoryListArgs(line)).toBeUndefined();
         }
-        for (const line of ["drop-waiting al", "drop-waiting all all", "drop-waiting mem_1"]) {
+        expect(parseDropWaitingArgs(`drop-waiting all up-to-${THROUGH} --yes`)).toEqual({
+            ok: true,
+            args: { all: true, confirmed: true, through: THROUGH },
+        });
+        for (const line of [
+            "drop-waiting al",
+            "drop-waiting all all",
+            "drop-waiting mem_1",
+            `drop-waiting up-to-${THROUGH}`,
+            `drop-waiting up-to-${THROUGH} up-to-${THROUGH} --yes`,
+            "drop-waiting up-to-812 --yes",
+            "drop-waiting up-to-0812-9f3c --yes",
+        ]) {
             expect(parseDropWaitingArgs(line)).toMatchObject({ ok: false });
         }
         for (const line of ["", "list drop-waiting", "drop", "mark_stale drop-waiting"]) {
@@ -55,11 +81,13 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: "## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project that wait to be read for memory? A long one counts as several. Nothing of them is remembered.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting --yes",
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. No memory is made of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c --yes',
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
-        expect(everywhere?.text).toEndWith("\n/eidnara-memory-mark drop-waiting all --yes");
+        expect(everywhere?.text).toEndWith(
+            "\n/eidnara-memory-mark drop-waiting all up-to-812-9f3c --yes",
+        );
         const declined = await answerTo("drop-waiting", { call, confirm: async () => false });
         expect(declined?.kind).toBe("declined");
         expect(sent.map(({ preview }) => preview)).toEqual([true, true, true]);
@@ -75,24 +103,106 @@ describe("drop-waiting", () => {
         const dropped = await answerTo("drop-waiting", { call, confirm });
         expect(questions).toEqual([
             "Drop 1 message",
-            "Drop 1 message of this project that waits to be read for memory? It can be a part of a longer one. Nothing of it is remembered.",
+            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. No memory is made of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.',
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
-            text: "## Eidnara Memory: Dropped\n\n1 message dropped. It can be a part of a longer one. No memory is made of it.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.",
+            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. No memory is made of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
         });
         expect(sent).toEqual([
             { all: false, preview: true },
-            { all: false, preview: false },
+            { all: false, preview: false, through: THROUGH },
         ]);
 
         const nothing = await answerTo("drop-waiting", { call });
         expect(nothing?.kind).toBe("nothing_waits");
         expect(nothing?.text).toContain("2 more wait in other projects.");
         const rest = await answerTo("drop-waiting all --yes", { call });
-        expect(rest?.text).toContain("2 messages dropped. A long one counts as several.");
+        expect(rest?.text).toContain(
+            "2 messages of all your projects in Pi dropped. A long one counts as several.",
+        );
         expect(rest?.text).not.toContain("other projects");
         expect(sent.at(-1)).toEqual({ all: true, preview: false });
+    });
+
+    it("says in the question and in the receipt which review reads on, or that nobody could tell", async () => {
+        for (const [count, them] of [
+            [1, "it"],
+            [2, "them"],
+        ] as const) {
+            const unanswered = ` Eidnara could not tell whether a review is on. One that is on can still read ${them}.`;
+            for (const [reviewOf, sentence] of [
+                ["sessions", ` The review of sessions can still read ${them}.`],
+                ["memories", ` The review of memories can still read ${them}.`],
+                ["unanswered", unanswered],
+                ["files", undefined],
+                [undefined, undefined],
+            ]) {
+                const { call } = daemon(count, 0);
+                const review = reviewOf === undefined ? {} : { review_of: reviewOf };
+                let question = "";
+                const answer = await answerTo("drop-waiting", {
+                    call: async (body) => ({ ...(await call(body)), ...review }),
+                    confirm: async (_title, text) => {
+                        question = text;
+                        return true;
+                    },
+                });
+                expect(answer?.kind).toBe("dropped");
+                for (const text of [question, answer?.text ?? ""]) {
+                    expect(text).toContain(`No memory is made of ${them}, `);
+                    if (sentence === undefined) expect(text).not.toContain("review");
+                    else expect(text).toContain(sentence);
+                }
+            }
+        }
+    });
+
+    it("drops what the question counted, and says how many came since", async () => {
+        const yes = `drop-waiting up-to-${THROUGH} --yes`;
+        for (const [here, later, text] of [
+            [2, 1, "1 message came since the question and waits. To be asked about it, run:\n"],
+            [0, 3, "3 messages came since the question and wait. To be asked about them, run:\n"],
+        ] as const) {
+            const { sent, call } = daemon(here, 0, later);
+            const answer = await answerTo(yes, { call });
+            expect(sent).toEqual([{ all: false, preview: false, through: THROUGH }]);
+            expect(answer?.kind).toBe(here === 0 ? "nothing_waits" : "dropped");
+            expect(answer?.text).toContain(`${text}/eidnara-memory-mark drop-waiting`);
+            expect(answer?.text).not.toContain("No message of this project");
+        }
+    });
+
+    it("asks for no one project where the harness named none, and drops those of all", async () => {
+        for (const line of ["drop-waiting", "drop-waiting --yes"]) {
+            const { sent, call } = daemon(2, 1);
+            const answer = await answerTo(line, { call, project: undefined });
+            expect(sent).toEqual([]);
+            expect(answer?.kind).toBe("no_project");
+            expect(answer?.text).toContain("Nothing was dropped.");
+        }
+        const { call } = daemon(2, 1);
+        const all = await answerTo("drop-waiting all --yes", { call, project: undefined });
+        expect(all?.kind).toBe("dropped");
+    });
+
+    it("drops nothing by a count of an earlier daemon, or by one that names no bound", async () => {
+        const outdated = await answerTo(`drop-waiting all up-to-${THROUGH} --yes`, {
+            call: async () => ({ state: "outdated" }),
+        });
+        expect(outdated?.kind).toBe("outdated");
+        expect(outdated?.text).toContain("Nothing was dropped. To be asked again, run:");
+        expect(outdated?.text).toEndWith("\n/eidnara-memory-mark drop-waiting all");
+        const sent: DropWaitingBody[] = [];
+        const unbound = await answerTo("drop-waiting", {
+            call: async (body) => {
+                sent.push(body);
+                return { state: "waiting", count: 2, elsewhere: 0 };
+            },
+            confirm: async () => true,
+        });
+        expect(unbound?.kind).toBe("failed");
+        expect(sent).toEqual([{ all: false, preview: true }]);
     });
 
     it("says after a lost answer that messages may be gone, and before it that none is", async () => {

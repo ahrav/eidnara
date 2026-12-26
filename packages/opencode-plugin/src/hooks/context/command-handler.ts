@@ -547,6 +547,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     kernelClient?: KernelClientResolver;
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+    /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
+    namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
@@ -645,11 +647,18 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     if (!drops.ok)
                         return `## Eidnara Memory: Invalid Arguments\n\n${drops.message}`;
                     const method = "memory.capture.drop";
+                    const project = await deps.namedProjectRoot?.(sessionId);
                     const dropped = await dropWaitingMessages({
                         args: drops.args,
+                        project,
                         harness: "OpenCode",
                         call: (body) =>
-                            callRust(method, { method, session_id: sessionId, ...body }),
+                            callRust(
+                                method,
+                                { method, session_id: sessionId, ...body },
+                                undefined,
+                                project,
+                            ),
                         isCancelled: () =>
                             signal.aborted || deps.isSessionDeleted?.(sessionId) === true,
                     });

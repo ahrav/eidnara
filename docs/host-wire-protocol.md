@@ -2080,14 +2080,32 @@ called.
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
 or with `all` those of every project of the route's harness. The booleans `all`
-and `preview` are both required, and `preview` counts and writes nothing. A
+and `preview` are both required, and `preview` counts and writes nothing. Its
+answer names as `through` the last source that it counted, where it counted any: a whole number from 1 to
+9,223,372,036,854,775,807 without a leading zero, `-`, and four lower-case hexadecimal digits. A client
+changes nothing in it, and any other text is `invalid_params`. A drop that sends it back takes nothing
+that was queued behind the count; a drop without it takes all that waits. A
+`preview` that sends it is `invalid_params`. A
 source is dropped as one that expires (`memory.capture`, above): its text is
 released, its identity is retained for 30 days, and an extraction that is out
-stores nothing for it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
+stores nothing for it. That identity holds the id of its session, so what a fork
+offers of the same message is a new source. The store of sources is not touched and keeps the
+message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
+read it there, send it and change a memory by it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
 up, and the capture switches are not asked. The answer is
-`{"state":"waiting","count":3,"elsewhere":5}`, with `dropped` as its state behind
-a drop: `count` is what the request covers, and `elsewhere` what waits in the other
-projects of the harness, always 0 with `all`. Where the store refuses, the answer
+`{"state":"waiting","count":3,"elsewhere":5,"through":"812-9f3c"}`, and behind a
+drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
+counted or dropped, `since` what the request covers and was queued behind `through`,
+which still waits, and `elsewhere` what waits in the other projects of the harness,
+always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
+at the call, has `memory_reviewer.enabled` on with a model: `"sessions"` under `review`
+`session` and an `apply` other than `propose`, and `"memories"` under any other setting.
+It is `"unanswered"` where that file gave no answer within two seconds. There is no such member
+otherwise. A client says then, in its question and in its receipt, that this review can still read the
+messages, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
+order of two sources is known within one process of the daemon alone, and a drop covers what its own question
+counted. One of an earlier process, of another project or harness, or of a count with another `all` drops nothing
+and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
 is `store_failed`. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 

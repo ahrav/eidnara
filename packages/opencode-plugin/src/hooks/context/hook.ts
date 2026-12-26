@@ -270,6 +270,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) clearDeletedSessionRoutingState(sessionId);
         return projectRoot;
     };
+    // A read that failed pins the launch directory, and one that comes later names another: then neither is certain.
+    const namedProjectRoot = async (sessionId: string): Promise<string | undefined> => {
+        const projectRoot = await projectRootForCommand(sessionId);
+        return namedDirectoryBySession.get(sessionId) === projectRoot ? projectRoot : undefined;
+    };
 
     /**
      * `resolveLiveModel` prefers entries in `liveModelBySession` populated by chat and event hooks.
@@ -1100,6 +1105,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryNotice: memoryExtractionNotice(deps.config),
         offersCapture: () => !captureDisabled(),
         resolveProjectRoot: projectRootForCommand,
+        namedProjectRoot,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
         lifetimes: commandLifetimes,
         isSubagentSession,

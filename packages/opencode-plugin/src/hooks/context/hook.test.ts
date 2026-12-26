@@ -5877,6 +5877,70 @@ describe("eidnara hook", () => {
         expect(promptMock).not.toHaveBeenCalled();
     });
 
+    it("drops what waits in the directory that OpenCode names for the session, never in the launch directory", async () => {
+        useTempDataHome("hook-drop-waiting-");
+        const named = async ({ path }: { path: { id: string } }) => ({
+            data: hostSession(path.id, "/project/b"),
+        });
+        const fails = async () => {
+            throw new Error("OpenCode does not answer");
+        };
+        for (const [first, second, dropsIn] of [
+            [named, named, "/project/b"],
+            [fails, fails, undefined],
+            // The first read has pinned the launch directory, so the name of the second comes too late.
+            [fails, named, undefined],
+        ] as const) {
+            __sessionDirectoryTest.setRetryDelayMs(0);
+            const fake = createFakeModuleClient(({ body }) => {
+                const { preview } = body as { preview?: boolean };
+                const state = preview ? "waiting" : "dropped";
+                return { state, count: 2, elsewhere: 0, ...(preview ? { through: "1-0000" } : {}) };
+            });
+            const client = createClientMock();
+            client.session.get = mock(first) as never;
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        directory: "/project/a",
+                        rustModeModuleClient: fake.client,
+                    }),
+                ),
+            );
+            const drop = (words: string) =>
+                answerOf(
+                    hook["command.execute.before"](
+                        {
+                            command: "eidnara-memory-mark",
+                            sessionID: "ses-drop",
+                            arguments: `drop-waiting ${words}`,
+                        },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+            try {
+                const answers = [await drop("")];
+                client.session.get = mock(second) as never;
+                answers.push(await drop("--yes"));
+                const roots = dropsIn === undefined ? [] : [dropsIn, dropsIn];
+                expect(fake.calls.map((call) => call.projectRoot)).toEqual(roots);
+                for (const answer of answers) {
+                    expect(answer).toContain(
+                        dropsIn === undefined
+                            ? "OpenCode did not say for certain which project this session belongs to."
+                            : `2 messages of this project in OpenCode ("${dropsIn}")`,
+                    );
+                }
+                fake.calls.length = 0;
+                expect(await drop("all --yes")).toContain("of all your projects in OpenCode");
+                expect(fake.calls).toHaveLength(1);
+            } finally {
+                __sessionDirectoryTest.reset();
+            }
+        }
+    });
+
     it.each([
         ["names the summarizer setup with no summarizer chain", {}, true],
         ["omits it under a summarizer chain", { history_summarizer: FOLDING_SUMMARIZER }, false],

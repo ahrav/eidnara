@@ -158,9 +158,10 @@ sessions, and a long session keeps working inside its context window.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
-  the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, and in RPC mode
-  it goes to a notification; neither adds an entry to the session. With `--mode json` the event carries the rows,
-  which also remain in the session. A list that an earlier version kept is still in its session.
+  the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, as every answer of
+  this command does there, and in RPC mode it goes to a notification; neither adds an entry to the session. With
+  `--mode json` the event carries the rows, which also remain in the session. A list that an earlier version kept is
+  still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
@@ -423,9 +424,12 @@ What a fresh install does:
   can be sent with the second one: Eidnara does not keep two accounts apart in one project folder. Look at that count
   before you change a key or a sign-in. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of
   every project of this harness; it asks first, or tells you the line that ends in `--yes`. No memory is made of what it
-  dropped, also when its session is opened again. What a model has read already stays. What is at a model at that moment
-  has been sent, and no memory is made of it either. The harness still has its sessions: one that you open again sends
-  its history to whatever model you then use. The daemon compares the keys when a session opens, for the models that
+  dropped, also when its session is opened again within 30 days. A fork that you made of that session can offer the
+  messages again. Where you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its
+  reviews read what you said from the store of sources, which keeps it that long and which a drop leaves as it is, so they
+  can send what you dropped and change a memory by it. What a model has read already stays. What is at a model at that
+  moment has been sent, and no memory is made of it either. The harness still has its sessions: one that you open again
+  sends its history to whatever model you then use. The daemon compares the keys when a session opens, for the models that
   your configuration names at that time. So before you name a model of another provider or turn the review on, know that
   what was kept until then can be sent to it under the key of any session of the project. What it compares are
   `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other

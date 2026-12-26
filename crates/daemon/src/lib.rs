@@ -3067,6 +3067,8 @@ pub struct HandlerCore {
     capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
     pasted_text: memory_capture::UserConsent,
+    /// Which review the user's file has on, which reads what a drop of waiting messages leaves in the store of sources.
+    review_reads: memory_capture::UserConsent<config::ReviewReads>,
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
     capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
@@ -4241,6 +4243,10 @@ impl Handler {
                 config_home,
                 ConfigCache::pasted_text_enabled,
             ),
+            review_reads: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                ConfigCache::review_reads,
+            ),
             #[cfg(test)]
             capture_yeses: Arc::default(),
             #[cfg(test)]
@@ -4909,6 +4915,10 @@ impl Handler {
             capture_changed_ms,
             pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
+            review_reads: {
+                let reads = config.review_reads();
+                memory_capture::UserConsent::of(move || reads)
+            },
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -46247,33 +46257,189 @@ mod tests {
         queue(&key, "pi", "m2", 8);
         assert_eq!(waiting(), Some(json!({ "count": 2, "oldest_at_ms": 7 })));
 
-        let ask = |all: Value, preview: Value| {
-            let request = json!({"method":"memory.capture.drop","session_id":"ses","all":all,"preview":preview});
+        let ask = |body: Value| {
+            let mut request = json!({"method":"memory.capture.drop","session_id":"ses"});
+            for (name, value) in body.as_object().unwrap() {
+                request[name] = value.clone();
+            }
             handler.dispatch_value_for_test(test_route(7), request)
         };
-        for (all, preview) in [(Value::Null, json!(true)), (json!(true), json!("no"))] {
-            let refused = ask(all, preview).await;
+        for wrong in [
+            json!({"all": null, "preview": true}),
+            json!({"all": true, "preview": "no"}),
+            json!({"all": true, "preview": true, "through": "1-0000"}),
+            json!({"all": true, "preview": false, "through": 1}),
+            json!({"all": true, "preview": false, "through": "+1-0000"}),
+            json!({"all": true, "preview": false, "through": "01-0000"}),
+            json!({"all": true, "preview": false, "through": "0-0000"}),
+            json!({"all": true, "preview": false, "through": "1-000A"}),
+            json!({"all": true, "preview": false, "through": "1-000"}),
+            json!({"all": true, "preview": false, "through": "1-+000"}),
+            json!({"all": true, "preview": false, "through": "-1-0000"}),
+            json!({"all": true, "preview": false, "through": "9223372036854775808-0000"}),
+        ] {
+            let refused = ask(wrong.clone()).await;
             assert!(
                 matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
-                "{refused:?}"
+                "{wrong}: {refused:?}"
             );
         }
-        for (all, preview, state, count, elsewhere) in [
-            (false, true, "waiting", 2, 1),
-            (true, true, "waiting", 3, 0),
-            (false, false, "dropped", 2, 1),
-            (true, false, "dropped", 1, 0),
-            (true, false, "dropped", 0, 0),
-        ] {
-            let outcome = ask(json!(all), json!(preview)).await;
+        let counted = async |all: bool| {
+            let mut answer = tool_body(ask(json!({"all": all, "preview": true})).await);
+            let through = answer.as_object_mut().unwrap().remove("through").unwrap();
+            (answer, through)
+        };
+        let dropped = async |all: bool, through: Option<&Value>| {
+            let mut body = json!({"all": all, "preview": false});
+            if let Some(through) = through {
+                body["through"] = through.clone();
+            }
+            tool_body(ask(body).await)
+        };
+        let (answer, _) = counted(true).await;
+        assert_eq!(answer, json!({"state":"waiting","count":3,"elsewhere":0}));
+        let (answer, through) = counted(false).await;
+        assert_eq!(answer, json!({"state":"waiting","count":2,"elsewhere":1}));
+        // The last sign is of the process that counted.
+        let of_another = through.as_str().unwrap();
+        let (kept, last) = of_another.split_at(of_another.len() - 1);
+        let of_another = json!(format!("{kept}{}", if last == "0" { "1" } else { "0" }));
+        assert_eq!(
+            dropped(false, Some(&of_another)).await,
+            json!({"state":"outdated"})
+        );
+        queue(&key, "pi", "m3", 9);
+        assert_eq!(
+            dropped(false, Some(&through)).await,
+            json!({"state":"dropped","count":2,"since":1,"elsewhere":1}),
+            "the message that came behind the count stays"
+        );
+        for (count, all) in [(2, true), (0, true)] {
             assert_eq!(
-                tool_body(outcome),
-                json!({"state":state,"count":count,"elsewhere":elsewhere}),
-                "all {all}, preview {preview}"
+                dropped(all, None).await,
+                json!({"state":"dropped","count":count,"since":0,"elsewhere":0})
             );
         }
         assert_eq!(waiting(), None);
         assert_eq!(store.unprepared_in_queue(&key, "opencode").unwrap().0, 1);
+    }
+
+    /// A yes covers what its question counted. The user can copy its line into another project or the other harness, or
+    /// put an "all" on it or take it off, and nothing is dropped by that. Another session of the same project asks the
+    /// same question.
+    #[tokio::test]
+    async fn a_yes_to_a_drop_answers_the_question_that_counted_alone() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let elsewhere = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        let routes = [
+            capture_binding(&project, "pi"),
+            SessionBinding {
+                session: "another".into(),
+                ..capture_binding(&project, "pi")
+            },
+            capture_binding(elsewhere[0].path(), "pi"),
+            capture_binding(&project, "opencode"),
+            capture_binding(elsewhere[1].path(), "pi"),
+        ];
+        for (index, binding) in routes.iter().enumerate() {
+            let project = binding.kernel_project.digest().to_owned();
+            let source = memory_store::memory_capture::CaptureSource {
+                project: &project,
+                harness: &binding.harness,
+                session_id: &format!("waits-{index}"),
+                message_id: "m1",
+                role: "user",
+                text: "A fact that no model has read.",
+            };
+            store.enqueue_memory_capture(source, 7).unwrap();
+        }
+        let ask = async |route: usize, fields: Value| {
+            let mut request =
+                json!({"method": "memory.capture.drop", "session_id": routes[route].session});
+            let fields = fields.as_object().unwrap().clone();
+            request.as_object_mut().unwrap().extend(fields);
+            handler.bind_route(test_route(7), routes[route].clone());
+            let answer = handler.dispatch_value_for_test(test_route(7), request);
+            tool_body(answer.await)
+        };
+        let count = async |route: usize, all: bool| {
+            let counted = ask(route, json!({"all": all, "preview": true})).await;
+            counted["through"].as_str().unwrap().to_owned()
+        };
+        let (here, everywhere) = (count(0, false).await, count(0, true).await);
+        let yes =
+            |all: bool, through: &str| json!({"all": all, "preview": false, "through": through});
+        let signs = |through: &str| through.split_once('-').unwrap().1.to_owned();
+        for (differs_in, cases) in [
+            ("all", [(0, true, &here), (0, false, &everywhere)]),
+            ("project", [(2, false, &here), (4, false, &here)]),
+            ("harness", [(3, false, &here), (3, true, &everywhere)]),
+        ] {
+            let mut told_apart = 0;
+            for (route, all, through) in cases {
+                // One process in 65,536 gives two questions the same four signs, and would drop. That is no fault where it is
+                // one case alone, so each difference has two.
+                if signs(&count(route, all).await) == signs(through) {
+                    continue;
+                }
+                let answer = ask(route, yes(all, through)).await;
+                assert_eq!(answer, json!({"state": "outdated"}), "{route} {all}");
+                told_apart += 1;
+            }
+            assert_ne!(told_apart, 0, "the signs know nothing of the {differs_in}");
+        }
+        let dropped = ask(1, yes(false, &here)).await;
+        assert_eq!(dropped["count"], 2, "{dropped}");
+        let dropped = ask(2, yes(true, &everywhere)).await;
+        assert_eq!(dropped["count"], 2, "{dropped}");
+        assert_eq!(
+            ask(3, json!({"all": true, "preview": true})).await["count"],
+            1
+        );
+    }
+
+    /// A drop leaves the store of sources as it is. Where the user has a review on, the count and the drop say which, and
+    /// nobody else hears of it. They say as well that the user's file gave no answer, since a review can be on then.
+    #[tokio::test]
+    async fn a_count_and_a_drop_say_which_review_is_on() {
+        use config::ReviewScope::{Memory, Session};
+        for (enabled, review, is_answered, reads) in [
+            (true, Session, true, Some("sessions")),
+            (true, Memory, true, Some("memories")),
+            (false, Session, true, None),
+            (true, Session, false, Some("unanswered")),
+        ] {
+            let config = DaemonConfig {
+                memory_reviewer: config::MemoryReviewerConfig {
+                    enabled,
+                    review,
+                    ..Default::default()
+                },
+                ..default_test_config()
+            };
+            let (mut handler, _store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), config);
+            if !is_answered {
+                let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+                core.review_reads = memory_capture::UserConsent::default();
+            }
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+            for preview in [true, false] {
+                let request = json!({"method":"memory.capture.drop","session_id":"ses","all":false,"preview":preview});
+                let answer = tool_body(
+                    handler
+                        .dispatch_value_for_test(test_route(7), request)
+                        .await,
+                );
+                assert_eq!(answer["count"], 0, "{answer}");
+                assert_eq!(
+                    answer.get("review_of").and_then(Value::as_str),
+                    reads,
+                    "preview {preview}: {answer}"
+                );
+            }
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
