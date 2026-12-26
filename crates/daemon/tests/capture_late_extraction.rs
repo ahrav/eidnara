@@ -14,7 +14,8 @@
 
 mod support;
 
-use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle, RouteIdentity};
+use daemon::kernel_route_fixtures::route_identity;
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use serde_json::{Value, json};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
@@ -78,16 +79,7 @@ async fn bind_opencode(daemon: &KernelDaemon) -> RouteHandle {
         channel: 9,
         epoch: 1,
     };
-    let identity = RouteIdentity {
-        project_root: daemon.project().to_path_buf(),
-        harness: "opencode".to_owned(),
-        session: SECOND.to_owned(),
-        consumer_module_id: None,
-        consumer_launch_nonce: None,
-        consumer_capabilities: Vec::new(),
-        admission_facts: None,
-        credential_fingerprints: std::collections::BTreeMap::new(),
-    };
+    let identity = route_identity(daemon.project(), "opencode", SECOND);
     assert!(matches!(
         daemon.handler().bind(route, identity).await,
         BindOutcome::Accept
@@ -101,32 +93,17 @@ async fn next(daemon: &KernelDaemon) -> Value {
         .await
 }
 
-/// How one extraction call ends, as the harness tells the daemon.
-#[derive(Clone, Copy)]
-enum End {
-    /// The harness reports the call failed, with one of the contract's words.
-    Reported(&'static str),
-    /// The harness submits a whole answer that names the statement.
-    Whole,
-}
-
-/// Takes the next extraction work and ends it as `end`. Returns the daemon's two answers.
-async fn dispatch(daemon: &KernelDaemon, end: End) -> (Value, Option<Value>) {
+/// Takes the next extraction work and reports that its call reached no provider, so its message waits for a retry.
+async fn fail_the_next_call(daemon: &KernelDaemon) {
     let work = next(daemon).await;
-    if work["state"] != "work" {
-        return (work, None);
-    }
-    let mut submit =
-        json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"]});
-    match end {
-        End::Reported(word) => submit["error"] = json!(word),
-        End::Whole => {
-            submit["model"] = work["model"].clone();
-            submit["output"] = whole_answer(&work);
-        }
-    }
-    let settled = daemon.call(submit).await;
-    (work, Some(settled))
+    assert_eq!(work["state"], "work", "{work}");
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "error": "provider_unavailable"}),
+        )
+        .await;
+    assert_eq!(settled["state"], "pending", "{settled}");
 }
 
 /// The stored rows of the domain `memory` whose text holds `statement`. The statement's record of the domain
@@ -182,11 +159,11 @@ async fn offer_on(
 }
 
 /// Takes the next extraction work and submits the answer that quotes each message of its prompt whole, with the
-/// members `links` gives for the message's text and the id of the first offered memory. Returns the prompt.
+/// members `links` gives for the id of the first offered memory. Returns the prompt.
 async fn extract_on(
     daemon: &KernelDaemon,
     (route, session): (RouteHandle, &str),
-    links: impl Fn(&str, &Value) -> Value,
+    links: impl Fn(&Value) -> Value,
 ) -> Value {
     let work = daemon
         .call_on(
@@ -199,10 +176,7 @@ async fn extract_on(
     let mut answer: Value = serde_json::from_str(whole_answer(&work).as_str().unwrap()).unwrap();
     for decision in answer["decisions"].as_array_mut().unwrap() {
         let memory = &mut decision["memories"][0];
-        let links = links(
-            memory["quote"].as_str().unwrap(),
-            &prompt["existing_memories"][0]["id"],
-        );
+        let links = links(&prompt["existing_memories"][0]["id"]);
         for (name, value) in links.as_object().unwrap() {
             memory[name] = value.clone();
         }
@@ -233,9 +207,7 @@ async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects(
     };
     let daemon = start().await;
     daemon.call(offer("typed-1", FIRST)).await;
-    let (work, settled) = dispatch(&daemon, End::Reported("provider_unavailable")).await;
-    assert_eq!(work["state"], "work", "{work}");
-    assert_eq!(settled.unwrap()["state"], "pending");
+    fail_the_next_call(&daemon).await;
 
     // Inside the first statement's backoff of one second the queue holds one ripe source, the correction.
     daemon.call(offer("typed-2", CORRECTION)).await;
@@ -373,10 +345,10 @@ async fn a_correction_typed_in_another_harness_outlives_the_late_extraction_of_t
 /// first statement in its backoff however slow the host is.
 async fn store_the_second_first(daemon: &KernelDaemon, (role, second): (&str, &str)) {
     offer_on(daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
-    dispatch(daemon, End::Reported("provider_unavailable")).await;
+    fail_the_next_call(daemon).await;
     kernel::test_clock::step(-HOUR_MS);
     offer_on(daemon, PI_SESSION, ("typed-2", role, second)).await;
-    dispatch(daemon, End::Whole).await;
+    extract_on(daemon, PI_SESSION, no_links).await;
     assert_eq!(
         (
             stored_of(daemon, FIRST).await,
@@ -398,7 +370,11 @@ async fn assert_drained(daemon: &KernelDaemon, completed: i64) {
     );
 }
 
-fn replaces(_: &str, stored: &Value) -> Value {
+fn no_links(_: &Value) -> Value {
+    json!({})
+}
+
+fn replaces(stored: &Value) -> Value {
     json!({"replaces": stored})
 }
 
@@ -446,7 +422,7 @@ async fn a_third_statement_replaces_the_correction_that_the_first_leaves_in_plac
         let opencode = (bind_opencode(&daemon).await, SECOND);
         offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
         offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
-        extract_on(&daemon, opencode, |_, _| json!({})).await;
+        extract_on(&daemon, opencode, no_links).await;
         assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
         kernel::test_clock::step(step_ms);
         offer_on(&daemon, PI_SESSION, ("typed-3", "user", THIRD)).await;
@@ -494,7 +470,7 @@ async fn a_message_queued_twice_counts_at_its_last_place() {
     offer_on(&daemon, opencode, ("edited", "user", BEFORE_THE_EDIT)).await;
     offer_on(&daemon, PI_SESSION, ("typed-2", "user", FIRST)).await;
     offer_on(&daemon, opencode, ("edited", "user", CORRECTION)).await;
-    extract_on(&daemon, opencode, |_, _| json!({})).await;
+    extract_on(&daemon, opencode, no_links).await;
     let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
     let offered = &prompt["existing_memories"][0];
     assert!(
@@ -546,14 +522,14 @@ async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
     if ran_in_a_child("a_later_statement_takes_no_contest_from_an_earlier_message") {
         return;
     }
-    let contests = |_: &str, stored: &Value| json!({"contests": [stored]});
+    let contests = |stored: &Value| json!({"contests": [stored]});
     for (links, named) in [
         (
-            &contests as &dyn Fn(&str, &Value) -> Value,
+            &contests as &dyn Fn(&Value) -> Value,
             "a contest of its own",
         ),
         (
-            &|_, stored| json!({"category": "CONFIG_VALUES", "replaces": stored}),
+            &|stored| json!({"category": "CONFIG_VALUES", "replaces": stored}),
             "a replacement of another category",
         ),
     ] {
@@ -578,7 +554,7 @@ async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
 
     let daemon = start().await;
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
-    dispatch(&daemon, End::Whole).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
     offer_on(&daemon, PI_SESSION, ("typed-2", "user", CORRECTION)).await;
     extract_on(&daemon, PI_SESSION, contests).await;
     assert_eq!(stored_of(&daemon, "contested_by").await, 1);
@@ -594,7 +570,7 @@ async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
     }
     let daemon = start().await;
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
-    dispatch(&daemon, End::Whole).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
     offer_on(&daemon, PI_SESSION, ("typed-2", "user", CORRECTION)).await;
     let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
     assert_eq!(
@@ -623,7 +599,7 @@ async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
     let opencode = (bind_opencode(&daemon).await, SECOND);
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
     offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
-    extract_on(&daemon, opencode, |_, _| json!({})).await;
+    extract_on(&daemon, opencode, no_links).await;
     let deleted = daemon
         .call_on(
             opencode.0,
