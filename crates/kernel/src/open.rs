@@ -273,10 +273,11 @@ impl KernelStore {
     /// artifact recovery. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
-    /// content is left untouched. Where the engine reports that an I/O failure,
-    /// a lack of memory or a lock stopped a check of the identity, that is no
-    /// verdict on the store and answers [`KernelError::Io`] or
-    /// [`KernelError::Busy`]. A family that stands below its
+    /// content is left untouched. Where the read of the store's header fails, but
+    /// for a link in its place and a file too short for a header, or the engine
+    /// reports that an I/O failure, a lack of memory or a lock stopped a check
+    /// of the identity, that is no verdict on the store and answers
+    /// [`KernelError::Io`] or [`KernelError::Busy`]. A family that stands below its
     /// record of acknowledged commits, as one whose log was lost does, is
     /// inconclusive, and so is one beside a record that cannot be read or that
     /// holds bytes and no whole position; an empty record reads as none.
@@ -1050,8 +1051,8 @@ fn map_unread_header(error: std::io::Error) -> KernelError {
 
 /// The answer of the identity check to a failed call of the engine. An I/O failure, a lack of memory and a lock are
 /// failures of the call and no verdict on the store, which can open once they are gone; every other leaves the
-/// identity not established. SQLite hands out some failed reads as a corrupt store, `EIO` in a running statement
-/// among them, and those are not told apart here.
+/// identity not established. SQLite hands out some failed reads as a corrupt store, an `EIO` that ends a running
+/// statement among them, and those are not told apart here.
 fn map_unread_identity(error: rusqlite::Error) -> KernelError {
     use rusqlite::ffi::ErrorCode;
     match error.sqlite_error_code() {
@@ -1352,8 +1353,9 @@ struct FormatMarker {
 /// Verifies page integrity, foreign keys, format marker, and schema identity.
 ///
 /// Returns `IdentityMismatch` only for a structurally valid kernel family with
-/// different identity. Failed integrity or marker checks are inconclusive. A check that the engine did not finish
-/// answers as [`map_unread_identity`] says.
+/// different identity. Failed integrity or marker checks are inconclusive, and so is a page that `integrity_check`
+/// reports as unread. A failed call of the engine answers as [`map_unread_identity`] says, and that of the commit
+/// position's read as [`map_sqlite`] says.
 pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelError> {
     let integrity_check: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))

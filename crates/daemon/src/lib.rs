@@ -21957,27 +21957,28 @@ mod tests {
         rusqlite::Connection::open(path)
             .and_then(|store| store.execute_batch("CREATE TABLE gone (k TEXT);"))
             .unwrap();
+        let handlers = [Handler::new(), Handler::new(), Handler::new()];
+        let open = |handler: &Handler| handler.begin_store_open(descriptor.clone()).unwrap();
+        open(&handlers[0]);
+        wait_for_store_open_phase(&handlers[0], STORE_OPEN_WAITING).await;
 
-        // The daemon's log is its standard error, which goes to a file while this test runs.
+        // The daemon's log is its standard error, which goes to a file for the rest of the opens. Another test of this
+        // process may write to it too, and names no store of this path.
         let log = dir.path().join("log");
         let standard_error = rustix::io::dup(rustix::stdio::stderr()).unwrap();
         rustix::stdio::dup2_stderr(std::fs::File::create(&log).unwrap()).unwrap();
         let failures = async |count: usize| -> Vec<String> {
             loop {
                 let text = std::fs::read_to_string(&log).unwrap();
-                let of_the_store = text.lines().filter(|l| l.contains("store open failed: "));
-                let found: Vec<_> = of_the_store.map(str::to_owned).collect();
+                let failed = |l: &&str| l.contains("store open failed: ") && l.contains(path);
+                let found: Vec<_> = text.lines().filter(failed).map(str::to_owned).collect();
                 if found.len() == count && text.ends_with('\n') {
                     return found;
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let handlers = [Handler::new(), Handler::new(), Handler::new()];
-        let open = |handler: &Handler| handler.begin_store_open(descriptor.clone()).unwrap();
         let lines = tokio::time::timeout(Duration::from_secs(30), async {
-            open(&handlers[0]);
-            wait_for_store_open_phase(&handlers[0], STORE_OPEN_WAITING).await;
             drop(predecessor);
             failures(1).await;
             open(&handlers[1]);
