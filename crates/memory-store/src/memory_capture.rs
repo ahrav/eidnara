@@ -1561,6 +1561,28 @@ mod tests {
         }
     }
 
+    /// The word behind the field's name fits the match limit and the whole match does not. The build
+    /// before this rule left the text behind the value as written, and so does this one: a fragment
+    /// of such text alone finds its job.
+    #[test]
+    fn a_fragment_behind_a_value_over_the_match_limit_is_a_replay_of_its_job() {
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let ahead = format!("token: {value}\"{}", "x".repeat(1024));
+        let behind = format!("{} and more", "x".repeat(31_726));
+        let fragment = CaptureSource {
+            message_id: "part-1",
+            ..source(&behind)
+        };
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let queued = row_before(&store, FRAGMENT_JOB_ID_DOMAIN, &fragment, &behind, finished);
+            let [_, offered] = enqueue_cut(&store, &format!("{ahead}{behind}"), ahead.len());
+            assert_eq!(offered, queued);
+            assert_eq!(job_rows(&store).len(), 2);
+        }
+    }
+
     /// The same bytes of a fragment are offered twice, and only the text before them changed: it
     /// completes a token now. The second offer is a job of its own, though the build before would
     /// have left both the same.
