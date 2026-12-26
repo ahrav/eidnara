@@ -4616,15 +4616,24 @@ mod tests {
         );
     }
 
-    /// A peer that drops its first ring and keeps the second is not released. A wait that asks the first
-    /// doorbell alone reads that peer as released, and its charge would return while it maps the second ring.
+    /// A peer that drops its first ring and keeps the second is not released, also where it rings the second
+    /// doorbell during the wait. A wait that asks the first doorbell alone, or takes a readable doorbell for one
+    /// at end-of-file, reads that peer as released, and its charge would return while it maps the second ring.
     #[test]
     fn a_peer_that_keeps_its_second_ring_is_not_released() {
+        use std::io::Write;
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
         drop(rings.first.attachment().unwrap());
-        let _kept = rings.second.attachment().unwrap();
-        assert!(!await_peer_release(&doorbells, Duration::from_millis(50)));
+        let ([_, kept, _], _) = rings.second.attachment().unwrap().into_parts();
+        let peer = std::thread::spawn(move || {
+            let mut kept = UnixStream::from(kept);
+            std::thread::sleep(Duration::from_millis(20));
+            kept.write_all(&[1]).unwrap();
+            kept
+        });
+        assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
+        drop(peer.join().unwrap());
     }
 
     #[tokio::test]
