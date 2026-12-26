@@ -7,7 +7,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::json::{self, Reader, Text};
-use crate::{Operation, WORD_BYTES};
+use crate::{
+    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
+};
 
 /// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
 /// bytes or more before its line feed, holds a line feed within it, or is not an answer of this type. A client
@@ -23,14 +26,18 @@ use crate::{Operation, WORD_BYTES};
 /// written with its digits alone, or `true` or `false`, is its value, and every other text is none. So a number
 /// of another form or past the type's width (`1.0`, `1e400`) is no value, and neither is a quoted string whatever
 /// it holds, a lone surrogate escape included, since such a string is not read as text; `null` is none either. A
-/// member with no value fails the answer only where the answer reads that member. A capability entry that is no
-/// object, lacks `source` or `operations`, or holds a defined
+/// member with no value fails the answer only where the answer reads that member. A string or a number outside the
+/// bound its table states is no value of its member either, and so is a source outside the name form; a word this
+/// crate does not know keeps its fallback at any length. Bounds that rest on the request (its id, its versions,
+/// its limit) are not weighed here, since the line does not hold them: [`Client`](crate::Client) holds an answer to
+/// its request. A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
 /// from the capabilities alone, and the answer still decodes.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
-/// its defined members, every other member is unknown there, and `versions` that do not decode read as absent.
+/// its defined members, every other member is unknown there, and `versions` that do not decode, a list of no entry
+/// or of more than [`MAX_LIST_ENTRIES`] among them, read as absent.
 ///
 /// The line is read in place. A value that is passed over costs no allocation, whatever its size, unless more
 /// than 64 lists and objects stand open in it at once: its pass then keeps a word for each further 64 of them,
@@ -44,9 +51,20 @@ use crate::{Operation, WORD_BYTES};
 /// second time.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
+/// [`MAX_LIST_ENTRIES`]: crate::MAX_LIST_ENTRIES
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
+    decode_noted(line).map(|(answer, _)| answer)
+}
+
+/// [`decode_answer`], with what the typed answer does not tell: one bit for each report of a found answer, the first
+/// report's lowest, set where its `outcome` spells `denied` or `unavailable`. An outcome that reads as `unavailable`
+/// by its fallback alone sets none. Reports past the 32nd have no bit; no request asks so many sources.
+pub(crate) fn decode_noted<T: Answer>(line: &[u8]) -> Option<(T, u32)> {
     let text = json::text(line)?;
-    T::body(&mut Reader::new(text)).or_else(|| refused(&mut Reader::new(text)))
+    let mut unsearched = 0;
+    let body = T::body(&mut Reader::new(text), &mut unsearched);
+    let answer = body.or_else(|| refused(&mut Reader::new(text)))?;
+    Some((answer, unsearched))
 }
 
 /// One of the three answer types, `BindAnswer`, `FindAnswer` and `ReadAnswer`; no other crate implements it.
@@ -59,8 +77,9 @@ impl Answer for ReadAnswer {}
 
 pub trait Sealed: Sized {
     /// Reads a whole line with no `refusal` as the type's body; it reads the members the type's `Deserialize`
-    /// reads and changes with it. `None` also for a line that holds `refusal`, which [`refused`] reads.
-    fn body(line: &mut Reader) -> Option<Self>;
+    /// reads and changes with it. `None` also for a line that holds `refusal`, which [`refused`] reads. A body with
+    /// source reports sets their bits of [`decode_noted`] in `unsearched`.
+    fn body(line: &mut Reader, unsearched: &mut u32) -> Option<Self>;
 
     /// The refusal of this type that holds `refusal`, as the type reads the word, and `versions`, the text of
     /// the line's member of that name, where the type keeps it.
@@ -145,23 +164,34 @@ fn entries<'a, T>(
     Some(list.then_some(entries))
 }
 
-/// Reads the value of a member defined as an object whose defined members are strings. For each of `names` it
-/// gives `None` where the object holds no such member, and `None` within where the member holds no string. A
-/// value that is no object is passed over and reads as an object with no member.
+/// The bounds of a member that holds a word: an unknown word has its fallback whatever its length.
+const ANY_WORD: (usize, usize) = (0, usize::MAX);
+
+/// Reads the value of a member defined as an object whose defined members are strings, each a name with its fewest
+/// and most bytes. For each it gives `None` where the object holds no such member, and `None` within where the
+/// member holds no string within its bounds. A value that is no object is passed over and reads as an object with
+/// no member.
 fn strings<'a, const N: usize>(
     line: &mut Reader<'a>,
-    names: [&str; N],
+    defined: [(&str, (usize, usize)); N],
 ) -> Option<[Option<Option<Text<'a>>>; N]> {
     let mut strings = [None; N];
-    line.object(&names, |line, member| {
-        strings[member] = Some(line.string()?);
+    line.object(&defined.map(|(name, _)| name), |line, member| {
+        let within = |text: &Text| text.within(defined[member].1);
+        strings[member] = Some(line.string()?.filter(within));
         Some(())
     })?;
     Some(strings)
 }
 
+/// Reads the value of a member defined as a revision; `None` within stands for a value that is none.
+fn revision(line: &mut Reader) -> Option<Option<u64>> {
+    let revision = line.raw()?.parse().ok();
+    Some(revision.filter(|revision| *revision <= MAX_REVISION))
+}
+
 impl Sealed for BindAnswer {
-    fn body(line: &mut Reader) -> Option<Self> {
+    fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut version, mut handle) = (None, None, None);
         let (mut capabilities, mut scope) = (None, [None; 2]);
         let members = [
@@ -176,9 +206,9 @@ impl Sealed for BindAnswer {
             match member {
                 0 => request_id = line.string()?,
                 1 => version = line.raw()?.parse().ok(),
-                2 => handle = line.string()?,
+                2 => handle = line.string()?.filter(|handle| handle.within(HANDLE_BYTES)),
                 3 => capabilities = entries(line, false, capability)?,
-                4 => scope = strings(line, ["workspace", "principal"])?,
+                4 => scope = strings(line, [("workspace", NAME_BYTES), ("principal", NAME_BYTES)])?,
                 _ => return None,
             }
             Some(())
@@ -203,9 +233,17 @@ impl Sealed for BindAnswer {
     }
 
     fn refused(request_id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self {
-        // Versions that do not decode are no value.
-        let version = |line: &mut Reader| Some(line.raw()?.parse().ok());
-        let versions = versions.and_then(|list| entries(&mut Reader::new(list), true, version)?);
+        // A list with an entry that is no version, or with none or too many, gives no version at all. The read ends
+        // at the first entry past the bound.
+        let mut read = 0;
+        let version = |line: &mut Reader| {
+            read += 1;
+            let version = line.raw()?.parse().ok();
+            Some(version.filter(|_| read <= MAX_LIST_ENTRIES))
+        };
+        let versions = versions
+            .and_then(|list| entries(&mut Reader::new(list), true, version)?)
+            .filter(|versions| !versions.is_empty());
         Self {
             request_id,
             body: BindBody::Refused { refusal, versions },
@@ -218,7 +256,7 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
     let (mut source, mut operations, mut candidates) = (None, None, Some(false));
     line.object(&["source", "operations", "candidates"], |line, member| {
         match member {
-            0 => source = line.string()?,
+            0 => source = line.string()?.filter(Text::is_name),
             // An entry that is no string or no word this crate knows is left out.
             1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
             2 => candidates = line.raw()?.parse().ok(),
@@ -238,14 +276,22 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
 }
 
 impl Sealed for FindAnswer {
-    fn body(line: &mut Reader) -> Option<Self> {
+    fn body(line: &mut Reader, unsearched: &mut u32) -> Option<Self> {
         let (mut request_id, mut results, mut sources) = (None, None, None);
         let members = ["request_id", "results", "sources", "refusal"];
         line.object(&members, |line, member| {
             match member {
                 0 => request_id = line.string()?,
                 1 => results = entries(line, true, find_result)?,
-                2 => sources = entries(line, true, source_report)?,
+                2 => {
+                    // The bit of the report in hand, which the shift drops behind the 32nd.
+                    let mut place = 1;
+                    sources = entries(line, true, |line| {
+                        let report = source_report(line, unsearched, place);
+                        place <<= 1;
+                        report
+                    })?;
+                }
                 _ => return None,
             }
             Some(())
@@ -272,9 +318,9 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision, mut label) = (None, None, None, None);
     line.object(&["source", "key", "revision", "label"], |line, member| {
         match member {
-            0 => source = line.string()?,
-            1 => key = line.string()?,
-            2 => revision = line.raw()?.parse().ok(),
+            0 => source = line.string()?.filter(Text::is_name),
+            1 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
+            2 => revision = self::revision(line)?,
             3 => label = Some(line.string()?),
             _ => return None,
         }
@@ -293,11 +339,23 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     }))
 }
 
-/// Reads one entry of `sources`; `None` within stands for an entry that is no report.
-fn source_report(line: &mut Reader) -> Option<Option<SourceReport>> {
-    let [source, outcome, gap, freshness] =
-        strings(line, ["source", "outcome", "gap", "freshness"])?;
-    let (Some(Some(source)), Some(outcome)) = (source, outcome) else {
+/// Reads one entry of `sources`, whose bit in `unsearched` is `place`; `None` within stands for an entry that is no
+/// report.
+fn source_report(
+    line: &mut Reader,
+    unsearched: &mut u32,
+    place: u32,
+) -> Option<Option<SourceReport>> {
+    let [source, outcome, gap, freshness] = strings(
+        line,
+        [
+            ("source", WORD_BYTES),
+            ("outcome", ANY_WORD),
+            ("gap", ANY_WORD),
+            ("freshness", ANY_WORD),
+        ],
+    )?;
+    let (Some(source), Some(outcome)) = (source.flatten().filter(Text::is_name), outcome) else {
         return Some(None);
     };
     let (gap, freshness) = (
@@ -306,7 +364,11 @@ fn source_report(line: &mut Reader) -> Option<Option<SourceReport>> {
     );
     // An outcome that is no string reads as a word this crate does not know.
     let mut spelled = [0; WORD_BYTES.1];
-    let coverage = match outcome.map(|outcome| outcome.word(&mut spelled)) {
+    let word = outcome.map(|outcome| outcome.word(&mut spelled));
+    if let Some("denied" | "unavailable") = word {
+        *unsearched |= place;
+    }
+    let coverage = match word {
         Some("complete") => freshness.map(|freshness| Coverage::Complete { freshness }),
         Some("partial") => gap
             .zip(freshness)
@@ -321,7 +383,7 @@ fn source_report(line: &mut Reader) -> Option<Option<SourceReport>> {
 }
 
 impl Sealed for ReadAnswer {
-    fn body(line: &mut Reader) -> Option<Self> {
+    fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
         let (mut content, mut provenance) = ([None; 3], [None; 4]);
         let members = [
@@ -337,10 +399,23 @@ impl Sealed for ReadAnswer {
             match member {
                 0 => request_id = line.string()?,
                 1 => outcome = Some(line.string()?),
-                2 => revision = line.raw()?.parse().ok(),
-                3 => key = line.string()?,
-                4 => content = strings(line, ["category", "summary", "rationale"])?,
-                5 => provenance = strings(line, ["source_kind", "lineage", "label", "scope"])?,
+                2 => revision = self::revision(line)?,
+                3 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
+                4 => {
+                    let texts = ["category", "summary", "rationale"];
+                    content = strings(line, texts.map(|text| (text, (0, MAX_TEXT_FIELD_BYTES))))?;
+                }
+                5 => {
+                    provenance = strings(
+                        line,
+                        [
+                            ("source_kind", (0, MAX_SOURCE_KIND_BYTES)),
+                            ("lineage", (0, MAX_LINEAGE_BYTES)),
+                            ("label", ANY_WORD),
+                            ("scope", ANY_WORD),
+                        ],
+                    )?;
+                }
                 _ => return None,
             }
             Some(())

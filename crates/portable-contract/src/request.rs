@@ -600,7 +600,7 @@ fn distinct_within<T: Eq + std::hash::Hash>(items: &[T], most: usize) -> bool {
 }
 
 /// A source name or an operation word: lower-case ASCII letters, digits and `_`.
-fn word_ok(word: &str) -> bool {
+pub(crate) fn word_ok(word: &str) -> bool {
     bytes_within(word, WORD_BYTES)
         && word
             .bytes()

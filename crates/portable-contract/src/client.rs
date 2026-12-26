@@ -8,11 +8,13 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::answer::decode_noted;
 use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, FindResult,
-    MAX_LINE_BYTES, REQUEST_ID_BYTES, ReadAnswer, ReadRequest, Refusal, Request, decode_answer,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindBody, FindRequest,
+    FindResult, MAX_LINE_BYTES, REQUEST_ID_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Request,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -100,8 +102,12 @@ impl Canceller {
 /// lines it never writes. It sends one request at a time, as one line, under a request id of its own that no
 /// other request of this process carries, and it sends no request twice. A request the contract refuses, a value
 /// out of its range or a line over the bound, it answers `malformed_request` itself and never writes. It delivers
-/// an answer only to the pending request whose id the answer carries, and only when the answer decodes and is
-/// neither late nor behind a cancel; every other line is discarded and the pending request runs on. It takes a
+/// an answer only to the pending request whose id the answer carries, and only when the answer decodes, fits the
+/// request and is neither late nor behind a cancel; every other line is discarded and the pending request runs on. A
+/// found answer fits where it holds at most `limit` results, reports each requested source once and in the request's
+/// order, and names no result of a source not asked, of one whose report spells `denied` or `unavailable`, or under
+/// a source and key it has named; `content` fits at the revision asked for, `changed` where it names another pair
+/// than the request, and every other answer of a Find or a Read fits. It takes a
 /// binding only of a version its Bind offered: a Bind bound to another version answers
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
@@ -387,11 +393,7 @@ impl Client {
         } else if self.is_cancelled(taken) {
             Outcome::Cancelled
         } else if let Some(line) = encode(request) {
-            let offer = match request {
-                Request::Bind(bind) => Some(bind.versions.as_slice()),
-                Request::Find(_) | Request::Read(_) => None,
-            };
-            self.answer(taken, request.request_id(), offer, wait, line, called_at)
+            self.answer(taken, request, wait, line, called_at)
         } else {
             let request_id = Some(request.request_id().to_owned());
             Outcome::Answer(T::refused(request_id, Refusal::MalformedRequest, None))
@@ -410,19 +412,24 @@ impl Client {
     }
 
     /// Hands `line` to the writer once it holds no earlier line and the latch shows no end, then reads events until an answer to the request,
-    /// a cancel, the end of the output, or `wait` from the hand-off. Every other line is discarded. A line still
+    /// a cancel, the end of the output, or `wait` from the hand-off. Every other line is discarded, an answer under
+    /// the request's id that does not fit it among them. A line still
     /// held when `wait` from the call ends is never written, and no answer is taken for it. A wait longer than the
-    /// clock can count has no bound. With a Bind's `offer`, a line that binds the request to a version outside it
+    /// clock can count has no bound. A line that binds a Bind to a version outside its offer
     /// ends the wait ahead of its typed decode, as [`unoffered`] reads it.
     fn answer<T: Paired>(
         &mut self,
         taken: u64,
-        request_id: &str,
-        offer: Option<&[u32]>,
+        request: &Request,
         wait: Duration,
         line: Vec<u8>,
         called_at: Instant,
     ) -> Outcome<T> {
+        let request_id = request.request_id();
+        let offer = match request {
+            Request::Bind(bind) => Some(bind.versions.as_slice()),
+            Request::Find(_) | Request::Read(_) => None,
+        };
         let mut until = called_at.checked_add(wait);
         // Whether the line has to wait behind an earlier one, which its time from the call then bounds.
         let behind = self.writing;
@@ -491,8 +498,9 @@ impl Client {
                 if offer.is_some_and(|offer| unoffered(&answer, request_id, offer)) {
                     return Outcome::Unoffered;
                 }
-                if let Some(answer) = decode_answer::<T>(&answer)
+                if let Some((answer, unsearched)) = decode_noted::<T>(&answer)
                     && answer.request_id() == Some(request_id)
+                    && answer.fits(request, unsearched)
                 {
                     return Outcome::Answer(answer);
                 }
@@ -724,6 +732,13 @@ fn write_lines<W: Write>(mut writer: W, queue: &Receiver<Vec<u8>>, events: &EndO
 /// An answer type, which carries the request id it answers.
 trait Paired: Answer {
     fn request_id(&self) -> Option<&str>;
+
+    /// Whether the answer fits `_request`, by the client rule in `docs/portable-contract.md` that holds an answer to
+    /// the request whose id it carries; `_unsearched` is what [`decode_noted`] gives beside the answer. A Bind's
+    /// answer always does: its one bound that rests on the request is `version`'s, which [`unoffered`] reads.
+    fn fits(&self, _request: &Request, _unsearched: u32) -> bool {
+        true
+    }
 }
 
 impl Paired for BindAnswer {
@@ -736,11 +751,51 @@ impl Paired for FindAnswer {
     fn request_id(&self) -> Option<&str> {
         self.request_id.as_deref()
     }
+
+    fn fits(&self, request: &Request, unsearched: u32) -> bool {
+        let (Request::Find(find), FindBody::Found { results, sources }) = (request, &self.body)
+        else {
+            return true;
+        };
+        // The reports name the request's sources in its order, as the comparison below holds, so a source's place
+        // among them is its report's.
+        let searched = |result: &FindResult| {
+            let place = find
+                .sources
+                .iter()
+                .position(|source| *source == result.source);
+            place.is_some_and(|place| unsearched & 1 << place == 0)
+        };
+        let repeated = |(at, result): (usize, &FindResult)| {
+            let mut ahead = results[..at].iter();
+            ahead.any(|other| (&other.source, &other.key) == (&result.source, &result.key))
+        };
+        results.len() <= find.limit as usize
+            && sources
+                .iter()
+                .map(|report| &report.source)
+                .eq(&find.sources)
+            && results.iter().all(searched)
+            && !results.iter().enumerate().any(repeated)
+    }
 }
 
 impl Paired for ReadAnswer {
     fn request_id(&self) -> Option<&str> {
         self.request_id.as_deref()
+    }
+
+    fn fits(&self, request: &Request, _: u32) -> bool {
+        let (Request::Read(read), ReadBody::Answered(outcome)) = (request, &self.body) else {
+            return true;
+        };
+        match outcome {
+            ReadOutcome::Content { revision, .. } => *revision == read.revision,
+            ReadOutcome::Changed { key, revision } => {
+                (key, *revision) != (&read.key, read.revision)
+            }
+            _ => true,
+        }
     }
 }
 
@@ -926,8 +981,7 @@ mod tests {
         .unwrap();
         let outcome = client.answer::<ReadAnswer>(
             1,
-            "c7",
-            None,
+            &read_request(5000),
             Duration::from_millis(200),
             b"x\n".to_vec(),
             Instant::now(),
@@ -1029,8 +1083,7 @@ mod tests {
         let (mut client, _wake, queue) = bare_client(false);
         let outcome = client.answer::<ReadAnswer>(
             1,
-            "c7",
-            None,
+            &read_request(5000),
             Duration::ZERO,
             b"x\n".to_vec(),
             Instant::now(),
@@ -1057,8 +1110,7 @@ mod tests {
             .expect("a cancel returns while the slot is full");
         let outcome = client.answer::<ReadAnswer>(
             1,
-            "c7",
-            None,
+            &read_request(5000),
             Duration::from_secs(2),
             b"x\n".to_vec(),
             Instant::now(),
@@ -1078,8 +1130,7 @@ mod tests {
         client.canceller().cancel();
         let outcome = client.answer::<ReadAnswer>(
             1,
-            "c7",
-            None,
+            &read_request(5000),
             Duration::from_secs(5),
             b"x\n".to_vec(),
             Instant::now(),
@@ -1107,13 +1158,12 @@ mod tests {
             stale.cancel();
             thread::sleep(Duration::from_millis(30));
             sender
-                .send(line(r#"{"request_id":"c8","outcome":"missing"}"#))
+                .send(line(r#"{"request_id":"c7","outcome":"missing"}"#))
                 .unwrap();
         });
         let outcome = client.answer::<ReadAnswer>(
             2,
-            "c8",
-            None,
+            &read_request(5000),
             Duration::from_secs(5),
             b"x\n".to_vec(),
             Instant::now(),
@@ -1257,8 +1307,7 @@ mod tests {
             let called_at = hold_clock(&mut client, readings);
             let outcome = client.answer::<ReadAnswer>(
                 1,
-                "c7",
-                None,
+                &read_request(5000),
                 Duration::from_secs(5),
                 b"x\n".to_vec(),
                 called_at,
@@ -1293,8 +1342,7 @@ mod tests {
             let called_at = hold_clock(&mut client, readings);
             let outcome = client.answer::<ReadAnswer>(
                 1,
-                "c7",
-                None,
+                &read_request(5000),
                 Duration::from_millis(200),
                 b"x\n".to_vec(),
                 called_at,
@@ -1331,8 +1379,7 @@ mod tests {
         client.closed.store(true, Ordering::SeqCst);
         let outcome = client.answer::<ReadAnswer>(
             1,
-            "c7",
-            None,
+            &read_request(5000),
             Duration::from_millis(200),
             b"x\n".to_vec(),
             Instant::now(),
@@ -1486,8 +1533,8 @@ mod tests {
     impl Answer for CancelOnDecode {}
 
     impl crate::answer::Sealed for CancelOnDecode {
-        fn body(line: &mut Reader) -> Option<Self> {
-            <ReadAnswer as crate::answer::Sealed>::body(line).map(Self::decoded)
+        fn body(line: &mut Reader, unsearched: &mut u32) -> Option<Self> {
+            <ReadAnswer as crate::answer::Sealed>::body(line, unsearched).map(Self::decoded)
         }
 
         /// The client's own refusal is built through this.

@@ -79,11 +79,14 @@ fn a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line(
     }
 }
 
-/// The key of a `changed` answer whose `key` stands on the line as `text`, between its quotes.
-fn key(text: &str) -> Option<String> {
-    let line = format!(r#"{{"request_id":"r-1","outcome":"changed","key":"{text}","revision":1}}"#);
+/// The summary of a `content` answer, which may be empty and longer than any text here, where it stands on the line
+/// as `text`, between its quotes.
+fn summary(text: &str) -> Option<String> {
+    let line = format!(
+        r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{{"category":"c","summary":"{text}","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","scope":"workspace"}}}}"#
+    );
     match decoded::<ReadAnswer>(line.as_bytes())?.body {
-        ReadBody::Answered(ReadOutcome::Changed { key, .. }) => Some(key),
+        ReadBody::Answered(ReadOutcome::Content { content, .. }) => Some(content.summary),
         body => panic!("{line} decodes as {body:?}"),
     }
 }
@@ -126,7 +129,7 @@ fn a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alon
     for text in texts {
         let quoted = format!("\"{text}\"");
         assert_eq!(
-            key(text),
+            summary(text),
             serde_json::from_str::<String>(&quoted).ok(),
             "{quoted}"
         );
@@ -140,12 +143,14 @@ fn a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alon
 }
 
 #[test]
-fn a_number_is_a_revision_or_a_version_where_json_reads_it_as_a_whole_number_of_their_bits() {
+fn a_number_is_a_revision_or_a_version_where_json_reads_it_as_a_whole_number_within_their_bounds() {
     let numbers = [
         "0",
         "7",
         "4294967295",
         "4294967296",
+        "9007199254740991",
+        "9007199254740992",
         "18446744073709551615",
         "18446744073709551616",
         "99999999999999999999999999",
@@ -164,7 +169,8 @@ fn a_number_is_a_revision_or_a_version_where_json_reads_it_as_a_whole_number_of_
             ReadBody::Answered(ReadOutcome::Changed { revision, .. }) => revision,
             body => panic!("{line} decodes as {body:?}"),
         });
-        assert_eq!(revision, serde_json::from_str::<u64>(number).ok(), "{line}");
+        let whole = serde_json::from_str::<u64>(number).ok();
+        assert_eq!(revision, whole.filter(|whole| *whole < 1 << 53), "{line}");
         let line = format!(
             r#"{{"request_id":"b-1","version":{number},"handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
         );
@@ -226,23 +232,23 @@ fn a_text_reads_alike_at_every_length() {
     // byte no string holds at another place of a step.
     for length in 0..200 {
         let plain = "x".repeat(length);
-        assert_eq!(key(&plain), Some(plain.clone()), "{length}");
+        assert_eq!(summary(&plain), Some(plain.clone()), "{length}");
         let (tail, wide) = ("y".repeat(length), "\u{e9}".repeat(length));
         assert_eq!(
-            key(&format!(r"{plain}\n{tail}\u00e9{wide}")),
+            summary(&format!(r"{plain}\n{tail}\u00e9{wide}")),
             Some(format!("{plain}\n{tail}\u{e9}{wide}")),
             "{length}"
         );
         assert_eq!(
-            key(&format!(r#"{plain}\"{tail}"#)),
+            summary(&format!(r#"{plain}\"{tail}"#)),
             Some(format!("{plain}\"{tail}"))
         );
-        assert_eq!(key(&format!("{plain}\u{1}{tail}")), None, "{length}");
-        assert_eq!(key(&format!("{plain}\u{1f}{tail}")), None, "{length}");
-        assert_eq!(key(&format!("{plain}\"{tail}")), None, "{length}");
+        assert_eq!(summary(&format!("{plain}\u{1}{tail}")), None, "{length}");
+        assert_eq!(summary(&format!("{plain}\u{1f}{tail}")), None, "{length}");
+        assert_eq!(summary(&format!("{plain}\"{tail}")), None, "{length}");
         // The byte above the control characters is a text's own.
         assert_eq!(
-            key(&format!("{plain} {tail}")),
+            summary(&format!("{plain} {tail}")),
             Some(format!("{plain} {tail}"))
         );
         // The same where the string ends the line, so that its last bytes are the line's last but two.

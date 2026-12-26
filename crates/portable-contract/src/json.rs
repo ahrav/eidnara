@@ -7,6 +7,7 @@
 //! the member at fault. How far the walk goes, the module of the requests says. The reader accepts and refuses no
 //! request line.
 
+use crate::request::word_ok;
 use crate::{MAX_LINE_BYTES, WORD_BYTES};
 
 /// The text of a line given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`] bytes or
@@ -39,6 +40,16 @@ impl<'a> Text<'a> {
             rest = escaped.get(taken - 1..).unwrap_or_default();
         }
         write(rest, None);
+    }
+
+    /// Whether the string holds, decoded, at least the fewest and at most the most bytes given.
+    pub(crate) fn within(&self, (fewest, most): (usize, usize)) -> bool {
+        (fewest..=most).contains(&self.decoded)
+    }
+
+    /// Whether the string is of the form of a source name.
+    pub(crate) fn is_name(&self) -> bool {
+        word_ok(self.word(&mut [0; WORD_BYTES.1]))
     }
 
     /// The string, in one allocation of its own size.

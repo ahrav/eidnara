@@ -289,9 +289,10 @@ A refused answer:
 
 A Bind answer line that holds a string `refusal` is a refusal, whatever else it holds: a client reads it from its
 `request_id`, its `refusal` and its `versions` alone, and `versions` that do not decode read as absent: a value that
-is no list, or a list with one entry that is no whole number from 0 to 2^32-1, gives no version at all, since a client
-drops no single entry. Those three are the line's defined members, and their own rules answer first: one of them that
-appears twice, a `request_id` that is not a string, or a `refusal` that is not a string makes the line undecodable.
+is no list, a list with no entry or with more than 16, or a list with one entry that is no whole number from 0 to
+2^32-1, gives no version at all, since a client drops no single entry. Those three are the line's defined members, and
+their own rules answer first: one of them that appears twice, a `request_id` that is not a string, or a `refusal` that
+is not a string makes the line undecodable.
 Every other member of such a line is passed over as an unknown member is, also where it appears twice or its value has
 not the form its field asks for. Its name is still read as text: a name that holds a `\u` escape of a surrogate
 outside a pair makes the line undecodable.
@@ -722,6 +723,13 @@ A client keeps these rules whatever the provider does:
 
 - It discards an answer whose request id is not pending, and the pending request runs on. An answer with no
   request id is never pending.
+- It holds an answer to the request whose id it carries. A found answer fits where it holds at most `limit` results,
+  its reports name the request's sources, each once and in the request's order, each result names one of those
+  sources, no two results name one source and key, and no result names a source whose report holds the word `denied`
+  or `unavailable`; an outcome that reads as `unavailable` by its fallback alone forbids no result. `content` fits at
+  the revision asked for, and `changed` where it names another key or another revision than the request. Every other
+  answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request: the
+  client discards it, and the pending request runs on.
 - It reads the gateway's output a line at a time and keeps at most the line bound of one line: it discards an
   answer line over the bound up to its line feed, and a line that is not UTF-8 or that it cannot decode, and
   every pending request runs on.
@@ -776,8 +784,9 @@ Requests are closed and answers are open.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
-  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. A word
-  is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
+  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. It drops
+  an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
+  A word is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
   `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
   `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
@@ -787,15 +796,22 @@ Requests are closed and answers are open.
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
   or `operations`, or that holds a defined member with no value of its type is dropped, and the line reads as it does
-  without that entry; elsewhere the line is undecodable where the answer needs the field. A string the contract
+  without that entry; elsewhere the line is undecodable where the answer needs the field. The rules on a member that
+  appears twice and on text hold inside such an entry too. A string the contract
   defines, an entry of a capability's `operations` among them, or a member name of an object the client reads, that
   holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the value of an unknown member
   such an escape is passed over. A string where the contract defines a number, a boolean, an object or a list is no
-  value of its field, whatever the string holds. An answer object that holds a member the contract defines twice is
+  value of its field, whatever the string holds. A value of the right JSON type outside a size, numeric or name-form
+  bound stated for the field, directly or by reference, is no value of that field and reads as a value of the wrong
+  type would, without changing the fallbacks for unknown words. The two strings of a binding's `scope` have the bounds
+  that Bind's request gives them. The client rules hold an answer to the bounds that rest on its request. An answer
+  object that holds a member the contract defines twice is
   undecodable, and so is one whose `request_id` is present and is not a string, and one that holds neither
   `request_id` nor `refusal`. A line with no `refusal` may hold a member that the contract defines for another outcome
   of the same answer, such as a `gap` beside `complete` or a `key` beside `missing`: the client does not weigh its
-  value, and the rules on a member that appears twice and on text still hold for it. Every other member of such a
+  value, and the rules on a member that appears twice and on text still hold for it and, where its value is the object
+  that the contract defines for it, inside that object as they do under the outcome that carries it; a value of
+  another type is passed over whatever it holds. Every other member of such a
   line, `versions` among them, is an unknown member. A line that holds `refusal` reads as a refusal, on an answer of
   any operation, from `request_id`, `refusal` and `versions` alone: those are its defined members, and every other
   member is passed over as an unknown member is, also where it appears twice or its value has not the form its field

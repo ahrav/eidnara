@@ -5,7 +5,7 @@ use std::fmt;
 
 use crate::{
     Coverage, FindAnswer, FindBody, FindResult, Freshness, Label, MemoryContent, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Reply,
+    ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
 };
 
 /// The most bytes of text a client holds: each record's source, key, three text fields, source kind and lineage.
@@ -56,8 +56,9 @@ impl fmt::Debug for Held {
 }
 
 impl Held {
-    /// Keeps the record that `reply` answers for `request`: a `content` answer at the revision asked for, where the
-    /// record fits beside what is held. A pair that is held already keeps its record. Where the answer differs from
+    /// Keeps the record that `reply` answers for `request`: a `content` answer, which the client delivers at the
+    /// revision asked for alone, where the record fits beside what is held. A pair that is held already keeps its
+    /// record. Where the answer differs from
     /// it, the provider has broken the rule that a pair names one content, and nothing it answers is held any more.
     pub(crate) fn keep(&mut self, request: &ReadRequest, reply: &Reply<ReadAnswer>) {
         let Reply::Answer(ReadAnswer {
@@ -72,9 +73,6 @@ impl Held {
         else {
             return;
         };
-        if *revision != request.revision {
-            return;
-        }
         let (source_kind, lineage) = (&provenance.source_kind, &provenance.lineage);
         let pair = (request.source.clone(), request.key.clone(), *revision);
         if let Some(Record { held, .. }) = self.records.get(&pair) {
@@ -123,7 +121,7 @@ impl Held {
     }
 
     /// Takes `reply` as the latest Find's: no earlier Find's names stand behind it, and a reply that is no found
-    /// answer names nothing. A source is current where every report of it says so.
+    /// answer names nothing. The client delivers a found answer that reports each source once and names a pair once.
     pub(crate) fn name(&mut self, reply: &Reply<FindAnswer>) {
         self.finds += 1;
         let Reply::Answer(FindAnswer {
@@ -133,21 +131,18 @@ impl Held {
         else {
             return;
         };
-        let mut current = HashMap::new();
-        for report in sources {
-            let says_so = matches!(
+        let current = |report: &SourceReport| {
+            matches!(
                 report.coverage,
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }
                     if freshness == Freshness::Current
-            );
-            *current.entry(&report.source).or_insert(true) &= says_so;
-        }
+            )
+        };
         for result in results {
-            if current.get(&result.source) == Some(&true)
+            let report = sources.iter().find(|report| report.source == result.source);
+            if report.is_some_and(current)
                 && let Some(record) = self.records.get_mut(&pair(result))
             {
-                // A provider names a pair once in a Find. Of two results that differ in the label, the last one counts,
-                // and the caller reads the other.
                 record.held.label = result.label;
                 record.named_by = Some(self.finds);
             }
