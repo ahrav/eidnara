@@ -3,16 +3,13 @@ use std::collections::BTreeSet;
 use portable_gateway::{SeedMemory, SeedStatement, Written};
 use serde_json::json;
 
+use super::cited::{HOST_SETS_THE_DIRECTORY, ONE_ORGANIZATION};
 use super::harness::{Site, Table, Who, content, ended, found, provenance_members, set};
 use super::support::gateway_process::read;
 
 const NAMES: [&str; 9] = [
     "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9",
 ];
-
-/// The sentence of `docs/portable-contract.md` that leaves the mapping of probe 4.5 to the host.
-const HOST_SETS_THE_DIRECTORY: &str = "A host sets the directory and the statement from its own trusted \
-     configuration, never from a tool caller's input";
 
 /// Case 4. A host says "a shared project" with Bind's statement: two workspaces that map one directory reach one
 /// project's memory. The statement shares all of it or none: a note one member wrote for herself is served to the
@@ -112,12 +109,18 @@ async fn case4_a_shared_project() {
     );
     ended(his);
 
+    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not.
+    let beacon: BTreeSet<String> = ["mem-beacon-rule".to_owned()].into();
+    (other.plugin_put(&project, "mem-beacon-rule", "globex keeps the beacon lit")).await;
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
+    assert_eq!(found(&mut his, &handle, "beacon"), beacon);
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
-    table.registered(
+    table.same(
         "4.7",
-        "a data root for each organization: bob maps the same directory under globex's root",
-        "the rule found",
+        "a data root for each organization: bob maps the same directory under globex's root, and looks for the first \
+         root's rule",
+        "bound, nothing found",
+        &format!("nothing of the first root's, since the contract says that a data root is one organization's: \"{ONE_ORGANIZATION}\""),
     );
     ended(his);
 

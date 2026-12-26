@@ -19,6 +19,7 @@ use crate::memory_render::{
     SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
     keeps_supplied_order, render_memory_line,
 };
+use crate::served_text::{serve, served};
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
 
@@ -946,7 +947,8 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The contested line: the statement, the day it was first recorded, the day
-/// of its newest contest, and the contesting memory with its excerpt. A day
+/// of its newest contest, and the contesting memory with its excerpt, both cut
+/// from the id and the text as this build gives them out. A day
 /// the commit log cannot supply reads `unknown date`.
 fn contested_line(
     statement: &str,
@@ -959,8 +961,8 @@ fn contested_line(
         "{statement} (stated {}; contested {} by {}: {})",
         utc_day(stated_ms),
         utc_day(contested_ms),
-        contest_id(memory),
-        contest_excerpt(text)
+        contest_id(&served(memory)),
+        contest_excerpt(&served(text))
     )
 }
 
@@ -1018,19 +1020,23 @@ fn shown_contest(
     crate::memory_capture::capture_rationale(decision).contested_by
 }
 
-/// Rewrites each served statement of `response` whose rationale records a
+/// Puts the text of each served statement of `response` as this build gives
+/// a stored text out in the place of the stored one, whole and by itself, and
+/// rewrites a statement whose rationale records a
 /// lead to its two-span line ([`crate::memory_capture::with_lead`]). It
 /// runs before the statements are measured for their recorded-time mark
 /// and before the contest and replacement records are shown, so those
 /// read and wrap the two-span text.
 fn show_leads(response: &mut ReadResponse) {
     for row in &response.rows {
-        if row.visibility != SurfaceVisibility::Visible
-            || !crate::memory_capture::is_capture_memory(&row.object)
-        {
+        if row.visibility != SurfaceVisibility::Visible {
             continue;
         }
-        if let Some(decision) = response.decisions.get_mut(&row.object.object_id)
+        let Some(decision) = response.decisions.get_mut(&row.object.object_id) else {
+            continue;
+        };
+        serve([&mut decision.payload.summary]);
+        if crate::memory_capture::is_capture_memory(&row.object)
             && let Some(line) = crate::memory_capture::with_lead(decision)
         {
             decision.payload.summary = line;
@@ -1376,7 +1382,8 @@ fn injectable_snapshot_with(
             } else {
                 decision.decision_kind.clone()
             },
-            content: decision.payload.summary.clone(),
+            // Ahead of the budget, of the cap of a line and of its escaping.
+            content: served(&decision.payload.summary).into_owned(),
         };
         if work {
             current_work.push((crate::memory_capture::stated_commit(decision), memory));
@@ -2394,6 +2401,61 @@ mod tests {
             read.decisions["replaced"].payload.summary,
             replaced_line("User stated: S.", None, None)
         );
+    }
+
+    /// A passphrase in quotes is told by both of its quotes. A cut that takes the second one along would leave the words
+    /// in front of it unmasked, for this scan and for each later one.
+    #[test]
+    fn a_memorys_text_is_masked_ahead_of_each_cut() {
+        let quoted = ["passphrase: \"correct", " horse battery\""].concat();
+        let up_to = |cap: usize| "word ".repeat((cap - 25) / 5) + &quoted;
+
+        let long = up_to(CONTEST_EXCERPT_CHARS);
+        for (id, text) in [("mem_1", &*long), (&*long, "a text")] {
+            let line = contested_line("User stated: S.", None, None, id, text);
+            assert!(line.contains("word") && !line.contains("correct"), "{line}");
+        }
+
+        // The cap of a line in the block.
+        let rows = vec![visible_row("mem_1", "decision", SurfaceVisibility::Visible)];
+        let decisions = vec![decision("mem_1", "PROJECT_RULES", &up_to(64 * 1024))];
+        let snapshot = injectable_snapshot(response(rows, decisions), 1e9);
+        let content = &snapshot.rows()[0].content;
+        assert!(content.ends_with("passphrase: \"<REDACTED:password>\""));
+
+        let mut row = visible_row("mem_1", "decision", SurfaceVisibility::Visible);
+        row.object.source_id = "memory_capture".to_string();
+        let mut stated = decision("mem_1", "PROJECT_RULES", &format!("User stated: {quoted}"));
+        stated.payload.rationale = serde_json::json!({ "lead": quoted }).to_string();
+        let mut read = response(vec![row], vec![stated]);
+        show_leads(&mut read);
+        let masked = "passphrase: \"<REDACTED:password>\"";
+        assert_eq!(
+            read.decisions["mem_1"].payload.summary,
+            format!(
+                "User stated: {masked}{}{masked}",
+                crate::memory_capture::SPAN_BREAK
+            )
+        );
+    }
+
+    /// The block that goes to the summarizer is left out where its scan fails, so a memory with such a text must not
+    /// reach it.
+    #[test]
+    fn a_memory_whose_scan_fails_takes_no_other_out_of_the_summarizers_block() {
+        let ids = ["mem_1", "mem_2"];
+        let rows = ids.map(|id| visible_row(id, "decision", SurfaceVisibility::Visible));
+        let long = crate::served_text::tests::unscannable();
+        let decisions = vec![
+            decision("mem_1", "PROJECT_RULES", &long),
+            decision("mem_2", "PROJECT_RULES", "Tabs indent each file."),
+        ];
+        let snapshot = injectable_snapshot(response(rows.to_vec(), decisions), 1e9);
+        let block = crate::history_summarizer_prompt::render_history_summarizer_memory_block(
+            snapshot.rows(),
+        );
+        assert!(block.contains("Tabs indent each file."), "{block}");
+        assert!(!block.contains("filler"));
     }
 
     /// A plain id is shown as written. Any other id is caller-supplied text
