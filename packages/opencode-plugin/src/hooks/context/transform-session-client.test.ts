@@ -871,15 +871,15 @@ describe("a request that would pass the model's limit", () => {
             return { ...kept, operations: [insert, ...kept.operations] };
         };
 
-    /** The daemon has the summary of the messages up to `m8`. */
+    /** The daemon has the summary of the messages up to `mid`. */
     const foldedWith =
-        (summarizer: Summarizer): Reply =>
+        (summarizer: Summarizer, mid = "m8"): Reply =>
         (body) => {
-            const start = ids(body.native_messages).indexOf("m8") + 1;
+            const start = ids(body.native_messages).indexOf(mid) + 1;
             return {
                 ...(whole(summarizer)(body) as Record<string, unknown>),
                 action: "HARD",
-                boundary: { mid: "m8", sequence: 1 },
+                boundary: { mid, sequence: 1 },
                 operations: [
                     { op: "insert", values: [{ id: "eidnara:synthetic:m0", text: "summary" }] },
                     {
@@ -1226,6 +1226,181 @@ describe("a request that would pass the model's limit", () => {
         expect(asked()).toEqual(["pass", "look", AHEAD, "pass"]);
         expect(told).toEqual(["begins", "without"]);
         expect(ids(host.published.at(-1))).toEqual(all(host));
+    });
+
+    describe("that cannot be compared with the one before it", () => {
+        /** `thousands` messages of 3,500 bytes behind the first eight, on a branch of their own. */
+        const branch = (thousands: number, tokens?: number): CountedHost["values"] => [
+            ...edgeHost(0).values.slice(0, 8),
+            { id: "n1", text: "an answer", ...(tokens === undefined ? {} : { tokens }) },
+            ...Array.from({ length: thousands }, (_, n) => ({ id: `n${n + 2}`, text: THOUSAND })),
+        ];
+        const longest = { longestInput: () => LIMIT };
+
+        it("waits for the summary behind a return to a long branch, by the text of the request", async () => {
+            const host = edgeHost(3_000);
+            const { send, told, asked } = edge(
+                host,
+                [folded, whole(IDLE), whole(FIRED), foldedWith(IDLE, "n9")],
+                [alive, over],
+            );
+            await send(longest);
+            // 59,500 bytes, 11,900 tokens at five bytes each.
+            host.values = branch(17, 3_000);
+            expect((await send(longest)).kind).toBe("applied");
+            const passes = asked();
+            const count = Number(passes[2]);
+            expect(passes).toEqual(["pass", "pass", count, "look", "look", count]);
+            expect(count).toBeGreaterThan(11_900);
+            expect(count).toBeLessThan(12_200);
+            expect(told).toEqual(["begins"]);
+        });
+
+        it("waits behind a return to a long branch where the edit took every summary away", async () => {
+            // The daemon removed the summaries for a short branch, and the last answer of the long one is of a folded request.
+            const long = [
+                { id: "n1", text: "an answer", tokens: 3_000 },
+                ...Array.from({ length: 17 }, (_, n) => ({ id: `n${n + 2}`, text: THOUSAND })),
+            ];
+            for (const isDeclined of [false, true]) {
+                const host = edgeHost(3_000);
+                const { send, told, asked, discoveries } = edge(
+                    host,
+                    [folded, isDeclined ? lost : whole(IDLE), whole(BUSY), foldedWith(IDLE, "n9")],
+                    [over],
+                );
+                await send(longest);
+                const none: Reply = () => ({ anchors: [] });
+                discoveries.push(none, none);
+                host.values = [
+                    { id: "x1", text: "another way" },
+                    { id: "x2", text: "go on" },
+                ];
+                expect((await send(longest)).kind).toBe(isDeclined ? "declined" : "applied");
+                host.values = long;
+                expect((await send(longest)).kind).toBe("applied");
+                expect(told).toEqual(["begins"]);
+                expect(ids(host.published.at(-1))[1]).toBe("n10");
+                expect(Number(asked().at(-1))).toBeGreaterThan(LIMIT);
+            }
+        });
+
+        it("waits behind a start where the answer brings the first fold, and where the harness holds the end of none", async () => {
+            for (const [page, first] of [
+                [{ anchors: [] }, foldedWith(BUSY, "n1")],
+                [{ anchors: [{ mid: "gone", sequence: 1 }] }, whole(BUSY)],
+            ] as const) {
+                const host = edgeHost(0);
+                host.values = branch(17);
+                const { send, told, discoveries } = edge(
+                    host,
+                    [first, foldedWith(IDLE, "n9")],
+                    [over],
+                );
+                discoveries.unshift(() => page);
+                expect((await send(longest)).kind).toBe("applied");
+                expect(told).toEqual(["begins"]);
+            }
+        });
+
+        it("waits again at the first message where a fold has come and gone since the time ran out there", async () => {
+            const host = edgeHost(LIMIT - 200);
+            const { send, told, discoveries } = edge(
+                host,
+                [whole(BUSY), folded, whole(BUSY)],
+                Array.from({ length: 1_000 }, () => alive),
+                { forMs: 60_030, everyMs: 5, lastMs: 60_000 },
+            );
+            await send(longest);
+            expect(told).toEqual(["begins", "without"]);
+            host.values.push({ id: "m12", text: "ok" }, { id: "m13", text: "go on" });
+            await send(longest);
+            expect(told).toHaveLength(2);
+            discoveries.push(() => ({ anchors: [] }));
+            host.values = branch(17).slice(8);
+            await send(longest);
+            expect(told).toEqual(["begins", "without", "begins", "without"]);
+        });
+
+        it("waits for one summary behind the other while each brings a fold, and says so once", async () => {
+            const anchored: Reply = () => ({ anchors: [{ mid: "m8", sequence: 1 }] });
+            for (const [replies, looks, told] of [
+                // 11,900 tokens, 10,500 behind the first fold and 9,100 behind the second.
+                [[whole(BUSY), foldedWith(FIRED, "n3"), foldedWith(IDLE, "n5")], 2, ["begins"]],
+                // The answer with the first fold names no run, and is asked for one.
+                [
+                    [whole(BUSY), foldedWith(IDLE, "n3"), whole(FIRED), foldedWith(IDLE, "n5")],
+                    2,
+                    ["begins"],
+                ],
+                // No run comes behind the first fold, and none that brings another one.
+                [[whole(BUSY), foldedWith(IDLE, "n3"), whole(IDLE)], 1, ["begins", "without"]],
+                [[whole(BUSY), foldedWith(BUSY, "n3"), whole(BUSY)], 2, ["begins", "without"]],
+            ] as const) {
+                const host = edgeHost(0);
+                host.values = branch(17);
+                const bed = edge(
+                    host,
+                    [...replies],
+                    Array.from({ length: looks }, () => over),
+                );
+                bed.discoveries.splice(0, 1, anchored);
+                expect((await bed.send(longest)).kind).toBe("applied");
+                expect(bed.told).toEqual([...told]);
+                const asked = bed.asked();
+                expect(asked.filter((what) => what === "look")).toHaveLength(looks);
+                expect(asked).toHaveLength(looks + replies.length);
+            }
+        });
+
+        it("waits for it at the first request behind a start as well, where the session has a summary", async () => {
+            const host = edgeHost(0);
+            host.values = branch(17);
+            const { send, told, discoveries } = edge(
+                host,
+                [whole(BUSY), foldedWith(IDLE, "n9")],
+                [over],
+            );
+            discoveries.splice(0, 1, () => ({ anchors: [{ mid: "m8", sequence: 1 }] }));
+            expect((await send(longest)).kind).toBe("applied");
+            expect(told).toEqual(["begins"]);
+        });
+
+        it("goes out at once where the pass has no room for a second look at what stands behind the window", async () => {
+            const host = edgeHost(0);
+            host.values = branch(17);
+            for (let n = 0; n < 40; n += 1) {
+                const part = { type: "image", data: "x".repeat(0.6 * 2 ** 20) };
+                host.values.push({ id: `p${n}`, text: "", parts: [part] });
+            }
+            const { send, told, asked, discoveries } = edge(host, [whole(BUSY)]);
+            discoveries.splice(0, 1, () => ({ anchors: [{ mid: "m8", sequence: 1 }] }));
+            // The window ends ahead of the pictures.
+            const measure = () => (index: number) => ({
+                bytes: index < 20 ? 1 : 2 * HALF_CAP_BYTES,
+                blocks: 1,
+            });
+            expect((await send({ ...longest, measure })).kind).toBe("applied");
+            expect(asked()).toEqual(["pass"]);
+            expect(told).toEqual([]);
+        });
+
+        it("goes out at once where its text can fit, where the provider took more, and where the session has no summary", async () => {
+            const anchored: Reply = () => ({ anchors: [{ mid: "m8", sequence: 1 }] });
+            for (const [thousands, tokens, look] of [
+                [13, 3_000, anchored],
+                [17, LIMIT + 1, anchored],
+                [17, undefined, () => ({ anchors: [] })],
+            ] as const) {
+                const host = edgeHost(0);
+                host.values = branch(thousands, tokens);
+                const { send, told, asked, discoveries } = edge(host, [whole(BUSY)]);
+                discoveries.splice(0, 1, look);
+                expect((await send(longest)).kind).toBe("applied");
+                expect(asked()).toEqual(["pass"]);
+                expect(told).toEqual([]);
+            }
+        });
     });
 
     it("waits for a daemon that is lost between the answer that asked for the count and the one that has it", async () => {

@@ -91,7 +91,8 @@ sessions, and a long session keeps working inside its context window.
   message of yours that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
-  seconds at most. A notice says so, and Escape ends the wait.
+  seconds at most. A notice says so, and Escape ends the wait. A return to a long branch can bring that wait too, since
+  an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, without memory and summaries. One
   whose text is well over what the model takes waits for the daemon first, in the same way; both waits together take 90
   seconds at most. Where the daemon does not come back in that time, no request waits again until it has answered one.

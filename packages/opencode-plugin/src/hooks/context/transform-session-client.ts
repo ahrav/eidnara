@@ -362,6 +362,8 @@ export interface TransformSessionState {
     waitedFor?: string | undefined;
     /** A request waited for the daemon in vain. No other one does until a pass was applied. */
     hasWaitedInVain?: boolean;
+    /** The daemon has named a fold of the session to this process. A move of the user can have taken it away since. */
+    hasFolded?: boolean;
     /** Set while such a request waits for its answer. */
     grown?: GrownRequest | undefined;
     /** The row that answered the latest one. The harness can still put an error on it. */
@@ -1176,8 +1178,12 @@ export function createTransformSessionClient(
                 readonly tokens: number;
                 readonly until: number;
                 readonly preparation: TransformPassPreparation;
-                /** The run that was waited for has ended, so this attempt is the last one. */
+                /** The run that was waited for has ended. The next one is waited for only where this attempt brings a fold. */
                 readonly hasWaited: boolean;
+                /** The user was told of a wait for a run. */
+                readonly isTold: boolean;
+                /** What the answer before this attempt was folded up to. */
+                readonly from: TransformBoundary | null;
             };
             /** The daemon did not answer, and the request waits for it `until` then. */
             absent?: {
@@ -1494,24 +1500,57 @@ export function createTransformSessionClient(
         /**
          * The tokens that the provider would count for this request, where they pass `limit`: its own
          * count of the latest answered one, with the text that came since and what this pass puts in,
-         * and without what it takes out. `undefined` too where the two requests cannot be compared,
-         * and where the provider has already taken a longer one than `limit`.
+         * and without what it takes out. Where the two requests cannot be compared, as behind a return to
+         * another branch or a start, the text of one with a history counts alone, by the measure that a wait
+         * for the daemon goes by. `undefined` too where the provider has already taken a longer one than `limit`.
          */
         const countPast = (
             limit: number | undefined,
             captured: CapturedWindow,
-            boundary: TransformBoundary | null,
+            hadFolds: boolean,
             previous: readonly unknown[] | undefined,
             candidate: readonly unknown[],
         ): number | undefined => {
             if (limit === undefined || source.summarizes || state.nativeAuthority === true)
                 return undefined;
             const { answer, counted } = latestCount();
-            if (counted === undefined || counted > limit) return undefined;
+            const known = counted !== undefined && counted <= limit ? counted : undefined;
+            const tokens =
+                countSince(answer, known, captured, hadFolds, previous, candidate) ??
+                (state.hasFolded ? countSure(counted, captured, candidate) : undefined);
+            return tokens !== undefined && tokens > limit ? Math.ceil(tokens) : undefined;
+        };
+        /** The tokens of a request by its text alone, where they pass what the model takes. */
+        const countSure = (
+            counted: number | undefined,
+            captured: CapturedWindow,
+            candidate: readonly unknown[],
+        ): number | undefined => {
+            const longest = source.longestInput?.();
+            // The provider has taken more than that, so it is no measure.
+            if ((counted ?? 0) > (longest ?? 0)) return undefined;
+            const bytes = candidate.reduce<number>((sum, value) => sum + sureTextBytes(value), 0);
+            // What stands behind the window goes out with it.
+            const windowEnd = captured.start + captured.members.length;
+            const rest = sureBytesBetween(windowEnd, host.length);
+            if (rest === undefined || longest === undefined) return undefined;
+            const tokens = (bytes + rest) / MOST_BYTES_A_TOKEN;
+            return tokens > longest ? tokens : undefined;
+        };
+        /** The tokens of a request by the provider's count of the one before it, where the two can be compared. */
+        const countSince = (
+            answer: number,
+            counted: number | undefined,
+            captured: CapturedWindow,
+            hadFolds: boolean,
+            previous: readonly unknown[] | undefined,
+            candidate: readonly unknown[],
+        ): number | undefined => {
+            if (counted === undefined) return undefined;
             const { sent } = state;
-            // Ahead of its first pass this client knows of no request. The harness sent its own array, or
-            // an earlier process sent one that held already what the daemon puts in.
-            if (!sent && (boundary !== null || source.isCompacted?.())) return undefined;
+            // Ahead of its first pass, and behind one that failed, this client knows of no request. The harness sent
+            // its own array, or, where the session had folds, one that held already what the daemon puts in.
+            if (!sent && (hadFolds || source.isCompacted?.())) return undefined;
             const newest = sent ? scanHostIds(host, (id) => id === sent.newestId) : answer - 1;
             if (newest >= answer || (sent && newest < 0)) return undefined;
             const window = captured.members;
@@ -1527,8 +1566,7 @@ export function createTransformSessionClient(
                 : textBytesOf(window);
             const grown = textBytesOf(candidate) - before;
             // Without `sent` the two cannot be told apart, so what is put in counts against a known request alone.
-            const tokens = counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
-            return tokens > limit ? Math.ceil(tokens) : undefined;
+            return counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
         };
         const judge = (
             candidateLengths: readonly number[],
@@ -1809,6 +1847,7 @@ export function createTransformSessionClient(
                 if (before === undefined) host.listed?.(page);
                 const last = page.at(-1);
                 if (!last) return { boundary: null, index: 0 };
+                state.hasFolded = true;
                 // Both paths declare the held anchor latest in the host, the newest by sequence
                 // when two share a mid. Host order follows segment sequence (D16: writers append
                 // or truncate a suffix), so that is the newest held anchor; if a host breaks the
@@ -2226,6 +2265,8 @@ export function createTransformSessionClient(
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
                 sessionLog.warn(sessionId, "rust transform response boundary is malformed");
+            const hadFolds = state.hasFolded === true || boundary !== null;
+            state.hasFolded = hadFolds || Boolean(nextBoundary);
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
@@ -2275,7 +2316,7 @@ export function createTransformSessionClient(
                         : countPast(
                               limit,
                               { start: boundaryIndex, members: messages },
-                              boundary,
+                              hadFolds,
                               previous?.applied?.values,
                               candidate,
                           );
@@ -2293,20 +2334,34 @@ export function createTransformSessionClient(
                             deliveries,
                             timings,
                             startedAt: performance.now(),
-                            ahead: { tokens: past, until, preparation, hasWaited },
+                            ahead: {
+                                tokens: past,
+                                until,
+                                preparation,
+                                hasWaited,
+                                isTold: ahead?.isTold === true || hasTold === "begins",
+                                from: nextBoundary ?? null,
+                            },
                             ...(rerun?.absent ? { absent: { ...rerun.absent, isPassOut } } : {}),
                         });
                     };
                     const follows = namesSummaryRun(response);
+                    // One summary takes a part of a long conversation. While each attempt brings one, the
+                    // next is asked for, as long as the time is enough for one more pass. What this one has
+                    // is given up for that.
+                    const hasFolded =
+                        ahead?.hasWaited === true &&
+                        !sameBoundary(ahead.from, nextBoundary ?? null) &&
+                        performance.now() < until - summaryWait.lastMs;
                     // By the count the daemon makes room and begins a run, so without one it is asked
                     // once more.
-                    if (!follows && !ahead) return again(false);
-                    if (follows && !ahead?.hasWaited) {
+                    if (!follows && (!ahead || hasFolded)) return again(false);
+                    if (follows && (!ahead?.hasWaited || hasFolded)) {
                         // The turn can have ended while the daemon answered. Then nothing waits, and a
                         // later request with the same newest message still can.
                         if (source.turn?.aborted) throw new PassDeclined(sessionId, "stopped");
                         state.waitedFor = newestId;
-                        tellWait("begins");
+                        if (!ahead?.isTold) tellWait("begins");
                         // The time of a wait for the daemon ends with that of this one.
                         isLate = true;
                         // This pass keeps what it has, with its charge. Unless the run is known to have
@@ -2321,7 +2376,7 @@ export function createTransformSessionClient(
                         // The next pass begins from the boundary of this answer.
                         if (end === "late") state.waitedAt = { boundary: nextBoundary ?? null };
                         tellWait("without");
-                    } else if (ahead?.hasWaited) tellWait("without");
+                    } else if (ahead?.isTold) tellWait("without");
                 }
                 // The previous-output check above ran with no source code since, so values kept
                 // from the previous output reuse its snapshots.
@@ -2402,6 +2457,9 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;
+                // The place where a wait was in vain is another one now, also where an edit brings its boundary back.
+                if (state.waitedAt && !sameBoundary(state.waitedAt.boundary, nextBoundary ?? null))
+                    state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const outcome = {
@@ -2434,7 +2492,7 @@ export function createTransformSessionClient(
             isLate ||= reason === "summary_late" || reason === "answer_late";
             if (reason === "summary_late") state.waitedAt = { boundary: state.boundary ?? null };
             // However a wait ended without the summary, the user is told so, but for a turn that is over.
-            const hasBegun = rerun?.ahead?.hasWaited || hasTold === "begins";
+            const hasBegun = rerun?.ahead?.isTold || hasTold === "begins";
             const isOver = source.turn?.aborted || lease.signal.aborted;
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
