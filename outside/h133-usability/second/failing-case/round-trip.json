@@ -1,0 +1,14 @@
+{
+  "name": "a case of my own that the pinned build fails: a stop word beside another term is left out of the query",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "the tower stands", "rationale": "", "writer": "assistant", "lineage": "round-trip"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "the harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

@@ -69,6 +69,12 @@ the reference's code on purpose: `second/tests/differential.rs` calls the crate'
 | 27 | A member that the contract defines for another outcome (lines 796 to 798) | the rows of `diff/gen2.ts` | nine rows differed (`diff/compare-rows2-first-reading.txt`): the crate holds the rules on a member twice and on text inside such a member's object as well | misled: "still hold for it" reads two ways; no case and no variation tells | `OUTSIDE-use-varied-failure-names-no-member` |
 | 28 | The same suite with `JSON.parse` as the client's reader | a variant of `json.ts` (the last 18 lines of `reports/json-parse-variant.ts.txt`) | 31 pass, plain and under every variation | the pass misleads: it does not show that a client keeps the three rules `JSON.parse` drops | `OUTSIDE-use-answer-bounds-unstated`, its last paragraph |
 
+## The README's block on a run that fails
+
+| # | Step | What I typed | What came back | Verdict | Request |
+| --- | --- | --- | --- | --- | --- |
+| 29 | `README.md` lines 516 to 519: the assert stands ahead of `provider.stop()` and `remove_dir_all` | the block as printed over one case that the pinned build fails (`second/tests/suite_fail.rs`, `second/failing-case/`), in a temporary directory of the run's own | the daemon is stopped by the provider's drop; the data root stays, `contract-<process id>`, 52 MB; a passing run leaves nothing. Under a temporary directory of 92 bytes every case fails with `data_dir_too_long` and the provider's unpacked build stays too, 51 MB (`reports/readme-block-failing-run.txt`) | wasted: each failing run of the loop the block is for leaves 52 MB in the temporary directory | `OUTSIDE-use-readme-block-leaves-data-root` |
+
 ## What did not come up
 
 None of the ten stops that the seat h132 filed came up on this path: I set no configuration key, turned memory

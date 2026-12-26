@@ -73,6 +73,7 @@ One run each unless a row says more; `reports/runs.summary` holds the last three
 | `through` with a planted fault (every `content` answered `missing`) | 19 fail, 12 pass |
 | `through` and `varied` with `JSON.parse` as the reader | 31 pass each |
 | differential, 271 rows | the 88 request rows agree; the answer rows that differ are a value outside its bound |
+| the README's block over one failing case (`suite_fail`) | the data root stays behind, 52 MB |
 
 A pass here says that no case and no variation of the release caught this client; it does not say that the
 client keeps every rule of the contract, as the `JSON.parse` row shows.
