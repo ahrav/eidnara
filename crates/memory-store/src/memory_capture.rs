@@ -1975,7 +1975,11 @@ mod tests {
                     let queued = store
                         .pending_memory_captures("/project", harness, 100)
                         .unwrap();
-                    assert_eq!((queued[0].attempts, queued[0].failures), (dispatches, 8));
+                    assert_eq!(
+                        (queued[0].attempts, queued[0].failures),
+                        (dispatches, 8),
+                        "{harness}"
+                    );
                 }
             }
             assert!(
@@ -2003,13 +2007,13 @@ mod tests {
                 .collect();
             if failure < 9 {
                 let text = "Keep this project fact.".to_owned();
-                assert_eq!(queued, [(text, 8 + failure, failure)]);
+                assert_eq!(queued, [(text, 8 + failure, failure)], "{harness}");
             } else {
-                assert_eq!(queued, []);
+                assert_eq!(queued, [], "{harness}");
             }
         }
         let status = store.memory_capture_status("/project").unwrap();
-        assert_eq!((status.pending, status.failed), (0, 1));
+        assert_eq!((status.pending, status.failed), (0, 1), "{harness}");
     }
 
     /// A model failure reported behind the freeze of a source's plan changes
