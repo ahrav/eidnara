@@ -377,7 +377,9 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 }
 
 /**
- * Only demands with the same envelope identity may share a result. On a running daemon, native `start` returns `harness_unavailable` when the envelope changes the direct API key set. It adds a harness that the running selection lacks, and leaves aside another digest of a harness that the selection holds. In both of these cases it returns `already_running`.
+ * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
+ * before adding a runner: `native_payload_invalid` refuses a different running payload, and changed keys refuse with
+ * `harness_unavailable`. An admitted join reports `already_running` even if it cannot add a missing runner.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {
