@@ -20,7 +20,7 @@ use crate::support::gateway_process::{
     text,
 };
 #[cfg(target_os = "linux")]
-use crate::support::gateway_process::{WAIT, huge_page_flag};
+use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -715,7 +715,8 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     answer
 }
 
-/// The kilobytes of transparent huge pages in the anonymous memory of the process `pid`, as the kernel reports them.
+/// The kilobytes of transparent huge pages in the anonymous memory of the process `pid`, as the kernel reports them:
+/// the row counts huge pages of the size of a PMD, 2 MiB on x86-64, and no smaller folio.
 #[cfg(target_os = "linux")]
 fn anon_huge_pages(pid: u32) -> u64 {
     let rollup =
@@ -747,11 +748,11 @@ fn environment(pid: u32) -> Vec<String> {
 }
 
 /// A gateway under `root` with `value` for the allocator's option under `name`, behind its first answer, which no
-/// daemon gives. A variable longer than one read of the gateway's stands ahead of the option.
+/// daemon gives. A variable far longer than one read of the gateway's stands ahead of the option.
 #[cfg(target_os = "linux")]
 fn advised(root: &Path, name: &str, value: &str) -> Process {
     let mut command = gateway_command(root, &[]);
-    command.env("A_HOSTS_OWN", "x".repeat(600));
+    command.env("A_HOSTS_OWN", "x".repeat(64 * 1024));
     command.env(name, value);
     let mut process = Process::spawn(command);
     assert_eq!(
@@ -763,11 +764,12 @@ fn advised(root: &Path, name: &str, value: &str) -> Process {
 
 /// A started gateway runs under the kernel's flag that turns transparent huge pages off, and holds none behind its
 /// first answered line. It is the process that its host started: it has the program's name, and its environment is
-/// its host's with no variable more, where a first argument, a name and a value of the host's are no text. A gateway
-/// whose environment tells the allocator to take huge pages runs as the test does, without the flag, and is the
-/// control. Where the control holds no huge page, or the test itself runs without them or on a kernel that does not
-/// say, the run did not exercise the property: the test says so, and it fails where `CI` is set, so that no hosted run
-/// passes on an idle control.
+/// its host's with no variable more, where a first argument, a name and a value of the host's are no text. Two of its
+/// variables are not the allocator's option: a name that only begins with the option's, and a value that holds it. A
+/// gateway whose environment tells the allocator to take huge pages runs as the test does, without the flag, and is
+/// the control. Where the control holds no huge page, the run did not exercise the property: the test says so, and it
+/// fails where `CI` is set, so that no hosted run passes on an idle control. The flag's row is read where the kernel
+/// gives one.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_started_gateway_holds_no_huge_page() {
@@ -792,6 +794,8 @@ fn a_started_gateway_holds_no_huge_page() {
         OsStr::from_bytes(b"a_Hosts\xffOwn"),
         OsStr::from_bytes(&no_text),
     );
+    command.env(format!("{ALLOW_HUGE_PAGES}S"), "1");
+    command.env("A_HOSTS_NOTE", format!("{ALLOW_HUGE_PAGES}=1"));
     let mut process = Process::spawn(command);
     assert_eq!(
         process.exchange(&bind("b-1", "ws-pages")),
@@ -821,15 +825,17 @@ fn a_started_gateway_holds_no_huge_page() {
     assert_eq!(
         environment(pid),
         [
+            format!("A_HOSTS_NOTE={ALLOW_HUGE_PAGES}=1"),
+            format!("{ALLOW_HUGE_PAGES}S=1"),
             format!("XDG_DATA_HOME={data_root}"),
             format!(r"a_Hosts\xffOwn={}", no_text.escape_ascii())
         ],
         "the gateway's environment is not the one its host gave it"
     );
-    if control_pages == 0 || own.as_deref() != Some("THP_enabled:\t1") {
+    if control_pages == 0 {
         let mode = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled");
         let unexercised = format!(
-            "the gateway that takes huge pages held {control_pages} kB of them and the test's own flag is {own:?}, so this run shows nothing; this host's setting: {mode:?}"
+            "the gateway that takes huge pages held none and the test's own flag is {own:?}, so this run shows nothing; this host's setting: {mode:?}"
         );
         assert!(std::env::var_os("CI").is_none(), "{unexercised}");
         eprintln!("{unexercised}");
@@ -837,15 +843,23 @@ fn a_started_gateway_holds_no_huge_page() {
 }
 
 /// mimalloc reads the name of its option in any case, and so does the gateway: a host's setting under a name of mixed
-/// case stands. Under `0` the allocator takes no huge page; under `1` the gateway runs as the test does, without the
-/// kernel's flag.
+/// case stands. Under `0` the allocator takes no huge page and sets the kernel's flag itself; under `1` the gateway has
+/// the flag of the test itself. Either flag shows something where the test's own is on.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_hosts_huge_page_option_stands_in_any_case_of_its_name() {
+    require_own_huge_page_flag();
     let root = tempfile::tempdir().expect("a data root");
     let name = "Mimalloc_Allow_Thp";
     let off = advised(root.path(), name, "0");
     assert_eq!(anon_huge_pages(off.pid()), 0, "the option was not read");
+    if huge_page_flag("self").is_some() {
+        assert_eq!(
+            huge_page_flag(&off.pid().to_string()).as_deref(),
+            Some("THP_enabled:\t0"),
+            "the allocator did not read the option"
+        );
+    }
     let on = advised(root.path(), name, "1");
     assert_eq!(
         huge_page_flag(&on.pid().to_string()),
@@ -854,48 +868,54 @@ fn a_hosts_huge_page_option_stands_in_any_case_of_its_name() {
     );
 }
 
-/// `start` runs without the kernel's flag, which the daemon it launches would inherit. Its flag is read once `main`
-/// runs, which is behind each function ahead of it: the first act of `main` is to ignore `SIGXFSZ`. `start` then waits
-/// for its launcher's envelope on its input, some seconds, and is killed there, ahead of any work on a daemon. Where
-/// the test itself ignores the signal, the process it starts does so from its first instruction and the wait shows
-/// nothing: the test says so, and it fails where `CI` is set. The daemon of `start` and of `restart` is held by
-/// `full_dev_mode_lifecycle_roundtrip`.
+/// `start` has its caller's huge-page flag, which the daemon it launches inherits: no function ahead of `main` sets
+/// the flag for it. `start` is held at a gate that is the first act of its arm of `real_main`, so each such function
+/// has run when the flag is read, and it is killed and reaped at the gate, ahead of any work on a daemon. The daemon of
+/// `start` and of `restart` is held by `full_dev_mode_lifecycle_roundtrip`, in debug builds for x86-64 glibc alone.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_launcher_runs_without_the_huge_page_flag() {
-    let ignores_xfsz = |process: &str| {
-        let status = std::fs::read_to_string(format!("/proc/{process}/status"));
-        let status = status.expect("the process's status");
-        let ignored = status.lines().find_map(|row| row.strip_prefix("SigIgn:"));
-        let ignored = u64::from_str_radix(ignored.expect("the ignored signals").trim(), 16);
-        ignored.expect("a set of signals") & (1 << (libc::SIGXFSZ - 1)) != 0
-    };
-    if ignores_xfsz("self") {
-        let unexercised = "this test runs with `SIGXFSZ` ignored, so it cannot tell when `start` reaches `main` and shows nothing";
-        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
-        eprintln!("{unexercised}");
-        return;
-    }
+    use crate::support::command_gate::{gate_in, hold_at};
+
+    require_own_huge_page_flag();
     let root = private_dir();
+    let gate = gate_in(root.path());
     let mut command = Command::new(BIN);
     command.arg("start").env_clear();
     command.env("XDG_DATA_HOME", root.path());
-    let mut launcher = Process::spawn(command);
-    let pid = launcher.pid().to_string();
-    let deadline = std::time::Instant::now() + WAIT;
-    while !ignores_xfsz(&pid) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "`start` did not reach `main`"
-        );
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    command.env("EIDNARA_START_GATE", &gate);
+    command.stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut launcher = command.spawn().expect("`start` runs");
+    let held = hold_at(&gate, &mut launcher);
+    let flag = huge_page_flag(&launcher.id().to_string());
+    launcher.kill().expect("`start` is killed at its gate");
+    launcher.wait().expect("`start` is reaped");
+    drop(held);
     assert_eq!(
-        huge_page_flag(&pid),
+        flag,
         huge_page_flag("self"),
         "`start` runs under another huge-page flag than its caller's"
     );
-    launcher.signal(rustix::process::Signal::KILL);
+}
+
+/// A serving gateway starts the program once. The allocator, asked for its options, prints them at each start of the
+/// program in which it starts: a second run that follows the allocator's start, as one from `main`, reads 2 here,
+/// though the gateway's name and environment do not show it; one started ahead of the allocator would read 1.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_serving_gateway_starts_the_program_once() {
+    let root = private_dir();
+    let mut command = gateway_command(root.path(), &[]);
+    command.env("MIMALLOC_VERBOSE", "1");
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-once")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let (status, _, log) = process.finish();
+    assert_eq!(status, 0, "{log}");
+    let starts = log.matches("option 'allow_thp'").count();
+    assert_eq!(starts, 1, "the serving gateway's starts: {log}");
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null

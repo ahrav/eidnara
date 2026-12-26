@@ -222,6 +222,21 @@ pub fn huge_page_flag(process: &str) -> Option<String> {
     row.map(str::to_owned)
 }
 
+/// Says where a comparison of a child's huge-page flag with the test's own shows nothing: where the test's own flag
+/// is off or the kernel gives no row, each child reads as the test does whatever its program did. It fails there
+/// where `CI` is set, so that no hosted run passes on an idle comparison.
+#[cfg(target_os = "linux")]
+pub fn require_own_huge_page_flag() {
+    let own = huge_page_flag("self");
+    if own.as_deref() != Some("THP_enabled:\t1") {
+        let unexercised = format!(
+            "this test's own huge-page flag reads {own:?}, so a comparison with it shows nothing"
+        );
+        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
+        eprintln!("{unexercised}");
+    }
+}
+
 /// `eidnara-host gateway` with `args` under `data_root`, in an environment that holds nothing else.
 pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);

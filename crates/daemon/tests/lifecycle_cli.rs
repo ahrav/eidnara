@@ -739,7 +739,7 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn full_dev_mode_lifecycle_roundtrip() {
-    use support::gateway_process::huge_page_flag;
+    use support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
 
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
@@ -814,11 +814,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         );
     };
     launcher_keeps_huge_pages();
-    if huge_page_flag("self").as_deref() != Some("THP_enabled:\t1") {
-        let unexercised = "this test runs with huge pages off or on a kernel that does not say, so it shows nothing of the launcher's setting";
-        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
-        eprintln!("{unexercised}");
-    }
+    require_own_huge_page_flag();
     client.close().await.expect("client closes");
     // The daemon's store sits under the contract layout, at the file the direct-host development descriptor opens.
     let contract = release_contract();
