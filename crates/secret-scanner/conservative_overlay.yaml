@@ -198,7 +198,8 @@ rules:
 # of their form (the name and what separates it from the value) and capture the one
 # character before the value. `credential_form` names how the evaluator reads the value WORD from there
 # (`read_word` in `evaluator.rs`), so the word of a lead is the same whatever precedes the
-# lead. The WORD is reported whole, quotes included. It is read left to right in one pass:
+# lead. The WORD is reported whole, quotes included, except where the field rule reports a
+# part of it (the table below). It is read left to right in one pass:
 #   - at its start, sections in double quotes, single quotes, or backquotes, each closed on
 #     its line by the first quote of its kind that no backslash escapes, and the
 #     double-quoted section that text serialized once writes (`\"...\"`); blanks inside a
@@ -214,7 +215,7 @@ rules:
 # | Rule | Reads | Value |
 # | --- | --- | --- |
 # | magic-value-option | `--name WORD`, `-name WORD` on one line | WORD that begins with a character other than `-` |
-# | magic-value-field | `name: WORD` | WORD that ends its line (blanks and then a `#` comment or a serialized line break may follow it; 1,008 bytes of blanks count as the line's end), or WORD whose part after the sections holds a serialized line break after any run of backslashes (text serialized twice writes `\\n`) |
+# | magic-value-field | `name: WORD` | WORD whole where it ends its line (blanks and then a `#` comment or a serialized line break may follow it; 1,008 bytes of blanks count as the line's end) or where its part after the sections holds a serialized line break after any run of backslashes (text serialized twice writes `\\n`). Any other WORD has a value only where its text (Gates, below) holds a run of 12 or more ASCII letters, digits, `_`, `+`, `/`, and `=` that itself holds a digit, an upper-case letter, and a lower-case letter (the letters and digits of a JSON escape after any run of backslashes are no part of it, but `\u002B` counts as a `+`); the value is then, for a WORD that begins with a quoted section, that section with its quotes, unless it holds a quote of the other kind (a double quote, also one written as `\u0022`, in single quotes, a single quote in double quotes), which can close a string around the value and leaves the WORD as written; for any other WORD it is the WORD up to the first quote of either kind, also one written as `\u0022`, behind the first such run (every backslash directly ahead of the quote stays with it), or the WORD whole where no quote stands behind that run, unless two double quotes, `"` or `\u0022`, stand ahead of the run, which can close one string and open the next and leave the WORD as written; the gates then read the part that is reported |
 # | magic-value-password-assignment | `XPASSWORD=WORD`, the name ending in `PASSWORD` or `password` joined to a letter of the same case or a digit | WORD, which for this rule also ends at a serialized line break |
 # | magic-value-digits | `name=DIGITS`, `name: DIGITS` with a blank after `:`, `"name": DIGITS`, the name ending in `password` or `secret` | 4 or more digits that are the whole assigned word: only quotes, `,`, `;`, and closing brackets, fewer than 1,008 bytes of them, follow the digits up to the next blank, `&`, or serialized line break |
 # | magic-value-digits-quoted | the same names before `=` or `:` and digits in quotes (`"name": "DIGITS"`, `name='DIGITS'`) | 4 or more digits between two quotes of one kind |
@@ -231,13 +232,17 @@ rules:
 # `\t`, `\u000a`, `\u000d`, or `\u0009`, after any run of backslashes: text serialized
 # twice writes a line break as `\\n`.
 #
-# Gates. The gates read the word's text. For a word that begins with a quoted section the
+# Gates. The gates read the text of the word, or of the part of it that the field rule
+# reports. For a word that begins with a quoted section the
 # text is what that section holds, as the word reader delimits it. For any other word the
 # text is the word up to its first serialized line break or the first quote that closes a
-# string around the value (an unescaped quote at the end of the word, or before `,`, `;`,
+# string around the value (an unescaped quote, or a double quote behind 1, 5, 9, and so on
+# backslashes, at the end of the word, or before `,`, `;`,
 # `:`, or closing brackets that the end of the word, another quote, or an opening `{` or `[` follows), with the
-# `,`, `;`, surplus closing brackets, closing backquotes, and one unpaired final backslash that end it taken off. The rest of the word is replaced with the
-# value and decides nothing. A text of blanks and serialized breaks alone is empty. A word
+# `,`, `;`, surplus closing brackets, closing backquotes, and one unpaired final backslash that end it taken off, and then one
+# quote (`'`, `"`, or `\"`) that begins it. The rest of the word is replaced with the
+# value, except where the field rule reports a part of the word (the table above), and
+# decides nothing. A text of blanks and serialized breaks alone is empty. A word
 # whose text is one of these stand-ins is left as written, whole:
 #   - every form: a mask (`***`, punctuation alone), a reference (`$NAME`, `%NAME%`, a
 #     backquoted command, `os.environ/DB_PASSWORD`), a template (`%s`, or bracketed names

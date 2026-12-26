@@ -1306,10 +1306,10 @@ mod tests {
         ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
     }
 
-    /// A message the build before this one queued, whose rules left a vendor's token in its
-    /// text or took a part of it, is offered again after the upgrade: it is a replay of that
-    /// build's job, waiting or done. Without that job the message is stored under the id of the
-    /// text this build leaves, and no digest of the token is.
+    /// A message that a build with scanner version 11 queued, whose rules left a vendor's token or a
+    /// field's value in its text or took a part of it, is offered again after the upgrade: it is a replay
+    /// of that build's job, waiting or done. Without that job the message is stored under the id of
+    /// the text this build leaves, and no digest of the token is.
     #[test]
     fn a_source_the_build_before_queued_is_a_replay_of_its_job() {
         let google = google_token();
@@ -1335,6 +1335,8 @@ mod tests {
         let (dull, sharp) = ("A".repeat(40), "q8Zt3Kp1Lm9Xw2Vb7Ny4".repeat(2));
         let joined = |run: &str, token: &str| format!("Use SG.{run}.{token} now");
         let secret = "<REDACTED:secret>";
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let field = |value: &str| format!("The api_key: {value} is good until Friday.");
         for (raw, stored_then, stored_now) in [
             (
                 sentence(&google),
@@ -1367,11 +1369,13 @@ mod tests {
                 joined(&sharp, secret),
                 format!("Use {secret} now"),
             ),
+            (field(&value), field(&value), field("<REDACTED:api_key>")),
         ] {
             for finished in [false, true] {
                 let dir = tempfile::tempdir().unwrap();
                 let store = MemoryStore::open_for_test(dir.path(), "capture");
                 let earlier = earlier_row(&store, &source(&raw), &stored_then, finished);
+                let before = job_rows(&store);
                 assert_eq!(
                     store.enqueue_memory_capture(source(&raw), 2).unwrap(),
                     CaptureEnqueue::Accepted {
@@ -1380,13 +1384,37 @@ mod tests {
                     },
                     "{stored_now}"
                 );
-                assert_eq!(job_rows(&store).len(), 1, "{stored_now}");
+                assert_eq!(job_rows(&store), before, "{stored_now}");
             }
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "capture");
             let id = accepted(store.enqueue_memory_capture(source(&raw), 1).unwrap());
             assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
             assert_eq!(job_rows(&store), [(id, stored_now)]);
+        }
+    }
+
+    /// A build with scanner version 14 stored a field's value mid-line and gave the job an id that no
+    /// lookup makes today. Offered again, the message is a second row, and the old one stays as it is.
+    #[test]
+    fn a_source_that_version_14_queued_with_a_value_mid_line_is_a_second_row() {
+        let sentence = |value: &str| format!("The api_key: {value} is good until Friday.");
+        let raw = sentence(&["Qd6Gj5", "Cc3Ly4"].concat());
+        let stored_now = sentence("<REDACTED:api_key>");
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            row_before(&store, JOB_ID_DOMAIN, &source(&raw), &raw, finished);
+            let [before] = <[_; 1]>::try_from(job_rows(&store)).unwrap();
+            let id = job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now);
+            assert_eq!(
+                store.enqueue_memory_capture(source(&raw), 2).unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: id.clone(),
+                    replayed: false
+                }
+            );
+            assert_eq!(job_rows(&store), [before, (id, stored_now.clone())]);
         }
     }
 
@@ -1566,6 +1594,28 @@ mod tests {
                 },
             );
             assert_eq!(enqueue_cut(&store, &text, cut), released);
+            assert_eq!(job_rows(&store).len(), 2);
+        }
+    }
+
+    /// The word behind the field's name fits the match limit and the whole match does not. The build
+    /// before this rule left the text behind the value as written, and so does this one: a fragment
+    /// of such text alone finds its job.
+    #[test]
+    fn a_fragment_behind_a_value_over_the_match_limit_is_a_replay_of_its_job() {
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let ahead = format!("token: {value}\"{}", "x".repeat(1024));
+        let behind = format!("{} and more", "x".repeat(31_726));
+        let fragment = CaptureSource {
+            message_id: "part-1",
+            ..source(&behind)
+        };
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let queued = row_before(&store, FRAGMENT_JOB_ID_DOMAIN, &fragment, &behind, finished);
+            let [_, offered] = enqueue_cut(&store, &format!("{ahead}{behind}"), ahead.len());
+            assert_eq!(offered, queued);
             assert_eq!(job_rows(&store).len(), 2);
         }
     }

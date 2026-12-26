@@ -337,9 +337,10 @@ fn credential_form_constants_are_pinned() {
     }
     encoded.push(0xff);
     encoded.extend_from_slice(&(MIN_PIN_DIGITS as u64).to_le_bytes());
+    encoded.extend_from_slice(&(MIN_MIXED_RUN_BYTES as u64).to_le_bytes());
     assert_eq!(
         crate::rules::digest_hex(&encoded),
-        "703faa87e55afafa53c3f048fd64e11742c135e27e59645c9fc213e710468d1f",
+        "63acd5393a7b89e779e002cea0275ab3075004b4691dda69e9f25d1ce87bc3f8",
         "credential-form constants changed: bump REVISION.semantic_digest_version and re-pin"
     );
 }
@@ -438,6 +439,13 @@ fn word_findings(input: &str) -> Vec<Finding> {
     conservative_findings(input)
         .into_iter()
         .filter(|finding| WORD_RULES.contains(&finding.rule_id.as_str()))
+        .collect()
+}
+
+fn word_values(input: &str) -> Vec<String> {
+    word_findings(input)
+        .into_iter()
+        .map(|finding| input[finding.value_span.start()..finding.value_span.end()].to_owned())
         .collect()
 }
 
@@ -608,29 +616,23 @@ fn digits_are_reported_when_they_are_the_whole_assigned_word() {
 #[test]
 fn a_password_assignment_on_the_next_serialized_line_has_its_own_match() {
     let chosen = chosen();
-    let values = |input: &str| -> Vec<String> {
-        word_findings(input)
-            .into_iter()
-            .map(|finding| input[finding.value_span.start()..finding.value_span.end()].to_owned())
-            .collect()
-    };
     for line_break in ["\\n", "\\r\\n", "\\u000a", "\\u000D"] {
         let reference = format!("PGPASSWORD=$PGPASS{line_break}PGPASSWORD={chosen} psql");
         assert_eq!(
-            values(&reference),
+            word_values(&reference),
             std::slice::from_ref(&chosen),
             "{reference:?}"
         );
         let first = ["one", "9!"].concat();
         let both = format!("PGPASSWORD={first}{line_break}PGPASSWORD={chosen} psql");
-        assert_eq!(values(&both), [first, chosen.clone()], "{both:?}");
+        assert_eq!(word_values(&both), [first, chosen.clone()], "{both:?}");
     }
     let literal_pair = format!("PGPASSWORD={chosen}\\\\nine psql");
-    assert_eq!(values(&literal_pair), [format!("{chosen}\\\\nine")]);
+    assert_eq!(word_values(&literal_pair), [format!("{chosen}\\\\nine")]);
     let escaped_blank = format!("PGPASSWORD=$PGPASS\\ PGPASSWORD={chosen} psql");
-    assert_eq!(values(&escaped_blank), Vec::<String>::new());
+    assert_eq!(word_values(&escaped_blank), Vec::<String>::new());
     let one_word = format!("PGPASSWORD=$PGPASS;PGPASSWORD={chosen} psql");
-    assert_eq!(values(&one_word), Vec::<String>::new());
+    assert_eq!(word_values(&one_word), Vec::<String>::new());
 }
 
 #[test]
@@ -816,6 +818,7 @@ fn the_word_reader_stops_at_the_work_budget_and_charges_what_it_read() {
     let read_with = |max_work_bytes| {
         let mut work = 0usize;
         let outcome = CredentialForm::FieldValue.word_spans(
+            Build::Current,
             spans,
             &input,
             &mut work,
@@ -840,6 +843,139 @@ fn the_word_reader_stops_at_the_work_budget_and_charges_what_it_read() {
     assert_eq!(work, read - 1);
 }
 
+#[test]
+fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_run() {
+    let value = MIXED_RUN;
+    let (eleven, _) = value.split_at(11);
+    for (template, part) in [
+        ("token: {} more", "{}"),
+        ("token: Z-{}! more", "Z-{}!"),
+        ("token: \"a {}\" more", "\"a {}\""),
+        ("token: '{}''b c'd more", "'{}'"),
+        ("token: \\\"{}\\\"d more", "\\\"{}\\\""),
+        ("{\"a\": \"token: '{}'\", \"b\": 1}", "'{}'"),
+        ("{'a':'token: {}','b': 1}", "{}"),
+        ("{\"a\":\"token: {}\"}, more", "{}"),
+        ("{\\\"a\\\":\\\"token: {}\\\",\\\"b\\\": 1}", "{}"),
+        ("token: {}\"d more", "{}"),
+        ("token: {}'s more", "{}"),
+        ("token: Z-{}!\"[0] more", "Z-{}!"),
+        ("token: a\"{}'d more", "a\"{}"),
+        ("token: \"{} more", "\"{}"),
+        ("token: a''{} more", "a''{}"),
+        ("{\"a\":\"token: {}\",\"b\":\"{}\"} more", "{}"),
+        ("{\"token: {}\":1 }", "{}"),
+        (r#"{\\\"a\\\":\\\"token: {}\\\" }"#, "{}"),
+        (r"token: \t{} more", r"\t{}"),
+        (r"token: '\\u0009{}' more", r"'\\u0009{}'"),
+        (r"{\u0022my token: {}\u0022:1 }", "{}"),
+        (r"{\\u0022a\\u0022:\\u0022my token: {}\\u0022 }", "{}"),
+        (r"token: {}\\\u0022 more", "{}"),
+        (r"token: \u0022{}\u0022 more", r"\u0022{}"),
+        (r#"token: "{}\u0027s" more"#, r#""{}\u0027s""#),
+        (r"token: {}\u0027s more", r"{}\u0027s"),
+    ] {
+        let input = template.replace("{}", value);
+        assert_eq!(
+            word_values(&input),
+            [part.replace("{}", value)],
+            "{input:?}"
+        );
+        let earlier = evaluate_as(
+            &EMBEDDED,
+            ScanProfile::Conservative,
+            ScanLimits::default(),
+            [0; 32],
+            Build::Earlier,
+            &input,
+        )
+        .unwrap();
+        assert_eq!(earlier.limits_hit, None, "{input:?}");
+        assert_eq!(earlier.findings, [], "{input:?}");
+    }
+    for symbol in ['_', '+', '/', '='] {
+        let input = format!("token: {eleven}{symbol} more");
+        assert_eq!(word_values(&input), [format!("{eleven}{symbol}")]);
+    }
+    let (head, tail) = value.split_at(6);
+    for word in [
+        format!(r"\user{eleven}"),
+        format!(r"{head}\u002B{tail}"),
+        format!(r"{eleven}\\u002b"),
+    ] {
+        let input = format!("token: {word}\" more");
+        assert_eq!(word_values(&input), [word], "{input:?}");
+    }
+    // No twelve characters of this run hold an upper-case letter and a digit.
+    let wide = ["Q", "kjwpmzrthbnvdx", "7"].concat();
+    assert_eq!(word_values(&format!("token: {wide} more")), [wide]);
+    // One lower-case letter is enough: a count of two would leave this value.
+    let upper = ["q", "KJWPMZRTHBNVDX", "7"].concat();
+    assert_eq!(word_values(&format!("token: {upper} more")), [upper]);
+}
+
+#[test]
+fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_it() {
+    let value = MIXED_RUN;
+    let (eleven, last) = value.split_at(11);
+    let (head, tail) = value[..10].split_at(5);
+    for template in [
+        "token: '{-}'{} more",
+        "token: '{-}''{}' more",
+        "token: '{\"a\":\"{}\"}' more",
+        "token: 'a \"{}\"' more",
+        "token: \"it's {}\" more",
+        "token: \"{} isn't\" more",
+        r#"token: \"it's {}\" more"#,
+        "token: **{}** more",
+        "token: @{} more",
+        "token: \"${}\" more",
+        "['token: \"', 1, '{}', '\"'] more",
+        "[\"'token: '\",1,\"{} it's\"] more",
+        r#"[\\\"'token: '\\\",\\\"{}\\\",\\\"it's\\\"] more"#,
+        "{\"a\":\"'token: '\",\"b\":\"{}\",\"c\":\"it's\"} more",
+        "{'a':'token: {-}','b':'{}','c': 1} more",
+        r#"{\\\"token: \\\":\\\"{} more\\\"}"#,
+        r#"[\"token: \",\t1234567890E1,\"b c\"]"#,
+        r#"[\"token: \",\n1234567890E1,\"b c\"]"#,
+        r#"[\"token: \",\r1234567890E1,\"b c\"]"#,
+        r#"{\"token: \":\n1234567890E1,\"b\":\"b c\"}"#,
+        r#"[\"token: \",12345678E\u002B16,\"b c\"]"#,
+        r#"{\"token: x\":\u00091234567890E1 }"#,
+        r#"{\\\"token: x\\\":\\t1234567890E1 }"#,
+        r"token: \t{-} more",
+        r"token: \b{-} more",
+        r"token: \f{-} more",
+        r"token: \u00bC{-} more",
+        r"token: \/docs\/OAuth2\/setup.md more",
+        r"token: \u002Fdocs\u002FOAuth2\u002Fsetup.md more",
+        r"token: scope\u003dReadAll2 more",
+        r"token: \u0022{-}\u0022 more",
+        r"{\u0022my token: \u0022:\u0022{} more\u0022}",
+        r#"token: a"b\u0022{} more"#,
+        r"[\u0022'token: '\u0022,1,\u0022{} it's\u0022] more",
+        "token: {}, more",
+        "token: `{}` more",
+        "token: [{}] more",
+    ] {
+        let input = template.replace("{}", value).replace("{-}", eleven);
+        assert_eq!(word_values(&input), Vec::<String>::new(), "{input:?}");
+    }
+    for word in [
+        eleven.to_owned(),
+        format!(r"{head}\u002B{tail}"),
+        format!("{eleven}-{last}"),
+        format!("{eleven}.{last}"),
+        format!("Z-{}", value.to_ascii_lowercase()),
+        value.to_ascii_lowercase(),
+        value.to_ascii_uppercase(),
+        value.replace(|character: char| character.is_ascii_digit(), "+"),
+    ] {
+        let input = format!("token: {word} more");
+        assert_eq!(word_values(&input), Vec::<String>::new(), "{input:?}");
+    }
+}
+
 const LEADS: [&str; 12] = [
     "deploy --password ",
     "deploy --api-key\u{a0}",
@@ -854,11 +990,13 @@ const LEADS: [&str; 12] = [
     "sshpass -p ",
     "docker login -u bob -p ",
 ];
-const WORD_PARTS: [&str; 34] = [
+const WORD_PARTS: [&str; 37] = [
     "Zx9", "kq7", "a", "9", "'", "\"", "`", "\\", "\\\"", "$", ";", "&", "|", "<", ">", "(", ")",
     "{", "}", "[", "]", ",", "=", "#", "!", "\\n", "\\ ", "-", " ", "\u{a0}", "\\\\", "\\'", " #",
-    "\\u000a",
+    "\\u000a", "\\t", "\\u0022", MIXED_RUN,
 ];
+/// Twelve letters and digits, the shortest run that makes a value of a word mid-line.
+const MIXED_RUN: &str = concat!("Zx9kq7", "Ab3cd4");
 const ENDS: [&str; 12] = [
     "",
     " ",
@@ -873,6 +1011,64 @@ const ENDS: [&str; 12] = [
     "\x0B",
     " '",
 ];
+
+/// A serialized line break in a word, a line that ends behind a word, a run of the characters that
+/// a generated value is made of or an escape whose letters are no part of one, one quoted section,
+/// and a quote with the backslashes ahead of it.
+static FIELD_PATTERNS: LazyLock<[regex::Regex; 5]> = LazyLock::new(|| {
+    let escaped_break = r"\\(?:[nr]|u000[aAdD])";
+    let line_end = format!(r"^(?:[{BLK}]*(?:$|[{BRK}])|[{BLK}]+(?:#|\\{{0,7}}{escaped_break}))");
+    let section = WORD_PATTERNS.0.as_str().strip_suffix('*').unwrap();
+    let quote = r#"\\*["']|\\+u0022"#;
+    [
+        escaped_break,
+        &line_end,
+        r"\\(?:[bfnrt]|u[0-9A-Fa-f]{4})|[A-Za-z0-9_+/=]{12,}",
+        section,
+        quote,
+    ]
+    .map(|pattern| regex::Regex::new(pattern).unwrap())
+});
+
+/// Asserts that a field's word, at the start of `text`, is reported over its first `reported`
+/// bytes as the overlay's table says: whole, or where more text follows it on its line and it
+/// holds a mixed run, its first section, or without one the word up to the quote behind that run.
+fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usize) {
+    let sections = WORD_PATTERNS.0.find(text).unwrap().end();
+    let word = WORD_PATTERNS.1.find(text).unwrap().end();
+    let [break_in_word, line_end, long_run, section, quote] = &*FIELD_PATTERNS;
+    if break_in_word.is_match(&text[sections..word]) || line_end.is_match(&text[word..]) {
+        assert_eq!(reported, word, "{text:?}");
+        return;
+    }
+    let run = long_run
+        .find_iter(&text[..reported])
+        .find(|run| {
+            let holds = |class: fn(&u8) -> bool| run.as_str().as_bytes().iter().any(class);
+            !run.as_str().starts_with('\\')
+                && holds(u8::is_ascii_digit)
+                && holds(u8::is_ascii_uppercase)
+                && holds(u8::is_ascii_lowercase)
+        })
+        .expect(text);
+    let double_quotes = |text: &str| text.matches('"').count() + text.matches(r"\u0022").count();
+    if let Some(section) = section.find(text) {
+        assert_eq!(reported, section.end(), "{text:?}");
+        let held = section.as_str().trim_start_matches('\\');
+        let holds_the_other_kind = if held.starts_with('\'') {
+            double_quotes(held) > 0
+        } else {
+            held.contains('\'')
+        };
+        assert!(!holds_the_other_kind, "{text:?}");
+    } else {
+        assert!(double_quotes(&text[..run.start()]) < 2, "{text:?}");
+        let end = quote
+            .find_at(&text[..word], run.end())
+            .map_or(word, |quote| quote.start());
+        assert_eq!(reported, end, "{text:?}");
+    }
+}
 
 const ADMITTED_PARTS: [&str; 10] = ["kq7", "9", "!", "=", "$", "\\ ", "\\\\", "@", "%", "+"];
 const LINE_ENDS: [&str; 4] = ["", "\n", "\r\n", "\t# note"];
@@ -908,7 +1104,7 @@ proptest::proptest! {
     }
 
     #[test]
-    fn a_reported_word_is_the_word_the_patterns_read_after_its_lead(
+    fn a_reported_word_is_the_word_the_patterns_read_after_its_lead_or_the_value_in_a_fields_word(
         lines in proptest::collection::vec(
             (0..LEADS.len(), proptest::collection::vec(0..WORD_PARTS.len(), 1..12), 0..ENDS.len()),
             1..4,
@@ -925,6 +1121,10 @@ proptest::proptest! {
         let findings = word_findings(&input);
         for finding in &findings {
             let (start, end) = (finding.value_span.start(), finding.value_span.end());
+            if finding.rule_id == "magic-value-field" {
+                assert_a_field_reports_its_word_or_the_value_in_it(&input[start..], end - start);
+                continue;
+            }
             let word = WORD_PATTERNS.1.find(&input[start..]).unwrap().end();
             let expected = if finding.rule_id == "magic-value-password-assignment" {
                 let sections = WORD_PATTERNS.0.find(&input[start..]).unwrap().end();

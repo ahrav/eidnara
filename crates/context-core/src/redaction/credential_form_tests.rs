@@ -1,3 +1,5 @@
+use serde_json::Value;
+
 use super::*;
 
 /// The fixtures assemble credential-shaped values at run time so each source literal contains only a fragment.
@@ -41,25 +43,39 @@ fn private_key_body_line() -> String {
     line
 }
 
+/// Asserts that a mark stands in the place of `reported` and nothing else changes in `input`.
 #[track_caller]
-fn assert_redacts(input: &str, value: &str, placeholder: &str) {
+fn assert_replaced(input: &str, reported: &str) -> Redaction {
     assert_eq!(
-        input.matches(value).count(),
+        input.matches(reported).count(),
         1,
-        "{input:?} holds {value:?} once"
+        "{input:?} holds {reported:?} once"
     );
     let redaction = redact_durable_text(input);
+    assert_eq!(
+        redaction.detections.len(),
+        1,
+        "{input:?}: {:?}",
+        redaction.text
+    );
+    let detection = &redaction.detections[0];
+    assert_eq!(detection.offset, input.find(reported).unwrap(), "{input:?}");
+    assert_eq!(detection.length, reported.len(), "{input:?}");
+    let mark = format!("<REDACTED:{}>", detection.secret_type);
+    assert_eq!(redaction.text, input.replacen(reported, &mark, 1));
+    redaction
+}
+
+#[track_caller]
+fn assert_redacts(input: &str, value: &str, placeholder: &str) {
+    let redaction = assert_replaced(input, value);
     assert_eq!(
         redaction.text,
         input.replacen(value, placeholder, 1),
         "{input:?}"
     );
-    assert_eq!(redaction.detections.len(), 1, "{input:?}");
-    let detection = &redaction.detections[0];
-    assert_eq!(detection.offset, input.find(value).unwrap(), "{input:?}");
-    assert_eq!(detection.length, value.len(), "{input:?}");
     assert_eq!(
-        format!("<REDACTED:{}>", detection.secret_type),
+        format!("<REDACTED:{}>", redaction.detections[0].secret_type),
         placeholder,
         "{input:?}"
     );
@@ -528,6 +544,13 @@ fn a_form_reads_its_stated_bounds_and_spellings() {
     let closers = |count: usize| format!("password={digits}{} next", ")".repeat(count));
     assert_redacts(&closers(1007), &digits, PASSWORD);
     assert_exact(&closers(1008));
+    // 1,008 bytes of blanks count as the line's end of a field's value, and 1,007 do not. The
+    // bound counts bytes: 504 blanks of two bytes reach it.
+    let apart =
+        |blank: &str, count: usize| format!("password: {chosen}{}next", blank.repeat(count));
+    assert_exact(&apart(" ", 1007));
+    assert_redacts(&apart(" ", 1008), &chosen, PASSWORD);
+    assert_redacts(&apart("\u{a0}", 504), &chosen, PASSWORD);
 }
 
 #[test]
@@ -1031,6 +1054,7 @@ fn text_with_line_at(target_offset: usize, line: &str, total: usize) -> (String,
 fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_edge() {
     const FILLER: &str = "plain filler line with nothing to report 0123\n";
     let (issued, chosen) = (issued(), chosen());
+    let mid_line = generated(1, 12, &[UPPER, LOWER, DIGITS]);
     let lines = [
         format!("deploy --password {chosen} --verbose"),
         format!(
@@ -1043,6 +1067,10 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         format!("password: '{chosen} {}'", "two ".repeat(200)),
         format!("out\\npassword: {chosen}\\nuser: bob"),
         format!("X-Api-Key: {issued}"),
+        format!(
+            "{{\"a\":\"token: {mid_line}\",\"b\":\"{}\"}} more",
+            "x".repeat(EDGE_MARGIN_BYTES + 1024)
+        ),
         format!("PGPASSWORD={chosen} psql -h host"),
         format!("password={}", digits()),
         url("https", "alice", &chosen, "example.org/r.git"),
@@ -1067,6 +1095,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         for secret in [
             chosen.as_str(),
             issued.as_str(),
+            mid_line.as_str(),
             "two",
             "a9",
             &digits(),
@@ -1077,6 +1106,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         }
         let size = line.len();
         for edge in [
+            window - CUT_MARGIN_BYTES,
             window - EDGE_MARGIN_BYTES,
             window,
             window - WINDOW_OVERLAP_BYTES,
@@ -1086,6 +1116,8 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
                 edge - size - FILLER.len(),
                 edge - size - 2,
                 edge - size,
+                // The value of the longest line ends ahead of the edge and its word behind it.
+                edge - size + 64,
                 edge - size / 2,
                 edge - 7,
                 edge - 1,
@@ -1095,7 +1127,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
             ] {
                 let (text, start) = text_with_line_at(offset, line, window + window / 2);
                 let (second_start, _) = scan_windows(&text).nth(1).unwrap();
-                if start + size > window - EDGE_MARGIN_BYTES {
+                if start + size > window - CUT_MARGIN_BYTES {
                     left_to_second += 1;
                 } else if start < second_start + EDGE_MARGIN_BYTES {
                     kept_by_first += 1;
@@ -1140,6 +1172,38 @@ fn a_quoted_word_cut_by_a_window_end_is_replaced_whole_or_refused() {
             RedactionErrorKind::MatchLimit
         );
         assert_ne!(detect_windowed_durable_text(&text), Ok(false));
+    }
+}
+
+#[test]
+fn a_quoted_word_that_stays_is_left_where_a_window_end_hides_its_closing_quote() {
+    let window = MAX_REDACTABLE_BYTES;
+    let words = "two ".repeat(8 * 1024 - 32);
+    let chosen = chosen();
+    let mid_line = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    for (lead, word) in [
+        ("token: ", format!("'{mid_line} {words}\" '")),
+        ("deploy --password ", format!("'{chosen} {words}example'")),
+    ] {
+        let line = format!("{lead}{word} and more");
+        assert_exact(&line);
+        for cut_into_word in [18 * 1024, 24 * 1024, 32 * 1024 - 128] {
+            let (text, start) =
+                text_with_line_at(window - lead.len() - cut_into_word, &line, 2 * window);
+            assert!(start + line.len() > window);
+            let windowed = redact_windowed_durable_text(&text, usize::MAX).unwrap();
+            assert_eq!(windowed.detections, [], "{lead:?} at {cut_into_word}");
+            assert_eq!(detect_windowed_durable_text(&text), Ok(false));
+            // Version 11 read no field's value here and kept the mark on the option's first word.
+            let mut earlier = String::new();
+            write_earlier_windowed_durable_text(&text, usize::MAX, |piece| earlier.push_str(piece))
+                .unwrap();
+            assert_eq!(
+                earlier,
+                text.replacen(&format!("'{chosen}"), PASSWORD, 1),
+                "{lead:?} at {cut_into_word}"
+            );
+        }
     }
 }
 
@@ -1382,5 +1446,502 @@ fn adversarial_input_costs_linear_work() {
             Ok(redaction) => assert!(redaction.text.len() <= 20 * full.len(), "{name}"),
             Err(error) => assert_eq!(error.kind(), RedactionErrorKind::MatchLimit, "{name}"),
         }
+    }
+}
+
+const ORDINARY_SENTENCES: [(&str, &str); 52] = [
+    ("secret", "v2 of the plan is in the doc"),
+    ("token", "the one from yesterday's run still works"),
+    ("password", "ask Dana for it tomorrow"),
+    ("key", "value pairs are sorted before the write"),
+    ("the token", "it expires at noon on Friday"),
+    ("api key", "rotate it every 90 days please"),
+    ("auth", "OAuth2 is what the gateway speaks"),
+    ("secret", "don't put it in the repo"),
+    ("token", "3rd-party issuers are out of scope"),
+    ("password", "1Password holds the shared one"),
+    ("password", "it's in the vault, not here"),
+    ("token", "yesterday's expired, today's is fine"),
+    ("secret", "see section 4.2 of the runbook"),
+    ("token", "n/a for local runs"),
+    ("password", "TBD? ask the lead"),
+    ("api_key", "we use the staging one for tests"),
+    ("api-key", "the customer's, never ours"),
+    ("access_key", "IAM's console shows where to make one"),
+    ("secret", "base64 of the two halves joined"),
+    ("token", "JWT, RS256, one hour of life"),
+    ("token", "sha256 of the body, hex"),
+    ("password", "min. 12 characters, one digit"),
+    ("password", "(none) for the local database"),
+    ("secret", "#general has the pinned message"),
+    ("token", "@dana will send a new one"),
+    ("token", "50% of requests carry one"),
+    ("password", "same as last week's, I think"),
+    ("secret", "ROT13 is not encryption, folks"),
+    ("token", "v1.2.3 changed its format"),
+    ("token", "IPv6 hosts need the long form"),
+    ("auth_key", "ed25519 is the type we use"),
+    ("account_key", "Azure's portal, under Access keys"),
+    ("secret_key", "Django's setting, read from the environment"),
+    ("password", "\"correct horse\" is the old joke"),
+    ("token", "'bearer' goes in front of it"),
+    ("password", "step 2 of the setup asks for it"),
+    ("secret", "2FA covers the admin console"),
+    ("token", "C++ client reads it from a file"),
+    ("password", "e.g. the one on the sticky note"),
+    ("token", "utf8 text, no newline at the end"),
+    ("secret", "K8s mounts it as a file"),
+    ("the password", "who's got it these days"),
+    ("client_secret", "Okta's app page shows it once"),
+    ("refresh_token", "30d lifetime, then log in again"),
+    ("token", "<= 4096 bytes on the wire"),
+    ("password", "user+tag@example.org gets the reset mail"),
+    ("secret", "nobody rotated it since March"),
+    ("token", "p95 latency went up when we added the check"),
+    ("password", "changed on 2026-12-24 by the admin"),
+    ("token", "we're moving to short-lived ones"),
+    ("secret", "that's what the vault is for"),
+    ("password", "8+ characters is the policy"),
+];
+
+#[test]
+fn an_ordinary_sentence_behind_a_fields_name_keeps_every_word() {
+    let cut: Vec<String> = ORDINARY_SENTENCES
+        .iter()
+        .map(|(name, rest)| format!("{name}: {rest}"))
+        .filter(|sentence| redact_durable_text(sentence).text != *sentence)
+        .collect();
+    assert_eq!(cut, Vec::<String>::new());
+}
+
+const UPPER: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LOWER: &str = "abcdefghijkmnopqrstuvwxyz";
+const DIGITS: &str = "23456789";
+const HEX: &str = "0123456789abcdef";
+
+fn generated(mut seed: u64, len: usize, alphabets: &[&str]) -> String {
+    (0..len)
+        .map(|at| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let letters: Vec<char> = alphabets[at % alphabets.len()].chars().collect();
+            letters[(seed >> 33) as usize % letters.len()]
+        })
+        .collect()
+}
+
+fn quoted(text: &str) -> String {
+    Value::from(text).to_string()
+}
+
+/// [`quoted`] as a serializer writes it that spells a quote as `\u0022`.
+fn quoted_with_escapes(text: &str) -> String {
+    quoted(&text.replace('"', "\u{e000}")).replace('\u{e000}', r"\u0022")
+}
+
+/// The record that `text` writes, where it writes one.
+fn record_in(text: &str) -> Option<Value> {
+    serde_json::from_str(text)
+        .ok()
+        .filter(|value: &Value| value.is_object() || value.is_array())
+}
+
+/// Whether `after` holds every member of `before` at every depth of serialization, and each string
+/// as it was but for one mark in the place of `value`.
+fn keeps_its_members(before: &Value, after: &Value, value: &str) -> bool {
+    match (before, after) {
+        (Value::String(before), Value::String(after)) => match record_in(before) {
+            Some(before) => {
+                record_in(after).is_some_and(|after| keeps_its_members(&before, &after, value))
+            }
+            None => is_kept_around_a_mark(before, after, value),
+        },
+        (Value::Array(before), Value::Array(after)) => {
+            before.len() == after.len()
+                && before
+                    .iter()
+                    .zip(after)
+                    .all(|(before, after)| keeps_its_members(before, after, value))
+        }
+        (Value::Object(before), Value::Object(after)) => {
+            before.len() == after.len()
+                && before.iter().zip(after).all(|(before, after)| {
+                    // Another rule takes the whole string of a member that bears a secret's name.
+                    let is_a_secret = (before.0 == "password: " && after.1 == PASSWORD
+                        || before.0 == "api_key: " && after.1 == "<REDACTED:api_key>")
+                        && before.1.as_str().is_some_and(|text| text.contains(value));
+                    is_kept_around_a_mark(before.0, after.0, value)
+                        && (is_a_secret || keeps_its_members(before.1, after.1, value))
+                })
+        }
+        _ => before == after,
+    }
+}
+
+/// The mark takes `value` with the quotes around it or the one ahead of it.
+fn is_kept_around_a_mark(before: &str, after: &str, value: &str) -> bool {
+    let around = after
+        .split_once("<REDACTED:")
+        .and_then(|(ahead, mark)| Some((ahead, mark.split_once('>')?.1)));
+    let replaced =
+        around.and_then(|(ahead, behind)| before.strip_prefix(ahead)?.strip_suffix(behind));
+    before == after
+        || replaced
+            .and_then(|text| text.split_once(value))
+            .is_some_and(|(open, close)| {
+                matches!(open, "" | "\"" | "'") && (close.is_empty() || close == open)
+            })
+}
+
+#[test]
+fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
+    let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    for (input, reported) in [
+        (
+            format!("Use the staging api_key: {value} and then restart the worker."),
+            value.clone(),
+        ),
+        (
+            format!("Use the staging api_key: {value}. Then restart the worker."),
+            format!("{value}."),
+        ),
+        (
+            format!("password: '{value}' for the admin account"),
+            format!("'{value}'"),
+        ),
+        (format!("TOKEN: {value} then restart"), value.clone()),
+        (format!("db_password: {value} then restart"), value.clone()),
+        (
+            format!("client_secret: {value} then restart"),
+            value.clone(),
+        ),
+        (format!("passphrase: {value} then restart"), value.clone()),
+        (
+            format!("password: {value}! Keep it safe."),
+            format!("{value}!"),
+        ),
+        (format!("token: {value}: use it once"), format!("{value}:")),
+        (format!("out\\npassword: {value} and more"), value.clone()),
+        (
+            format!("user: bob password: {value} host: db"),
+            value.clone(),
+        ),
+    ] {
+        assert_replaced(&input, &reported);
+    }
+    for (record, reported) in [
+        (r#"{"note":"token: {} and more","n":1}"#, "{}"),
+        (r#"{"stdout": "api_key: {}", "exit_code": 0}"#, "{}"),
+        (r#"{"note": "password: '{}'", "n": 1}"#, "'{}'"),
+        (r#"{"note": "password: \"{}\"", "n": 1}"#, r#"\"{}\""#),
+        (r#"{"token: {}":1 }"#, "{}"),
+        (r#"["token: {}",1,"b c"]"#, "{}"),
+        (
+            r#"{"a": "{\"a\": \"{\\\"note\\\":\\\"token: {}\\\" }\"}"}"#,
+            "{}",
+        ),
+        (
+            r#"{"a": "{\"a\": \"{\\\"api_key: {}\\\": 1}\", \"b\": 1}", "b": 1}"#,
+            "{}",
+        ),
+    ] {
+        let record = record.replace("{}", &value);
+        let redacted = assert_replaced(&record, &reported.replace("{}", &value)).text;
+        let after = record_in(&redacted).expect(&redacted);
+        assert!(
+            keeps_its_members(&record_in(&record).unwrap(), &after, &value),
+            "{redacted:?}"
+        );
+    }
+    // Other rules take these also without the field form.
+    let long = generated(2, 20, &[UPPER, LOWER, DIGITS, LOWER]);
+    let base64 = generated(4, 40, &[UPPER, LOWER, DIGITS, "+/", LOWER, UPPER]);
+    let padded = format!("{}==", generated(5, 22, &[UPPER, LOWER, DIGITS]));
+    let pin = pin();
+    for (input, value) in [
+        (
+            format!("token: {long} is the new one for the deploy job"),
+            &long,
+        ),
+        (
+            format!("access_key: {base64} was issued this morning"),
+            &base64,
+        ),
+        (format!("auth_key: {padded} is the service's"), &padded),
+        (format!("password: {pin} for the door"), &pin),
+        (
+            format!("password: \"{value}\" for the admin account"),
+            &value,
+        ),
+    ] {
+        let redacted = redact_durable_text(&input).text;
+        assert_ne!(redacted, input);
+        assert!(
+            is_kept_around_a_mark(&input, &redacted, value),
+            "{redacted:?}"
+        );
+    }
+}
+
+/// An apostrophe behind the name opens a section that runs over a string's end to the next one, and
+/// two double quotes close one string and open the next: a mark there would join two members.
+#[test]
+fn a_record_whose_quotes_behind_a_fields_name_can_close_a_string_is_left_as_written() {
+    let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    let compact = format!(
+        r#"{{"lead":"It asks 'Password: ' first.","id":"{value}","quote":"Don't change it."}}"#
+    );
+    let spaced = compact.replace("\",", "\", ").replace("\":", "\": ");
+    let number = format!(r#"["It asks 'Password: ' first.",1,"{value} don't go"]"#);
+    let twice = quoted(&quoted(&compact));
+    let lines = quoted(&number.replace(',', ",\n  "));
+    let named = quoted(&quoted(&format!(r#"{{"Password: ":"{value} now"}}"#)));
+    for record in [compact, spaced, number, twice, lines, named] {
+        serde_json::from_str::<Value>(&record).unwrap();
+        assert_exact(&record);
+    }
+}
+
+/// How a serializer writes a string, and the field's name in the records that it writes. The field
+/// form reads no plain `password`, `token`, or `secret` directly behind `\u0022`, whose digits join the
+/// name.
+type Writer = (fn(&str) -> String, &'static str);
+const WRITERS: [Writer; 2] = [(quoted, "password"), (quoted_with_escapes, "api_key")];
+
+/// A member of a record: a string or a number, or a scalar under a name of its own.
+struct Member {
+    name: Option<String>,
+    value: String,
+    /// Set where the member holds a field's sentence: whether the form has to replace its value.
+    sentence: Option<bool>,
+}
+
+fn members(planted: &str, second: &str, (quoted, field): Writer) -> Vec<Member> {
+    let mut members: Vec<Member> = [
+        "plain words",
+        "Don't change it.",
+        "It asks 'password: ' first.",
+        "It asks \"password: \" first.",
+        "say \"hi\" twice",
+        second,
+    ]
+    .map(|text| quoted(&text.replace("password", field)))
+    .into_iter()
+    .chain(["1", "1234567890E1"].map(str::to_owned))
+    .map(|value| Member {
+        name: None,
+        value,
+        sentence: None,
+    })
+    .collect();
+    members.push(Member {
+        name: Some(format!("Give the {field}: x")),
+        value: "1234567890E1".to_owned(),
+        sentence: None,
+    });
+    for (sentence, replaced) in [
+        ("password: {}", true),
+        ("password: '{}'", true),
+        ("password: \"{}\"", true),
+        ("\"password: {}\"", true),
+        ("'password: {}'", true),
+        ("password: `{}`", false),
+        ("password: ({})", false),
+    ] {
+        for behind in [" and more", " isn't it"] {
+            let sentence = sentence.replace("password", field).replace("{}", planted) + behind;
+            members.push(Member {
+                name: None,
+                value: quoted(&sentence),
+                sentence: Some(replaced),
+            });
+            members.extend(["1", "true", "false", "null"].map(|scalar| Member {
+                name: Some(sentence.clone()),
+                value: scalar.to_owned(),
+                sentence: Some(replaced),
+            }));
+            // Split over the member, two quotes part the value from its name: the field form leaves
+            // it, and another rule may take the whole string.
+            if let Some(value) = sentence.strip_prefix(&format!("{field}: ")) {
+                members.push(Member {
+                    name: Some(format!("{field}: ")),
+                    value: quoted(value),
+                    sentence: Some(false),
+                });
+            }
+        }
+    }
+    members
+}
+
+/// What a writer sets behind an opening bracket, between members, behind a name, and ahead of a
+/// closing bracket.
+const STYLES: [[&str; 4]; 6] = [
+    ["", ",", ":", ""],
+    ["", ", ", ": ", ""],
+    [" ", ", ", ": ", " "],
+    ["\n  ", ",\n  ", ": ", "\n"],
+    ["", ",", ":", " "],
+    ["", ",\t", ":\t", " "],
+];
+
+fn object(
+    quoted: fn(&str) -> String,
+    members: &[(&str, &str)],
+    [open, between, colon, close]: [&str; 4],
+) -> String {
+    let members: Vec<String> = members
+        .iter()
+        .map(|(name, value)| format!("{}{colon}{value}", quoted(name)))
+        .collect();
+    format!("{{{open}{}{close}}}", members.join(between))
+}
+
+/// Every record of `members`, by itself, in a record, and serialized once and twice into one.
+fn records(members: &[&Member], (quoted, _): Writer) -> Vec<String> {
+    let mut records = Vec::new();
+    for style in STYLES {
+        let named: Vec<(&str, &str)> = members
+            .iter()
+            .zip(["a", "b"])
+            .map(|(member, name)| (member.name.as_deref().unwrap_or(name), &*member.value))
+            .collect();
+        let mut written = vec![object(quoted, &named, style)];
+        if members.iter().all(|member| member.name.is_none()) {
+            let [open, between, _, close] = style;
+            let values: Vec<&str> = members.iter().map(|member| &*member.value).collect();
+            written.push(format!("[{open}{}{close}]", values.join(between)));
+        }
+        for record in written {
+            let once = object(quoted, &[("a", &quoted(&record)), ("b", "1")], style);
+            records.extend([
+                object(quoted, &[("a", &record), ("b", "1")], style),
+                object(quoted, &[("a", "1"), ("b", &quoted(&record))], style),
+                object(quoted, &[("a", &quoted(&once)), ("b", "1")], style),
+                once,
+                record,
+            ]);
+        }
+    }
+    records
+}
+
+/// Every record of a small grammar: one or two members, at most one of them a field's sentence
+/// with words behind its value.
+#[test]
+fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
+    let (planted, second) = (
+        generated(1, 12, &[UPPER, LOWER, DIGITS]),
+        generated(2, 12, &[UPPER, LOWER, DIGITS]),
+    );
+    let (mut read, mut failing) = (0, Vec::new());
+    for writer in WRITERS {
+        let members = members(&planted, &second, writer);
+        let pairs = members.iter().flat_map(|first| {
+            let first_is_a_sentence = first.sentence.is_some();
+            members
+                .iter()
+                .filter(move |second| !(first_is_a_sentence && second.sentence.is_some()))
+                .map(move |second| vec![first, second])
+        });
+        for members in members.iter().map(|member| vec![member]).chain(pairs) {
+            let replaced = members.iter().any(|member| member.sentence == Some(true));
+            for text in records(&members, writer) {
+                read += 1;
+                let output = redact_durable_text(&text).text;
+                let whole = record_in(&output).is_some_and(|after| {
+                    keeps_its_members(&record_in(&text).unwrap(), &after, &planted)
+                });
+                if !whole || (replaced && output.contains(&planted)) {
+                    failing.push(text);
+                }
+            }
+        }
+    }
+    failing.sort_by_key(String::len);
+    assert_eq!(read, 115_200);
+    assert!(
+        failing.is_empty(),
+        "{}: {:#?}",
+        failing.len(),
+        &failing[..failing.len().min(8)]
+    );
+}
+
+/// The word fits the match limit, and the match with the field's name ahead of it does not.
+#[test]
+fn a_value_over_the_match_limit_withholds_no_fragment_behind_it() {
+    let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    let (lead, behind) = (
+        format!("token: {value}"),
+        format!("\"{}", "x".repeat(32_750)),
+    );
+    let word = value.len() + behind.len();
+    assert!(word <= secret_scanner::MAX_MATCH_BYTES);
+    assert!(lead.len() + behind.len() > secret_scanner::MAX_MATCH_BYTES);
+    let (cut, tail) = (&behind[..1024], &behind[1024..]);
+    let tail = format!("{tail} and more");
+    assert_eq!(
+        redact_durable_fragment(&format!("{lead}{cut}"), &tail, "").text,
+        tail
+    );
+    let (ahead, part) = lead.split_at(lead.len() - 1);
+    assert_eq!(
+        redact_durable_fragment(ahead, &format!("{part}{behind} and more"), "").text,
+        "<REDACTED:secret>"
+    );
+}
+
+#[test]
+fn a_value_without_a_mixed_run_of_twelve_is_left_mid_line_and_redacted_at_its_lines_end() {
+    let hex = generated(3, 32, &[HEX]);
+    let uuid = [8usize, 4, 4, 4, 12]
+        .map(|len| generated(len as u64, len, &[HEX]))
+        .join("-");
+    let symbols = generated(6, 16, &[UPPER, LOWER, DIGITS, "!@%^*"]);
+    let groups = [7u64, 8, 9]
+        .map(|seed| generated(seed, 4, &[LOWER, DIGITS]))
+        .join("-");
+    let short = generated(10, 8, &[UPPER, LOWER, DIGITS, "!%"]);
+    for (name, value) in [
+        ("secret", &hex),
+        ("secret", &uuid),
+        ("password", &symbols),
+        ("token", &groups),
+        ("password", &short),
+    ] {
+        assert_exact(&format!("{name}: {value} is the one for the admin account"));
+        assert_replaced(&format!("{name}: {value}"), value);
+    }
+}
+
+#[test]
+fn a_word_with_a_mixed_run_of_twelve_mid_line_is_redacted_unless_a_gate_spares_it() {
+    for (name, word, rest) in [
+        ("token", "OAuth2Client", "holds it between requests"),
+        ("secret", "Base64Encoder", "wraps it before the write"),
+        ("password", "Sha256Digest", "is what the table stores"),
+        ("auth_key", "Ed25519Signer", "loads it at start"),
+        ("token", "Http2Session", "sends it in a header"),
+        (
+            "api_key",
+            "Utf8Validator",
+            "rejects one with a control character",
+        ),
+        ("token", "my_Service2_key", "is where the client reads it"),
+        ("secret", "docs/OAuth2/setup.md", "tells how to make one"),
+        ("token", "/var/OAuth2/store.sqlite3", "holds them all"),
+    ] {
+        assert_replaced(&format!("{name}: {word} {rest}"), word);
+    }
+    for path in [
+        "https://example.org/OAuth2/Settings",
+        "./docs/OAuth2/setup.md",
+        "../docs/OAuth2/setup.md",
+        "~/docs/OAuth2/setup",
+        "/srv/docs/OAuth2/setup.md",
+    ] {
+        assert_exact(&format!("token: {path} tells how to make one"));
     }
 }

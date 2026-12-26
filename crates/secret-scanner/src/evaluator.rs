@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, AhoCorasickKind, MatchKind};
-use regex::bytes::Captures;
+use regex::bytes::{Captures, Regex};
 
 use crate::MAX_LOCAL_CONTEXT_BYTES;
 use crate::api::REVISION;
@@ -18,7 +18,7 @@ use crate::{
 #[derive(Debug)]
 enum Abort {
     Work,
-    /// The candidate is over [`MAX_MATCH_BYTES`]. It ends at this offset or ahead of it.
+    /// The candidate is over [`MAX_MATCH_BYTES`]. What it withholds ends at this offset or ahead of it.
     Match(usize),
     Invalid(ScanError),
 }
@@ -95,9 +95,10 @@ pub(crate) fn skip_open_values(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Build {
     Current,
-    /// The build before this one: without [`RULES_THIS_BUILD_ADDS`], with the edges that the
-    /// corpus gives a token, and with the words around a token asked for by each rule that mirrors
-    /// the corpus.
+    /// The build with scanner version 11, whose replays are recognized: without [`RULES_THIS_BUILD_ADDS`],
+    /// with the edges that the corpus gives a token, with the words around a token asked for by
+    /// each rule that mirrors the corpus, and with a field's value left where more text follows it
+    /// on its line.
     Earlier,
 }
 
@@ -646,7 +647,7 @@ fn evaluate_candidate_spans(
     limits: ScanLimits,
 ) -> Result<Option<Finding>, Abort> {
     let spans = match rule.declaration.credential_form {
-        Some(form) => match form.word_spans(spans, input, work, limits)? {
+        Some(form) => match form.word_spans(build, spans, input, work, limits)? {
             Some(spans) => spans,
             None => return Ok(None),
         },
@@ -659,7 +660,13 @@ fn evaluate_candidate_spans(
         key: key_span,
     } = spans;
     if full_span.len() > MAX_MATCH_BYTES {
-        return Err(Abort::Match(full_span.end()));
+        // The field form reads the word to its end and may report a part of it: the text behind
+        // that part is not withheld.
+        let end = match rule.declaration.credential_form {
+            Some(CredentialForm::FieldValue) => value_span.end(),
+            _ => full_span.end(),
+        };
+        return Err(Abort::Match(end));
     }
     let value = input
         .as_bytes()
@@ -2314,6 +2321,8 @@ struct Word {
     start: usize,
     plain_start: usize,
     end: usize,
+    /// Where the value ends: `end`, except where the field form reports a part of the word.
+    value_end: usize,
 }
 
 fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Result<Word, Abort> {
@@ -2340,6 +2349,7 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
         start,
         plain_start,
         end: reader.at,
+        value_end: reader.at,
     })
 }
 
@@ -2392,6 +2402,71 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
             return Ok(true);
         }
     }
+}
+
+/// Where the value of a field's `word` ends when more text follows the word on its line, or `None`
+/// where the word is left: its text holds no mixed run, or it begins with a quoted section that
+/// holds a quote of the other kind, or with no section and has two double quotes ahead of the run.
+/// An apostrophe behind the name opens a section that runs over the end of a serialized string to
+/// the next apostrophe, and two double quotes can close one string and open the next. Each byte is
+/// read a bounded number of times, and `read_word` has charged it. A section in backquotes has an end
+/// here, and `admitted_text` leaves it as a command.
+fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+    let ValueText { text, quote, .. } = value_text(word);
+    mixed_run_start(text)?;
+    if quote == Quote::Bare {
+        let (ahead, value) = word.split_at(mixed_run_start(word)?);
+        let quotes = (0..ahead.len()).filter(|at| opens_with_a_double_quote(&ahead[*at..]));
+        if quotes.count() >= 2 {
+            return None;
+        }
+        let closing = (0..value.len())
+            .find(|at| value[*at] == b'\'' || opens_with_a_double_quote(&value[*at..]));
+        return Some(closing.map_or(word.len(), |at| {
+            ahead.len() + trim_end(&value[..at], |byte| byte == b'\\').len()
+        }));
+    }
+    let holds_the_other_kind = (0..text.len()).any(|at| match word[0] {
+        b'\'' => opens_with_a_double_quote(&text[at..]),
+        _ => text[at] == b'\'',
+    });
+    let quote_len = if word[0] == b'\\' { 2 } else { 1 };
+    (!holds_the_other_kind).then_some(quote_len + text.len() + quote_len)
+}
+
+/// Whether `text` begins with a double quote, as a character or as some serializers write one in a
+/// string. An apostrophe closes no string of a record, so it counts as a character alone.
+fn opens_with_a_double_quote(text: &[u8]) -> bool {
+    text.starts_with(b"\"") || text.starts_with(b"\\u0022")
+}
+
+/// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
+/// sentence.
+const MIN_MIXED_RUN_BYTES: usize = 12;
+
+/// The runs of `text` as group 1. The letters of a JSON escape are no part of one: a serialized tab
+/// ahead of a number with an exponent would make one. `\u002B` counts as the `+` that it writes, since
+/// some serializers write a base64 value so. An escaped slash or equals sign ends a run: no gate
+/// would spare a path written with one. Any count of backslashes stands ahead of an escape, as text
+/// serialized twice writes a tab as `\\t`.
+static RUNS: LazyLock<Regex> = LazyLock::new(|| {
+    let plus = PLUS.as_str();
+    let runs = format!(r"((?:[A-Za-z0-9_+/=]|{plus})+)|\\+(?:[bfnrt]|u[0-9A-Fa-f]{{4}})");
+    Regex::new(&runs).unwrap()
+});
+static PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\+u002[Bb]").unwrap());
+
+/// Where the first run that a generated value is told by begins in `text`.
+fn mixed_run_start(text: &[u8]) -> Option<usize> {
+    let runs = RUNS.captures_iter(text).filter_map(|found| found.get(1));
+    let mut mixed = runs.filter(|run| {
+        let run = PLUS.replace_all(run.as_bytes(), b"+");
+        run.len() >= MIN_MIXED_RUN_BYTES
+            && run.iter().any(u8::is_ascii_digit)
+            && run.iter().any(u8::is_ascii_uppercase)
+            && run.iter().any(u8::is_ascii_lowercase)
+    });
+    mixed.next().map(|run| run.start())
 }
 
 const MAX_OPTION_BLANKS: usize = 8;
@@ -2556,6 +2631,7 @@ fn read_key_lines(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
         start,
         plain_start: start,
         end,
+        value_end: end,
     }))
 }
 
@@ -2569,6 +2645,7 @@ fn read_basic_credentials(reader: &mut WordReader<'_>) -> Result<Option<Word>, A
         start,
         plain_start: start,
         end: reader.at,
+        value_end: reader.at,
     }))
 }
 
@@ -2616,6 +2693,7 @@ fn digits_stand_between_one_kind_of_quote(input: &str, digits: TextSpan) -> bool
 impl CredentialForm {
     fn word_spans(
         self,
+        build: Build,
         spans: CandidateSpans,
         input: &str,
         work: &mut usize,
@@ -2627,13 +2705,15 @@ impl CredentialForm {
             read: 0,
             allowance: limits.max_work_bytes.saturating_sub(*work),
         };
-        let word = self.read(spans, &mut reader);
+        let word = self.read(build, spans, &mut reader);
         *work += reader.read;
         let Some(word) = word? else {
             return Ok(None);
         };
-        let value = TextSpan::new(input, word.start, word.end)?;
+        let value = TextSpan::new(input, word.start, word.value_end)?;
         Ok(Some(CandidateSpans {
+            // The match ends with the word that was read, also where a part of it is the value: a
+            // window that cuts the word then leaves the finding to the next one.
             full: TextSpan::new(input, spans.full.start(), word.end.max(spans.full.end()))?,
             value,
             reported: value,
@@ -2643,6 +2723,7 @@ impl CredentialForm {
 
     fn read(
         self,
+        build: Build,
         spans: CandidateSpans,
         reader: &mut WordReader<'_>,
     ) -> Result<Option<Word>, Abort> {
@@ -2651,6 +2732,7 @@ impl CredentialForm {
             start: spans.value.start(),
             plain_start: spans.value.start(),
             end: spans.value.end(),
+            value_end: spans.value.end(),
         };
         let (blanks, dash_opens_an_option) = match self {
             Self::UrlPassword => return Ok(Some(matched)),
@@ -2687,7 +2769,14 @@ impl CredentialForm {
             let holds_a_break =
                 (0..plain.len()).any(|at| opens_a_serialized_line_break(&plain[at..]));
             if !holds_a_break && !ends_its_line(reader)? {
-                return Ok(None);
+                let value = match build {
+                    Build::Current => mid_line_value_end(&input.as_bytes()[word.start..word.end]),
+                    Build::Earlier => None,
+                };
+                return Ok(value.map(|len| Word {
+                    value_end: word.start + len,
+                    ..word
+                }));
             }
         }
         Ok(Some(word))
