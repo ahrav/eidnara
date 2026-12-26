@@ -43,7 +43,7 @@ use std::sync::{
 };
 use std::time::Instant;
 use storage::GuardedConn;
-use storage::{SqliteStore, StorageBackend, open_no_follow, open_sqlite};
+use storage::{SqliteStore, open_sqlite_by_header};
 pub use task_lease::TaskLeaseKind;
 use task_lease::{LeaseCompletion, LeaseSelected};
 
@@ -367,9 +367,6 @@ pub enum MediaKind {
 /// The complete schema, applied once to a pristine file. The bytes of the file are the
 /// store identity `storage::open_sqlite` checks on every open.
 const BASELINE: &str = include_str!("../baseline.sql");
-
-/// The bytes every SQLite database file begins with.
-const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 
 /// The store identity `storage::open_sqlite` checks on every open and a fresh file records in `format_marker`: the digest of the storage crate's baseline followed by this crate's, not of this crate's alone.
 pub fn baseline_digest() -> String {
@@ -8258,27 +8255,6 @@ fn commit_lineage_disposition(
     }))
 }
 
-/// Whether the store's file at `path` holds bytes that are no SQLite database, by the header its first page begins with.
-/// False where the look says nothing: for no regular file, one that cannot be read, one of at most a byte, which SQLite
-/// takes for an empty database, and one beside a log or a journal, from which SQLite can restore the first page.
-fn is_no_database(path: &str) -> bool {
-    let restorable = ["-wal", "-journal"].iter().any(|suffix| {
-        Path::new(&format!("{path}{suffix}"))
-            .try_exists()
-            .unwrap_or(true)
-    });
-    let read_head = || -> std::io::Result<Vec<u8>> {
-        let file = open_no_follow(Path::new(path))?;
-        let mut head = Vec::with_capacity(SQLITE_HEADER.len());
-        if file.metadata()?.is_file() {
-            file.take(SQLITE_HEADER.len() as u64)
-                .read_to_end(&mut head)?;
-        }
-        Ok(head)
-    };
-    !restorable && read_head().is_ok_and(|head| head.len() > 1 && head != SQLITE_HEADER)
-}
-
 impl MemoryStore {
     /// Process-local identity for cache entries that otherwise use a session id as their key.
     pub fn tag_cache_namespace(&self) -> u64 {
@@ -8348,17 +8324,11 @@ impl MemoryStore {
             .unwrap_or(0)
     }
 
-    /// Opens the store that `descriptor` names. A file that is no database is refused as [`StoreError::Baseline`], apart
-    /// from the engine's own errors, which can pass; one beside a log or a journal is left to the engine.
+    /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
+    /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
+    /// log or a journal is left to the engine.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
-        if let StorageBackend::Sqlite { path } = &descriptor.backend
-            && is_no_database(path)
-        {
-            return Err(MemoryStoreError::Store(StoreError::Baseline(format!(
-                "{path}: file is not a database"
-            ))));
-        }
-        let inner = open_sqlite(descriptor, BASELINE)?;
+        let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
         let note_udf_scope = Arc::clone(&note_caller_project);

@@ -21792,6 +21792,28 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "ready");
     }
 
+    /// A process that holds the store's lease can be replacing its file. The daemon waits on the lease while bytes that
+    /// are no database stand there, and opens the store that stands there once the lease is free.
+    #[tokio::test]
+    async fn a_store_open_waits_on_a_lease_whose_holder_left_no_database_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let holder = MemoryStore::open(&descriptor).unwrap();
+        for name in ["store.db", "store.db-wal", "store.db-shm"] {
+            std::fs::remove_file(context.join(name)).unwrap();
+        }
+        std::fs::write(context.join("store.db"), "no database".repeat(64)).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        std::fs::remove_file(context.join("store.db")).unwrap();
+        drop(holder);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
     /// The causes that may pass are the held lease, the engine's errors and an I/O error that carries the operating
     /// system's number, its own or its source's. An I/O error the code made of what it read, and every verdict on the
     /// store, end the open.

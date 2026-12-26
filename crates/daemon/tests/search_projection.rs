@@ -246,10 +246,10 @@ fn the_connection_is_verified_owner_only_and_rows_survive_close_and_reopen() {
         .unwrap();
 }
 
-/// Every `storage::open_sqlite` call site in the daemon process retains one schema snapshot
+/// Every call site of `storage::open_sqlite` or `storage::open_sqlite_by_header` in the daemon process retains one schema snapshot
 /// within `storage::SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND`; the declared retained-resident
 /// total multiplies that bound by `daemon::STORAGE_CONNECTIONS`, so the two must agree.
-/// Excluding `crates/storage` prevents `open_sqlite`'s definition from counting as a call site.
+/// Excluding `crates/storage` prevents the definitions of the two from counting as call sites.
 #[test]
 fn the_declared_storage_connection_count_matches_the_open_sqlite_call_sites() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -272,10 +272,9 @@ fn the_declared_storage_connection_count_matches_the_open_sqlite_call_sites() {
                 if path.is_dir() {
                     pending.push(path);
                 } else if path.extension().is_some_and(|ext| ext == "rs") {
-                    let count = std::fs::read_to_string(&path)
-                        .unwrap()
-                        .matches("open_sqlite(")
-                        .count();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let calls = |name| text.matches(name).count();
+                    let count = calls("open_sqlite(") + calls("open_sqlite_by_header(");
                     if count > 0 {
                         let relative = path.strip_prefix(&root).unwrap().display().to_string();
                         call_sites.push((relative, count));

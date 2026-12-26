@@ -32,8 +32,9 @@ pub enum StoreError {
     /// The descriptor asked for a backend this build was not compiled with.
     #[error("storage backend '{0}' is not supported by this build (missing feature)")]
     UnsupportedBackend(String),
-    /// A baseline text that cannot be used, a store's file that is no database or not one plain file of its own through
-    /// the open, residue behind a removal, or a connection that [`verify_baseline`] refuses.
+    /// A baseline text that cannot be used, a store's file that is not one plain file of its own through the open,
+    /// residue behind a removal, or a connection that [`verify_baseline`] refuses. From [`open_sqlite_by_header`] also
+    /// a file that is no database, which [`open_sqlite`] answers as [`StoreError::Backend`].
     #[error("database does not match the baseline: {0}")]
     Baseline(String),
     /// The store's file is neither pristine nor identical to this build's baseline identity.
@@ -2060,6 +2061,26 @@ mod sqlite_backend {
         descriptor: &StorageDescriptor,
         baseline: &str,
     ) -> Result<SqliteStore, StoreError> {
+        open_inspected(descriptor, baseline, false)
+    }
+
+    /// Opens as [`open_sqlite`] does, and refuses a nonempty file that does not begin with SQLite's header as
+    /// [`StoreError::Baseline`] ahead of the engine. The engine would answer it as [`StoreError::Backend`], as it does
+    /// any failed call, or would take a file of one byte for an empty one and fill it; the `S` that SQLite itself leaves
+    /// alone in a new file on some file systems of macOS is refused with the others. A file of any length with a `-wal`
+    /// or a `-journal` beside it is left to the engine, which can restore the first page from either.
+    pub fn open_sqlite_by_header(
+        descriptor: &StorageDescriptor,
+        baseline: &str,
+    ) -> Result<SqliteStore, StoreError> {
+        open_inspected(descriptor, baseline, true)
+    }
+
+    fn open_inspected(
+        descriptor: &StorageDescriptor,
+        baseline: &str,
+        by_header: bool,
+    ) -> Result<SqliteStore, StoreError> {
         let expected = ExpectedIdentity::for_baseline(baseline)?;
         let path = match &descriptor.backend {
             StorageBackend::Sqlite { path } => path.clone(),
@@ -2106,7 +2127,7 @@ mod sqlite_backend {
         // lease leaves the persisted epoch alone, and its epoch, 0 for an empty sidecar, is unused.
         let inspect = || {
             let _guard = leases.acquire_shared(&key).map_err(StoreError::Lease)?;
-            expected.inspect_existing(Path::new(&path))
+            expected.inspect_existing(Path::new(&path), by_header)
         };
         let sweep = || {
             let mut swept = false;
@@ -2597,8 +2618,19 @@ mod sqlite_backend {
         Ok(())
     }
 
+    /// Whether the file at `path` holds bytes and does not begin with the ones every SQLite database file begins with.
+    fn is_no_database(path: &Path) -> std::io::Result<bool> {
+        use std::io::Read;
+        const HEADER: &[u8] = b"SQLite format 3\0";
+        let mut head = Vec::with_capacity(HEADER.len());
+        open_no_follow(path)?
+            .take(HEADER.len() as u64)
+            .read_to_end(&mut head)?;
+        Ok(!head.is_empty() && head != HEADER)
+    }
+
     /// Refuses final symlinks and opens without waiting on FIFOs.
-    pub fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
+    fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
         #[cfg(unix)]
@@ -2917,8 +2949,13 @@ mod sqlite_backend {
         /// A read-only connection neither recovers nor checkpoints a WAL, so a refused file
         /// keeps its database, `-wal`, and `-shm` bytes; the epoch is read only after the
         /// file is known to be this store's, so a foreign `fence` row cannot raise the lease
-        /// floor.
-        fn inspect_existing(&self, path: &Path) -> Result<(u64, Option<FileIdentity>), StoreError> {
+        /// floor. With `by_header` a file is refused by its first bytes ahead of the engine, as
+        /// [`open_sqlite_by_header`] says.
+        fn inspect_existing(
+            &self,
+            path: &Path,
+            by_header: bool,
+        ) -> Result<(u64, Option<FileIdentity>), StoreError> {
             if !path.try_exists().map_err(StoreError::Io)? {
                 return Ok((0, None));
             }
@@ -2950,6 +2987,12 @@ mod sqlite_backend {
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
                 self.floor_of(&conn)
             } else {
+                if by_header && is_no_database(path).map_err(StoreError::Io)? {
+                    return Err(StoreError::Baseline(format!(
+                        "{}: file is not a database",
+                        path.display()
+                    )));
+                }
                 let conn = Connection::open_with_flags(
                     immutable_uri(path),
                     OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -3537,7 +3580,7 @@ pub use sqlite_backend::{
     APPLICATION_ID, CachedStatement, GuardedConn, HandoffOutcome, INFRASTRUCTURE_TABLES,
     MaintenanceConn, SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND, STORE_BASELINE, SchemaObject,
     SqliteStore, USER_VERSION, baseline_digest, delete_sqlite_family, immutable_uri,
-    inspection_scratch_tag, is_interrupted, open_no_follow, open_sqlite, schema_inventory,
+    inspection_scratch_tag, is_interrupted, open_sqlite, open_sqlite_by_header, schema_inventory,
     verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.

@@ -546,12 +546,18 @@ fn a_store_created_under_the_prior_baseline_refuses_to_open_untouched() {
     );
 }
 
-/// A file of two bytes or more that does not begin with the engine's header is refused in the baseline's words ahead
-/// of the engine, which would report it in the words of any failed call; the refusal keeps every byte. An empty file
-/// and one of a single byte are ones the engine takes for empty and fills.
+/// A nonempty file that does not begin with the engine's header is refused in the baseline's words ahead of the engine,
+/// which would report it in the words of any failed call, or fill it where it holds a single byte; the refusal keeps
+/// every byte. An empty file opens as a new store.
 #[test]
 fn a_file_that_is_no_database_is_refused_ahead_of_the_engine() {
-    for bytes in [b"xy".to_vec(), b"no database".repeat(64), vec![0; 4096]] {
+    for bytes in [
+        b"x".to_vec(),
+        b"no database".repeat(64),
+        vec![0; 4096],
+        b"SQLite format 3".to_vec(),
+        b"SQLite format 3 ".to_vec(),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
         let path = dir.path().join("memory.sqlite");
@@ -571,14 +577,57 @@ fn a_file_that_is_no_database_is_refused_ahead_of_the_engine() {
             )
         );
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        let names = std::fs::read_dir(dir.path()).unwrap().count();
-        assert_eq!(names, 1, "the refusal made a file beside the store's");
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            assert!(
+                name == "memory.sqlite" || name.ends_with(".lease"),
+                "the refusal made {name} beside the store"
+            );
+        }
     }
-    for bytes in [b"".as_slice(), b"x"] {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("memory.sqlite"), bytes).unwrap();
-        MemoryStore::open_for_test(dir.path(), "eidnara-test");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("memory.sqlite"), b"").unwrap();
+    MemoryStore::open_for_test(dir.path(), "eidnara-test");
+}
+
+/// A holder of the store's lease can be replacing its file, so what stands there meanwhile is not judged: the open
+/// answers the held lease, which the daemon waits out, and opens what stands there once the lease is free.
+#[test]
+fn a_held_lease_is_answered_ahead_of_a_file_that_is_no_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let path = dir.path().join("memory.sqlite");
+    let store = MemoryStore::open(&descriptor).unwrap();
+    for suffix in ["", "-wal", "-shm"] {
+        std::fs::remove_file(format!("{}{suffix}", path.display())).unwrap();
     }
+    std::fs::write(&path, "no database".repeat(64)).unwrap();
+    let held = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(&held, Err(MemoryStoreError::Store(StoreError::Lease(error)))
+            if error.to_string().contains("held by a conflicting live lease")),
+        "{held:?}"
+    );
+    std::fs::remove_file(&path).unwrap();
+    drop(store);
+    MemoryStore::open(&descriptor).expect("the store opens once its lease is free");
+}
+
+/// A relative path is refused as one, whatever stands there: the file it names depends on the working directory, so its
+/// bytes are not looked at.
+#[test]
+fn a_relative_path_is_refused_ahead_of_the_look_at_its_file() {
+    let mut descriptor = MemoryStore::test_descriptor(std::path::Path::new(""), "eidnara-test");
+    descriptor.backend = storage::StorageBackend::Sqlite {
+        path: "Cargo.toml".to_owned(),
+    };
+    assert!(std::path::Path::new("Cargo.toml").is_file());
+    let refused = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(&refused, Err(MemoryStoreError::Store(StoreError::Io(error)))
+            if error.kind() == std::io::ErrorKind::InvalidInput),
+        "{refused:?}"
+    );
 }
 
 /// A store's file that cannot be read says nothing of what it holds: the look at its header leaves the answer to the
