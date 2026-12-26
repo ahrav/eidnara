@@ -1489,3 +1489,127 @@ async fn a_run_that_ends_over_a_standing_connection_has_its_model_call_ended() {
         "the host ends the held call: {counters}"
     );
 }
+
+/// What the last finished classify task was answered, as its receipt holds it.
+fn last_receipt(root: &Path) -> String {
+    store_rows(
+        root,
+        "SELECT result_json FROM memory_classifier_receipts WHERE state = 'complete' ORDER BY updated_at_ms DESC LIMIT 1",
+    )
+    .join(" ")
+    .chars()
+    .take(300)
+    .collect()
+}
+
+/// The bridge of the daemon's own connection stands still for `H139_STALL_S` (100) seconds under
+/// the three held runs, while the rest of the daemon runs on: `strace` holds the bridge thread
+/// ahead of its next wait. One second into the stall the three models answer, so each answer lies
+/// in the connection's ring unread. A classify task with a budget of twenty seconds begins three
+/// seconds into the stall. Once the three runs have ended, a classify task begins every ten
+/// seconds until the stall's end, and one more behind it. The test prints what each caller
+/// recorded and when.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "two minutes: the bridge stands still for a hundred seconds"]
+async fn a_stall_of_the_bridge_under_three_held_runs() {
+    let stall = Duration::from_secs(env_count("H139_STALL_S", 100) as u64);
+    let label = format!("STALL-{}", stall.as_secs());
+    let root = tempfile::tempdir().expect("fixture state root");
+    let held = hold_three(root.path(), &label).await;
+    let threads = bridge_threads(held.fixture.pid());
+    assert_eq!(threads.len(), 1, "one bridge: {threads:?}");
+    let mut strace = std::process::Command::new("strace")
+        .args(["-p", &threads[0].to_string(), "-o"])
+        .arg(root.path().join("strace-stall.txt"))
+        .args(["-e", "trace=ppoll", "-e"])
+        .arg(format!(
+            "inject=ppoll:delay_enter={}:when=1",
+            stall.as_micros()
+        ))
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("strace starts");
+    let stalled_at = Instant::now();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    release_three(&held.fixture, 80_000);
+    println!(
+        "{label} one second into the stall the three models answered: backend {}",
+        counters_line(&held.fixture, 80_010)
+    );
+    let attempts = |root: &Path| {
+        store_rows(
+            root,
+            "SELECT attempt_index, model, terminal_kind FROM memory_classifier_attempts ORDER BY rowid",
+        )
+    };
+    let (client, route, generation) = (Arc::clone(&held.client), held.route, held.generation);
+    let budget = Duration::from_secs(20);
+    let first = {
+        let (label, root) = (label.clone(), root.path().to_path_buf());
+        tokio::spawn(async move {
+            tokio::time::sleep_until((stalled_at + Duration::from_secs(3)).into()).await;
+            let began = Instant::now();
+            let command = "into-the-stall-3s".to_owned();
+            let models = ["test/first"];
+            let told = run_task(
+                &client, route, SESSION, generation, command, &models, 20_000,
+            )
+            .await;
+            let took = began.elapsed();
+            println!(
+                "{label} a classify task with a budget of 20 s, begun 3 s into the stall: caller told {} after {took:?}; attempts {:?}; receipt {}",
+                short(&told),
+                attempts(&root),
+                last_receipt(&root)
+            );
+            took
+        })
+    };
+    let (_seen, behind) = observe(held, &label, stall).await;
+    let first_took = first.await.expect("the first task's caller");
+    let mut refused_at_the_dial = Vec::new();
+    let mut round = 0;
+    while stalled_at.elapsed() + Duration::from_secs(8) < stall {
+        round += 1;
+        let (at, rows) = (stalled_at.elapsed(), attempts(behind.fixture.root()).len());
+        let began = Instant::now();
+        let told = classify_once(&behind, &format!("into-the-stall-{round}"), 20_000).await;
+        let dialed = attempts(behind.fixture.root()).len() > rows;
+        println!(
+            "{label} a classify task begun {at:?} into the stall: caller told {} after {:?}; it has an attempt: {dialed}; receipt {}; bridge threads {:?}",
+            short(&told),
+            began.elapsed(),
+            last_receipt(behind.fixture.root()),
+            bridge_threads(behind.fixture.pid())
+        );
+        if !dialed {
+            refused_at_the_dial.push(at.as_secs());
+        }
+        tokio::time::sleep(Duration::from_secs(10).saturating_sub(began.elapsed())).await;
+    }
+    tokio::time::sleep((stall + Duration::from_secs(3)).saturating_sub(stalled_at.elapsed())).await;
+    let _ = std::process::Command::new("kill")
+        .args(["-INT", &strace.id().to_string()])
+        .status();
+    let _ = strace.wait();
+    let rows = attempts(behind.fixture.root()).len();
+    let after = classify_once(&behind, "behind-the-stall", 20_000).await;
+    println!(
+        "{label} a classify task begun {:?} behind the stall's begin: caller {}; it has an attempt: {}; backend {}; bridge threads {:?}",
+        stalled_at.elapsed(),
+        short(&after),
+        attempts(behind.fixture.root()).len() > rows,
+        counters_line(&behind.fixture, 80_090),
+        bridge_threads(behind.fixture.pid())
+    );
+    behind.end();
+    assert!(
+        refused_at_the_dial.is_empty(),
+        "behind the end of the stalled connection, classify tasks that began {refused_at_the_dial:?} seconds into the stall got no connection: the daemon's one place stays with the connection whose bridge stands still"
+    );
+    assert!(
+        first_took < budget + Duration::from_secs(2),
+        "a classify task with a budget of {budget:?} is answered after {first_took:?}"
+    );
+}
