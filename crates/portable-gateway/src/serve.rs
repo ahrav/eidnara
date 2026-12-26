@@ -35,8 +35,9 @@ pub enum Served {
 /// gateway works one request at a time: it reads a line, takes that moment as the request's receive instant, works
 /// the request and writes its answer as one line of `output` before it reads the next line. A line that holds
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
-/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses is
-/// refused with the request id it yielded. `serve` writes answers alone to `output` and its JSON events to `log`.
+/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses, and a
+/// `reach`, which this build does not serve, is refused with the request id it yielded. `serve` writes answers alone to
+/// `output` and its JSON events to `log`.
 /// Once a Find or a Read finds its connection to the daemon closed, `serve` returns [`Served::Lost`] after
 /// flushing that request's answer.
 ///
@@ -45,7 +46,8 @@ pub enum Served {
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
 /// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
-/// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
+/// names no `memory`; the refusal word, `content` or the outcome word for a Read; and `malformed_request` for a `reach`
+/// and for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
 /// request:
@@ -395,7 +397,7 @@ impl Answered {
     }
 }
 
-/// The refusal of a line the contract does not define.
+/// The refusal of a line that version 1 does not define.
 #[derive(Serialize)]
 struct MalformedAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]

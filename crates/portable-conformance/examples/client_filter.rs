@@ -13,7 +13,8 @@
 //! gateway. The client's own `unavailable` to a
 //! Find or a Read is written as the contract's `unavailable` answer, also once the client has taken the gateway's
 //! end, so the filter keeps serving behind a gateway that ended for a lost daemon. A Bind the client returns no
-//! answer for ends the filter with status 1 and no answer, as a gateway ends. At the end of its input the filter
+//! answer for, and one that its gateway bound to another version than 1, whose `reach` the filter would
+//! refuse, ends the filter with status 1 and no answer, as a gateway ends. At the end of its input the filter
 //! ends its gateway with `Client::close` and exits with 0 where the close reports that the gateway exited with 0,
 //! and with 1 otherwise: a gateway that ended by itself has no status left to report.
 //!
@@ -27,8 +28,9 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use portable_contract::{
-    BindReply, Client, Coverage, FindAnswer, FindBody, MAX_LINE_BYTES, ReadAnswer, ReadBody,
-    ReadOutcome, Reply, Request, SourceReport, decode_request,
+    BindAnswer, BindBody, BindReply, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
+    MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, Reply, Request, SourceReport,
+    decode_request,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -67,6 +69,11 @@ fn served(client: &mut Client, request: Request) -> bool {
     let id = request.request_id().to_owned();
     match request {
         Request::Bind(bind) => match client.bind(bind, BIND_WAIT) {
+            // The filter refuses each `reach`, so it hands on no binding of a version that defines one.
+            BindReply::Answer(BindAnswer {
+                body: BindBody::Bound { version, .. },
+                ..
+            }) if version != CONTRACT_VERSION => false,
             BindReply::Answer(mut answer) => {
                 note("client");
                 answer.request_id = Some(id);

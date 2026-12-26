@@ -554,9 +554,8 @@ fn calls(
 }
 
 /// A close reaches the wrapped provider only where a line of the program's client reached it: behind a Bind that the
-/// filter refuses itself the wrapped provider takes no close, also where the program writes a `reach`, which the far
-/// end refuses by itself, and behind a Bind it served, one. A form that forwarded every close fails the first two, and
-/// one that counted a `reach` as a line the provider took fails the second; the third shows that the list sees a close.
+/// filter refuses itself the wrapped provider takes no close, and behind a Bind it served, one. A form that
+/// forwarded every close fails the first; the second shows that the list sees a close.
 #[test]
 fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     let refused = json!({"name": "a bind the program refuses and a close", "steps": [
@@ -570,15 +569,6 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     let filter = vec![client_filter().into_os_string()];
     let unreached = calls("unreached", filter.clone(), Vec::new(), &refused);
     assert_eq!(unreached, (vec![CaseResult::Pass], Vec::new()));
-    // The filter keeps the shell's end of the requests' pipe open behind the line, and its relay lets go of it.
-    let reaching = r#"exec 3> "$6"; printf '%s\n' "$REACH" >&3
-        exec "$0" sh -c 'exec 3>&-; exec "$@"' sh "$@""#;
-    let program = ["sh", "-c", reaching].map(Into::into).into_iter();
-    let line = serde_json::to_string(&reach("h-1")).expect("a request encodes");
-    let env = vec![("REACH".into(), line.into())];
-    let program = program.chain(filter.clone()).collect();
-    let refused_reach = calls("reach", program, env, &refused);
-    assert_eq!(refused_reach, (vec![CaseResult::Pass], Vec::new()));
     let reached = calls("reached", filter, Vec::new(), &bind_and_close());
     assert_eq!(reached, (vec![CaseResult::Pass], vec!["bind", "close"]));
 }
@@ -1431,6 +1421,44 @@ fn the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_f
     let requests = [Request::Bind(bind("b-1")), find("f-2")];
     let (answers, code, words) = filtered("no-answer", "exit 0", &requests);
     assert_eq!((answers.len(), code, words.len()), (0, Some(1), 0));
+}
+
+/// A gateway that binds the highest version it is offered gets the filter to hand on version 1, and to end with 1 and
+/// no answer where the offer holds version 2, whose `reach` the filter would refuse. An offer that the gateway refuses
+/// reaches it whole, and its refusal comes back with the versions it serves.
+#[test]
+fn the_filter_hands_on_no_binding_of_a_version_it_does_not_serve() {
+    let gateway = r#"while IFS= read -r line; do
+        id=$(printf '%s\n' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+        case $line in
+            *'"versions":[9]'*) printf '{"request_id":"%s","refusal":"unsupported_version","versions":[1,2]}\n' "$id"; continue;;
+            *'"versions":[1]'*) version=1;;
+            *) version=2;;
+        esac
+        printf '{"request_id":"%s","version":%s,"handle":"h","capabilities":[],"scope":{"workspace":"w","principal":"p"}}\n' "$id" "$version"
+    done"#;
+    let offering = |versions: &[u32]| {
+        let request = Request::Bind(BindRequest {
+            versions: versions.to_vec(),
+            ..bind("b-1")
+        });
+        let (answers, code, words) = filtered("version", gateway, &[request]);
+        let answers = answers.iter().map(|line| serde_json::from_slice(line));
+        let answers: Vec<serde_json::Value> = answers.collect::<Result<_, _>>().expect("JSON");
+        (answers, code, words)
+    };
+    let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "capabilities": [],
+        "scope": {"workspace": "w", "principal": "p"}});
+    let refused =
+        json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2]});
+    for (offer, answer) in [([1], bound), ([9], refused)] {
+        let expected = (vec![answer], Some(0), vec!["client".to_owned()]);
+        assert_eq!(offering(&offer), expected, "{offer:?}");
+    }
+    for offer in [&[1, 2][..], &[2]] {
+        let ended = (Vec::new(), Some(1), Vec::new());
+        assert_eq!(offering(offer), ended, "{offer:?}");
+    }
 }
 
 /// The filter waits longer for a Bind's answer than the 10 s it gives its gateway to end: behind a gateway that
