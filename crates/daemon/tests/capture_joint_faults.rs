@@ -1048,3 +1048,64 @@ async fn statements_that_wait_through_memory_off_are_stored_once_when_it_is_on_a
     assert_eq!(again, 1);
     daemon.shutdown().await;
 }
+
+/// A statement waits in its backoff behind one call that reached no provider. The clock is then set eight days
+/// ahead, as a host's is that came up with a wrong date, and stays there for 65 minutes, in which the user types two
+/// more messages, one at each end. It is then set right, and the model answers whole.
+///
+/// The queue expires a source that waited seven days by the clock of an enqueue, and takes a step of the clock of
+/// more than two hours between two prunes for a moved clock and not for time. The second message here comes 65
+/// minutes behind the first, a step the clock can have run.
+#[tokio::test]
+async fn a_clock_that_is_eight_days_ahead_for_an_hour_expires_no_waiting_statement() {
+    if ran_in_a_child("a_clock_that_is_eight_days_ahead_for_an_hour_expires_no_waiting_statement") {
+        return;
+    }
+    let daemon = start(None).await;
+    offer(&daemon, "typed-a", RULE_A).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    report(&daemon, &work, "provider_unavailable").await;
+    let mut trail = format!("  in its backoff:\n{}", table(&daemon));
+
+    let ahead = 8 * DAY_MS;
+    kernel::test_clock::step(ahead);
+    offer(&daemon, "typed-b", RULE_B).await;
+    trail.push_str(&format!(
+        "  eight days ahead, a message typed:\n{}",
+        table(&daemon)
+    ));
+    kernel::test_clock::step(65 * MINUTE_MS);
+    offer(&daemon, "typed-c", RULE_C).await;
+    trail.push_str(&format!(
+        "  65 minutes on, a message typed:\n{}",
+        table(&daemon)
+    ));
+    kernel::test_clock::step(-ahead - 65 * MINUTE_MS);
+
+    let mut calls = 1;
+    for _ in 0..4 {
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            answer(&daemon, &work, whole_answer(&work)).await;
+        }
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    trail.push_str(&format!(
+        "  the clock right again, the model answers:\n{}",
+        table(&daemon)
+    ));
+    let stored = [
+        stored_of(&daemon, RULE_A).await,
+        stored_of(&daemon, RULE_B).await,
+        stored_of(&daemon, RULE_C).await,
+    ];
+    daemon.shutdown().await;
+    println!("stored {stored:?} behind {calls} calls\n{trail}");
+    assert_eq!(
+        stored,
+        [1, 1, 1],
+        "each statement is stored once the clock is right and the model answers; {calls} calls:\n{trail}"
+    );
+}
