@@ -75,11 +75,12 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
-    + reading::RETAINED_BYTES_BOUND;
+    + reading::RETAINED_BYTES_BOUND
+    + native::RETAINED_BYTES_BOUND;
 
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.

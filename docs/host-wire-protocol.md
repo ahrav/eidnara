@@ -1117,7 +1117,11 @@ Each call reads two windows of the pair's ripe sources in the order in which the
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
-extraction window. The frozen commits of one call share a 10 s budget; a plan
+extraction window. While every source read so far has had three holds behind
+extractions with no answer (below), the call reads a further window of sources
+behind the last one, by the same bounds. The extraction window is then the first of
+them that holds another source, and the first of all where none does. The frozen
+commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
@@ -1922,7 +1926,25 @@ Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
 the nine. It is still counted as a dispatch, for the retry delay and for the two
-bounds of a frozen plan that follow. A frozen plan the Kernel
+bounds of a frozen plan that follow. An extraction submitted as
+`provider_unavailable` was too large for a slow model, was refused with no fault of
+the model named, or reached nobody. It moves the failure stage of each of its
+sources as a recorded failure does, in the daemon's memory: the next extraction of
+the source goes alone and to the next model of the chain, the one behind it without
+the stored rows as well, and such an end that makes three, recorded failures
+included, holds the source back for the six hours of a pause. A recorded failure
+pauses a source by its own count alone and leaves these ends counted. Behind its third
+hold the source goes behind all ripe ones of its project and harness that had
+fewer, and not only behind those of its window. Where no other
+source of that project and harness was answered since the first such end of the
+source, or since the daemon started, the hold is half an hour at first and twice
+as long each time, up to six hours. The next extraction that is answered for
+another source ends it and gives the source the place back that such holds have
+cost it. An answer that nothing can be read from ends none. A daemon start ends
+the hold. Behind it the dispatches of a source whose last extraction ended so
+stand for these ends, but for those of its recorded failures, and no answer gives
+it back the place that these cost. `cancelled` and a lapsed lease move no stage. A
+frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
 retry delay doubles with the count, and the refusal that brings the count to
