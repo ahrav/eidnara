@@ -1093,9 +1093,10 @@ impl CaptureWork {
         if models.is_empty() {
             return Ok(None);
         }
-        // The request shape follows the head's failures since its last
-        // pause; a batch shares it, so it holds only sources at the head's
-        // stage. The rest wait for the next drain call.
+        // The model and the request shape follow the head's failures since its
+        // last pause; a batch shares both, so it holds only sources at the
+        // head's stage. The rest wait for the next drain call rather than
+        // skipping their own primary attempt.
         let stage = unprepared[0].failures_since_pause();
         unprepared.retain(|job| job.failures_since_pause() == stage);
         // A provider that stops an answer judges the whole request, so each
@@ -1108,11 +1109,9 @@ impl CaptureWork {
         if stage >= 1 {
             unprepared.truncate(1);
         }
-        // The model follows the head's dispatches, whatever their end: a
-        // call that reaches no provider records no failure, and the source's
-        // next request still asks the next model of the chain. A member that
-        // no request can name gives way to the first.
-        let next = unprepared[0].attempts as usize % models.len();
+        // A member of the chain that no request can name gives way to the
+        // first.
+        let next = stage as usize % models.len();
         let model = [&models[next], &models[0]]
             .into_iter()
             .find(|model| valid_capture_model(model))

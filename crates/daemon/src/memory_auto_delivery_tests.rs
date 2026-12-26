@@ -3181,76 +3181,85 @@ fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
         .unwrap();
 }
 
-/// Each call of a chain of two reaches no provider. That records no failure,
-/// and the source's next request asks the other model. A source typed since
-/// rides in the batch of the oldest one, whose dispatches name the model
-/// whichever of the two has more, and one that is itself the oldest starts at
-/// the first model.
+/// A call that ends with no fault of the model leaves the source at the model it
+/// asked: a cancelled one, one that reached no provider, one whose lease lapsed,
+/// and a plan that the Kernel refused and a conflict then released. A recorded
+/// failure moves the source on, alone. One typed since shares the first model with
+/// a source that has none recorded, and behind one that has, it starts there in a
+/// request of its own.
 #[tokio::test]
-async fn a_sources_dispatches_name_the_model_of_the_chain_its_next_request_asks() {
+async fn only_a_recorded_failure_moves_a_source_along_its_chain() {
     let config = DaemonConfig {
-        model_chain: vec!["chain/down".into(), "chain/up".into()],
+        model_chain: vec!["chain/a".into(), "chain/b".into()],
         ..capture_config()
     };
-    let (handler, store, _dir, _project) = delivery_handler(config).await;
-    let older = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
-    let (work, _) = issue(&handler, FIRST, "s1").await;
-    assert_eq!(work["model"], "chain/down");
-    end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+    let (handler, store, _dir, project) = delivery_handler(config).await;
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+    let older = jobs[0].as_str();
+    for end in ["cancelled", "provider_unavailable", "lapsed", "refused"] {
+        let (work, _) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(work["model"], "chain/a", "the call that ends {end}");
+        if matches!(end, "lapsed" | "refused") {
+            let mut native = handler.native_capture.lock().unwrap();
+            native.expire_ready_for_test();
+        } else {
+            end_without_answer(&handler, FIRST, "s1", &work, end).await;
+        }
+        if end == "refused" {
+            let row = store.capture_row_for_test(&digest, older);
+            assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+            store
+                .refuse_memory_capture_commit(row, ("[]", 4), "kernel_write_refused", 0, now_ms())
+                .unwrap();
+            store
+                .retry_memory_capture_reconciliation(row, ("[]", 5), 0, now_ms())
+                .unwrap();
+        }
+        set_retry_at(&store, &[older], 0);
+    }
+    // One typed since joins the batch of the source with five dispatches.
+    enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
+    assert_eq!(work["model"], "chain/a", "behind five dispatches");
+    stop_answer(&handler, FIRST, "s1", &work).await;
 
-    let newer = enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
-    let (older, newer) = (older[0].as_str(), newer[0].as_str());
+    enqueue(&handler, FIRST, "s1", &[("m3", "user", ASSISTANT_NOTE)]).await;
     set_retry_at(&store, &[older], 0);
     let (work, prompt) = issue(&handler, FIRST, "s1").await;
-    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
-    assert_eq!(work["model"], "chain/up", "the oldest source's second call");
-    end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
-
-    // The younger source has one dispatch more than the oldest.
-    store
-        .execute_tag_sql_for_test(&format!(
-            "UPDATE memory_capture_jobs SET attempts=3 WHERE job_id='{newer}'"
-        ))
-        .unwrap();
-    set_retry_at(&store, &[older, newer], 0);
-    let (work, prompt) = issue(&handler, FIRST, "s1").await;
-    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
-    assert_eq!(
-        work["model"], "chain/down",
-        "the oldest source's third call"
-    );
-    end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
-
-    // Both sources wait out their delay; one typed now is the oldest of its batch.
-    set_retry_at(&store, &[older, newer], i64::MAX);
-    enqueue(&handler, FIRST, "s1", &[("m3", "user", ASSISTANT_NOTE)]).await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY]);
+    assert_eq!(work["model"], "chain/b", "behind the recorded failure");
+    end_without_answer(&handler, FIRST, "s1", &work, "cancelled").await;
     let (work, prompt) = issue(&handler, FIRST, "s1").await;
     assert_eq!(prompt_texts(&prompt), [ASSISTANT_NOTE]);
-    assert_eq!(work["model"], "chain/down", "a new source's first call");
+    assert_eq!(work["model"], "chain/a", "a source with no failure");
 }
 
-/// The models that four requests of one source ask. Where a failure of the
-/// model's own ends each, the third pauses the source, and behind the pause the
-/// chain goes on. A chain of one model is asked each time, and a member that no
-/// request can name gives way to the first, also behind an outage.
+/// The models that four requests of one source ask, each ended alike. The third
+/// failure of the model's own pauses the source, and behind the pause the chain
+/// starts again at its first model. A chain of one model is asked each time, and
+/// a member that no request can name gives way to the first.
 #[tokio::test]
-async fn a_sources_requests_go_through_its_chain_across_a_pause() {
+async fn a_sources_requests_go_through_its_chain_again_behind_each_pause() {
     for (chain, end, asked) in [
         (
-            &["chain/a", "chain/b"][..],
+            &["chain/a", "chain/b", "chain/c"][..],
+            "output_limit",
+            ["chain/a", "chain/b", "chain/c", "chain/a"],
+        ),
+        (
+            &["chain/a", "chain/b"],
             "model_failed",
-            ["chain/a", "chain/b", "chain/a", "chain/b"],
+            ["chain/a", "chain/b", "chain/a", "chain/a"],
         ),
         (&["chain/only"], "model_failed", ["chain/only"; 4]),
         (
-            &["chain/up", "bare"],
-            "provider_unavailable",
-            ["chain/up"; 4],
-        ),
-        (
             &["chain/a", "chain/b", "bare", "chain/d"],
-            "provider_unavailable",
-            ["chain/a", "chain/b", "chain/a", "chain/d"],
+            "model_failed",
+            ["chain/a", "chain/b", "chain/a", "chain/a"],
         ),
     ] {
         let config = DaemonConfig {
@@ -3273,7 +3282,7 @@ async fn a_sources_requests_go_through_its_chain_across_a_pause() {
 }
 
 /// A first model that no request can name gives way to none: a source with no
-/// dispatch waits, with nothing recorded, and is extracted once the chain is
+/// failure waits, with nothing recorded, and is extracted once the chain is
 /// changed.
 #[tokio::test]
 async fn a_source_waits_where_no_request_can_name_the_first_model_of_the_chain() {
