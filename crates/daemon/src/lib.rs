@@ -266,7 +266,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -5353,8 +5353,8 @@ impl HandlerCore {
         })
     }
 
-    fn effective_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
-        self.config_loader()(project_root)
+    fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
+        self.config_loader()(binding.kernel_project.root())
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
@@ -5371,7 +5371,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load found no file that a held document turning memory off was read from, it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load found no file that a held document turning memory off was read from, or gave up such a document that it had read itself ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -5723,7 +5723,7 @@ impl HandlerCore {
         else {
             return Some("authority_project_resolution_failed");
         };
-        let config = self.effective_config(&binding.project_root);
+        let config = self.effective_config(binding);
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -6079,7 +6079,7 @@ impl HandlerCore {
         // One load serves the check of the failures and the firing, so an edit between the two cannot clear them for one chain and run another.
         let mut checked_config = None;
         let loaded = if loaded.meta.history_summarizer.model_failures.is_some() {
-            let config = checked_config.insert(self.effective_config(&binding.project_root));
+            let config = checked_config.insert(self.effective_config(binding));
             without_failures_of_a_replaced_chain(
                 &store,
                 &parsed.session_id,
@@ -6172,7 +6172,7 @@ impl HandlerCore {
                 completion,
             };
         }
-        let cfg = checked_config.unwrap_or_else(|| self.effective_config(&binding.project_root));
+        let cfg = checked_config.unwrap_or_else(|| self.effective_config(binding));
         if loaded.meta.history_summarizer.state != HistorySummarizerPhase::Idle {
             // Before the spawn: the recovery task's own CAS must not race this write.
             blocked("busy");
@@ -6630,7 +6630,7 @@ impl HandlerCore {
             ));
         }
 
-        let cfg = self.effective_config(&binding.project_root);
+        let cfg = self.effective_config(binding);
         if cfg.model_chain.is_empty() {
             return PreparedWrapupAction::Failed(
                 "no history_summarizer models are configured".to_string(),
@@ -8347,7 +8347,7 @@ impl HandlerCore {
             .replace(&parsed.session_id, boundary_messages.token_cache_snapshot);
         let boundary_messages = boundary_messages.messages;
         let initial_end = initial_snapshot.max_end_message.map(|end| end as u64);
-        let wrapup_cfg = self.effective_config(&binding.project_root);
+        let wrapup_cfg = self.effective_config(&binding);
         let (wrapup_context_limit, _, _) =
             usage_numbers(parsed.usage.as_ref(), parsed.geometry.as_ref());
         let wrapup_threshold = parsed.execute_threshold_or(wrapup_cfg.execute_threshold_percentage);

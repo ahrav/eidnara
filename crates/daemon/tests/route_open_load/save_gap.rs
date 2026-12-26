@@ -370,6 +370,36 @@ async fn a_route_whose_link_moves_between_the_two_lookups_serves_the_project_who
     assert_eq!(fixture.lookups(), [1, 1]);
 }
 
+/// The route is opened by a link, which then moves to another project. The bound project's file turns memory on again,
+/// and the route's next transform loads the configuration. The file breaks behind it, and a Bind recovers to the
+/// document that this load admitted. A later load that follows the link reads the other project, and the document held
+/// from the route's open keeps memory off.
+#[tokio::test]
+async fn a_routes_later_load_reads_the_project_it_is_bound_to_behind_a_moved_link() {
+    if alone("a_routes_later_load_reads_the_project_it_is_bound_to_behind_a_moved_link") {
+        let fixture = Fixture::holding(Tier::Project, OFF).await;
+        let home = fixture.daemon.data_home();
+        let (link, other) = (home.join("link"), home.join("other"));
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(fixture.daemon.project(), &link).unwrap();
+        // A transform loads the configuration where the summarizer has a model.
+        let user = PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap()).join("eidnara");
+        std::fs::create_dir(&user).unwrap();
+        let model = r#"{ "history_summarizer": { "model": "prov/model-a" } }"#;
+        std::fs::write(user.join("eidnara.jsonc"), model).unwrap();
+        let route = fixture.daemon.bind_root(22, &link).await;
+        relink(&link, &other);
+        std::fs::write(&fixture.file, "{}").unwrap();
+        fixture.during(|_, _| {});
+        let passed = fixture.daemon.call_on(route, foldable_transform()).await;
+        assert_eq!(fixture.lookups(), [1, 1], "{passed}");
+
+        std::fs::write(&fixture.file, HALF).unwrap();
+        let made = fixture.bind(23, PLUGIN, |_, _| {}).await;
+        assert_eq!(made, (true, [1, 1]));
+    }
+}
+
 #[tokio::test]
 async fn a_bind_with_no_fault_looks_once_at_each_tier() {
     if alone("a_bind_with_no_fault_looks_once_at_each_tier") {
