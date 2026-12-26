@@ -78,7 +78,8 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * serializations match, which {@link sameJsonText} decides from the two values.
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
- * other than that text, and beside it the offer as `typedLine` where the text begins with it.
+ * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
+ * that is not blank and the text begins with it.
  */
 export function entryRow(
     id: string,
