@@ -162,11 +162,10 @@ impl Rig {
     }
 
     /// Waits until the last published message is stored and its candidate pass has ended. Source capture publishes one window at a time, so the next window is offered once this one has settled.
+    /// The publication's task frees the capture slot a moment before it takes the pass's permit, so both read idle in between. The pass is spawned on the same tracker before that task ends, so the tracker is empty only once both are over.
     async fn settle_capture(&self) {
         for _ in 0..3_000 {
-            if self.handler.source_capture.is_idle()
-                && self.handler.contradiction_candidates.is_idle()
-            {
+            if self.handler.tasks.is_empty() {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

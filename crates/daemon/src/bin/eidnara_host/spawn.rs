@@ -50,11 +50,37 @@ fn cvt(ret: libc::c_int, what: &'static str) -> Result<libc::c_int, SpawnError> 
     }
 }
 
-/// Opens an owner-only regular log file without following links.
+/// A daemon that starts on a log of this size sets it aside as `eidnara.log.1`, in the place of the one before it. A
+/// daemon holds its log open for its life, so what one writes until its end has no bound.
+const MAX_LOG_BYTES: u64 = 16 << 20;
+
+/// Opens an owner-only regular log file without following links, a new one where the old one is full.
 ///
 /// Existing files must have one link, belong to the effective user, and grant no
 /// group or other permissions. The returned descriptor has mode `0o600`.
 fn open_log(log_path: &Path) -> Result<OwnedFd, SpawnError> {
+    let (file, len) = open_log_file(log_path)?;
+    if len < MAX_LOG_BYTES {
+        return Ok(file);
+    }
+    let mut older = log_path.as_os_str().to_owned();
+    older.push(".1");
+    // A full log is better than none, and no reason to refuse a start. The caller holds the lifecycle lock, so no other
+    // start does the same at once.
+    if std::fs::rename(log_path, &older).is_err() {
+        return Ok(file);
+    }
+    if let Ok((fresh, _)) = open_log_file(log_path) {
+        return Ok(fresh);
+    }
+    // A volume that has no room for a new file takes the full log back at its place, so the next start finds it. The log
+    // that `older` named before is gone by then.
+    let _ = std::fs::rename(&older, log_path);
+    Ok(file)
+}
+
+/// The log at `log_path`, made where there is none, and its length.
+fn open_log_file(log_path: &Path) -> Result<(OwnedFd, u64), SpawnError> {
     let file = OpenOptions::new()
         .append(true)
         .create(true)
@@ -78,7 +104,7 @@ fn open_log(log_path: &Path) -> Result<OwnedFd, SpawnError> {
     if unsafe { libc::fchmod(file.as_raw_fd(), 0o600) } < 0 {
         return Err(SpawnError::new("daemon log chmod failed"));
     }
-    Ok(OwnedFd::from(file))
+    Ok((OwnedFd::from(file), meta.len()))
 }
 
 /// Child-side sources must sit above every `dup2` destination the child writes (fds 0 through 2, and fd 3 for the executable) because `dup2` overwrites them.
@@ -544,6 +570,44 @@ fn config_env(vars: [(&str, Option<String>); CONFIG_ENV_NAMES.len()]) -> Vec<CSt
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_log_is_set_aside_by_the_next_start_and_one_below_the_bound_is_not() {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let log = root.path().join("eidnara.log");
+        let older = root.path().join("eidnara.log.1");
+        let write = |words: &str| {
+            let mut file = std::fs::File::from(open_log(&log).unwrap());
+            file.write_all(words.as_bytes()).unwrap();
+        };
+        let grow = |len: u64| {
+            let file = OpenOptions::new().write(true).open(&log).unwrap();
+            file.set_len(len).unwrap();
+        };
+        write("first\n");
+        grow(MAX_LOG_BYTES - 1);
+        write("x");
+        assert!(!older.exists());
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), MAX_LOG_BYTES);
+
+        write("second\n");
+        assert_eq!(std::fs::read(&log).unwrap(), b"second\n");
+        assert_eq!(std::fs::metadata(&older).unwrap().len(), MAX_LOG_BYTES);
+        let mode = std::fs::metadata(&log).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        // The next full one takes the place of the one before it, and where it cannot, the lines go on.
+        grow(MAX_LOG_BYTES + 1);
+        write("third\n");
+        assert_eq!(std::fs::metadata(&older).unwrap().len(), MAX_LOG_BYTES + 1);
+        std::fs::remove_file(&older).unwrap();
+        std::fs::create_dir(&older).unwrap();
+        grow(MAX_LOG_BYTES);
+        write("fourth\n");
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), MAX_LOG_BYTES + 7);
+    }
 
     #[test]
     fn config_env_forwards_only_absolute_values_in_declared_order() {
