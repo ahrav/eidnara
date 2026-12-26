@@ -468,7 +468,7 @@ async function piTalk(
     shape: Shape,
     { met = 0, settings, isFull = false }: { met?: number; settings?: Json; isFull?: boolean } = {},
 ) {
-    const text = (n: number) => textFor(n, isFull ? 300 : 0);
+    const text = (n: number) => textFor(n, isFull ? 200 : 0);
     const input = isFull ? FULL_WINDOW.input : 0;
     const { agent, extension } = await pluginModules();
     const project = join(root, session);
@@ -481,6 +481,12 @@ async function piTalk(
     let newest = met;
     let harness: PiSession | undefined;
     let entries: PiEntries;
+    /**
+     * Whether the next turn is the first behind a move. It calls no tool, as where the user reads the answer: the run that
+     * its request began ends ahead of the next one. The request behind a tool call comes sooner, and the daemon then
+     * drops what the run says. Of the five numbers of such a turn the three between are of no message.
+     */
+    let hasMoved = false;
     /** Pi's own compactions by the id of their entry, with their text. */
     const compactions = new Map<string, { row: Held; summary: string }>();
 
@@ -619,10 +625,14 @@ async function piTalk(
         /** One turn: a prompt and what the model does with it. Each of its requests is looked at. */
         async turn(): Promise<void> {
             const running = harness as PiSession;
+            // A summary of the fixture repeats its messages. Of long ones the history budget leaves the oldest out.
+            if (isFull) await stack.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
             conversation(await stored());
             const first = newest + 1;
             newest += shape === "tools" ? 5 : 2;
-            const answers = shape === "tools" ? [first + 1, first + 4] : [first + 1];
+            const calls = shape === "tools" && !hasMoved;
+            const answers = calls ? [first + 1, first + 4] : [newest];
+            hasMoved = false;
             for (let n = first; n <= newest; n += 1)
                 if (isResult(n)) writeFileSync(join(project, `m${n}.txt`), text(n));
             running.respond(answers.map((n) => message(n, Date.now())));
@@ -637,7 +647,7 @@ async function piTalk(
                 for (const { row, summary } of compactions.values())
                     if (texts.some((text) => text.includes(summary))) raw.add(row.n);
                 // The first request of a turn has to tell its prompt, and one behind the calls their results.
-                const newestThen = shape === "tools" && index > 0 ? first + 3 : first;
+                const newestThen = calls && index > 0 ? first + 3 : first;
                 const last = all.findIndex(({ n }) => n === newestThen);
                 if (last < 0) throw new Error(`message ${newestThen} is not on Pi's branch`);
                 const then = all.slice(0, last + 1);
@@ -648,7 +658,8 @@ async function piTalk(
         goOn: () => talk.turn(),
         /**
          * Goes on until a request shows a summary that ends on a message written from here on. Behind an early edit a
-         * full window begins a run once there is text ahead of its newest 10,000 tokens: some twenty turns.
+         * full window begins a run once there is text ahead of its newest 10,000 tokens, some thirty turns, and an empty
+         * one at 800 blocks, some 115 turns of seven.
          */
         async foldsHere(): Promise<void> {
             const from = newest;
@@ -668,6 +679,7 @@ async function piTalk(
         /** Goes to the entry `id`. Where that is a prompt, the next one is written in its place. */
         async goTo(id: string): Promise<void> {
             await (harness as PiSession).session.navigateTree(id);
+            hasMoved = true;
             seen.moved();
         },
         tip: () => entries.getLeafId() as string,
@@ -1031,23 +1043,40 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             }
         }, 600_000);
 
-    for (const [moves, settings] of [
-        [["edit", "fold", "back"], undefined],
-        [["edit", "fold", "back"], EVICTING],
-        [["edit", "fold", "anew", "back"], EVICTING],
-    ] as [Move[], Json | undefined][]) {
-        const evicts = settings ? ", with the folded messages evicted from each branch" : "";
-        const session = `pi-walk-${moves.length}-${settings ? "evicted" : "whole"}`;
-        it(`is told to a user of Pi who ${told(moves)}${evicts}`, async () => {
+    // Behind each fold the plugin has Pi compact, whatever Pi's own switch says, and the folded messages leave its array.
+    // Pi refuses that while the branch is shorter than what it keeps, 20,000 tokens where no setting says more. So the
+    // whole branch is in the array of a full window only where one does, and of an empty window in any Pi.
+    const KEEPING = { compaction: { enabled: false, keepRecentTokens: 1_000_000 } };
+    const PI = {
+        full: { settings: KEEPING, met: LONG, isFull: true, says: "" },
+        evicted: {
+            settings: EVICTING,
+            met: LONG,
+            isFull: true,
+            says: ", with the folded messages evicted from each branch",
+        },
+        capped: {
+            settings: undefined,
+            met: PAST_CAP,
+            isFull: false,
+            says: ", past 800 blocks in an empty window",
+        },
+    };
+    for (const [moves, kind] of [
+        [["edit", "fold", "back"], "full"],
+        [["edit", "fold", "back"], "evicted"],
+        [["edit", "fold", "anew", "back"], "evicted"],
+        [["edit", "fold", "back"], "capped"],
+    ] as [Move[], keyof typeof PI][]) {
+        const { settings, met, isFull, says } = PI[kind];
+        const session = `pi-walk-${moves.length}-${kind}`;
+        it(`is told to a user of Pi who ${told(moves)}${says}`, async () => {
             const { root, stack } = await start(session);
-            // At such a pressure the daemon takes old tool output out of the request, so there is none here.
-            const pi = await piTalk(stack, session, root, "plain", {
-                met: LONG,
-                settings,
-                isFull: true,
-            });
+            // In a full window the daemon takes old tool output out of the request, so there is none in it.
+            const shape = isFull ? "plain" : "tools";
+            const pi = await piTalk(stack, session, root, shape, { met, settings, isFull });
             const evict = async (): Promise<void> => {
-                if (!settings) return;
+                if (kind !== "evicted") return;
                 await pi.turn();
                 await pi.evicted();
                 // Pi knows no usage behind its row until the next answer.

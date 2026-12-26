@@ -87,6 +87,7 @@ window shows itself only in a walk that fills one.
 | edit, summary there, and back, in OpenCode (4) | 501 | 86 percent |
 | the same past 800 blocks, in OpenCode | 1,301 | next to nothing |
 | the same in Pi, whole and with evicted messages (3) | 500 | 90 percent |
+| the same in Pi past 800 blocks | 1,300 | next to nothing |
 | edit or return while a summary is under way, in OpenCode (2) | 501 | 86 percent |
 
 A number in brackets says how many walks a line stands for. A new walk gets its line here,
