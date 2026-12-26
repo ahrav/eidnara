@@ -28,6 +28,8 @@ macro_rules! errln {
     }};
 }
 
+#[path = "eidnara_host/network.rs"]
+mod network;
 #[path = "eidnara_host/serve.rs"]
 mod serve;
 #[path = "eidnara_host/spawn.rs"]
@@ -1508,7 +1510,8 @@ fn start_phase(
         return resolved_but_failed("stopped", "startup_timeout");
     }
 
-    let envelope = launcher_envelope.to_startup(digest);
+    let mut envelope = launcher_envelope.to_startup(digest);
+    envelope.fit_network();
     let envelope_bytes = match serde_json::to_vec(&envelope) {
         Ok(bytes) => bytes,
         // Unix data-root paths can contain non-UTF-8 bytes that JSON cannot represent.
@@ -4267,6 +4270,8 @@ mod tests {
             pi: None,
             credentials: std::collections::BTreeMap::new(),
             aws_source: None,
+            bedrock: Default::default(),
+            network: Default::default(),
         };
         let ready_json = serde_json::to_value(ready).expect("serialize ready startup");
         assert_eq!(

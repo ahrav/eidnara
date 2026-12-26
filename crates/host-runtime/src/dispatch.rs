@@ -1400,17 +1400,23 @@ pub async fn open_route<H: HostHandler>(
     let bind_deadline = shared.timing.lifecycle_callback_deadline;
     let bind_watchdog = Arc::clone(&shared);
     let bind_task = shared.spawn_lifecycle(async move {
-        let (credential_differences, callback) = crate::panic_boundary::redact_sync(|| {
-            let differences = handler.credential_differences(&identity);
-            (differences, handler.bind(handle, target, identity))
-        });
+        let shown = identity.clone();
+        let callback =
+            crate::panic_boundary::redact_sync(|| handler.bind(handle, target, identity));
         match crate::lifecycle_deadline::within(
             bind_deadline,
             crate::panic_boundary::redact(callback),
         )
         .await
         {
-            Ok(outcome) => Some((outcome, credential_differences)),
+            Ok(outcome) => {
+                let differences = if outcome == crate::handler::BindOutcome::Accept {
+                    crate::panic_boundary::redact_sync(|| handler.credential_differences(&shown))
+                } else {
+                    None
+                };
+                Some((outcome, differences))
+            }
             Err(crate::lifecycle_deadline::Expired) => {
                 bind_watchdog.fatal.trip(
                     &bind_watchdog.shutdown,
