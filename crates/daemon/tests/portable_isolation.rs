@@ -16,9 +16,9 @@
 //! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
 //! or says that a deployment gets that answer. An answer that a unit of #1622 changes stays registered, also where
 //! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
-//! `portable_isolation/cited.rs`, whose tests fail once the document no longer holds it. A registered probe has a
-//! row in `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's
-//! answer.
+//! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
+//! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
+//! its class, the unit that removes the row and today's answer.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the

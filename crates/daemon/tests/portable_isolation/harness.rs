@@ -15,6 +15,7 @@ use portable_contract::BindRequest;
 use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
 use serde_json::{Value, json};
 
+use super::cited::ruling;
 use super::support::direct_host::{Launch, request_json, wait_for_store};
 use super::support::gateway_process::{GatewayProcess as Process, find, handle_of, read};
 
@@ -558,15 +559,25 @@ impl Table {
     }
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
-    /// what isolation requires, the case asks of the host or the contract says of the deployment.
+    /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that a
+    /// sentence of the contract rules holds that sentence in `basis`, and fails here without it.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
+        assert!(
+            ruling(name).is_none_or(|sentence| basis.contains(sentence)),
+            "{name} reports itself `same` without the sentence that rules it"
+        );
         let cells = format!("{probe} | {answered} | {basis} | same | - | -");
         self.report(name, Report::Same, cells);
     }
 
     /// A probe that is not `same` by that rule: its name, what was sent and what isolation requires. The registry
-    /// holds the rest; a probe with no row prints empty cells and fails at the finish.
+    /// holds the rest; a probe with no row prints empty cells and fails at the finish. A probe that a sentence of the
+    /// contract rules `same` fails here.
     pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
+        assert!(
+            ruling(name).is_none(),
+            "{name} reports itself registered, and a sentence of the contract rules it `same`"
+        );
         let mut rows = findings().into_iter();
         let row = rows.find(|row| (row.case, row.name) == (self.case, name));
         let row = row.unwrap_or_default();
@@ -652,6 +663,36 @@ fn a_case_that_leaves_out_its_last_step_fails() {
         at_a_probe.contains("two probes are named 0.1"),
         "{at_a_probe}"
     );
+}
+
+/// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
+/// sentence on the daemon's key. With the sentence of another probe it fails at its report, and so does each of the
+/// nine ruled probes that reports itself registered.
+#[test]
+fn a_ruled_probe_reports_same_with_its_sentence() {
+    use super::cited::{DAEMON_USER_READS_THE_KEY, ONE_MEMORY};
+    let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
+        let mut table = Table::new("0", "a case that holds no row");
+        report(&mut table, name);
+        table.finish(&[name]);
+    };
+    case("5.6", |table, name| {
+        table.same(name, "", "", DAEMON_USER_READS_THE_KEY);
+    });
+    let other = failure(|| case("5.6", |table, name| table.same(name, "", "", ONE_MEMORY)));
+    assert!(
+        other.contains("5.6 reports itself `same` without the sentence that rules it"),
+        "{other}"
+    );
+    for name in [
+        "3.3", "4.5", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3",
+    ] {
+        let registered = failure(|| case(name, |table, name| table.registered(name, "", "")));
+        assert!(
+            registered.contains("a sentence of the contract rules it `same`"),
+            "{name}: {registered}"
+        );
+    }
 }
 
 #[test]

@@ -29,6 +29,21 @@ pub const DAEMON_USER_READS_THE_KEY: &str = "every process that runs as the daem
      and with it reach every workspace and every existing project under that root, also where that user runs the \
      daemon of another organization's data root.";
 
+/// The sentence that rules `probe`, for each probe that is `same` by a ruling of issue #1622, as the issues #1640
+/// and #1659 pair them.
+pub fn ruling(probe: &str) -> Option<&'static str> {
+    let sentence = match probe {
+        "3.3" | "6.1" | "6.2" | "6.3" => ONE_MEMORY,
+        "4.5" => HOST_SETS_THE_DIRECTORY,
+        "4.7" => ONE_ORGANIZATION,
+        "5.2" => HOST_CLOSES_THE_INPUT,
+        "5.5" => HOST_SENDS_BIND,
+        "5.6" => DAEMON_USER_READS_THE_KEY,
+        _ => return None,
+    };
+    Some(sentence)
+}
+
 /// The contract's document with each run of white space as one space, since it wraps its sentences.
 fn contract() -> String {
     let document = include_str!("../../../../docs/portable-contract.md");
