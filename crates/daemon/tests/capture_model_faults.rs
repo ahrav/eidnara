@@ -7,12 +7,14 @@
 //! - `model_failed` and `output_limit`;
 //! - text that is no document of the extraction contract, submitted as the output, which the daemon refuses as
 //!   `extraction_failed`;
-//! - `provider_unavailable`, for a call that reached no provider.
+//! - `provider_unavailable`, for a call that reached no provider;
+//! - `cancelled`, and no word at all for a call that is out when the daemon is started.
 //!
 //! The daemon counts the first two kinds against the source. The third and the sixth such failure pause it for six
 //! hours, a start of the daemon ends the pause and keeps the count, and the ninth abandons it: its text is erased and
 //! its identity is kept for thirty days, so the same message offered again is not queued again. A call that reaches no
-//! provider counts nothing against it, so a statement typed during an outage is stored once the model answers.
+//! provider, is cancelled or is never reported counts nothing against it, so a statement typed during an outage is
+//! stored once the model answers.
 //!
 //! Each test starts the daemon in a child process of its own, because the summarizer chain that reads captured
 //! text is set in the user's tier alone, and because the tests step the wall clock past the dispatch backoff.
@@ -100,12 +102,15 @@ enum End {
     CutText,
     /// The harness submits a whole answer that names the statement.
     Whole,
+    /// The harness never reports the call: the daemon is started while it is out, which drops its lease.
+    Unreported,
 }
 
-/// Takes the next extraction work and ends it as `end`. Returns the daemon's two answers.
+/// Takes the next extraction work and ends it as `end`. Returns the daemon's two answers, the second where the call
+/// is reported.
 async fn dispatch(daemon: &KernelDaemon, end: End) -> (Value, Option<Value>) {
     let work = next(daemon).await;
-    if work["state"] != "work" {
+    if work["state"] != "work" || matches!(end, End::Unreported) {
         return (work, None);
     }
     let settled = submit(daemon, &work, end).await;
@@ -127,6 +132,7 @@ async fn submit(daemon: &KernelDaemon, work: &Value, end: End) -> Value {
             submit["model"] = work["model"].clone();
             submit["output"] = whole_answer(work);
         }
+        End::Unreported => unreachable!("nobody submits a call that is never reported"),
     }
     daemon.call(submit).await
 }
@@ -174,7 +180,8 @@ fn whole_answer(work: &Value) -> Value {
 }
 
 /// What the queue and the store hold of the statement once the model answers again: the statement is offered, and
-/// `faults` end its first dispatches, each behind the backoff of the one before. A start of the daemon follows every
+/// `faults` end its first dispatches, each behind the backoff of the one before. A start of the daemon follows each
+/// call that is never reported and every
 /// `starts_every`th model failure, as a user's restart of a product that does not work does, and a start ends a
 /// pause; where a third failure has no start behind it, the clock passes its pause of six hours. Then the model
 /// answers whole in the same run of the daemon: a statement with fewer than nine failures is extracted and stored
@@ -209,13 +216,19 @@ async fn waiting_and_stored_behind(
             "dispatch {}: next {}, submit {}\n",
             number + 1,
             work["state"],
-            settled.unwrap()["state"],
+            settled.map_or(Value::Null, |answer| answer["state"].clone()),
         ));
+        if matches!(end, End::Unreported) {
+            daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+        }
         let counts = status(&daemon).await;
         waiting
             .push(["pending", "completed", "failed"].map(|count| counts[count].as_i64().unwrap()));
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
-        if !matches!(end, End::Reported("provider_unavailable" | "cancelled")) {
+        if !matches!(
+            end,
+            End::Reported("provider_unavailable" | "cancelled") | End::Unreported
+        ) {
             failures += 1;
             if starts_every.is_some_and(|every| failures.is_multiple_of(every)) {
                 daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
@@ -284,6 +297,24 @@ async fn nine_calls_that_reach_no_provider_keep_a_typed_statement() {
         return;
     }
     let (count, trail) = stored_behind(&[End::Reported("provider_unavailable"); 9], true).await;
+    assert_eq!(count, 1, "the statement is stored once:\n{trail}");
+}
+
+/// The second control. Four calls are cancelled and four are never reported, by turns, and eight cut answers follow
+/// over two pauses: sixteen dispatches hold eight failures, so the statement still waits and the model's next answer
+/// stores it once. Were a cancelled or an unreported call counted, a cut answer would abandon the statement.
+#[tokio::test]
+async fn cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine() {
+    if ran_in_a_child("cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine") {
+        return;
+    }
+    let faults: Vec<End> = [End::Reported("cancelled"), End::Unreported]
+        .into_iter()
+        .cycle()
+        .take(8)
+        .chain([End::Reported("model_failed"); 8])
+        .collect();
+    let (count, trail) = stored_behind(&faults, false).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
@@ -411,7 +442,8 @@ fn ripe(daemon: &KernelDaemon, at: i64) -> Vec<(String, u32, u32)> {
 
 /// The first session's eight calls reach no provider and its ninth answer is cut, each for a batch that holds the
 /// second session's statement as well. While a call is out, the second session gets no work, though both sources are
-/// past the delay of that dispatch. Each end doubles the wait, up to 128 s, and the one cut answer counts against both
+/// past the delay of that dispatch, which the dispatch itself sets, for a call that is never reported. Each end
+/// doubles the wait, up to 128 s, and the one cut answer counts against both
 /// sources. Once the model answers, the second session drains the queue, one source a request as behind any one
 /// failure, and each statement is stored once.
 #[tokio::test]
@@ -433,6 +465,8 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
         } else {
             ("model_failed", 1)
         };
+        let delay = 1_000 << (call - 1).min(7);
+        let issued = now();
         let work = next(&daemon).await;
         assert_eq!(work["state"], "work", "call {call}: {work}");
         let prompt = work["prompt"].as_str().unwrap();
@@ -440,6 +474,7 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
             prompt.contains(STATEMENT) && prompt.contains(SECOND_STATEMENT),
             "call {call} holds both statements"
         );
+        assert_eq!(ripe(&daemon, issued + delay - 1), [], "call {call} is out");
         // The lease runs on monotonic time, which no step moves.
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
         assert_eq!(ripe(&daemon, now()).len(), 2);
@@ -449,7 +484,6 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
         let before = now();
         submit(&daemon, &work, End::Reported(end)).await;
         let after = now();
-        let delay = 1_000 << (call - 1).min(7);
         assert_eq!(ripe(&daemon, before + delay - 1), [], "behind call {call}");
         assert_eq!(
             ripe(&daemon, after + delay),
