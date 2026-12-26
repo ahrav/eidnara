@@ -1376,9 +1376,9 @@ Impact: an operator-facing diagnosis exists but the native layer cannot emit it,
 the same root cause produces different advice depending on which layer noticed.
 Open questions:
 
-- 16 of the 36 declared ids have no Rust producer. Three of them have a verified
-  TypeScript producer: `unsupported_filesystem`, `kernel_starting` and
-  `kernel_unavailable`. For the other 13, is the intent that the TypeScript policy
+- 13 of the 37 declared ids have no Rust producer. Two of them have a verified
+  TypeScript producer: `unsupported_filesystem` and `kernel_starting`. For the
+  other 11, is the intent that the TypeScript policy
   layer owns them entirely? A partial survey found producers for some; no count is
   asserted. (needs human input)
 

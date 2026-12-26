@@ -65,9 +65,9 @@ the way to it, that the rule of owner, mode and link refuses.
 does `kernel_unavailable`, where the running daemon reports an open first store
 beside a Kernel store that this build cannot use. `kernel_starting` has no Rust site
 that emits it as a lifecycle reason: `kernelReadiness`
-(`packages/opencode-plugin/src/shared/host-lifecycle/managed-policy.ts`) emits
-both, and the other uses of the word `kernel_unavailable` in `crates/` are error
-codes and counters of other vocabularies.
+(`packages/opencode-plugin/src/shared/host-lifecycle/managed-policy.ts`) emits it
+and `kernel_unavailable`, and the other uses of the word `kernel_unavailable` in
+`crates/` are error codes and counters of other vocabularies.
 
 For `unsupported_filesystem` the survey was completed outside `crates/`, and it
 corrects the catalog. A producer does exist, in TypeScript:
