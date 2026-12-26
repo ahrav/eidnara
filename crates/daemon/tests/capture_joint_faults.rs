@@ -968,12 +968,12 @@ const MINUTE_MS: i64 = 60 * 1000;
 
 /// A statement with five recorded failures waits in its backoff: three cut answers, the pause behind the third
 /// waited out, and two more. The clock is then set `ahead_ms` ahead, where the model's sixth cut answer arrives,
-/// and set right again. The model stays at fault for ten more minutes, in which the harness drains whenever the
-/// longest backoff has passed, and answers whole from then on: the harness drains once more at once and once more
-/// behind the pause of six hours.
+/// and set right again. The model stays at fault for ten more minutes, in which the harness drains every `pace_ms`,
+/// and answers whole from then on: the harness drains once more at once and once more behind the pause of six
+/// hours.
 ///
 /// Returns how many stored memories hold the statement, the calls of the model, and the queue's trail.
-async fn a_sixth_failure_under_a_clock(ahead_ms: i64) -> (usize, u32, String) {
+async fn a_sixth_failure_under_a_clock(ahead_ms: i64, pace_ms: i64) -> (usize, u32, String) {
     let daemon = start(None).await;
     offer(&daemon, "typed-a", RULE_A).await;
     let mut calls = 0;
@@ -1002,14 +1002,14 @@ async fn a_sixth_failure_under_a_clock(ahead_ms: i64) -> (usize, u32, String) {
     ));
 
     let mut at_fault = 0;
-    for _ in 0..(10 * MINUTE_MS / PAST_THE_BACKOFF_MS) {
+    for _ in 0..(10 * MINUTE_MS / pace_ms) {
         let work = next(&daemon).await;
         if work["state"] == "work" {
             calls += 1;
             at_fault += 1;
             report(&daemon, &work, "model_failed").await;
         }
-        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        kernel::test_clock::step(pace_ms);
     }
     trail.push_str(&format!(
         "  behind ten more minutes of a model at fault, {at_fault} calls:\n{}",
@@ -1045,15 +1045,44 @@ async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
     if ran_in_a_child("a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement") {
         return;
     }
-    let (stored, calls, trail) = a_sixth_failure_under_a_clock(0).await;
+    let (stored, calls, trail) = a_sixth_failure_under_a_clock(0, PAST_THE_BACKOFF_MS).await;
     println!("a clock that does not move: stored {stored} times behind {calls} calls\n{trail}");
     assert_eq!((stored, calls), (1, 7), "the control:\n{trail}");
 
     let mut lost = Vec::new();
     for ahead_ms in [HOUR_MS, 2_000] {
-        let (stored, calls, trail) = a_sixth_failure_under_a_clock(ahead_ms).await;
+        let (stored, calls, trail) =
+            a_sixth_failure_under_a_clock(ahead_ms, PAST_THE_BACKOFF_MS).await;
         let run = format!(
             "a clock {ahead_ms} ms ahead at the sixth failure: stored {stored} times behind {calls} calls\n{trail}"
+        );
+        println!("{run}");
+        if stored != 1 {
+            lost.push(run);
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "the statement outlives ten minutes of a model at fault behind its sixth failure:\n{}",
+        lost.join("\n")
+    );
+}
+
+/// The edge of the same loss, with a harness that drains every eight seconds, so each call comes as its wait ends:
+/// the seventh failure at once where the step back is longer than the 96 s that the stored wait of 32 s leaves of
+/// 128 s, the eighth 64 s behind it, the ninth 128 s behind that. A step back of 128 s and one of 192 s end before
+/// the ninth call is due, and the pause holds again from there; one of 256 s outlasts it.
+#[tokio::test]
+async fn a_step_back_of_some_minutes_behind_a_sixth_failure_abandons_no_statement() {
+    if ran_in_a_child("a_step_back_of_some_minutes_behind_a_sixth_failure_abandons_no_statement") {
+        return;
+    }
+    let mut lost = Vec::new();
+    for ahead_s in [128, 192, 256] {
+        let (stored, calls, trail) = a_sixth_failure_under_a_clock(ahead_s * 1000, 8_000).await;
+        let run = format!(
+            "a clock {ahead_s} s ahead at the sixth failure, drains 8 s apart: stored {stored} times behind {calls} \
+             calls\n{trail}"
         );
         println!("{run}");
         if stored != 1 {
