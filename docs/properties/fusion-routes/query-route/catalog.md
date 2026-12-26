@@ -665,8 +665,8 @@ Guarantee: The route is disabled by removing its limit set; while disabled
 every authorized request whose kernel store is ready receives the `disabled`
 terminal and no canonical, projection, or lifecycle state is read or written
 by the route; re-enabling installs a limit set and requires no data change. A
-route whose memory is off answers `disabled` to every request, with its limit
-set installed or not.
+route whose memory is off answers `disabled` to every authorized request, with
+its limit set installed or not.
 Check: `always` - a fresh daemon answers `disabled`; a refused limit set
 installs nothing; after limits are installed it serves; after
 `set_query_route_limits(None)` it answers `disabled` again and the kernel's
