@@ -1,18 +1,15 @@
 //! A statement the user typed, queued for extraction while the model that extracts it is at fault.
 //!
 //! The harness runs the extraction model and tells the daemon how each call ended (`memory.capture.submit`). These
-//! tests stand in the Pi plugin's place and report what that plugin reports for a fault of the model's endpoint:
+//! tests stand in the harness's place and submit that word themselves. Which word a plugin gives a fault of the
+//! model's endpoint is the plugin's rule, and its own tests hold it:
 //!
-//! - a stream cut behind its first text, a stream that ends with no stop event, a `200` that carries a proxy's page,
-//!   a `400` that names an expired credential, and a stream that stalls behind its headers until the pump's own
-//!   bound ends the call: `model_failed`;
-//! - an answer cut at the output limit: `output_limit`;
-//! - an answer of text that is no document of the extraction contract: the plugin submits it as the output, and the
-//!   daemon refuses it as `extraction_failed`;
-//! - a call that reaches no provider (refused, closed before any byte, no byte inside the time limit):
-//!   `provider_unavailable`.
+//! - `model_failed` and `output_limit`;
+//! - text that is no document of the extraction contract, submitted as the output, which the daemon refuses as
+//!   `extraction_failed`;
+//! - `provider_unavailable`, for a call that reached no provider.
 //!
-//! The daemon counts the first three kinds against the source. The third and the sixth such failure pause it for six
+//! The daemon counts the first two kinds against the source. The third and the sixth such failure pause it for six
 //! hours, a start of the daemon ends the pause and keeps the count, and the ninth abandons it: its text is erased and
 //! its identity is kept for thirty days, so the same message offered again is not queued again. A call that reaches no
 //! provider counts nothing against it, so a statement typed during an outage is stored once the model answers.
@@ -290,8 +287,7 @@ async fn nine_calls_that_reach_no_provider_keep_a_typed_statement() {
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
-/// Nine answers end as the Pi plugin reports a stream cut behind its first text, a stream that stalls behind its
-/// headers, a proxy's page and an expired credential: `model_failed`.
+/// Nine calls end as `model_failed`, with a start of the daemon behind every third.
 #[tokio::test]
 async fn nine_answers_cut_in_their_stream_abandon_a_typed_statement() {
     if ran_in_a_child("nine_answers_cut_in_their_stream_abandon_a_typed_statement") {
@@ -322,7 +318,7 @@ async fn nine_cut_answers_over_twelve_hours_of_one_daemon_abandon_a_typed_statem
     nine_failures_abandon_the_statement(End::Reported("model_failed"), None).await;
 }
 
-/// Nine answers are cut at the output limit, which the plugin reports as `output_limit`.
+/// Nine calls end as `output_limit`.
 #[tokio::test]
 async fn nine_answers_cut_at_the_output_limit_abandon_a_typed_statement() {
     if ran_in_a_child("nine_answers_cut_at_the_output_limit_abandon_a_typed_statement") {
@@ -331,7 +327,7 @@ async fn nine_answers_cut_at_the_output_limit_abandon_a_typed_statement() {
     nine_failures_abandon_the_statement(End::Reported("output_limit"), Some(3)).await;
 }
 
-/// Nine answers hold the first bytes of a document and no more, which the plugin submits as the output.
+/// Nine answers hold the first bytes of a document and no more, submitted as the output.
 #[tokio::test]
 async fn nine_answers_of_cut_text_abandon_a_typed_statement() {
     if ran_in_a_child("nine_answers_of_cut_text_abandon_a_typed_statement") {
@@ -464,10 +460,7 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
         );
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
-    for (own, other) in [
-        (STATEMENT, SECOND_STATEMENT),
-        (SECOND_STATEMENT, STATEMENT),
-    ] {
+    for (own, other) in [(STATEMENT, SECOND_STATEMENT), (SECOND_STATEMENT, STATEMENT)] {
         let work = daemon.call_on(second, next_second.clone()).await;
         assert_eq!(work["state"], "work", "{work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
