@@ -207,12 +207,7 @@ impl PartialEq for WireBlock {
 impl WireBlock {
     /// Builds a typed block without provider extras.
     pub fn bare(kind: BlockKind) -> Self {
-        Self {
-            kind,
-            provider_extras: ProviderExtras::new(),
-            not_typed: false,
-            typed_line_bytes: 0,
-        }
+        Self::with_provider_extras(kind, ProviderExtras::new())
     }
 
     /// Builds a typed block with provider extras.
