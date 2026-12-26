@@ -578,6 +578,19 @@ fn create_lease_root(dir: &std::path::Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// Creates the file at `path` as `tempfile` itself does. Handed to it, the creation answers the system's error as it is,
+/// where `tempfile_in` wraps it in one that hides its number.
+fn create_owner_only(path: &std::path::Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(
@@ -599,7 +612,7 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
         let mut temp = tempfile::Builder::new()
             .prefix(&creation_prefix(path))
             .rand_bytes(CREATION_SUFFIX)
-            .tempfile_in(parent)?;
+            .make_in(parent, create_owner_only)?;
         persist_epoch(temp.as_file_mut(), 0)?;
         // Synced before the rename, so a power cut never leaves the published name with no bytes.
         temp.as_file().sync_all()?;
@@ -1407,6 +1420,31 @@ mod tests {
             .and_then(|source| source.downcast_ref::<std::io::Error>())
             .expect("original io::Error reachable from LeaseError");
         assert_eq!(underlying.raw_os_error(), Some(errno));
+    }
+
+    /// The first acquisition makes the lease file. A directory that takes no new file refuses it with the system's
+    /// error, which a caller tells by its number, and the next acquisition makes the file once the directory takes one.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_creation_of_the_lease_file_keeps_the_systems_error_number() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, dir) = tmp_store();
+        let mode = |mode| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(dir.path(), permissions).expect("the directory's mode");
+        };
+        mode(0o500);
+        let probe = File::create(dir.path().join("probe"));
+        let refused = store.acquire_shared(&key("first")).map(drop);
+        mode(0o700);
+        if probe.is_ok() {
+            return; // The mode stops no privileged user.
+        }
+        let Err(LeaseError::Io(error)) = &refused else {
+            panic!("the creation is refused: {refused:?}");
+        };
+        assert_eq!(error.raw_os_error(), Some(libc::EACCES), "{error:?}");
+        drop(store.acquire_shared(&key("first")).expect("the lease"));
     }
 
     #[test]
