@@ -15,7 +15,7 @@ or whose check U4 deleted says so.
 | Check | Covers | Status |
 | --- | --- | --- |
 | `tv-tests:17` `each_consumer_keeps_its_name_rule` | 25 names, including `Edit`, `mcp_edit`, `MCP_TodoWrite`, `Bash`, `MCP_READ`, `mcp_mcp_edit`, through `classify`, `tier`, the injection read-back, and `exit_code` for both harnesses | unaudited |
-| `tv-tests:66` `each_site_keeps_its_key_order` | seventeen inputs through `path_arg` and `extract_key_arg`: two recognized keys, a non-string first key, `file_path` alone, the display-only keys each alone, a 61-scalar path, `description` alone, a non-object; `diff_keys` order. No input pairs `pattern` with `filePath` | unaudited |
+| `tv-tests:66` `each_site_keeps_its_key_order` | eighteen inputs through `path_arg` and `extract_key_arg`: two recognized keys, a non-string first key, `file_path` alone, the display-only keys each alone, paths of 60 and 61 scalar values, `description` alone, a non-object; `diff_keys` order. No input pairs `pattern` with `filePath` | unaudited |
 | `tv-tests:127` `pi_and_opencode_path_keys_name_one_path` | Pi `path` and OpenCode `filePath` yield one value | unaudited |
 | `tv-tests:133` `an_unknown_tool_takes_every_default` | `mcp_foo` is `Unknown`, tier 3, generic display argument, no exit code; `tv-tests:44` and `:58` hold the doubly prefixed `mcp_mcp_edit`, `Unknown` with selection tier 2 | unaudited |
 | `tv-tests:145` `exit_codes_come_only_from_opencode_bash_integers` | the OpenCode 1.19.0 trace fixture cases plus `read`, string, float, and Pi cases | unaudited |
@@ -48,7 +48,7 @@ or whose check U4 deleted says so.
 | `history_summarizer_chunk.rs:3581` `a_call_summary_holds_no_line_separator` | the description arm and a `filePath` key argument on separate inputs, with newlines collapsed | unaudited |
 | `crates/daemon/src/lib.rs:20142` `history_summarizer_boundary_construction_matches_owned_reference` | the bare-name arm: `TC: bash` for an input holding only `command` (`lib.rs:20405-20411`, `:27153`), and `TC: bash(printf output)` in its result's digest | unaudited |
 | `crates/daemon/src/history_summarizer_chunk.rs#a_shell_call_shows_its_command_beside_its_outcome` | a Pi shell call's `command` once, in the digest, for the summarizer and for the store | unaudited |
-| `crates/daemon/src/history_summarizer_chunk.rs#a_command_redacts_before_it_is_cut` | the command's cut, inside a token that its last characters give away | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_command_redacts_before_it_is_cut` | the command's cut, inside a token that its last characters give away, a value that the scan finds by the end of its line, and the longest command, `url`, and description that the scan reads | unaudited |
 | `crates/daemon/src/history_summarizer_chunk.rs#a_blank_description_or_argument_hides_no_command` | blank descriptions and arguments ahead of a command, a path, and a `url` | unaudited |
 | `crates/daemon/src/history_summarizer_chunk.rs#the_commands_are_left_out_where_the_chunk_does_not_fit_its_budget_with_them` | one message over its budget with commands and within it without, presented by itself and by a run that begins | unaudited |
 | `crates/daemon/src/lib.rs#handler_reattach_leaves_the_commands_out_as_the_fired_prompt_did` | the same for a run that is taken up again, by a claim whose value stands at its cited place in the text without the commands alone | unaudited |

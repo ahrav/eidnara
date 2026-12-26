@@ -21,7 +21,8 @@ are golden-visible and `display_arg` had to reproduce them.
   (`crates/daemon/src/plain_address.rs#plain_end`).
 - Callers: `history_summarizer_chunk.rs:1290`, `:1295` (through
   `call_summary`), `crates/daemon/src/boundary.rs:1860`, `:1867`,
-  `crates/daemon/src/tool_outcome.rs:437`, `:456`.
+  `crates/daemon/src/tool_outcome.rs:437`, `:456`. The callers through
+  `call_summary` reach `format_answered_call` since D86.
 - `crates/daemon/src/history_summarizer_chunk.rs#format_answered_call` is the
   call half of a result's digest. Behind the key argument it takes
   `crates/daemon/src/chunk_text.rs#extract_command`: the redacted `command` up
@@ -37,8 +38,8 @@ are golden-visible and `display_arg` had to reproduce them.
   `command` (`lib.rs:26936`), the bare-name arm;
   `crates/daemon/src/tool_vocabulary_tests.rs:66` (the cut);
   `crates/daemon/src/boundary.rs:3211`, the only input holding both a
-  description and a key argument, whose differential comparison calls
-  `format_tool_summary` on both sides, so it leaves the precedence unasserted.
+  description and a key argument, whose differential comparison formats both
+  sides through one function, so it leaves the precedence unasserted.
 
 ## Failure scenario
 

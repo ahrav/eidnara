@@ -21,7 +21,7 @@ ordered key list, and the lists diverged.
 - `display_arg` (`tool_vocabulary.rs:187-191`) serves `extract_key_arg`
   (`crates/daemon/src/chunk_text.rs:122-127`), which shows the last 60 scalar
   values of a longer path and the first 60 of a longer pattern or query.
-- `crates/daemon/src/tool_vocabulary_tests.rs:66` pins seventeen inputs at both
+- `crates/daemon/src/tool_vocabulary_tests.rs:66` pins eighteen inputs at both
   queries, including `{"path": "p", "file_path": "f"}` (path `f`, display `p`)
   and `{"file_path": "src/a.rs"}` (display `None`).
 

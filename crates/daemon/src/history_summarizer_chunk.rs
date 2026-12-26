@@ -1598,7 +1598,7 @@ pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
     format_call(name, input, || extract_key_arg(input))
 }
 
-/// The call half of a result's digest. It alone shows a shell call's command line and the address of a fetched page: the summary of a call that stands apart from its result would repeat it.
+/// The call half of a result's digest. It alone shows a shell call's command line and the address of a fetched page: the summary of a call that stands apart from its result would repeat it. A call that no result ever answers shows neither.
 pub(crate) fn format_answered_call(name: &str, input: &Value) -> String {
     format_call(name, input, || {
         extract_key_arg(input).or_else(|| extract_command(input))
@@ -4568,7 +4568,7 @@ mod digest_chunk_tests {
         assert!(stored.ends_with(shown), "{stored}");
     }
 
-    /// A longer command shows its start. The cut falls right behind a password that only the sign after it gives away.
+    /// A longer command shows its start. A cut of the typed command would halve a token that only its last characters give away. The value of the lines is found by the end of its own.
     #[test]
     fn a_command_redacts_before_it_is_cut() {
         let shown = |command: &str| format_answered_call("bash", &json!({ "command": command }));
@@ -4581,6 +4581,44 @@ mod digest_chunk_tests {
         assert_eq!(start.len(), 120);
         let shown = shown(&format!("{start}{} --tag next", npm_token()));
         assert_eq!(shown, format!("TC: bash({start}<NPM_TOKEN_REDACTED>…)"));
+
+        // The scan finds this value by the end of its line, so it reads the lines before they are one.
+        let value = ["Zx9", "!kq7"].concat();
+        let lines = json!({ "command": format!("printf a\n{}: {value}\nmake", "password") });
+        let shown = format_answered_call("bash", &lines);
+        assert!(
+            shown.starts_with("TC: bash(printf a password: <REDACTED"),
+            "{shown}"
+        );
+        assert!(shown.ends_with(" make)"), "{shown}");
+        assert!(!shown.contains("kq7"), "{shown}");
+
+        // The scan reads no longer text than this, in whatever argument it stands.
+        let bound = context_core::redaction::MAX_REDACTABLE_BYTES;
+        for (key, start, fill, shown, hidden) in [
+            ("command", "", "make ", "TC: bash(make make", "TC: bash"),
+            (
+                "url",
+                "https://h.dev/a?",
+                "b&",
+                "TC: bash(https://h.dev/a)",
+                "TC: bash",
+            ),
+            (
+                "description",
+                "",
+                "make ",
+                "TC: make make",
+                "TC: <REDACTED:secret>",
+            ),
+        ] {
+            let mut value = start.to_owned() + &fill.repeat(bound / fill.len() + 1);
+            value.truncate(bound);
+            let longest = format_answered_call("bash", &json!({ key: value }));
+            assert!(longest.starts_with(shown), "{key}");
+            value.push('m');
+            assert_eq!(format_answered_call("bash", &json!({ key: value })), hidden);
+        }
     }
 
     /// The last six characters are the checksum of the 30 before them, so no part of it is a token to the scan.

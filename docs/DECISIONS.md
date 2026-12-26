@@ -1633,27 +1633,28 @@ repository, on the evaluation host.
   summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
   output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.
 - What it costs: a chunk holds fewer calls, so a session of many commands is summarized in more calls of the
-  summarizer. Counted over 33 Pi sessions of an agent that works on this repository, some 18,600 shell calls, half of
-  them longer than 376 characters, with a model of the chunk builder at a budget of 32,000 tokens, three bytes taken
-  for a token. The last column leaves out 1,350 calls that have no second word:
+  summarizer. Counted over 33 Pi sessions of an agent that works on this repository, some 18,900 shell calls, half of
+  them longer than 381 characters, with a model of the chunk builder at a budget of 32,000 tokens, three bytes taken
+  for a token. A command ends at its first `<<`, which stood ahead of the cut in 2,764 of them. The last column leaves
+  out 1,359 calls that have no second word:
 
   | Shown of a command | Chunks | Calls whose text holds the program and one more word of the command |
   | --- | --- | --- |
-  | nothing | 104 | 2.9 % |
-  | the first 60 characters | 113 | 80.0 % |
-  | the first 100 | 123 | 87.7 % |
-  | the first 140 | 129 | 91.9 % |
-  | the first 140 and the last 60 | 140 | 92.4 % |
-  | the first 200 | 140 | 95.2 % |
+  | nothing | 105 | 2.9 % |
+  | the first 60 characters | 115 | 78.5 % |
+  | the first 100 | 123 | 85.1 % |
+  | the first 140 | 128 | 87.9 % |
+  | the first 200 | 139 | 89.3 % |
 
-  A second agent's sessions, 11,176 calls, gave 3.1 % for nothing and 95.8 % for the first 140 with the last 60. With
-  shorter commands the cost is lower. Whoever finds the calls too many turns the one number in `extract_command`.
+  With the text of heredocs the first 140 had 131 chunks and 91.5 %. A second agent's sessions, 11,176 calls, gave 3.1 %
+  for nothing. With shorter commands the cost is lower. Whoever finds the calls too many turns the one number in
+  `extract_command`.
 - A range that is over its bound with commands and addresses is rendered without them: the prompt where it is over its
   budget, and the stored transcript where it is over the 512 KiB of a stored field. This is for one message, or one call
   with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
   16,944 that were counted was near it. A transcript that is over the bound without them too is refused as before.
-- Rejected: the end of a command beside its start. At equal length the start alone shows as many of the steps of a
-  command.
+- Rejected: the end of a command beside its start. The last 60 characters behind the first 140 gave 140 chunks in place
+  of 129, for half a point. At equal length the start alone shows as many of the steps of a command.
 - A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
   scan does not find it there. In the part of a command that is shown, a secret without a name or a known form is shown.
   A web address with a `<<` in its word, or right ahead of a heredoc, is judged with it, so it ends the text itself.
@@ -1667,7 +1668,7 @@ repository, on the evaluation host.
   that follows a quoted word, as in `curl -H "..." https://...`. Of the commands that were counted two had an address at
   all, and both ended at it, behind their first 140 characters.
 - What that does not hold: an address without `http://` or `https://`, or with its slashes escaped, is shown as it
-  stands.
+  stands. Of an address inside `${NAME:-...}` that holds a blank, what stands behind the blank is shown.
 - Rejected: to name the signs that end an address, and take all others for plain. Each reading of such a list found one
   more sign, or one more place of a quote, that still showed a part of a key. To leave the query out and go on behind
   it: where an address ends is for a shell to say, and code that read its quotes still showed keys in made commands.
@@ -1684,7 +1685,7 @@ repository, on the evaluation host.
   first line that a shell may not join: one with a single quote anywhere ahead of it, one in a comment, and one that ends
   in a carriage return. `sed 's/,/\` and `/g'` on the next line would else read as a command that did not run.
 - Known limits: the table says what a summary can name, and not what a model does name. It holds no OpenCode session.
-  What an edit or a write changed is not shown, only its path. A summary that an earlier build wrote stays without the
-  commands.
+  What an edit or a write changed is not shown, only its path. A call that no result ever answers, as where the session
+  was broken off, shows no command at all. A summary that an earlier build wrote stays without the commands.
 - Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
   `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.

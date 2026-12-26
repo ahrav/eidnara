@@ -205,7 +205,8 @@ path is not shown, a `…` stands behind it. One that does not read as a web
 address, or holds an `@`, as it is or as `%40`, also encoded again, is not
 shown. A command or a `url` that is longer than a scan reads is not shown
 either, and a longer description is one mark. A call's summary on a message
-without the result shows neither, since the digest that follows does. Where
+without the result shows neither, since the digest that follows does; a call
+that no result ever answers has no digest, and shows neither anywhere. Where
 the text of a chunk is over the budget of its prompt with commands and
 addresses, `presented_chunk` renders it without them before
 `presented_input` cuts it. `stored_chunk_transcript` does the same where the

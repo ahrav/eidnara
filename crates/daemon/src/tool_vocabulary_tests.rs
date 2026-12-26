@@ -65,14 +65,13 @@ fn each_consumer_keeps_its_name_rule() {
 /// and the first 60 of a longer pattern or query.
 #[test]
 fn each_site_keeps_its_key_order() {
-    let long = format!(
-        "/home/ana/code/webshop/{}PaymentForm.tsx",
-        "src/".repeat(10)
-    );
-    let long_shown = format!("…{}", &long[long.len() - 60..]);
+    let fits = format!("{}/notes.txt", "é".repeat(50));
+    assert_eq!(fits.chars().count(), 60);
+    let long = format!("x{fits}");
+    let long_shown = format!("…{fits}");
     let text = "a/".repeat(40);
     let text_shown = format!("{}…", &text[..60]);
-    let table: [(Value, Option<&str>, Option<&str>); 17] = [
+    let table: [(Value, Option<&str>, Option<&str>); 18] = [
         (
             json!({"path": "src/a.rs"}),
             Some("src/a.rs"),
@@ -96,6 +95,11 @@ fn each_site_keeps_its_key_order() {
         (json!({"symbol": "S", "path": "p"}), Some("p"), Some("p")),
         (json!({"module": "m"}), None, Some("m")),
         (json!({"action": "read"}), None, Some("read")),
+        (
+            json!({"filePath": fits}),
+            Some(fits.as_str()),
+            Some(fits.as_str()),
+        ),
         (
             json!({"filePath": long}),
             Some(long.as_str()),
