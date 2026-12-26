@@ -1329,9 +1329,10 @@ fn cmd_status() -> DaemonResult {
 
 /// What a `host.status` reply's context metrics say of the two stores, as each check's id, status and reason, in the
 /// order of the release contract's failing reasons: at most one entry for the first store, then one for the Kernel
-/// store. A `storage_state` that is absent or none of the wire's three adds nothing, so a daemon of another version
-/// keeps the probe's verdict. `store_unsupported` alone fails the Kernel store: `store_unavailable` also names a
-/// sample that failed or went stale, which passes by itself.
+/// store. A `storage_state` that is absent or none of the wire's three adds no storage check and lets `store_unsupported`
+/// pass; the latch and a refused commit are read whatever the state. `store_unavailable` fails nothing, since it also
+/// names a sample that failed or went stale, which passes by itself; a Kernel open that failed for good on an I/O
+/// error reads the same.
 fn readiness_findings(
     context: &serde_json::Value,
 ) -> Vec<(&'static str, &'static str, &'static str)> {
@@ -4348,19 +4349,25 @@ mod tests {
         assert_eq!(supported_target(), Ok("linux-x64-gnu"));
     }
 
-    /// A `storage_state` that is none of the wire's three adds no check. A function that fails on each state but `ready`
-    /// and `starting`, or that warns on one it does not know, fails here.
+    /// A `storage_state` that is none of the wire's three adds no check of its own, also beside a Kernel store this build
+    /// cannot use, and leaves the latch's. A function that fails on each state but `ready` and `starting`, that reads
+    /// `store_unsupported` whatever the state, or that skips the kernel block of such a reply, fails here.
     #[test]
     fn a_storage_state_outside_the_three_adds_no_check() {
+        let unsupported = serde_json::json!({"kernel_state": "unavailable", "unavailable_reason": "store_unsupported"});
+        let latched =
+            serde_json::json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true});
+        let latch = ("readiness.kernel", "fail", "kernel_ingestion_fail_closed");
         for state in [
             serde_json::json!("recovering"),
             serde_json::json!(""),
             serde_json::json!(false),
             serde_json::Value::Null,
         ] {
-            let context =
-                serde_json::json!({"storage_state": state, "kernel": {"kernel_state": "ready"}});
-            assert_eq!(readiness_findings(&context), [], "{context}");
+            for (kernel, findings) in [(&unsupported, vec![]), (&latched, vec![latch])] {
+                let context = serde_json::json!({"storage_state": state, "kernel": kernel});
+                assert_eq!(readiness_findings(&context), findings, "{context}");
+            }
         }
     }
 }

@@ -437,7 +437,7 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
     );
 }
 
-/// I1: an answer with no latch adds no check, so `status` prints what `probe` prints, byte for byte, for a healthy
+/// I1: an open store and no latch add no check, so `status` prints what `probe` prints, byte for byte, for a healthy
 /// daemon, for each recorded block whose readiness reason is a warning of another kind, for a block that lacks the
 /// member, as a daemon of an earlier version sends it, and for an unavailable kernel, whose block carries no facts. A
 /// query that reads a missing member as latched, or as no usable reply, fails here.
@@ -1412,7 +1412,7 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
     assert_eq!(status_of(&latched).await, latch_alone);
 }
 
-/// `status` reads the first store's state and the Kernel store's reason from the one reply it asks for. A first store
+/// `status` reads the first store's state and the Kernel store's reason from the daemon's reply. A first store
 /// that did not open fails the result, ahead of a latched artifact store, whose check stands beside it; one that is
 /// opening warns; a Kernel store this build cannot use fails it. An open store, a reply with no `storage_state`, as an
 /// earlier version's daemon may send, and a Kernel store that is unavailable for a cause that can pass leave the
@@ -1426,6 +1426,8 @@ async fn status_reads_the_stores_state_beside_the_kernel_block() {
     assert_eq!(store_unavailable["unavailable_reason"], "store_unavailable");
     let mut store_unsupported = store_unavailable.clone();
     store_unsupported["unavailable_reason"] = "store_unsupported".into();
+    // A refused open publishes its block ahead of any sample.
+    store_unsupported["sampled_at_ms"] = Value::Null;
 
     let check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
     let inspect = Some("inspect_storage");

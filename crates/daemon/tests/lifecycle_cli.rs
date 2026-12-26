@@ -4313,10 +4313,10 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
 const BASELINE_OF_AN_EARLIER_BUILD: &str =
     include_str!("../../memory-store/tests/fixtures/prior_baseline.sql");
 
-/// A data root whose `eidnara/context/store.db` a build of another baseline wrote: the open refuses the store and
-/// leaves its bytes, the daemon runs on with no store, and every Find through it answers `unavailable`. An operator
-/// sees it where the portable contract says: in `status`, which fails with `storage_unavailable`, and in the log's
-/// line, which names the store's file.
+/// A data root whose `eidnara/context/store.db` a build of another baseline wrote: the open refuses the store, the
+/// daemon runs on with no store and answers a Find `unavailable`, and the store holds its bytes behind the daemon's
+/// end. An operator sees it where the portable contract says: in the failing check `readiness.storage` of `status`,
+/// whose reason is `storage_unavailable`, and in the log's line, which names the store's file.
 ///
 /// Fails a `status` that asks the running daemon for the artifact store's latch alone, and one whose query got no
 /// reply, which warns of that instead.
@@ -4356,7 +4356,7 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     janitor.active = true;
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
 
-    // The refusal stands: the log holds its line, and the store holds the bytes the earlier build left.
+    // The refusal stands in the log.
     let log = coordination_dir(&data).join("eidnara.log");
     let deadline = Instant::now() + BUDGET;
     let refusal = loop {
@@ -4375,11 +4375,6 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
             && refusal.contains(store.to_str().expect("the store's path")),
         "the refusal is the baseline's and names the store: {}",
         &refusal[..refusal.len().min(200)]
-    );
-    assert_eq!(
-        std::fs::read(&store).expect("the store"),
-        before,
-        "the refused store changed"
     );
 
     // What a caller meets: a Bind is bound, and its Find answers that the memory could not be searched.
@@ -4412,5 +4407,22 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
         (out.code, &status["ok"], &status["reason"]),
         (1, &Value::from(false), &Value::from("storage_unavailable")),
         "status answers a daemon that refused its store in another way: {status}"
+    );
+    let checks = status["checks"].as_array().expect("checks");
+    assert_eq!(
+        checks.last(),
+        Some(&serde_json::json!({
+            "id": "readiness.storage",
+            "status": "fail",
+            "reason": "storage_unavailable",
+            "remediation": "inspect_storage",
+        })),
+        "{status}"
+    );
+    assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
+    assert_eq!(
+        std::fs::read(&store).expect("the store"),
+        before,
+        "the refused store changed"
     );
 }
