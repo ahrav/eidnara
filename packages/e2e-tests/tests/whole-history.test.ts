@@ -65,6 +65,9 @@ type Shape = "plain" | "tools";
  * messages of some five tokens and no usage, and a run begins there at the cap of its blocks.
  */
 const FULL_WINDOW = { limit: 200_000, input: 172_000 };
+/** The same of a smaller model. A branch that filled the larger one counts for more than this one takes. */
+const SMALLER_WINDOW = { limit: 150_000, input: 127_500 };
+const SMALLER = "claude-haiku-4-5";
 const SENTENCE = "The build reads its settings from a file and writes down what it found there. ";
 /** The text of message `n`, some `tokens` long. The seeded store knows the first forty by their short one. */
 const textFor = (n: number, tokens: number): string =>
@@ -223,6 +226,17 @@ async function openCodeTalk(
         | { call(args: { method: string }): Promise<unknown>; disconnect(): void }
         | undefined;
     let transform: { run(session: string, output: { messages: unknown[] }): Promise<unknown> };
+    /** Whether the user has picked the smaller model, and the messages that were written while they had. */
+    let isSmaller = false;
+    const bySmaller = new Set<number>();
+    let usages: { set(session: string, usage: unknown): void } | undefined;
+    /** What OpenCode knows of the window of the model that was asked last. */
+    const countUsage = (): void => {
+        if (!isFull) return;
+        const { limit, input: inputTokens } = isSmaller ? SMALLER_WINDOW : FULL_WINDOW;
+        const usage = { percentage: (inputTokens / limit) * 100, inputTokens };
+        usages?.set(session, { usage, updatedAt: Date.now() });
+    };
 
     /** The place of message `n` in its turn: the prompt is 0 and, with tools, the answer 4. */
     const place = (n: number) => (shape === "plain" ? (n - 1) % 2 : (n - 1) % 5);
@@ -236,7 +250,12 @@ async function openCodeTalk(
                 sessionID: session,
                 role: user ? "user" : "assistant",
                 time: { created },
-                ...(user ? {} : { providerID: "anthropic", modelID: "claude-sonnet-4-5" }),
+                ...(user
+                    ? {}
+                    : {
+                          providerID: "anthropic",
+                          modelID: bySmaller.has(n) ? SMALLER : "claude-sonnet-4-5",
+                      }),
             },
             parts: [
                 { id: `p${n}`, type: "text", text: text(n) },
@@ -303,11 +322,8 @@ async function openCodeTalk(
                 },
             };
             const contextUsageMap = new maps.BoundedSessionMap(8);
-            if (isFull) {
-                const { limit, input: inputTokens } = FULL_WINDOW;
-                const usage = { percentage: (inputTokens / limit) * 100, inputTokens };
-                contextUsageMap.set(session, { usage, updatedAt: Date.now() });
-            }
+            usages = contextUsageMap;
+            countUsage();
             transform = adapter.createRustModeTransform(
                 {
                     client: {
@@ -331,7 +347,14 @@ async function openCodeTalk(
             for (let left = count; left > 0; left -= 1) {
                 newest += 1;
                 branch.push({ id: `m${newest}`, n: newest });
+                if (isSmaller) bySmaller.add(newest);
             }
+        },
+        /** The user picks the other model for what they write from here on. */
+        async takes(smaller: boolean): Promise<void> {
+            seen.told("model");
+            isSmaller = smaller;
+            countUsage();
         },
         /** OpenCode asks the model behind a prompt and behind tool results, and not behind an answer. */
         asks: () => place(newest) === 0 || (shape === "tools" && place(newest) < 4),
@@ -433,9 +456,12 @@ async function openCodeTalk(
 
 interface PiSession {
     session: {
+        model?: { id: string };
         prompt(text: string): Promise<void>;
-        navigateTree(id: string): Promise<unknown>;
+        navigateTree(id: string, options?: { summarize: boolean }): Promise<unknown>;
+        setModel(model: unknown): Promise<void>;
     };
+    modelRuntime: { getModel(provider: string, id: string): unknown };
     requests: { messages: { role?: string; toolCallId?: string }[] }[];
     respond(steps: unknown[]): void;
     dispose(): Promise<void>;
@@ -446,8 +472,9 @@ interface PiEntries {
         type: string;
         id: string;
         message?: { role?: string; toolCallId?: string };
-        /** Of a compaction: its text, and where the messages begin that Pi kept. */
+        /** Of a compaction and of what Pi writes of a branch that the user leaves: its text. */
         summary?: string;
+        /** Of a compaction: where the messages begin that Pi kept. */
         firstKeptEntryId?: string;
     }[];
     getLeafId(): string | null;
@@ -466,10 +493,14 @@ async function piTalk(
     session: string,
     root: string,
     shape: Shape,
-    { met = 0, settings, isFull = false }: { met?: number; settings?: Json; isFull?: boolean } = {},
+    {
+        met = 0,
+        settings,
+        isFull = false,
+        hasSmaller = false,
+    }: { met?: number; settings?: Json; isFull?: boolean; hasSmaller?: boolean } = {},
 ) {
     const text = (n: number) => textFor(n, isFull ? 200 : 0);
-    const input = isFull ? FULL_WINDOW.input : 0;
     const { agent, extension } = await pluginModules();
     const project = join(root, session);
     const configHome = join(root, `${session}-config`);
@@ -481,19 +512,25 @@ async function piTalk(
     let newest = met;
     let harness: PiSession | undefined;
     let entries: PiEntries;
+    /** What each answer says of the window of the model that is asked. */
+    const inputNow = (): number => {
+        if (!isFull) return 0;
+        return (harness?.session.model?.id === SMALLER ? SMALLER_WINDOW : FULL_WINDOW).input;
+    };
     /**
      * Whether the next turn is the first behind a move. It calls no tool, as where the user reads the answer: the run that
      * its request began ends ahead of the next one. The request behind a tool call comes sooner, and the daemon then
      * drops what the run says. Of the five numbers of such a turn the three between are of no message.
      */
     let hasMoved = false;
-    /** Pi's own compactions by the id of their entry, with their text. */
-    const compactions = new Map<string, { row: Held; summary: string }>();
+    /** Pi's own rows by the id of their entry, with their text: its compactions, and what it wrote of a branch. */
+    const rows = new Map<string, { row: Held; summary: string }>();
 
     const place = (n: number) => (shape === "plain" ? (n - 1) % 2 : (n - 1) % 5);
     const isResult = (n: number) => shape === "tools" && (place(n) === 2 || place(n) === 3);
     const message = (n: number, timestamp: number): Json => {
         const calls = shape === "tools" && place(n) === 1 ? [n + 1, n + 2] : [];
+        const input = inputNow();
         const content = [
             { type: "text", text: text(n) },
             ...calls.map((result) => ({
@@ -564,17 +601,23 @@ async function piTalk(
         for (const { type, id, message, summary = "", firstKeptEntryId } of path) {
             const n = type === "message" ? numberOf(message) : undefined;
             if (n !== undefined) held.push({ id, n });
+            let row = rows.get(id)?.row;
+            // It has no number and tells of no message that stands on this branch, and has to be told as a message has.
+            if (type === "branch_summary" && summary) {
+                row ??= { id: `eidnara:branchSummary:${id}`, n: -1 - rows.size };
+                rows.set(id, { row, summary });
+                held.push(row);
+            }
             if (type !== "compaction") continue;
-            let row = compactions.get(id)?.row;
             if (!row) {
                 const headings = new Set(segmentRanges(summary));
                 const under = stored.filter(({ range }) => headings.has(range));
                 row = {
                     id: `eidnara:compactionSummary:${id}`,
-                    n: -1 - compactions.size,
+                    n: -1 - rows.size,
                     tells: numbersUnder(held, under),
                 };
-                compactions.set(id, { row, summary });
+                rows.set(id, { row, summary });
             }
             const first = path.findIndex((entry) => entry.id === firstKeptEntryId);
             const kept = new Set(first < 0 ? [] : path.slice(first).map((entry) => entry.id));
@@ -613,6 +656,12 @@ async function piTalk(
                     extensionFactories: [countsUsage, extension.default],
                     sessionManager,
                     contextWindow: isFull ? FULL_WINDOW.limit : 1_000_000,
+                    ...(hasSmaller
+                        ? {
+                              additionalModelId: SMALLER,
+                              additionalContextWindow: SMALLER_WINDOW.limit,
+                          }
+                        : {}),
                     settings,
                     ...(shape === "tools" ? { tools: ["read"] } : {}),
                 })) as PiSession;
@@ -644,7 +693,7 @@ async function piTalk(
             for (const [index, { messages }] of running.requests.slice(before).entries()) {
                 const texts = messages.map(textOf);
                 const raw = new Set(messages.flatMap((message) => numberOf(message) ?? []));
-                for (const { row, summary } of compactions.values())
+                for (const { row, summary } of rows.values())
                     if (texts.some((text) => text.includes(summary))) raw.add(row.n);
                 // The first request of a turn has to tell its prompt, and one behind the calls their results.
                 const newestThen = calls && index > 0 ? first + 3 : first;
@@ -676,12 +725,47 @@ async function piTalk(
             for (const end = Date.now() + 10_000; !evicts(); await Bun.sleep(10))
                 if (Date.now() > end) throw new Error("Pi evicted nothing");
         },
-        /** Goes to the entry `id`. Where that is a prompt, the next one is written in its place. */
-        async goTo(id: string): Promise<void> {
-            await (harness as PiSession).session.navigateTree(id);
+        /**
+         * Goes to the entry `id`. Where that is a prompt, the next one is written in its place. Pi offers at each such
+         * step to have the model write down what the user leaves, and puts that text behind the place where they go on.
+         */
+        async goTo(id: string, summarize = false): Promise<void> {
+            const { respond, session: open } = harness as PiSession;
+            const text = `Up to message ${newest} the user tried another way.`;
+            const said = { ...message(2, Date.now()), content: [{ type: "text", text }] };
+            if (summarize) respond([{ ...said, stopReason: "stop" }]);
+            await open.navigateTree(id, { summarize });
+            const [last] = entries.getBranch().slice(-1);
+            if (summarize && !(last?.type === "branch_summary" && last.summary?.includes(text)))
+                throw new Error("Pi wrote nothing of the branch that was left");
             hasMoved = true;
             seen.moved();
         },
+        /** The user picks the other model. Pi keeps it when they go to another branch. */
+        async takes(smaller: boolean): Promise<void> {
+            const { modelRuntime, session: open } = harness as PiSession;
+            seen.told("model");
+            const id = smaller ? SMALLER : "faux-model";
+            await open.setModel(modelRuntime.getModel("faux", id));
+            if (open.model?.id !== id) throw new Error(`Pi did not take the model ${id}`);
+        },
+        /** Closes Pi and changes what its file holds: `change` gets every entry, oldest first. */
+        async rewrite(change: (entries: Json[]) => void): Promise<void> {
+            await harness?.dispose();
+            harness = undefined;
+            const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+            const written = lines.map((line) => JSON.parse(line) as Json);
+            change(written);
+            writeFileSync(file, written.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+        },
+        /** Closes Pi for ten hours, so that no cache of the provider holds anything of the session. */
+        sleep: () =>
+            talk.rewrite((written) => {
+                for (const entry of written) {
+                    const at = Date.parse(entry.timestamp as string) - 10 * 3_600_000;
+                    entry.timestamp = new Date(at).toISOString();
+                }
+            }),
         tip: () => entries.getLeafId() as string,
         async assertRunIsDue(): Promise<void> {
             const own = conversation(await stored()).filter(({ tells }) => !tells);
@@ -971,6 +1055,11 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         anew: "starts the harness and the daemon anew",
         back: "goes back to the first branch",
         there: "goes to the branch of the last edit",
+        once: "goes back to the first branch for one turn",
+        on: "goes on there",
+        night: "sleeps a night over it",
+        smaller: "takes a smaller model",
+        larger: "takes the larger one again",
     };
     type Move = keyof typeof MOVES;
     interface Talk<Tip> {
@@ -980,9 +1069,14 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         goOn(): Promise<void>;
         foldsHere(): Promise<void>;
         restart(): Promise<void>;
+        takes(smaller: boolean): Promise<void>;
         assertRunIsDue(): Promise<void>;
     }
-    const walk = async <Tip>(talk: Talk<Tip>, moves: Move[], anew: () => Promise<void>) => {
+    const walk = async <Tip>(
+        talk: Talk<Tip>,
+        moves: Move[],
+        anew: (move: Move) => Promise<void>,
+    ) => {
         const tips: { first?: Tip; last?: Tip } = {};
         let on: "first" | "last" = "first";
         const leave = (next: "first" | "last"): void => {
@@ -991,21 +1085,24 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         };
         for (const move of moves) {
             if (move === "fold") await talk.foldsHere();
-            if (move === "anew") {
-                await anew();
+            if (move === "anew" || move === "night") {
+                await anew(move);
                 await talk.restart();
             }
+            if (move === "smaller" || move === "larger") await talk.takes(move === "smaller");
             if (move === "edit") {
                 leave("last");
                 await talk.edit();
             }
-            if (move === "back" || move === "there") {
-                leave(move === "back" ? "first" : "last");
+            if (move === "back" || move === "there" || move === "once") {
+                leave(move === "there" ? "last" : "first");
                 await talk.goTo(tips[on] as Tip);
                 // The first branch is the long one.
-                if (move === "back") await talk.assertRunIsDue();
-                for (let request = 0; request < 4; request += 1) await talk.goOn();
+                if (move !== "there") await talk.assertRunIsDue();
+                if (move === "once") await talk.goOn();
             }
+            if (move === "back" || move === "there" || move === "on")
+                for (let request = 0; request < 4; request += 1) await talk.goOn();
         }
     };
     const WALKS: Move[][] = [
@@ -1013,6 +1110,8 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         ["edit", "fold", "anew", "back"],
         ["edit", "fold", "back", "fold", "there", "fold", "back"],
         ["edit", "fold", "edit", "fold", "back"],
+        // The model changes, so the request behind the return is one that the daemon would render anew by itself.
+        ["edit", "smaller", "fold", "larger", "back"],
     ];
     const told = (moves: Move[]): string => moves.map((move) => MOVES[move]).join(", ");
 
@@ -1061,29 +1160,54 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             isFull: false,
             says: ", past 800 blocks in an empty window",
         },
+        noted: {
+            settings: EVICTING,
+            met: LONG,
+            isFull: true,
+            says: ", and has Pi write down each time what they leave",
+        },
     };
-    for (const [moves, kind] of [
+    const PI_WALKS: [Move[], keyof typeof PI][] = [
         [["edit", "fold", "back"], "full"],
         [["edit", "fold", "back"], "evicted"],
         [["edit", "fold", "anew", "back"], "evicted"],
         [["edit", "fold", "back"], "capped"],
-    ] as [Move[], keyof typeof PI][]) {
+        // Pi's own text stands behind the place where the two branches part, and behind the end of the first one.
+        [["edit", "fold", "back", "fold", "there"], "noted"],
+        // What the first request behind the return left to do is done by a daemon that knows it from its store alone, in a
+        // request that it would render anew anyhow, since the provider's cache is cold.
+        [["edit", "fold", "once", "night", "on"], "evicted"],
+        // Pi keeps the model, and the first branch is more than that one takes. The daemon then makes its summary inside
+        // of the request, over what stands there when the return is not settled yet.
+        [["edit", "smaller", "fold", "back"], "evicted"],
+        [["edit", "smaller", "fold", "larger", "back"], "evicted"],
+    ];
+    for (const [index, [moves, kind]] of PI_WALKS.entries()) {
         const { settings, met, isFull, says } = PI[kind];
-        const session = `pi-walk-${moves.length}-${kind}`;
+        const session = `pi-walk-${index}-${kind}`;
         it(`is told to a user of Pi who ${told(moves)}${says}`, async () => {
             const { root, stack } = await start(session);
             // In a full window the daemon takes old tool output out of the request, so there is none in it.
             const shape = isFull ? "plain" : "tools";
-            const pi = await piTalk(stack, session, root, shape, { met, settings, isFull });
+            const hasSmaller = moves.includes("smaller");
+            const pi = await piTalk(stack, session, root, shape, {
+                met,
+                settings,
+                isFull,
+                hasSmaller,
+            });
             const evict = async (): Promise<void> => {
-                if (kind !== "evicted") return;
+                if (kind !== "evicted" && kind !== "noted") return;
                 await pi.turn();
                 await pi.evicted();
                 // Pi knows no usage behind its row until the next answer.
                 await pi.turn();
             };
-            const talk = Object.assign(pi, { edit: () => pi.goTo("m21") });
-            const { foldsHere } = pi;
+            const { foldsHere, goTo } = pi;
+            const talk = Object.assign(pi, {
+                edit: () => pi.goTo("m21"),
+                goTo: (id: string) => goTo(id, kind === "noted"),
+            });
             talk.foldsHere = async () => {
                 await foldsHere();
                 await evict();
@@ -1091,10 +1215,11 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             try {
                 for (let turn = 0; turn < 3; turn += 1) await talk.turn();
                 await evict();
-                await walk(talk, moves, async () => {
+                await walk(talk, moves, async (move) => {
                     await stack.restartHost();
                     talk.seen.told("daemon anew");
                     await awaitStore(stack, root);
+                    if (move === "night") await talk.sleep();
                 });
                 expectWholeBehindMoves(talk.seen, 12);
             } finally {

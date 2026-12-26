@@ -102,8 +102,8 @@ describe("the pairs that walks took", () => {
             return line(pairs, "shown here, behind it none, whole");
         };
         // turn, late edit, early edit, late return, early return, and the others
-        expect(back(false)).toBe("- 1 - 1 - - - - - - -");
-        expect(back(true)).toBe("- 1 - - 1 - - - - - -");
+        expect(back(false)).toBe("- 1 - 1 - - - - - - - -");
+        expect(back(true)).toBe("- 1 - - 1 - - - - - - -");
     });
 
     it("count a start anew by itself, and beside an edit", () => {
@@ -117,7 +117,7 @@ describe("the pairs that walks took", () => {
         walk.told("daemon anew");
         walk.request(talk("a1-2", "b3-4"), showing(), []);
         walk.request(talk("a1-2", "b3-6"), showing(), []);
-        expect(line(pairs, "shown none, behind it none, whole")).toBe("1 1 - - - - - 1 2 - -");
+        expect(line(pairs, "shown none, behind it none, whole")).toBe("1 1 - - - - - 1 2 - - -");
         expect(pairs.table()).toContain("never stood in: shown none, behind it none, compacted;");
     });
 });

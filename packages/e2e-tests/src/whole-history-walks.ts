@@ -39,7 +39,7 @@ export const MOVES = [
     "undone compaction",
 ] as const;
 /** Those that it does not show, by the words with which a walk tells of them. */
-export const SILENT = ["harness anew", "daemon anew", "recomp", "settings"] as const;
+export const SILENT = ["harness anew", "daemon anew", "recomp", "settings", "model"] as const;
 type Move = (typeof MOVES)[number] | (typeof SILENT)[number];
 
 const endsHere = (ids: ReadonlySet<string>, { end }: Segment): boolean => ids.has(messageId(end));
