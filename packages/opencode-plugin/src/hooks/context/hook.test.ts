@@ -2669,6 +2669,25 @@ describe("eidnara hook", () => {
         });
     }
 
+    it("sends memory as off where the loaded configuration says so and not where it says nothing", async () => {
+        useTempDataHome("hook-memory-switch-");
+        const base = createDeps().config;
+        const off = { ...base, memory: { enabled: false, injection_budget_tokens: 0 } };
+        for (const [config, sent] of [
+            [off, false],
+            [base, true],
+        ] as const) {
+            const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ config, rustModeModuleClient: fake.client })),
+            );
+            const messages = installOneRawMessage(`ses-memory-switch-${sent}`);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const pass = fake.calls.find((call) => call.method === "transform");
+            expect(pass?.body).toMatchObject({ memory_enabled: sent });
+        }
+    });
+
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {
         useTempDataHome("hook-source-limit-");
         const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
