@@ -55,8 +55,6 @@ function harness(overrides: {
     finish?: string;
     /** OpenCode's recorded failure on the private session's answer. */
     error?: unknown;
-    /** The client answers the prompt with an HTTP error of OpenCode's own server. */
-    refused?: unknown;
     /** What the client returns for the prompt in the place of a usable answer. */
     answered?: unknown;
     /** Settles before the private session's answer is returned. */
@@ -122,7 +120,6 @@ function harness(overrides: {
                     };
                 }
                 await overrides.answerGate;
-                if (overrides.refused) return { error: overrides.refused, response: {} };
                 if ("answered" in overrides) return overrides.answered;
                 return {
                     data: {
@@ -827,8 +824,8 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
 
     // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
     it("reports a status of OpenCode's own server as provider_unavailable", async () => {
-        const refused = { name: "UnknownError", data: { message: "Internal server error" } };
-        expect(await reported({ refused })).toBe("provider_unavailable");
+        const error = { name: "UnknownError", data: { message: "Internal server error" } };
+        expect(await reported({ answered: { error, response: {} } })).toBe("provider_unavailable");
     });
 
     it("aborts the session of a prompt that its own time limit ends", async () => {
