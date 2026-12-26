@@ -5753,6 +5753,7 @@ fn apply_once(
     // stored m1 notes. `put_back_payloads` restores the stored pair.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
     if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
+        let compose_started_at = Instant::now();
         let covered = stored_covered_systems.iter();
         let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
         let inputs = crate::m0_compose::M0ComposeInputs {
@@ -5771,6 +5772,7 @@ fn apply_once(
             let stored = std::mem::replace(&mut unit.frozen_payload, text);
             composed.insert(0, (unit.key.clone(), stored));
         }
+        timings.compose_m0m1 += elapsed_ms(compose_started_at);
     }
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
