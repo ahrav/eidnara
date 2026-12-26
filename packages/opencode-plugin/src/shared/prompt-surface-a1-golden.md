@@ -5,7 +5,7 @@ Token counts are Claude BPE estimates on the raw text.
 
 ## 1. System-prompt guidance section
 
-### PRIMARY full (reduce=on): 9025 chars
+### PRIMARY full (reduce=on): 8769 chars
 
 ```markdown
 ## Eidnara
@@ -15,10 +15,9 @@ Token counts are Claude BPE estimates on the raw text.
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 Reduction prompts are routine housekeeping to keep the session fast and cheap — act on them as light maintenance, never as scarcity warnings. Keep individual operations efficient, but never let context size change *what* work you take on or *how thoroughly* you do it.
 
@@ -67,7 +66,7 @@ Before your turn finishes, consider using `eidnara_reduce` to drop large tool ou
 Prefer many small targeted operations over one large blanket operation, and keep the working set tidy as routine maintenance.
 ```
 
-### PRIMARY full (reduce=off): 6482 chars
+### PRIMARY full (reduce=off): 6226 chars
 
 ```markdown
 ## Eidnara
@@ -77,10 +76,9 @@ Prefer many small targeted operations over one large blanket operation, and keep
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
 Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
@@ -103,7 +101,7 @@ Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
-### PRIMARY light (reduce=on): 6825 chars
+### PRIMARY light (reduce=on): 6569 chars
 
 ```markdown
 ## Eidnara
@@ -113,10 +111,9 @@ NEVER drop assistant text messages unless they are exceptionally large. Your con
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 When eidnara_reduce is available, use it only as routine housekeeping; never cut task scope or depth because context is large.
 
@@ -138,7 +135,7 @@ For primary eidnara_reduce choices, NEVER blanket-drop a large range because mix
 Consider small targeted drops after acted-on reads or searches, completed logical steps, before context switches, and before the turn ends; this keeps the working set tidy without changing task scope.
 ```
 
-### PRIMARY light (reduce=off): 5746 chars
+### PRIMARY light (reduce=off): 5490 chars
 
 ```markdown
 ## Eidnara
@@ -148,10 +145,9 @@ Consider small targeted drops after acted-on reads or searches, completed logica
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 When eidnara_reduce is unavailable, context is automatic; never prune, heed reduction warnings, or cut task scope or depth because context is large.
 
@@ -507,9 +503,9 @@ The hash handler persists the MD5 of `output.system.join("\\n")`. For this sourc
 
 | Variant | Guidance bytes | MD5 system-prompt hash |
 | --- | ---: | --- |
-| PRIMARY full (reduce=on) | 9085 | `ffb042cee012999f96e3e5f54837fd57` |
-| PRIMARY full (reduce=off) | 6518 | `70bc4978a46c751d95be3429538fcec2` |
-| PRIMARY light (reduce=on) | 6861 | `83fbeb4cc3562fa88daa1bc1ff0bcd3c` |
-| PRIMARY light (reduce=off) | 5774 | `6a8e35cd00ba29b759772c364ab6111d` |
+| PRIMARY full (reduce=on) | 8827 | `515f1b1634293f193ac1c96457eea297` |
+| PRIMARY full (reduce=off) | 6260 | `5283c246ffe485ae44428e3cff38c6c8` |
+| PRIMARY light (reduce=on) | 6603 | `508f2a3b721ac01211075611a7f11764` |
+| PRIMARY light (reduce=off) | 5516 | `1e7e4b846f98d9886abe6137898bcd72` |
 
 The OpenCode regression test compares every guidance block with its daemon asset, recomputes each baseline row, and separately checks this document's tool snapshot for omitted `prompt_surface` and explicit `{ default: "full" }` registration.
