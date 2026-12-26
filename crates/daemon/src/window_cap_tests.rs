@@ -695,6 +695,20 @@ async fn an_idle_summarizer_in_backoff_archives_the_capped_window() {
     );
 }
 
+/// The archive judges the cooldown by a clock read after the load: by the pass's own, an hour that a run stored while the pass waited for it reads as over, and the window stays.
+#[tokio::test(flavor = "current_thread")]
+async fn a_capped_window_is_archived_behind_a_run_that_failed_in_the_pass_s_wait_for_an_hour() {
+    let archiving = emergency_pass_behind_a_run_that_fails_for_an_hour(
+        "ses-capped-failed-in-the-wait",
+        window(WINDOW_CAP_BLOCKS as u64 + 100),
+    )
+    .await;
+    assert_eq!(
+        archiving["history_summarizer"]["no_fire"], "archived",
+        "{archiving}"
+    );
+}
+
 /// A fallback chain persists an idle state in backoff before it closes the rejected attempt and
 /// fires its next model. An archive in that gap ends the chain, so the first model's run is the
 /// only one.

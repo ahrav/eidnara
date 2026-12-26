@@ -51,6 +51,21 @@ use host_runtime::model_execution::subprocess::canonical_provider;
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
 pub const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 = 60_000;
 
+/// The longest cooldown that the daemon computes and that a read honors: one hour, the host's cap of a provider's retry delay.
+const MAX_BACKOFF_MS: i64 = 3_600_000;
+
+/// The stored end of the session's cooldown, where it is later than `now_ms` by at most [`MAX_BACKOFF_MS`]. An end further from it reads as over, whether the clock was set back after the stamp or a longer end was stored. The read clears nothing, so an end that is still stored holds again once the clock comes within the hour of it.
+///
+/// Every comparison of the stored end with a clock goes through here: a plain `now < end` holds a session for as long as a fast clock was ahead. Read `now_ms` after loading the state. A reading from before the load can stand more than an hour from an honest hour that was stored in between, and reads it as over.
+pub(crate) fn active_backoff_until(
+    summarizer: &HistorySummarizerDurableState,
+    now_ms: i64,
+) -> Option<i64> {
+    summarizer
+        .failure_backoff_at_ms
+        .filter(|until| (1..=MAX_BACKOFF_MS).contains(&until.saturating_sub(now_ms)))
+}
+
 const CHAIN_EXHAUSTED_PERMANENT_PREFIX: &str = "chain-exhausted-permanent:";
 const AUTH_REQUIRED_PREFIX: &str = "auth-required:";
 const UNKNOWN_ERROR_CLASS_PREFIX: &str = "unknown-error-class:";
@@ -2270,9 +2285,10 @@ pub(crate) fn completion_failure_backoff_at_ms(
     configured_backoff_at_ms: i64,
     completed_at_ms: i64,
 ) -> i64 {
+    // A source deadline carried in the configured end counts from the source's failure, not from the start.
     let cooldown_ms = configured_backoff_at_ms
         .saturating_sub(started_at_ms)
-        .max(0);
+        .clamp(0, MAX_BACKOFF_MS);
     completed_at_ms.saturating_add(cooldown_ms)
 }
 
@@ -2284,7 +2300,9 @@ fn classified_backoff_at_ms(
     let Some(retry_after_secs) = classification.retry_after_secs else {
         return default_failure_backoff_at_ms;
     };
-    let retry_after_ms = retry_after_secs.saturating_mul(1000).min(i64::MAX as u64) as i64;
+    let retry_after_ms = retry_after_secs
+        .saturating_mul(1000)
+        .min(MAX_BACKOFF_MS as u64) as i64;
     now_ms.saturating_add(HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS.max(retry_after_ms))
 }
 
@@ -6534,19 +6552,20 @@ mod tests {
     }
 
     fn source_run_failure(class: ErrorClass) -> HistorySummarizerProducerError {
-        source_run_failure_with_detail(class, "opencode AWS credential source is unavailable")
+        source_run_failure_with_detail(class, "opencode AWS credential source is unavailable", 120)
     }
 
     fn source_run_failure_with_detail(
         class: ErrorClass,
         detail: &str,
+        retry_after_secs: u64,
     ) -> HistorySummarizerProducerError {
         HistorySummarizerProducerError::RunFailed {
             run_id: "run-1".to_owned(),
             detail: detail.to_owned(),
             classification: Some(ErrorClassification {
                 class,
-                retry_after_secs: Some(120),
+                retry_after_secs: Some(retry_after_secs),
                 scope: ErrorScope::CredentialSource,
             }),
             class_field_present: true,
@@ -6574,6 +6593,7 @@ mod tests {
                 .with_output(Err(source_run_failure_with_detail(
                     ErrorClass::Transient,
                     detail,
+                    120,
                 )))
                 .with_start(Ok(run_handle("run-2")))
                 .with_output(Ok(producer_output(history_summarizer_xml("other source"))));
@@ -7012,6 +7032,37 @@ mod tests {
         }
     }
 
+    /// The firing starts at 123, and the source failure and the refused answer behind it both end at 10,000: the time ahead of the source failure lengthens no cooldown past the hour.
+    #[tokio::test]
+    async fn a_refused_fallback_behind_a_source_retry_of_an_hour_rests_for_the_hour() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec![
+            "amazon-bedrock/model-a".to_owned(),
+            "anthropic/model-c".to_owned(),
+        ];
+        let mut producer = ScriptedProducer::default()
+            .with_start(Ok(run_handle("run-1")))
+            .with_output(Err(source_run_failure_with_detail(
+                ErrorClass::Transient,
+                "opencode AWS credential source is unavailable",
+                3_600,
+            )))
+            .with_start(Ok(run_handle("run-2")))
+            .with_output(Ok(producer_output("not history_summarizer xml".to_owned())));
+        let mut request = fire_request(&store, "placeholder prompt", &models, &chunk, &prior);
+        request.completion_now_ms = || 10_000;
+        run_history_summarizer_firing(&mut producer, request)
+            .await
+            .unwrap_err();
+        assert_eq!(producer.observed_starts.len(), 2);
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.failure_backoff_at_ms, Some(10_000 + 3_600_000));
+    }
+
     #[tokio::test]
     async fn a_reattached_fallback_keeps_the_source_retry_deadline() {
         fn completed_at() -> i64 {
@@ -7194,12 +7245,15 @@ mod tests {
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the
-    /// history_summarizer schedule, and a longer value pushes the backoff out.
+    /// history_summarizer schedule, and a longer value pushes the backoff out, to an hour at most.
     #[tokio::test]
     async fn transient_retry_after_only_extends_the_backoff_schedule() {
         for (retry_after_secs, expected_backoff_at_ms) in [
             (5, 123 + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS),
             (120, 123 + 120_000),
+            (3_600, 123 + 3_600_000),
+            (3_601, 123 + 3_600_000),
+            (u64::MAX, 123 + 3_600_000),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
