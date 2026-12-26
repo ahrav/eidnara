@@ -353,14 +353,13 @@ impl KernelOpenCoordinator {
                 Err(error)
                     if open_failure_may_pass(error) && started.elapsed() < policy.wait_window =>
                 {
-                    if error != KernelError::Held {
-                        if attempt == 0 {
-                            reportln!(
-                                "daemon: kernel store open attempt failed: {error}; trying again for up to {}s",
-                                policy.wait_window.as_secs()
-                            );
-                        }
-                    } else if !waiting {
+                    if error != KernelError::Held && attempt == 0 {
+                        reportln!(
+                            "daemon: kernel store open attempt failed: {error}; trying again for up to {}s",
+                            policy.wait_window.as_secs()
+                        );
+                    }
+                    if error == KernelError::Held && !waiting {
                         waiting = true;
                         reportln!(
                             "daemon: kernel store lease held; waiting up to {}s for predecessor exit",

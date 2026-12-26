@@ -802,16 +802,16 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
     fixture.shutdown();
 }
 
-/// A kernel store that cannot open settles at `store_unavailable`, also where standard error refuses the line that
-/// says so. A daemon whose opening task ends on that line answers `store_starting`, the word of a store that is
+/// A kernel store whose file is no database, which no later attempt opens, settles at `store_unsupported`, also where
+/// standard error refuses the line that says so. A daemon whose opening task ends on that line answers `store_starting`, the word of a store that is
 /// still opening, for the life of the process.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_refuses_the_line() {
     let root = tempfile::tempdir().expect("fixture state root");
-    let context = root.path().join("eidnara/context");
-    fs::create_dir_all(&context).expect("the store's directory");
-    fs::write(context.join("kernel"), b"").expect("a file in the kernel store's place");
+    let kernel = root.path().join("eidnara/context/kernel");
+    fs::create_dir_all(&kernel).expect("the store's directory");
+    fs::write(kernel.join("kernel.sqlite"), [0x5a; 8192]).expect("a file of another kind");
     let full = fs::OpenOptions::new().write(true).open("/dev/full");
     let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
         .stderr(full.expect("/dev/full opens").into())
@@ -834,7 +834,7 @@ async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_
     };
     assert_eq!(
         state,
-        json!({"kind": "unavailable", "reason": "store_unavailable"})
+        json!({"kind": "unavailable", "reason": "store_unsupported"})
     );
     client.close().await.expect("managed client closes");
     fixture.shutdown();

@@ -5,18 +5,19 @@
 //! it, the kernel store (`eidnara/context/kernel/kernel.sqlite`), which holds the memory a gateway finds and reads.
 //! Each open tries again for up to 60 s for a held lease and for an error that can pass (`HandlerCore::run_store_open`
 //! in `crates/daemon/src/lib.rs` and `KernelOpenCoordinator::open` in `crates/daemon/src/kernel_routes/mod.rs`). Each
-//! faulted test here fails one read of one of the two files with `EIO`, lifts the fault, and holds the daemon to a
-//! Find that answers `complete` within [`RECOVERY`] and to the two lines its log then has of the open.
+//! faulted test here fails one read of one of the two files with `EIO` and lifts the fault. Two hold the daemon to a
+//! Find that answers `complete` within [`RECOVERY`] and to the two lines its log then has of the open; one holds the
+//! word `search status` has for the kernel store.
 //!
 //! The fault is made by `strace`, which must be installed and allowed to trace, as in
 //! `portable_gateway_full_volume_log.rs`: `start` runs under `strace -f -P <file>`, which follows the daemon that
 //! `start` spawns and fails the first `pread64` of that file in each thread. Ending `strace` lifts the fault.
 //!
-//! What a host meets where an open ends at its first failed read, which the faulted tests print as they fail: `start`
-//! answers `running`, `status` answers `running` and `healthy`, Bind binds, and every Find answers `unavailable`
-//! until a person runs `stop` and `start`. Where the kernel store's failed read is answered as `store_unsupported`,
-//! the word of a store this build cannot use, the README and `docs/memory-reviewer-operations.md` (section 5) have the
-//! reader move the store aside and begin with an empty one.
+//! What a host meets where an open ends at its first failed read: `start` answers `running`, `status` answers
+//! `running` and `healthy`, Bind binds, and every Find answers `unavailable` until a person runs `stop` and `start`.
+//! Where the kernel store's failed read is answered as `store_unsupported`, the word of a store this build cannot use,
+//! the README and `docs/memory-reviewer-operations.md` (section 5) have the reader move the store aside and begin with
+//! an empty one.
 //!
 //! ```text
 //! cargo test --locked -p daemon --test portable_gateway_start_read_fault -- --test-threads 1
@@ -41,6 +42,10 @@ const WORKSPACE: &str = "ws-start-read-fault";
 /// How long behind the lifted fault a Find may still fail. The daemon's own wait for a held lease is 60 s, and a
 /// clean start serves within a second here.
 const RECOVERY: Duration = Duration::from_secs(15);
+
+/// How long the failed read takes, as `strace` reads it. A daemon that counts from behind its first attempt tells of a
+/// shorter time than this and the first pause.
+const HELD_UP: &str = "1s";
 
 /// A shipped host on a data root of its own.
 struct Host {
@@ -228,7 +233,10 @@ fn started(file: &str, fail: bool) -> Started {
     command.args(["-I", "2", "-f", "-qq", "-o"]).arg(&trace);
     command.args(["-e", "trace=pread64"]);
     if fail {
-        command.args(["-e", "inject=pread64:error=EIO:when=1"]);
+        command.args([
+            "-e",
+            &format!("inject=pread64:error=EIO:delay_enter={HELD_UP}:when=1"),
+        ]);
     }
     command.arg("-P").arg(host.data.join(file));
     command.arg(BIN).args(host.start_args());
@@ -280,8 +288,8 @@ const KERNEL_FILE: &str = "eidnara/context/kernel/kernel.sqlite";
 const CACHE_FILE: &str = "eidnara/context/store.db";
 
 /// Holds a start that met one failed read of `file` to a Find that answers once the fault is gone, and the log's lines
-/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt, which hold the first pause of
-/// a quarter of a second. So no line has the words `store open failed`.
+/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold the failed
+/// read's [`HELD_UP`] and the first pause of a quarter of a second. So no line has the words `store open failed`.
 fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
     let started = started(file, true);
     assert!(
@@ -304,7 +312,7 @@ fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
         .and_then(|rest| rest.strip_prefix(" after ")?.strip_suffix('s'))
         .unwrap_or_else(|| panic!("the line of the store that opened: {last}"));
     let seconds: f64 = seconds.parse().expect("the seconds");
-    assert!((0.25..60.0).contains(&seconds), "{last}");
+    assert!((1.25..60.0).contains(&seconds), "{last}");
 }
 
 /// The control: the same start with the reads watched and none failed serves the memory at once.
