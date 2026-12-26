@@ -2220,10 +2220,22 @@ mod tests {
             .unwrap();
         store.prepare_memory_capture(completed_row, "[]").unwrap();
         assert!(store.complete_memory_capture(completed_row, 7).unwrap());
-        assert_eq!(
-            store.memory_capture_status("/project").unwrap().completed,
-            1
-        );
+        let mut dropped = source("A fact no model extracted.");
+        dropped.message_id = "native-0";
+        let dropped = accepted(store.enqueue_memory_capture(dropped, 1).unwrap());
+        let dropped_row = store.capture_row_for_test("/project", &dropped);
+        for _ in 0..MAX_CAPTURE_ATTEMPTS {
+            store.begin_memory_capture_attempt(dropped_row, 0).unwrap();
+        }
+        store
+            .fail_memory_capture(dropped_row, "extraction_failed", 0, true, 1)
+            .unwrap();
+        // How many turns are completed, and how many abandoned.
+        let finished = |store: &MemoryStore| {
+            let status = store.memory_capture_status("/project").unwrap();
+            (status.completed, status.failed)
+        };
+        assert_eq!(finished(&store), (1, 1));
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let mut later = source("A later project fact.");
@@ -2234,24 +2246,34 @@ mod tests {
                 .unwrap(),
         );
         assert_eq!(
-            store.memory_capture_status("/project").unwrap().completed,
-            1,
+            finished(&store),
+            (1, 1),
             "the first enqueue after the store opens has one reading alone and prunes nothing"
         );
-        let mut an_hour_on = source("A project fact an hour on.");
-        an_hour_on.message_id = "native-3";
+        let after_a_jump = 2 + CAPTURE_REPLAY_RETENTION_MS + 2 * HOUR_MS + 1;
+        let mut behind_a_jump = source("A project fact behind a jump of the clock.");
+        behind_a_jump.message_id = "native-3";
         accepted(
             store
-                .enqueue_memory_capture(
-                    an_hour_on,
-                    2 + CAPTURE_REPLAY_RETENTION_MS + CAPTURE_PRUNE_INTERVAL_MS,
-                )
+                .enqueue_memory_capture(behind_a_jump, after_a_jump)
                 .unwrap(),
         );
         assert_eq!(
-            store.memory_capture_status("/project").unwrap().completed,
-            0,
-            "the next enqueue an interval on prunes the expired identity on its own"
+            finished(&store),
+            (1, 1),
+            "nor does one more than two hours behind the reading before it"
+        );
+        let mut an_hour_on = source("A project fact an hour on.");
+        an_hour_on.message_id = "native-4";
+        accepted(
+            store
+                .enqueue_memory_capture(an_hour_on, after_a_jump + CAPTURE_PRUNE_INTERVAL_MS)
+                .unwrap(),
+        );
+        assert_eq!(
+            finished(&store),
+            (0, 0),
+            "the next enqueue an interval on prunes the expired identities on its own"
         );
     }
 
@@ -2404,13 +2426,15 @@ mod tests {
             (start + 6 * HOUR_MS + 1, Some(true), "one interval after it"),
             (start, Some(false), "a clock set back"),
             (start + HOUR_MS, Some(true), "one interval after that"),
+            (start, Some(false), "a clock set back by one interval"),
         ] {
             let prune = store.claim_capture_prune(now_ms);
             assert_eq!(prune.map(CapturePrune::expires), expires, "{why}");
         }
     }
 
-    /// The clock stands a year ahead at one enqueue and is then put right.
+    /// The clock stands a year ahead at one enqueue, still does an hour less at the next,
+    /// and is then put right.
     #[test]
     fn a_clock_that_was_ahead_at_one_enqueue_drops_no_source() {
         let dir = tempfile::tempdir().unwrap();
@@ -2426,6 +2450,7 @@ mod tests {
         let waiting = store.capture_row_for_test("/project", &waiting);
         for (message_id, now_ms) in [
             ("ahead", 52 * WEEK_MS),
+            ("still-ahead", 52 * WEEK_MS - HOUR_MS),
             ("native-2", 60_000),
             ("native-3", 60_000 + HOUR_MS),
         ] {

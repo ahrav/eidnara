@@ -3,7 +3,7 @@
 //! store takes its clock as an argument, so no test moves a clock.
 
 use memory_store::MemoryStore;
-use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
+use memory_store::memory_capture::{CaptureEnqueue, CaptureSource, MAX_CAPTURE_ATTEMPTS};
 
 /// A wall-clock reading that is right, in milliseconds.
 const NOON: i64 = 1_700_000_000_000;
@@ -155,4 +155,60 @@ fn a_clock_that_was_ahead_at_one_enqueue_sends_no_completed_turn_to_the_model_ag
         },
         "the completed turn, offered again two minutes of real time after its capture"
     );
+}
+
+fn offer(store: &MemoryStore, message_id: &str, now_ms: i64) -> CaptureEnqueue {
+    store
+        .enqueue_memory_capture(source(message_id, "Use tabs in Makefiles."), now_ms)
+        .unwrap()
+}
+
+/// A completed turn and an abandoned one, both finished at [`NOON`]: each kind ages by a stamp of its own.
+fn finished_turns(store: &MemoryStore) -> [(&'static str, String); 2] {
+    ["completed", "abandoned"].map(|message_id| {
+        let id = queued(store, message_id, "Use tabs in Makefiles.", NOON);
+        let row = store.capture_row_for_test("/project", &id);
+        if message_id == "completed" {
+            store.prepare_memory_capture(row, "[]").unwrap();
+            assert!(store.complete_memory_capture(row, 7).unwrap());
+        } else {
+            for _ in 0..MAX_CAPTURE_ATTEMPTS {
+                assert!(store.begin_memory_capture_attempt(row, NOON).unwrap());
+            }
+            store
+                .fail_memory_capture(row, "extraction_failed", NOON, true, NOON)
+                .unwrap();
+        }
+        (message_id, id)
+    })
+}
+
+/// Offers each of `finished` again: a replay of its job, or queued anew under the same id.
+fn assert_offered(store: &MemoryStore, finished: &[(&str, String)], now_ms: i64, replayed: bool) {
+    for (message_id, id) in finished {
+        assert_eq!(
+            offer(store, message_id, now_ms),
+            CaptureEnqueue::Accepted {
+                job_id: id.clone(),
+                replayed
+            },
+            "{message_id} at {now_ms}"
+        );
+    }
+}
+
+/// The clock stands 31 days ahead at one enqueue, is set back by an hour while it is still ahead, and is then put
+/// right. At the first two readings both finished turns are past their 30 days, so a delete at either would have
+/// the next offer queue them anew. The hour back is as long as a step forward at which a prune deletes.
+#[test]
+fn a_clock_that_was_ahead_and_is_set_back_in_steps_deletes_no_finished_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "capture");
+    let finished = finished_turns(&store);
+    let ahead = NOON + 31 * DAY_MS;
+    offer(&store, "typed-while-ahead", ahead);
+    for now_ms in [ahead - HOUR_MS, NOON + 2 * MINUTE_MS] {
+        assert_offered(&store, &finished, now_ms, true);
+        assert_eq!(ripe(&store, now_ms), ["typed-while-ahead"], "at {now_ms}");
+    }
 }
