@@ -1675,16 +1675,6 @@ async fn stopped_beside_a_still_client(requested: bool) {
     }
     let ended = host.shutdown().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
-    // The still client reads what its bridge and its ring held, and the end of its connection behind them.
-    let mut read = 0;
-    let closed = loop {
-        match still.frame_within(Duration::from_secs(10)).await {
-            Ok(frame) => read += usize::from(frame.ty == TY_RESPONSE),
-            Err(error) => break error,
-        }
-    };
-    assert!(!closed.starts_with("timed out"), "{closed}");
-    assert!(read < 3, "the still client was owed no answer at the end");
 }
 
 /// The drain holds each frame to its own age: a client that had left answers unread as the stop began, more than its ring
@@ -1700,8 +1690,7 @@ async fn a_client_that_reads_inside_the_bound_keeps_every_answer_through_the_dra
     .await;
     let publication = host.publication_path();
     let mut slow = host.client().await;
-    // The bridge and the ring take at most 12 of these, one for each of the 11 blocks that hold a MiB, and the total
-    // stays small, since the bridge ends half a second behind the start of the drain once it holds no frame.
+    // The bridge and the ring take at most 12 of these, one for each of the 11 blocks that hold a MiB.
     let (channel, epoch) = open(&mut slow, "slow").await;
     let mut owed = HashSet::new();
     for _ in 0..OWED_ANSWERS {

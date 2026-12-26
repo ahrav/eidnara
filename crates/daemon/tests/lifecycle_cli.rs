@@ -1014,6 +1014,9 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
         &publication,
     )
     .await;
+    // The daemon builds the pages that the peer asked for before it stopped, more than its ring takes. A stop that comes
+    // ahead of them cancels them and meets no stall.
+    tokio::time::sleep(Duration::from_secs(1)).await;
 
     let asked = std::time::Instant::now();
     let stopped = tokio::task::spawn_blocking(move || run(&data, &["stop"]));
