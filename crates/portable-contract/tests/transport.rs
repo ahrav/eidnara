@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, FindAnswer,
     FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Reply, Request, decode_request,
+    Reply, Request, decode_answer, decode_request,
 };
 
 /// The gateway's side of the two pipes.
@@ -379,6 +379,9 @@ fn bind_with(
 
 const BOUND_ANSWER: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}}"#;
 
+/// A binding whose scope is not the one that Bind named, which no client rule holds against it.
+const BOUND_TO_ANOTHER_SCOPE: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws-8","principal":"p-2"}}"#;
+
 fn handle(reply: &BindReply) -> &str {
     match reply {
         BindReply::Answer(BindAnswer {
@@ -391,12 +394,14 @@ fn handle(reply: &BindReply) -> &str {
 
 #[test]
 fn a_bind_answered_within_its_wait_is_delivered() {
-    let (reply, mut client, peer) = bind_with(&[BOUND_ANSWER], Duration::from_secs(5));
-    assert_eq!(handle(&reply), "h-1");
-    assert!(!client.take_end());
-    let peer = peer.join().unwrap();
-    drop(client);
-    assert_eq!(peer.remaining(), 0);
+    for lines in [&[BOUND_ANSWER], &[BOUND_TO_ANOTHER_SCOPE]] {
+        let (reply, mut client, peer) = bind_with(lines, Duration::from_secs(5));
+        assert_eq!(handle(&reply), "h-1");
+        assert!(!client.take_end());
+        let peer = peer.join().unwrap();
+        drop(client);
+        assert_eq!(peer.remaining(), 0);
+    }
 }
 
 #[test]
@@ -1073,4 +1078,168 @@ fn every_request_carries_a_request_id_of_its_own() {
         6,
         "{ids:?} are distinct"
     );
+}
+
+const RESULTS: &str = "\"results\"";
+/// The reports of a Find that asked `memory` and `notes`, the second outside the binding.
+const DECIDED: &str = r#"{"source":"memory","outcome":"complete","freshness":"current"},{"source":"notes","outcome":"denied"}"#;
+
+fn result(source: &str, key: &str, revision: u64) -> String {
+    format!(r#"{{"source":"{source}","key":"{key}","revision":{revision}}}"#)
+}
+
+fn found_line(results: &[String], reports: &str) -> String {
+    let results = results.join(",");
+    format!(r#""results":[{results}],"sources":[{reports}]"#)
+}
+
+fn content_line(revision: u64) -> String {
+    format!(
+        r#""outcome":"content","revision":{revision},"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","scope":"workspace"}}"#
+    )
+}
+
+fn changed_line(key: &str, revision: u64) -> String {
+    format!(r#""outcome":"changed","key":"{key}","revision":{revision}"#)
+}
+
+/// The answer that a client delivers, without its request id, and its wait for it, where the peer answers one request
+/// with `lines` in their order under the request's id: a Find of `memory` and `notes` at a limit of 3 where the first
+/// holds results, else a Read of `k-1` at revision 4.
+fn exchanged(lines: &[&str], deadline_ms: u32) -> (Option<String>, Duration) {
+    let find = lines[0].contains(RESULTS);
+    let lines: Vec<String> = lines.iter().map(|&line| line.to_owned()).collect();
+    let (mut client, peer) = connect(move |mut peer, _| {
+        let id = peer.request_id();
+        for line in lines {
+            peer.send(&format!(r#"{{"request_id":"{id}",{line}}}"#));
+        }
+        peer
+    });
+    let started = Instant::now();
+    let delivered = if find {
+        let request = FindRequest {
+            sources: vec!["memory".to_owned(), "notes".to_owned()],
+            limit: 3,
+            ..find_request(deadline_ms)
+        };
+        match client.find(request) {
+            Reply::Answer(answer) => Some(serde_json::to_string(&answer).unwrap()),
+            Reply::Unavailable => None,
+        }
+    } else {
+        match client.read(read_request(deadline_ms)) {
+            Reply::Answer(answer) => Some(serde_json::to_string(&answer).unwrap()),
+            Reply::Unavailable => None,
+        }
+    };
+    let waited = started.elapsed();
+    assert!(!client.take_end(), "the gateway serves on");
+    drop(peer.join().unwrap());
+    let body = delivered.map(|line| line.split_once(',').unwrap().1.to_owned());
+    (body, waited)
+}
+
+/// Each line breaks one part of the client rule that holds an answer to its request, and decodes. Rejects a client
+/// that delivers one, one that ends the request at it, one that weighs the first result alone or a record beside its
+/// neighbour alone, and one that takes the reports as a set or weighs a report's spelling on the line in place of its
+/// word.
+#[test]
+fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_runs_on() {
+    let memory = |key| result("memory", key, 1);
+    let one = [memory("k-1")];
+    let [current, denied] = [
+        r#"{"source":"memory","outcome":"complete","freshness":"current"}"#,
+        r#"{"source":"notes","outcome":"denied"}"#,
+    ];
+    let beside = |outcome: &str| {
+        let report = format!(r#"{{"source":"memory","outcome":{outcome}}},{denied}"#);
+        found_line(&one, &report)
+    };
+    let unfit = [
+        found_line(&["k-1", "k-2", "k-3", "k-4"].map(memory), DECIDED),
+        found_line(&[memory("k-1"), result("other", "k-2", 1)], DECIDED),
+        found_line(&[], ""),
+        found_line(&one, current),
+        found_line(&one, &format!("{denied},{current}")),
+        found_line(&one, &format!("{current},{current}")),
+        found_line(&one, &format!("{DECIDED},{denied}")),
+        found_line(
+            &one,
+            &format!(r#"{DECIDED},{{"source":"other","outcome":"denied"}}"#),
+        ),
+        found_line(&[], &vec![denied; 33].join(",")),
+        found_line(&["k-1", "k-2", "k-1"].map(memory), DECIDED),
+        found_line(&[memory("k-1"), result("memory", "k-1", 2)], DECIDED),
+        beside(r#""unavailable""#),
+        beside(r#""unav\u0061ilable""#),
+        beside(r#""denied""#),
+        found_line(&[memory("k-1"), result("notes", "k-2", 1)], DECIDED),
+        content_line(3),
+        content_line(5),
+        changed_line("k-1", 4),
+    ];
+    let fitting = [found_line(&one, DECIDED), content_line(4)];
+    thread::scope(|scope| {
+        for line in &unfit {
+            let fitting = &fitting[usize::from(!line.contains(RESULTS))];
+            let whole = format!(r#"{{"request_id":"r-1",{line}}}"#);
+            let decodes = if line.contains(RESULTS) {
+                decode_answer::<FindAnswer>(whole.as_bytes()).is_some()
+            } else {
+                decode_answer::<ReadAnswer>(whole.as_bytes()).is_some()
+            };
+            assert!(decodes, "{line} is refused for its fit alone");
+            scope.spawn(move || {
+                let (delivered, _) = exchanged(&[line, fitting], 5000);
+                assert_eq!(
+                    delivered.as_deref(),
+                    Some(&*format!("{fitting}}}")),
+                    "behind {line}"
+                );
+                let (delivered, waited) = exchanged(&[line], 1);
+                assert_eq!(delivered, None, "{line} alone");
+                assert!(waited >= Duration::from_millis(251), "{line}: {waited:?}");
+            });
+        }
+    });
+}
+
+/// The other side of each part of that rule. Rejects a client that discards a result beside an outcome that reads as
+/// `unavailable` by its fallback alone, one that takes a key for a record whatever its source, and one that takes the
+/// key or the revision of `changed` alone for the asked pair.
+#[test]
+fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
+    let memory = |key| result("memory", key, 1);
+    let both = |outcome: &str| {
+        let notes = r#"{"source":"notes","outcome":"complete","freshness":"stale"}"#;
+        format!(r#"{{"source":"memory","outcome":{outcome}}},{notes}"#)
+    };
+    let kept = both(r#""unavailable""#);
+    let same_key = [memory("k-1"), result("notes", "k-1", 1)];
+    for (line, reads_as) in [
+        (
+            found_line(&["k-1", "k-2", "k-3"].map(memory), DECIDED),
+            None,
+        ),
+        (found_line(&[], &kept), None),
+        (found_line(&[result("notes", "k-1", 1)], &kept), None),
+        (
+            found_line(&same_key, &both(r#""sampled""#)),
+            Some(found_line(&same_key, &kept)),
+        ),
+        (
+            found_line(&same_key, &both("7")),
+            Some(found_line(&same_key, &kept)),
+        ),
+        (content_line(4), None),
+        (changed_line("k-1", 5), None),
+        (changed_line("k-2", 4), None),
+        (r#""outcome":"missing""#.to_owned(), None),
+        (r#""refusal":"malformed_request""#.to_owned(), None),
+    ] {
+        let expected = format!("{}}}", reads_as.as_ref().unwrap_or(&line));
+        let (delivered, _) = exchanged(&[&line], 5000);
+        assert_eq!(delivered, Some(expected), "{line}");
+    }
 }

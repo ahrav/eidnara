@@ -371,19 +371,27 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     }
 
     /// Writes `line` to the program of `gateway`, started at its first step, and waits at most `wait` for one
-    /// answer line, which must decode and encode back to its own JSON value. Behind a step that fails, the program
-    /// of the gateway is ended.
+    /// answer line, which must decode and encode back to its own JSON value and be none that the client discards.
+    /// Behind a step that fails, the program of the gateway is ended.
     fn exchange<A: Answer + Serialize>(
         &mut self,
         gateway: &str,
         line: &[u8],
         wait: Duration,
     ) -> Result<A, ProviderError> {
-        let answer = (self.answer_line(gateway, line, wait)).and_then(|line| decoded(&line));
+        let read = (self.answer_line(gateway, line, wait)).and_then(|line| {
+            // The derived read holds no bound, so it takes a value outside its own that the program hands on.
+            let read = serde_json::from_slice::<A>(&line);
+            let json = read.and_then(|answer| serde_json::to_string(&answer));
+            let json = json.unwrap_or_else(|_| String::from_utf8_lossy(&line).into_owned());
+            let seen = &self.running[gateway].seen;
+            seen.not_a_decoy(&json, "the client's program")?;
+            decoded(&line)
+        });
         // The far end's failure is the step's, whatever the program wrote or did behind it.
         let failure =
             (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
-        let answer = failure.map_or(answer, Err);
+        let answer = failure.map_or(read, Err);
         if answer.is_err() {
             self.running.remove(gateway);
         }

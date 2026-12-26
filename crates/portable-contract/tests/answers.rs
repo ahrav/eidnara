@@ -320,8 +320,11 @@ fn unknown_fields_and_capabilities_are_ignored() {
 
 #[test]
 fn each_unknown_word_decodes_to_its_fallback() {
-    let find_with =
-        |source: &str| format!(r#"{{"request_id":"r-1","results":[],"sources":[{source}]}}"#);
+    let long = "later_".repeat(11);
+    let find_with = |source: &str| {
+        let source = source.replace("LONG", &long);
+        format!(r#"{{"request_id":"r-1","results":[],"sources":[{source}]}}"#)
+    };
     assert_eq!(
         source_report(decoded(&find_with(
             r#"{"source":"memory","outcome":"throttled","gap":"x"}"#
@@ -331,7 +334,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     );
     assert_eq!(
         source_report(decoded(&find_with(
-            r#"{"source":"memory","outcome":"partial","gap":"quota","freshness":"current"}"#
+            r#"{"source":"memory","outcome":"partial","gap":"LONG","freshness":"current"}"#
         ))),
         Coverage::Partial {
             gap: Gap::Unrecognized,
@@ -341,7 +344,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     );
     assert_eq!(
         source_report(decoded(&find_with(
-            r#"{"source":"memory","outcome":"complete","freshness":"lagging"}"#
+            r#"{"source":"memory","outcome":"complete","freshness":"LONG"}"#
         ))),
         Coverage::Complete {
             freshness: Freshness::Stale
@@ -370,7 +373,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
     assert!(!refusal.retryable(), "an unknown refusal is not retryable");
 
     let found: FindAnswer = decoded(
-        r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1,"label":"speculative"}],"sources":[]}"#,
+        &r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1,"label":"LONG"}],"sources":[]}"#.replace("LONG", &long),
     );
     let FindBody::Found { results, .. } = found.body else {
         panic!("a found answer decodes as found")
@@ -381,7 +384,7 @@ fn each_unknown_word_decodes_to_its_fallback() {
         "an unknown label reads as disputed"
     );
     let content = read_outcome(decoded(
-        r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"team"}}"#,
+        &r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"LONG"}}"#.replace("LONG", &long),
     ));
     let ReadOutcome::Content { provenance, .. } = content else {
         panic!("content decodes as content")
@@ -1620,4 +1623,164 @@ fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
             "{value}"
         );
     }
+}
+
+const BOUND: &str = r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["find"]}],"scope":{"workspace":"w","principal":"p"}}"#;
+const REFUSED: &str = r#"{"request_id":"b-1","refusal":"unsupported_version","versions":[1]}"#;
+const FOUND: &str = r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1}],"sources":[{"source":"notes","outcome":"denied"}]}"#;
+const CONTENT: &str = r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#;
+const CHANGED: &str = r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":1}"#;
+const MISSING: &str = r#"{"request_id":"r-1","outcome":"missing"}"#;
+
+fn reading<T: Serialize + Answer>(line: &str) -> Option<Value> {
+    let answer: T = decode_answer(line.as_bytes())?;
+    Some(serde_json::to_value(answer).unwrap())
+}
+
+/// Checks that `base`, with `written` in the place of `member`, reads as `base` does with the text of `verdict` in
+/// that place, or that it does not decode where there is none.
+fn reads(base: &str, member: &str, written: &str, verdict: Option<&str>) {
+    assert!(base.contains(member), "{base} holds {member}");
+    let line = base.replacen(member, written, 1);
+    let read = match base {
+        BOUND | REFUSED => reading::<BindAnswer>(&line),
+        FOUND => reading::<FindAnswer>(&line),
+        _ => reading::<ReadAnswer>(&line),
+    };
+    let expected = verdict.map(|text| {
+        let line = base.replacen(member, text, 1);
+        serde_json::from_str::<Value>(&line).unwrap()
+    });
+    let shown: String = line.chars().take(400).collect();
+    assert!(read == expected, "{shown} of {} bytes", line.len());
+}
+
+fn inside(base: &str, member: &str, written: &str) {
+    reads(base, member, written, Some(written));
+}
+
+fn outside(base: &str, member: &str, written: &str) {
+    reads(base, member, written, None);
+}
+
+/// The verdicts are worked by hand from the tables of `docs/portable-contract.md` and from its section on evolution:
+/// each bound at its last value inside and its first outside, a member under an outcome that does not carry it, and
+/// a capability entry that is dropped. Rejects a decoder that leaves out one of the bounds, is off by one at either
+/// end, counts characters or a text's escapes in place of its decoded bytes, or holds a member it does not weigh to
+/// its bound; one that keeps a capability of an ill-formed source, or fails its line; one that gives an empty or a
+/// truncated `versions`; and one that passes over a dropped entry or such a member with no rule on its text and
+/// repeats, or that reads a value of another type there.
+#[test]
+fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
+    let text = |bytes: usize| "\u{e9}".repeat(bytes / 2) + &"x".repeat(bytes % 2);
+    for (base, name, value, fewest, most) in [
+        (BOUND, "handle", "h", 1, 128),
+        (BOUND, "workspace", "w", 1, 256),
+        (BOUND, "principal", "p", 1, 256),
+        (FOUND, "key", "k", 1, 512),
+        (CHANGED, "key", "k", 1, 512),
+        (CONTENT, "category", "c", 0, 524_288),
+        (CONTENT, "summary", "s", 0, 524_288),
+        (CONTENT, "rationale", "r", 0, 524_288),
+        (CONTENT, "source_kind", "k", 0, 4_096),
+        (CONTENT, "lineage", "l", 0, 4_096),
+    ] {
+        let member = format!(r#""{name}":"{value}""#);
+        let written = |bytes| format!(r#""{name}":"{}""#, text(bytes));
+        inside(base, &member, &written(fewest));
+        inside(base, &member, &written(most));
+        outside(base, &member, &written(most + 1));
+        if fewest > 0 {
+            outside(base, &member, &written(fewest - 1));
+        }
+    }
+    let escaped = |count| format!(r#""key":"{}""#, r"\u00e9".repeat(count));
+    inside(CHANGED, r#""key":"k""#, &escaped(256));
+    outside(CHANGED, r#""key":"k""#, &escaped(257));
+    for base in [FOUND, CONTENT, CHANGED] {
+        for revision in ["0", "9007199254740991"] {
+            let written = format!(r#""revision":{revision}"#);
+            inside(base, r#""revision":1"#, &written);
+        }
+        for revision in ["9007199254740992", "18446744073709551615"] {
+            let written = format!(r#""revision":{revision}"#);
+            outside(base, r#""revision":1"#, &written);
+        }
+    }
+    let longest = "a".repeat(64);
+    for (name, well_formed) in [
+        ("a", true),
+        ("a_0", true),
+        (&*longest, true),
+        ("", false),
+        (&*format!("{longest}a"), false),
+        ("Memory", false),
+        ("a-b", false),
+        ("\u{e9}", false),
+    ] {
+        for source in [r#""source":"memory""#, r#""source":"notes""#] {
+            let written = format!(r#""source":"{name}""#);
+            let verdict = well_formed.then_some(&*written);
+            reads(FOUND, source, &written, verdict);
+        }
+        let entry = format!(r#"[{{"source":"{name}","operations":["find"]}}]"#);
+        let kept = if well_formed { &*entry } else { "[]" };
+        let capabilities = r#"[{"source":"memory","operations":["find"]}]"#;
+        reads(BOUND, capabilities, &entry, Some(kept));
+    }
+    let versions = |count| format!(r#","versions":[{}]"#, vec!["7"; count].join(","));
+    let held = r#","versions":[1]"#;
+    inside(REFUSED, held, &versions(16));
+    inside(REFUSED, held, r#","versions":[0,4294967295]"#);
+    for none in [
+        versions(0),
+        versions(17),
+        r#","versions":[1,4294967296]"#.to_owned(),
+    ] {
+        reads(REFUSED, held, &none, Some(""));
+    }
+
+    // Beside `missing`, which carries none of them: the bounds go unweighed, and a value of the defined type keeps
+    // the rules on text and on a member that appears twice, inside the object too.
+    let missing = r#""outcome":"missing""#;
+    let long = text(4_097);
+    for (beside, passed_over) in [
+        (r#""key":"""#, true),
+        (r#""revision":9007199254740992"#, true),
+        (&*format!(r#""provenance":{{"lineage":"{long}"}}"#), true),
+        (r#""content":["\ud800"]"#, true),
+        (r#""content":"\ud800""#, true),
+        (r#""content":[{"summary":"a","summary":"b"}]"#, true),
+        (r#""content":{"later":"\ud800","later":["\ud800"]}"#, true),
+        (r#""revision":"\ud800""#, true),
+        (r#""content":{"summary":"\ud800"}"#, false),
+        (r#""content":{"summary":"a","summary":"b"}"#, false),
+        (r#""content":{"summary":7,"summary":7}"#, false),
+        (r#""provenance":{"label":"\ud800"}"#, false),
+        (r#""provenance":{"a\ud800":1}"#, false),
+    ] {
+        let written = format!("{missing},{beside}");
+        let verdict = passed_over.then_some(missing);
+        reads(MISSING, missing, &written, verdict);
+    }
+    // Ahead of a whole capability: a dropped entry leaves the line as it reads without it.
+    let whole = r#"[{"source":"memory""#;
+    for (entry, dropped) in [
+        (r#"{"source":"a"}"#, true),
+        (r#"{"source":"a","later":"\ud800"}"#, true),
+        (r#""\ud800""#, true),
+        (r#"["\ud800"]"#, true),
+        (r#"{"source":"a","source":"a"}"#, false),
+        (r#"{"source":7,"operations":[],"operations":[]}"#, false),
+        (r#"{"source":"\ud800"}"#, false),
+        (r#"{"operations":["\ud800"]}"#, false),
+        (r#"{"a\ud800":1}"#, false),
+    ] {
+        let written = format!(r#"[{entry},{{"source":"memory""#);
+        reads(BOUND, whole, &written, dropped.then_some(whole));
+    }
+    // An unknown word keeps its fallback past the length of a name.
+    let label = format!(r#""scope":"workspace","label":"{}""#, "x".repeat(65));
+    let disputed = Some(r#""scope":"workspace","label":"disputed""#);
+    reads(CONTENT, r#""scope":"workspace""#, &label, disputed);
 }
