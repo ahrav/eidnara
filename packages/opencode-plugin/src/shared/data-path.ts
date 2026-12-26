@@ -59,6 +59,11 @@ export function getEidnaraLogPath(harness: HarnessId = getHarness()): string {
     return path.join(getEidnaraTempDir(harness), "eidnara.log");
 }
 
+/** Where the lines go that a log held when it reached its bound. */
+export function getOlderLogPath(logPath: string): string {
+    return `${logPath}.1`;
+}
+
 /**
  * Each harness stores history_summarizer artifacts separately.
  */

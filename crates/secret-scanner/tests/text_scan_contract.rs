@@ -1292,3 +1292,55 @@ fn each_credential_form_rule_reports_its_value_under_its_rule_id() {
         );
     }
 }
+
+/// A value in quotes that is open at the end of a cut text is skipped from where the scan of the
+/// whole text skips it, in ASCII and beyond it, and one that is not over the limit is no candidate.
+#[test]
+fn a_cut_scan_skips_the_value_whose_quote_it_does_not_see_closed() {
+    let scanner = comprehensive_scanner();
+    let starts = |report: &secret_scanner::ScanReport| {
+        let mut starts: Vec<_> = report.skipped.iter().map(|span| span.start()).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        starts
+    };
+    for (name, sign, quote) in [
+        ("\"password\"", ": ", "\""),
+        ("'password'", ": ", "'"),
+        ("\"password\"", ": ", "'"),
+        ("'password'", ": ", "\""),
+        ("api_key", " = ", "\""),
+        ("api_key", "=", "'"),
+        ("\"passphrase\"", ": ", "\""),
+        ("'passphrase'", ": ", "'"),
+        ("\\\"passphrase\\\"", ": ", "\\\""),
+        ("DB_PWD", "=", "\""),
+        ("DB_PWD", "=", "'"),
+    ] {
+        let name = [name, sign].concat();
+        for words in ["plain words ", "plain wörds "] {
+            let ahead = format!("Look here: {name}{quote}");
+            let open = format!("{ahead}{}", words.repeat(3_000));
+            let plain = scanner.scan(&open).unwrap();
+            assert_eq!((plain.limits_hit, starts(&plain)), (None, vec![]), "{name}");
+            let whole = scanner.scan(&format!("{open}{quote}\n")).unwrap();
+            assert_eq!(whole.limits_hit, Some(LimitExhausted::Match), "{name}");
+            // The cut can also stand between a backslash and the character that it escapes.
+            for cut in [open.clone(), format!("{open}\\")] {
+                let report = scanner.scan_cut(&cut).unwrap();
+                assert_eq!(report.limits_hit, Some(LimitExhausted::Match), "{name}");
+                assert_eq!(starts(&report), starts(&whole), "{name}");
+                assert!(report.skipped.iter().all(|span| span.end() == cut.len()));
+            }
+            let short = format!("{ahead}{words}");
+            for complete in [short, format!("{ahead}{words}{quote}, and more")] {
+                let report = scanner.scan_cut(&complete).unwrap();
+                assert_eq!(
+                    (report.limits_hit, report.skipped),
+                    (None, vec![]),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
