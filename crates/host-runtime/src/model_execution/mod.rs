@@ -50,6 +50,8 @@ pub struct ModelExecutionComponent {
     aws_owner: Option<SourceOwner>,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
+    /// The startup sweep, which outlives an `initialize` that is dropped; `shutdown` joins it once `initialize` has ended. The blocking job holds the tracker's token, so a runtime that shuts down does not end that wait under a running sweep.
+    sweeps: tokio_util::task::TaskTracker,
 }
 
 /// The expected claim, or the subreason that refuses it, for each provider in
@@ -135,6 +137,7 @@ impl ModelExecutionComponent {
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
             state_root,
+            sweeps: tokio_util::task::TaskTracker::new(),
         }
     }
 
@@ -158,6 +161,7 @@ impl ModelExecutionComponent {
             })),
             aws_owner: None,
             state_root,
+            sweeps: tokio_util::task::TaskTracker::new(),
         }
     }
 
@@ -483,6 +487,9 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 
     async fn shutdown(&self) -> Result<(), ShutdownError> {
+        // The host may release the instance lock once this returns, so the sweep of an abandoned `initialize` ends first. The wait has no deadline. It covers every sweep because the caller has ended `initialize`; a closed tracker still takes jobs.
+        self.sweeps.close();
+        self.sweeps.wait().await;
         // One run can leave several residue classes at once; suppressing any of them would hide
         // caller-private material or registry state, so all are aggregated into one error.
         // The registry wait and the drain share one settle deadline.
@@ -560,7 +567,7 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 }
 
-/// The settle grace starts at shutdown, so time spent draining runs counts toward the grace for outstanding filesystem jobs.
+/// The settle grace starts at shutdown, once an abandoned startup sweep has ended, so time spent draining runs counts toward the grace for outstanding filesystem jobs.
 const RESIDUE_SETTLE_GRACE: Duration = Duration::from_secs(5);
 const RESIDUE_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// After runs stop, the registry read gets at least one second even if draining exhausted the settle grace.
@@ -637,7 +644,12 @@ impl SecondaryComponent for ModelExecutionComponent {
         }
         // Both sweeps walk `/proc` and may block for the member grace; the composite initializes siblings concurrently on one task, so the sweeps run on the blocking pool.
         let state_root = self.state_root.clone();
-        let swept = tokio::task::spawn_blocking(move || {
+        // The job sweeps only with the tracker's token, sent once its spawn has returned. Where the pool has no thread at all and its first one cannot start, `spawn_blocking` panics and leaves the job queued: the panic drops `admit`, so that job sweeps nothing, and `shutdown` does not wait for it.
+        let (admit, admitted) = std::sync::mpsc::channel();
+        let job = tokio::task::spawn_blocking(move || {
+            let Ok(_tracked) = admitted.recv() else {
+                return Ok(());
+            };
             subprocess::group_registry::sweep_orphaned_groups(&state_root).map_err(|err| {
                 InitError(format!(
                     "model_execution could not sweep crash-orphaned process groups: {err}"
@@ -649,9 +661,9 @@ impl SecondaryComponent for ModelExecutionComponent {
                 ))
             })?;
             Ok(())
-        })
-        .await;
-        match swept {
+        });
+        let _ = admit.send(self.sweeps.token());
+        match job.await {
             Ok(result) => result,
             Err(join) => Err(InitError(format!(
                 "model_execution crash-orphan sweep did not complete: {join}"

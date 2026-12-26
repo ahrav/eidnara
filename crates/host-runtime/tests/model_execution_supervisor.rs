@@ -1,4 +1,4 @@
-//! These tests use paused Tokio time and backend gates to verify deterministic ModelExecution supervisor behavior without wall-clock sleeps.
+//! These tests verify ModelExecution supervisor behavior with backend gates and, where they can, paused Tokio time; the others wait in real time.
 
 // ModelExecution conformance drives a LocalEmbeddings primary, which ships only for `linux-x64-gnu`.
 #![cfg(target_os = "linux")]
@@ -2886,6 +2886,267 @@ async fn shutdown_cancels_a_run_waiting_on_the_source_and_joins_the_refresh() {
         .await
         .unwrap()
         .expect("a settled refresh shuts down cleanly");
+}
+
+/// The name of a run directory that a host of another boot left behind.
+const ORPHANED_RUN_DIR: &str = "model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead";
+
+/// A run directory of another boot, which the startup sweep removes: it stands until the sweep has run.
+/// Its files keep the sweep at work far longer than a sweep test needs to look again, so a wait that ends with the sweep's start still finds the directory.
+fn orphaned_run_dir(root: &StateRoot) -> std::path::PathBuf {
+    let orphan = root.run_root().expect("run root").join(ORPHANED_RUN_DIR);
+    std::fs::create_dir(&orphan).expect("another boot's run directory");
+    for file in 0..2_000 {
+        std::fs::write(orphan.join(file.to_string()), []).expect("a file of the run directory");
+    }
+    orphan
+}
+
+/// Occupies one thread of `runtime`'s blocking pool until the returned sender is used or dropped.
+/// Declare the sender after the runtime: a failed assertion then frees the thread ahead of the runtime's drop, which waits for it.
+fn occupy_blocking_thread(runtime: &tokio::runtime::Runtime) -> std::sync::mpsc::Sender<()> {
+    let (entered, occupied) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    runtime.spawn_blocking(move || {
+        entered.send(()).expect("the test waits for the thread");
+        let _ = held.recv();
+    });
+    occupied
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the blocking thread is occupied");
+    release
+}
+
+/// Whether the instance lock and the lifetime lock of the data root are free.
+/// The host holds and frees the two together, so a sample that the probe still reads as split fails the test.
+fn locks_free(data_root: &std::path::Path) -> bool {
+    let probe =
+        host_runtime::probe_lifecycle(Some(data_root), &host_runtime::ProbeFreshness::default())
+            .expect("probe");
+    let free = (probe.instance_lock_free, probe.lifetime_lock_free);
+    assert_eq!(free.0, free.1, "the two locks disagree: {free:?}");
+    free.0
+}
+
+/// Starts a host whose ModelExecution sweeps `state`; `None` keeps the harness's initialization deadline.
+fn start_sweeping_host(
+    runtime: &tokio::runtime::Runtime,
+    data_root: &std::path::Path,
+    state: StateRoot,
+    initialize_deadline: Option<Duration>,
+) -> Result<support::CompositeTestHost, host_runtime::HostError> {
+    let composite = host_runtime::StaticComposite::new(
+        support::local_embeddings::EchoPrimary,
+        support::StubComponent::new("local_embeddings", "management_surface"),
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, state),
+    )
+    .expect("distinct component ids");
+    runtime.block_on(support::CompositeTestHost::try_start(composite, |config| {
+        config.data_dir = Some(data_root.to_path_buf());
+        if let Some(deadline) = initialize_deadline {
+            config.timing.lifecycle_callback_deadline = deadline;
+        }
+    }))
+}
+
+/// The startup sweep of crash-orphaned groups stays on the blocking pool when its initialization misses the deadline.
+/// The component's shutdown joins it, so the host's cleanup holds the instance lock and the lifetime lock until it has ended.
+/// The held round occupies the runtime's one blocking thread, which keeps the sweep in the pool's queue.
+/// The runtime has one worker, the test's thread: it polls the initialization, which queues the sweep, before it looks at the deadline's timer, and the cleanup runs while the test drives it.
+#[test]
+fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
+    let one_blocking_thread = || {
+        tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("runtime")
+    };
+    let tick = Duration::from_millis(1);
+
+    // The control round: the pool is free, so the sweep runs inside the initialization.
+    {
+        let (data_root, state) = own_state_root();
+        let orphan = orphaned_run_dir(&state);
+        let runtime = one_blocking_thread();
+        let host = start_sweeping_host(&runtime, data_root.path(), state, None)
+            .expect("the host publishes");
+        assert!(!orphan.exists(), "the sweep ran inside the initialization");
+        runtime.block_on(host.shutdown()).expect("the host stops");
+        assert!(locks_free(data_root.path()), "the stop frees both locks");
+    }
+
+    // The held round.
+    let (data_root, state) = own_state_root();
+    let orphan = orphaned_run_dir(&state);
+    let runtime = one_blocking_thread();
+    let release = occupy_blocking_thread(&runtime);
+    let deadline = Some(Duration::from_millis(500));
+    let failure = start_sweeping_host(&runtime, data_root.path(), state, deadline)
+        .err()
+        .expect("the start misses its deadline")
+        .to_string();
+    assert!(failure.contains("initialize deadline expired"), "{failure}");
+    let watched = std::time::Instant::now();
+    loop {
+        let watch_ended = watched.elapsed() >= Duration::from_secs(1);
+        assert!(orphan.exists(), "the held sweep has yet to run");
+        assert!(
+            !locks_free(data_root.path()),
+            "the instance lock and the lifetime lock are free while the sweep is still to run"
+        );
+        if watch_ended {
+            break;
+        }
+        runtime.block_on(async { tokio::time::sleep(tick).await });
+    }
+    release.send(()).expect("the thread still waits");
+    let released = std::time::Instant::now();
+    while !locks_free(data_root.path()) {
+        assert!(
+            released.elapsed() < Duration::from_secs(5),
+            "the locks are released once the sweep has ended"
+        );
+        runtime.block_on(async { tokio::time::sleep(tick).await });
+    }
+    assert!(!orphan.exists(), "the sweep ran ahead of the release");
+}
+
+/// The component's shutdown waits for the sweep of an abandoned initialization with no deadline of Tokio's clock: the watch runs a day past the longest deadline a configuration can hold, so a wait that the settle grace or a deadline of the host bounds fails here.
+/// The runtime that started the sweep stands to the end with nothing driving its tasks, so a wait that one of its tasks had to end would hang here.
+#[test]
+fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
+    let (_dir, root) = own_state_root();
+    let orphan = orphaned_run_dir(&root);
+    let component =
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+    let starting = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .expect("the starting runtime");
+    // The one blocking thread is busy, so the sweep waits in the pool's queue.
+    let release = occupy_blocking_thread(&starting);
+    starting.block_on(async {
+        tokio::select! {
+            biased;
+            swept = host_runtime::SecondaryComponent::initialize(&component) => {
+                panic!("the sweep ended while it was held: {swept:?}")
+            }
+            () = std::future::ready(()) => {}
+        }
+    });
+
+    let stopping = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .expect("the stopping runtime");
+    stopping.block_on(async {
+        let mut shutdown = std::pin::pin!(CompositeComponent::shutdown(&component));
+        let started = tokio::time::Instant::now();
+        // The clock is paused, so the watch costs the test no time.
+        let watch = host_runtime::config::MAX_CONFIG_DURATION + Duration::from_secs(24 * 60 * 60);
+        if let Ok(outcome) = tokio::time::timeout(watch, &mut shutdown).await {
+            let waited = started.elapsed();
+            panic!("the shutdown gave up on the sweep after {waited:?}: {outcome:?}")
+        }
+        assert!(orphan.exists(), "the held sweep has yet to run");
+        release.send(()).expect("the blocking thread is released");
+        // The sweep runs on the other runtime's thread, so a paused clock would run ahead of it.
+        tokio::time::resume();
+        tokio::time::timeout(Duration::from_secs(5), shutdown)
+            .await
+            .expect("the shutdown ends behind the sweep")
+            .expect("the shutdown is clean");
+        assert!(
+            !orphan.exists(),
+            "the sweep ran ahead of the shutdown's end"
+        );
+    });
+}
+
+/// A pool with no thread whose first one cannot start keeps the sweep's job in its queue, and a later thread takes that job.
+/// A failed start must neither wait for it nor leave the locks held, and the job must sweep nothing once they are free.
+#[test]
+fn a_sweep_whose_thread_could_not_start_neither_holds_the_failed_start_nor_runs_behind_it() {
+    let (data_root, state) = own_state_root();
+    let orphan = orphaned_run_dir(&state);
+    // Tokio asks for a thread's name behind the job's push to the queue, so a panic there leaves the job queued with no thread, as a refusal does.
+    // It also poisons the pool's lock: the later thread can panic when its first idle wait ends, behind the jobs that this test reads.
+    let refused = std::sync::atomic::AtomicBool::new(false);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .thread_name_fn(move || {
+            assert!(
+                refused.swap(true, std::sync::atomic::Ordering::SeqCst),
+                "no first thread"
+            );
+            "a later thread".to_owned()
+        })
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let failure = start_sweeping_host(&runtime, data_root.path(), state, None)
+        .err()
+        .expect("the sweep's thread could not start")
+        .to_string();
+    assert!(failure.contains("initialize panic"), "{failure}");
+    assert!(
+        locks_free(data_root.path()),
+        "the failed start frees both locks"
+    );
+    // One later thread empties the queue in order, the sweep's job first.
+    runtime
+        .block_on(async { tokio::task::spawn_blocking(|| ()).await })
+        .expect("a later thread starts");
+    assert!(orphan.exists(), "the sweep ran behind the failed start");
+}
+
+/// A sweep's error is the initialization's answer, through the job that waits for its token: a start fails where the sweep of process groups or the sweep of run directories could not clear the registry.
+#[tokio::test]
+async fn a_sweep_that_fails_fails_the_initialization() {
+    type Entry = fn(&StateRoot) -> std::path::PathBuf;
+    let cases: [(Entry, &str); 2] = [
+        // The entry's byte, 0xff, is not UTF-8, so the group sweep's read of the record fails: it keeps the file and answers an error.
+        (
+            |root| root.path().join("unreadable-record"),
+            "could not sweep crash-orphaned process groups",
+        ),
+        // A file under the name of another boot's run directory is not the run-directory sweep's to remove.
+        (
+            |root| root.run_root().expect("run root").join(ORPHANED_RUN_DIR),
+            "could not sweep crash-orphaned run directories",
+        ),
+    ];
+    for (entry, failure) in cases {
+        let (_dir, root) = own_state_root();
+        std::fs::write(entry(&root), [0xff]).expect("an entry the sweep fails on");
+        let component =
+            ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+        let answer = host_runtime::SecondaryComponent::initialize(&component).await;
+        assert!(
+            answer.as_ref().is_err_and(|err| err.0.contains(failure)),
+            "the start answered {answer:?}; expected an error holding {failure:?}"
+        );
+    }
+}
+
+/// A sweep job that never ran fails the initialization as well: a runtime that has shut down cancels the job.
+#[test]
+fn a_sweep_that_its_runtime_cancelled_fails_the_initialization() {
+    let (_dir, root) = own_state_root();
+    let component =
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let closed = runtime.handle().clone();
+    drop(runtime);
+    let answer = closed.block_on(host_runtime::SecondaryComponent::initialize(&component));
+    let failure = "crash-orphan sweep did not complete";
+    assert!(
+        answer.as_ref().is_err_and(|err| err.0.contains(failure)),
+        "the start answered {answer:?}; expected an error holding {failure:?}"
+    );
 }
 
 /// The M2 warm-acquisition gate: p99 at most 1 ms on the warm path alone, apart from

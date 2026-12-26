@@ -62,7 +62,7 @@ pub trait CompositeComponent: Send + Sync + 'static {
     fn health(&self) -> impl Future<Output = HealthReport> + Send;
 
     /// The composite drains all remaining children before returning a failure.
-    /// The composite returns one deterministic redacted shutdown failure after draining all children.
+    /// The composite returns one deterministic redacted shutdown failure after draining all children. The caller ends `initialize` first: it returned, its future was dropped, or its aborted task was awaited.
     fn shutdown(&self) -> impl Future<Output = Result<(), ShutdownError>> + Send;
 }
 
