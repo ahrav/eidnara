@@ -5754,21 +5754,26 @@ pub(crate) fn end_reviewed_work(
 
 /// `text` of a message as a record holds it, with what the scanner finds in it masked. A record spells a tab as `\t`,
 /// so the Kernel's redaction of the record reads the value ahead of one where a scan of the typed text finds none. The
-/// text is scanned twice more with each tab as the end of a line, but for those in the blanks around a colon. Behind a
-/// colon they are the blanks ahead of a value. Ahead of one they are blanks behind a field's name in the one reading and
-/// end a value in the other. So the value is found, and the word behind the tab stays. Each blank is one byte, as the tab.
+/// text is scanned twice more with each tab as the end of a line, but for those in the blanks around a colon. Such a
+/// tab is a blank of a field, behind its name or ahead of its value, or it ends a value: ahead of the next colon, or
+/// behind the colon that the value ends in. A field's value stands between the blanks around its colon and the next
+/// blanks around a colon that hold a tab. So the blanks that hold a tab are taken in turn as blanks and as the end of a
+/// line, from the first of them in the one reading and from the second in the other: one of the two reads a field's own
+/// as blanks and the next as the end of its value. The value is found, and the word behind the tab stays. A blank and
+/// a line's end take one byte each, as the tab does, so what a reading finds stands at the same place in the text.
 /// Every scan reads the typed text, since a mark that one sets can hide a value from the other, and a text with no tab
 /// is scanned once. Where a scan fails, the placeholder stands for all of the text. The page's `masked_token` scans a
 /// member behind its name instead.
 fn masked_member(text: &str) -> String {
-    static COLON: std::sync::LazyLock<[regex::Regex; 2]> = std::sync::LazyLock::new(|| {
-        [":[ \t]*", "[ \t]*:"].map(|at| regex::Regex::new(at).unwrap())
-    });
-    let blanks = |colon: &regex::Captures<'_>| colon[0].replace('\t', " ");
-    let ends = COLON[0].replace_all(text, blanks);
-    let reads = [&ends, &COLON[1].replace_all(&ends, blanks)].map(|read| read.replace('\t', "\n"));
+    static COLON: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new("[ \t]*(\t *:|: *\t)[ \t]*").unwrap());
+    let read = |first: usize| {
+        let mut turns = [" ", "\n"].into_iter().cycle().skip(first);
+        let turn = |at: &regex::Captures<'_>| at[0].replace('\t', turns.next().unwrap_or(" "));
+        COLON.replace_all(text, turn).replace('\t', "\n")
+    };
     let scan = find_windowed_durable_text;
-    let found = (reads.iter().filter(|read| *read != text))
+    let found = ([read(0), read(1)].iter().filter(|read| *read != text))
         .fold(scan(text), |all, read| Ok(all?.join(scan(read)?)));
     found
         .and_then(|found| found.mark(text))
@@ -20305,6 +20310,38 @@ mod tests {
         let typed = format!("a\t: b api_key\t: {}\tprod", made_value());
         for (stored, names) in records.of_both_writers(&typed) {
             let masked = "a\t: b api_key\t: <REDACTED:api_key>\tprod";
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
+        }
+    }
+
+    /// The blanks around a colon that hold a tab can stand behind a value too, and there the tab ends the value: the
+    /// colon is the next one, or the one that the value itself ends in. So the blanks around a field's colon and those
+    /// around the next colon are read apart: the first as blanks, the second as a line's end. A mask that reads the
+    /// blanks around every colon one way, or the blanks behind every colon as blanks, keeps one of these values.
+    #[test]
+    fn a_value_between_two_colons_with_tabs_in_their_blanks_is_redacted() {
+        let records = Records::open();
+        let value = made_value();
+        for (colon, typed, masked) in [
+            ("\t: ", "\t: prod", "\t: prod"),
+            (" \t:\t", " \t : prod", " \t : prod"),
+            (": ", ":\t\tprod db", "\t\tprod db"),
+            (": ", ": \tprod", " \tprod"),
+            (": ", ":\tprod", "\tprod"),
+            (":\t\t", ":\t\tprod", "\t\tprod"),
+            ("\t:\t", ":\t ", "\t "),
+        ] {
+            let start = format!("See: the staging api_key{colon}");
+            let typed = format!("{start}{value}{typed}");
+            for (stored, names) in records.of_both_writers(&typed) {
+                let masked = format!("{start}<REDACTED:api_key>{masked}");
+                assert_eq!(records.whole(&stored, names)["quote"], masked);
+            }
+        }
+        // Each of three values in a row: the blanks around the second field's colon end the first value.
+        let typed = format!("api_key\t: {value}\ttoken\t:\t{value}9\t: api_key:\t{value}\tprod");
+        for (stored, names) in records.of_both_writers(&typed) {
+            let masked = "api_key\t: <REDACTED:api_key>\ttoken\t:\t<REDACTED:token>\t: api_key:\t<REDACTED:api_key>\tprod";
             assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
     }
