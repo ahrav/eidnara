@@ -2424,3 +2424,104 @@ async fn a_thirty_third_call_is_refused_by_the_host_and_told_to_the_review_as_se
         "a request that the host refused to admit, and that no model received, is told to the review as sent"
     );
 }
+
+/// Two calls of the daemon on its one connection, one of which meets its time limit. Behind
+/// 746a0ff96 the daemon's runs share one connection, and "a fault of the connection ends each
+/// run that is on it". Each round holds two calls of the review's host route at the backend: the
+/// first with a wait of `H135_NEIGHBOUR_LIMIT_MS` (2 s), which ends by one of its two timers, the
+/// second with a wait of 30 seconds, whose model answers one second behind the first one's end.
+/// The host is busy, as in the tests of the two names. The test prints how each call ended.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_call_that_meets_its_limit_leaves_its_neighbour_on_the_connection_its_answer() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = std::sync::Arc::new(
+        HostExecution::new(
+            std::sync::Arc::new(HostFactory {
+                connection_file: fixture.connection_file(),
+                own: Default::default(),
+            }),
+            root.path().join("project"),
+            "opencode".to_owned(),
+            Default::default(),
+            "test/model".to_owned(),
+        )
+        .expect("a host route"),
+    );
+    let limit = Duration::from_millis(env_count("H135_NEIGHBOUR_LIMIT_MS", 2_000) as u64);
+    let rounds = env_count("H135_NEIGHBOUR_ROUNDS", 16) as u64;
+    let busy = Busy::start();
+    let mut ends: std::collections::BTreeMap<String, usize> = Default::default();
+    for round in 0..rounds {
+        let held = fixture.counters(100_000 + round * 10)["blocked"]
+            .as_u64()
+            .unwrap_or(0);
+        let call = |name: &'static str, wait: Duration| {
+            let host = std::sync::Arc::clone(&host);
+            tokio::spawn(async move {
+                let mut accounting = ResponseAccounting::default();
+                host.complete(
+                    &HostExecution::child_session(&format!("h135-{name}-{round}"), 1, 0),
+                    ("You answer one question.", "a prompt"),
+                    256,
+                    tokio::time::Instant::now() + wait,
+                    ResponseAllowance::FULL,
+                    &mut accounting,
+                )
+                .await
+                .map(|text| format!("an answer of {} bytes", text.text.len()))
+                .unwrap_or_else(|failure| format!("{:?} sent={}", failure.error, failure.sent))
+            })
+        };
+        let wait_held = |count: u64, id: u64| {
+            let fixture = &fixture;
+            async move {
+                let began = Instant::now();
+                while fixture.counters(id)["blocked"].as_u64().unwrap_or(0) != held + count {
+                    assert!(
+                        began.elapsed() < Duration::from_secs(20),
+                        "a call did not reach the backend"
+                    );
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+        };
+        assert_eq!(
+            fixture.control(100_001 + round * 10, "block-next-call")["ok"],
+            true
+        );
+        // The neighbour first, so that its held call is the older one.
+        let neighbour = call("neighbour", Duration::from_secs(30));
+        wait_held(1, 100_002 + round * 10).await;
+        assert_eq!(
+            fixture.control(100_003 + round * 10, "block-next-call")["ok"],
+            true
+        );
+        let limited = call("limited", limit);
+        wait_held(2, 100_004 + round * 10).await;
+        let limited = limited.await.expect("the limited call ends");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        // The neighbour's model answers now.
+        let released = fixture.control(100_005 + round * 10, "release-blocked-call");
+        let neighbour = neighbour.await.expect("the neighbour ends");
+        println!(
+            "NEIGHBOUR round {round}: the call at its limit is told {limited}; its neighbour, whose model answered one second later (release accepted: {}), is told {neighbour}",
+            released["result"]["accepted"]
+        );
+        *ends
+            .entry(format!("limited: {limited}; neighbour: {neighbour}"))
+            .or_default() += 1;
+    }
+    drop(busy);
+    fixture.shutdown();
+    println!("NEIGHBOUR over {rounds} rounds: {ends:#?}");
+    assert!(
+        ends.keys()
+            .all(|end| end.ends_with("neighbour: an answer of 16 bytes")),
+        "a call that met its time limit took its neighbour's answer with it: {ends:#?}"
+    );
+}
