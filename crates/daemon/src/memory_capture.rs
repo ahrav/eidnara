@@ -5757,7 +5757,7 @@ pub(crate) fn end_reviewed_work(
 /// text is scanned once more with each tab as the end of a line: the value is found, and the word behind the tab stays.
 /// Both scans read the typed text, since a mark that one sets can hide a value from the other. Where a scan fails, the
 /// placeholder stands for all of the text. The page's `masked_token` scans a member behind its name instead.
-pub(crate) fn masked_member(text: &str) -> String {
+fn masked_member(text: &str) -> String {
     let lines = text.replace('\t', "\n");
     let found = find_windowed_durable_text(text)
         .and_then(|found| Ok(found.join(find_windowed_durable_text(&lines)?)));
@@ -5768,10 +5768,11 @@ pub(crate) fn masked_member(text: &str) -> String {
 
 /// Whether `stored`, a member of a record, is `said` but for the values that the mask hides. A record holds a member as
 /// [`masked_member`] leaves it, and one of an earlier build can hold it as typed. The store can have masked what is said
-/// again before it is read. A member that is withheld equals no text.
+/// again before it is read. The mask of a masked text can differ from it, so each is held against the other as it stands
+/// too. A withheld member is the placeholder, which a text equals only where its own scan fails.
 fn is_same_member(stored: &str, said: &str) -> bool {
-    let said = masked_member(said);
-    stored == said || masked_member(stored) == said
+    let [held, told] = [stored, said].map(masked_member);
+    held == told || held == said || stored == told
 }
 
 /// The rationale of a capture row, which the Kernel's redaction leaves as it is: that pass reads the serialized record
@@ -20118,6 +20119,12 @@ mod tests {
         for said in [lead.as_str(), masked] {
             assert!(is_same_statement((text, Some(&lead)), text, Some(said)));
         }
+        let queued = "Run it with --token \t password=<REDACTED:password>";
+        assert!(is_same_statement(
+            (text, Some(&masks_anew)),
+            text,
+            Some(queued)
+        ));
         assert!(!is_same_statement((text, None), text, Some(&lead)));
     }
 
@@ -20163,6 +20170,37 @@ mod tests {
         assert!(holds_user_quotation(&earlier, &pair));
         earlier.payload.rationale = json!([pair]).to_string();
         assert!(!holds_user_quotation(&earlier, &pair));
+
+        // A line that capture appends to the text is no part of the quotation.
+        let mut appended = records.reviewed(&format!("{start}\tprod"));
+        appended.payload.summary.push_str("\nexited with ");
+        appended.payload.summary.push_str(&format!("{start}\tdev"));
+        assert!(holds_user_quotation(&appended, &format!("{start}\tprod")));
+        assert!(!holds_user_quotation(&appended, &format!("{start}\tdev")));
+    }
+
+    /// Two leads that differ in the value alone are one to the record, so a rejection holds for both. A lead that differs
+    /// in the word behind the tab is another, and its rule is approved.
+    #[test]
+    fn a_rejection_carries_over_to_a_lead_with_another_value_and_to_no_other_lead() {
+        let records = Records::open();
+        let says = |lead: &str| {
+            let said = CapturedMemory {
+                lead: Some(format!("The staging api_key: {}{lead}", made_value())),
+                stands_alone: true,
+                ..memory("Rotate it every Friday.")
+            };
+            writes_a_row(&records, said).unwrap()
+        };
+        let delivered = || delivered_rows(&records.kernel, &records.project).len();
+        let first = says("\tprod");
+        let reject = kernel::EventKind::ExplicitReject;
+        dispose(&records.kernel, &records.project, &first, "reject", reject);
+        assert_eq!(delivered(), 0);
+        says("7\tprod");
+        assert_eq!(delivered(), 0, "the same lead but for the value");
+        says("\tdev");
+        assert_eq!(delivered(), 1, "another lead");
     }
 
     /// The bytes are those that the build before the members were redacted stored for these texts.
@@ -20201,14 +20239,13 @@ mod tests {
     #[test]
     fn two_values_with_a_tab_between_them_are_both_redacted() {
         let records = Records::open();
-        let quote = format!("The staging api_key: {0}\ttoken:\t{0}9", made_value());
-        for (stored, names) in records.of_both_writers(&quote) {
-            let record = records.whole(&stored, names);
-            assert_eq!(
-                record["quote"],
-                "The staging api_key: <REDACTED:api_key>\ttoken:\t<REDACTED:token>"
-            );
+        let text = format!("The staging api_key: {0}\ttoken:\t{0}9", made_value());
+        let masked = "The staging api_key: <REDACTED:api_key>\ttoken:\t<REDACTED:token>";
+        for (stored, names) in records.of_both_writers(&text) {
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
+        let stored = records.planned(Some(&text), "Rotate it every Friday.");
+        assert_eq!(records.whole(&stored, &LED_MEMBERS)["lead"], masked);
     }
 
     #[test]

@@ -19,6 +19,7 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use context_core::redaction::contains_redaction_token;
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
@@ -1462,7 +1463,7 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, as typed or as a record masks it, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a part of the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -1479,8 +1480,9 @@ fn later_row(
             && memory_capture::capture_source(&statement.decision)
                 .quote
                 .is_some_and(|quote| {
+                    let said = memory_capture::unattributed(&statement.decision.payload.summary);
                     quote.contains(&finding.sentence)
-                        || quote.contains(&memory_capture::masked_member(&finding.sentence))
+                        || contains_redaction_token(&quote) && said.contains(&finding.sentence)
                 })
             && statement.decision.object_id != target.decision.object_id
     });

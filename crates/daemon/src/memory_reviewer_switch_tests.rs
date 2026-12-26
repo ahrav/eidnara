@@ -6885,15 +6885,21 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     assert_eq!(searched(&rig, THURSDAY).await.len(), 2);
 }
 
-/// The record of a captured sentence holds a value ahead of a tab masked, and the message holds it as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence alone records the first one again, and one whose mask takes the word behind the tab names the first row for the second sentence.
+/// The record of a captured sentence holds a value ahead of a tab masked, and the message holds it as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence alone records the first one again, and one that compares masked texts names the first row for the sentence with another value. The label of the row's text is the daemon's own, so words that stand there alone name no row of capture.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
     let start = "Cut release branches from main every Tuesday with the api_key: ";
-    let ending_in = |word: &str| format!("{start}{}\t{word}.", ["lantern", "4482"].concat());
-    let (captured, left_out) = (ending_in("prod"), ending_in("dev"));
+    let of_value = |value: &str| format!("{start}{value}\tprod.");
+    let captured = of_value(&["lantern", "4482"].concat());
+    let left_out = of_value(&["harbour", "7731"].concat());
+    let label = "User stated".to_owned();
     let owner = "Dana owns the runbook.";
-    let turn = format!("{captured} {left_out} {owner}");
-    for (sentence, rows) in [(&captured, 1), (&left_out, 2)] {
+    let turn = format!("{captured} {left_out} Rename the badge to {label}. {owner}");
+    for (sentence, mark, rows) in [
+        (&captured, "changed_by", 1),
+        (&left_out, "contested_by", 2),
+        (&label, "contested_by", 1),
+    ] {
         let rig = thursday_stated().await;
         rig.publish_later("later-1", 1_700_000_000_000, &turn).await;
         rig.settle_capture().await;
@@ -6916,13 +6922,8 @@ async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
         let answer = change("s2", "replaced", "m1", sentence, "user", "high");
         rig.answers(&[&answer.replace("\",\"", "\", \"")]);
         rig.drain().await;
-        // The second sentence stands behind a colon, so it contests the statement that the first one replaces.
+        // What is no whole statement contests the statement that the first sentence replaces.
         let record = &searched(&rig, THURSDAY).await[0].2;
-        let mark = if rows == 1 {
-            "changed_by"
-        } else {
-            "contested_by"
-        };
         let row = memory_id(&rig, &stated(sentence)).await;
         assert_eq!(record[mark]["memory"], row.as_str(), "{record}");
         assert_eq!(searched(&rig, start).await.len(), rows, "{sentence:?}");
