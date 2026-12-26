@@ -2058,3 +2058,82 @@ async fn a_classify_task_whose_caller_leaves() {
         "a classify task whose caller left by {left_behind:?} keeps its model call behind the task's budget"
     );
 }
+
+/// An answer that the reviewer does not take as the configured model's. The host's Pi backend
+/// names an answer by the message's `responseModel` and, where that is absent, its `model`
+/// (`answer_events`, `crates/host-runtime/src/model_execution/pi.rs`); pi-ai sets `responseModel`
+/// where the provider's answer names another id than the request, as for an alias that the
+/// provider resolves to a snapshot (`packages/pi-plugin/src/answering-model-alias.test.ts`). The
+/// test prints the reviewer's verdict on such an id, then runs the session review on the
+/// fixture, whose backend answers with no model id, and prints what the worker does behind the
+/// answer it refused: the log's line, and whether a later drain of the still uncovered session
+/// sends a request.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_under_another_model_id_closes_the_review_for_the_process() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let (fixture, client, _route) = reviewed_session(root.path(), "review-rejected").await;
+    let (requested, snapshot) = ("claude-haiku-4-5", "claude-haiku-4-5-20251001");
+    let host = HostExecution::new(
+        std::sync::Arc::new(HostFactory {
+            connection_file: fixture.connection_file(),
+        }),
+        root.path().join("project"),
+        "pi".to_owned(),
+        Default::default(),
+        format!("anthropic/{requested}"),
+    )
+    .expect("a host route");
+    let takes_snapshot = host.answered_by_requested(Some(snapshot));
+    println!(
+        "ALIAS a review of anthropic/{requested} on Pi takes an answer named {requested:?}: {}; named {snapshot:?}: {takes_snapshot}; named by no id: {}",
+        host.answered_by_requested(Some(requested)),
+        host.answered_by_requested(None)
+    );
+    // The drained capture queue began a judging run; its one call ends before the review is drained.
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_secs(20)
+        && (fixture.counters(96_000)["started"] == 0
+            || live(&fixture, 96_001, "block-order-judging-live"))
+    {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let before = fixture.counters(96_002);
+    let first = control_within(&fixture, 96_003, "review-drain", Duration::from_secs(150));
+    let behind_first = fixture.counters(96_004);
+    for line in review_lines(root.path(), 0) {
+        println!("ALIAS log behind the first drain: {line}");
+    }
+    let seen = review_lines(root.path(), 0).len();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let second = control_within(&fixture, 96_005, "review-drain", Duration::from_secs(150));
+    let behind_second = fixture.counters(96_006);
+    for line in review_lines(root.path(), 0).iter().skip(seen) {
+        println!("ALIAS log behind the second drain: {line}");
+    }
+    let calls = |from: &Value, to: &Value| {
+        to["started"].as_u64().unwrap_or(0) - from["started"].as_u64().unwrap_or(0)
+    };
+    println!(
+        "ALIAS first drain {first}: model calls {}; second drain {second}: model calls {}; the session's receipt is written: {}",
+        calls(&before, &behind_first),
+        calls(&behind_first, &behind_second),
+        review_lines(root.path(), 0)
+            .iter()
+            .any(|line| line.contains("covered=true"))
+    );
+    drop(client);
+    fixture.shutdown();
+    // The rule is a decision on record (commit 875e2bab6): an alias that a provider answers under
+    // another id fails the exact comparison. The test holds what follows from one such answer.
+    assert!(!takes_snapshot);
+    assert_eq!(
+        (
+            calls(&before, &behind_first),
+            calls(&behind_first, &behind_second)
+        ),
+        (1, 0),
+        "one refused answer, and no request behind it for the session it left uncovered"
+    );
+}
