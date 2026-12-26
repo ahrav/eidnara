@@ -215,8 +215,8 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
     }
 }
 
-/// A program hands on a line written ahead with 70,000 blanks behind it. Rejects a form that reads a line of any length
-/// into the answer's derived type, on a run with lines ahead, before the contract's decoder has refused it.
+/// A program hands on a line written ahead with 70,000 blanks behind it. Rejects a form that holds an answer line of
+/// any length against the lines ahead; what it reads such a line into first, no test sees.
 #[test]
 fn a_program_s_line_longer_than_any_line_ahead_is_left_to_the_contract_s_decoder() {
     const PADS: &str =

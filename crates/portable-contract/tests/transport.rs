@@ -1201,6 +1201,7 @@ fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_
         found_line(&one, &format!("{current},{current}")),
         found_line(&one, &format!("{decided},{denied}")),
         found_line(&one, &format!("{current},{other}")),
+        found_line(&one, &format!("{decided},{other}")),
         found_line(&[], &vec![denied; 33].join(",")),
         found_line(&["k-1", "k-2", "k-1"].map(memory), &decided),
         found_line(&["k-2", "k-1", "k-1"].map(memory), &decided),
