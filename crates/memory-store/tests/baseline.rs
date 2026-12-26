@@ -632,6 +632,7 @@ fn a_relative_path_is_refused_ahead_of_the_look_at_its_file() {
 
 /// A store's file that cannot be read says nothing of what it holds: the look at its header leaves the answer to the
 /// open, and the store opens once the file can be read.
+#[cfg(unix)]
 #[test]
 fn a_store_whose_header_cannot_be_read_is_not_refused_as_no_database() {
     use std::os::unix::fs::PermissionsExt;
@@ -656,6 +657,7 @@ fn a_store_whose_header_cannot_be_read_is_not_refused_as_no_database() {
 }
 
 /// The look at the header waits on no FIFO at the store's path, so the open's own refusal of it is the answer.
+#[cfg(unix)]
 #[test]
 fn a_fifo_at_the_stores_path_is_refused_without_waiting_on_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -696,6 +698,7 @@ fn a_file_beside_a_journal_is_left_to_the_engine() {
 
 /// A power loss can leave the main file's first page as zeros while the log that holds the page stands whole. The
 /// engine rebuilds the page from the log, so such a store opens with what it held.
+#[cfg(unix)]
 #[test]
 fn a_store_whose_log_holds_its_first_page_opens_behind_a_lost_header() {
     let dir = tempfile::tempdir().unwrap();

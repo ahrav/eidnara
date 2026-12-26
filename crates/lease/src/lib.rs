@@ -725,6 +725,9 @@ pub enum LeaseError {
         key.module_id, key.backend, key.scope_key
     )]
     Held { key: LeaseKey },
+    /// A call on the lease's file or directory failed, or what they hold or allow is refused. The daemon tries an open
+    /// again only where the error has a number of the system's, on itself or on its direct source, so one that names the
+    /// file of a refused call keeps the system's error as its source.
     #[error("lease io: {0}")]
     Io(#[source] std::io::Error),
 }
@@ -1850,6 +1853,15 @@ mod tests {
             .acquire_shared(&key("a"))
             .expect("shared acquisition through the same root");
         drop(shared);
+
+        // The lease's file is owner-only from its creation: the open behind it narrows the mode, so only the handle of
+        // the creation shows what was asked for. A name that stands is refused.
+        let path = root.join("created");
+        let created = create_owner_only(&path).expect("the creation");
+        let mode = created.metadata().expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "created with mode {mode:o}");
+        let again = create_owner_only(&path).expect_err("a name that stands is refused");
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
     }
 
     /// A lease directory named through the running user's own final symlink is accepted:

@@ -49,7 +49,9 @@ pub enum StoreError {
     /// A bounded write that reaches its deadline before `BEGIN` runs applies nothing.
     #[error("storage operation did not complete before its deadline or was stopped by its caller")]
     Deadline,
-    /// An io failure preparing the store location.
+    /// An io failure preparing the store location. The daemon tries an open again only where the error has a number of
+    /// the system's, on itself or on its direct source, so one that names the file of a refused call keeps the system's
+    /// error as its source.
     #[error("storage io: {0}")]
     Io(#[source] std::io::Error),
     /// The family's files were removed and the directory sync after the removal failed, so the removal is visible but may not survive power loss.
@@ -3833,6 +3835,7 @@ mod tests {
 
     /// A caller tells a call that the system refused from an error the code made by the number, which the error that
     /// names the copy keeps as its source.
+    #[cfg(unix)]
     #[test]
     fn a_refused_copy_keeps_the_systems_error_number() {
         let (root, d, path, _) = store_beside_left_copies(0);
