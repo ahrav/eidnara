@@ -1,10 +1,11 @@
 use context_core::canonical_json::is_lower_hex;
 use lease::{FileLeaseStore, HeldFileLease, LeaseError, LeaseKey, protect_file};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
-use rustix::fs::OFlags;
+use rustix::fs::{Advice, OFlags};
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{BufReader, ErrorKind, Read, Sink, sink};
+use std::io::{ErrorKind, Read, Sink, sink};
+use std::num::NonZeroU64;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -1097,17 +1098,44 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
 ///
 /// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
 /// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
-/// order let the system read ahead of them. A `posix_fadvise` with `WILLNEED` does not stand in for the reads: one
-/// call brings a bounded window of the file. The `-wal` is left out, since SQLite reads it in order itself where it
+/// order let the system read ahead of them. The `-wal` is left out, since SQLite reads it in order itself where it
 /// rebuilds the log's index.
+///
+/// Ahead of each piece the read asks the system for the bytes up to [`ASKED_AHEAD`] past it, by `posix_fadvise` with
+/// `WILLNEED`, so that the device works on many requests at once where the reads alone keep it at one or two. The
+/// advice does not stand in for the reads: one call brings a bounded window of the file, and the read takes what an
+/// advice left out.
 fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
     let file = open_main_file(path)?;
     let length = file.metadata()?.len();
-    let mut file = BufReader::with_capacity(1 << 20, file.take(length));
+    let mut file = file.take(length);
     let mut taken = W::default();
-    std::io::copy(&mut file, &mut taken)?;
-    Ok(taken)
+    let mut piece = vec![0_u8; 1 << 20];
+    let mut advised = 0;
+    loop {
+        let read = length - file.limit();
+        while advised < length.min(read + ASKED_AHEAD) {
+            let bytes = NonZeroU64::new(ADVICE_BYTES);
+            let _ = rustix::fs::fadvise(file.get_ref(), advised, bytes, Advice::WillNeed);
+            advised += ADVICE_BYTES;
+        }
+        match file.read(&mut piece) {
+            Ok(0) => return Ok(taken),
+            Ok(count) => taken.write_all(&piece[..count])?,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
+
+/// How far past the piece it is about to take [`read_through`] has asked the system for the file: the requests of
+/// 8 MiB are as many as a device takes at once, or more.
+const ASKED_AHEAD: u64 = 8 << 20;
+
+/// The bytes that one advice of [`read_through`] names. One advice brings no more than the larger of the device's
+/// readahead window and its largest request, and what it names past that is not read ahead at all; 128 KiB is the
+/// readahead window where nothing has set another.
+const ADVICE_BYTES: u64 = 128 << 10;
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
 fn classify_header(header: &[u8]) -> Result<HeaderState, KernelError> {
